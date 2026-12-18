@@ -31,7 +31,7 @@ namespace Mmorpg.Client.Editor
         private readonly float deadFrom;
 
         private ClothStressMotion(string name, Course course, float deadFrom = float.PositiveInfinity, bool network = false,
-            bool jitteryFrames = false)
+            bool jitteryFrames = false, bool fallsForward = false)
         {
             Name = name;
             Seconds = course.Seconds;
@@ -42,6 +42,7 @@ namespace Mmorpg.Client.Editor
             Network = network;
             JitteryFrames = jitteryFrames;
             this.deadFrom = deadFrom;
+            FallsForward = fallsForward;
             course.Sample(SampleSeconds, out positions, out yaws, out speeds);
         }
 
@@ -67,6 +68,8 @@ namespace Mmorpg.Client.Editor
         }
 
         public string Name { get; }
+
+        public bool FallsForward { get; }
 
         public float Seconds { get; }
 
@@ -146,6 +149,7 @@ namespace Mmorpg.Client.Editor
                 new ClothStressMotion("Walk", new Course().Hold(6f, walk)),
                 new ClothStressMotion("Jog", new Course().Hold(6f, jog)),
                 new ClothStressMotion("Death", new Course().Hold(0.5f, 0f).Hold(3.5f, 0f), deadFrom: 0.5f),
+                new ClothStressMotion("DeathForward", new Course().Hold(0.5f, 0f).Hold(3.5f, 0f), deadFrom: 0.5f, fallsForward: true),
             };
             foreach (var rate in new[] { 720f, 1440f, 2880f })
             {

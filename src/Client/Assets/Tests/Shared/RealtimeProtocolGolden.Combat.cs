@@ -199,6 +199,7 @@ namespace Mmorpg.SharedTests
             r.Accepts("Combat/CombatantState/full health", CombatantStateWire(health: 50));
             r.Accepts("Combat/CombatantState/evading", CombatantStateWire(lifeState: 3));
             r.Accepts("Combat/CombatantState/dead", CombatantStateWire(health: 0, lifeState: 2, inCombat: 0, targetEntityId: 0));
+            r.Rejects("Combat/CombatantState/living player falling", CombatantStateWire(fallsForward: 1));
             r.Accepts("Combat/CombatantState/tagged by its target", CombatantStateWire(taggedByEntityId: CombatTargetEntityId));
             r.Accepts(
                 "Combat/CombatantState/dead and still tagged",
@@ -439,6 +440,7 @@ namespace Mmorpg.SharedTests
         private static void RegisterOwnerCombatStateCases(Registry r)
         {
             r.Accepts("Combat/OwnerCombatState/baseline", OwnerCombatStateWire());
+            r.Rejects("Combat/OwnerCombatState/living player falling", OwnerCombatStateWire(fallsForward: 1));
             r.Accepts(
                 "Combat/OwnerCombatState/idle without a target",
                 OwnerCombatStateWire(targetEntityId: 0, attackStatus: 1));
@@ -520,7 +522,8 @@ namespace Mmorpg.SharedTests
                 taggedByEntityId,
                 healthRegenerationAmount,
                 healthRegenerationTick,
-                false);
+                false,
+                fallsForward: lifeState == RealtimeCombatLifeState.Dead);
         }
 
         private static RealtimeCombatEvent AttackReleasedModel()
@@ -631,7 +634,8 @@ namespace Mmorpg.SharedTests
                 nextAttackTick: 0x01020340,
                 lockoutEndTick: 0x01020320,
                 ammunitionItemInstanceId: ammunitionItemInstanceId ?? G(5),
-                ammunitionQuantity: ammunitionQuantity);
+                ammunitionQuantity: ammunitionQuantity,
+                fallsForward: lifeState == RealtimeCombatLifeState.Dead);
         }
 
         private static Wire CombatIntentWire(byte kind, Wire payload, Guid? operationId = null)
@@ -667,7 +671,8 @@ namespace Mmorpg.SharedTests
             ulong targetEntityId = CombatTargetEntityId,
             ulong taggedByEntityId = 0,
             int healthRegenerationAmount = 0,
-            uint healthRegenerationTick = 0)
+            uint healthRegenerationTick = 0,
+            byte fallsForward = 0)
         {
             return Wire.Message(RealtimeMessageType.CombatantState)
                 .U64(entityId)
@@ -680,7 +685,8 @@ namespace Mmorpg.SharedTests
                 .U64(taggedByEntityId)
                 .I32(healthRegenerationAmount)
                 .U32(healthRegenerationTick)
-                .U8(0);
+                .U8(0)
+                .U8(fallsForward);
         }
 
         private static Wire CombatEventBatchWire(params Wire[] events)
@@ -809,7 +815,8 @@ namespace Mmorpg.SharedTests
             ulong targetEntityId = CombatTargetEntityId,
             byte attackStatus = 2,
             Guid? ammunitionItemInstanceId = null,
-            int ammunitionQuantity = 997)
+            int ammunitionQuantity = 997,
+            byte fallsForward = 0)
         {
             return Wire.Message(RealtimeMessageType.OwnerCombatState)
                 .I64(stateRevision)
@@ -827,7 +834,8 @@ namespace Mmorpg.SharedTests
                 .U32(0x01020340)
                 .U32(0x01020320)
                 .Guid(ammunitionItemInstanceId ?? G(5))
-                .I32(ammunitionQuantity);
+                .I32(ammunitionQuantity)
+                .U8(fallsForward);
         }
     }
 }

@@ -8,18 +8,19 @@
     "skeleton": "Humanoid",
     "rig": "art/Characters/Human_Male",
     "previews": ["art/Characters/Human_Female"],
-    "clips": ["Death", "Idle", "Walk", "Jog", "Grip", "Mine", "Chop", "HoldStaff", "Cast", "HoldGreataxe", "GreataxeSwing", "HoldBow", "BowShot", "SwordSlash", "OneHandStrike"],
+    "clips": ["Death", "DeathForward", "Idle", "Walk", "Jog", "Grip", "Mine", "Chop", "HoldStaff", "Cast", "HoldGreataxe", "GreataxeSwing", "HoldBow", "BowShot", "SwordSlash", "OneHandStrike"],
     "content": {
         "version": 1,
-        "sourceSha256": "91138d467519d7d71a3ac270f011f4f40fec2688bd7586c7ae99739416cb6c93",
+        "sourceSha256": "e5b9b602b2cdb46f24d9c763e9cad66cbbce03cc243e66289d70925a6d39735b",
         "stages": {
-            "animation": "5325b3c126c4a42e6a1ffc931aeffed3dc9457b689d49b3f48582a7e97425b92"
+            "animation": "d200d513a547927ebcc053a02535624221d805821746f0e14a815453d11eae57"
         },
         "parts": {
             "clip:BowShot": "6e80ee925416cff5d23d7b37cace015425570cf9f20134a64c5e49cd5600b492",
             "clip:Cast": "d3288901404ab96d0ea447a727d44fff2dbf1f0e612c9a38a218ae9a4e4c4e9e",
             "clip:Chop": "45ebebb14e58f451544e48394831b0ee1c9807645d7c4ae849251018a3efd46c",
-            "clip:Death": "67fca471de0cc7130d18d80be779efff359ad5a2409dc41ff22a505beb6edc9c",
+            "clip:Death": "5740e09bd6dfb37c379c5f419b3c19ceddff2191d301022de6362fc950fd6e09",
+            "clip:DeathForward": "281bde9ba88f5c2f1f67d56b10b7fdade8b85ddf7cf65f7cfbe73fec51665912",
             "clip:GreataxeSwing": "27b72074b3b006bb6ba7e96cb1e78f29b151dcff1bda73c749d789ad36a5c978",
             "clip:Grip": "4a7667515785fd895eda55245d7d7061d21c9efd1ccd976eb6428e4953addf29",
             "clip:HoldBow": "7cb7634b90921852b92fa0d588854a13618049df0f8af5cec853d3da1e16d838",
@@ -37,15 +38,16 @@
     "approvals": {
         "animation": {
             "date": "2026-12-18",
-            "contentSha256": "5325b3c126c4a42e6a1ffc931aeffed3dc9457b689d49b3f48582a7e97425b92"
+            "contentSha256": "d200d513a547927ebcc053a02535624221d805821746f0e14a815453d11eae57"
         }
     },
     "export": {
-        "contentSha256": "5325b3c126c4a42e6a1ffc931aeffed3dc9457b689d49b3f48582a7e97425b92",
-        "targetSha256": "3b6141c1ff9fde73c48ff6edee768470ea3907464e182c4c8078f8b6c9662702",
+        "contentSha256": "d200d513a547927ebcc053a02535624221d805821746f0e14a815453d11eae57",
+        "targetSha256": "31dd67882633317c2a1d0a6915b37e7672c7c42185a3b3de6f2b6630327678f2",
         "rigContentSha256": "f34235c59f317175c168da32a79f9f951b631320f265288312d1e814cc653d82",
         "clips": [
-            { "name": "Death", "frames": 60, "loop": false },
+            { "name": "Death", "frames": 46, "loop": false },
+            { "name": "DeathForward", "frames": 56, "loop": false },
             { "name": "Idle", "frames": 120, "loop": true },
             { "name": "Walk", "frames": 30, "loop": true },
             { "name": "Jog", "frames": 20, "loop": true },

@@ -32,7 +32,7 @@ namespace Mmorpg.Client.Gameplay
         private static readonly int MovingId = Animator.StringToHash(HumanLocomotion.MovingParameter);
         private static readonly int RateId = Animator.StringToHash(HumanLocomotion.RateParameter);
         private static readonly int DeadId = Animator.StringToHash(HumanLocomotion.DeadParameter);
-        private static readonly int DeathStateId = Animator.StringToHash(HumanLocomotion.DeathState);
+        private static readonly int FallsForwardId = Animator.StringToHash(HumanLocomotion.FallsForwardParameter);
         private static readonly int IdleStateId = Animator.StringToHash(HumanLocomotion.IdleState);
         private static readonly int LocomotionStateId = Animator.StringToHash(HumanLocomotion.LocomotionState);
         private static readonly int EmptyStateId = Animator.StringToHash(HumanLocomotion.EmptyState);
@@ -237,15 +237,25 @@ namespace Mmorpg.Client.Gameplay
         // The lids of the body, which its PlayerBodyAppearance finds when it is combined, or null.
         internal BodyEyelids Eyelids { get; set; }
 
-        // Shows the character's life state: a fall into Death when it dies in view, the end
-        // pose of Death at once when the body first shows it dead, and Idle at once when it
+        private bool fallsForward;
+        private int DeathStateId => HumanLocomotion.DeathStateId(fallsForward);
+
+        // Shows the character's life state: a fall when it dies in view, the selected end
+        // pose at once when the body first shows it dead, and Idle at once when it
         // lives again. The eyes close as the body falls, are closed at once when it lies dead,
         // and open at once when it stands up.
-        public void ShowLifeState(bool dead)
+        public void ShowLifeState(bool dead, bool forward = false)
         {
             var change = HumanLocomotion.LifeChangeFor(HasLifeState, IsDead, dead);
+            if (change == HumanLocomotion.LifeChange.None && dead && fallsForward != forward)
+            {
+                // Two death snapshots can straddle a respawn unseen by this view.
+                change = HumanLocomotion.LifeChange.LieDead;
+            }
+
             HasLifeState = true;
             IsDead = dead;
+            fallsForward = dead && forward;
             if (change != HumanLocomotion.LifeChange.None)
             {
                 EyelidScheduler.ShowLifeChange(Eyelids, change);
@@ -256,6 +266,7 @@ namespace Mmorpg.Client.Gameplay
                 return;
             }
 
+            animator.SetBool(FallsForwardId, fallsForward);
             animator.SetBool(DeadId, dead);
             switch (change)
             {
@@ -400,6 +411,7 @@ namespace Mmorpg.Client.Gameplay
             animator.SetBool(MovingId, Speed >= HumanLocomotion.MovingSpeed);
             animator.SetFloat(SpeedId, blend);
             animator.SetFloat(RateId, rate);
+            animator.SetBool(FallsForwardId, fallsForward);
             animator.SetBool(DeadId, IsDead);
 
             // An Animator that was rebound or enabled again starts over in Idle; a dead body

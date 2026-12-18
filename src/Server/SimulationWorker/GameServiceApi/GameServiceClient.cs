@@ -1399,6 +1399,7 @@ public sealed class GameServiceClient(
         return response.OperationId == request.OperationId
             && response.DeathEventId == request.DeathEventId
             && response.Corpse.SourceCharacterId == request.CharacterId
+            && string.Equals(response.Corpse.PresentationKey, request.PresentationKey, StringComparison.Ordinal)
             && IsValidDurableCorpse(response.Corpse, request.ShardId, null)
             && response.CharacterRevision.CharacterId == request.CharacterId
             && response.CharacterRevision.Revision >= request.ExpectedCharacterRevision

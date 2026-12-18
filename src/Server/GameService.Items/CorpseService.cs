@@ -8,6 +8,7 @@ using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Identity;
+using Mmorpg.WorldData.Actors;
 using Npgsql;
 
 namespace Mmorpg.GameService.Items;
@@ -899,10 +900,7 @@ internal sealed partial class CorpseService(
             && Identifiers.IsServiceIdentifier(request.ShardId)
             && !string.IsNullOrWhiteSpace(request.SessionToken)
             && request.SessionToken.Length <= 1024
-            && string.Equals(
-                request.PresentationKey,
-                ItemTransactionService.DefaultPlayerCorpsePresentationKey,
-                StringComparison.Ordinal)
+            && WorldActorCorpseRules.IsPlayerCorpsePresentationKey(request.PresentationKey)
             && (request.AmmunitionConsumption is null
                 || (request.AmmunitionConsumption.ItemInstanceId != Guid.Empty
                     && request.AmmunitionConsumption.ExpectedItemRevision >= 0

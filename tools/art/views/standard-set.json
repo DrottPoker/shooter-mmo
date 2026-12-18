@@ -35,8 +35,9 @@
         { "name": "GreataxeSwing12", "clip": "GreataxeSwing", "frame": 12, "phase": "clean", "cameras": ["Y215", "Y035"] },
         { "name": "Cast06", "clip": "Cast", "frame": 6, "phase": "clean", "cameras": ["Y215", "Y035"] },
         { "name": "BowShot21", "clip": "BowShot", "frame": 21, "phase": "clean", "cameras": ["Y215", "Y035"] },
-        { "name": "Death14", "clip": "Death", "frame": 14, "phase": "rare", "cameras": ["Y125"] },
         { "name": "Death18", "clip": "Death", "frame": 18, "phase": "rare", "cameras": ["Y215"] },
-        { "name": "Death31", "clip": "Death", "frame": 31, "phase": "rare", "cameras": ["Y215", "Y035"] }
+        { "name": "Death46", "clip": "Death", "frame": 46, "phase": "rare", "cameras": ["Y125"] },
+        { "name": "DeathForward20", "clip": "DeathForward", "frame": 20, "phase": "rare", "cameras": ["Y125"] },
+        { "name": "DeathForward56", "clip": "DeathForward", "frame": 56, "phase": "rare", "cameras": ["Y125"] }
     ]
 }

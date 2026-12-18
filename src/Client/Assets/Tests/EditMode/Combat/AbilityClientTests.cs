@@ -647,7 +647,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 System.Guid.Empty,
-                0);
+                0,
+                fallsForward: false);
         }
 
         private IReadOnlyList<RealtimeAbilityIntent> SentAbilityIntents()

@@ -219,6 +219,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             // The session's death survived a reconnect of the same session, and its respawn delay
             // ran before, so it respawns once the death committed.
             MarkDead(combatant, clock.ServerTick);
+            combatant.FallsForward = combatSession.Death.FallsForward;
         }
 
         // The owner state, the stat sheet, and the ability cooldowns follow at the end of the next
@@ -1079,7 +1080,8 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
         if (authority.TryGet(player.Session.SimulationSessionId, out var combatSession))
         {
-            authority.BeginDeath(combatSession, KillerOf(dead), player.Movement.State);
+            var death = authority.BeginDeath(combatSession, KillerOf(dead), player.Movement.State);
+            dead.FallsForward = death.FallsForward;
         }
     }
 
@@ -1171,6 +1173,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         combatant.Health = combatant.MaximumHealth;
         combatant.Mana = combatant.MaximumMana;
         combatant.LifeState = RealtimeCombatLifeState.Alive;
+        combatant.FallsForward = false;
         combatant.AttackStatus = RealtimeCombatAttackStatus.Idle;
         combatant.RespawnTick = 0;
         combatant.LifeSequence++;

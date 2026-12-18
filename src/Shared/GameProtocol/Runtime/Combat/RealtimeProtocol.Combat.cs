@@ -83,6 +83,7 @@ namespace Mmorpg.GameProtocol
         private static bool SatisfiesRules(RealtimeCombatantState value)
         {
             return value.Health <= value.MaximumHealth
+                && (!value.FallsForward || value.LifeState == RealtimeCombatLifeState.Dead)
                 && (value.LifeState != RealtimeCombatLifeState.Dead
                     || (value.Health == 0
                         && value.TargetEntityId == 0
@@ -110,6 +111,7 @@ namespace Mmorpg.GameProtocol
             }
 
             return value.RespawnTick == 0
+                && !value.FallsForward
                 && value.AttackStatus != RealtimeCombatAttackStatus.Dead
                 && (value.TargetEntityId != 0
                     || value.AttackStatus == RealtimeCombatAttackStatus.Idle)

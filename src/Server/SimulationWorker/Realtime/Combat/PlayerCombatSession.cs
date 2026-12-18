@@ -45,6 +45,9 @@ internal sealed class PlayerDeathAttempt(
 {
     public Guid DeathEventId { get; } = deathEventId;
 
+    // One fair draw for the whole death, including reconnects and retries.
+    public bool FallsForward { get; } = Random.Shared.Next(2) == 0;
+
     public SimulationDeathKillerRequest? Killer { get; } = killer;
 
     public float PositionX { get; } = positionX;

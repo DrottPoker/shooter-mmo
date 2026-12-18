@@ -201,7 +201,8 @@ namespace Mmorpg.Client.WorldActors
                 return;
             }
 
-            if (!sceneContext.TryGetCorpseBody(corpse.Appearance, out var key, out var mesh, out var materials, out var loading))
+            if (!sceneContext.TryGetCorpseBody(corpse.Appearance, out var key, out var mesh, out var materials,
+                out var loading, corpse.PresentationKey))
             {
                 if (loading)
                 {
@@ -231,7 +232,8 @@ namespace Mmorpg.Client.WorldActors
             var loading = false;
             var isPlayerCorpse = PlayerCorpseBodies.IsPlayerCorpse(corpse.PresentationKey) && sceneContext != null;
             if (isPlayerCorpse
-                && sceneContext.TryGetCorpseBody(corpse.Appearance, out var key, out var mesh, out var materials, out loading))
+                && sceneContext.TryGetCorpseBody(corpse.Appearance, out var key, out var mesh, out var materials,
+                    out loading, corpse.PresentationKey))
             {
                 presentation = new GameObject("PlayerCorpseBody");
                 presentation.transform.SetParent(transform, false);
@@ -357,7 +359,8 @@ namespace Mmorpg.Client.WorldActors
                     continue;
                 }
 
-                if (sceneContext.TryGetCorpseBody(corpse.Appearance, out _, out _, out _, out var loading) || !loading)
+                if (sceneContext.TryGetCorpseBody(corpse.Appearance, out _, out _, out _, out var loading, corpse.PresentationKey)
+                    || !loading)
                 {
                     awaitingBodies.Remove(corpseId);
                     DestroyPresentation(corpseId);

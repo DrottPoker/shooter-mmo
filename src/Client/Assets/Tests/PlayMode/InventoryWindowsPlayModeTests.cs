@@ -690,7 +690,8 @@ namespace Mmorpg.Client.Tests.PlayMode
                 0,
                 0,
                 ammunition,
-                quantity);
+                quantity,
+                fallsForward: false);
         }
 
         private static InventoryItem CreateItem(string definitionId, int quantity)

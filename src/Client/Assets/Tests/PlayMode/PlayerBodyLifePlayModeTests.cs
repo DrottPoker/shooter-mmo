@@ -7,7 +7,7 @@ using UnityEngine.TestTools;
 
 namespace Mmorpg.Client.Tests.PlayMode
 {
-    // The player body plays the handmade Death clip from its Animator when its character dies, and
+    // The player body plays the selected fall from its Animator when its character dies, and
     // closes its eyes. See docs/UNITY_CLIENT_ARCHITECTURE.md, Player Bodies and Eyelids.
     public sealed class PlayerBodyLifePlayModeTests
     {
@@ -133,6 +133,30 @@ namespace Mmorpg.Client.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TheSameBodyCanFallForwardThenBackwardAfterRespawn()
+        {
+            var life = SpawnCombined();
+            var animator = life.GetComponent<Animator>();
+            foreach (var forward in new[] { true, false })
+            {
+                life.ShowLifeState(false);
+                yield return null;
+                life.ShowLifeState(true, forward);
+                yield return null;
+                yield return null;
+                animator.Update(0.3f);
+                var state = animator.GetCurrentAnimatorStateInfo(0);
+                Assert.That(state.shortNameHash, Is.EqualTo(HumanLocomotion.DeathStateId(forward)));
+                Assert.That(state.normalizedTime, Is.InRange(0.1f, 0.9f));
+                animator.Update(2f);
+                life.ShowLifeState(true, forward);
+                yield return null;
+                Assert.That(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, Is.GreaterThanOrEqualTo(1f));
+                Assert.That(animator.IsInTransition(0), Is.False);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ABodyFirstSeenDeadLiesInTheEndPoseAtOnce()
         {
             var life = Spawn();
@@ -151,7 +175,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         {
             var life = Spawn();
             yield return null;
-            life.ShowLifeState(true);
+            life.ShowLifeState(true, forward: true);
             yield return null;
             var animator = life.GetComponent<Animator>();
             animator.Rebind();
@@ -160,7 +184,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             yield return null;
 
             var state = animator.GetCurrentAnimatorStateInfo(0);
-            Assert.That(state.shortNameHash, Is.EqualTo(DeathState));
+            Assert.That(state.shortNameHash, Is.EqualTo(HumanLocomotion.DeathStateId(true)));
             Assert.That(state.normalizedTime, Is.GreaterThanOrEqualTo(1f));
         }
 
@@ -185,6 +209,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         public IEnumerator APlayerCorpseIsTheBodyLyingInTheLastPoseOfDeath()
         {
             Assert.That(PlayerCorpseBodies.IsPlayerCorpse(PlayerCorpseBodies.PresentationKey), Is.True);
+            Assert.That(PlayerCorpseBodies.IsPlayerCorpse(PlayerCorpseBodies.ForwardPresentationKey), Is.True);
             // The key a Mob corpse sends keeps the generic capsule.
             Assert.That(PlayerCorpseBodies.IsPlayerCorpse("corpse.mob"), Is.False);
             var prefab = Spawn().GetComponent<PlayerBodyAppearance>();
@@ -213,6 +238,14 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(bounds.min.y, Is.GreaterThan(-0.1f));
                 Assert.That(Mathf.Max(bounds.size.x, bounds.size.z), Is.GreaterThan(1.3f));
 
+                var forwardKey = PlayerCorpseBodies.KeyOf("Human_Male", BodyLook.Default, true);
+                Assert.That(corpses.TryGet(forwardKey, prefab, BodyLook.Default, meshes, bodyMaterials,
+                    out var forward, out _, out _, fallsForward: true), Is.True);
+                Assert.That(forward, Is.Not.SameAs(mesh));
+                Assert.That(forward.bounds.max.y, Is.LessThan(0.6f));
+                Assert.That(forward.bounds.min.y, Is.GreaterThan(-0.1f));
+                Assert.That(forward.bounds.center.z, Is.GreaterThan(bounds.center.z + 0.5f));
+
                 // Another look, such as a corpse still wearing a cloak, bakes a body of its own,
                 // and a look no corpse shows any more is destroyed.
                 var cloaked = BodyLook.Default.WithGarment("WoolCloak", true);
@@ -221,7 +254,13 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(corpses.TryGet(cloakedKey, prefab, cloaked, meshes, bodyMaterials, out var wrapped, out _), Is.True);
                 Assert.That(wrapped, Is.Not.SameAs(mesh));
                 Assert.That(wrapped.vertexCount, Is.GreaterThan(mesh.vertexCount));
-                Assert.That(corpses.Count, Is.EqualTo(2));
+                var proneKey = PlayerCorpseBodies.KeyOf("Human_Male", cloaked, true);
+                Assert.That(corpses.TryGet(proneKey, prefab, cloaked, meshes, bodyMaterials,
+                    out var prone, out _, out _, fallsForward: true), Is.True);
+                // Match the settled live cloak at the calves. Without a cloth step it peaks at 0.57 m.
+                var calves = prone.vertices.Where(vertex => vertex.z > 0.2f && vertex.z < 0.4f);
+                Assert.That(calves.Max(vertex => vertex.y), Is.EqualTo(0.389f).Within(0.01f));
+                Assert.That(corpses.Count, Is.EqualTo(4));
                 corpses.KeepOnly(new[] { cloakedKey });
                 yield return null;
                 Assert.That(corpses.Count, Is.EqualTo(1));

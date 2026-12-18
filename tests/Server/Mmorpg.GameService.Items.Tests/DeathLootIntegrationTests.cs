@@ -10,6 +10,7 @@ using Mmorpg.GameService.Items.Persistence;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
+using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 using Npgsql;
 
@@ -699,7 +700,7 @@ public sealed class DeathLootIntegrationTests
             0d,
             0d,
             1d,
-            CorpsePresentationKey);
+            WorldActorCorpseRules.ForwardPlayerCorpsePresentationKey);
         await using var host = await CorpseApiTestHost.StartAsync(
             context,
             WorkerId,
@@ -740,11 +741,17 @@ public sealed class DeathLootIntegrationTests
             ItemTransactionErrorCodes.WorkerRuntimeChanged,
             await ReadProblemCodeAsync(wrongRuntime));
 
+        using var invalidPose = await host.Client.PostAsJsonAsync(
+            deathPath,
+            request with { PresentationKey = "corpse.mob" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPose.StatusCode);
+
         using var committed = await host.Client.PostAsJsonAsync(deathPath, request);
         Assert.Equal(HttpStatusCode.OK, committed.StatusCode);
         var partition = await committed.Content.ReadFromJsonAsync<PlayerDeathPartitionResponse>();
         Assert.NotNull(partition);
         Assert.Equal(request.DeathEventId, partition.DeathEventId);
+        Assert.Equal(request.PresentationKey, partition.Corpse.PresentationKey);
 
         using var wrongOwner = await host.Client.GetAsync(
             $"/api/simulation-workers/another-worker/corpses?workerRuntimeId={WorkerRuntimeId}&shardId={ShardId}");
@@ -758,7 +765,9 @@ public sealed class DeathLootIntegrationTests
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
         var restore = await restored.Content.ReadFromJsonAsync<CorpseRestoreResponse>();
         Assert.NotNull(restore);
-        Assert.Equal(partition.Corpse.CorpseId, Assert.Single(restore.Corpses).CorpseId);
+        var restoredCorpse = Assert.Single(restore.Corpses);
+        Assert.Equal(partition.Corpse.CorpseId, restoredCorpse.CorpseId);
+        Assert.Equal(request.PresentationKey, restoredCorpse.PresentationKey);
 
         await EconomyAudit.AssertCleanAsync(context);
     }

@@ -286,7 +286,8 @@ public sealed class StressSoakTests
         Assert.Equal(PlayingLeaveReadiness.Busy, PlayingLeaveSafety.Evaluate(body, roleSetUp: true));
         body.View.ApplyCombatantState(Combatant(101, 3));
         body.View.ApplyOwnerCombatState(new RealtimeOwnerCombatState(
-            2, 2, 90, 100, 100, 100, RealtimeCombatLifeState.Alive, 1, 0, true, 0, RealtimeCombatAttackStatus.Idle, 0, 0, Guid.Empty, 0));
+            2, 2, 90, 100, 100, 100, RealtimeCombatLifeState.Alive, 1, 0, true, 0, RealtimeCombatAttackStatus.Idle, 0, 0, Guid.Empty, 0,
+            fallsForward: false));
         Assert.Equal(PlayingLeaveReadiness.Busy, PlayingLeaveSafety.Evaluate(body, roleSetUp: true));
     }
 

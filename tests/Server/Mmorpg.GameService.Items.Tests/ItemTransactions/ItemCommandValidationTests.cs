@@ -68,6 +68,7 @@ public sealed class ItemCommandValidationTests
     public void PlayerDeathCommandValidationRejectsWithStableCodes()
     {
         PlayerDeathCommandHandler.ValidatePlayerDeathCommand(Death());
+        PlayerDeathCommandHandler.ValidatePlayerDeathCommand(Death() with { PresentationKey = "corpse.remains.forward" });
         AssertDeathRejected(
             Death() with { DeathEventId = Guid.Empty },
             ItemTransactionErrorCodes.DeathEventConflict,
@@ -79,7 +80,7 @@ public sealed class ItemCommandValidationTests
         AssertDeathRejected(
             Death() with { PresentationKey = "corpse.other_crate" },
             ItemTransactionErrorCodes.DeathEventConflict,
-            "Player death must use the authoritative generic corpse presentation key.");
+            "Player death must use a player corpse presentation key.");
         AssertDeathRejected(
             Death() with { PositionZ = 2_000_000d },
             ItemTransactionErrorCodes.DeathEventConflict,

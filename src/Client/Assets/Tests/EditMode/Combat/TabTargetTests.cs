@@ -215,7 +215,7 @@ namespace Mmorpg.Client.Tests.EditMode
             RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive)
         {
             var dead = lifeState == RealtimeCombatLifeState.Dead;
-            return new RealtimeCombatantState(entityId, 1, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false);
+            return new RealtimeCombatantState(entityId, 1, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false, fallsForward: false);
         }
 
         private static RealtimeOwnerCombatState Owner(RealtimeCombatLifeState lifeState)
@@ -237,7 +237,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 Guid.Empty,
-                0);
+                0,
+                fallsForward: false);
         }
     }
 }

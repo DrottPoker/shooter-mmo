@@ -8,6 +8,7 @@ using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Items.Transactions.Domain;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.Server.Common.Identity;
+using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.GameService.Items.Transactions.Handlers;
@@ -480,14 +481,11 @@ internal sealed class PlayerDeathCommandHandler
         }
 
         if (!IsPresentationKey(command.PresentationKey)
-            || !string.Equals(
-                command.PresentationKey,
-                CorpseTransformRules.PlayerCorpsePresentationKey,
-                StringComparison.Ordinal))
+            || !WorldActorCorpseRules.IsPlayerCorpsePresentationKey(command.PresentationKey))
         {
             ItemTransactionContext.Reject(
                 ItemTransactionErrorCodes.DeathEventConflict,
-                "Player death must use the authoritative generic corpse presentation key.");
+                "Player death must use a player corpse presentation key.");
         }
 
         if (command.Killer is not null
