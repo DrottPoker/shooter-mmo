@@ -336,6 +336,7 @@ namespace Mmorpg.Client.Combat
         {
             return first.MaximumHealth == second.MaximumHealth
                 && first.LifeState == second.LifeState
+                && first.FallsForward == second.FallsForward
                 && first.InCombat == second.InCombat
                 && first.TargetEntityId == second.TargetEntityId
                 && first.TaggedByEntityId == second.TaggedByEntityId
@@ -353,6 +354,7 @@ namespace Mmorpg.Client.Combat
             return first.Health == second.Health
                 && first.MaximumHealth == second.MaximumHealth
                 && first.LifeState == second.LifeState
+                && first.FallsForward == second.FallsForward
                 && first.LifeSequence == second.LifeSequence
                 && first.RespawnTick == second.RespawnTick
                 && first.InCombat == second.InCombat

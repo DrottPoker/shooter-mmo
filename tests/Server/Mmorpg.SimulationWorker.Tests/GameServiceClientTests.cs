@@ -5,6 +5,7 @@ using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Server.Common.Contracts;
 using Mmorpg.SimulationWorker.GameServiceApi;
+using Mmorpg.WorldData.Actors;
 
 namespace Mmorpg.SimulationWorker.Tests;
 
@@ -954,6 +955,12 @@ public sealed class GameServiceClientTests
         var killer = body.RootElement.GetProperty("killer");
         Assert.Equal("mob", killer.GetProperty("kind").GetString());
         Assert.Equal("mob.wolf", killer.GetProperty("id").GetString());
+
+        var wrongPose = await client.ProcessPlayerDeathAsync(
+            simulationSessionId,
+            requestBody with { PresentationKey = WorldActorCorpseRules.ForwardPlayerCorpsePresentationKey },
+            CancellationToken.None);
+        Assert.False(wrongPose.Succeeded);
     }
 
     [Fact]

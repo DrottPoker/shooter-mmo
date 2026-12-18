@@ -90,7 +90,7 @@ public sealed class MobCorpseLifecycleService(
 {
     // The remains of a Mob without its own corpse model. A Mob's corpse uses its own key, such as
     // corpse.mob.feral_wolf, and keeps the yaw it died at, so the client lays the Mob down as it
-    // fell. Player corpses use corpse.remains, which the client lays down as a body.
+    // fell. A player corpse carries the pose of the character's fall.
     public const string DefaultPresentationKey = WorldActorCorpseRules.MobCorpsePresentationKey;
 
     private const string MobCorpseEmptyCode = "mob_corpse_empty";

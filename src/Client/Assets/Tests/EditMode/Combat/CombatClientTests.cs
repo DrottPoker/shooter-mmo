@@ -38,6 +38,9 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(state.TryGetCombatant(7, out current), Is.True);
             Assert.That(current.LifeState, Is.EqualTo(RealtimeCombatLifeState.Dead));
             Assert.That(current.StateRevision, Is.EqualTo(3));
+            Assert.That(state.TryApplyCombatant(
+                Combatant(7, 3, 0, RealtimeCombatLifeState.Dead, fallsForward: true), out error), Is.False);
+            Assert.That(error, Does.Contain("conflicts"));
 
             Assert.That(state.TryApplyCombatant(Combatant(9, 1, 50), out error), Is.True, error);
             Assert.That(
@@ -107,6 +110,9 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(state.TryApplyOwner(Owner(4, 1, RealtimeCombatLifeState.Dead), out error), Is.True, error);
             Assert.That(state.Owner.LifeState, Is.EqualTo(RealtimeCombatLifeState.Dead));
             Assert.That(state.Owner.AttackStatus, Is.EqualTo(RealtimeCombatAttackStatus.Dead));
+            Assert.That(state.TryApplyOwner(
+                Owner(4, 1, RealtimeCombatLifeState.Dead, fallsForward: true), out error), Is.False);
+            Assert.That(error, Does.Contain("conflicts"));
         }
 
         [Test]
@@ -535,7 +541,8 @@ namespace Mmorpg.Client.Tests.EditMode
             ulong entityId,
             long revision,
             int health,
-            RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive)
+            RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive,
+            bool fallsForward = false)
         {
             return new RealtimeCombatantState(
                 entityId,
@@ -549,7 +556,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 false,
-                fallsForward: false);
+                fallsForward);
         }
 
         // A living player out of combat that regains the amount at the tick and every second
@@ -592,7 +599,8 @@ namespace Mmorpg.Client.Tests.EditMode
             uint lifeSequence,
             RealtimeCombatLifeState lifeState,
             uint serverTick = 100,
-            int health = 100)
+            int health = 100,
+            bool fallsForward = false)
         {
             var dead = lifeState == RealtimeCombatLifeState.Dead;
             return new RealtimeOwnerCombatState(
@@ -612,7 +620,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 Guid.Empty,
                 0,
-                fallsForward: false);
+                fallsForward);
         }
     }
 }
