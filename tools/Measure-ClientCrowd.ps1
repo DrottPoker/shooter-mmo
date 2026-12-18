@@ -517,7 +517,7 @@ function Invoke-CrowdUnityRun([string]$RunFolder, [string]$Mode, [int]$Count) {
     }
 }
 
-# A non-development build runs the same test coroutine without an Editor connection.
+# A non-development player records without the Editor or test assemblies.
 function Invoke-StandaloneCrowd([string]$RunFolder) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $benchmarkPlayer
@@ -700,7 +700,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
 
         $private = New-Object System.Collections.Generic.List[object]
-        foreach ($memory in @($result.memory)) {
+        foreach ($memory in @($result.memory | Where-Object { $null -ne $_ })) {
             $private.Add((Get-PrivateMemoryNear $loadPath (ConvertFrom-UtcText $memory.utc)))
         }
 

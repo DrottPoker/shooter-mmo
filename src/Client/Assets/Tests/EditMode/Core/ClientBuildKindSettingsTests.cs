@@ -54,7 +54,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(shipping.extraScriptingDefines, Is.Null.Or.Empty);
 
             var benchmark = ClientPlayerBuild.PlayerOptions(local, folder, true);
-            Assert.That(benchmark.options, Is.EqualTo(shipping.options | BuildOptions.IncludeTestAssemblies));
+            Assert.That(benchmark.options, Is.EqualTo(shipping.options));
             Assert.That(benchmark.options & BuildOptions.Development, Is.EqualTo(BuildOptions.None));
             Assert.That(benchmark.extraScriptingDefines, Is.EqualTo(new[] { "MMORPG_CROWD_BENCHMARK" }));
 

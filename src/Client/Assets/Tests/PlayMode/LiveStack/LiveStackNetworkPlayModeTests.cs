@@ -210,7 +210,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         private IEnumerator CreateAccountAndCharacter()
         {
             AuthResponse account = null;
-            yield return LiveStackWalker.CreateAccountAndCharacter(api, BaseUrl, "Net", (value, created) =>
+            yield return LiveStackAccount.CreateAccountAndCharacter(api, BaseUrl, "Net", (value, created) =>
             {
                 account = value;
                 character = created;

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Mmorpg.Client.Api;
+using Mmorpg.Client.App;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Networking;
 using Mmorpg.Client.Ui;
@@ -205,7 +206,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             var username = "live_" + suffix;
             account = null;
             ApiError error = null;
-            yield return LiveStackWalker.Register(
+            yield return LiveStackAccount.Register(
                 api,
                 BaseUrl,
                 new RegisterAccountRequest

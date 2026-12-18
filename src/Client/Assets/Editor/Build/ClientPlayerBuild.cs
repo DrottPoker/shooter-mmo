@@ -68,7 +68,6 @@ namespace Mmorpg.Client.Editor
                     throw new ArgumentException("The crowd benchmark requires a separate local release build.");
                 }
 
-                options.options |= BuildOptions.IncludeTestAssemblies;
                 options.extraScriptingDefines = new[] { "MMORPG_CROWD_BENCHMARK" };
             }
 

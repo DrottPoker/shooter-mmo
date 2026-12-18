@@ -1619,11 +1619,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps
 For release timings use the second command. It builds once with
 `Build-Client.ps1 -Environment local -CrowdBenchmark` and starts that same
 Windows executable afresh for each tier. This is a separate local benchmark
-in `Builds/local-release-crowd` with the release settings, test assemblies
-and a driver for the crowd coroutine. It runs with development mode off.
-Keep this build out of distributions. A normal release includes neither
-the test assemblies nor the driver. The script requires a successful exit,
-the marker written after the assertions, a complete crowd and
+in `Builds/local-release-crowd` with the release settings and a driver for
+the client's frame recorder. It runs with development mode off and without
+test assemblies. Keep this build out of distributions. A normal release
+excludes the driver. The script requires a successful exit,
+the marker written after the checks, a complete crowd and
 `developmentBuild: false` in the IL2CPP result. The ordinary Unity test
 players keep development mode on for their connection to the Editor even
 when compiled with release settings.
