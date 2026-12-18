@@ -12,139 +12,26 @@ Mob is defined is in [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md).
 
 ## Status
 
-Implemented: the [ability definitions](#ability-definitions) as content, compiled
-and validated into the ability catalog, as
-[Abilities](../content/README.md#abilities) describes, with three abilities:
-Heavy Strike, Fire Bolt, and Mend. The [amount](#amounts) calculation is shared
-code. The one target of the [auto attack](GAME_DESIGN.md#auto-attack) exists,
-as [Combat](GAME_FEATURES.md#combat) describes.
+| Playable now | Rule | Try it |
+| --- | --- | --- |
+| Heavy Strike and Fire Bolt | [Instant and cast damage](#casting), [amounts](#amounts) and [cooldowns](#cooldowns) | [Abilities](MANUAL_TESTING.md#abilities) |
+| Mend | [Friendly targeting and self-healing](#the-target) | [Casting Mend](MANUAL_TESTING.md#casting-mend) |
+| One target, target frame and the character's own cast bar | [Target selection](#the-target) and [range](#range) | [Combat](MANUAL_TESTING.md#combat) |
+| Abilities window and two saved bars per character | [Ability and action bars](#the-ability-bar-and-the-action-bar) | [Stored bar](MANUAL_TESTING.md#the-stored-ability-bar) and [drag and drop](MANUAL_TESTING.md#the-abilities-window) |
+| Minor Healing Potion and Minor Mana Potion | [Consumables](#consumables) with a shared cooldown | [Drinking a potion](MANUAL_TESTING.md#drinking-a-potion) |
 
-Implemented as well: using an instant ability whose effects all deal damage to a
-hostile target. SimulationWorker takes an intent in the combat phase of the next
-tick, checks the [requirements](#requirements) there, refuses an ability out
-of range or while moving, spends the mana and the arrow, starts the ability's
-own cooldown and the global cooldown, puts the caster in combat, rolls the
-damage at once, and answers. The damage goes through the hit path of the auto
-attack: a Melee ability's at once, and a Magic or Ranged ability's when its
-projectile lands after the flight; the target enters combat when the hit
-reaches it. It sends the owner
-its running cooldowns on the join and after every change. Heavy Strike works end
-to end. A released ability
-plays the caster's attack clip as a placeholder, and a Magic or Ranged one
-flies the projectile of its weapon's attacks up to the impact tick that its
-release names. The messages are in
-[Realtime Protocol](REALTIME_PROTOCOL.md).
+The [catalog](../content/README.md#abilities) defines the abilities.
+[Game Features](GAME_FEATURES.md#abilities-and-casting) explains the controls,
+icons, animations and feedback. [Service Features](SERVICE_FEATURES.md#target-based-combat)
+covers intent processing, checks, spending and persistence. The catalog
+follows the same [World entry checks](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
+as other gameplay data.
 
-Implemented as well: [casting](#casting) of a damage ability with a cast time,
-which Fire Bolt proves. The cast starts in the combat phase with the global
-cooldown and spends nothing, holds the auto attack, and releases at its release
-tick through the same code as an instant ability; it cancels on the causes of
-[Casting](#casting) as built. A Damage effect of a Magic or Ranged ability
-flies at the projectile speed of the caster's main-hand weapon and lands
-through the projectile path of the auto attack; this holds for an instant one
-too. The client shows the character's own cast in a cast bar above the message
-line, marks the slot of the cast, says that a press during the cast is not
-sent, and walks no approach while the cast runs, as
-[Combat](GAME_FEATURES.md#combat) describes.
-
-Implemented as well: the Heal effect and the friendly target rule with the
-caster as the fallback, which Mend proves. SimulationWorker resolves the
-recipient at the target step of the [requirements](#requirements) and never
-refuses a heal for its target: the named target when it is another living
-character in the caster's view that the caster may not attack, by the same
-rule that refuses an attack on it, and the caster in every other case, such as
-no target, a Mob, a character that may be attacked, or a dead or unseen one.
-Range and line of sight hold only toward another character. A heal needs no
-weapon and never engages: it neither changes the attack target nor starts or
-stops an attack, and it never changes its recipient's combat; it puts the
-caster in combat only when another recipient is in combat as the heal lands,
-and a heal on the caster itself leaves the caster's combat as it was. Its cast
-holds the auto attack like any cast. The heal lands at the release, never as a
-projectile, restores its amount up to the maximum health, and is never
-critical, dodged, blocked, or reduced; it makes no random roll, so the damage
-rolls after it stay as they were. `Healed` tells every viewer the health
-restored, and the client shows it as a green number over the recipient. The
-client sends a heal on a friend with the friend's id and every other heal
-with no target, walks to a friend out of the range first, and never walks for
-a heal on the character itself, as [Combat](GAME_FEATURES.md#combat)
-describes.
-
-Implemented as well: [the target](#the-target) in the client. A click selects
-or attacks, `Tab` picks hostiles, a ring on the ground marks the target, and
-the target frame and the abilities use it, as
-[Combat](GAME_FEATURES.md#combat) describes.
-
-Implemented as well: the ability catalog for GameService and the client, and
-[the ability bar](#the-ability-bar-and-the-action-bar) in a combat HUD with a
-player frame and a target frame. GameService serves the compiled catalog as a
-content file, and the client resolves it at start like the other catalogs,
-without their restart check, as
-[Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
-describes. The
-bar has ten slots and shows the character's stored bar as the worker sends it;
-the keys 1 to 9 and 0 or a click use a slot on the selected target. A slot shows the ability's icon, its key, the running
-cooldown and the global cooldown, and why it cannot be used now. A slot that
-shows Out of range attacks a hostile target, which walks the character in, and
-uses the ability once it stands still in range, as
-[Combat](GAME_FEATURES.md#combat) describes. Every refusal shows its reason on a
-line above the bar, and a tooltip shows the ability's numbers for the
-character. The Debug menu (F2) keeps its Abilities tab as a check.
-
-Implemented as well: the stored ability bar. GameService stores each
-character's bar of ten slots, so it follows the character to every Shard and
-client, and checks only its shape. A character without a stored bar, such as a
-new one, and every development bot get the default bar: the abilities of the
-catalog in ordinal id order from slot 1, as many as the slots take. This rule
-stands in for [ability progression](#deferred-work), which decides later which
-abilities a character has. SimulationWorker refuses an ability that is not on
-the bar, right after the check that the ability exists, and stores a change
-that names only abilities of its catalog; the bar can change at any time, also
-in combat, and a change leaves the cooldowns as they are. A stored ability that
-the worker's catalog lacks shows as an empty slot and stays stored until the
-player puts something else in that slot. How the servers
-implement it is in
-[Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
-
-Implemented as well: the Abilities window, which `K` opens. It lists every
-ability of the catalog, which every character knows until
-[ability progression](#deferred-work) decides which it has, and the player
-drags an ability from it onto a slot of the bar. While the window is open, the
-slots of the bar can be dragged too, to trade places or to empty a slot; with
-it closed they do not drag, so a fight never rearranges the bar by accident.
-One drop is one stored change of the whole bar, and the slots change only when
-the worker sends the stored bar. The Debug menu's Abilities tab keeps its bar
-section as a check. What the player sees is in [Combat](GAME_FEATURES.md#combat).
-
-Implemented as well: [consumables](#consumables), with the Minor Healing Potion
-and the Minor Mana Potion, which share one cooldown group; their numbers are in
-[Abilities](../content/README.md#abilities). A right-click on a carried potion in
-the inventory uses it, the worker checks it and GameService spends one, and the
-tooltip shows what it restores and its cooldown, as
-[Combat](GAME_FEATURES.md#combat) describes.
-
-Implemented as well: [the action bar](#the-ability-bar-and-the-action-bar), a
-second row of ten slots directly above the ability bar. GameService stores each
-character's action bar of ten item definitions beside its ability bar and
-checks only its shape; a character without a stored bar has an empty one, and
-SimulationWorker stores a change only when every item on it is a consumable of
-its catalog. A slot shows the item's icon, its key `Shift+1` to `Shift+0`, how
-many the character carries in the Permanent Inventory and the equipped Bag, and
-the running cooldown of the item's group; a slot of an item the character
-carries none of is dimmed and keeps its item. A key or a click uses the item
-through the same item operation as a right-click in the inventory. An item
-dragged from any inventory window, also the Bank or a corpse, onto a slot puts
-its definition there and stays where it was; any other item is refused with a
-reason. While an inventory window is open, the action bar's slots can be
-dragged to trade places or to empty a slot. What the player sees is in
-[Combat](GAME_FEATURES.md#combat), and how the servers implement it is in
-[Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
-
-Planned: everything else below, in the order of [First Slices](#first-slices):
-the target rules of the caster only and of no target, other action bar entries
-such as food, drink, and mounts, the cast of other characters and of the target
-in the target frame,
-status effects, the Interrupt effect, cast animations and effects, and the icon
-of a definition.
+The sections below also describe planned rules. Caster-only and untargeted
+abilities, other characters' cast bars, dedicated cast animations, status
+effects, Interrupt, definition-level icons and actions beyond consumables
+remain planned. See [First Slices](#first-slices) and
+[Deferred Work](#deferred-work).
 
 ## Goals
 
@@ -299,8 +186,9 @@ Examples of the shape, not of final values:
   points add one damage per second. An ability with a high stat share is
   therefore what rewards a character that gathers Power.
 - Healing uses Healing Power and never Magic Power, as
-  [Healing](GAME_DESIGN.md#healing) decides. A heal is never dodged, blocked, or
-  reduced by a defense.
+  [Healing](GAME_DESIGN.md#healing) decides. A heal cannot be critical,
+  dodged, blocked or reduced by a defense. It restores at most the missing
+  health and leaves subsequent damage rolls unchanged.
 - All amounts are whole numbers, calculated with the deterministic math of the
   rest of combat: the weapon share and the stat share are added and divided by
   100 once, rounded half away from zero, and an amount is never below 0.
@@ -453,7 +341,8 @@ cooldown group, its cooldown, and one to four effects, as
 ## The Target
 
 A character has one target at a time. The client keeps it; the worker keeps
-only the target of the auto attack, and every ability intent names its target.
+only the target of the auto attack. An intent can omit the target for a
+self-heal.
 
 - A left click on a Mob, or on a character that can be attacked, makes it the
   target and attacks it, as [Auto Attack](GAME_DESIGN.md#auto-attack)
@@ -496,16 +385,21 @@ An attack ability never picks a hostile for the player. A healer that wants to
 heal another character clicks it first and clicks the hostile again to go on
 fighting.
 
-The target frame shows the target's name, health, cast, and status effects.
+The target frame shows the target's name and health. Displaying its cast
+and status effects is planned.
 
 ## The Ability Bar And The Action Bar
 
 | | Ability bar | Action bar |
 | --- | --- | --- |
 | Slots | 10 | 10 |
-| Holds | Abilities | Usable items and other actions that are not abilities: food, drink, potions, mounts |
+| Holds | Abilities | Consumable items |
 | Global cooldown | Per ability | Never |
 
+- A character without saved bars starts with the catalog's abilities in
+  ordinal id order up to the slot limit and an empty action bar. A stored
+  ability missing from the catalog leaves a blank slot until replaced.
+  Changing a bar preserves cooldowns.
 - Neither bar grows. A new ability takes the place of another on the ability
   bar instead of adding a bar.
 - A slot shows its icon, its key, the cooldown as it runs, and why it cannot be
@@ -515,9 +409,8 @@ The target frame shows the target's name, health, cast, and status effects.
   never the Bank, and uses one from the inventory; the worker picks the stack as
   for any use. A slot keeps its item when the character carries none, dimmed
   with the count 0, and a use of it says so and sends nothing.
-- As built, the action bar holds consumables only: the worker refuses a bar
-  with any other item, and the client refuses such a drop before it sends.
-  Food, drink, and mounts join it when they exist.
+- Both client and worker reject other items. Food, drink and mounts are
+  planned.
 - The ability bar uses the keys `1` to `9` and `0`, and the action bar `Shift`
   with the same digits. With `Shift` held a digit uses only the action bar.
 - Both bars are stored for the character, so they follow it to every Shard and
@@ -537,9 +430,9 @@ The target frame shows the target's name, health, cast, and status effects.
 | GameService | The stored bars of a character, and the item transaction that spends a consumable |
 | Unity client | The bars, the target frame, the cast bar, the notices, and the animations |
 
-- The client sends one intent per use: the ability and the entity it is used
-  on. The intent always names its target, so how a client picks the target can
-  change without a change to the server.
+- The client sends one intent with the ability and the target id, or no
+  target for a self-heal. The worker resolves the recipient using
+  [the target rule](#the-target).
 - SimulationWorker takes an intent when it arrives only as far as the peer,
   the message, and the rate limit go. The ability takes effect in the combat
   phase of the next tick, in the order the intents arrived, after the

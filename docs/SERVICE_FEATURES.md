@@ -1,10 +1,15 @@
 # Service Features
 
-This document owns the implemented server behavior as seen from outside the
-processes: the GameService HTTP API and its authentication, the error codes,
-the timings, limits, defaults, and configuration options, persistence and
-maintenance, the implemented behavior of each server area, and what is not
-implemented yet.
+Use this reference for server behavior, API contracts and configuration.
+
+- [GameService routes](#gameservice-http-surface), [rate limits](#rate-limits),
+  [Social API](#social-api), [errors](#error-codes) and [defaults](#configuration-defaults).
+- [Shard placement](#shard-discovery-and-placement), [version checks](#versions-of-a-join),
+  [UDP transport](#realtime-udp-transport) and [outages](#gameservice-outage).
+- [Movement](#server-authoritative-movement), [actors](#world-actors-and-interaction),
+  [combat](#target-based-combat), [items](#items-and-corpses) and [quests](#quests).
+- [Content delivery](#content-files), [persistence](#persistence-and-maintenance)
+  and [shutdown](#orderly-shutdown).
 
 The topology and the boundaries behind this behavior are in
 [Project Architecture](PROJECT_ARCHITECTURE.md), the GameService module
@@ -28,7 +33,7 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/accounts/logout` | Account session, rate limited | Revoke the current session and its dependent access |
 | `DELETE /api/accounts/sessions/{sessionId}` | Account session, rate limited | Revoke an owned session |
 | `GET /api/content` | Public, rate limited | Return the content manifest: every served content file with its revision and URL, as [Content Files](#content-files) describes |
-| `GET /api/content/{kind}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current item or quest catalog as an immutable file |
+| `GET /api/content/{kind}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current item, quest or ability catalog as an immutable file |
 | `GET /api/content/text-table/{locale}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current text table of a locale as an immutable file |
 | `GET /api/characters` | Account session, rate limited | List owned characters with their body models |
 | `POST /api/characters` | Account session, rate limited | Create a character with its body model and look, checked against `content/characters/appearance.json`, or with the default look of the default body model when the request names none |
@@ -41,6 +46,11 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/characters/{characterId}/item-operations/split` | Owning offline account session, rate limited | Split a stack into an exact destination slot |
 | `POST /api/characters/{characterId}/item-operations/merge` | Owning offline account session, rate limited | Merge compatible stacks |
 | `POST /api/characters/{characterId}/item-operations/destroy` | Owning offline account session, rate limited | Perform allowed player destruction with a server-owned reason |
+| `POST /api/social/tickets` | Account session, rate limited | Issue a [social connection ticket](#social-api) |
+| `POST /internal/social/consume` | SocialService | Consume a ticket |
+| `POST /internal/social/sessions` | SocialService | Validate account sessions and return current locations and mutes |
+| `POST /internal/social/lookup` | SocialService | Look up a character by name |
+| `POST /internal/social/filters` | SocialService | Project account filters to Shards |
 | `GET /api/shards` | Public, rate limited | List logical shards, status, players, and capacity |
 | `POST /api/shards/{shardId}/join` | Account session, rate limited | Place an owned character and issue a ticket: its public id and its transport key. The request names the client's protocol version, simulation revision and content revision, and a client that does not fit the Shard's worker gets `409`, as [Shard Discovery And Placement](#shard-discovery-and-placement) describes |
 | `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and return the lease and the Shard's rule set |
@@ -71,7 +81,8 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `GET /health/live` | Public, no rate limit | Report process liveness |
 | `GET /health/ready` | Public, no rate limit | Verify obligatory dependencies; `503` with the status `stopping` from the stop signal on, as [Orderly Shutdown](#orderly-shutdown) describes |
 
-Every route's limit is in [Rate Limits](#rate-limits). Route parameters named
+[Rate Limits](#rate-limits) lists limits and exemptions. The table uses
+`{id}` for the simulation session id. Route parameters named
 `characterId`, `sessionId`, `simulationSessionId`, and `corpseId` must be GUIDs. The public shard list never exposes a
 SimulationWorker host, port, or runtime id. That endpoint appears only in a
 successful short-lived placement response.
@@ -100,8 +111,8 @@ uses them.
 
 ## Rate Limits
 
-Every route that a client can reach without worker credentials has a
-fixed-window limit. A rejected request gets `429` with `rate_limit_exceeded` in
+Public and account routes use fixed windows, with the exceptions listed
+below. A rejected request gets `429` with `rate_limit_exceeded` in
 Problem Details and a `Retry-After` in whole seconds that counts down to the end
 of the current window, and the next window starts with its full permits. Limits
 per client address use [the client's address](#the-clients-address), with one
@@ -113,11 +124,12 @@ share a window.
 | Routes | Caller | How often a legitimate client calls | Limit |
 | --- | --- | --- | --- |
 | `POST /api/accounts/register`, `POST /api/accounts/login` | Anonymous | Once per client start, and again after a mistyped password | `register` and `login`: `RateLimiting:Authentication`, 5 per 60 s per client address, each route in a window of its own, also in Redis across replicas as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
-| `GET /api/content` and the two content file routes | Anonymous | The manifest and about nine files at each client start | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
+| `GET /api/content` and the two content file routes | Anonymous | The manifest at startup and World entry, plus files missing from the build or cache | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
 | `GET /api/shards`, `GET /` | Anonymous: the client's Shard list and the root redirect | The Shard list when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for the two routes |
 | `GET /health/live`, `GET /health/ready` | The health checks of a proxy or an orchestrator | A health check every few seconds | None: a prober that is answered `429` is taken for a service that is down, and the routes answer from the stop signal on. Readiness shares one dependency check among the callers that ask within a second, so asking as often as possible costs one check a second, and it lists Redis only while something uses it, as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
-| `POST /api/shards/{shardId}/join`, `POST /api/characters`, `POST /api/accounts/logout`, `DELETE /api/accounts/sessions/{sessionId}`, and the four offline `item-operations` routes | Account session | Once per join, new character, logout, revoke, or item move, with a few retries | `account-action`: `RateLimiting:AccountActions`, 20 per 60 s per account, each route in a window of its own |
+| `POST /api/social/tickets`, `POST /api/shards/{shardId}/join`, `POST /api/characters`, `POST /api/accounts/logout`, `DELETE /api/accounts/sessions/{sessionId}`, and the four offline `item-operations` routes | Account session | Once per social connection, join, new character, logout, revoke or item move, with a few retries | `account-action`: `RateLimiting:AccountActions`, 20 per 60 s per account, each route in a window of its own |
 | `GET /api/accounts/me`, `GET /api/accounts/session`, `GET /api/characters`, `GET /api/character-appearance`, and the character's `item-state`, `bank`, `recovery`, and `quests` | Account session | A few at login and character select, and when a window opens | `account-read`: `RateLimiting:AccountReads`, 300 per 60 s per account, one window for these routes |
+| `/internal/social/*` | SocialService | Ticket consumption, session checks, name lookups and block changes | No rate limit. Requires [service authentication](#social-api). |
 | The worker routes | SimulationWorker with its service credentials | Every heartbeat, checkpoint, and player action of a Shard | None: they need worker credentials, and the worker bounds its own requests |
 | The development bot ticket and stack stress fixture routes | Development tools with their own secret | Hundreds at once for a bot population | None: they exist only in Development and answer only loopback callers |
 
@@ -720,8 +732,8 @@ covers a reconnect as well, because the worker that owns the session may have
 been replaced by another version. The Development bot ticket route takes
 `protocolVersion` and `simulationRevision` in its request and applies the same
 rules to the protocol version and the simulation revision; a bot has no baked
-World data to name. The client's texts for the codes and what each shows are in
-[Versioning](REALTIME_PROTOCOL.md#versioning).
+World data to name. See [Version Messages](GAME_FEATURES.md#version-messages)
+for the text shown to players.
 
 After placement checks the worker catalogs, a player request without
 `contentRevision` gets `409 client_update_required`. A different revision
@@ -1262,9 +1274,9 @@ SimulationWorker uses LiteNetLib and the versioned `GameProtocol` package.
   [Monitoring](MONITORING.md#simulationworker) lists.
 
 Join acceptance carries Shard and World identity, the Shard rules, and the
-initial carry tuple. A standalone client must be rebuilt when the protocol
-version changes, and a mismatched client receives the explicit protocol
-rejection path, as [Versioning](REALTIME_PROTOCOL.md#versioning) describes.
+initial carry tuple. [Versioning](REALTIME_PROTOCOL.md#versioning) defines
+which builds can connect. A supported older client can keep playing when
+the other [join checks](#versions-of-a-join) pass.
 
 ## UDP Resilience And Quotas
 
@@ -1545,8 +1557,8 @@ observers. Each peer has a visibility set:
   below 512, because the half of it that entries may fill has to hold one burst
   of 256 packets.
 
-This is process-local interest management for one complete shard. Cross-worker
-zone interest is deferred until zones exist.
+Interest management stays within one worker for the whole Shard. See
+[Scale Target](PROJECT_ARCHITECTURE.md#scale-target).
 
 ### Detail Radius
 
@@ -2082,7 +2094,7 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   [Mob Profiles](NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles) describes. A stat
   the profile does not list is 0, and mana and the Power stats are always 0, so
   a profile without stats gives the maximum health alone. Every hit uses the
-  set, as the damage item below describes; Healing Power has no effect yet.
+  set. Character heals use Healing Power as described below.
 - A character's Gear Power, in tenths, is the sum of the compiled Gear Power of
   its equipped items, each item once whatever its quantity, kept within an i32;
   an item whose definition the worker does not know adds nothing. Equipped
@@ -3648,7 +3660,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Auth:PasswordHashing:MaxConcurrency` | half of the logical processors, at least `1` | Password hashes that run at once, 1 to 256, as [Password Hashing Lane](#password-hashing-lane) describes |
 | `Auth:PasswordHashing:MaxWaitSeconds` | `10` | The longest a registration or login waits for its hash before it is refused with `auth_busy`, 1 to 10 seconds: a client allows a queued login 10 seconds on top of its request timeout, so the server may not queue longer |
 | `RateLimiting:Authentication:PermitLimit`, `WindowSeconds` | `5`, `60` | Login and registration requests per client address and window, each limited separately |
-| `RateLimiting:Public:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per client address and window to the Shard list, the health routes, and `/` together; 1 to 100,000 requests and 1 to 3,600 seconds |
+| `RateLimiting:Public:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per client address and window to the Shard list and `/` together; 1 to 100,000 requests and 1 to 3,600 seconds |
 | `RateLimiting:AccountActions:PermitLimit`, `WindowSeconds` | `20`, `60` | Requests per account and window to each route that creates work or state, as [Rate Limits](#rate-limits) lists them; 1 to 100,000 and 1 to 3,600 |
 | `RateLimiting:AccountReads:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per account and window to the account's read routes together; 1 to 100,000 and 1 to 3,600 |
 | `RedisAcceleration:Enabled`, `SessionCacheEnabled`, `AuthenticationRateLimitingEnabled` | `true` | Redis session cache and distributed rate limit |
@@ -3818,28 +3830,8 @@ content fail before UDP admission.
 
 ## Not Yet Implemented
 
-- HTTP item grant routes. Development grants use the guarded process-local
-  commands, and gameplay grants come only from NPC quest, Mob loot, vendor
-  purchase, and gathering paths.
-- Consume and use intents for potions, food, and other consumables.
-- Profession experience and levels, gathering success chances, other
-  professions, durable resource node state, limited vendor stock, dynamic
-  prices, buyback, and player trading.
-- The dialogue, crafting, and trainer capability business operations.
-- A threat table, Mob abilities beyond one attack, Mob groups that assist each
-  other, and the gear stats in combat: the Power stats, critical hits, armor,
-  magic defense, block, dodge, and resistances.
-- Durable unique actor state.
-- A production scheduler or fleet autoscaler.
-- Alert notifications to a chat or paging service, and a shared or staging
-  deployment of the monitoring stack.
-- Rigid-body collision and replicated dynamic collision transforms.
-- Body times per gameplay rule area and an instant logout in a safe city; a
-  body stays `LingeringBodySeconds` everywhere.
-
-The planned and open item rules are in
-[Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md#planned),
-the deferred actor work in
-[Deferred Work](NPC_AND_MOB_SYSTEM_DESIGN.md#deferred-work),
-and the deferred game features in
-[Deferred Features](GAME_DESIGN.md#deferred-features).
+See [Status By Area](PROJECT_OVERVIEW.md#status-by-area) for outstanding work,
+[planned item rules](INVENTORY_AND_DEATH_LOOT_DESIGN.md#planned) for inventory
+and [deferred actor work](NPC_AND_MOB_SYSTEM_DESIGN.md#deferred-work) for NPCs
+and Mobs. Development grants use [local commands](#development-item-commands).
+There is no HTTP item grant route.

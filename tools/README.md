@@ -1,9 +1,9 @@
 # Tools
 
 Scripts and programs that check, build, and operate the project. Run them from the repository
-root. The PowerShell scripts work in Windows PowerShell 5.1, and each explains its parameters in
-its header comment. The C# tools are projects of `Mmorpg.slnx` and run with
-`dotnet run --project tools/<Tool>`.
+root. The tables give paths relative to `tools/`. Use Windows PowerShell 5.1
+for the scripts and `dotnet run --project tools/<Tool>` for executable C#
+projects. Libraries are listed beside the tools that consume them.
 
 ## Daily Workflow
 
@@ -41,7 +41,6 @@ These run in CI and, when the changes call for them, in `Test-Changes.ps1`.
 | `ci/Test-QualityGate.ps1` | Exercises missing, failed and skipped results, Unity worker exit codes and merge evidence without external services |
 | `ci/UnityCheck.ps1` | Runs the Editor or headless Unity tests alongside .NET and collects the result |
 | `ci/VerifiedMerge.ps1` | Verifies the [CI evidence](../tests/README.md#continuous-integration) for a merge push |
-| `art/Verify-ArtAssets.ps1` | That every art asset is approved and every committed model and texture is its recorded export |
 
 ## Content And Protocol Compilers
 
@@ -58,6 +57,7 @@ ability compilers also write the [text table](../content/README.md#text-tables) 
 | `WorldActorCompiler/` | Compiles the actor definitions into the shared actor catalog and the actor spawns of every World against it |
 | `QuestCatalogCompiler/` | Compiles the quest catalog against the compiled items, the compiled actor catalog, and the compiled spawns of every World |
 | `AbilityCatalogCompiler/` | Compiles the ability catalog against the weapon families of the compiled items. See [Abilities](../content/README.md#abilities) |
+| `TextTableCompiler/` | Compiles or verifies the [handwritten text tables](../content/README.md#text-tables) |
 | `WorldCollisionCompiler/` | Compiles the collision chunks of every World, including the resource nodes that block movement, the water surfaces, and the deep water edges |
 | `ContentPipeline/` | The library the compilers share, also used by the Unity content tools |
 | `ProgressionTable/` | Prints the level table of `content/progression/progression-rules.json` for balancing: `dotnet run --project tools/ProgressionTable --configuration Release -- [--kills-per-hour 120] [--every 10]`. It compiles nothing. See [Progression Rules](../content/README.md#progression-rules) |
@@ -74,7 +74,7 @@ command names its own Compose project, so none touches another project's contain
 | Tool | Does |
 | --- | --- |
 | `New-DeploySecrets.ps1` | Makes `deploy/stack.env`, which Git ignores, with random secrets when it does not exist; `-Force` replaces it while no PostgreSQL volume holds the old password; it prints no secret |
-| `Start-DeployStack.ps1` | Builds the two images, makes the secrets when missing, starts the stack, waits until every service is healthy, copies the proxy's root certificate to `artifacts/deploy-stack`, and prints where the stack listens; `-NoBuild` and `-Telemetry` |
+| `Start-DeployStack.ps1` | Builds the service images, provisions missing secrets, starts the stack, waits until every service is healthy, copies the proxy's root certificate to `artifacts/deploy-stack`, and prints where the stack listens; `-NoBuild` and `-Telemetry` |
 | `Stop-DeployStack.ps1` | Stops the stack in order and removes its containers and network; `-RemoveVolumes` also removes its data |
 | `Test-DeployStack.ps1` | Starts the stack, plays through it with `DeploySmokeTest`, stops it in order, checks the stop and the logs, and exits with 0 only when every check held; `-KeepRunning`, `-RemoveVolumes`, `-NoBuild`, `-Telemetry`, and `-WalkSeconds` |
 | `DeployStackCommon.ps1` | Shared helpers of these scripts: the Compose project and files, every Docker call, the secrets file, the health wait, and the export of the root certificate |
@@ -98,11 +98,21 @@ each script is in [Art Pipeline](../docs/ART_PIPELINE.md).
 
 | Tool | Does |
 | --- | --- |
+| `art/Build-Art.ps1` | [Builds changed assets](../docs/ART_PIPELINE.md#build-the-art) and prepares reviews |
+| `art/Update-ArtContent.ps1` | [Refreshes content records](../docs/ART_PIPELINE.md#update-the-content-record) after manual Blender edits |
+| `art/Test-ArtContent.ps1` | Checks approval fingerprints on temporary asset copies with Blender |
+| `art/Update-UnityArt.ps1` | [Imports exports](../docs/ART_PIPELINE.md#unity-import-rules) and updates materials, catalogs and fixtures |
+| `art/Compare-ArtReference.ps1` | [Compares a model](../docs/ART_PIPELINE.md#compare-a-model-with-its-reference-pictures) with its reference silhouettes |
+| `art/Import-ArtClip.ps1` | [Retargets a clip](../docs/ART_PIPELINE.md#start-a-clip-from-another-skeleton) for editing |
+| `art/Render-ArtClips.ps1` | [Renders animation previews](../docs/ART_PIPELINE.md#render-the-clips-as-videos) |
+| `art/Render-ArtViews.ps1` | Renders and measures [standard game views](../docs/ART_PIPELINE.md#game-views) |
+| `art/Capture-GameViews.ps1` | [Captures views in Play Mode](../docs/ART_PIPELINE.md#capturing-the-views-from-the-game) against the local stack |
+| `art/ArtViews.ps1` | Shared helpers for view selection, cache keys and baselines |
 | `art/New-ArtAsset.ps1` | Creates a new asset: its folder, `asset.json`, and first `.blend` file |
 | `art/Render-ArtPreview.ps1` | Renders the review sheet of an asset |
 | `art/Approve-ArtAsset.ps1` | Records the approval of one review stage for the current `.blend` file |
 | `art/Export-ArtAsset.ps1` | Exports approved assets to Unity and records the export |
-| `art/Verify-ArtAssets.ps1` | Checks every asset without Blender |
+| `art/Verify-ArtAssets.ps1` | Checks approvals and recorded exports without Blender as part of the quality gate |
 | `art/Sync-HumanBase.ps1` | Updates the human base characters after an edit in Blender |
 | `art/Sync-AnimationLibrary.ps1` | Builds or updates an animation library from its rig |
 | `art/Sync-PaintAsset.ps1` | Builds or updates a paint layer on its bodies |

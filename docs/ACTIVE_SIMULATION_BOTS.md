@@ -190,13 +190,9 @@ DevelopmentSimulationBots__Enabled=true
 ACTIVE_SIMULATION_BOTS_SECRET=replace-with-a-separate-secret-of-at-least-32-characters
 ```
 
-Start the local infrastructure, GameService, and the stress arena worker with
-the `StressArena` launch profile, as
-[Local Infrastructure](LOCAL_DEVELOPMENT.md#local-infrastructure),
-[Backend Services](LOCAL_DEVELOPMENT.md#backend-services), and
-[Run The Stress Arena Shard](LOCAL_DEVELOPMENT.md#run-the-stress-arena-shard)
-describe. Start the default worker as well to keep `local-shard-1` online beside
-it. Then start the population:
+Start the [local stack](LOCAL_DEVELOPMENT.md#backend-services), or restart it
+after changing the settings. It includes the stress arena worker. Run the
+population from the repository root.
 
 ```powershell
 dotnet run --project tools/ActiveSimulationBots --configuration Release
@@ -262,12 +258,10 @@ Expected result:
 - A ticket response the bot cannot use counts as a ticket rejection, with
   `invalid_authority_response`, instead of stopping the tool. Like the Unity
   client, a bot names its protocol version and simulation revision in the ticket
-  request, so GameService refuses it with `incompatible_protocol`,
-  `shard_not_updated`, or `incompatible_simulation` when its worker runs other
-  versions, as [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join)
-  describes, and the slot counts that refusal. A bot never connects to a worker
-  on another protocol version either, and the slot reports
-  `protocol_version_mismatch` instead.
+  request. GameService checks wire compatibility and the simulation revision,
+  as [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join)
+  describes. The slot counts any refusal. If the returned endpoint selects
+  another protocol version, the slot reports `protocol_version_mismatch`.
 - A bot whose session failed or completed releases its UDP connection in the
   same poll, so the worker frees its character at once. The transport drops the
   connection after 10 seconds without any packet, the Unity client's default;

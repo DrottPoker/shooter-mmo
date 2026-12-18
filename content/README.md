@@ -4,6 +4,15 @@ This directory holds every authored gameplay definition. It is the only place
 where designers and tools change content by hand or through the Unity content
 tools. Compiled data is generated from it and never edited directly.
 
+- For gameplay, see [items](items/README.md), [Mobs](#mob-combat-profiles),
+  [quests](#quests), [abilities](#abilities), [combat](#combat-rules),
+  [progression](#progression-rules) and [appearance](#character-appearance).
+- For maps, see [World manifests](#world-manifest), [underground rooms](#underground-room-maps),
+  [collision](#collision-bounds) and [spawns](#spawn-authoring).
+- For authoring, see [Unity tools](#unity-content-tools) and [text tables](#text-tables).
+  [Compile and verify](#compile-and-verify) changes, then check
+  [what to restart or release](#what-a-change-needs).
+
 ## Layout
 
 ```text

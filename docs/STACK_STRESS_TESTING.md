@@ -1,5 +1,13 @@
 # Stack Stress Testing
 
+- [Choose a scenario](#scenarios), [run it](#run-a-scenario) or look up
+  [command options](#command-reference).
+- Compare [playing populations](#playing-scale), [network profiles](#load-runs-under-a-network-profile)
+  and [measured tiers](#measured-tiers) against the [quality boundary](#quality-boundary).
+- For a focused measurement, use the [replication benchmark](#replication-benchmark)
+  or the [SocialService benchmark](#socialservice-websocket-benchmark).
+- To keep bots online during a playtest, see [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md).
+
 ## Purpose
 
 `tools/StackStressGenerator` is the repeatable load harness for the realtime

@@ -1,17 +1,28 @@
 # Unity Client Architecture
 
-The Unity client in `src/Client` presents the world, takes the player's input,
-predicts the local player's movement, and talks to GameService over HTTP and to
-SimulationWorker over UDP. GameService and SimulationWorker own every
-authoritative state; the client caches and presents it, as
-[Unity Client](PROJECT_ARCHITECTURE.md#unity-client) describes.
+The Unity client in `src/Client` presents the World and predicts local
+movement. It connects to GameService over HTTP, SocialService over
+WebSocket and SimulationWorker over UDP. The [services](PROJECT_ARCHITECTURE.md#repository-boundaries)
+own authoritative state.
 
-This document covers how the client is built and how to extend it. What the
-player sees and does is in [Game Features](GAME_FEATURES.md). How characters
-look and why is in [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md), and
-how art is made and imported is in [Art Pipeline](ART_PIPELINE.md). The world
-actor contract that the client implements is in
-[NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md).
+- **Code structure** - [assemblies](#assemblies), [runtime](#runtime-structure),
+  [bootstrap](#persistent-client-bootstrap) and [extension rules](#extension-rules).
+- **Connection** - [session state](#client-session-state), [reconnect](#restoring-a-lost-connection),
+  [realtime networking](#realtime-networking-layer) and [diagnostics](#client-diagnostics).
+- **Content** - [startup](#content-resolution-at-start), [World entry](#refresh-before-entering-a-world),
+  [downloads](#downloadable-assets) and [Addressables](#content-loading-with-addressables).
+- **UI** - [scene flow](#scene-and-ui-flow), [window manager](#ui-window-manager),
+  [input](#input-actions-and-player-prefabs) and [UI kit](#ui-kit-and-theme).
+- **Gameplay** - [movement](#local-player-lifecycle), [inventory](#inventory-client),
+  [actors](#world-actor-and-interaction-client), [social](#social-client),
+  [chat](#chat-client), [parties](#party-client), [combat](#combat-client),
+  [progression](#progression-client) and [quests](#quest-client).
+- **Rendering and tests** - [bodies](#player-bodies), [crowd performance](#crowd-performance)
+  and [test architecture](#test-architecture).
+
+See [Game Features](GAME_FEATURES.md) for what players see,
+[Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md) for appearance rules
+and [Art Pipeline](ART_PIPELINE.md) for imports.
 
 ## Project Boundary
 
@@ -702,8 +713,9 @@ information, query, or fragment, kept without its trailing slash.
 client and its `ClientBuildStamp`: the kind, `Editor`, `Development`, or
 `Release`, the commit, whether the working tree had changes, the UTC time of the
 build, and which servers the build fits: the realtime protocol version and the
-simulation revision of the code it was built from, which a worker must run
-exactly, as [Versioning](REALTIME_PROTOCOL.md#versioning) describes. The Editor
+simulation revision of the code it was built from. A worker must support the
+protocol and match the simulation as [Versioning](REALTIME_PROTOCOL.md#versioning)
+describes. The Editor
 has none, because it runs the code of its own project.
 
 - The Editor reads `Environments/local.json` of its project itself, so it
@@ -996,7 +1008,7 @@ Idle -> WaitingForTimeout or Pausing -> RequestingTicket -> Joining -> Idle
   aborted, and after a definite refusal, the window ends and
   `WorldExit.LeaveLostWorld` leaves the lost World, with the notice
   `reconnect_failed`, or with the code of a version refusal, which has a text of
-  its own, as [Versioning](REALTIME_PROTOCOL.md#versioning) describes. A join
+  its own, as [Version Messages](GAME_FEATURES.md#version-messages) describes. A join
   that the worker accepted before the deadline completes.
 
 An attempt that is over never acts again: every attempt has a number, and the
@@ -1465,17 +1477,7 @@ whose collision data the client does not have is not named. Then
 second line of defence, before the transport starts, before any ticket is spent
 and before a body appears for other players; the check of the acceptance in
 `NetworkMovementSession.TryCreate` stays as the last. Each mismatch fails the
-join with a code and the status line of the character screen shows its text:
-
-- A worker on a newer protocol than the client gives `incompatible_protocol`,
-  "Your game is out of date. Update it to play."
-- A worker on an older protocol, which a deployment is still replacing, gives
-  `shard_not_updated`, "This shard has not been updated to your version of the
-  game yet. Try again in a few minutes."
-- A simulation revision that differs at the same protocol has no order, so
-  `incompatible_simulation` names both ways out.
-- Another collision revision for the Shard's World has no order either, so
-  `incompatible_world_data` names both ways out.
+join with one of the [version codes](SERVICE_FEATURES.md#versions-of-a-join).
 
 A reconnect meets the same refusals from GameService and from its own check, and
 both give up at once, because waiting does not change them. The notice that

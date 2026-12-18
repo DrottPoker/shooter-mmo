@@ -307,7 +307,8 @@ Each of these adds a kind to the objective set, its compiler rules, the
 authority that counts it, and its presentation:
 
 - Reach an area of a World, which needs quest areas authored in the World.
-- Use an item at a place or on a target, once consume and use intents exist.
+- Use an item at a place or on a target, beyond the current
+  [self-use of consumables](ABILITY_SYSTEM_DESIGN.md#consumables).
 - Escort an NPC.
 - Craft an item, equip an item, or reach a character or profession level.
 - Timed objectives, with quests that can fail.

@@ -11,6 +11,13 @@ the running game is in [Manual Testing](MANUAL_TESTING.md).
 The scripts are in `tools/art`, and the Python that runs inside Blender is in
 `tools/art/blender`. Run every command from the repository root.
 
+Start with [What To Do](#what-to-do) for task-specific commands or the
+[checklists](#checklists) for body, clip, paint and garment changes.
+For 2D assets, go to [item icons](#item-icons), [ability icons](#ability-icons)
+or [UI art](#ui-art). For review, go to [game views](#game-views),
+[approvals and export](#review-approve-and-export-an-asset) or
+[the art build](#build-the-art).
+
 ## Flow
 
 ```text
@@ -2958,7 +2965,7 @@ Z to face +Y; `UniversalAnimationLibrary.json` maps the Universal Animation
 Library (CC0), fingers included:
 
 ```powershell
-.\tools\art\Import-ArtClip.ps1 -Asset art/Animations/Human_Actions -Source <clips>.glb -Map tools/art/retarget/UniversalAnimationLibrary.json -Clip Sword_Block -Name SwordBlock -Grip R
+.\tools\art\Import-ArtClip.ps1 -Asset art/Animations/Human_Actions -Source "<clips>.glb" -Map tools/art/retarget/UniversalAnimationLibrary.json -Clip Sword_Block -Name SwordBlock -Grip R
 ```
 
 Expected result: `SwordBlock: 37 frames at 30 fps from Sword_Block of
@@ -5186,7 +5193,7 @@ at the front where the skin shows between the laces.
    tint every texel with the first channel:
 
    ```powershell
-   .\tools\art\Set-TextureDyes.ps1 -Asset art/GarmentTextures/WoolTunic -Regions <regions.png>
+   .\tools\art\Set-TextureDyes.ps1 -Asset art/GarmentTextures/WoolTunic -Regions "<regions.png>"
    ```
 
    Expected result: `WoolTunic: natural colors #RRGGBB; <n> texels too light to
@@ -5744,7 +5751,7 @@ and on every exported room.
 1. Create the asset with its root and triangle budget:
 
    ```powershell
-   .\tools\art\New-ArtAsset.ps1 -Kind static -Asset art/Underground/<Name> -Roots <Name> -TriangleBudget 2000
+   .\tools\art\New-ArtAsset.ps1 -Kind static -Asset "art/Underground/<Name>" -Roots "<Name>" -TriangleBudget 2000
    ```
 
    Expected result: `Created art/Underground/<Name> with asset.json and

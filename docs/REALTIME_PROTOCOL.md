@@ -12,6 +12,11 @@ The current protocol version is `protocol.version` in
 when its transport starts listening. Each peer uses one supported wire
 version, as [Versioning](#versioning) describes.
 
+For a protocol change, start with [versioning](#versioning), the
+[schema and generator](#schema-and-generator) and [golden tests](#golden-tests).
+For a packet, look up its [descriptor](#message-descriptors),
+[channel](#channels) and [size limit](#size-limits).
+
 ## Wire Format
 
 Every packet starts with a seven-byte frame header, followed by the payload of
@@ -1490,35 +1495,12 @@ These checks apply to first joins and reconnects.
 | The collision revision of the Shard's World | Baked into the active release or player collision data for that World; the worker reports its own in its heartbeat | GameService, when the join request names the client's World and its collision revision; the client again with the placement, before it opens UDP, and once more in the worker's `JoinAccepted`, which is the last line of defence |
 | The gameplay catalogs and client content set | The worker reports item, quest and ability revisions in its heartbeat. The client sends the set revision over HTTP. | GameService checks both before issuing a ticket, as [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement) describes. No content revision travels over UDP. |
 
-The join request carries the client's protocol version and simulation revision,
-and, when the client has the collision data of the World it believes the Shard
-runs, that World and its collision revision, as
-[Shard Discovery And Placement](SERVICE_FEATURES.md#shard-discovery-and-placement)
-describes. GameService compares them with the Shard's worker before it
-supersedes or issues any ticket and refuses a mismatch with `409`, so nothing
-reaches UDP. A request without a protocol version, which is what a client from
-before the versions travelled in the request sends, is refused as a client that
-must update. The client shows the text of the refusal's code, and the same
-codes when its own check finds the difference:
-
-| Code | Meaning | What the player sees |
-| --- | --- | --- |
-| `incompatible_protocol` | The worker is newer and does not support the client's protocol | `Your game is out of date. Update it to play.` |
-| `shard_not_updated` | The worker's protocol version is older than the client's: a deployment is still replacing it | `This shard has not been updated to your version of the game yet. Try again in a few minutes.` |
-| `incompatible_simulation` | The same protocol version with another simulation revision, which has no order | `Your game and this shard are on different versions. Update the game, or try again in a few minutes if it is up to date.` |
-| `incompatible_world_data` | The same code with other collision data for the Shard's World, which has no order either | `The world data of your game does not match this shard. Update the game, or try again in a few minutes if it is up to date.` |
-
-On CharacterSelect the text is the status line of the refused `Enter World`. A
-reconnect that meets one gives up at once and returns to CharacterSelect with
-the same text. A refused join consumes no ticket, spawns no body, and changes
-nothing, and GameService counts it by Shard and reason, as
-[Monitoring](MONITORING.md#gameservice) describes. A joined session is never
-ended by a version: the checks run before the join, so the only way a client
-meets a frame of another version is a worker that was replaced between the
-ticket and the connect. Such a worker answers the frame with a disconnect whose
-reason, encoded in the worker's version, the client cannot decode, so the
-player sees a lost connection or a failed packet and no text about versions; the
-next `Enter World` is refused with the codes above.
+[Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join) defines the
+HTTP fields, refusal codes and ticket behavior. The client presents
+[version messages](GAME_FEATURES.md#version-messages) on CharacterSelect.
+If the worker changes between placement and the UDP handshake, an
+unsupported peer may be unable to decode the disconnect. A new join
+checks the replacement worker's versions.
 
 - Bump `protocol.version` for every change to the bytes on the wire or to what
   a peer accepts, including limits, enum values, and validation rules.
@@ -1533,11 +1515,8 @@ next `Enter World` is refused with the codes above.
   describes; `RealtimeFeatureRegistrationTests` fails for a type without one.
 - The connection key changes only when the framing of the datagrams changes,
   such as the marker and seal of [Transport Security](#transport-security), so
-  a peer of another framing is refused at the connect, while a mismatch of the
-  protocol version alone is not: the worker disconnects such a peer with a
-  reason that the peer cannot read, as above. A client does not connect to a
-  worker of another version, because GameService and the client check the
-  versions first.
+  peers with incompatible framing fail at connection time. The reviewed
+  wire pair uses the same framing.
 
 `Schema~/realtime-protocol.lock.json` enforces the first rule. It records the
 SHA-256 fingerprint of the wire contract of every version: the magic, the

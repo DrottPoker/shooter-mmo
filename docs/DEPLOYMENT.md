@@ -1,16 +1,16 @@
 # Deployment
 
-This document owns how the server is deployed: what a deployment consists of, the two
-images, the production-like stack that runs them on one machine, every setting that must be set,
-the ports, TLS, how to update, back up, watch, and size a deployment, and what does not exist
-yet. It is written for someone who operates the system and did not build it. The meaning of every
-setting is in [Service Features](SERVICE_FEATURES.md#configuration-defaults), and the commands of
-the stack are in [Local Development](LOCAL_DEVELOPMENT.md#run-the-production-like-stack).
+Use this runbook to operate the [production-like stack](#the-production-like-stack)
+on one machine. [Local Development](LOCAL_DEVELOPMENT.md#run-the-production-like-stack)
+has the start and stop commands. No real host is deployed.
 
-Nothing is deployed to a real server. The deploy shape is ready to deploy: images, a Compose file
-that runs them in the Production environment behind a TLS proxy, a smoke test that plays through
-that stack, and this runbook. Everything that needs a real host is listed under
-[Not There Yet](#not-there-yet).
+- Before starting, check [settings](#settings-that-must-be-set),
+  [ports](#ports-and-what-faces-the-internet) and [TLS](#tls).
+- For a release, [back up PostgreSQL](#back-up-postgresql),
+  [update the deployment](#update-a-deployment) and [run the smoke test](#the-smoke-test).
+- During an incident, check [health](#health-checks),
+  [monitoring signals](#what-to-watch) and [recovery](#after-a-crash).
+- For planning, see [sizing](#sizing) and [remaining work](#not-there-yet).
 
 ## What A Deployment Consists Of
 
@@ -25,7 +25,9 @@ that stack, and this runbook. Everything that needs a real host is listed under
 | Migration job | `migrate`, which applies the migrations and seeds and ends | Once per update | No |
 
 ```text
-player ---TLS---> proxy ---HTTP---> GameService ---> PostgreSQL and Redis
+player ---HTTPS---> proxy ---HTTP---> GameService ---> game database and Redis
+player ---WSS-----> proxy ---WS-----> SocialService ---> social database
+                                          +---HTTP---> GameService
 player ---sealed UDP---> SimulationWorker ---HTTP + worker secret---> GameService
 ```
 
@@ -53,11 +55,10 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
   `aspnet` for GameService and SocialService and `runtime` for the worker. A chiseled image is Ubuntu without a
   shell, a package manager, or ICU, so globalization is invariant, and it runs as the user `app`,
   never as root. The services write nothing outside `/tmp`, so a read-only root file system works.
-- Each image holds what its service reads at run time and nothing else. GameService: its `Config`
-  folder, the World manifests, the compiled item, quest, and ability catalogs, the text tables,
-  and the character appearance. The worker: its `Config` folder, the World manifests, spawns and collision
-  data, the actor, item, quest, and ability catalogs, the combat rules, and the character
-  appearance. The Development settings and the development item packages are removed, so an
+- GameService and SimulationWorker carry their `Config` folders and the
+  [content each service loads](LOCAL_DEVELOPMENT.md#content-the-services-load).
+  SocialService reads its database and GameService settings from the
+  environment. The build removes Development settings and item packages so an
   image cannot run Development with its wide-open settings. The Unity client, the art, the
   tools, and the tests never enter the build context, as `.dockerignore` keeps them out.
 - With no shell, a health check cannot be `curl`. Each service answers its own, as
@@ -158,10 +159,9 @@ is `shooter-mmo-observability_default` unless `OBSERVABILITY_NETWORK` names anot
 
 ## Settings That Must Be Set
 
-Configuration comes from the `Config` files in the image, then the environment, then the command
-line. An environment variable names a setting with `__` for `:`, so `Http:TrustedProxies` is
-`Http__TrustedProxies`. Outside Development the services refuse to start, with one message that
-lists every problem, when a required setting is missing or still local.
+Use `__` for `:` in environment variables. For example, `Http:TrustedProxies`
+becomes `Http__TrustedProxies`. See [Configuration Ownership](PROJECT_ARCHITECTURE.md#configuration-ownership)
+for precedence.
 
 GameService, set in the Compose file for the stack:
 
@@ -187,7 +187,16 @@ wait for Redis at once, as
 describes, and `Simulation:WorkerHeartbeatTimeoutSeconds` and `Simulation:SessionLeaseLifetimeSeconds`
 must fit the workers' timing, as the paragraph after the worker table says.
 
-SimulationWorker:
+The stack connects SocialService to GameService and its own database using
+the [social settings](SERVICE_FEATURES.md#social-api).
+
+| Setting | Value in the stack | Purpose |
+| --- | --- | --- |
+| `Social:ServiceKey` | `SOCIAL_SERVICE_KEY` | Same secret in GameService and SocialService |
+| `Social:GameServiceBaseUrl` | `http://game-service:8080` | Private route from SocialService to GameService |
+| `ConnectionStrings:Social` | Database and user `shooter_social` on `postgres` | Dedicated login, provisioned by `social-init` with `SOCIAL_DB_PASSWORD` |
+
+SimulationWorker uses the following settings.
 
 | Setting | Value in the stack | Means |
 | --- | --- | --- |
@@ -221,13 +230,14 @@ tables in [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) l
 | --- | --- | --- | --- |
 | 443, `8443` in the stack | TCP | The proxy | Yes: every HTTP client |
 | One per worker, `28015` in the stack | UDP | The worker, `27015` inside its container | Yes: every player |
-| 8080 | TCP | GameService | No: the `edge` network for the proxy, the `backend` network for the worker |
+| 8080 | TCP | GameService | Private on `edge` for the proxy and `backend` for workers and SocialService |
+| 8080 | TCP | SocialService | Private on `social-edge` for the proxy and `backend` for internal traffic |
 | 5432 | TCP | PostgreSQL | No |
 | 6379 | TCP | Redis | No |
 | 2019 | TCP | The proxy's admin API | No: the loopback of its container |
 
 The stack publishes only the first two, on `127.0.0.1` unless `STACK_BIND_ADDRESS` says
-otherwise, and none of them is a port of the development stack (5000, 27015, 27016, 5432, 6379),
+otherwise, and none of them is a port of the development stack (5000, 5010, 27015, 27016, 5432, 6379),
 the monitoring stack, or the load stack. A firewall in front of a real host allows exactly
 those two and nothing else inbound.
 
@@ -453,26 +463,15 @@ An older worker without a compatibility advertisement stays exact. Upgrade
 GameService and workers before enabling older wire clients. Historical builds
 without content revision support still need the prerequisite client update.
 
-What players see at each moment of an update that changes a version:
+Stopping a worker sends players back to character selection. During a
+rolling update or rollback, an older worker can refuse a newer client.
+[Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join) maps failures
+to codes. [Version Messages](GAME_FEATURES.md#version-messages) shows what
+players see.
 
-- While the workers are stopped, a connected player returns to character select with the text of
-  `server_shutdown`.
-- While an old worker still runs, an updated client that joins is refused with `shard_not_updated`,
-  "This shard has not been updated to your version of the game yet. Try again in a few minutes."
-- Once the worker requires an unsupported protocol, the client gets `incompatible_protocol`,
-  "Your game is out of date. Update it to play." A change of the simulation revision alone gives
-  `incompatible_simulation`, and a change of a World's collision data alone `incompatible_world_data`;
-  both texts tell the player to update the game, or to try again in a few minutes if it is up to
-  date.
-- A player whose connection dropped during the update meets the same refusal when the client
-  reconnects, and returns to character select with its text.
-- A rollback of the servers to an older version puts the updated clients behind, so they get
-  `shard_not_updated`.
-
-Every refusal happens at the join request, before a ticket exists, and counts in
-`game_service.placement.join.refusals` by Shard and reason, as [Monitoring](MONITORING.md#gameservice)
-describes: after an update, a rising `incompatible_protocol` is the number of players who have not
-updated yet.
+Watch [join refusals](MONITORING.md#gameservice) by Shard and reason.
+The counter measures attempts. A single player can retry several times.
+Content revision failures have separate checks.
 
 ## Back Up PostgreSQL
 
@@ -505,11 +504,12 @@ cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production
 docker @compose exec -T postgres dropdb -U shooter_mmo restore_check
 ```
 
-To restore the real database, stop the workers and GameService, restore into an empty
-`shooter_mmo`, and start them again in the order above. A backup that was never restored is not a
-backup: restore each kind of backup once to a scratch database and compare its tables. The dump
-holds personal data, so keep it as the database itself is kept. Nothing runs these commands on a
-schedule yet.
+For a full restore, stop the workers, SocialService and GameService before
+restoring the matched pair into empty databases. Follow the
+[update order](#update-a-deployment) for the game and start SocialService
+against the restored social database. Check both services before reopening
+access. Test both dumps in scratch databases and compare their tables.
+Backups are currently manual.
 
 ## The Economy Audit
 

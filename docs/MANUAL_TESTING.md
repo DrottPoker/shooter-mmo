@@ -6,19 +6,18 @@ and ends with the expected result. What each feature does is described in
 `tools/Test-Changes.ps1` and CI, as
 [Checks For A Change](LOCAL_DEVELOPMENT.md#checks-for-a-change) describes.
 
-## Check The Test Runner
+**Find a check**
 
-From the repository root, run these commands in PowerShell:
-
-```powershell
-./tools/Test-Changes.ps1 -Compact -Plan -Path content/text/ui.json
-Get-Content TestResults/checks.log -TotalCount 6
-./tools/Test-Changes.ps1 -Compact -Path tools/ci/Test-QualityGate.ps1
-```
-
-Expect a short plan with both .NET and Unity, a detailed reason for the
-selection in the log and a passing summary for the helper checks. The
-helpers simulate failure and missing results without opening Unity.
+| What changed | Start with |
+| --- | --- |
+| Local services or login | [Shared setup](#shared-setup), [account flow](#account-character-and-shard-flow), [lost connection](#a-lost-connection), [shutdown](#stop-everything) |
+| Movement or the World | [Movement and camera](#movement-and-camera), [World menu](#world-menu), [actors](#world-actors-and-npc-services), [World Builder](#world-builder) |
+| Items or rewards | [Test items](#development-tools-for-testing), [inventory](#inventory-and-equipment), [vendor](#vendor), [gathering](#gathering), [quests](#quests), [loot](#corpses-and-loot) |
+| Multiplayer | [Second client](#add-a-second-client), [parties](#parties), [chat](#shard-chat), [friends](#social-window), [messages](#private-messages), [invitations](#shard-invitations) |
+| Combat | [Target](#the-target), [gear](#gear-stats-in-a-fight), [abilities](#abilities), [potions](#drinking-a-potion), [experience](#experience-for-kills-and-quests) |
+| Art or content updates | [Character looks](#character-looks-and-garments), [art](#art-in-the-game), [content at startup](#the-client-resolves-its-content-at-start), [assets](#download-an-asset-release), [ability updates](#update-abilities-with-the-client-open) |
+| Network or performance | [Transport](#sealed-realtime-transport), [bad network](#play-on-a-bad-network), [crowds](#client-under-a-crowd), [load](#load-tooling) |
+| Backend or tooling | [API smoke test](#backend-api-smoke-test), [join versions](#versions-of-a-join), [database](#database-checks), [production-like stack](#production-like-stack), [test runner](#check-the-test-runner) |
 
 ## When To Use It
 
@@ -38,8 +37,8 @@ real stack. They never replace the automated tests.
 
 Every section starts from here unless it says otherwise.
 [Local Development](LOCAL_DEVELOPMENT.md#backend-services) describes the
-services and what they log. No check needs a change in the Unity Editor: every
-scene, prefab, input action, and asset they use is committed.
+services and what they log. Joining needs no scene, prefab or Inspector
+edits. Authoring and build checks give their own setup steps.
 
 ### Start The Stack
 
@@ -54,8 +53,15 @@ Expect GameService, both workers and SocialService to report ready.
 Run the start command again and check that all four process ids stay
 the same. See [Social Window](#social-window) for the maintenance check.
 
-After pulling changes, restart the servers and rebuild every standalone
-client, so the client, GameService, and every worker run the same commit.
+For tests that need a service terminal, Ctrl+C or custom launch arguments,
+stop the managed processes with `./tools/LocalStack.ps1 Stop` first. Use the
+[manual launch commands](LOCAL_DEVELOPMENT.md#backend-services) in separate
+terminals. Start only the processes the check needs. Close those processes
+before returning to the managed stack.
+
+For a matching-build test, rebuild affected players and restart changed
+services. [Content update tests](#update-abilities-with-the-client-open)
+deliberately keep the client open.
 
 ### Join With The Unity Client
 
@@ -103,14 +109,14 @@ describes the script.
 ### Stop Everything
 
 1. Exit Play Mode and close every standalone player.
-2. Stop development bots, every worker, and GameService with Ctrl+C in their
-   terminals.
-3. Stop PostgreSQL and Redis with `docker compose stop`; their data stays. To
-   start from an empty database, follow [Reset The Local Development
-   Database](LOCAL_DEVELOPMENT.md#reset-the-local-development-database).
+2. Stop any bots with Ctrl+C. For managed services, run
+   `./tools/LocalStack.ps1 Stop` followed by `./tools/LocalStack.ps1 Status`.
+   For a manual launch, follow [Stop The Services](LOCAL_DEVELOPMENT.md#stop-the-services).
+3. When no other work needs the containers, run `docker compose stop`
+   followed by `docker compose ps`.
 
-Expected result: no worker, GameService, or bot process is left, and
-`docker compose ps` lists no running container of the stack.
+Expect GameService, both workers and SocialService to be offline. After
+stopping the containers the Compose list should have no running services.
 
 ## Development Tools For Testing
 
@@ -209,19 +215,26 @@ problem, and nothing is granted.
 The commands behind the window also run from a terminal, for automation or as a
 fallback, with the same guards.
 [Development Item Commands](SERVICE_FEATURES.md#development-item-commands)
-lists what each one does. `dotnet run` builds GameService first, so never add
-`--no-build`:
+lists what each one does. First list the characters, then choose the id
+of an offline test character. Keep the build step so the commands use
+current code and content.
 
 ```powershell
 dotnet run --project src/Server/GameService --configuration Release -- --dev-items-list
-dotnet run --project src/Server/GameService --configuration Release -- --dev-items-grant <characterId> material.iron_ore 20 bank
-dotnet run --project src/Server/GameService --configuration Release -- --dev-items-package <characterId> full_inventory
-dotnet run --project src/Server/GameService --configuration Release -- --dev-items-corpse <characterId> local-shard-1 0 0 -10
-dotnet run --project src/Server/GameService --configuration Release -- --dev-items-level <characterId> 5
-dotnet run --project src/Server/GameService --configuration Release -- --dev-items-currency <characterId> 500
+$characterId = [guid](Read-Host "Offline test character ID")
 ```
 
-`--dev-items-list` prints the character ids that the other commands take.
+Run only the command needed for the check. The package requires a fresh,
+empty character.
+
+```powershell
+dotnet run --project src/Server/GameService --configuration Release -- --dev-items-grant $characterId material.iron_ore 20 bank
+dotnet run --project src/Server/GameService --configuration Release -- --dev-items-package $characterId full_inventory
+dotnet run --project src/Server/GameService --configuration Release -- --dev-items-corpse $characterId local-shard-1 0 0 -10
+dotnet run --project src/Server/GameService --configuration Release -- --dev-items-level $characterId 5
+dotnet run --project src/Server/GameService --configuration Release -- --dev-items-currency $characterId 500
+```
+
 `--dev-items-level` is how a level requirement is tested: it sets a level
 without playing for it and resets the experience inside the level to 0. Every
 character starts at level 1, and GameService refuses to equip an item whose
@@ -327,8 +340,9 @@ Close the Unity Editor of the checkout first.
    log in, enter the World, and press `F3` and `F2`. Expected result: the
    login screen's footer shows `Environment local · Release build <commit> ·
    Built <time> UTC · Protocol <number> · Simulation <revision>`, which are the
-   realtime protocol version and the simulation revision that the servers must
-   run for this build to play, no development login is filled in, `F3` opens nothing,
+   realtime protocol version and simulation revision of this build.
+   Check [compatibility](REALTIME_PROTOCOL.md#versioning). No development
+   login is filled in, `F3` opens nothing,
    and `F2` opens the Debug menu, whose Network tab shows the environment and
    the stamp under Build and says that recording is available in the Editor
    and development builds only.
@@ -657,8 +671,9 @@ of `Local Shard 1` in the Editor, as
 [Register, Create, And Join](#register-create-and-join) describes. The client
 finds a silent line after its 10-second realtime timeout, so the worker stays
 silent longer than that. On Windows, Resource Monitor suspends a process: run
-`resmon`, open the `CPU` tab, find `Mmorpg.SimulationWorker.exe` under
-`Processes`, and right-click it for `Suspend Process` and `Resume Process`.
+`resmon`, open the `CPU` tab and find `Mmorpg.SimulationWorker.exe` under
+`Processes`. Match the PID of port `27015` from `./tools/LocalStack.ps1 Status`
+or `Get-NetUDPEndpoint -LocalPort 27015`. Right-click that process for `Suspend Process` and `Resume Process`.
 Blocking the UDP port does not work, because the Windows Firewall does not
 filter loopback traffic.
 
@@ -2208,10 +2223,11 @@ describes.
 
 ## Quests
 
-### The Quest Dialog
+For each of the dialog, window size and marker checks, start with a fresh
+character in [Development World 2](#join-with-the-unity-client). Earlier
+quest progress changes the available options.
 
-Join Development World 2 with a new character, as
-[Join With The Unity Client](#join-with-the-unity-client) describes.
+### The Quest Dialog
 
 1. Left-click Mira the Quartermaster, whose first option is `Quests`.
    Expected result: the quest dialog opens at the left edge of the screen,
@@ -2260,9 +2276,7 @@ Join Development World 2 with a new character, as
 
 ### The Quest Windows On Every Screen Size
 
-Join Development World 2 with a new character, as
-[Join With The Unity Client](#join-with-the-unity-client) describes, and set
-the Game view to 2560x1080.
+Follow the [quest setup](#quests) and set the Game view to 2560x1080.
 
 1. Press F3, choose `Quests`, press `Accept` under every quest that shows it,
    and close the Admin menu. Press `L` and choose `Wolves at the Gate` in the
@@ -2284,8 +2298,7 @@ the Game view to 2560x1080.
 
 ### Quest Markers
 
-Join Development World 2 with a new character, as
-[Join With The Unity Client](#join-with-the-unity-client) describes.
+Use the [quest setup](#quests) before accepting any quests.
 
 1. Look at Mira the Quartermaster beside the spawn. Expected result: a yellow
    `!` floats over her head. It grows as you walk closer, and a click on it
@@ -3244,9 +3257,9 @@ and verify that any container the script started is gone.
 
 ## Social Window
 
-Follow [Start The Stack](#start-the-stack) and the two-client
-[party setup](#parties). Use different accounts with at
-least one character each. No scene, prefab or Inspector edits are needed.
+[Start the stack](#start-the-stack) and [add a second client](#add-a-second-client).
+Sign in on different accounts with at least one character each. Keep both
+clients on Character Select.
 
 1. On Character Select press `O`. Check Friends, Requests and Blocked.
    Type a name with an o in it. The field keeps focus and Enter does not
@@ -3257,13 +3270,14 @@ least one character each. No scene, prefab or Inspector edits are needed.
    The other should see its active character and Shard after verification.
 3. In the World use `O` to choose Do Not Disturb, then Invisible. Check
    the first status retains the location and the second shows Offline.
-   Run `./tools/LocalStack.ps1 Stop Social`. Expect Social offline.
+   Join the same Shard on the second client. Run
+   `./tools/LocalStack.ps1 Stop Social`. Expect Social offline.
    Keep moving and send a Shard message. Both clients should receive it.
    Run `./tools/LocalStack.ps1 Start Social`. Wait up to 30 seconds for
    the next retry. The friendship returns and Invisible stays hidden,
    without logging in or joining again. Run `./tools/LocalStack.ps1 Status`
    and check that only the SocialService process id changed.
-4. Choose Visible and join the same Shard. Right-click a received chat
+4. Choose Visible. Right-click a received chat
    line, choose Block and confirm. Check the friendship disappears, the
    filter finishes saving and chat and party invitations stop. Unsilence
    all must leave the block in force. Reconnect as a different character
@@ -3365,17 +3379,8 @@ echoes, bounded refusals, nonzero deliveries and no unexpected failures.
 
 ## Parties
 
-Start the local services in separate terminals at the repository root.
-
-```powershell
-docker compose up -d --wait
-dotnet run --project src/Server/GameService
-dotnet run --project src/Server/SimulationWorker
-```
-
-Use current clients on separate accounts. In the Editor, open `Assets/Scenes/LoginMenu.unity`,
-press Play, sign in and enter Local Shard 1. Join the same Shard with a
-development player. Keep both characters in view.
+[Start the stack](#start-the-stack) and [add a second client](#add-a-second-client).
+Join Local Shard 1 on separate accounts. Keep both characters in view.
 
 1. Right-click the second character and choose `Invite to party`. The usual
    left-click action stays first. Decline once, then invite again and accept.
@@ -3526,10 +3531,9 @@ the town, where three defensive Wary Frostwolves stand, so they never attack fir
    Tab. Expected result: they move to another wolf. Press Escape until no window
    or panel is open, and once more. Expected result: they go.
 
-A green ring marks a target that cannot be attacked, which needs a Shard whose
-rule set does not allow player versus player; every local Shard allows it, so
-`CombatTargetingTests` and `CombatPresentationTests` cover `Select <name>` on
-another character and the ring's colors.
+To check the friendly ring, [form a party](#parties) and select the other
+member. Expect a green ring and `Select <name>` even on a PvP Shard.
+`Tab` skips that member.
 
 ### Gear Stats In A Fight
 
@@ -3895,8 +3899,8 @@ Debug menu (F2) on its `Abilities` tab beside the game.
    `ability.heavy_strike` under `Use on your target` in the Debug menu during a
    cast. Expected result: `Last result` reads
    `ability.heavy_strike: ability_casting`, and the cast goes on.
-5. Once the cooldown ended, press `1` and walk with a click on the ground or a
-   movement key during the cast. Expected result: the cast bar flashes red and
+5. Once the cooldown ends, press `1` and click the ground to walk
+   during the cast. Expected result: the cast bar flashes red and
    fades out, `Cast cancelled.` shows on the line above the bar, the character
    walks, the mana stays as it was, slot 1 starts no cooldown, and the global
    cooldown sweep runs out as it would.
@@ -3948,11 +3952,11 @@ its `Abilities` tab beside the game.
    `3` with no target. Expected result: the heal lands on the character as in
    step 2. A wolf that is left alive keeps biting, and its bites can kill the
    character.
-4. Once Mend's cooldown ended, press `3` and walk with a click on the ground or
-   a movement key during the cast. Expected result: the cast bar flashes red,
+4. Once Mend's cooldown ends, press `3` and click the ground to walk
+   during the cast. Expected result: the cast bar flashes red,
    `Cast cancelled.` shows, no mana is spent, and slot 3 starts no cooldown.
-5. Join a second client with another character on the same Shard. Every local
-   Shard allows player versus player, so the other character is hostile, and a
+5. Join a second client on Local Shard 1. Stay outside a party for this
+   step. The other character is hostile under the local PvP rules, so a
    click on it attacks it and walks into the sword's range. Click it, wait
    until the walk ends and the character swings at it, and once Mend's
    cooldown has run out press `3`. Expected result: the cast holds the sword,
@@ -3960,19 +3964,14 @@ its `Abilities` tab beside the game.
    character itself, not the other one; after the cast the attack on the other
    character goes on. A press during the walk answers `You must stand still.`
    instead. Press `Escape` to end the attack.
-
-A friendly target needs a Shard whose rule set does not allow player versus
-player, a rule set with `"playerVersusPlayer": false` in
-`content/combat/combat-rules.json` that GameService names for the Shard; no
-local Shard has one. On such a Shard, a click on the other character selects it
-with a green ring, slot 3 shows a red border while that character is more than
-10 m away, and a press walks toward it into 10 m without attacking and casts
-there; the heal lands on the other character, both clients see its green
-number, and the cast is cancelled when that character dies or leaves the view.
-Until such a Shard exists, the worker's `AbilityTickTests` cover the friendly
-recipient, its range and sight, and every cancel, and the EditMode tests
-`CombatHudTests` and `AbilityBarTests` cover the walk to a friend, the intent
-target, and the slot's states.
+6. [Form a party](#parties) with the second character. Have that character
+   take damage and stay in view more than 10 m away. Select the member's
+   frame and press `3` when Mend is ready. Expect a green ring, a red slot
+   border while out of range and an approach without attacking. The cast
+   starts in range. Both clients see the green number if the member is
+   still missing health.
+7. Repeat in range. If the member dies or leaves view during the cast,
+   expect the cast to cancel.
 
 ### The Stored Ability Bar
 
@@ -5655,6 +5654,20 @@ Expected result:
   the crowd left or grow with the crowd that came back, and an attempt that the script
   repeats again and again because other programs disturbed it.
 
+## Check The Test Runner
+
+From the repository root, run these commands in PowerShell.
+
+```powershell
+./tools/Test-Changes.ps1 -Compact -Plan -Path content/text/ui.json
+Get-Content TestResults/checks.log -TotalCount 6
+./tools/Test-Changes.ps1 -Compact -Path tools/ci/Test-QualityGate.ps1
+```
+
+Expect a short plan with both .NET and Unity, a detailed reason for the
+selection in the log and a passing summary for the helper checks. The
+helpers simulate failure and missing results without opening Unity.
+
 ## Load Tooling
 
 Needs Docker Desktop running and no local stack on TCP 5500 and UDP 27025, and
@@ -6094,15 +6107,6 @@ Remove-Item Env:Content__AssetReleaseUrl
    and enters. The release revision is then empty. Stop Play Mode, run
    `./tools/LocalStack.ps1 Stop` and stop the first terminal with Ctrl+C.
 
-The protocol checks can also run without Unity.
-
-```powershell
-dotnet test tests/Shared/Mmorpg.Shared.Tests --filter FullyQualifiedName~RealtimeCompatibilityTests --verbosity quiet
-```
-
-Expect the reviewed pair to translate only its two changed messages and
-reject a switch of versions on the same connection.
-
 ### Update Abilities With The Client Open
 
 Run the following from the repository root in PowerShell 7 with the default
@@ -6253,72 +6257,79 @@ select id, octet_length(transport_key) as key_bytes, consumed_at from simulation
 
 ### Versions Of A Join
 
-A client plays only on a worker with exactly its protocol version, simulation
-revision, and collision data, as [Versioning](REALTIME_PROTOCOL.md#versioning)
-describes. With the worker running, the shard online, and `$join` from the
-check above, send the join with other versions:
+Use the variables from [Join Ticket](#join-ticket) on a matching local
+stack. [Versioning](REALTIME_PROTOCOL.md#versioning) defines the one
+reviewed older wire version. Read it from the compatibility code so that
+the test does not assume every previous version works.
 
 ```powershell
-function Join-With($Fields) {
+function Test-ShardJoin($Fields) {
   $body = (@{ characterId = $character.id } + $Fields) | ConvertTo-Json
   try {
-    (Invoke-RestMethod http://localhost:5000/api/shards/local-shard-1/join -Method Post `
-      -Headers $headers -ContentType "application/json" -Body $body).joinTicketId
+    $reply = Invoke-RestMethod http://localhost:5000/api/shards/local-shard-1/join `
+      -Method Post -Headers $headers -ContentType "application/json" -Body $body
+    $reply.endpoint.protocolVersion
   }
-  catch { ($_.ErrorDetails.Message | ConvertFrom-Json).code }
+  catch {
+    if ([int]$_.Exception.Response.StatusCode -ne 409) { throw }
+    ($_.ErrorDetails.Message | ConvertFrom-Json).code
+  }
 }
-$v = $join.endpoint.protocolVersion
+$v = [int]$join.endpoint.protocolVersion
 $sim = $join.endpoint.simulationRevision
-Join-With @{}
-Join-With @{ protocolVersion = $v - 1; simulationRevision = $sim }
-Join-With @{ protocolVersion = $v + 1; simulationRevision = $sim }
-Join-With @{ protocolVersion = $v; simulationRevision = "another-simulation" }
-Join-With @{ protocolVersion = $v; simulationRevision = $sim; worldId = $join.shard.worldId; collisionRevision = "another-collision" }
-Join-With @{ protocolVersion = $v; simulationRevision = $sim }
-Join-With @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = "stale" }
-Join-With @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content; worldId = "another-world"; collisionRevision = "another-collision" }
+$source = "src/Shared/GameProtocol/Runtime/RealtimeCompatibility.cs"
+$previous = [int](Select-String -Path $source -Pattern 'Previous = (\d+);').Matches[0].Groups[1].Value
+Test-ShardJoin @{}
+Test-ShardJoin @{ protocolVersion = $previous - 1; simulationRevision = $sim; contentRevision = $content }
+Test-ShardJoin @{ protocolVersion = $v + 1; simulationRevision = $sim; contentRevision = $content }
+Test-ShardJoin @{ protocolVersion = $v; simulationRevision = "another-simulation"; contentRevision = $content }
+Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content; worldId = $join.shard.worldId; collisionRevision = "another-collision" }
+Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim }
+Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = "stale" }
+Test-ShardJoin @{ protocolVersion = $previous; simulationRevision = $sim; contentRevision = $content }
+Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content; worldId = "another-world"; collisionRevision = "another-collision" }
 ```
 
-Expected result, in order: `incompatible_protocol` for a request without
-versions, `incompatible_protocol` for a worker ahead of the client,
-`shard_not_updated` for a worker behind it, `incompatible_simulation`,
-`incompatible_world_data`, `client_update_required`, `content_refresh_required`
-and a ticket id for the last, whose World the shard
-does not run, so its collision revision is not judged. Every refusal is a `409`,
-leaves the ticket of the account as it was, and issues none. With the monitoring
-stack running, Prometheus shows `game_service_placement_join_refusals_total`
-labeled with the shard and each `reason`, five protocol, simulation and collision refusals in all.
+| Request, in order | Expected output |
+| --- | --- |
+| Missing versions | `incompatible_protocol` |
+| Older than the supported pair | `incompatible_protocol` |
+| Newer than the worker | `shard_not_updated` |
+| Wrong simulation | `incompatible_simulation` |
+| Wrong collision for this World | `incompatible_world_data` |
+| Missing content revision | `client_update_required` |
+| Stale content revision | `content_refresh_required` |
+| Supported older client with current content | The value of `$previous` |
+| Collision for a different World | The value of `$v` |
 
-To see what a player sees, with the Unity Editor in Play Mode at CharacterSelect
-with the character and shard chosen:
+The first seven requests return HTTP 409 and leave the outstanding ticket
+intact. With monitoring enabled, expect the first five to increment
+`game_service_placement_join_refusals_total` by Shard and reason. Each
+successful request replaces the pending ticket. The helper prints only the
+selected version or error code.
 
-1. Stop SimulationWorker without a graceful stop, for example by closing its
-   terminal window. GameService counts it online until the heartbeat timeout, 30
-   seconds by default, and nothing renews its versions in that time.
-2. Within those 30 seconds change what the worker reported, in the local database
-   only, as [Look Into The Database](#look-into-the-database) runs a query, and
-   press `Enter World` after each change:
+To verify the wire translation separately, run
 
-   ```text
-   update simulation_workers set protocol_version = protocol_version + 1;
-   update simulation_workers set protocol_version = protocol_version - 2;
-   update simulation_workers set protocol_version = protocol_version + 1, simulation_revision = 'another-simulation';
-   update simulation_workers set simulation_revision = (select simulation_revision from simulation_workers limit 1), collision_revision = 'another-collision';
-   ```
+```powershell
+dotnet test tests/Shared/Mmorpg.Shared.Tests --filter FullyQualifiedName~RealtimeCompatibilityTests --verbosity quiet
+```
 
-Expected result, in order: the status line says `Your game is out of date.
-Update it to play.`, `This shard has not been updated to your version of the
-game yet. Try again in a few minutes.`, `Your game and this shard are on
-different versions. Update the game, or try again in a few minutes if it is up
-to date.`, and `The world data of your game does not match this shard. Update the
-game, or try again in a few minutes if it is up to date.` No character appears in
-the World. Start SimulationWorker again afterwards, which reports its own
-versions again, and `Enter World` works.
+Expect the reviewed pair to translate only its two changed messages and
+reject a switch of versions on the same connection.
 
-With the character in the World, stop the worker without a graceful stop, change
-its versions the same way, and wait for the Editor's connection to drop: its
-reconnect gives up at its first attempt and CharacterSelect shows the same text,
-in place of `Lost connection to the world. Select a shard to try again.`
+For the player-facing check, use a build with an unsupported wire version
+against the local stack. On CharacterSelect, choose the online Shard and
+press `Enter World`. Expect the [version message](GAME_FEATURES.md#version-messages)
+for that build and no World entry. Repeat with a matching build and expect
+the World to load. In an open Editor, test the same refusals during
+reconnect without modifying the worker registry.
+
+```powershell
+./tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldReconnectTests
+```
+
+Expect the fixture to pass. A version refusal ends the retry and returns
+the player to CharacterSelect with the reason.
 
 ### Logout And Session Revocation
 
@@ -6709,9 +6720,8 @@ that the rows waited, and the alert resolves.
 
 ## Production-Like Stack
 
-Checks of the server as a deployment runs it: two images in the Production environment behind a
-TLS proxy, with PostgreSQL and Redis that have passwords. [Deployment](DEPLOYMENT.md) describes
-the stack. It needs Docker and nothing else, and it runs beside the development stack.
+Check the [production-like stack](DEPLOYMENT.md#the-production-like-stack)
+with Docker Desktop running. It can run beside the local development stack.
 
 1. Start it:
 
@@ -6719,19 +6729,20 @@ the stack. It needs Docker and nothing else, and it runs beside the development 
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Start-DeployStack.ps1
    ```
 
-   Expected result: the script builds both images, waits until every service is healthy, and
+   Expected result: the script builds the service images, waits until every service is healthy, and
    prints `https://localhost:8443`, the UDP address `127.0.0.1:28015`, and the path of the root
    certificate `artifacts/deploy-stack/root-ca.crt`.
 
 2. Look at the containers and at what faces the outside:
 
    ```powershell
-   docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env ps
+   docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env ps --all
    ```
 
-   Expected result: `postgres`, `redis`, `game-service`, `simulation-worker`, and `proxy` are
-   `healthy`, `migrate` has exited, and only the proxy's `8443` and the worker's `28015/udp` are
-   published, on `127.0.0.1`. PostgreSQL and Redis show no port.
+   Expect `postgres`, `redis`, `game-service`, `social-service`,
+   `simulation-worker` and `proxy` to be healthy. The one-shot jobs
+   `migrate` and `social-init` should have exited successfully. Only the
+   proxy's `8443` and the worker's `28015/udp` are published on `127.0.0.1`.
 
 3. Call GameService through the proxy, trusting only the stack's own authority:
 

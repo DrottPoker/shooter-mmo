@@ -458,8 +458,9 @@ is updated in Actor Studio.
 - The window loads only authoring files that the compiler accepts, so fix a
   hand edit that breaks the catalog before you open it.
 
-Client presentation JSON is bundled through Addressables at
+Edit the client presentation catalog at
 `src/Client/Assets/Content/Items/Presentation/item-presentation-catalog.json`.
+Addressables delivers it in the player or an [asset release](../../docs/DEPLOYMENT.md#asset-releases).
 It maps every gameplay definition id to an optional icon address below
 `Items/Icons/`, an optional prefab presentation key, and the look of the item
 on a body. It holds no name: the client reads an item's name from the item

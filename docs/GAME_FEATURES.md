@@ -1,15 +1,20 @@
 # Game Features
 
-What a player can do and see in the game today: the flows, the controls, the
-panels, and the numbers a player notices. Everything here is implemented. The
-inventory and quest windows are built on the UI kit, and the other panels are
-temporary stand-ins that only present state the controllers own.
+Start with [controls](#controls), [character selection](#character-selection)
+or [joining and leaving a Shard](#shard-entry-and-exit).
 
-How the client builds these features is in
-[Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md), and the server
-behavior behind them is in [Service Features](SERVICE_FEATURES.md). The product
-direction and what is planned next are in [Game Design](GAME_DESIGN.md), and how
-to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
+- Explore the [World](#worlds), [buildings](#buildings) and
+  [underground places](#moving-between-places).
+- Manage [inventory](#player-inventory-foundation), [loot](#corpses-and-looting),
+  [trade](#currency-and-vendor-trade), [gathering](#gathering) and [quests](#quests).
+- Use [chat](#shard-chat), the [Social window](#social-window) and [parties](#parties).
+- Learn [combat](#combat), [abilities](#abilities-and-casting),
+  [potions](#potions-and-the-action-bar) and [leveling](#level-and-experience).
+  See [Mobs](#mobs-in-the-development-worlds) for enemies and drops.
+
+See [Manual Testing](MANUAL_TESTING.md) to try a feature,
+[Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md) for implementation
+and [Service Features](SERVICE_FEATURES.md) for server behavior.
 
 ## Content Updates
 
@@ -35,10 +40,11 @@ fails, try again. Install a new build when the game requests a client update.
 | `B` or `I` | Opens or closes the Inventory window |
 | `C` | Opens or closes the Equipment window |
 | `L` | Opens or closes the [quest log](#quests) |
-| `K` | Opens or closes the [Abilities window](#combat) |
+| `K` | Opens or closes the [Abilities window](#ability-bar) |
+| `Enter` in the World | Opens [chat](#shard-chat) or sends the current message |
 | `O` | Opens or closes the [Social window](#social-window) on Character Select and in the World |
-| `1` to `9`, `0` | Uses the slot of the [ability bar](#combat) |
-| `Shift`+`1` to `9`, `0` | Uses the slot of the [action bar](#combat) |
+| `1` to `9`, `0` | Uses the slot of the [ability bar](#ability-bar) |
+| `Shift`+`1` to `9`, `0` | Uses the slot of the [action bar](#potions-and-the-action-bar) |
 | `Shift`, held while dragging a stack | Drags half of the stack |
 | `Shift`, held while right-clicking a stack | Sends half of the stack where a right-click sends it |
 | `Ctrl`, held while clicking a stack | Asks how many items to take and carries them on the pointer |
@@ -159,16 +165,8 @@ are not implemented.
   with its buttons disabled, until the World replaces it. A World that fails to
   load shows the error and leaves the shard. A refused join stays in
   CharacterSelect and shows the server's reason.
-- A game plays only on a compatible shard. A join that
-  finds another version is refused before anything happens in the World, with
-  the status line saying what to do: `Your game is out of date. Update it to
-  play.` when the shard is ahead of the game, `This shard has not been updated
-  to your version of the game yet. Try again in a few minutes.` when it is
-  behind, and `Your game and this shard are on different versions. Update the
-  game, or try again in a few minutes if it is up to date.` or `The world data of
-  your game does not match this shard. Update the game, or try again in a few
-  minutes if it is up to date.` when the versions differ in a way that has no
-  order. Install a new build from the distributor when the game requires one.
+- If the game and Shard are incompatible, [the version message](#version-messages)
+  explains whether to update the game or wait for the Shard.
 - `Logout` in the game menu and `Leave Shard` in the Debug menu both wait for
   the worker to confirm the leave before returning to CharacterSelect. During
   a reconnect they return at once.
@@ -231,6 +229,19 @@ are not implemented.
   restart. In another World, or after that World's collision changed, it enters
   at the World spawn but keeps its health and mana. A new character enters at
   the World spawn with full health and mana.
+
+### Version Messages
+
+A refusal during entry or reconnect returns you to CharacterSelect. For
+[server checks and error codes](SERVICE_FEATURES.md#versions-of-a-join),
+see Service Features.
+
+| Cause | Message |
+| --- | --- |
+| The Shard no longer supports your game version | `Your game is out of date. Update it to play.` |
+| The Shard is older than your game | `This shard has not been updated to your version of the game yet. Try again in a few minutes.` |
+| Different simulation | `Your game and this shard are on different versions. Update the game, or try again in a few minutes if it is up to date.` |
+| Different World collision data | `The world data of your game does not match this shard. Update the game, or try again in a few minutes if it is up to date.` |
 
 ## Worlds
 
@@ -939,7 +950,7 @@ with any other weapon
 or none, active policies with their source,
 such as `Insurance NPC`, `Quest grant`, or `Catalog rule`, the destruction
 restriction, and the slot location; no tooltip shows while an item or an ability is dragged. The stats of equipped gear count in combat, as
-[Combat](#combat) describes; Healing Power has no effect yet.
+[Combat](#combat) describes. Healing Power increases the amount [Mend](#abilities-and-casting) restores.
 
 The search field dims every item whose name or category does not contain what
 you type, ignoring case, in all three windows. While it has focus, keys are
@@ -1152,8 +1163,8 @@ real corpse from an offline character with the development item tools; see
   Character Bank, Recovery Storage, insurance, quests, and crafting, the City
   Guards dialogue and training, and Sergeant Hale at the outpost of Development
   World 2 quests. Every NPC and resource node is invulnerable.
-- The Frostwolf, Wary Frostwolf, Frostwolf Alpha, Scorpion and Reef Crab fight as described in
-  [Combat](#combat).
+- See [Mobs In The Development Worlds](#mobs-in-the-development-worlds) for
+  hostile, defensive and passive creatures.
 - Resource nodes are gathered: Iron Veins and Oak Trees; see
   [Gathering](#gathering).
 - Choosing an option of a target walks the player to about 2.5 m from it, and
@@ -1343,6 +1354,21 @@ shirt's sleeve on the female body or a raised hood, let the skin come through by
 up to about 2 cm. A node's collision is an upright box aligned to the World axes,
 so a round trunk collides as a square.
 
+## Shard Chat
+
+Press `Enter` to type in the last channel. Press it again to send, or
+`Escape` to keep the draft. A refused message stays in the field.
+
+| Command | Audience |
+| --- | --- |
+| `/s` or `/say` | Nearby players |
+| `/p` or `/party` | Your [party](#parties) |
+| `/shard` | Players on this Shard |
+
+Use the channel filters in the lower left to hide messages. Turn off
+Bubbles to keep Say in the list without showing it above the speaker.
+Right-click a message for [social actions](#social-window).
+
 ## Social Window
 
 Press `O` or choose **Social**. The shortcut rests while typing. Escape
@@ -1408,8 +1434,8 @@ first invitation starts a party. Up to four characters can play together.
   notice when dead or disconnected. Click a visible living member's frame
   to select them for Mend. Members cannot attack one another. On leaving
   the party the normal Shard rules apply immediately.
-- Kill credit, experience, quest objectives and loot still follow their
-  individual rules.
+- [Shared kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) determine who gets
+  credit, experience, quest progress and loot.
 
 ## Combat
 
@@ -1432,9 +1458,9 @@ Combat is target based and server authoritative:
 - A left click on another character that cannot be attacked, or on a Mob
   walking home, or `Select` in its right-click menu, makes it the target without
   attacking it, and ends an attack on another target.
-- `Tab` makes the nearest hostile the target that the character may attack:
-  a living Mob, or another character when the Shard allows player versus
-  player, within 40 m, in front of the camera, and in sight from the
+- `Tab` targets the nearest eligible hostile, skipping party members.
+  It considers living Mobs and, on PvP Shards, attackable characters
+  within 40 m, in front of the camera and in sight from the
   character's eyes. Each further press goes on to the next nearest one that this
   round of presses has not picked, and after the last one it starts again from
   the nearest. A target that changes by anything other than `Tab` starts a new
@@ -1521,7 +1547,7 @@ Combat is target based and server authoritative:
   bar, as tall as the bar. The level is grey for a Mob that gives the character
   no experience, as [Level And Experience](#level-and-experience) describes. The
   bar is red for an aggressive Mob, yellow for a defensive one and green for a
-  passive one. It turns grey while another player has tagged the Mob. When the
+  passive one. It turns grey when your character is outside the [tagged group](SOCIAL_SYSTEM_DESIGN.md#shared-kills). When the
   health changes, the bar and its numbers slide to the
   new value in 0.3 seconds. A nameplate is full size within 10 m and shrinks to
   a little over half size at 40 m. It disappears when the Mob dies or walks out
@@ -1587,8 +1613,10 @@ Combat is target based and server authoritative:
     reduce damage. With the Leather Jerkin, Nasal Helm, Leather Boots, and
     Leather Gloves, 11 Armor, a Frostwolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
-- Abilities, as [Ability System Design](ABILITY_SYSTEM_DESIGN.md) describes,
-  are used from the ability bar, described below, on the target. Heavy Strike
+
+### Abilities And Casting
+
+- Use an ability from the [ability bar](#ability-bar). Heavy Strike
   needs a Melee weapon in the main hand and a hostile target within
   the weapon's range and in sight, and the character must stand still. It
   deals 150 percent of one roll of the main hand's weapon plus 40 percent of
@@ -1635,6 +1663,9 @@ Combat is target based and server authoritative:
   equipment, a friend that dies, leaves the view, or can be attacked, and at
   its end a friend out of sight or too little mana cancel it, like Fire Bolt's.
   The caster plays its weapon's attack at the release as a placeholder.
+
+### Ability Bar
+
 - The ability bar at the bottom center, above the experience bar, has ten
   slots, used with the keys 1 to 9 and 0 or with a left click. The bar is
   stored with the character, so it follows the character to every Shard and
@@ -1740,6 +1771,9 @@ Combat is target based and server authoritative:
   above the bar says `Your ability bar is still being saved.`; a change the
   worker refuses shows its reason there, such as
   `That ability cannot go on your bar.`
+
+### Potions And The Action Bar
+
 - A right-click on a carried Minor Healing Potion or Minor Mana Potion in the
   Inventory window drinks it, unless the open Trade tab or the shown Bank tab
   takes the item, as a right-click always did; Shift+right-click still moves
@@ -1795,6 +1829,9 @@ Combat is target based and server authoritative:
   screens, ends above them, and a window beside them at the edge of the screen
   grows down to just above the experience bar's row; what does not fit
   scrolls, such as a full Bank.
+
+### Mobs In The Development Worlds
+
 - Frostwolves have a white ruff, a dark blue mask and turquoise ice crystals
   along their backs. The alpha is larger and darker than the rest of the pack.
 - A Frostwolf charges any living character it sees within 8 m. It runs at
