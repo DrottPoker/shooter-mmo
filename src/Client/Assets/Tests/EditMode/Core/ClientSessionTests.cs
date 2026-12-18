@@ -26,8 +26,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 ClientBuildStamp.Editor);
             try
             {
-                // The reconnect window mirrors the worker's 20 s body time by default.
-                Assert.That(ClientSettings.From(config, build, string.Empty).ReconnectWindowSeconds, Is.EqualTo(20));
+                var defaults = ClientSettings.From(config, build, string.Empty);
+                Assert.That((defaults.RealtimeTimeoutSeconds, defaults.ReconnectWindowSeconds), Is.EqualTo((10, 60)));
 
                 JsonUtility.FromJsonOverwrite(
                     "{\"requestTimeoutSeconds\":7,"

@@ -666,34 +666,34 @@ filter loopback traffic.
    worker. When the notice appears after about 10 seconds, click the ground and
    turn the camera with the arrow keys. About 5 seconds later, resume the
    worker.
-2. Suspend the worker again and keep it suspended for at least 35 seconds, then
-   resume it. GameService counted the worker as gone after 30 seconds without a
-   heartbeat, but no other runtime took its place, so the resumed worker renews
-   its registration with its next heartbeat and plays on. Click `Refresh` in the
-   client.
+2. Suspend the worker again for 65 seconds. Check the client at 8, 12, 35,
+   59 and 62 seconds. Resume the worker and press `Refresh` after its next
+   successful heartbeat. The client must stay at selection.
 3. Click `Enter World` with the same character. Press F2, click `Leave Shard`,
    choose the other character, and click `Enter World` within 20 seconds.
 
 Expected result:
 
 - In step 1, a notice in the upper middle of the screen reads `CONNECTION LOST`
-  and `Reconnecting to the world. 20 s left.`, counting down. The World stays:
+  and `Trying to reconnect to the world... 50 s left.`, counting down. The World stays:
   the character stands where it was, the click does not move it, the camera
   turns, other players, NPCs, and Mobs disappear, the health and mana panel
   hides, and the Inventory stays open. The Console holds `[CLIENT] The
-  connection of simulation session '<id>' was lost. Reconnecting for up to 20
-  s:` with the reason, and a failed attempt adds `Reconnect attempt <n> failed;
+  connection of simulation session '<id>' was lost. 60 s from last
+  contact to give up.` with the reason, and a failed attempt adds `Reconnect attempt <n> failed;
   trying again:`. A few seconds after the resume the notice goes and the
   character stands where it stood, with its health and mana; the panel, NPCs,
   Mobs, and players come back, clicks walk again, and the Console holds `... was
   restored as '<id>' after <n> attempts, resuming the character's body.` No
   scene loads.
-- In step 2, the notice counts down to 0, and the client returns to
-  CharacterSelect, which reads `The connection to the world was lost and could
-  not be restored.` above the selection frame. The Console holds `... could not be
-  restored: the 20 s to reconnect ended after <n> attempts.` `Local Shard 1`
-  reads `Offline` while the worker is suspended and `Online` again after the
-  resume and `Refresh`; the worker log holds no `Stopping` line.
+- In step 2, the notice is hidden at 8 seconds. Expect roughly 48, 25 and
+  1 seconds left at 12, 35 and 59 seconds. A missing worker heartbeat
+  does not cut the countdown short. At 60 seconds from the last packet
+  the client returns to CharacterSelect, still signed in. At 62 seconds
+  expect `Lost connection to the world. Select a shard to try again.`
+  above the selection frame. `Local Shard 1` reads `Offline` while the worker
+  is suspended and `Online` again after the resume and `Refresh`. The worker
+  log holds no `Stopping` line.
 - In step 3 the character enters where it stood. After the leave, the
   character's page counts its body down, and the other character's page reads
   `<name> is still in the world for about <n> more seconds. Another character
@@ -727,12 +727,13 @@ Expected result:
   items, trade, and quests are paused until it answers again.`, and then
   `Simulation worker registry heartbeat failed ... auth_service_unavailable`
   every 2 seconds. The character stays in the World, and at the same moment a
-  line in a dark frame at the top of the screen reads `Saving is paused. Items,
-  trade, and quests come back by themselves.` It takes no click and lies under
+  line in a dark frame at the top of the screen reads `The server can't save your
+  progress right now. You can still move and fight, but you can't loot,
+  trade or complete quests.` It takes no click and lies under
   every window you open.
 - In step 2, walking and fighting work, the wolf dies and leaves its corpse, and
-  every other action is refused at once with `The game cannot save right now.
-  Items, trade, and quests are paused; they come back by themselves.` in the
+  every other action is refused at once with `The server can't save that
+  change right now. Please try again in a moment.` in the
   Inventory's status line, the corpse window, the interaction panel, and the
   quest log. An action sent in the first seconds of the outage, before the
   worker noticed it, may take up to 5 seconds and then fail with the text of
@@ -740,7 +741,7 @@ Expected result:
 - In step 3, within 2 seconds after GameService is ready the worker logs
   `GameService answers the registry heartbeat again after <time>; durable
   actions resume.` At the same moment the line at the top goes, and so does
-  every `The game cannot save right now...` text that a window still showed;
+  every `The server can't save that change right now...` text that a window still showed;
   any other refusal stays. The arrows shot during the outage leave the arrow
   count once, a wolf that a quest asked for counts once, and the place and
   vitals are saved right away.
@@ -6317,7 +6318,7 @@ versions again, and `Enter World` works.
 With the character in the World, stop the worker without a graceful stop, change
 its versions the same way, and wait for the Editor's connection to drop: its
 reconnect gives up at its first attempt and CharacterSelect shows the same text,
-not `The connection to the world was lost and could not be restored.`
+in place of `Lost connection to the world. Select a shard to try again.`
 
 ### Logout And Session Revocation
 
