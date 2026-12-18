@@ -15,7 +15,8 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 
 Enter World checks the current game content. If items, quests, abilities or
 texts changed, the character screen shows `Checking for updated game content...`
-and tries to enter again after the update. Keep the game open. If a reconnect
+and continues after the update. A release with new graphics, sound or maps
+also shows download progress in MB. Keep the game open. If a reconnect
 finds updated content, select Enter World from character select. If the update
 fails, try again. Install a new build when the game requests a client update.
 
@@ -158,7 +159,7 @@ are not implemented.
   with its buttons disabled, until the World replaces it. A World that fails to
   load shows the error and leaves the shard. A refused join stays in
   CharacterSelect and shows the server's reason.
-- A game plays only on a shard that runs exactly its version, and a join that
+- A game plays only on a compatible shard. A join that
   finds another version is refused before anything happens in the World, with
   the status line saying what to do: `Your game is out of date. Update it to
   play.` when the shard is ahead of the game, `This shard has not been updated
@@ -167,12 +168,15 @@ are not implemented.
   game, or try again in a few minutes if it is up to date.` or `The world data of
   your game does not match this shard. Update the game, or try again in a few
   minutes if it is up to date.` when the versions differ in a way that has no
-  order. There is no way to play on a shard of another version, and no update
-  inside the game yet: a new game comes from where the game is distributed.
+  order. Install a new build from the distributor when the game requires one.
 - `Logout` in the game menu and `Leave Shard` in the Debug menu both wait for
   the worker to confirm the leave before returning to CharacterSelect. During
   a reconnect they return at once.
-- A lost connection keeps the World on screen. A notice in the upper middle of
+- When a worker shuts down, the game keeps you signed in at CharacterSelect.
+  Wait for the shard to return, press Refresh, choose a shard and press Enter
+  World. A replacement worker requires a new choice even if the shutdown
+  notice never arrived.
+- A lost network connection to the same worker keeps the World on screen. A notice in the upper middle of
   the screen says `CONNECTION LOST` and `Reconnecting to the world. <n> s
   left.`, counting down from 20, while the client joins the same character
   again by itself, one attempt after another with a short pause. The character
@@ -202,9 +206,8 @@ are not implemented.
   leaves every window when the game service is back. Deaths, kills for quests,
   Mob corpses, and spent arrows wait and are saved once the game service is
   back. When it stays away for two minutes, the shard closes and the client
-  leaves the World with `The shard lost its connection to the game service and
-  shut down. Your character continues as it was last saved. Try joining again
-  in a moment.`; the character enters again where it was last saved, at most
+  returns to LoginMenu. Sign in again when the service is back.
+  The character enters again where it was last saved, at most
   30 seconds before. A death that could
   never be saved ends the connection with `Your death could not be saved. Your
   character continues as it was last saved.`

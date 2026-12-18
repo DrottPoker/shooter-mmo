@@ -17,6 +17,7 @@ internal static class PlacementSchemaMigrations
         new(JoinTicketTransportKeyMigration.Id, JoinTicketTransportKeyMigration.Sql),
         new(SimulationSessionGenerationMigration.Id, SimulationSessionGenerationMigration.Sql),
         new(SocialAccessMigration.Id, SocialAccessMigration.Sql),
-        new(WorkerAbilityCatalogRevisionMigration.Id, WorkerAbilityCatalogRevisionMigration.Sql)
+        new(WorkerAbilityCatalogRevisionMigration.Id, WorkerAbilityCatalogRevisionMigration.Sql),
+        new(JoinTicketProtocolMigration.Id, JoinTicketProtocolMigration.Sql)
     ];
 }

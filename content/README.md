@@ -1733,13 +1733,9 @@ id, give the later change the next free number before compiling. GitHub shows co
   without closing the game. Follow
   [Server-First Updates](../docs/PROJECT_ARCHITECTURE.md#server-first-updates)
   when adding a kind of content.
-- A new item also needs a client build for its icon, model, garment, or
-  attachment, because the item presentation catalog and the art ship in the
-  build; until then the item shows the placeholder icon.
-- A World scene or its collision, and a new format version of any content
-  file, need a client build, as
-  [Client And Server Agreement](../docs/PROJECT_ARCHITECTURE.md#client-and-server-agreement)
-  describes.
+- Use an [asset release](../docs/DEPLOYMENT.md#asset-releases) for compatible
+  art, audio, item presentation, World scenes and their collision. A new
+  format that the player cannot read needs a client update.
 
 ## Changing A Content Format
 

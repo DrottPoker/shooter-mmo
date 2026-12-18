@@ -3,7 +3,7 @@ using Mmorpg.GameProtocol;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Stateless adapter over one NetPeer. The adapter is cached in NetPeer.Tag, so resolving
+// One wire version per NetPeer. The adapter is cached in NetPeer.Tag, so resolving
 // a peer by id keeps its current semantics and allocates at most once per connection. A NetPeer
 // is the peer's endpoint, by which the transport's sealing layer keeps its keys.
 internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
@@ -14,6 +14,27 @@ internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
     {
         Peer = peer;
         this.security = security;
+    }
+
+    private ushort wireVersion;
+
+    public ushort WireVersion => wireVersion == 0 ? RealtimeProtocol.Version : wireVersion;
+
+    public byte[] Normalize(byte[] packet)
+    {
+        // A version switch is an unreadable frame, handled by the normal admission limits.
+        return RealtimeCompatibility.NormalizeClientPacket(packet, ref wireVersion) ? packet : [];
+    }
+
+    public byte[] ForClient(byte[] packet)
+    {
+        if (WireVersion == RealtimeProtocol.Version)
+        {
+            return packet;
+        }
+
+        Span<byte> buffer = stackalloc byte[RealtimeProtocol.MaximumPacketSize];
+        return buffer[..RealtimeCompatibility.WritePrevious(packet, buffer)].ToArray();
     }
 
     public NetPeer Peer { get; }
@@ -34,20 +55,28 @@ internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
 
     public void Send(byte[] data, byte channel, DeliveryMethod deliveryMethod)
     {
-        Peer.Send(data, channel, deliveryMethod);
+        Peer.Send(ForClient(data), channel, deliveryMethod);
     }
 
     // LiteNetLib copies the bytes into a pooled packet before it returns.
     public void Send(ReadOnlySpan<byte> data, DeliveryMethod deliveryMethod)
     {
-        Peer.Send(data, deliveryMethod);
+        if (WireVersion == RealtimeProtocol.Version)
+        {
+            Peer.Send(data, deliveryMethod);
+            return;
+        }
+
+        Span<byte> buffer = stackalloc byte[RealtimeProtocol.MaximumPacketSize];
+        var length = RealtimeCompatibility.WritePrevious(data, buffer);
+        Peer.Send(buffer[..length], deliveryMethod);
     }
 
     // LiteNetLib raises its delivery event with the disconnect as the token once the client
     // acknowledged the packet; the transport's handler marks it.
     public void SendDisconnectReason(byte[] data, byte channel, RealtimePendingDisconnect disconnect)
     {
-        Peer.SendWithDeliveryEvent(data, channel, DeliveryMethod.ReliableOrdered, disconnect);
+        Peer.SendWithDeliveryEvent(ForClient(data), channel, DeliveryMethod.ReliableOrdered, disconnect);
     }
 
     public int GetPacketsCountInReliableQueue(byte channelNumber, bool ordered)

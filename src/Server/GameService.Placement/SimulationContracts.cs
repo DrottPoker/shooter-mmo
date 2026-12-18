@@ -43,7 +43,8 @@ internal sealed record SimulationWorkerHeartbeatRequest(
     string? QuestCatalogRevision = null,
     string? AbilityCatalogRevision = null,
     // ServiceContract.Version of the worker; a heartbeat of another version, or of none, is refused.
-    int? ServiceContractVersion = null);
+    int? ServiceContractVersion = null,
+    int? CompatibleProtocolVersion = null);
 
 internal sealed record SimulationWorkerHeartbeatResponse(
     string WorkerId,

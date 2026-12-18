@@ -23,6 +23,20 @@ public sealed class ContentManifestSampleTests
         Assert.Equal(sample[..^1], Encoding.UTF8.GetString(store.ManifestBytes));
     }
 
+    [Fact]
+    public void TicketRevisionIncludesThePinnedReleaseAndIgnoresItsHost()
+    {
+        var hash = new string('a', 64);
+        var original = new ContentFileStore(SampleFiles(), null);
+        var remote = new ContentFileStore(SampleFiles(), null, $"{BaseUrl}/{hash}.json");
+        var mirror = new ContentFileStore(SampleFiles(), null, $"https://mirror.example.com/{hash}.json");
+        Assert.NotEqual(original.Revision, remote.Revision);
+        Assert.Equal(remote.Revision, mirror.Revision);
+        Assert.NotEqual(remote.ManifestETag, mirror.ManifestETag);
+        Assert.Contains($"\"assetReleaseUrl\":\"{BaseUrl}/{hash}.json\"", Encoding.UTF8.GetString(remote.ManifestBytes));
+        Assert.Throws<ArgumentException>(() => new ContentFileStore(SampleFiles(), null, $"http://cdn.example.com/{hash}.json"));
+    }
+
     // Given out of order, so the sample also pins the order of the manifest.
     private static ContentFile[] SampleFiles()
     {

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "b120e788c7e55be88572bafc9bb121546cf3d2e364eba1943ca271128435f908",
+  "revision": "bea2160378ae88c50927c91e08cdac7222279758d607238152f72e2aba48d9a3",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -151,6 +151,10 @@
     {
       "key": "ui/characters/creating",
       "text": "Creating the character..."
+    },
+    {
+      "key": "ui/characters/downloading",
+      "text": "Downloading game content... {done} / {total} MB"
     },
     {
       "key": "ui/characters/enter-failed",

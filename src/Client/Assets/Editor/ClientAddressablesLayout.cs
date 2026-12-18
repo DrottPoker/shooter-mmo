@@ -22,6 +22,7 @@ namespace Mmorpg.Client.Editor
     {
         public const string ApplyMenuPath = "MMORPG/Tools/Addressables/Apply Client Layout";
         public const string ClientContentGroup = "Client Content";
+        public const string AudioGroup = "Audio";
         public const string ItemIconsGroup = "Item Icons";
         public const string WorldActorPrefabsGroup = "World Actor Prefabs";
         public const string WorldCollisionGroup = "World Collision";
@@ -36,8 +37,7 @@ namespace Mmorpg.Client.Editor
         public const string WorldCollisionFolder =
             "Packages/com.mmorpg.world-data/Generated/" + ContentLayout.CollisionDirectoryName;
 
-        // The client ships no remote content updates, so the content state of a build is a
-        // local build artifact and stays out of Assets.
+        // The player and remote publication builds keep their build state outside Assets.
         public const string ContentStateBuildPath = "Library/com.unity.addressables/ContentState";
 
         // Scenes built into the player, in load order. Every other scene is a World scene.
@@ -50,6 +50,7 @@ namespace Mmorpg.Client.Editor
         private static readonly GroupLayout[] Groups =
         {
             new GroupLayout(ClientContentGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
+            new GroupLayout(AudioGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
             new GroupLayout(ItemIconsGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
             new GroupLayout(WorldActorPrefabsGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
             new GroupLayout(WorldCollisionGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
@@ -64,6 +65,7 @@ namespace Mmorpg.Client.Editor
         private static readonly FolderLayout[] Folders =
         {
             ContentFolder("Config", ClientContentGroup),
+            ContentFolder("Audio", AudioGroup),
             ContentFolder("Worlds", ClientContentGroup),
             ContentFolder("Items/Presentation", ClientContentGroup),
             ContentFolder("WorldActors", ClientContentGroup),
@@ -249,7 +251,7 @@ namespace Mmorpg.Client.Editor
 
             if (settings.BuildRemoteCatalog)
             {
-                problems.Add("The client has no remote content catalog.");
+                problems.Add("The startup catalog must stay local. Publish releases separately.");
             }
 
             if (settings.ContentStateBuildPath != ContentStateBuildPath)

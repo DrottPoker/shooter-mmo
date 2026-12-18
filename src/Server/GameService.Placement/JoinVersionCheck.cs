@@ -1,3 +1,4 @@
+using Mmorpg.GameProtocol;
 using Mmorpg.GameService.Platform.Http;
 
 namespace Mmorpg.GameService.Placement;
@@ -8,11 +9,12 @@ internal readonly record struct WorkerVersions(
     int ProtocolVersion,
     string SimulationRevision,
     string WorldId,
-    string CollisionRevision);
+    string CollisionRevision,
+    int? CompatibleProtocolVersion = null);
 
 // The version question of a join, decided before a ticket is issued: a client plays only on a
-// worker that runs exactly its protocol version and simulation revision, and exactly its collision
-// revision of the World. There is no window of versions. The codes are the ones the client shows
+// worker that supports its protocol and runs the same simulation and World collision
+// revisions. The codes are the ones the client shows
 // texts for, so a refusal reads the same wherever the client finds it first.
 internal static class JoinVersionCheck
 {
@@ -46,7 +48,8 @@ internal static class JoinVersionCheck
             return IncompatibleProtocol;
         }
 
-        if (worker.ProtocolVersion != protocol)
+        if (worker.ProtocolVersion != protocol && (worker.CompatibleProtocolVersion != protocol
+            || !RealtimeCompatibility.CanServe(worker.ProtocolVersion, protocol)))
         {
             return worker.ProtocolVersion > protocol ? IncompatibleProtocol : ShardNotUpdated;
         }

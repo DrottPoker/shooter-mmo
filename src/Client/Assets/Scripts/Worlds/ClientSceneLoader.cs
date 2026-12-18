@@ -39,7 +39,13 @@ namespace Mmorpg.Client.Worlds
 
         public static AsyncOperationHandle<SceneInstance> LoadWorldScene(string sceneName)
         {
-            return Addressables.LoadSceneAsync(sceneName, LoadSceneMode.Single);
+            if (ClientAssets.TryLocate(sceneName, typeof(SceneInstance), out var location, out _))
+            {
+                return Addressables.LoadSceneAsync(location, LoadSceneMode.Single);
+            }
+
+            return Addressables.ResourceManager.CreateCompletedOperation<SceneInstance>(
+                default, "The selected World scene is missing.");
         }
     }
 }

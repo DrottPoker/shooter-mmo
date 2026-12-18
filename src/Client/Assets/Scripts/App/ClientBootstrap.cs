@@ -13,6 +13,7 @@ using Mmorpg.Client.Quests;
 using Mmorpg.Client.Ui;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.Client.Worlds;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Text;
 using UnityEngine;
 using UnityEngine.ResourceManagement.AsyncOperations;
@@ -301,7 +302,7 @@ namespace Mmorpg.Client.App
         {
             return IsContentReady && inventoryController.State.Catalog != null
                 && questController.State.Catalog != null && abilityCatalog != null && texts.Count > 0
-                ? contentReport.Revision
+                ? ContentRevision.WithAssets(contentReport.Revision, ClientAssets.ReleaseRevision)
                 : "unavailable";
         }
 
@@ -315,23 +316,84 @@ namespace Mmorpg.Client.App
                 Debug.isDebugBuild && PlayerPrefs.GetInt(ClientContentResolver.IgnoreBundledContentPreference, 0) == 1);
         }
 
-        private IEnumerator RefreshContent(Action<ApiError> complete)
+        private IEnumerator RefreshContent(string worldId, Action<long, long> progress, Action<ApiError> complete)
         {
             var token = clientSession.SessionToken;
             var resolver = CreateResolver(BundledContentRequests(config));
             ClientContentReport next = null;
-            yield return resolver.Resolve(value => next = value);
-            var error = "The account changed during refresh.";
-            if (token != clientSession.SessionToken || !TryInstallContent(next, out error))
+            yield return resolver.Resolve(value => next = value, contentReport);
+            var code = next.UpdateRequired ? ClientContentReport.UpdateRequiredCode : ClientContentReport.UnavailableCode;
+            var error = next.FallbackDiagnostic;
+            ClientAssetRelease release = null;
+            if (!next.FellBackToBundled)
             {
-                ClientLog.Warning(ClientLogCategory.Client, "Content refresh failed: " + error);
-                complete(new ApiError(ApiErrorKind.Http, 409,
-                    next.UpdateRequired ? ClientContentReport.UpdateRequiredCode : ClientContentReport.UnavailableCode,
-                    error, string.Empty));
-                yield break;
+                yield return ClientAssetRelease.Prepare(next.AssetReleaseUrl, contentTransport,
+                    value => release = value,
+                    (reason, detail) => { code = reason; error = detail; },
+                    progress);
+                if (token != clientSession.SessionToken)
+                {
+                    error = "The account changed during refresh.";
+                }
+
+                if (string.IsNullOrEmpty(error) && TryApplyRelease(next, release, worldId, out error))
+                {
+                    complete(null);
+                    yield break;
+                }
             }
 
-            complete(null);
+            ClientLog.Warning(ClientLogCategory.Client, "Content refresh failed: " + error);
+            complete(new ApiError(ApiErrorKind.Http, 409, code, error, string.Empty));
+        }
+
+        private static void SelectRelease(ClientAssetRelease release)
+        {
+            ItemPresentationCatalogLoader.ResetCache();
+            WorldSceneCatalog.ResetStaticState();
+            ClientAssets.SelectRelease(release);
+        }
+
+        // Probe the new locator without yielding. Restore the last good one on any validation failure.
+        internal bool TryApplyRelease(ClientContentReport next, ClientAssetRelease release, string worldId, out string error)
+        {
+            if (clientSession.ActiveSimulationSession != null || simulationClient.Session.IsJoined
+                || SceneManager.GetActiveScene().name != SceneNames.CharacterSelect)
+            {
+                error = "Only character select can change the asset release.";
+                return false;
+            }
+
+            var previous = ClientAssets.ActiveRelease;
+            if (previous != release)
+            {
+                SelectRelease(release);
+            }
+
+            var success = false;
+            try
+            {
+                if (release != null
+                    && (!WorldSceneCatalog.TryResolveScene(worldId, out var scene, out error)
+                        || !ClientSceneLoader.IsWorldSceneAvailable(scene)
+                        || !UnityWorldCollisionLoader.TryReadRevision(worldId, out _, out error)))
+                {
+                    return false;
+                }
+
+                error = string.Empty;
+                success = (previous == release && next.Revision == contentReport.Revision
+                        && InstalledContentRevision() != "unavailable")
+                    || TryInstallContent(next, out error);
+                return success;
+            }
+            finally
+            {
+                if (!success && previous != release)
+                {
+                    SelectRelease(previous);
+                }
+            }
         }
 
         // Validate the entire candidate before touching any live reference. No yield or
@@ -564,6 +626,11 @@ namespace Mmorpg.Client.App
 
         private void OnDestroy()
         {
+            if (ClientAssets.ActiveRelease != null)
+            {
+                SelectRelease(null);
+            }
+
             graphics?.Dispose();
             measurements?.Dispose();
             reconnect?.Dispose();

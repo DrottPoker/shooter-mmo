@@ -8,6 +8,8 @@ internal interface IRealtimePeerConnection
 {
     int Id { get; }
 
+    ushort WireVersion => RealtimeProtocol.Version;
+
     // Whether the peer's datagrams are sealed, which they are from the moment its join's keys
     // were installed until it disconnects.
     bool IsSealed { get; }

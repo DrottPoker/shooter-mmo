@@ -163,6 +163,12 @@ namespace Mmorpg.Client.Networking
                 throw new ArgumentNullException(nameof(error));
             }
 
+            if (error.Code == ClientSessionRecovery.GameServiceOutageCode)
+            {
+                recovery.SignOutToLogin(error.Code);
+                return;
+            }
+
             if (string.Equals(
                 error.Code,
                 ClientSessionRecovery.AccountSessionReplacedCode,

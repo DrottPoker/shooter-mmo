@@ -76,6 +76,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
             // Every code the worker sends, among them these, ends the World.
             (Server, "account_session_replaced", RealtimeEnding.LoginMenu),
+            (Server, "game_service_outage", RealtimeEnding.LoginMenu),
+            (Server, "server_shutdown", RealtimeEnding.CharacterSelect),
             (Server, "session_revoked", RealtimeEnding.CharacterSelect),
             (Server, "session_reconnected", RealtimeEnding.CharacterSelect),
             (Server, "session_expired", RealtimeEnding.CharacterSelect),
@@ -131,8 +133,8 @@ namespace Mmorpg.Client.Tests.EditMode
             (ApiErrorKind.InvalidResponse, 0, "invalid_response", ReconnectAttemptFailure.Retry),
             (ApiErrorKind.Http, 500, "http_error", ReconnectAttemptFailure.Retry),
             (ApiErrorKind.Http, 503, "auth_service_unavailable", ReconnectAttemptFailure.Retry),
-            (ApiErrorKind.Http, 409, "shard_unavailable", ReconnectAttemptFailure.Retry),
-            (ApiErrorKind.Http, 409, "simulation_session_worker_unavailable", ReconnectAttemptFailure.Retry),
+            (ApiErrorKind.Http, 409, "shard_unavailable", ReconnectAttemptFailure.GiveUp),
+            (ApiErrorKind.Http, 409, "simulation_session_worker_unavailable", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 401, "invalid_session_token", ReconnectAttemptFailure.SignOut),
             (ApiErrorKind.Http, 401, "account_session_replaced", ReconnectAttemptFailure.SignOut),
             (ApiErrorKind.Http, 409, "account_character_already_active", ReconnectAttemptFailure.GiveUp),
@@ -264,7 +266,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // Rule 2: no code that the worker sends reconnects. A new login of the account goes to
-        // LoginMenu; every other code to CharacterSelect.
+        // LoginMenu, as does a prolonged GameService outage.
         [Test]
         public void NoCodeOfTheWorkerReconnects()
         {
@@ -278,7 +280,7 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Assert.That(
                     ReconnectRules.Classify(Error(Server, code)),
-                    Is.EqualTo(code == "account_session_replaced" ? RealtimeEnding.LoginMenu : RealtimeEnding.CharacterSelect),
+                    Is.EqualTo(code == "account_session_replaced" || code == "game_service_outage" ? RealtimeEnding.LoginMenu : RealtimeEnding.CharacterSelect),
                     code);
             }
         }

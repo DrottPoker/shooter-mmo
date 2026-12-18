@@ -20,7 +20,7 @@ internal sealed class ContentFileStore
 
     private readonly Dictionary<string, ContentFile> filesByPath;
 
-    public ContentFileStore(IEnumerable<ContentFile> files, string? baseUrl)
+    public ContentFileStore(IEnumerable<ContentFile> files, string? baseUrl, string? assetReleaseUrl = null)
     {
         ArgumentNullException.ThrowIfNull(files);
 
@@ -32,11 +32,18 @@ internal sealed class ContentFileStore
             .ToArray();
         filesByPath = Files.ToDictionary(file => file.RelativePath, StringComparer.Ordinal);
 
-        Revision = ContentRevision.Compute(Files.Select(file => (file.Kind, file.Id, file.Locale ?? string.Empty, file.Revision)));
+        if (!ContentRevision.TryAssetRevision(assetReleaseUrl, out var assetRevision))
+        {
+            throw new ArgumentException("Invalid asset release URL.", nameof(assetReleaseUrl));
+        }
+
+        var dataRevision = ContentRevision.Compute(Files.Select(file => (file.Kind, file.Id, file.Locale ?? string.Empty, file.Revision)));
+        Revision = ContentRevision.WithAssets(dataRevision, assetRevision);
         var urlPrefix = (baseUrl ?? RoutePrefix) + "/";
         var manifest = new ContentManifestResponse(
             ManifestFormatVersion,
             Revision,
+            assetReleaseUrl,
             Files.Select(file => new ContentManifestFileResponse(
                     file.Kind,
                     file.Id,
@@ -84,6 +91,7 @@ internal sealed class ContentFileStore
 internal sealed record ContentManifestResponse(
     int FormatVersion,
     string ContentRevision,
+    string? AssetReleaseUrl,
     IReadOnlyList<ContentManifestFileResponse> Files);
 
 // Locale is set for text tables only and left out of the JSON otherwise.

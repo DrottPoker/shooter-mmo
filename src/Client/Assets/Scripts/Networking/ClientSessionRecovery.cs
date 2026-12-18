@@ -14,6 +14,8 @@ namespace Mmorpg.Client.Networking
     {
         public const string AccountSessionReplacedCode = "account_session_replaced";
 
+        public const string GameServiceOutageCode = "game_service_outage";
+
         private const string ReplacedMessage =
             "This client was disconnected because the account logged in from another client. ";
 
@@ -59,7 +61,7 @@ namespace Mmorpg.Client.Networking
         }
 
         // LoginMenu shows the text of the code that ended the account session.
-        private void SignOutToLogin(string code)
+        internal void SignOutToLogin(string code)
         {
             clientSession.SignOut();
             notices.Post(code);

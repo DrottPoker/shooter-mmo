@@ -616,7 +616,9 @@ replication go on; everything durable is paused.
   the last checkpoint, and a player whose death had not committed returns
   alive where it last was alive, with its items, as
   [Character Place And Vitals](#character-place-and-vitals) describes. A normal
-  stop and a lost authority tell the peers `server_shutdown` instead.
+  stop and a lost authority tell the peers `server_shutdown` instead. The
+  former outage code signs the player out, while a worker stop leaves the
+  account signed in at CharacterSelect.
 - The session leases outlast the tolerance: `Simulation:SessionLeaseLifetimeSeconds`
   must be at least the sum of everything that passes between the outage and the
   renewal that follows it, so GameService still holds every session when the
@@ -693,9 +695,8 @@ database snapshot before reserving capacity. Different shards remain parallel.
 
 ### Versions Of A Join
 
-A client plays only on a worker that runs exactly its realtime protocol version
-and simulation revision, and exactly its collision revision of the Shard's
-World; there is no window of versions, as
+A client plays on a worker supporting its realtime protocol and matching
+its simulation and World collision revisions exactly, as
 [Versioning](REALTIME_PROTOCOL.md#versioning) describes. The join request
 carries `contentRevision`, `protocolVersion`, `simulationRevision`, and optionally `worldId` and
 `collisionRevision`, the baked collision data of the World that the client
@@ -705,9 +706,9 @@ supersedes or issues anything, and refuses with `409`:
 
 | Code | When |
 | --- | --- |
-| `incompatible_protocol` | The worker's protocol version is newer than the request's, or the request names none or a number below 1, as a client from before the versions travelled in the request sends it |
+| `incompatible_protocol` | The worker is newer and cannot serve this protocol, or the request names none or a number below 1, as a client from before the versions travelled in the request sends it |
 | `shard_not_updated` | The worker's protocol version is older than the request's: a deployment is still replacing it |
-| `incompatible_simulation` | The protocol versions are equal and the simulation revisions are not, or the request names none |
+| `incompatible_simulation` | The protocol is supported and the simulation revisions differ, or the request names none |
 | `incompatible_world_data` | Everything above matches, the request names the Shard's World, and its collision revision is not the worker's, compared without regard to case. A request that names another World, as one with an old Shard list does, or none, is not judged by its collision revision, so such a client is never told that its data is out of date |
 
 These protocol, simulation and collision checks also cover reconnects.
@@ -2753,8 +2754,12 @@ check logs a warning and is skipped, and readiness reports the database.
 
 `GET /api/content` includes `contentRevision`, the lowercase SHA-256 of
 the UTF-8 lines `kind/locale/id=revision` sorted ordinally and joined by LF
-without a final newline. Locale is empty for a catalog. A URL or cache change
-alone leaves it unchanged. The manifest looks like this.
+without a final newline. Locale is empty for a catalog. Call that hash `data`.
+When `assetReleaseUrl` is present, the revision instead hashes the UTF-8 bytes
+of `data` followed by LF, `assets=` and the lowercase release hash from the URL.
+The release has its own [publication process](DEPLOYMENT.md#asset-releases).
+Moving unchanged files to a different host leaves the revision unchanged.
+The manifest without an asset release looks like this.
 
 ```json
 {
@@ -3668,6 +3673,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Quests:CatalogPath` | `WorldData/Quests/core.quest-catalog.json` | The compiled quest catalog that GameService runs and mirrors |
 | `Content:AbilityCatalogPath` | `WorldData/Abilities/core.ability-catalog.json` | The compiled ability catalog that GameService serves to clients; a `.json` file |
 | `Content:TextTablesPath` | `WorldData/Text/en` | The folder of the text tables that GameService serves, one locale |
+| `Content:AssetReleaseUrl` | empty | Optional immutable HTTPS index URL ending in `/<lowercase SHA-256>.json`. HTTP is allowed on loopback. No credentials, query or fragment. |
 | `Content:BaseUrl` | empty | When set, an absolute `http` or `https` URL without query or fragment that the content manifest puts before each file's relative path instead of `/api/content` |
 | `RateLimiting:Content:PermitLimit`, `WindowSeconds` | `120`, `60` | Content requests per client address and window, shared by the manifest and file routes; 1 to 10,000 requests and 1 to 3,600 seconds |
 | `Items:Operations:TransactionTimeoutMilliseconds` | `10000` | Statement timeout of an item transaction, 100 to 120,000 |

@@ -55,7 +55,7 @@ namespace Mmorpg.Client.Core
         }
 
         // Runs once; the callback always receives a complete set.
-        public IEnumerator Resolve(Action<ClientContentReport> onResolved)
+        public IEnumerator Resolve(Action<ClientContentReport> onResolved, ClientContentReport installed = null)
         {
             if (onResolved == null)
             {
@@ -65,13 +65,13 @@ namespace Mmorpg.Client.Core
             warnings.Clear();
             clock = Stopwatch.StartNew();
             var outcome = new Outcome();
-            yield return ResolveServed(outcome);
+            yield return ResolveServed(outcome, installed);
             onResolved(outcome.Files != null
-                ? new ClientContentReport(outcome.Files, string.Empty, string.Empty, warnings.ToArray())
+                ? new ClientContentReport(outcome.Files, string.Empty, string.Empty, warnings.ToArray(), outcome.AssetReleaseUrl)
                 : ClientContentReport.Bundled(requests, outcome.FallbackCode, outcome.FallbackDiagnostic, warnings.ToArray()));
         }
 
-        private IEnumerator ResolveServed(Outcome outcome)
+        private IEnumerator ResolveServed(Outcome outcome, ClientContentReport installed)
         {
             if (!TryCreateHttpUrl(gameServiceBaseUrl + ManifestPath, out var manifestUrl))
             {
@@ -108,6 +108,15 @@ namespace Mmorpg.Client.Core
 
             if (!TryMatchManifest(manifest, outcome, out var entries))
             {
+                yield break;
+            }
+
+            if (installed != null && !installed.FellBackToBundled && !ignoreBundledContent
+                && manifest.Revision == ContentRevision.WithAssets(installed.Revision, ClientAssets.ReleaseRevision)
+                && manifest.AssetReleaseUrl == installed.AssetReleaseUrl)
+            {
+                outcome.Files = installed.Files.ToArray();
+                outcome.AssetReleaseUrl = installed.AssetReleaseUrl;
                 yield break;
             }
 
@@ -148,6 +157,7 @@ namespace Mmorpg.Client.Core
                 }
             }
 
+            outcome.AssetReleaseUrl = manifest.AssetReleaseUrl;
             outcome.Files = files;
         }
 
@@ -208,9 +218,11 @@ namespace Mmorpg.Client.Core
 
             // Older servers omit the set revision. A new required table or catalog
             // outside this build's requests cannot be fixed by retrying the same files.
-            if (!string.IsNullOrEmpty(manifest.Revision)
-                && manifest.Revision != ContentRevision.Compute(matched.Select(
-                    file => (file.Kind, file.Id, file.Locale, file.Revision))))
+            var dataRevision = ContentRevision.Compute(matched.Select(
+                file => (file.Kind, file.Id, file.Locale, file.Revision)));
+            if (!ContentRevision.TryAssetRevision(manifest.AssetReleaseUrl, out var assetRevision)
+                || ((!string.IsNullOrEmpty(manifest.Revision) || assetRevision.Length > 0)
+                    && manifest.Revision != ContentRevision.WithAssets(dataRevision, assetRevision)))
             {
                 outcome.Fail(ClientContentReport.UpdateRequiredCode, "The client cannot resolve the complete content set.");
                 return false;
@@ -419,6 +431,7 @@ namespace Mmorpg.Client.Core
         private sealed class Outcome
         {
             public ClientContentFile[] Files;
+            public string AssetReleaseUrl;
             public string FallbackCode = string.Empty;
             public string FallbackDiagnostic = string.Empty;
 

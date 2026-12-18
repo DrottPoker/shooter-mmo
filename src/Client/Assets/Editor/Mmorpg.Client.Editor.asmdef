@@ -14,6 +14,7 @@
     "Mmorpg.WorldData",
     "Mmorpg.WorldData.Client",
     "Unity.Addressables.Editor",
+    "Unity.Addressables",
     "UnityEngine.UI",
     "Unity.TextMeshPro",
     "Mmorpg.Client.Ui",

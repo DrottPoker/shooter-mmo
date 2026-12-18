@@ -13,6 +13,7 @@ namespace Mmorpg.Client.Core
         // The environment and build stamp that a player build bakes in; it exists only while a
         // build runs, as ClientBuildInfo describes, so the Editor never loads it.
         public const string ClientBuild = "Config/client-build.json";
+        public const string AudioPrefix = "Audio/";
         public const string WorldSceneCatalog = "Worlds/world-scene-catalog.json";
         public const string ItemPresentationCatalog = "Items/Presentation/item-presentation-catalog.json";
         public const string WorldActorPresentationRegistry =

@@ -171,6 +171,9 @@ namespace Mmorpg.Client.Core
 
         public string Revision { get; }
 
+        // The target for character select. Revision alone names the resolved data files.
+        public string AssetReleaseUrl { get; }
+
         // The served content has a format this client build cannot read.
         public const string UpdateRequiredCode = "client_update_required";
 
@@ -181,8 +184,10 @@ namespace Mmorpg.Client.Core
             IReadOnlyList<ClientContentFile> files,
             string fallbackCode,
             string fallbackDiagnostic,
-            IReadOnlyList<string> warnings)
+            IReadOnlyList<string> warnings,
+            string assetReleaseUrl = null)
         {
+            AssetReleaseUrl = assetReleaseUrl;
             Files = files ?? Array.Empty<ClientContentFile>();
             Revision = ContentRevision.Compute(Files.Select(file => (file.Kind, file.Id, file.Locale, file.Revision)));
             FallbackCode = fallbackCode ?? string.Empty;
