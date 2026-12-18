@@ -74,7 +74,7 @@ namespace Mmorpg.Client.Combat
             var localBody = player != null ? player.Body : null;
             if (state.Owner != null && localBody != null && localBody.isActiveAndEnabled)
             {
-                localBody.ShowLifeState(state.Owner.LifeState == RealtimeCombatLifeState.Dead);
+                localBody.ShowLifeState(state.Owner.LifeState == RealtimeCombatLifeState.Dead, state.Owner.FallsForward);
             }
 
             foreach (var remote in views.RemotePlayers)
@@ -84,7 +84,7 @@ namespace Mmorpg.Client.Combat
                     && body.isActiveAndEnabled
                     && state.TryGetCombatant(remote.NetworkEntityId, out var combatant))
                 {
-                    body.ShowLifeState(combatant.LifeState == RealtimeCombatLifeState.Dead);
+                    body.ShowLifeState(combatant.LifeState == RealtimeCombatLifeState.Dead, combatant.FallsForward);
                 }
             }
 

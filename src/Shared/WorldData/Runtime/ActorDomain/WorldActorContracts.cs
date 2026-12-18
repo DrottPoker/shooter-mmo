@@ -142,6 +142,15 @@ namespace Mmorpg.WorldData.Actors
         // ones the owner still needs, and those fill the entries that the Mob's own loot leaves.
         public const int MaximumQuestDropCandidates = 64;
 
+        // Existing player corpses lie on their backs.
+        public const string PlayerCorpsePresentationKey = "corpse.remains";
+        public const string ForwardPlayerCorpsePresentationKey = "corpse.remains.forward";
+
+        public static bool IsPlayerCorpsePresentationKey(string presentationKey)
+        {
+            return presentationKey == PlayerCorpsePresentationKey || presentationKey == ForwardPlayerCorpsePresentationKey;
+        }
+
         // A Mob corpse's presentation key: corpse.mob, the remains of any Mob, followed by the rest
         // of the Mob's presentation archetype, so the client lays down the Mob's own model, such as
         // corpse.mob.feral_wolf for mob.feral_wolf. Every such key takes whole items only.

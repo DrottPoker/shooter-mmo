@@ -104,7 +104,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 entityId,
                 RealtimeEntityKind.Player,
                 persistentId,
-                "Ödla",
+                "Ã–dla",
                 archetypeId,
                 1200,
                 PlayerState(),
@@ -263,7 +263,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         CorpseExpiresAt,
                         false,
                         true,
-                        RealtimeCorpseSource.Character("Ödla"),
+                        RealtimeCorpseSource.Character("Ã–dla"),
                         "corpse.player",
                         null)
                 });
@@ -278,7 +278,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 -1,
                 4,
                 CorpseExpiresAt,
-                RealtimeCorpseSource.Character("Ödla"),
+                RealtimeCorpseSource.Character("Ã–dla"),
                 "corpse.player",
                 0,
                 1,
@@ -379,7 +379,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 0,
-                false);
+                false,
+                fallsForward: false);
         }
 
         public static RealtimeCombatEventBatch CombatEvents()
@@ -423,7 +424,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 1340,
                 1320,
                 G(5),
-                997);
+                997,
+                fallsForward: false);
         }
 
         public static RealtimeAbilityIntentResult AbilityIntentResult()

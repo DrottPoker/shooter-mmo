@@ -17,7 +17,7 @@ namespace Mmorpg.Client.Editor
     // - how much the chains jerk in the frame of the bone they hang from, in steady motion;
     // - how far a spin flares the chains out, how long their swing on the target pose takes to
     //   settle after a stop or a spin,
-    //   whether the skirt's chains keep their order around the hips, and how far a jump moves them;
+    //   whether the skirt's chains keep their order at the hem, and how far a jump moves them;
     // - how often the legs push a cloak's lower half in steady motion, as a heel that kicks it.
     // See docs/EQUIPMENT_VISUALS_DESIGN.md.
     public sealed class ClothMotionMeter : IDisposable
@@ -171,7 +171,7 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            if (skirt.Length > 2 && !InOrder(skirt, hips.position, up))
+            if (skirt.Length > 2 && !HemInOrder(skirt.Select(Tip).ToArray(), up))
             {
                 report.OrderBreaks++;
             }
@@ -216,27 +216,30 @@ namespace Mmorpg.Client.Editor
             return particles[particles.Count - 1];
         }
 
-        // Whether the skirt's tips lie around the hips in the order of their chains, as the body faces.
-        private bool InOrder(Chain[] skirt, Vector3 hips, Vector3 up)
+        // When the knees fold, the whole hem can pass behind the hips. Check the winding
+        // and crossings of the projected hem itself, independent of where its centre lies.
+        internal static bool HemInOrder(Vector3[] tips, Vector3 up)
         {
-            var forward = Vector3.ProjectOnPlane(preview.Body.transform.forward, up).normalized;
-            var right = Vector3.Cross(up, forward);
-            var angles = skirt.Select(chain =>
+            float Side(Vector3 a, Vector3 b, Vector3 point) => Vector3.Dot(Vector3.Cross(b - a, point - a), up);
+
+            var area = 0f;
+            for (var i = 0; i < tips.Length; i++)
             {
-                var offset = Vector3.ProjectOnPlane(Tip(chain) - hips, up);
-                return Mathf.Atan2(Vector3.Dot(offset, right), Vector3.Dot(offset, forward));
-            }).ToArray();
-            var turns = 0;
-            for (var index = 0; index < angles.Length; index++)
-            {
-                if (Mathf.DeltaAngle(angles[index] * Mathf.Rad2Deg, angles[(index + 1) % angles.Length] * Mathf.Rad2Deg) < 0f)
+                var a = tips[i];
+                var b = tips[(i + 1) % tips.Length];
+                area += Side(tips[0], a, b);
+                for (var j = i + 2; j < tips.Length; j++)
                 {
-                    turns++;
+                    var c = tips[j];
+                    var d = tips[(j + 1) % tips.Length];
+                    if (Side(a, b, c) * Side(a, b, d) < 0f && Side(c, d, a) * Side(c, d, b) < 0f)
+                    {
+                        return false;
+                    }
                 }
             }
 
-            // Around the hips once, every step to the next chain turns the same way.
-            return turns == 0;
+            return area > 0f;
         }
 
         private void MeasureMeshes(ClothMotionReport report, Vector3 hips, Vector3 up)

@@ -8,7 +8,7 @@ namespace Mmorpg.Client.Gameplay
     // their feet stay planted when the clip plays at its speed. Between them the Animator blends the
     // two clips, and the playback rate is set so the blended stride matches the speed. Below
     // the walk speed, as when a character is encumbered, the walk plays slower. A dead body
-    // plays Death instead.
+    // holds the last frame of its fall.
     public static class HumanLocomotion
     {
         public const float WalkSpeed = 1.4f;
@@ -30,12 +30,19 @@ namespace Mmorpg.Client.Gameplay
         public const string WalkClip = "Walk";
         public const string JogClip = "Jog";
 
-        // Any state crossfades into Death while Dead is true, and it holds its last pose, lying
-        // on the ground.
+        // Any state crossfades into the selected fall and holds its last pose.
         public const string DeadParameter = "Dead";
+        public const string FallsForwardParameter = "FallsForward";
         public const string DeathState = "Death";
         public const string DeathClip = "Death";
+        public const string DeathForwardState = "DeathForward";
+        public const string DeathForwardClip = "DeathForward";
         public const float DeathCrossfadeSeconds = 0.15f;
+
+        private static readonly int BackwardId = Animator.StringToHash(DeathState);
+        private static readonly int ForwardId = Animator.StringToHash(DeathForwardState);
+
+        public static int DeathStateId(bool fallsForward) => fallsForward ? ForwardId : BackwardId;
 
         // While a socket in a hand holds an attachment, such as a sword, the fingers of that hand
         // close around its grip: the clip Grip plays in the state Grip on a layer of that hand's

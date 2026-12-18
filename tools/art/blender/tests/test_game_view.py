@@ -504,14 +504,14 @@ class StandardSetTests(unittest.TestCase):
         self.assertTrue(all(camera["frame"] in ("figure", "head", "waist", "feet") for camera in cameras.values()))
         for pose in SET["poses"]:
             with self.subTest(pose=pose["name"]):
-                self.assertEqual(pose["phase"], "rare" if pose.get("clip") == "Death" else "clean")
+                self.assertEqual(pose["phase"], "rare" if pose.get("clip") in ("Death", "DeathForward") else "clean")
                 self.assertTrue(set(pose["cameras"]) <= set(cameras))
                 if "clip" in pose:
                     self.assertLessEqual(pose["frame"], frames[pose["clip"]])
         script = (REPOSITORY_ROOT / "tools" / "art" / "ArtViews.ps1").read_text(encoding="utf-8")
         self.assertIn("[int]$pose.frame -gt $frames[$clip]", script)
         clips = {pose.get("clip") for pose in SET["poses"]}
-        self.assertTrue({None, "Idle", "Walk", "Jog", "Death", "SwordSlash", "OneHandStrike", "GreataxeSwing", "Cast", "BowShot"} <= clips)
+        self.assertTrue({None, "Idle", "Walk", "Jog", "Death", "DeathForward", "SwordSlash", "OneHandStrike", "GreataxeSwing", "Cast", "BowShot"} <= clips)
         views = len(SET["outfits"]) * len(SET["bodies"]) * sum(len(pose["cameras"]) for pose in SET["poses"])
         self.assertEqual(views, 592)
         self.assertLess(views, 600)

@@ -57,8 +57,6 @@ internal sealed class PlayerCombatAuthority(
     QuestProgressFilter? questProgress = null,
     ProgressionReplicator? progression = null) : IRealtimeCompletionHandler, ICombatOperationGate
 {
-    public const string PlayerCorpsePresentationKey = "corpse.remains";
-
     // The disconnect of a player whose death was given up at the retry horizon. GameService keeps
     // the character as it last committed it.
     public const string DeathNotSavedCode = "death_not_saved";
@@ -301,7 +299,7 @@ internal sealed class PlayerCombatAuthority(
     // A character died: every waiting client operation is rejected, and the death runs
     // next in its lane with the shots that are still uncommitted. The kill credits wait behind
     // it in their order. A lingering body has no lane; the combat phase commits its death first.
-    public void BeginDeath(
+    public PlayerDeathAttempt BeginDeath(
         PlayerCombatSession combatSession,
         SimulationDeathKillerRequest? killer,
         PlayerMovementState position)
@@ -314,7 +312,7 @@ internal sealed class PlayerCombatAuthority(
 
         if (combatSession.Death is not null)
         {
-            return;
+            return combatSession.Death;
         }
 
         combatSession.Death = new PlayerDeathAttempt(
@@ -329,7 +327,7 @@ internal sealed class PlayerCombatAuthority(
         };
         if (combatSession.Detached)
         {
-            return;
+            return combatSession.Death;
         }
 
         var context = combatSession.Context;
@@ -356,6 +354,8 @@ internal sealed class PlayerCombatAuthority(
         {
             scheduler.Enqueue(context, operation);
         }
+
+        return combatSession.Death;
     }
 
     public void ClearDeath(PlayerCombatSession combatSession)
@@ -1121,7 +1121,9 @@ internal sealed class PlayerCombatAuthority(
             Math.Sin(halfYawRadians),
             0d,
             Math.Cos(halfYawRadians),
-            PlayerCorpsePresentationKey,
+            death.FallsForward
+                ? WorldActorCorpseRules.ForwardPlayerCorpsePresentationKey
+                : WorldActorCorpseRules.PlayerCorpsePresentationKey,
             ammunition,
             death.Killer);
     }

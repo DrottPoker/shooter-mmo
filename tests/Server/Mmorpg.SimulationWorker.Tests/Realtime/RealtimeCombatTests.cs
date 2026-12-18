@@ -336,12 +336,21 @@ public sealed class RealtimeCombatTests
         var dead = OwnerStates(victimClient).First(value => value.LifeState == RealtimeCombatLifeState.Dead);
         Assert.Equal(0, dead.Health);
         Assert.True(dead.RespawnTick > 0);
+        Assert.Equal(
+            dead.FallsForward ? WorldActorCorpseRules.ForwardPlayerCorpsePresentationKey : WorldActorCorpseRules.PlayerCorpsePresentationKey,
+            death.PresentationKey);
         var alive = OwnerStates(victimClient).Last();
+        Assert.False(alive.FallsForward);
         Assert.Equal(alive.MaximumHealth, alive.Health);
         await harness.PollUntilAsync(
             () => archerClient.Decode<RealtimeEntityDespawn>(RealtimeMessageType.EntityDespawn, RealtimeProtocol.TryDecodeEntityDespawn)
                 .Any(value => value.EntityId == victimEntityId && value.Reason == "respawned"),
             "the respawn for observers");
+        Assert.Contains(
+            States(archerClient),
+            value => value.EntityId == victimEntityId
+                && value.LifeState == RealtimeCombatLifeState.Dead
+                && value.FallsForward == dead.FallsForward);
         Assert.Contains(
             OwnerStates(archerClient),
             value => value.TargetEntityId == 0 && value.AttackStatus == RealtimeCombatAttackStatus.Idle);

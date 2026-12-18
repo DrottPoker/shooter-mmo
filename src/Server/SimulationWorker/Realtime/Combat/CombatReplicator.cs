@@ -355,7 +355,8 @@ internal sealed class CombatReplicator(
             player.NextAttackTick,
             player.LockoutEndTick ?? 0,
             ammunitionQuantity > 0 ? ammunitionItemId : Guid.Empty,
-            Math.Max(0, ammunitionQuantity))));
+            Math.Max(0, ammunitionQuantity),
+            player.FallsForward)));
     }
 
     // The owner's stat sheet: every stat of the stat catalog in its order, Health and Mana as the

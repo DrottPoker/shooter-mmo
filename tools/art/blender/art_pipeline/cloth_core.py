@@ -334,7 +334,7 @@ def _drape_lap(chain, legs, down, directions, weight):
         directions[bone] = _normalized(_lerp(directions[bone], _normalized(way), weight))
 
 
-def _drape_back(chain, body, directions, motion, kick, layer):
+def _drape_back(chain, body, directions, motion, kick, layer, prone):
     """Match ClothPose's local leg clearance and the arc from shoulder or waist to hem."""
     legs = body.legs
     root = body.hanging[chain.particle_start]
@@ -364,12 +364,14 @@ def _drape_back(chain, body, directions, motion, kick, layer):
     else:
         bend = math.atan(max(0.0, slope + layer / length - chain.slack)) * 1.45
     bend *= motion
+    drop_angle = 0.0 if skirt else prone * (0.24 if layer > 0.0 else 0.32)
     for index in range(chain.bone_count):
         particle = chain.particle_start + index
         rest = _normalized(_sub(body.hanging[particle + 1], body.hanging[particle]))
         t = (index + 0.5) / chain.bone_count
         arc = 0.62 + 3.2 * t * (1.0 - t) - 0.58 * t if skirt else 8.0 * t * t * (1.0 - t)
-        direction = _add(_mul(rest, math.cos(bend * arc)), _mul(back, math.sin(bend * arc)))
+        angle = bend * arc - drop_angle * _smoothstep(0.25, 0.8, t)
+        direction = _add(_mul(rest, math.cos(angle)), _mul(back, math.sin(angle)))
         directions[chain.bone_start + index] = _normalized(direction)
 
 
@@ -739,6 +741,7 @@ def lay(case: dict) -> list[list[tuple]]:
         # Unity fixtures use Y up. Blender supplies its posed downward axis explicitly
         # because changing handedness reverses a cross product.
         down = vector(case["down"]) if "down" in case else _cross(legs.right, legs.forward)
+        prone = _smoothstep(0.88, 0.995, -legs.forward[2 if "down" in case else 1])
         lap = _lap_weight(legs, down)
         shin = min(_dot(down, _rotate(legs.turns[index], down)) for index in (Legs.SHIN_L, Legs.SHIN_R))
         motion = _smoothstep(0.0, 1.0 - HEEL_LIFT_DOT, math.sqrt(max(0.0, 1.0 - shin)))
@@ -749,7 +752,7 @@ def lay(case: dict) -> list[list[tuple]]:
                              for k in body.chains if k.kind == "skirt" and k.reach_known and abs(k.angle) > 90.0])
     for chain in body.chains:
         if legs is not None and (chain.kind == "cloak" or (chain.kind == "skirt" and abs(chain.angle) > 90.0)):
-            _drape_back(chain, body, directions, motion, kick, layer)
+            _drape_back(chain, body, directions, motion, kick, layer, prone)
         else:
             follow_legs(chain, legs, body.beside, body.hanging, directions)
         if legs is not None and chain.kind == "skirt" and chain.bone_count == 4 and abs(chain.angle) < 90.0:

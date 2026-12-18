@@ -211,7 +211,7 @@ namespace Mmorpg.Client.Gameplay
         // As TryGetCorpseBody, and false with loading while the content of the look loads; the
         // lying body is baked once it is loaded and holds it while it exists.
         public bool TryGetCorpseBody(RealtimeCharacterAppearance appearance, out string key, out Mesh mesh,
-            out Material[] materials, out bool loading)
+            out Material[] materials, out bool loading, string presentationKey = PlayerCorpseBodies.PresentationKey)
         {
             EnsureBodyCaches();
             var slot = SlotOf(remotePlayerPrefab);
@@ -220,8 +220,9 @@ namespace Mmorpg.Client.Gameplay
                 : null;
             var body = model != null ? model.Body : null;
             var look = RemotePlayerView.DressedLook(appearance, body != null ? body.Catalog : null, Presentation);
-            key = PlayerCorpseBodies.KeyOf(model != null ? model.Name : null, look);
-            return corpseBodies.TryGet(key, body, look, corpseMeshes, bodyMaterials, out mesh, out materials, out loading);
+            var forward = presentationKey == PlayerCorpseBodies.ForwardPresentationKey;
+            key = PlayerCorpseBodies.KeyOf(model != null ? model.Name : null, look, forward);
+            return corpseBodies.TryGet(key, body, look, corpseMeshes, bodyMaterials, out mesh, out materials, out loading, forward);
         }
 
         // Destroys the lying bodies that no corpse in view shows.

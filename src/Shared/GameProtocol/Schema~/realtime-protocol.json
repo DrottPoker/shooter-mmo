@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 62,
+    "version": 63,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -3278,7 +3278,8 @@
           "type": "u32",
           "description": "The server tick of the next regeneration step, or 0 when the amount is 0."
         },
-        { "name": "TagIncludesViewer", "type": "bool", "description": "Whether the viewer held a seat at the first damaging hit." }
+        { "name": "TagIncludesViewer", "type": "bool", "description": "Whether the viewer held a seat at the first damaging hit." },
+        { "name": "FallsForward", "type": "bool", "description": "True only for a dead player whose death uses the forward fall." }
       ]
     },
     {
@@ -3343,7 +3344,8 @@
           "type": "i32",
           "minimum": 0,
           "description": "The live arrow count, including shots not yet committed."
-        }
+        },
+        { "name": "FallsForward", "type": "bool", "description": "True only for a dead player whose death uses the forward fall." }
       ]
     },
     {

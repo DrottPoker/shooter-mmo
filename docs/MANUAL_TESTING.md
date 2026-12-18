@@ -5032,10 +5032,14 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    through the toes and lifts the trailing heel. Each knee swings forward
    with the opposite arm. The feet land near the center line without sliding.
    Check that the strides repeat smoothly and the body returns to `Idle` on arrival.
-5. Let the wolves kill the character without a weapon. Expected result: when
-   the death overlay appears, the body falls into `Death`, a hit, the knees
-   buckling, a fall to its right and backward, and lies on its back with the
-   arms out until the countdown ends; then it stands in `Idle` at the spawn.
+5. Let the wolves kill an unarmed character several times. Watch for both
+   falls. `Death` drops backward over one hip and ends on the back with one
+   knee bent. `DeathForward` drops to the knees and lands face down with
+   the head turned. The upper arms should keep their shape. Each death
+   has an independent 50/50 chance, so repeats are normal. The body holds
+   its pose until the countdown ends, then stands in `Idle` at the spawn.
+   To check each clip directly, select `Death` and `DeathForward` in the
+   Wardrobe with each human body.
 6. Watch another character die from the second client, and join a client while
    a character is dead. Expected result: the other body falls the same way and
    lies until it respawns; a client that joins later sees it lying in the end
@@ -5121,9 +5125,8 @@ Pick each body in turn in `Body`.
    Expect a rounded bend over the knee, no sudden crease at the hip
    and a hem that still swings below the knee. Repeat in `Walk` and
    check both `Springs` settings.
-   During `Death` the front should pass over both knees as the body folds.
-   Check the left hip as the right thigh opens. The left seam should
-   stay close while the right side widens. Follow each hand from
+   During `Death` and `DeathForward` the front should pass over both knees as
+   the body folds. Follow each hand from
    `Idle` through the crouch and the landing, also with `LeatherGloves`.
    Both hands should move past the skirt without sinking into it.
    Check the forearms from both sides as the elbows open in turn.

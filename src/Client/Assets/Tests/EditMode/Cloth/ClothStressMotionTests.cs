@@ -14,6 +14,17 @@ namespace Mmorpg.Client.Tests.EditMode
         private const float Step = 1f / 60f;
 
         [Test]
+        public void ADisplacedHemKeepsItsOrderUntilItCrossesOrReverses()
+        {
+            var hem = new[] { Vector3.left, Vector3.forward, Vector3.right, Vector3.back, Vector3.left + Vector3.back }
+                .Select(point => point + 3f * Vector3.back).ToArray();
+            Assert.That(ClothMotionMeter.HemInOrder(hem, Vector3.up), Is.True);
+            Assert.That(ClothMotionMeter.HemInOrder(hem.Reverse().ToArray(), Vector3.up), Is.False);
+            (hem[3], hem[4]) = (hem[4], hem[3]);
+            Assert.That(ClothMotionMeter.HemInOrder(hem, Vector3.up), Is.False);
+        }
+
+        [Test]
         public void EveryMotionStartsWhereTheBodyStandsAndKeepsItsPhasesInside()
         {
             Assert.That(ClothStressMotion.All.Select(motion => motion.Name).Distinct().Count(), Is.EqualTo(ClothStressMotion.All.Count));
@@ -151,11 +162,14 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 preview.Wear(new[] { "WoolRobe", "WoolCloak" });
                 preview.Springs = springs;
-                var report = ClothMeasurement.Run(preview, ClothStressMotion.Named("Death"), meshEvery: 1);
-                Assert.That(report.Frames, Is.GreaterThan(200));
-                Assert.That(report.LegPokeDepth, Is.Zero);
-                Assert.That(report.LayerPokeDepth, Is.Zero);
-                Assert.That(report.OrderBreaks, Is.Zero);
+                foreach (var motion in new[] { "Death", "DeathForward" })
+                {
+                    var report = ClothMeasurement.Run(preview, ClothStressMotion.Named(motion), meshEvery: 1);
+                    Assert.That(report.Frames, Is.GreaterThan(200), motion);
+                    Assert.That(report.LegPokeDepth, Is.Zero, motion);
+                    Assert.That(report.LayerPokeDepth, Is.Zero, motion);
+                    Assert.That(report.OrderBreaks, Is.Zero, motion);
+                }
             }
         }
 
@@ -214,10 +228,11 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 preview.Wear(garments);
                 // Include the idle lead-in, the fall until landing and two full running strides.
-                foreach (var motion in new[] { "Death", "Jog" })
+                foreach (var motion in new[] { "Death", "DeathForward", "Jog" })
                 {
                     preview.Play(ClothStressMotion.Named(motion));
-                    for (var frame = 1; frame <= 100; frame++)
+                    var frames = motion == "DeathForward" ? 150 : 100;
+                    for (var frame = 1; frame <= frames; frame++)
                     {
                         preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
                         var contact = meter.ArmIntersections();
@@ -259,17 +274,17 @@ namespace Mmorpg.Client.Tests.EditMode
             preview.Play(ClothStressMotion.Named("Death"));
             var left = ClothChains.All.Single(chain => chain.Bones[0] == "SkirtSide1_L");
             var right = ClothChains.All.Single(chain => chain.Bones[0] == "SkirtSide1_R");
-            // In the crouch the right knee opens while the left forearm passes the hip.
+            // In the backward fall the left knee opens while the right stays close.
             for (var frame = 0; frame < 58; frame++)
             {
                 preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
             }
 
             var across = preview.Solver.CaptureKinematics("crouch").right;
-            var near = preview.Solver.ParticlesOf(left);
-            var open = preview.Solver.ParticlesOf(right);
-            Assert.That(Vector3.Dot(near[1] - near[0], -across), Is.InRange(-0.06f, 0.025f));
-            Assert.That(Vector3.Dot(open[1] - open[0], across), Is.GreaterThan(0.07f));
+            var near = preview.Solver.ParticlesOf(right);
+            var open = preview.Solver.ParticlesOf(left);
+            Assert.That(Vector3.Dot(near[1] - near[0], across), Is.InRange(-0.06f, 0.025f));
+            Assert.That(Vector3.Dot(open[1] - open[0], -across), Is.GreaterThan(0.07f));
         }
 
         [TestCase("Human_Male", false)]

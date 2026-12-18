@@ -889,7 +889,9 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   either side of it. The skirt chains are laid first; their particles moved out
   by the skirt cloth's reach, joined in triangles to the next chain around, are
   the skirt's outer side. Half the maximum rear hem reach contributes to
-  the cloak's initial bend. A layer ray skips panels outside its height
+  the cloak's initial bend. When the hips face down, the cloak curves
+  towards the calves, less when a skirt lies underneath. This bend starts
+  below the shoulders and precedes collision checks. A layer ray skips panels outside its height
   interval in the hip frame, including a tolerance at shared edges.
   A cloak's end and middle samples keep outside the skirt by
   a gap of 10 mm and by how far the cloak's own cloth lies within them, seen
@@ -1039,7 +1041,7 @@ every rule; how the cloth looks in the frames of the clips is measured by the
 ### Measuring The Cloth
 
 `ClothStressMotion` lists the motions loose cloth is measured and reviewed in:
-Idle, Walk, Jog, and Death, and stress motions that move and turn the root over
+Idle, Walk, Jog, Death and DeathForward, and stress motions that move and turn the root over
 them, with no clip of their own. They are spins of 720, 1440, and 2880 degrees a
 second with a stop, turns of 90 and 180 degrees at the simulation's 720 degrees
 a second while jogging, a jog with a stop, a zig-zag of sharp corners, the
@@ -1057,7 +1059,9 @@ a turn of 180 degrees at once. `ClothMotionMeter` measures every frame:
 - how far a spin flares the chains' tips out, and how long they take to settle
   after a stop or a spin, which counts the cloth settled when its swing on the
   target changes no faster than 10 cm/s beyond how fast the target itself moves;
-- whether the skirt's chains keep their order around the hips;
+- whether the skirt's hem keeps its winding without crossing itself in
+  the plane perpendicular to the hips' upright axis. A kneeling body can
+  carry the entire hem behind the hips while keeping that order.
 - how far the frame of a jump moves the chains in the frame of their bone;
 - how often the legs push a cloak's lower half in steady motion.
 
@@ -1242,7 +1246,7 @@ The hands used to start inside the skirt. As the body folded, the
 right forearm and then the left fingers cut through it. Pulling the
 side seam in further would have taken space away from the thigh.
 
-The upper arms now open at different times in `Death`. The right
+In that earlier version of `Death` the upper arms opened at different times. The right
 hand clears the thigh first, then the left passes the lap as the
 torso rolls. The correction fades before the landing. The arms hang
 slightly wider in `Idle`, and the running arm swings wider beside
@@ -1259,7 +1263,7 @@ arm, independent of the 2 mm depth tolerance. It counts crossings
 of the surfaces. It cannot detect a fully enclosed disconnected
 surface, coplanar contact or a crossing between sampled frames.
 
-The Wardrobe replayed the four-second Death stress motion at 60 Hz
+The Wardrobe replayed that version of the four-second Death stress motion at 60 Hz
 on each body with both detail levels, boots and the robe, with and
 without each of the cloak and gloves. Every run included the idle
 lead-in. A frame counts once if either arm crosses the loose cloth.

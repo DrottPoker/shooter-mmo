@@ -548,7 +548,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 0,
-                false);
+                false,
+                fallsForward: false);
         }
 
         // A living player out of combat that regains the amount at the tick and every second
@@ -571,7 +572,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 amount,
                 tick,
-                false);
+                false,
+                fallsForward: false);
         }
 
         // The worker's tick exactly at the given one.
@@ -609,7 +611,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 Guid.Empty,
-                0);
+                0,
+                fallsForward: false);
         }
     }
 }

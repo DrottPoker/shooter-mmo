@@ -1193,7 +1193,7 @@ namespace Mmorpg.Client.Tests.EditMode
             long revision = 1)
         {
             var dead = lifeState == RealtimeCombatLifeState.Dead;
-            return new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false);
+            return new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false, fallsForward: false);
         }
 
         private static RealtimeOwnerCombatState Owner(
@@ -1220,7 +1220,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 Guid.Empty,
-                0);
+                0,
+                fallsForward: false);
         }
 
         private static RealtimeWorldActorSpawn Spawn(ulong entityId, RealtimeWorldActorKind kind)
