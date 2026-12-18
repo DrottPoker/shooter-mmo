@@ -176,6 +176,80 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [TestCase("Human_Male")]
+        [TestCase("Human_Female")]
+        public void TheSideSeamStaysCloseToTheHipOppositeAnOpeningThigh(string bodyName)
+        {
+            using var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName));
+            preview.Wear(new[] { "WoolRobe", "WoolCloak" });
+            preview.Play(ClothStressMotion.Named("Death"));
+            var left = ClothChains.All.Single(chain => chain.Bones[0] == "SkirtSide1_L");
+            var right = ClothChains.All.Single(chain => chain.Bones[0] == "SkirtSide1_R");
+            // In the crouch the right knee opens while the left forearm passes the hip.
+            for (var frame = 0; frame < 58; frame++)
+            {
+                preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
+            }
+
+            var across = preview.Solver.CaptureKinematics("crouch").right;
+            var near = preview.Solver.ParticlesOf(left);
+            var open = preview.Solver.ParticlesOf(right);
+            Assert.That(Vector3.Dot(near[1] - near[0], -across), Is.InRange(-0.06f, 0.025f));
+            Assert.That(Vector3.Dot(open[1] - open[0], across), Is.GreaterThan(0.07f));
+        }
+
+        [TestCase("Human_Male", false)]
+        [TestCase("Human_Male", true)]
+        [TestCase("Human_Female", false)]
+        [TestCase("Human_Female", true)]
+        public void TheSkirtRoundsBothKneesWithoutMovingTheCreaseToTheHip(string bodyName, bool springs)
+        {
+            var front = ClothChains.All.Where(chain => chain.Kind == ClothChainKind.Skirt && Mathf.Abs(chain.Angle) < 90f).ToArray();
+            Assert.That(front.Length, Is.EqualTo(3));
+            using var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName));
+            preview.Wear(new[] { "WoolRobe", "WoolCloak" });
+            preview.Springs = springs;
+            foreach (var motion in new[] { "Walk", "Jog" })
+            {
+                preview.Play(ClothStressMotion.Named(motion));
+                var last = new float[front.Length];
+                var hip = 0f;
+                var knee = 0f;
+                var change = 0f;
+                var lift = 0f;
+                // Let the transition finish before sampling both halves of a stride.
+                for (var frame = 0; frame < 150; frame++)
+                {
+                    preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
+                    if (frame < 60)
+                    {
+                        continue;
+                    }
+
+                    for (var index = 0; index < front.Length; index++)
+                    {
+                        var points = preview.Solver.ParticlesOf(front[index]);
+                        var thigh = points[2] - points[1];
+                        var bend = Vector3.Angle(thigh, points[3] - points[2]);
+                        hip = Mathf.Max(hip, Vector3.Angle(points[1] - points[0], thigh));
+                        knee = Mathf.Max(knee, bend);
+                        lift = Mathf.Max(lift, Vector3.Dot(points[2] - points[0], preview.Body.transform.forward));
+                        if (frame > 60)
+                        {
+                            change = Mathf.Max(change, Mathf.Abs(last[index] - bend));
+                        }
+
+                        last[index] = bend;
+                    }
+                }
+
+                Assert.That(lift, Is.GreaterThan(motion == "Jog" ? 0.25f : 0.15f), motion);
+                Assert.That(hip, Is.LessThan(42f), motion);
+                Assert.That(knee, Is.LessThan(motion == "Jog" ? 68f : 42f), motion);
+                Assert.That(change, Is.LessThan(motion == "Jog" ? 18f : 12f), motion);
+            }
+        }
+
         // Sample every frame. The heel could slip through for just one frame in a stride.
         [TestCase("Human_Male", false)]
         [TestCase("Human_Male", true)]

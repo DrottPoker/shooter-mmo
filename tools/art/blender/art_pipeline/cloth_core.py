@@ -317,8 +317,10 @@ def _drape_lap(chain, legs, down, directions, weight):
     covered = _saturate(0.72 + cos)
     across = _add(_sub(thigh, _mul(down, 0.38 * _saturate(0.35 + cos))), _mul(legs.right, 0.32 * sin))
     upper = _lerp(down, across, covered)
-    opening = _smoothstep(0.2, 0.65, side * _dot(thigh, legs.right))
-    lift = _saturate(1.0 - 2.0 * abs(cos)) * opening
+    outward = side * _dot(thigh, legs.right)
+    seam = _saturate(1.0 - 2.0 * abs(cos))
+    lift = seam * _smoothstep(0.2, 0.65, outward)
+    gather = 0.42 * sin * seam * (1.0 - _smoothstep(0.0, 0.3, outward))
     lower = _add(_sub(down, _mul(legs.forward, 0.08 * max(0.0, cos))), _mul(legs.right, 0.06 * sin))
     for index, part in enumerate(chain.beside):
         bone = chain.bone_start + index
@@ -326,6 +328,9 @@ def _drape_lap(chain, legs, down, directions, weight):
         if index == 0:
             front = max(0.0, cos)
             way = _add(way, _sub(_mul(legs.forward, 0.32 * front), _mul(down, 0.95 * lift + 0.46 * front)))
+            way = _sub(way, _mul(legs.right, gather))
+        else:
+            way = _add(way, _mul(legs.right, gather / 3.0))
         directions[bone] = _normalized(_lerp(directions[bone], _normalized(way), weight))
 
 
@@ -381,6 +386,24 @@ def _widen(chain, body, span, motion, directions):
             directions[bone] = _normalized(_add(directions[bone], outwards))
 
 
+def _contact_share(pressure):
+    tail = _saturate(1.5 - pressure)
+    return min(pressure, 1.0 - 0.5 * tail * tail)
+
+
+def _round_knee(chain, legs, directions):
+    """Spread a forward bend across the four links without transferring the sideways swing."""
+    first = chain.bone_start
+    turn = _sub(directions[first + 1], directions[first + 2])
+    turn = _sub(turn, _mul(legs.right, _dot(turn, legs.right)))
+    weight = _smoothstep(0.0, 0.4, _dot(turn, legs.forward))
+    if weight <= 0.0:
+        return
+    turn = _mul(turn, weight)
+    for index, share in enumerate((0.20, -0.30, 0.30, -0.20), first):
+        directions[index] = _normalized(_add(directions[index], _mul(turn, share)))
+
+
 def follow_legs(chain: Chain, legs: Legs | None, beside: list, hanging: list, directions: list) -> None:
     """The direction of every bone of a chain, from where it hangs: beside a thigh or a shin turned as
     that part of the legs turns, as far as it pushes the bone outward beyond the slack, the way the chain
@@ -400,15 +423,17 @@ def follow_legs(chain: Chain, legs: Legs | None, beside: list, hanging: list, di
         if legs is not None and part != "none":
             left = _rotate(legs.turns[Legs.THIGH_L if part == "thigh" else Legs.SHIN_L], hanging_direction)
             right = _rotate(legs.turns[Legs.THIGH_R if part == "thigh" else Legs.SHIN_R], hanging_direction)
-            left_reach = left_side * _saturate((_dot(_sub(left, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
-            right_reach = right_side * _saturate((_dot(_sub(right, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
-            reach = max(left_reach, right_reach)
+            left_reach = max(0.0, (_dot(_sub(left, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
+            right_reach = max(0.0, (_dot(_sub(right, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
+            reach = max(left_side * _contact_share(left_reach), right_side * _contact_share(right_reach))
+            left_reach *= left_side
+            right_reach *= right_side
             if reach > 0.0:
                 share = right_reach * right_reach / (left_reach * left_reach + right_reach * right_reach)
                 direction = _slerp_directions(hanging_direction, _slerp_directions(left, right, share), reach)
             if part == "shin" and cos > 0.5:
                 trailing = min(_dot(_sub(hanging_direction, left), legs.forward), _dot(_sub(hanging_direction, right), legs.forward))
-                direction = _normalized(_sub(direction, _mul(legs.forward, 0.6 * max(0.0, trailing))))
+                direction = _normalized(_sub(_lerp(hanging_direction, direction, 0.6), _mul(legs.forward, 0.7 * max(0.0, trailing))))
         directions[chain.bone_start + index] = _normalized(direction)
 
 
@@ -727,6 +752,8 @@ def lay(case: dict) -> list[list[tuple]]:
             _drape_back(chain, body, directions, motion, kick, layer)
         else:
             follow_legs(chain, legs, body.beside, body.hanging, directions)
+        if legs is not None and chain.kind == "skirt" and chain.bone_count == 4 and abs(chain.angle) < 90.0:
+            _round_knee(chain, legs, directions)
         if legs is not None and chain.kind == "skirt" and 90.0 <= abs(chain.angle) < 180.0:
             _widen(chain, body, span, motion, directions)
         if legs is not None and lap > 0.0 and chain.kind == "skirt":
