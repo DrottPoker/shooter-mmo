@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using Mmorpg.Client.Api;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Networking;
@@ -25,10 +27,54 @@ namespace Mmorpg.Client.Tests.EditMode
             harness.Dispose();
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AStaleJoinRefreshesOnceAndRetriesOnlyWithTheInstalledRevision(bool succeeds)
+        {
+            var session = new ClientSession(RealtimeHubHarness.Settings) { ContentRevision = "old" };
+            session.SignIn(new AuthResponse { accountId = "account-1", sessionToken = "token" });
+            var tickets = new FakeJoinTickets();
+            var join = new WorldJoin(session, tickets, harness.Hub.Session);
+            var stale = new ApiError(ApiErrorKind.Http, 409, "content_refresh_required", "Changed.", string.Empty);
+            var unavailable = new ApiError(ApiErrorKind.Http, 409, "content_unavailable", "Offline.", string.Empty);
+            var refreshes = 0;
+            IEnumerator Refresh(Action<ApiError> complete)
+            {
+                refreshes++;
+                if (succeeds)
+                {
+                    session.ContentRevision = "new";
+                }
+
+                complete(succeeds ? null : unavailable);
+                yield break;
+            }
+
+            WorldJoinResult result = null;
+            var routine = new TestRoutine(join.Run(
+                "character-1", "Hero", RealtimeHubMessages.ShardId, null, null, value => result = value, Refresh));
+            Assert.That(routine.Step(), Is.True);
+            Assert.That(tickets.Last.Sent.contentRevision, Is.EqualTo("old"));
+            tickets.Last.Refuse(stale);
+            if (succeeds)
+            {
+                Assert.That(routine.Step(), Is.True);
+                Assert.That(tickets.Last.Sent.contentRevision, Is.EqualTo("new"));
+                tickets.Last.Refuse(stale);
+            }
+
+            Assert.That(routine.Step(), Is.False);
+            Assert.That(refreshes, Is.EqualTo(1));
+            Assert.That(tickets.Requests.Count, Is.EqualTo(succeeds ? 2 : 1));
+            Assert.That(result.TicketError, Is.SameAs(succeeds ? stale : unavailable));
+            Assert.That(harness.Transport.IsStarted, Is.False);
+        }
+
         [Test]
         public void TheRequestNamesTheVersionsOfThisClientAndTheBakedCollisionRevisionOfTheWorld()
         {
-            var request = WorldJoin.CreateRequest("character-1", RealtimeHubMessages.WorldId);
+            var request = WorldJoin.CreateRequest("character-1", RealtimeHubMessages.WorldId, "content-1");
+            Assert.That(request.contentRevision, Is.EqualTo("content-1"));
 
             Assert.That(request.characterId, Is.EqualTo("character-1"));
             Assert.That(request.protocolVersion, Is.EqualTo(RealtimeProtocol.Version));
@@ -44,7 +90,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase(null)]
         public void AWorldWithoutBakedCollisionDataNamesNoWorldAndNoCollisionRevision(string worldId)
         {
-            var request = WorldJoin.CreateRequest("character-1", worldId);
+            var request = WorldJoin.CreateRequest("character-1", worldId, "content-1");
 
             Assert.That(request.protocolVersion, Is.EqualTo(RealtimeProtocol.Version));
             Assert.That(request.simulationRevision, Is.EqualTo(GameSimulationCompatibility.Revision));

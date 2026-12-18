@@ -11,6 +11,14 @@ behavior behind them is in [Service Features](SERVICE_FEATURES.md). The product
 direction and what is planned next are in [Game Design](GAME_DESIGN.md), and how
 to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 
+## Content Updates
+
+Enter World checks the current game content. If items, quests, abilities or
+texts changed, the character screen shows `Checking for updated game content...`
+and tries to enter again after the update. Keep the game open. If a reconnect
+finds updated content, select Enter World from character select. If the update
+fails, try again. Install a new build when the game requests a client update.
+
 ## Controls
 
 | Input | Does |
@@ -727,7 +735,7 @@ mark deeper water. See
     estimated snapshot loss, and known entities. Its `Build` section shows the
     environment with its GameService address, the address the client uses and
     whether it was overridden at start, and the build stamp. Its `Content` section lists
-    each content file the client resolved at start, by kind and id, with the
+    each content file the client currently uses, by kind and id, with the
     first 8 characters of its revision and where it came from, `bundled`,
     `cache`, or `downloaded`, and whether the client fell back to its bundled
     set, with the code and reason.

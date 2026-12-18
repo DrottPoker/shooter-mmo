@@ -305,6 +305,7 @@ public sealed class GameServiceProxyAnswerTests
             CollisionTestWorldFactory.Create(),
             ItemCatalogTestData.CompileFixture(),
             QuestCatalogTestData.CompileFixture(),
+            AbilityCatalogTestData.Compile(),
             CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
             new SimulationShardRules(),
             NullLogger<SimulationWorkerHeartbeatService>.Instance,
@@ -525,6 +526,7 @@ public sealed class GameServiceProxyAnswerTests
                         "collision",
                         "items",
                         "quests",
+                        "abilities",
                         Mmorpg.Server.Common.Contracts.ServiceContract.Version),
                     cancellationToken));
             case "item operation":
@@ -686,6 +688,7 @@ public sealed class GameServiceProxyAnswerTests
                 heartbeat.CollisionRevision,
                 heartbeat.ItemCatalogRevision,
                 heartbeat.QuestCatalogRevision,
+                heartbeat.AbilityCatalogRevision,
                 now,
                 now.AddSeconds(30),
                 150));

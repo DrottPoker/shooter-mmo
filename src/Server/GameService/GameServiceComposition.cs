@@ -35,6 +35,7 @@ internal static class GameServiceComposition
         typeof(IShardWorldLocalStateProbe),
         typeof(IItemCatalogRevisionProvider),
         typeof(IQuestCatalogRevisionProvider),
+        typeof(IServedContent),
         typeof(IQuestDropDemand),
         typeof(IItemCatalogReferences)
     ];

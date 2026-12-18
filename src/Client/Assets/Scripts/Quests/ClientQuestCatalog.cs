@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Quests
 {
-    // The compiled quest catalog the client resolved at start: every quest's steps, objectives,
+    // The compiled quest catalog the client resolved: every quest's steps, objectives,
     // and rewards, with the texts of the client's text catalog. It is accepted only when it
     // validates as the compiler wrote it, and the quest log GameService returns must name the
     // same revision.
@@ -64,7 +64,7 @@ namespace Mmorpg.Client.Quests
                 && TryCreate(runtime, texts, out catalog, out error);
         }
 
-        // The quest catalog of the content set that the client resolves at start.
+        // The quest catalog of the content set that the client resolves.
         public static ClientContentRequest ContentRequest(string bundledJson)
         {
             return new ClientContentRequest(

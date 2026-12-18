@@ -318,6 +318,7 @@ public sealed class GameServiceOutageTests
                 CollisionTestWorldFactory.Create(),
                 ItemCatalogTestData.CompileFixture(),
                 QuestCatalogTestData.CompileFixture(),
+                AbilityCatalogTestData.Compile(),
                 CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
                 new SimulationShardRules(),
                 HeartbeatLogger,
@@ -584,6 +585,7 @@ public sealed class GameServiceOutageTests
                     heartbeat.CollisionRevision,
                     heartbeat.ItemCatalogRevision,
                     heartbeat.QuestCatalogRevision,
+                    heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(30),
                     150));

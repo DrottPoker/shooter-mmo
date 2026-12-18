@@ -279,12 +279,7 @@ namespace Mmorpg.Client.App
             ShowContentCheck(requests);
 
             contentTransport = new UnityWebContentTransport();
-            var resolver = new ClientContentResolver(
-                clientSession.Settings.GameServiceBaseUrl,
-                contentTransport,
-                new ClientContentCache(Path.Combine(Application.persistentDataPath, ContentCacheFolder)),
-                requests,
-                Debug.isDebugBuild && PlayerPrefs.GetInt(ClientContentResolver.IgnoreBundledContentPreference, 0) == 1);
+            var resolver = CreateResolver(requests);
             ClientContentReport report = null;
             yield return resolver.Resolve(value => report = value);
             LogContent(report);
@@ -297,8 +292,85 @@ namespace Mmorpg.Client.App
             }
 
             CreateControllers(report);
+            clientSession.ContentRevision = inventoryController.State.Catalog != null
+                && questController.State.Catalog != null && abilityCatalog != null && texts.Count > 0
+                ? report.Revision
+                : "unavailable";
             IsContentReady = true;
             ComposeScene(SceneManager.GetActiveScene());
+        }
+
+        private ClientContentResolver CreateResolver(IReadOnlyList<ClientContentRequest> requests)
+        {
+            return new ClientContentResolver(
+                clientSession.Settings.GameServiceBaseUrl,
+                contentTransport,
+                new ClientContentCache(Path.Combine(Application.persistentDataPath, ContentCacheFolder)),
+                requests,
+                Debug.isDebugBuild && PlayerPrefs.GetInt(ClientContentResolver.IgnoreBundledContentPreference, 0) == 1);
+        }
+
+        private IEnumerator RefreshContent(Action<ApiError> complete)
+        {
+            var token = clientSession.SessionToken;
+            var resolver = CreateResolver(BundledContentRequests(config));
+            ClientContentReport next = null;
+            yield return resolver.Resolve(value => next = value);
+            var error = "The account changed during refresh.";
+            if (token != clientSession.SessionToken || !TryInstallContent(next, out error))
+            {
+                ClientLog.Warning(ClientLogCategory.Client, "Content refresh failed: " + error);
+                complete(new ApiError(ApiErrorKind.Http, 409,
+                    next.UpdateRequired ? ClientContentReport.UpdateRequiredCode : ClientContentReport.UnavailableCode,
+                    error, string.Empty));
+                yield break;
+            }
+
+            complete(null);
+        }
+
+        // Validate the entire candidate before touching any live reference. No yield or
+        // World session may intervene between publishing the catalogs and the revision.
+        internal bool TryInstallContent(ClientContentReport next, out string error)
+        {
+            if (clientSession.ActiveSimulationSession != null || simulationClient.Session.IsJoined
+                || SceneManager.GetActiveScene().name != SceneNames.CharacterSelect)
+            {
+                error = "Content can change only at character select.";
+                return false;
+            }
+
+            if (next.FellBackToBundled)
+            {
+                error = next.FallbackDiagnostic;
+                return false;
+            }
+
+            if (!ClientTexts.TryLoad(next.TextsOf(ClientContentKinds.TextTable), out var nextTexts, out error))
+            {
+                return false;
+            }
+
+            nextTexts = DisplayTexts(nextTexts);
+            if (!ClientItemCatalog.TryLoad(next.TextOf(ClientContentKinds.ItemCatalog, ClientContentKinds.CoreCatalogId),
+                    nextTexts, out var items, out error)
+                || !ClientQuestCatalog.TryParse(next.TextOf(ClientContentKinds.QuestCatalog, ClientContentKinds.CoreCatalogId),
+                    nextTexts, out var quests, out error)
+                || !ClientAbilityCatalog.TryLoad(next.TextOf(ClientContentKinds.AbilityCatalog, ClientContentKinds.CoreCatalogId),
+                    nextTexts, out var abilities, out error))
+            {
+                return false;
+            }
+
+            texts.ReplaceWith(nextTexts);
+            abilityCatalog = abilities;
+            abilityController.ReplaceCatalog(abilities);
+            inventoryController.ReplaceCatalog(items);
+            questController.ReplaceCatalog(quests);
+            contentReport = next;
+            clientSession.ContentRevision = next.Revision;
+            LogContent(next);
+            return true;
         }
 
         private static IReadOnlyList<ClientContentRequest> BundledContentRequests(ClientConfig config)
@@ -453,15 +525,20 @@ namespace Mmorpg.Client.App
             {
                 // The pseudo-locale alters every text of the tables, so a text that still
                 // reads as plain English on screen is a literal in the code.
-                return PlayerPrefs.GetInt(ClientTexts.PseudoLocalePreference, 0) == 1
-                    ? texts.ToPseudoLocale()
-                    : texts;
+                return DisplayTexts(texts);
             }
 
             ClientLog.Error(
                 ClientLogCategory.Client,
                 "The text tables are unavailable, so content text shows as keys: " + error);
             return TextCatalog.Empty(TextTableFormat.SourceLocale);
+        }
+
+        private static TextCatalog DisplayTexts(TextCatalog source)
+        {
+            return PlayerPrefs.GetInt(ClientTexts.PseudoLocalePreference, 0) == 1
+                ? source.ToPseudoLocale()
+                : source;
         }
 
         private void OnEnable()
@@ -652,7 +729,8 @@ namespace Mmorpg.Client.App
                         notices,
                         TakeExitNotice(),
                         socialWindow,
-                        uiTheme.Panels));
+                        uiTheme.Panels,
+                        RefreshContent));
                 return;
             }
 

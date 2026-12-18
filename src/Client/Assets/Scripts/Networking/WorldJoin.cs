@@ -102,7 +102,8 @@ namespace Mmorpg.Client.Networking
             string shardId,
             string worldId,
             Func<JoinShardResponse, bool> acceptTicket,
-            Action<WorldJoinResult> onDone)
+            Action<WorldJoinResult> onDone,
+            Func<Action<ApiError>, IEnumerator> refreshContent = null)
         {
             if (onDone == null)
             {
@@ -117,17 +118,37 @@ namespace Mmorpg.Client.Networking
             JoinShardResponse ticket = null;
             double sampledAt = 0;
             ApiError ticketError = null;
-            yield return tickets.CreateJoinTicket(
-                clientSession.Settings.GameServiceBaseUrl,
-                clientSession.SessionToken,
-                shardId,
-                CreateRequest(characterId, worldId),
-                value =>
+            // Only CharacterSelect can install content. A reconnect still owns a World.
+            // A second change during the download ends this attempt instead of looping.
+            var token = clientSession.SessionToken;
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                yield return tickets.CreateJoinTicket(
+                    clientSession.Settings.GameServiceBaseUrl,
+                    token,
+                    shardId,
+                    CreateRequest(characterId, worldId, clientSession.ContentRevision),
+                    value =>
+                    {
+                        sampledAt = UnityEngine.Time.realtimeSinceStartupAsDouble;
+                        ticket = value;
+                    },
+                    value => ticketError = value);
+
+                if (attempt != 0 || refreshContent == null
+                    || ticketError == null || ticketError.Kind != ApiErrorKind.Http || ticketError.StatusCode != 409
+                    || ticketError.Code != ClientContentReport.RefreshRequiredCode
+                    || clientSession.ActiveSimulationSession != null || clientSession.SessionToken != token)
                 {
-                    sampledAt = UnityEngine.Time.realtimeSinceStartupAsDouble;
-                    ticket = value;
-                },
-                value => ticketError = value);
+                    break;
+                }
+
+                yield return refreshContent(error => ticketError = error);
+                if (ticketError != null || clientSession.ActiveSimulationSession != null || clientSession.SessionToken != token)
+                {
+                    break;
+                }
+            }
 
             if (ticketError != null)
             {
@@ -178,13 +199,14 @@ namespace Mmorpg.Client.Networking
         // The join request of this client: its protocol version and simulation revision, and the
         // collision revision that it baked for the World, when it has the World's collision data.
         // A client without it names no World, and GameService leaves the data to the later check.
-        internal static JoinShardRequest CreateRequest(string characterId, string worldId)
+        internal static JoinShardRequest CreateRequest(string characterId, string worldId, string contentRevision)
         {
             var request = new JoinShardRequest
             {
                 characterId = characterId,
                 protocolVersion = RealtimeProtocol.Version,
-                simulationRevision = GameSimulationCompatibility.Revision
+                simulationRevision = GameSimulationCompatibility.Revision,
+                contentRevision = contentRevision
             };
             if (UnityWorldCollisionLoader.TryReadRevision(worldId, out var revision, out _))
             {

@@ -23,6 +23,8 @@ namespace Mmorpg.Client.Core
 
         ClientSettings Settings { get; }
 
+        string ContentRevision { get; }
+
         AuthResponse Auth { get; }
 
         string SessionToken { get; }
@@ -65,6 +67,8 @@ namespace Mmorpg.Client.Core
         public event Action WorldLeft;
 
         public ClientSettings Settings { get; private set; }
+
+        public string ContentRevision { get; set; } = string.Empty;
 
         public AuthResponse Auth { get; private set; }
 

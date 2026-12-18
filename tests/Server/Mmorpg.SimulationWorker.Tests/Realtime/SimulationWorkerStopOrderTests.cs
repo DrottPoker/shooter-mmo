@@ -7,6 +7,7 @@ using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.SimulationWorker.Registry;
+using Mmorpg.Testing.Content;
 using Mmorpg.WorldData.Items;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
@@ -213,6 +214,7 @@ public sealed class SimulationWorkerStopOrderTests
         services.AddSingleton(harness.StaticCollisionWorld);
         services.AddSingleton(itemCatalog);
         services.AddSingleton(RealtimeServerHarness.QuestCatalog);
+        services.AddSingleton(AbilityCatalogTestData.Compile());
         services.AddSingleton(combatRules);
         services.AddSingleton(harness.ShardRules);
         services.AddSingleton(lease);

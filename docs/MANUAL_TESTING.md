@@ -6009,7 +6009,7 @@ files at start, as the next check shows.
 
 ### The Client Resolves Its Content At Start
 
-The client checks its catalogs and text tables against GameService once at
+The client first checks its catalogs and text tables against GameService at
 start, as
 [Content Resolution At Start](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start)
 describes. With the stack from [Start The Stack](#start-the-stack) running:
@@ -6040,6 +6040,55 @@ describes. With the stack from [Start The Stack](#start-the-stack) running:
 5. Turn `Ignore Bundled Content` off again. Expected result: the next Play Mode
    lists every file as `bundled` with `Fell back to bundled` `No`, because the
    bundled files equal the served ones.
+
+### Update Abilities With The Client Open
+
+Run the following from the repository root in PowerShell 7 with the default
+local stack. Use a fresh scratch directory outside the Unity project. No
+persistent Editor setup is required.
+
+1. Enter Play Mode from LoginMenu. Sign in, enter Local Shard 1 and check
+   Heavy Strike in Abilities. Note the name and cooldown. Leave Play Mode
+   running throughout.
+2. Build an isolated patch and restart the local stack with it. These
+   environment variables apply only to this PowerShell process and its
+   children. Start with no overrides for these paths.
+
+```powershell
+$patch = (New-Item -ItemType Directory -Path "artifacts/catalog-test-$([guid]::NewGuid())").FullName
+Copy-Item content/abilities "$patch/abilities" -Recurse
+New-Item -ItemType Directory "$patch/Generated/Items" | Out-Null
+Copy-Item src/Shared/WorldData/Generated/Items/core.item-catalog.json "$patch/Generated/Items"
+Copy-Item src/Shared/WorldData/Generated/Text "$patch/Generated/Text" -Recurse
+$file = "$patch/abilities/definitions/ability.heavy_strike.json"
+$ability = Get-Content -Raw $file | ConvertFrom-Json
+$ability.cooldownSeconds += 1
+$ability.displayName += " Test"
+$ability | ConvertTo-Json -Depth 20 | Set-Content $file -Encoding utf8NoBOM
+dotnet run --project tools/AbilityCatalogCompiler --configuration Release -- --content-root $patch --generated-root "$patch/Generated"
+./tools/LocalStack.ps1 Stop
+$env:Content__AbilityCatalogPath = "$patch/Generated/Abilities/core.ability-catalog.json"
+$env:SimulationWorker__AbilityCatalogPath = $env:Content__AbilityCatalogPath
+$env:Content__TextTablesPath = "$patch/Generated/Text/en"
+./tools/LocalStack.ps1
+```
+
+3. After the worker returns, refresh the Shard list and select Enter World.
+   Expect the new name and one extra second in Abilities. F2 > Network shows
+   only the ability catalog and its text table changed. The other files keep
+   their revisions. Entering again with unchanged content needs no download.
+4. To check a partial deployment, stop the stack, remove just the worker
+   override and start it again. Enter World must report that the Shard is
+   updating its abilities. No player enters with different catalogs.
+5. Restore the normal stack. Refresh the list and enter the World. Expect the
+   original name and cooldown without leaving Play Mode. Stop Play Mode and
+   remove the scratch directory created above after the stack is restored.
+
+```powershell
+./tools/LocalStack.ps1 Stop
+Remove-Item Env:Content__AbilityCatalogPath, Env:SimulationWorker__AbilityCatalogPath, Env:Content__TextTablesPath -ErrorAction SilentlyContinue
+./tools/LocalStack.ps1
+```
 
 ### Item HTTP Contract
 
@@ -6112,11 +6161,12 @@ With the worker running and the shard online:
 ```powershell
 $protocol = (Get-Content src/Shared/GameProtocol/Schema~/realtime-protocol.json -Raw | ConvertFrom-Json).protocol.version
 $simulation = (Select-String -Path src/Shared/GameSimulation/Runtime/GameSimulationCompatibility.cs -Pattern 'Revision = "([^"]+)"').Matches[0].Groups[1].Value
+$content = (Invoke-RestMethod http://localhost:5000/api/content).contentRevision
 $join = Invoke-RestMethod http://localhost:5000/api/shards/local-shard-1/join `
   -Method Post `
   -Headers $headers `
   -ContentType "application/json" `
-  -Body (@{ characterId = $character.id; protocolVersion = $protocol; simulationRevision = $simulation } | ConvertTo-Json)
+  -Body (@{ characterId = $character.id; protocolVersion = $protocol; simulationRevision = $simulation; contentRevision = $content } | ConvertTo-Json)
 $join.shard.id
 $join.shard.worldId
 $join.endpoint
@@ -6162,17 +6212,20 @@ Join-With @{ protocolVersion = $v - 1; simulationRevision = $sim }
 Join-With @{ protocolVersion = $v + 1; simulationRevision = $sim }
 Join-With @{ protocolVersion = $v; simulationRevision = "another-simulation" }
 Join-With @{ protocolVersion = $v; simulationRevision = $sim; worldId = $join.shard.worldId; collisionRevision = "another-collision" }
-Join-With @{ protocolVersion = $v; simulationRevision = $sim; worldId = "another-world"; collisionRevision = "another-collision" }
+Join-With @{ protocolVersion = $v; simulationRevision = $sim }
+Join-With @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = "stale" }
+Join-With @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content; worldId = "another-world"; collisionRevision = "another-collision" }
 ```
 
 Expected result, in order: `incompatible_protocol` for a request without
 versions, `incompatible_protocol` for a worker ahead of the client,
 `shard_not_updated` for a worker behind it, `incompatible_simulation`,
-`incompatible_world_data`, and a ticket id for the last, whose World the shard
+`incompatible_world_data`, `client_update_required`, `content_refresh_required`
+and a ticket id for the last, whose World the shard
 does not run, so its collision revision is not judged. Every refusal is a `409`,
 leaves the ticket of the account as it was, and issues none. With the monitoring
 stack running, Prometheus shows `game_service_placement_join_refusals_total`
-labeled with the shard and each `reason`, five refusals in all.
+labeled with the shard and each `reason`, five protocol, simulation and collision refusals in all.
 
 To see what a player sees, with the Unity Editor in Play Mode at CharacterSelect
 with the character and shard chosen:

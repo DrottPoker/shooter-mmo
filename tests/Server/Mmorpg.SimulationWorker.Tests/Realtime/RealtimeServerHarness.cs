@@ -1580,6 +1580,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                     heartbeat.CollisionRevision,
                     heartbeat.ItemCatalogRevision,
                     heartbeat.QuestCatalogRevision,
+                    heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(30),
                     SessionLeaseSeconds));

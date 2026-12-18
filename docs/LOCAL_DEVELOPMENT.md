@@ -313,14 +313,9 @@ describes.
   refuses to start when a table is invalid. After an ability catalog change,
   restart both services: the worker runs the abilities, and GameService serves
   the catalog that the client draws the ability bar from.
-- A Unity client fetches the item catalog, the quest catalog, the ability
-  catalog, and the text tables from GameService at its next start, so a change
-  of them needs no client build: compile, restart the services, restart the
-  client. A client that runs across an item or quest catalog change reports
-  `item_catalog_update_required` or `quest_catalog_update_required` and asks
-  for a restart; one that runs across an ability catalog change is not told,
-  and draws the old catalog until its next start. What still needs a
-  client build is in [What A Change Needs](../content/README.md#what-a-change-needs).
+- For compatible catalog or text changes, leave the client running. After the
+  services restart, select Enter World to update the whole set. See
+  [What A Change Needs](../content/README.md#what-a-change-needs).
   In the Editor the bundled files equal the served ones, so Play Mode takes
   them from the build; `MMORPG > Tools > Ignore Bundled Content` makes it fetch
   every file, as

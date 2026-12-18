@@ -142,20 +142,31 @@ public sealed class FullStackStressClient(
             cancellationToken);
     }
 
-    public Task<FullStackJoinShardResponse> JoinShardAsync(
+    // All players of a run use the same content. Share one public manifest read.
+    private readonly Lazy<Task<string>> contentRevision = new(async () =>
+    {
+        var manifest = await httpClient.GetFromJsonAsync<Manifest>("/api/content");
+        return manifest?.ContentRevision ?? throw new InvalidDataException("Missing content revision.");
+    });
+
+    private sealed record Manifest(string ContentRevision);
+
+    public async Task<FullStackJoinShardResponse> JoinShardAsync(
         string sessionToken,
         string shardId,
         Guid characterId,
         CancellationToken cancellationToken)
     {
-        return SendAsync<FullStackJoinShardResponse>(
+        var revision = await contentRevision.Value.WaitAsync(cancellationToken);
+        return await SendAsync<FullStackJoinShardResponse>(
             "join_ticket",
             HttpMethod.Post,
             $"/api/shards/{Uri.EscapeDataString(shardId)}/join",
             new FullStackJoinShardRequest(
                 characterId,
                 RealtimeProtocol.Version,
-                GameSimulationCompatibility.Revision),
+                GameSimulationCompatibility.Revision,
+                revision),
             sessionToken,
             cancellationToken);
     }
@@ -533,7 +544,8 @@ public sealed record FullStackShardResponse(
 public sealed record FullStackJoinShardRequest(
     Guid CharacterId,
     int ProtocolVersion,
-    string SimulationRevision);
+    string SimulationRevision,
+    string ContentRevision);
 
 public sealed record FullStackSimulationEndpointResponse(
     string WorkerId,

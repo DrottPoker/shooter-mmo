@@ -42,7 +42,7 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/characters/{characterId}/item-operations/merge` | Owning offline account session, rate limited | Merge compatible stacks |
 | `POST /api/characters/{characterId}/item-operations/destroy` | Owning offline account session, rate limited | Perform allowed player destruction with a server-owned reason |
 | `GET /api/shards` | Public, rate limited | List logical shards, status, players, and capacity |
-| `POST /api/shards/{shardId}/join` | Account session, rate limited | Place an owned character and issue a ticket: its public id and its transport key. The request names the client's protocol version and simulation revision, and a client that does not fit the Shard's worker gets `409`, as [Shard Discovery And Placement](#shard-discovery-and-placement) describes |
+| `POST /api/shards/{shardId}/join` | Account session, rate limited | Place an owned character and issue a ticket: its public id and its transport key. The request names the client's protocol version, simulation revision and content revision, and a client that does not fit the Shard's worker gets `409`, as [Shard Discovery And Placement](#shard-discovery-and-placement) describes |
 | `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and return the lease and the Shard's rule set |
 | `POST /api/simulation-workers/{workerId}/offline` | Worker service policy | Release the exact worker runtime's authority |
 | `POST /api/simulation-workers/{workerId}/session-heartbeat` | Worker service policy | Renew the exact simulation leases of the worker runtime's sessions in one batch, and answer each session on its own: its lease with the end of its account session and its carry state, or its refusal |
@@ -454,7 +454,8 @@ Each SimulationWorker has:
 - Fleet, Node, Shard, and World configuration.
 - An advertised UDP endpoint.
 - Maximum and active connection counts.
-- Protocol, simulation, collision, item catalog, and quest catalog revisions.
+- Protocol, simulation, collision, item catalog, quest catalog and ability
+  catalog revisions. The worker checks that the response echoes its revisions.
 - A process start timestamp.
 
 GameService validates identifiers, topology consistency, endpoint metadata,
@@ -670,6 +671,10 @@ Join placement:
     rejects them with `409` `simulation_worker_quest_catalog_mismatch` when the
     worker reported another quest catalog revision, because the worker counts
     quest progress that GameService commits with its own catalog.
+    Both must also match the files GameService serves. A different
+    `abilityCatalogRevision` in the heartbeat gives
+    `simulation_worker_ability_catalog_mismatch`. The client must match
+    the complete set below. A refusal rolls back ticket supersession.
 11. Stores a new ticket bound to shard, worker, runtime, character, and account
     session: a public ticket id and a transport key of 32 random bytes.
 12. Computes expiry with `clock_timestamp()` after placement locks are acquired.
@@ -705,6 +710,7 @@ supersedes or issues anything, and refuses with `409`:
 | `incompatible_simulation` | The protocol versions are equal and the simulation revisions are not, or the request names none |
 | `incompatible_world_data` | Everything above matches, the request names the Shard's World, and its collision revision is not the worker's, compared without regard to case. A request that names another World, as one with an old Shard list does, or none, is not judged by its collision revision, so such a client is never told that its data is out of date |
 
+These protocol, simulation and collision checks also cover reconnects.
 A refusal leaves every ticket of the account as it was, issues nothing, and
 counts in `game_service.placement.join.refusals` by Shard and reason, as
 [Monitoring](MONITORING.md#gameservice) describes. A Shard without a fresh online
@@ -715,6 +721,12 @@ been replaced by another version. The Development bot ticket route takes
 rules to the protocol version and the simulation revision; a bot has no baked
 World data to name. The client's texts for the codes and what each shows are in
 [Versioning](REALTIME_PROTOCOL.md#versioning).
+
+After placement checks the worker catalogs, a player request without
+`contentRevision` gets `409 client_update_required`. A different revision
+gets `409 content_refresh_required`. Both leave outstanding tickets intact.
+These are content checks, separate from the protocol refusal metric. Synthetic
+Development bots use their own route and consume no client content.
 
 ## Join Tickets And Simulation Sessions
 
@@ -2739,11 +2751,15 @@ of those two served catalogs differs. The ability catalog has no mirror, so the
 check does not cover it. When the database cannot be read at that moment, the
 check logs a warning and is skipped, and readiness reports the database.
 
-`GET /api/content` returns the manifest:
+`GET /api/content` includes `contentRevision`, the lowercase SHA-256 of
+the UTF-8 lines `kind/locale/id=revision` sorted ordinally and joined by LF
+without a final newline. Locale is empty for a catalog. A URL or cache change
+alone leaves it unchanged. The manifest looks like this.
 
 ```json
 {
   "formatVersion": 1,
+  "contentRevision": "0a217100...",
   "files": [
     {
       "kind": "item-catalog",
@@ -2802,8 +2818,8 @@ starts behind one address while it bounds anonymous traffic. A rejected request
 gets `429` with `Retry-After` and the code `rate_limit_exceeded`. Unlike login
 and registration, the content limit is process-local and has no Redis window.
 
-The Unity client resolves every file from these routes at start, before login,
-with a disk cache keyed by revision and its bundled copies as the fallback, as
+The Unity client resolves these files at start and on a stale join, with a
+disk cache keyed by revision and a bundled fallback at startup, as
 [Content Resolution At Start](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start)
 describes.
 
@@ -3455,7 +3471,7 @@ variable, and codes composed at run time are not seen by it.
 | Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable` |
 | Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
-| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `wrong_simulation_assignment` |
+| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `wrong_simulation_assignment` |
 | Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch` |
 | Simulation sessions, looks, ability bars, and action bars | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_heartbeat`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled`, `invalid_ability_bar`, `invalid_action_bar` |
 | Content files | `content_not_found` |

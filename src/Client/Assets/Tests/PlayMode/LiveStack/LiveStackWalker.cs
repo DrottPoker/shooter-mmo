@@ -80,7 +80,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                     baseUrl,
                     account.sessionToken,
                     shardId,
-                    WorldJoin.CreateRequest(character.id, null),
+                    WorldJoin.CreateRequest(character.id, null, PlayModeClient.Session.ContentRevision),
                     value => result = value,
                     value => error = value);
                 ThrowOnError(error, "asking for the walker's join ticket");

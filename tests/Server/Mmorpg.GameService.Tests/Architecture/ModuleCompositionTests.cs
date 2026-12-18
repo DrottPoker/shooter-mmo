@@ -21,6 +21,7 @@ public sealed class ModuleCompositionTests
         (typeof(ICharacterLifecycleHandler), "Mmorpg.GameService.Items"),
         (typeof(ISimulationCharacterStateProvider), "Mmorpg.GameService.Items"),
         (typeof(IShardWorldLocalStateProbe), "Mmorpg.GameService.Items"),
+        (typeof(IServedContent), "Mmorpg.GameService.Content"),
         (typeof(IQuestCatalogRevisionProvider), "Mmorpg.GameService.Quests"),
         // Items' quest drop demand and item catalog check, which Quests implements.
         (typeof(IQuestDropDemand), "Mmorpg.GameService.Quests"),

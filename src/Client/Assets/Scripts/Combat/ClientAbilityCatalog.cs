@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Combat
 {
-    // The compiled ability catalog that the client resolved at start, the same one SimulationWorker
+    // The compiled ability catalog that the client resolved, the same one SimulationWorker
     // runs with. It gives the definitions by id, in ordinal id order, the global cooldown, and the
     // consumables by item id; the names and descriptions are in the ability text table.
     public sealed class ClientAbilityCatalog

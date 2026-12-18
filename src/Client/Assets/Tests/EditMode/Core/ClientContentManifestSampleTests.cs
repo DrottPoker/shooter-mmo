@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using Mmorpg.Client.Core;
+using Mmorpg.WorldData.Content;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -20,6 +21,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(ClientContentManifest.TryParse(File.ReadAllText(path), out var manifest, out var error), Is.True, error);
 
             Assert.That(manifest.FormatVersion, Is.EqualTo(ClientContentManifest.SupportedFormatVersion));
+            Assert.That(manifest.Revision, Is.EqualTo(ContentRevision.Compute(manifest.Files.Reverse().Select(
+                file => (file.Kind, file.Id, file.Locale, file.Revision)))));
             var expected = new[]
             {
                 ("item-catalog", "core", "", 9, new string('a', 64), 23779L, "item-catalog/core/" + new string('a', 64)),

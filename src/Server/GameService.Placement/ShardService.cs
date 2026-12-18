@@ -21,6 +21,7 @@ internal sealed class ShardService(
     ISimulationCharacterStateProvider characterStateProvider,
     IItemCatalogRevisionProvider itemCatalogRevisionProvider,
     IQuestCatalogRevisionProvider questCatalogRevisionProvider,
+    IServedContent content,
     ICharacterAppearances characterAppearances,
     ICharacterAbilityBars characterAbilityBars,
     ICharacterActionBars characterActionBars,
@@ -276,7 +277,8 @@ internal sealed class ShardService(
 
         // Combat data and loot come from the worker's catalog and custody from GameService's,
         // so a character only plays on a worker that runs the mirrored catalog.
-        if (!string.Equals(placement.ItemCatalogRevision, itemCatalogRevision, StringComparison.Ordinal))
+        if (!string.Equals(placement.ItemCatalogRevision, itemCatalogRevision, StringComparison.Ordinal)
+            || !string.Equals(content.ItemCatalogRevision, itemCatalogRevision, StringComparison.Ordinal))
         {
             await transaction.RollbackAsync(cancellationToken);
             return ServiceResult<JoinShardResponse>.Conflict(
@@ -286,12 +288,31 @@ internal sealed class ShardService(
 
         // Quest progress is counted by the worker and committed by GameService, so both run the
         // same quests.
-        if (!string.Equals(placement.QuestCatalogRevision, questCatalogRevision, StringComparison.Ordinal))
+        if (!string.Equals(placement.QuestCatalogRevision, questCatalogRevision, StringComparison.Ordinal)
+            || !string.Equals(content.QuestCatalogRevision, questCatalogRevision, StringComparison.Ordinal))
         {
             await transaction.RollbackAsync(cancellationToken);
             return ServiceResult<JoinShardResponse>.Conflict(
                 "simulation_worker_quest_catalog_mismatch",
                 "The simulation worker runs another quest catalog revision than GameService.");
+        }
+
+        if (!string.Equals(placement.AbilityCatalogRevision, content.AbilityCatalogRevision, StringComparison.Ordinal))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return ServiceResult<JoinShardResponse>.Conflict(
+                "simulation_worker_ability_catalog_mismatch",
+                "The simulation worker runs another ability catalog revision than GameService.");
+        }
+
+        // A refusal rolls back supersession too. Only a client that knows how to refresh
+        // sends a revision. The client never supplies rules to the worker.
+        if (!string.Equals(request.ContentRevision, content.Revision, StringComparison.Ordinal))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return string.IsNullOrEmpty(request.ContentRevision)
+                ? ServiceResult<JoinShardResponse>.Conflict("client_update_required", "Update the game to play.")
+                : ServiceResult<JoinShardResponse>.Conflict("content_refresh_required", "Refresh game content and retry.");
         }
 
         const string insertTicketSql = """
@@ -701,7 +722,8 @@ internal sealed class ShardService(
                    worker.simulation_revision as "SimulationRevision",
                    worker.collision_revision as "CollisionRevision",
                    worker.item_catalog_revision as "ItemCatalogRevision",
-                   worker.quest_catalog_revision as "QuestCatalogRevision"
+                   worker.quest_catalog_revision as "QuestCatalogRevision",
+                   worker.ability_catalog_revision as "AbilityCatalogRevision"
             from shards shard
             join fleets fleet on fleet.id = shard.fleet_id and fleet.is_enabled
             join simulation_assignments assignment
@@ -819,7 +841,8 @@ internal sealed class ShardService(
                    worker.simulation_revision as "SimulationRevision",
                    worker.collision_revision as "CollisionRevision",
                    worker.item_catalog_revision as "ItemCatalogRevision",
-                   worker.quest_catalog_revision as "QuestCatalogRevision"
+                   worker.quest_catalog_revision as "QuestCatalogRevision",
+                   worker.ability_catalog_revision as "AbilityCatalogRevision"
             from shards shard
             join fleets fleet on fleet.id = shard.fleet_id and fleet.is_enabled
             join simulation_workers worker
@@ -1182,7 +1205,8 @@ internal sealed class ShardService(
         string SimulationRevision,
         string CollisionRevision,
         string ItemCatalogRevision,
-        string QuestCatalogRevision)
+        string QuestCatalogRevision,
+        string AbilityCatalogRevision)
     {
         public ShardResponse ToShardResponse()
         {

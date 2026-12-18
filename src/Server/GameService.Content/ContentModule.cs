@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Modules;
 
@@ -23,6 +24,7 @@ public sealed class ContentModule(ContentModuleOptions options) : IGameServiceMo
         var store = ContentFileLoader.Load(options);
         services.AddSingleton(options);
         services.AddSingleton(store);
+        services.AddSingleton<IServedContent, ServedContent>();
         services.AddHostedService<ContentRevisionCheck>();
         services.AddRateLimiter(rateLimiterOptions => rateLimiterOptions.AddPolicy(
             ContentRateLimiterPolicy.PolicyName,

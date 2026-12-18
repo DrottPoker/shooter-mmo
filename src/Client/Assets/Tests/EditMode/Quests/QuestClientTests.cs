@@ -36,6 +36,10 @@ namespace Mmorpg.Client.Tests.EditMode
             outdated.questCatalogRevision = new string('0', 64);
             Assert.That(other.TryApplyLog(outdated, out _), Is.False);
             Assert.That(other.Status, Is.EqualTo(QuestClientStatus.UpdateRequired));
+
+            other.SetCatalog(FixtureQuestCatalog.Load());
+            Assert.That(other.Status, Is.EqualTo(QuestClientStatus.Unavailable));
+            Assert.That(other.TryApplyLog(Log(4), out _), Is.True);
         }
 
         [Test]

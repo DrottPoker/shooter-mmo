@@ -36,11 +36,35 @@ public sealed class JoinVersionIntegrationTests
                 RealtimeProtocol.Version,
                 GameSimulationCompatibility.Revision,
                 ShardWorldId,
-                WorkerCollisionRevision),
+                WorkerCollisionRevision,
+                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
             CancellationToken.None);
 
         Assert.True(join.Succeeded, join.Error?.Message);
         Assert.Empty(refusals.Taken);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task AStaleOrMissingContentRevisionCannotReplaceAnOutstandingTicket()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var first = await JoinAsync(context, player);
+        Assert.True(first.Succeeded, first.Error?.Message);
+
+        foreach (var revision in new string?[] { null, "stale" })
+        {
+            var refused = await context.ShardService.CreateJoinTicketAsync(
+                player.Account,
+                ShardId,
+                PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id) with { ContentRevision = revision },
+                CancellationToken.None);
+            AssertRefused(refused, revision is null ? "client_update_required" : "content_refresh_required");
+        }
+
+        Assert.Equal(1, await context.ExecuteScalarIntAsync(
+            $"select count(*) from simulation_join_tickets where id = '{first.Value!.JoinTicketId}' and consumed_at is null;"));
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from simulation_join_tickets;"));
     }
 
     // A client from before the versions travelled in the join request sends none.
@@ -122,7 +146,8 @@ public sealed class JoinVersionIntegrationTests
                 RealtimeProtocol.Version,
                 GameSimulationCompatibility.Revision,
                 ShardWorldId,
-                "another-collision-revision"),
+                "another-collision-revision",
+                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
             CancellationToken.None);
         AssertRefused(refused, "incompatible_world_data");
         Assert.Equal([(ShardId, "incompatible_world_data")], refusals.Taken);
@@ -137,7 +162,8 @@ public sealed class JoinVersionIntegrationTests
                 RealtimeProtocol.Version,
                 GameSimulationCompatibility.Revision,
                 "development-world-2",
-                "another-collision-revision"),
+                "another-collision-revision",
+                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
             CancellationToken.None);
         Assert.True(staleList.Succeeded, staleList.Error?.Message);
         Assert.Single(refusals.Taken);
@@ -191,7 +217,8 @@ public sealed class JoinVersionIntegrationTests
             new JoinShardRequest(
                 player.Character.Id,
                 RealtimeProtocol.Version + 1,
-                GameSimulationCompatibility.Revision),
+                GameSimulationCompatibility.Revision,
+                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
             CancellationToken.None);
 
         AssertRefused(notUpdated, "incompatible_protocol");

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using Mmorpg.Client.Api;
 using Mmorpg.Client.Core;
@@ -29,6 +30,7 @@ namespace Mmorpg.Client.Ui
 
         private ApiClient apiClient;
         private WorldJoin worldJoin;
+        private Func<Action<ApiError>, IEnumerator> refreshContent;
         private ClientSession clientSession;
         private ClientSessionRecovery recovery;
         private WorldExit worldExit;
@@ -65,9 +67,11 @@ namespace Mmorpg.Client.Ui
             ClientNotices clientNotices,
             string notice,
             SocialWindow social = null,
-            UiPanelStyle panelStyle = null)
+            UiPanelStyle panelStyle = null,
+            Func<Action<ApiError>, IEnumerator> refresh = null)
         {
             panels = panelStyle ?? UiPanelStyle.Default;
+            refreshContent = refresh;
             socialWindow = social;
             this.social = socialWindow != null ? socialWindow.Social : null;
             clientSession = session;
@@ -363,6 +367,12 @@ namespace Mmorpg.Client.Ui
             state.SetShards(result, preferredId);
         }
 
+        private IEnumerator RefreshContent(Action<ApiError> complete)
+        {
+            SetStatus(texts.Get("ui/login/checking-content"), panels.TextSecondary);
+            yield return refreshContent(complete);
+        }
+
         private IEnumerator JoinSelectedShardRoutine()
         {
             var character = state.SelectedCharacter;
@@ -393,7 +403,8 @@ namespace Mmorpg.Client.Ui
                 shard.id,
                 shard.worldId,
                 ticket => AcceptTicket(shard, ticket, out worldSceneName),
-                result => join = result);
+                result => join = result,
+                refreshContent == null ? null : RefreshContent);
 
             switch (join.Status)
             {

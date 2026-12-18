@@ -398,15 +398,18 @@ proxy answers requests for it with 503, no new login or join succeeds, and a wor
 plays on for its outage tolerance, 120 seconds by default, with everything durable paused, as
 [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. A restart of GameService
 alone, inside that tolerance, therefore costs the players a saving-paused notice and nothing
-else, while a change of the item or quest catalog needs both restarted: GameService places
-players only on a worker whose catalog revisions equal its own. A change of the ability catalog
-needs both restarted too, though nothing checks it: the worker runs the abilities, and GameService
-serves the catalog that clients draw the ability bar from, so the two must ship from the same
-build. A client that runs across the change draws the old catalog until its next start.
+else. For an item, quest or ability change, restart both GameService and
+the workers with the same catalogs. Text-only changes need GameService alone.
+A worker whose catalogs differ from the served ones cannot receive a player.
+Roll back the services and content together, respecting the migration rules
+above. The next Enter World can restore an older compatible set from the
+build, cache or server.
 
-Deploy a GameService that serves the ability catalog before the client builds that request it. A
-client that meets an older GameService without it runs on the ability catalog bundled in its
-build, so it still plays, and its bar and tooltips show what that build shipped with.
+This admission contract requires one client rollout. Distribute a build that
+sends `contentRevision` before enforcing it. Older builds receive
+`client_update_required`. Upgrade GameService and the workers together for the
+required heartbeat field. Later compatible data changes follow
+[Server-First Updates](PROJECT_ARCHITECTURE.md#server-first-updates).
 
 ### Players Who Have Not Updated
 

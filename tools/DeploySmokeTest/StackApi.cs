@@ -82,10 +82,14 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
         return Succeeded(response, "shard list").Read<ShardAnswer[]>();
     }
 
+    private sealed record Manifest(string ContentRevision);
+
     // The join names the protocol version and simulation revision of this build, as a player's
     // client does, so a worker of other versions refuses it before a ticket exists.
     public async Task<JoinAnswer> JoinAsync(string sessionToken, string shardId, Guid characterId, CancellationToken cancellationToken = default)
     {
+        var manifest = await SendAsync(HttpMethod.Get, "/api/content", cancellationToken: cancellationToken);
+        var contentRevision = Succeeded(manifest, "content manifest").Read<Manifest>().ContentRevision;
         var response = await SendAsync(
             HttpMethod.Post,
             $"/api/shards/{Uri.EscapeDataString(shardId)}/join",
@@ -93,7 +97,8 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
             {
                 characterId,
                 protocolVersion = (int)RealtimeProtocol.Version,
-                simulationRevision = GameSimulationCompatibility.Revision
+                simulationRevision = GameSimulationCompatibility.Revision,
+                contentRevision
             },
             sessionToken,
             cancellationToken: cancellationToken);

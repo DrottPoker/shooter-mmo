@@ -300,6 +300,14 @@ public sealed class FullStackStressClientTests
         string? requestBody = null;
         using var handler = new StubHttpMessageHandler(async request =>
         {
+            if (request.RequestUri?.AbsolutePath == "/api/content")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = System.Net.Http.Json.JsonContent.Create(new { contentRevision = "current" })
+                };
+            }
+
             requestPath = request.RequestUri?.AbsolutePath;
             requestBody = await request.Content!.ReadAsStringAsync();
             return new HttpResponseMessage(HttpStatusCode.Conflict)
@@ -319,6 +327,7 @@ public sealed class FullStackStressClientTests
 
         Assert.Equal("/api/shards/local-shard-1/join", requestPath);
         using var body = System.Text.Json.JsonDocument.Parse(requestBody!);
+        Assert.Equal("current", body.RootElement.GetProperty("contentRevision").GetString());
         Assert.Equal(characterId, body.RootElement.GetProperty("characterId").GetGuid());
         Assert.Equal(
             Mmorpg.GameProtocol.RealtimeProtocol.Version,

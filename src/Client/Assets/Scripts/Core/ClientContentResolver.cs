@@ -2,15 +2,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
+using Mmorpg.WorldData.Content;
 
 namespace Mmorpg.Client.Core
 {
-    // Resolves the content set once at client start: for each file, the bundled copy when its
+    // Resolves one complete content set: for each file, the bundled copy when its
     // revision is the one GameService serves, else the cached copy of that revision, else a
     // download. A cached or downloaded file is used only when its content hashes to the revision
-    // the manifest names. It is all or nothing: when anything fails, the client runs with its
-    // complete bundled set. The manifest comes from the configured GameService like every API
+    // the manifest names. It is all or nothing: a failure returns the bundled set for startup,
+    // which a refresh discards. The manifest comes from the configured GameService like every API
     // answer; the catalogs feed prediction and UI only, and the servers stay the authority.
     public sealed class ClientContentResolver
     {
@@ -202,6 +204,16 @@ namespace Mmorpg.Client.Core
                 }
 
                 matched[index] = entry;
+            }
+
+            // Older servers omit the set revision. A new required table or catalog
+            // outside this build's requests cannot be fixed by retrying the same files.
+            if (!string.IsNullOrEmpty(manifest.Revision)
+                && manifest.Revision != ContentRevision.Compute(matched.Select(
+                    file => (file.Kind, file.Id, file.Locale, file.Revision))))
+            {
+                outcome.Fail(ClientContentReport.UpdateRequiredCode, "The client cannot resolve the complete content set.");
+                return false;
             }
 
             entries = matched;

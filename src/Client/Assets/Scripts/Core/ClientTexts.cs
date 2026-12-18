@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Mmorpg.Client.Core
 {
     // Reads the resolved text tables into the one text catalog that the client shows content
-    // text from. The composition root loads it once and passes it on.
+    // text from. The composition root supplies it to persistent services.
     public static class ClientTexts
     {
         // Set to 1, the client shows the pseudo-locale from its next start.
