@@ -45,6 +45,7 @@ public sealed class StressLoadPlanTests
                 "playing-400",
                 "playing-500",
                 "playing-600",
+                "playing-1000",
                 "hotspot-100",
                 "soak-10min",
                 "soak-30min",
@@ -57,14 +58,18 @@ public sealed class StressLoadPlanTests
 
     [Theory]
     [InlineData(200)]
+    [InlineData(250)]
     [InlineData(400)]
+    [InlineData(500)]
     [InlineData(600)]
+    [InlineData(1000)]
     public void PlayingScaleChangesOnlyPopulationAndKeepsItsOwnReportName(int bots)
     {
         var name = $"playing-{bots}";
         var scenario = LoadShipped(name);
         var reference = LoadShipped("playing-500");
         Assert.Equal(name, Plan(scenario).Scenario);
+        Assert.Equal("1000", Plan(scenario).GameServiceEnvironment["RateLimiting__Authentication__PermitLimit"]);
         Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
         Assert.Equal(300, scenario.Generator["duration-seconds"]);
         Assert.Equal(bots, scenario.Generator["bots"]);

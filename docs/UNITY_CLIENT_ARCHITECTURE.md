@@ -2149,7 +2149,9 @@ for a person or a development bot.
 Its `RemoteMovementPresenter`, which moving Mobs share, buffers server states in
 `RemoteMovementInterpolation`, advances an adaptive monotonic frame-rate
 `RemoteRenderClock` behind the server, and applies the grounded presentation
-described above. A snapshot record carries a quantized position, facing, and
+described above. Presentation samples the buffer once per frame and uses the
+same state for planar extrapolation, height, grounding and facing.
+A snapshot record carries a quantized position, facing, and
 ground flag, and no velocity: `RemoteMovementPresenter.ToMovementState` turns it
 into a state within half a step of the worker's, and the presenter derives the
 velocity it needs from the positions and ticks of its two newest states.
@@ -4756,7 +4758,7 @@ release build, as
 describes. It makes four kinds of measurement, each with a table of its own in
 `crowd-summary.md`:
 
-- **Standing.** 200, 400, and 600 dressed bots by default, 60 seconds once the whole crowd
+- **Standing.** 250, 500, and 1,000 dressed bots by default, 60 seconds once the whole crowd
   is shown: the time until it was shown, the frame times, the owner snapshots
   per second, the starvation of the remote players, and the memory, allocated,
   reserved, and managed as Unity's profiler counts them, and the test player's

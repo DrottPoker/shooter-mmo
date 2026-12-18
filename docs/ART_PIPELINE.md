@@ -6170,6 +6170,8 @@ approves a new look from screenshots before it is merged.
   transparent objects, and the feature then copies the camera's color with the
   water in it, so what draws later, such as a waterfall, shows the water behind
   it. Without the feature no water surface draws.
+- Water shader globals are set at the start of rendering. Startup only registers
+  the callback because the first scene must exist before reading its fog settings.
 - Repeating wave and flow animations run on the water's clock, `_WaterClock` in
   `WaterCommon.hlsl`, which `WaterShaderGlobals` wraps at an hour in double
   precision before every frame, so the water moves the same after a day of play

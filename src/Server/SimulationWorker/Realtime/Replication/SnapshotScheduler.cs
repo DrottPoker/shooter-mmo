@@ -11,9 +11,11 @@ internal enum SnapshotRecordClass : byte
     // The entity entered the recipient's interest; its record confirms the spawn.
     NewInView,
 
-    // A due record of an entity that the recipient got nothing of for longer than the refresh
-    // interval, because the budget deferred it.
+    // A late refresh or a deferred change approaching the refresh deadline.
     Overdue,
+
+    // The first unchanged sample ends extrapolation on the client.
+    StopConfirmation,
 
     // A near entity whose record differs from the one the recipient last got.
     NearChanged,
@@ -86,8 +88,7 @@ internal sealed class SnapshotRecipientState(RealtimePeerContext context, ulong 
 // by entity id, or at once in the two snapshots of a start from a stand), for
 // StopRepeats tier slots after it stopped changing, and on its refresh slot,
 // every RefreshIntervalSnapshots snapshots staggered by entity id. The recipient's byte budget
-// takes the due records class by class in that order, after the new ones the overdue ones: the
-// due records of entities the recipient got nothing of for longer than the refresh interval.
+// takes the due records in SnapshotRecordClass order.
 // Inside a class, the records deferred in the snapshot before go first, and a part that cannot
 // fit whole sends a subset that rotates with the snapshot. The near changes instead go by the
 // priority each gathers while it waits, the inverse of its distance per snapshot, so when they
@@ -98,7 +99,7 @@ internal sealed class SnapshotRecipientState(RealtimePeerContext context, ulong 
 // moved. Nothing allocates once the buffers have grown. Loop-confined.
 internal sealed class SnapshotScheduler
 {
-    private const int ClassCount = 6;
+    private const int ClassCount = (int)SnapshotRecordClass.Refresh + 1;
 
     // The near changes share one list, because their priority already holds how long they waited.
     private const int NearChangedIndex = ((int)SnapshotRecordClass.NearChanged * 2) + 1;
@@ -111,14 +112,12 @@ internal sealed class SnapshotScheduler
     // The intervals, and the multipliers that take an entity id modulo them without dividing.
     private readonly uint farInterval;
     private readonly uint refreshInterval;
+    private readonly uint changeDeadline;
     private readonly ulong farMultiplier;
     private readonly ulong refreshMultiplier;
 
-    // Per class, the due records that were deferred before, then the others, and which of each
-    // list the plan took: a count from a start, wrapping around.
+    // Per class, the due records that were deferred before, then the others.
     private readonly List<Due>[] due = new List<Due>[ClassCount * 2];
-    private readonly int[] takenStarts = new int[ClassCount * 2];
-    private readonly int[] takenCounts = new int[ClassCount * 2];
     private readonly List<Due> selected = [];
     private readonly byte[] packet = new byte[RealtimeProtocol.MaximumUnreliablePacketSize];
     private SnapshotRecords? plannedRecords;
@@ -142,6 +141,8 @@ internal sealed class SnapshotScheduler
         this.settings = settings;
         farInterval = (uint)settings.FarIntervalSnapshots;
         refreshInterval = (uint)settings.RefreshIntervalSnapshots;
+        // Leave one far slot for delivery before the refresh deadline.
+        changeDeadline = refreshInterval > farInterval ? refreshInterval - farInterval : refreshInterval;
         farMultiplier = unchecked((ulong.MaxValue / farInterval) + 1);
         refreshMultiplier = unchecked((ulong.MaxValue / refreshInterval) + 1);
         for (var index = 0; index < due.Length; index++)
@@ -181,7 +182,6 @@ internal sealed class SnapshotScheduler
             list.Clear();
         }
 
-        Array.Clear(takenCounts);
         state.LastSequence = sequence;
         if (visibleVersion == 0
             || visibleVersion != state.AlignedVisibleVersion
@@ -236,6 +236,8 @@ internal sealed class SnapshotScheduler
             }
 
             due[DueIndex(recordClass, entry.Deferred)].Add(new Due(slot, index, recordClass, 0f));
+            // Only a successful send clears this. Avoid another walk over all deferred records.
+            entry.Deferred = true;
         }
 
         plannedOwnSlot = ownSlot;
@@ -282,11 +284,13 @@ internal sealed class SnapshotScheduler
                 }
             }
 
-            takenStarts[dueIndex] = start;
-            takenCounts[dueIndex] = take;
             for (var index = 0; index < take; index++)
             {
-                selected.Add(list[(start + index) % list.Count]);
+                selected.Add(list[start]);
+                if (++start == list.Count)
+                {
+                    start = 0;
+                }
             }
 
             remaining -= take;
@@ -336,31 +340,14 @@ internal sealed class SnapshotScheduler
             return;
         }
 
-        // What did not go out is deferred, and the near changes among it gathered their priority.
-        var entities = CollectionsMarshal.AsSpan(state.Entities);
-        for (var dueIndex = 0; dueIndex < due.Length; dueIndex++)
+        if (!sent)
         {
-            var list = CollectionsMarshal.AsSpan(due[dueIndex]);
-            var taken = sent ? takenCounts[dueIndex] : 0;
-            if (taken == list.Length)
-            {
-                continue;
-            }
-
-            if (dueIndex == NearChangedIndex)
-            {
-                WeighNearChanges();
-            }
-
-            var start = takenStarts[dueIndex];
-            for (var index = taken; index < list.Length; index++)
-            {
-                entities[list[(start + index) % list.Length].EntryIndex].Deferred = true;
-            }
+            // A failed send must also accrue priority when all the near changes fit.
+            WeighNearChanges();
         }
-
-        if (sent)
+        else
         {
+            var entities = CollectionsMarshal.AsSpan(state.Entities);
             var versions = records.Versions;
             foreach (var item in CollectionsMarshal.AsSpan(selected))
             {
@@ -418,12 +405,20 @@ internal sealed class SnapshotScheduler
             // start, whatever its tier: its first moving record follows the start by at most one
             // snapshot interval, as a client that starts it from the stand one interval before
             // that record assumes, and the second gives its speed before the far slot takes over.
+            if (entry.Deferred && unchecked(sequence - entry.SentSequence) >= changeDeadline)
+            {
+                recordClass = SnapshotRecordClass.Overdue;
+                return true;
+            }
+
             recordClass = near ? SnapshotRecordClass.NearChanged : SnapshotRecordClass.FarChanged;
             isDue = near || started || entry.Deferred || Modulo(entry.EntityId, farMultiplier, farInterval) == farSlotPhase;
         }
         else if (entry.RepeatsLeft > 0)
         {
-            recordClass = SnapshotRecordClass.StopRepeat;
+            recordClass = entry.RepeatsLeft == settings.StopRepeats
+                ? SnapshotRecordClass.StopConfirmation
+                : SnapshotRecordClass.StopRepeat;
             isDue = near || entry.Deferred || Modulo(entry.EntityId, farMultiplier, farInterval) == farSlotPhase;
         }
         else

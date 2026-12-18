@@ -35,7 +35,7 @@ public sealed class ReplicationBenchmarkTests
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    // The three layouts of the replication benchmark. tools/Measure-Replication.ps1 runs it alone,
+    // The replication layouts. tools/Measure-Replication.ps1 runs this test alone,
     // with MMORPG_REPLICATION_RESULT naming the result file; CI and tools/Test-Changes.ps1 leave
     // the category out.
     [Fact]
@@ -96,6 +96,18 @@ public sealed class ReplicationBenchmarkTests
         Assert.All(results, result => Assert.Equal(0, result.Deterministic.DroppedSnapshotPackets));
     }
 
+    [Fact]
+    public void ParallelPlanningKeepsTheSerialNumbersAcrossBatchAndRotationBoundaries()
+    {
+        var layout = ReplicationLayout.Crowd500 with { WarmUpTicks = 30, MeasuredTicks = 18 };
+        using var serial = new ReplicationBenchmark(layout, maxPlanningWorkers: 1);
+        using var concurrent = new ReplicationBenchmark(layout);
+        var expected = serial.Run().Deterministic;
+        Assert.True(expected.DeferredUpdates > 0);
+        Assert.Equal(0, expected.DroppedSnapshotPackets);
+        Assert.Equal(expected, concurrent.Run().Deterministic);
+    }
+
     // The small layout pins every deterministic number, so the harness cannot rot unnoticed, and
     // two runs in one process give the same numbers.
     [Fact]
@@ -122,7 +134,7 @@ public sealed class ReplicationBenchmarkTests
         var numbers = first.Deterministic;
         TestContext.Current.TestOutputHelper?.WriteLine(JsonSerializer.Serialize(numbers, SerializerOptions));
         Assert.Equal(
-            [45L, 410_400L, 3_049L, 413_449L, 3_600L, 39L, 21_600L, 1_800L, 19_800L, 19_623L, 1_800L, 3_600L, 17L, 22L, 0L, 25_470L, 18_267L],
+            [45L, 410_400L, 3_049L, 413_449L, 3_600L, 39L, 21_600L, 1_800L, 19_800L, 19_546L, 1_800L, 3_600L, 17L, 22L, 0L, 25_470L, 18_234L],
             [
                 numbers.Snapshots, numbers.SnapshotBytes, numbers.ReliableBytes, numbers.AllBytes, numbers.UnreliablePackets,
                 numbers.ReliablePackets, numbers.SnapshotRecords, numbers.OwnerRecords, numbers.RemoteRecords,
@@ -134,18 +146,18 @@ public sealed class ReplicationBenchmarkTests
         Assert.Equal(1_213d, numbers.PacketsPerSecond, 9);
         Assert.Equal(12d, numbers.RecordsPerPlayerPerSnapshot, 9);
         Assert.Equal(19d, numbers.BytesPerRecord, 9);
-        Assert.Equal(0.49775511757096114, numbers.DeferredShare, 9);
+        Assert.Equal(0.4967722258933564, numbers.DeferredShare, 9);
         // The budget holds eleven remote records per snapshot: the walkers near a player come
         // at about two thirds of the snapshot rate, the nearest more often, and the far ones
         // least.
-        Assert.Equal(10.810763888888893, numbers.UpdateRateAverageHz, 9);
-        Assert.Equal(9.625, numbers.UpdateRateP5Hz, 9);
-        Assert.Equal(9.6, numbers.UpdateRateMinimumHz, 9);
+        Assert.Equal(10.790977564102569, numbers.UpdateRateAverageHz, 9);
+        Assert.Equal(9.533333333333333, numbers.UpdateRateP5Hz, 9);
+        Assert.Equal(9.488888888888889, numbers.UpdateRateMinimumHz, 9);
         Assert.Equal(6.225165196718739, numbers.AllEntitiesUpdateRateAverageHz, 9);
         Assert.Equal(4.714285714285714, numbers.AllEntitiesUpdateRateP5Hz, 9);
         Assert.Equal(4.634831460674157, numbers.AllEntitiesUpdateRateMinimumHz, 9);
-        Assert.Equal(12.406624821328693, numbers.NearestMovingUpdateRateHz, 9);
-        Assert.Equal(1.0315056043623145, numbers.FarMovingUpdateRateHz, 9);
+        Assert.Equal(12.371201292648065, numbers.NearestMovingUpdateRateHz, 9);
+        Assert.Equal(1.1814601635867918, numbers.FarMovingUpdateRateHz, 9);
         Assert.Contains("interest", first.Timing.PhaseAverageMs.Keys);
         Assert.Contains("snapshots", first.Timing.PhaseAverageMs.Keys);
         Assert.Contains("benchmark motion", first.Timing.PhaseAverageMs.Keys);

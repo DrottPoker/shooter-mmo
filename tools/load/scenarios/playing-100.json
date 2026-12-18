@@ -1,5 +1,5 @@
 {
-  "description": "The 100-player reference of the playing workload on Development World 2 with a variant of 296 extra wolves in 8 hunting grounds and 120 extra resource nodes in 6 node fields; 40 percent fighters with a quarter of them on bows, 20 percent gatherers, 30 percent walkers, and 10 percent traders; a gentle ramp and a 300-second steady interval.",
+  "description": "The 100-player reference of the playing workload on Development World 2 with a variant of 296 extra wolves in 8 hunting grounds and 216 extra resource nodes in 6 node fields; 40 percent fighters with a quarter of them on bows, 20 percent gatherers, 30 percent walkers, and 10 percent traders; a gentle ramp and a 300-second steady interval.",
   "mode": "full-stack",
   "workload": "playing",
   "shardId": "local-shard-2",
@@ -328,54 +328,54 @@
         "actorId": "resource.iron_vein",
         "centerX": 60,
         "centerZ": -40,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "road-veins",
         "actorId": "resource.iron_vein",
         "centerX": -100,
         "centerZ": 30,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "gate-veins",
         "actorId": "resource.iron_vein",
         "centerX": -10,
         "centerZ": -60,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "east-veins",
         "actorId": "resource.iron_vein",
         "centerX": 150,
         "centerZ": 0,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "north-oaks",
         "actorId": "resource.oak_tree",
         "centerX": -10,
         "centerZ": 165,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 7
+        "rows": 6,
+        "columns": 6,
+        "spacing": 5
       },
       {
         "name": "east-oaks",
         "actorId": "resource.oak_tree",
         "centerX": 150,
         "centerZ": -100,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 7
+        "rows": 6,
+        "columns": 6,
+        "spacing": 5
       }
     ]
   }

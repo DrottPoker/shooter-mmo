@@ -1328,6 +1328,11 @@ The codes of a failed call:
   receives a reliable baseline before relying on snapshots.
 - Each joined peer receives a dedicated fixed-rate owner snapshot for input
   acknowledgement and reconciliation.
+- The worker plans remote snapshots in batches of up to 256 recipients.
+  At 32,768 previous visible entries in a batch it can use up to four CPU
+  threads. Each plan owns its scratch buffers and recipient state. Interest
+  lists and records stay read-only until planning finishes. The simulation
+  loop then applies quotas, sends and handles failures in rotation order.
 - Remote snapshots carry the players and Mobs that a peer sees, a lingering
   body too, but never the peer's own entity, which its owner snapshot carries;
   only a bound entity has an owner snapshot.
@@ -1337,14 +1342,16 @@ The codes of a failed call:
   version of every entity in its view it got, and a record goes to it only
   when it is due, in this order:
   1. **New in view**: an entity that entered the view, in the next snapshot.
-  2. **Overdue**: a due record of an entity that the recipient got nothing
-     of for longer than the refresh interval, because the budget deferred it.
-  3. **Near changed**: a changed entity in the near tier, every snapshot.
-  4. **Stop repeat**: the unchanged record again in the next
-     `SnapshotReplication:StopRepeats` snapshots, 3 by default, of the
-     entity's tier after its last change, so one lost packet cannot leave an
-     entity walking on in the client.
-  5. **Far changed**: a changed entity beyond the near tier, every
+  2. **Overdue** covers due records older than the refresh interval. Deferred
+     changes get priority one far interval earlier (after 12 snapshots by
+     default, or at refresh if the two intervals are equal).
+  3. **Stop confirmation** is the first unchanged record on the entity's
+     tier after a change. It lets clients end extrapolation in a busy crowd.
+  4. **Near changed** covers a changed entity in the near tier, every snapshot.
+  5. **Stop repeat** sends the remaining copies on the entity's tier for
+     packet loss. The confirmation counts toward `SnapshotReplication:StopRepeats`,
+     three by default. Only a successful send consumes a repeat.
+  6. **Far changed**: a changed entity beyond the near tier, every
      `FarIntervalSnapshots` snapshots, 3 by default, staggered by entity id,
      and at once in the two snapshots of a start: the snapshot where its
      quantized position changes after it did not change in the snapshot
@@ -1357,7 +1364,7 @@ The codes of a failed call:
      and then catch up. A turn in place moves nothing, as the client judges
      standing by the position alone. Mobs travel in the same records and
      follow the same rule.
-  6. **Refresh**: an unchanged entity once every `RefreshIntervalSnapshots`
+  7. **Refresh**: an unchanged entity once every `RefreshIntervalSnapshots`
      snapshots, 15 by default, one second, staggered by entity id.
 - The near tier is the visible entities within `InterestManagement:NearRadius`,
   50 m by default; an entity leaves it beyond `NearExitRadius`, 58 m. The tier

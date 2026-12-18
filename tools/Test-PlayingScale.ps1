@@ -9,7 +9,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$tiers = @(200, 400, 600)
+$tiers = @(250, 500, 1000)
 $folders = @()
 $status = 0
 if ($ReportFrom) {
@@ -88,7 +88,7 @@ foreach ($count in $tiers) {
     $sources += "- $count bots at $($summary.commit) (dirty tree $($summary.treeDirty)) in $($run.Folder)"
 }
 
-$heading = if ($status) { "Playing scale failed" } else { "Playing scale passed through 600 bots" }
+$heading = if ($status) { "Playing scale failed" } else { "Playing scale passed through $($tiers[-1]) bots" }
 $lines = @("# $heading", "", "Full stack, 300 seconds at each population, direct network.", "") +
     $latency + @("", "Accepted ability uses cover the whole run. Other counts cover steady load.", "") +
     $activity + @("", "Average worker load and outbound traffic. Phase costs in ms/s are from the worst tick interval.", "") +

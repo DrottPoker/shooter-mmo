@@ -85,13 +85,14 @@ internal sealed record ReplicationLayout(
     // traders in the town, with 180 Mobs in the hunting grounds' wolf areas.
     public static ReplicationLayout Spread500 { get; } = CreateSpread500();
 
-    // 200 players inside one 30 m circle.
-    public static ReplicationLayout Crowd200 { get; } = Crowd("crowd-200", 200, 30f, 2002);
+    // Keep the arena and walk share fixed while increasing the population.
+    public static ReplicationLayout Crowd250 { get; } = Crowd("crowd-250", 250, 60f, 2502);
 
-    // 500 players inside one 60 m circle.
     public static ReplicationLayout Crowd500 { get; } = Crowd("crowd-500", 500, 60f, 5005);
 
-    public static IReadOnlyList<ReplicationLayout> Measured { get; } = [Spread500, Crowd200, Crowd500];
+    public static ReplicationLayout Crowd1000 { get; } = Crowd("crowd-1000", 1000, 60f, 10001);
+
+    public static IReadOnlyList<ReplicationLayout> Measured { get; } = [Spread500, Crowd250, Crowd500, Crowd1000];
 
     // The small layout of the fast test: 40 players in two groups 150 m apart and 12 Mobs, with an
     // aggregate snapshot budget small enough to defer updates as 500 players do.
@@ -479,7 +480,7 @@ internal sealed class ReplicationBenchmark : IDisposable
     private readonly int snapshotIntervalTicks;
     private TimeSpan nextTick = TimeSpan.Zero;
 
-    public ReplicationBenchmark(ReplicationLayout layout)
+    public ReplicationBenchmark(ReplicationLayout layout, int maxPlanningWorkers = 4)
     {
         this.layout = layout;
         config = LoadWorkerConfig();
@@ -607,7 +608,8 @@ internal sealed class ReplicationBenchmark : IDisposable
             performanceMetrics,
             clock,
             isolation,
-            timeProvider).AddTickPhase(phases, cadence);
+            timeProvider,
+            maxPlanningWorkers: maxPlanningWorkers).AddTickPhase(phases, cadence);
         loop = new SimulationTickLoop(clock, entities, phases, performanceMetrics, loopGuard, NullLogger.Instance);
     }
 

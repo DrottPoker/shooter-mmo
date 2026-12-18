@@ -195,7 +195,26 @@ public sealed class SnapshotSchedulerTests
     }
 
     [Fact]
-    public void ADueRecordThatWaitedLongerThanTheRefreshIntervalGoesBeforeTheNearChanges()
+    public void TheFirstStopConfirmationSurvivesAFailedSendAndPrecedesMoreMovement()
+    {
+        var fixture = new Fixture();
+        fixture.Walk(2, 3);
+        fixture.Snapshot(near: [2, 3]);
+        fixture.Walk(2, 3);
+        fixture.Snapshot(near: [2, 3]);
+
+        var budget = BudgetFor(1);
+        fixture.Walk(2);
+        fixture.Plan([2, 3], out _, budget);
+        fixture.Complete(sent: false);
+        fixture.Walk(2);
+        Assert.Equal([3u], fixture.Snapshot([2, 3], budget, out _));
+        fixture.Walk(2);
+        Assert.Equal([2u], fixture.Snapshot([2, 3], budget, out _));
+    }
+
+    [Fact]
+    public void ADeferredChangeGoesBeforeNearChangesOneFarSlotBeforeRefresh()
     {
         var fixture = new Fixture();
         var nearWalkers = Enumerable.Range(10, 80).Select(value => (ulong)value).ToArray();
@@ -203,8 +222,7 @@ public sealed class SnapshotSchedulerTests
         fixture.Walk(500);
         fixture.Snapshot(near: nearWalkers);
 
-        // The far walker gets nothing while 80 near walkers fill a budget of 40 records, until it
-        // waited longer than a second; then it comes first.
+        // The far walker reserves one far interval (3 snapshots) before refresh (15).
         var budget = BudgetFor(40);
         var sentAt = new List<uint>();
         for (var snapshot = 0; snapshot < 40; snapshot++)
@@ -217,7 +235,7 @@ public sealed class SnapshotSchedulerTests
             }
         }
 
-        Assert.Equal([17u, 33u], sentAt);
+        Assert.Equal([13u, 25u, 37u], sentAt);
     }
 
     [Fact]

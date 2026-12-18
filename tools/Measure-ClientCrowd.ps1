@@ -41,7 +41,7 @@ param(
     [ValidateSet("Player", "Editor")]
     [string]$Platform = "Player",
     # The crowd sizes of Standing and Arrival, measured in this order.
-    [string[]]$Bots = @("200", "400", "600"),
+    [string[]]$Bots = @("250", "500", "1000"),
     # How long the standing, churn, and Mob recordings last.
     [int]$Seconds = 60,
     # The kinds of measurement to make, every kind by default: Standing, Arrival, Churn, Mobs.
@@ -68,12 +68,14 @@ param(
     # programs use. A sample comes about every three seconds, up to seven on a busy machine.
     [double]$LoadSampleGapSeconds = 10.0,
     # How long GameService, the worker, and the bots may take to become ready.
-    [int]$ReadyTimeoutSeconds = 180
+    [int]$ReadyTimeoutSeconds = 180,
+    # A clean checkout of the same client can build the player while the main Editor stays open.
+    [string]$ProjectPath = (Join-Path $PSScriptRoot "..\src\Client")
 )
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$projectPath = Join-Path $repositoryRoot "src\Client"
+$projectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
 $runUnityTests = Join-Path $PSScriptRoot "Run-UnityTests.ps1"
 $logRoot = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-client-crowd\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 $gameServiceUrl = "http://localhost:5000"
@@ -393,6 +395,8 @@ function Use-ArenaWorker([string]$Name, [string]$WorldDataPath) {
         SIMULATION_WORLD_ID = $worldId
         SIMULATION_WORKER_UDP_PORT = "$udpPort"
         SIMULATION_WORKER_ADVERTISED_UDP_PORT = "$udpPort"
+        # The arena alone needs 1,000 bots plus the eight reserved player slots.
+        SimulationWorker__MaxConnections = "1008"
     }
     if ($WorldDataPath) {
         $environment["SimulationWorker__WorldDataPath"] = $WorldDataPath
@@ -464,6 +468,7 @@ function Invoke-CrowdUnityRun([string]$RunFolder, [string]$Mode, [int]$Count) {
         $null = $runner.AddCommand($runUnityTests)
         $null = $runner.AddParameter("Platform", [string[]]@("StandaloneWindows64"))
         $null = $runner.AddParameter("PlayerBuild", $PlayerBuild)
+        $null = $runner.AddParameter("ProjectPath", $projectPath)
         $null = $runner.AddParameter("TestCategory", $category)
         $null = $runner.AddParameter("ResultsPath", $RunFolder)
         $async = $runner.BeginInvoke($noInput, $output)
@@ -686,7 +691,7 @@ try {
         throw "The repository has no .env file; create it from .env.example as docs/LOCAL_DEVELOPMENT.md describes."
     }
 
-    $botSizes = @(ConvertTo-CrowdNumbers $Bots "-Bots, the crowd sizes below the worker's connections with room for players," 1 900)
+    $botSizes = @(ConvertTo-CrowdNumbers $Bots "-Bots" 1 1000)
     $mobSizes = @(ConvertTo-CrowdNumbers $Mobs "-Mobs, four areas of at most 256 Mobs each," 1 1024)
     $kinds = @(ConvertTo-CrowdKinds $Only)
     if ($ChurnBots -lt 2 -or $ChurnBots -gt 900) {
@@ -699,7 +704,7 @@ try {
     $needsBots = $Platform -eq "Editor" -or $measureCrowd -or $kinds -contains "Churn"
     $needsVariant = $Platform -eq "Player" -and $kinds -contains "Mobs"
     if ($Platform -eq "Player") {
-        & $runUnityTests -Preflight | ForEach-Object { Write-Step $_ }
+        & $runUnityTests -Preflight -ProjectPath $projectPath | ForEach-Object { Write-Step $_ }
     }
 
     if (Get-TcpListener $gameServicePort) {
