@@ -200,26 +200,42 @@ namespace Mmorpg.Client.Cloth
             return length > largest && length > 0f ? value * (largest / length) : value;
         }
 
-        // The acceleration a particle feels in its anchor's frame, which turns by a rotation in the
-        // world: gravity as far as the anchor leans from the bind pose, the anchor's acceleration,
-        // turning, and turning's acceleration as forces of inertia, and the lean of its speed, as a
-        // wind that bends the cloth the more the farther along its chain it hangs, from its root at 0
-        // to its tip at 1. The particle lies at a place from the anchor and moves at a speed against
-        // it, in its frame.
-        public static float3 Felt(in ClothSpring spring, in ClothAnchor anchor, quaternion rotation, float3 up, float3 place, float3 speed,
-            float along)
+        // A chain shares the anchor motion and the air it meets for one fixed step.
+        internal readonly struct Forces
         {
-            var inverse = math.conjugate(rotation);
-            var down = math.mul(inverse, new float3(0f, -1f, 0f));
-            var gravity = spring.Gravity * Gravity * (down + up);
-            var turning = math.mul(inverse, anchor.FeltAngularVelocity);
-            var turningAcceleration = math.mul(inverse, anchor.FeltAngularAcceleration);
-            var inertia = -math.mul(inverse, anchor.FeltAcceleration) - math.cross(turningAcceleration, place)
-                - 2f * math.cross(turning, speed) - math.cross(turning, math.cross(turning, place));
-            var level = anchor.FeltVelocity;
-            level.y = 0f;
-            var lean = along * ClampLength(-spring.SpeedLean * math.mul(inverse, level), spring.SpeedLeanLimit);
-            return gravity + inertia + lean;
+            // Extra outward acceleration as the folds open in a turn, capped in m/s².
+            private const float TurnGain = 4f;
+            private const float MaxFlare = 100f;
+
+            private readonly float3 acceleration;
+            private readonly float3 turning;
+            private readonly float3 turningAcceleration;
+            private readonly float3 lean;
+            private readonly float3 flare;
+
+            public Forces(in ClothSpring spring, in ClothAnchor anchor, quaternion rotation, float3 up, float3 hem)
+            {
+                var inverse = math.conjugate(rotation);
+                var down = math.mul(inverse, new float3(0f, -1f, 0f));
+                acceleration = spring.Gravity * Gravity * (down + up) - math.mul(inverse, anchor.FeltAcceleration);
+                turning = math.mul(inverse, anchor.FeltAngularVelocity);
+                turningAcceleration = math.mul(inverse, anchor.FeltAngularAcceleration);
+                var level = anchor.FeltVelocity;
+                level.y = 0f;
+                lean = ClampLength(-spring.SpeedLean * math.mul(inverse, level), spring.SpeedLeanLimit);
+
+                // The turn opens the hem in either direction. Use its target radius so
+                // opening the cloth cannot feed back into the force that opens it.
+                var spin = math.dot(turning, up);
+                flare = ClampLength(Across(hem, up) * (TurnGain * spin * spin), MaxFlare);
+            }
+
+            public float3 Felt(float3 place, float3 speed, float along)
+            {
+                var inertia = acceleration - math.cross(turningAcceleration, place)
+                    - 2f * math.cross(turning, speed) - math.cross(turning, math.cross(turning, place));
+                return inertia + along * (lean + along * flare);
+            }
         }
 
         // Steps a particle's speed and place toward its target by a spring of a frequency and a
@@ -348,6 +364,31 @@ namespace Mmorpg.Client.Cloth
             }
         }
 
+        // Spread an isolated crease over neighbouring links. Only smooth the swing
+        // on top of the pose, preserving the bends that clear the legs and back.
+        internal static void SoftenFolds(NativeArray<float3> places, NativeArray<float3> targets, int start, int count)
+        {
+            if (count < 2)
+            {
+                return;
+            }
+
+            var origin = places[start];
+            var swing = places[start + 1] - origin - (targets[start + 1] - targets[start]);
+            var previous = swing;
+            for (var index = 0; index < count; index++)
+            {
+                var tip = start + index + 1;
+                var next = index + 1 < count ? places[tip + 1] - places[tip] - (targets[tip + 1] - targets[tip]) : swing;
+                var target = targets[tip] - targets[tip - 1];
+                var smooth = swing + 0.25f * (previous + next - 2f * swing);
+                origin += FitLink(target + smooth, target);
+                places[tip] = origin;
+                previous = swing;
+                swing = next;
+            }
+        }
+
         // Ease the displayed edge back to its arm-clearing pose near an elbow.
         // The lower links keep their own swing, and the spring state keeps moving.
         internal static void ClearSleeve(NativeArray<float3> places, NativeArray<float3> targets, int start, int count,
@@ -382,7 +423,7 @@ namespace Mmorpg.Client.Cloth
                 var at = start + index;
                 var tip = places[at + 1];
                 var target = targets[at + 1] - targets[at];
-                places[at + 1] = places[at] + SupportedLink(tip - previous, target, 1f - freedom);
+                places[at + 1] = places[at] + FitLink(math.lerp(tip - previous, target, 1f - freedom), target);
                 previous = tip;
             }
 
@@ -410,14 +451,14 @@ namespace Mmorpg.Client.Cloth
                 var tip = places[at + 1];
                 var target = targets[at + 1] - targets[at];
                 var hold = index == 1 || index == 2 ? 0.8f : 0.25f;
-                places[at + 1] = places[at] + SupportedLink(tip - previous, target, hold * support);
+                places[at + 1] = places[at] + FitLink(math.lerp(tip - previous, target, hold * support), target);
                 previous = tip;
             }
         }
 
-        private static float3 SupportedLink(float3 swing, float3 target, float hold)
+        private static float3 FitLink(float3 swing, float3 target)
         {
-            var direction = ClothMath.Normalized(math.lerp(swing, target, hold));
+            var direction = ClothMath.Normalized(swing);
             return math.lengthsq(direction) > 0.5f ? direction * math.length(target) : target;
         }
 

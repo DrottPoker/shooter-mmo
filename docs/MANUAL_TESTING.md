@@ -5135,6 +5135,22 @@ Pick each body in turn in `Body`.
    cloak's back show whole under the hood and the helmet, never a hole or the
    background.
 
+### Folds And Recovery
+
+In `MMORPG > Tools > Art Pipeline > Wardrobe`, try both bodies with
+`LeatherBoots` and each of `WoolCloak`, `WoolRobe` and the two together.
+Wear a shirt and trousers under the cloak when the robe is off.
+
+1. Enable `Springs`. Play `Jog stop jog` from the side. The top should
+   follow the torso while the hem trails past the heel. At the stop the
+   folds should drop back into place within half a second without a kick.
+2. Watch `Turn 180` from behind at a quarter of normal speed. The folds
+   should open gradually along the back, the cloak should stay over the
+   skirt and neither edge should cross a sleeve.
+3. Play `Spin 720` at normal speed. The skirt should widen toward the hem
+   and hang close again after the turn. Untick `Springs` to check the
+   distant pose. There should be no extra lift or trailing motion.
+
 ### Cloth Timing
 
 Outside Play Mode, run `MMORPG > Tools > Art Pipeline > Benchmark Cloth`.

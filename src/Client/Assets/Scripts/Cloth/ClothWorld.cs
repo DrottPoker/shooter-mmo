@@ -1251,11 +1251,13 @@ namespace Mmorpg.Client.Cloth
                     var start = chain.ParticleStart - first;
                     places[start] = stepTargets[start];
                     speeds[start] = float3.zero;
+                    var hem = chain.Kind == ClothKind.Hood ? float3.zero : stepTargets[start + chain.BoneCount];
+                    var forces = new ClothSprings.Forces(spring, anchor, rotation, springChain.Up, hem);
                     for (var index = 1; index <= chain.BoneCount; index++)
                     {
                         var place = places[start + index];
                         var speed = speeds[start + index];
-                        var felt = ClothSprings.Felt(spring, anchor, rotation, springChain.Up, place, speed, index / (float)chain.BoneCount);
+                        var felt = forces.Felt(place, speed, index / (float)chain.BoneCount);
                         ClothSprings.Spring(ref place, ref speed, stepTargets[start + index], felt,
                             ClothSprings.Along(spring.FrequencyRoot, spring.FrequencyTip, index - 1, chain.BoneCount),
                             ClothSprings.Along(spring.DampingRoot, spring.DampingTip, index - 1, chain.BoneCount), step);
@@ -1464,6 +1466,11 @@ namespace Mmorpg.Client.Cloth
                 {
                     var chain = Chains[slot.ChainStart + chainIndex];
                     var start = chain.ParticleStart - first;
+                    if (chain.Kind != ClothKind.Hood)
+                    {
+                        ClothSprings.SoftenFolds(followed, targets, start, chain.BoneCount);
+                    }
+
                     if (ClothPose.OverKnee(chain))
                     {
                         ClothSprings.SupportKnee(followed, targets, start, Legs[handle].Forward);
