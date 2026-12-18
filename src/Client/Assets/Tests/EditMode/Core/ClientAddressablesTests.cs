@@ -38,6 +38,28 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void NoAssetIsAnImplicitDependencyOfTwoBundles()
+        {
+            var duplicates = ClientBundleDependencies.Duplicates(AddressableAssetSettingsDefaultObject.Settings);
+            Assert.That(duplicates, Is.Empty, string.Join("\n", duplicates.Select(pair =>
+                pair.Key + " in " + string.Join(", ", pair.Value))) + "\nRun " + ClientAddressablesLayout.ApplyMenuPath + ".");
+        }
+
+        [TestCase("Assets/Prefabs/Player/LocalPlayer.prefab", ClientAddressablesLayout.SharedWorldGroup)]
+        [TestCase("Assets/Prefabs/Player/RemotePlayer.prefab", ClientAddressablesLayout.SharedWorldGroup)]
+        [TestCase("Assets/Art/Textures/UndergroundKits/T_Cave_Floor.png", ClientAddressablesLayout.SharedDependenciesGroup)]
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Utils/FallbackError.shader",
+            ClientAddressablesLayout.SharedDependenciesGroup)]
+        public void SharedAssetsArePackedByTheirUse(string path, string group)
+        {
+            var settings = AddressableAssetSettingsDefaultObject.Settings;
+            var entry = settings.FindAssetEntry(AssetDatabase.AssetPathToGUID(path));
+            Assert.That(entry, Is.Not.Null, path);
+            Assert.That(entry.parentGroup.Name, Is.EqualTo(group), path);
+            Assert.That(entry.address, Is.EqualTo(path));
+        }
+
+        [Test]
         public void EveryFixedClientAddressResolvesToItsContentAsset()
         {
             var addresses = GatherAddresses();

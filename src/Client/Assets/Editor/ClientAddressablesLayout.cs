@@ -29,7 +29,8 @@ namespace Mmorpg.Client.Editor
         public const string UndergroundRoomsGroup = "Underground Rooms";
         public const string UndergroundKitsGroup = "Underground Kits";
         public const string BodyContentGroup = "Body Content";
-        public const string BodyContentSharedGroup = "Body Content Shared";
+        public const string SharedWorldGroup = "Shared World Content";
+        public const string SharedDependenciesGroup = "Shared Dependencies";
         public const string WorldActorPrefabFolder = "Assets/Prefabs/WorldActors";
         public const string WorldActorPrefabsAddress = "WorldActorPrefabs";
         public const string WorldCollisionFolder =
@@ -55,10 +56,9 @@ namespace Mmorpg.Client.Editor
             new GroupLayout(WorldScenesGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
             new GroupLayout(UndergroundRoomsGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
             new GroupLayout(UndergroundKitsGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
-            // The content of looks, one bundle per garment, attachment, and image, and what two of
-            // them share; ArtAppearanceCatalogs writes their entries, see ArtBodyContentEntries.
             new GroupLayout(BodyContentGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
-            new GroupLayout(BodyContentSharedGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately)
+            new GroupLayout(SharedWorldGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
+            new GroupLayout(SharedDependenciesGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately)
         };
 
         private static readonly FolderLayout[] Folders =
@@ -153,11 +153,47 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
+            ClientBundleDependencies.Apply(settings);
             EditorBuildSettings.scenes = BuiltInScenes
                 .Select(path => new EditorBuildSettingsScene(path, true))
                 .ToArray();
-            EditorUtility.SetDirty(settings);
+            settings.SetDirty(AddressableAssetSettings.ModificationEvent.BatchModification, null, true, true);
             AssetDatabase.SaveAssets();
+        }
+
+        // Sync a generated group by GUID. Return the number of changes.
+        internal static int SetEntries(
+            AddressableAssetSettings settings,
+            AddressableAssetGroup group,
+            Dictionary<string, string> expected)
+        {
+            var changes = 0;
+            foreach (var pair in expected)
+            {
+                var entry = settings.FindAssetEntry(pair.Key);
+                if (entry == null || entry.parentGroup != group)
+                {
+                    entry = settings.CreateOrMoveEntry(pair.Key, group, false, false);
+                    changes++;
+                }
+
+                if (entry.address != pair.Value)
+                {
+                    entry.SetAddress(pair.Value, false);
+                    changes++;
+                }
+            }
+
+            foreach (var entry in group.entries.ToArray())
+            {
+                if (!expected.ContainsKey(entry.guid))
+                {
+                    group.RemoveAssetEntry(entry, false);
+                    changes++;
+                }
+            }
+
+            return changes;
         }
 
         // The group of the layout with this name, created or corrected when it is missing or
@@ -287,6 +323,7 @@ namespace Mmorpg.Client.Editor
                     + "', which no catalog World uses.");
             }
 
+            ClientBundleDependencies.Validate(settings, problems);
             var buildScenes = EditorBuildSettings.scenes.Select(scene => scene.path).ToArray();
             if (!buildScenes.SequenceEqual(BuiltInScenes)
                 || EditorBuildSettings.scenes.Any(scene => !scene.enabled))

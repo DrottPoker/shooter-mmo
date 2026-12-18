@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Shared World Content
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Shared World Content
+  m_GUID: fa405f90b18de734eb0f0eab9fa3b0a1
+  m_SerializeEntries:
+  - m_GUID: 00b3c3d5371d95046b242131839f2088
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Structure.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 20b37433b32cc2240955f3baaf160bf7
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Plaza.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 28eba80d8a74cb34ca50b23e77feeff9
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_SignPost.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 30fd0c3c18402124cbbb8584aab815bf
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Boundary.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 684d5c14307e78540b9c75d12b7787a9
+    m_Address: Assets/Prefabs/Player/LocalPlayer.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6ac7fc2d1b4699a4785304bbe10cc4a0
+    m_Address: Assets/Prefabs/Player/RemotePlayer.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6fb5236e1cd508c4b86cb234d460b6fb
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Roof.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8893fa26d9a131c45a192b047d73f0f3
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_SignBoard.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8aa2a81565659f04184cec3d110882cf
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Rock.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a76dbb54665cc804988db73426319f29
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/T_DevelopmentWorld_GroundGrid.png
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d8ee5e4f32a606c429ee64d783133e72
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Marker.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: eb3e4ab5f84aeaf4dad7ce2077351f58
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Path.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ff411fb212cb09a49a48fd5feb2f1fc1
+    m_Address: Assets/Art/Materials/DevelopmentWorlds/M_DevelopmentWorld_Traversal.mat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 7a3ecd208bfb7dc4f9c03da909e4feec, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 859048b664eb04444a4ebbb8d17c74c4, type: 2}
+    - {fileID: 11400000, guid: d12f9d99d76be9743821476a1278925a, type: 2}
