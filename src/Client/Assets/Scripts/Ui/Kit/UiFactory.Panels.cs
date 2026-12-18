@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // Flat panels use the same text, layout, button binding and input controls as framed windows.
+    // Panels share the frame, text, layout and input controls of windows.
     public static partial class UiFactory
     {
         public static TextMeshProUGUI PanelText(this UiPanelStyle style, GameObject target, string value,
@@ -32,19 +32,35 @@ namespace Mmorpg.Client.Ui
             return (RectTransform)row.transform;
         }
 
-        private static Image PanelBackground(RectTransform root, UiPanelStyle style, Color fill)
+        internal static void PanelBackground(this UiPanelStyle style, GameObject root, bool compact = false)
         {
-            var image = root.gameObject.AddComponent<Image>();
-            image.color = fill;
-            AddOutline(image, style.PanelBorderColor);
-            return image;
+            var theme = style.Theme;
+            if (!compact && theme != null)
+            {
+                WindowSurface(root, theme, theme.WindowFrame);
+                return;
+            }
+
+            var sprite = theme != null ? theme.TooltipFrame : null;
+            var image = Surface(root, sprite, theme != null ? theme.WindowTint : Color.white, style.PanelColor);
+            if (sprite == null)
+            {
+                AddOutline(image, style.PanelBorderColor);
+            }
         }
 
         public static Button PanelButton(this UiPanelStyle style, Transform parent, string label, Action onClick,
             bool interactable, UiButtonTone tone, float preferredWidth = -1f)
         {
             var root = Create(label + "Button", parent);
-            var button = BindButton(root.gameObject, PanelBackground(root, style, style.ButtonFill(tone)), onClick);
+            var theme = style.Theme;
+            var fill = style.ButtonFill(tone);
+            var frame = Surface(root.gameObject, theme != null ? theme.ButtonFrame : null, fill, fill);
+            var button = BindButton(root.gameObject, frame, onClick);
+            if (theme != null)
+            {
+                SetButtonColors(button, theme);
+            }
             button.interactable = interactable;
             var text = Text(root, "Label", style.TextFont, style.ButtonSize,
                 interactable ? style.TextPrimary : style.TextMuted, TextAlignmentOptions.Center, label);
@@ -84,7 +100,8 @@ namespace Mmorpg.Client.Ui
             string placeholder, TMP_InputField.ContentType contentType, int limit, TextAlignmentOptions alignment, Vector2 padding)
         {
             var root = Create(name, parent);
-            PanelBackground(root, style, style.InputColor);
+            var theme = style.Theme;
+            Surface(root.gameObject, theme != null ? theme.FieldFrame : null, Color.white, style.InputColor);
             return SingleLineField(root, value, placeholder, contentType, alignment, new FieldStyle
             {
                 Font = style.TextFont,

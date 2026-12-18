@@ -27,14 +27,8 @@ namespace Mmorpg.Client.Ui
         // height, so the bar keeps them clear of the key in its corner.
         public static AbilityTile Create(UiTheme theme, RectTransform root, float initialsTop, bool takesPointer)
         {
-            var frame = root.gameObject.AddComponent<Image>();
-            UiFactory.SetSprite(frame, theme.SlotBackground, theme.SlotTint);
-            if (theme.SlotBackground == null)
-            {
-                frame.color = FallbackFrameColor;
-            }
-
-            frame.raycastTarget = takesPointer;
+            var sprite = theme.TileFrame != null ? theme.TileFrame : theme.SlotBackground;
+            var frame = UiFactory.Surface(root.gameObject, sprite, theme.SlotTint, FallbackFrameColor, takesPointer);
 
             var icon = UiFactory.Create("Icon", root).gameObject.AddComponent<Image>();
             icon.raycastTarget = false;

@@ -40,7 +40,6 @@ namespace Mmorpg.Client.Ui
         internal const float SecondsBottomOverCount = 0.47f;
         internal const float SecondsLeftOverCount = 0.6f;
 
-        private Image frame;
         private HudEdge edge;
         private HudEdge castMark;
         private Image icon;
@@ -186,7 +185,10 @@ namespace Mmorpg.Client.Ui
             // initials, the sweep, the flash, the edge, the cast mark, the drop highlights, then
             // the seconds, the key, and the count, which nothing hides.
             var tile = AbilityTile.Create(theme, root, TextTop, true);
-            view.frame = tile.Frame;
+            if (tile.Frame.sprite != null)
+            {
+                tile.Frame.color = theme.HudSlotTint;
+            }
             view.icon = tile.Icon;
             view.initials = tile.Initials;
 

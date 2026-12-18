@@ -78,6 +78,34 @@ namespace Mmorpg.Client.Ui
             image.preserveAspect = sprite != null && sprite.border == Vector4.zero;
         }
 
+        // Keep the frame on the hit target. A missing theme still supplies a solid surface.
+        internal static Image Surface(GameObject root, Sprite sprite, Color tint, Color fallback, bool hit = true)
+        {
+            var surface = root.AddComponent<Image>();
+            if (sprite != null)
+            {
+                SetSprite(surface, sprite, tint);
+            }
+            else
+            {
+                surface.color = fallback;
+            }
+
+            surface.raycastTarget = hit;
+            return surface;
+        }
+
+        internal static void WindowSurface(GameObject root, UiTheme theme, Sprite frame)
+        {
+            Surface(root, frame, theme.WindowTint, theme.Panels.PanelColor);
+            if (theme.WindowShadow != null)
+            {
+                var shade = Image(root.transform, "Shadow", theme.WindowShadow, Color.white);
+                Layout(shade).ignoreLayout = true;
+                Stretch(shade.rectTransform, Vector2.zero, Vector2.one, new Vector2(-9f, -12f), new Vector2(9f, 6f));
+            }
+        }
+
         public static TextMeshProUGUI Text(
             Transform parent,
             string name,
@@ -244,6 +272,30 @@ namespace Mmorpg.Client.Ui
             return button;
         }
 
+        // Text-only HUD controls retain a full-size pointer target.
+        public static Button HudButton(UiTheme theme, Transform parent, string label, Action onClick)
+        {
+            var root = Create(label + " Button", parent);
+            Surface(root.gameObject, null, Color.clear, Color.clear);
+            var text = BodyText(theme, root, "Label", theme.HudNameSize, theme.TitleColor, TextAlignmentOptions.Center, label);
+            text.fontStyle = FontStyles.Bold;
+            text.richText = false;
+            text.enableAutoSizing = true;
+            text.fontSizeMax = theme.HudNameSize;
+            text.fontSizeMin = theme.SmallSize;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            Fill(text.rectTransform);
+            HudText.Floating(text);
+            var button = BindButton(root.gameObject, text, onClick);
+            var colors = button.colors;
+            colors.highlightedColor = theme.AccentColor;
+            colors.selectedColor = theme.AccentColor;
+            colors.pressedColor = theme.ButtonPressedTint;
+            colors.disabledColor = theme.ButtonDisabledTint;
+            button.colors = colors;
+            return button;
+        }
+
         public static Button Button(
             UiTheme theme,
             Transform parent,
@@ -257,20 +309,14 @@ namespace Mmorpg.Client.Ui
             SetSprite(image, theme.ButtonFrame, ButtonTint(theme, tone));
             image.raycastTarget = true;
             var button = BindButton(root.gameObject, image, onClick);
-            var colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = theme.ButtonHoverTint;
-            colors.pressedColor = theme.ButtonPressedTint;
-            colors.disabledColor = theme.ButtonDisabledTint;
-            colors.colorMultiplier = 1f;
-            button.colors = colors;
+            SetButtonColors(button, theme);
 
             var text = BodyText(
                 theme,
                 root,
                 "Label",
                 theme.LabelSize,
-                tone == UiButtonTone.Danger ? theme.DangerColor : theme.TextColor,
+                theme.TextColor,
                 TextAlignmentOptions.Center,
                 label);
             text.fontStyle = FontStyles.Bold;
@@ -278,6 +324,16 @@ namespace Mmorpg.Client.Ui
             var layout = Layout(root, preferredWidth, theme.ButtonHeight, preferredWidth > 0f ? 0f : 1f);
             layout.minWidth = preferredWidth > 0f ? preferredWidth : 60f;
             return button;
+        }
+
+        private static void SetButtonColors(Button button, UiTheme theme)
+        {
+            var colors = button.colors;
+            colors.highlightedColor = theme.ButtonHoverTint;
+            colors.selectedColor = theme.SelectedTabTint;
+            colors.pressedColor = theme.ButtonPressedTint;
+            colors.disabledColor = theme.ButtonDisabledTint;
+            button.colors = colors;
         }
 
         public static void SetButtonLabel(Button button, string label)
@@ -439,12 +495,12 @@ namespace Mmorpg.Client.Ui
 
         internal static Color ButtonTint(UiTheme theme, UiButtonTone tone)
         {
-            return tone switch
+            return theme.Panels.ButtonFill(tone) * (tone switch
             {
                 UiButtonTone.Primary => theme.PrimaryButtonTint,
                 UiButtonTone.Danger => theme.DangerButtonTint,
                 _ => theme.WindowTint
-            };
+            });
         }
     }
 }

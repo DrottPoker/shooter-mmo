@@ -37,7 +37,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 copy.Panels.ButtonActiveColor = Color.cyan;
                 copy.ButtonPressedTint = Color.green;
                 var panel = copy.Panels.PanelButton(root.transform, "Flat", null, true, UiButtonTone.Primary);
-                var framed = UiFactory.Button(copy, root.transform, "Framed", null);
+                var framed = UiFactory.Button(copy, root.transform, "Framed", null, UiButtonTone.Danger);
+                Assert.That(framed.GetComponentInChildren<TMP_Text>().color, Is.EqualTo(copy.TextColor));
                 Assert.That(panel.targetGraphic.color, Is.EqualTo(Color.cyan));
                 Assert.That(panel.GetComponentInChildren<TMP_Text>().fontSize, Is.EqualTo(19f));
                 Assert.That(framed.colors.pressedColor, Is.EqualTo(Color.green));
@@ -59,6 +60,38 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Object.DestroyImmediate(root);
                 Object.DestroyImmediate(copy);
+            }
+        }
+
+        [Test]
+        public void NewWindowsShareTheThemeAndKeepDecorationsOutOfInputAndLayout()
+        {
+            var root = new GameObject("Windows", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var window = UiWindow.Create(theme, root.transform, "Example", "Field notes", 360f);
+                var frame = window.GetComponent<UnityEngine.UI.Image>();
+                Assert.That(frame.sprite, Is.SameAs(theme.WindowFrame));
+                Assert.That(frame.type, Is.EqualTo(UnityEngine.UI.Image.Type.Sliced));
+                Assert.That(frame.raycastTarget, Is.True);
+                Assert.That(window.Title.font, Is.SameAs(theme.TitleFont));
+                Assert.That(window.Title.text, Is.EqualTo("Field notes"));
+                var shadow = window.transform.Find("Shadow");
+                Assert.That(shadow.GetComponent<UnityEngine.UI.LayoutElement>().ignoreLayout, Is.True);
+                Assert.That(shadow.GetComponent<UnityEngine.UI.Image>().raycastTarget, Is.False);
+                Assert.That(window.transform.Find("Separator/Mark").GetComponent<UnityEngine.UI.Image>().raycastTarget, Is.False);
+                var close = window.transform.Find("Header/Close").GetComponent<UnityEngine.UI.Button>();
+                window.CloseRequested += () => window.SetOpen(false);
+                UiFactory.Button(theme, window.Body, "Inspect", null);
+                window.FitBody();
+                var center = window.Title.rectTransform.TransformPoint(window.Title.rectTransform.rect.center);
+                Assert.That(window.Rect.InverseTransformPoint(center).x, Is.EqualTo(window.Rect.rect.center.x).Within(1f));
+                close.onClick.Invoke();
+                Assert.That(window.IsOpen, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
             }
         }
 
@@ -106,6 +139,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 theme.DialogFrame,
                 theme.TooltipFrame,
                 theme.SlotBackground,
+                theme.WindowShadow,
+                theme.TileFrame,
                 theme.ItemFrame,
                 theme.SlotHighlight,
                 theme.SlotGlow,

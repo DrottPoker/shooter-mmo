@@ -20,26 +20,26 @@ namespace Mmorpg.Client.Ui
         public TMP_FontAsset BodyFont;
 
         [Header("Text Sizes")]
-        public float TitleSize = 24f;
+        public float TitleSize = 22f;
         public float SectionSize = 15f;
         public float BodySize = 16f;
         public float LabelSize = 15f;
         public float SmallSize = 13f;
         public float QuantitySize = 15f;
         [Tooltip("Extra spacing between title letters, in em hundredths.")]
-        public float TitleCharacterSpacing = 8f;
+        public float TitleCharacterSpacing = 1f;
 
         [Header("Text Colors")]
-        public Color TitleColor = new Color(0.93f, 0.85f, 0.66f, 1f);
-        public Color TextColor = new Color(0.90f, 0.91f, 0.90f, 1f);
-        public Color MutedTextColor = new Color(0.58f, 0.63f, 0.64f, 1f);
-        public Color AccentColor = new Color(0.27f, 0.85f, 0.86f, 1f);
+        public Color TitleColor = new Color32(247, 241, 227, 255);
+        public Color TextColor = new Color32(235, 236, 234, 255);
+        public Color MutedTextColor = new Color32(172, 181, 190, 255);
+        public Color AccentColor = new Color32(245, 184, 116, 255);
         public Color WarningColor = new Color(0.98f, 0.76f, 0.30f, 1f);
         public Color DangerColor = new Color(0.95f, 0.38f, 0.32f, 1f);
         public Color QuantityColor = new Color(0.98f, 0.96f, 0.90f, 1f);
         public Color GoldTextColor = new Color(0.96f, 0.80f, 0.40f, 1f);
 
-        [Header("Flat Panels")]
+        [Header("Panels")]
         public UiPanelStyle Panels = new UiPanelStyle();
 
         [Header("Control States")]
@@ -57,8 +57,8 @@ namespace Mmorpg.Client.Ui
         [Tooltip("Tint of the window, slot, and button sprites, white for their own colors.")]
         public Color WindowTint = Color.white;
         public Color SlotTint = Color.white;
-        public Color SeparatorColor = new Color(0.62f, 0.52f, 0.33f, 0.55f);
-        public Color SilhouetteColor = new Color(0.62f, 0.66f, 0.66f, 0.30f);
+        public Color SeparatorColor = new Color32(170, 174, 178, 152);
+        public Color SilhouetteColor = new Color32(206, 210, 211, 135);
         public Color DropValidColor = new Color(0.40f, 0.85f, 0.45f, 1f);
         public Color DropInvalidColor = new Color(0.95f, 0.35f, 0.30f, 1f);
         public Color RollbackColor = new Color(0.95f, 0.30f, 0.25f, 1f);
@@ -70,16 +70,25 @@ namespace Mmorpg.Client.Ui
         [Tooltip("The faintest the drop target glow gets during a breath, as part of its color's alpha.")]
         public float DropTargetGlowFloor = 0.45f;
         public Color BlockedColor = new Color(0.80f, 0.32f, 0.28f, 0.85f);
-        public Color MeterNormalColor = new Color(0.27f, 0.85f, 0.86f, 1f);
+        public Color MeterNormalColor = new Color32(139, 173, 183, 255);
         public Color MeterSlowedColor = new Color(0.98f, 0.76f, 0.30f, 1f);
         public Color MeterHardCapColor = new Color(0.95f, 0.38f, 0.32f, 1f);
         [Tooltip("The fill of the experience bar and the text of gained experience.")]
-        public Color ExperienceColor = new Color(0.66f, 0.52f, 0.95f, 1f);
-        [Tooltip("The dark plate behind HUD texts that stand over the world, such as the experience bar's row.")]
+        public Color ExperienceColor = new Color32(181, 128, 255, 255);
+        [Tooltip("Backing for compact popups, party and speech.")]
         public Color HudPlateColor = new Color(0.04f, 0.05f, 0.07f, 0.78f);
         [Range(0f, 1f)]
         [Tooltip("How visible a slot stays that the search does not match.")]
         public float SearchDimAlpha = 0.25f;
+
+        [Header("HUD")]
+        public float HudNameSize = 20f;
+        public float HudLevelSize = 24f;
+        public float LevelBadgeSize = 54f;
+        public float QuestTitleSize = 20f;
+        public float QuestTrackerWidth = 300f;
+        public Color HudSlotTint = new Color(1f, 1f, 1f, 0.72f);
+        public Color ChatActiveColor = new Color(0.04f, 0.05f, 0.07f, 0.68f);
 
         [Header("World Marker Colors")]
         [Tooltip("The ring under a selected target that the character may attack.")]
@@ -89,9 +98,9 @@ namespace Mmorpg.Client.Ui
 
         [Header("Inventory Slots")]
         [Range(0, 60), Tooltip("Strength of the background gradient in percent.")]
-        public int BackgroundTint = 36;
+        public int BackgroundTint = 15;
         [Range(0, 50), Tooltip("Strength of the stone relief near the edges in percent.")]
-        public int StoneTexture = 22;
+        public int StoneTexture = 10;
         [Range(0, 50), Tooltip("Strength of the soft light inside a hovered slot in percent.")]
         public int HoverLight = 20;
         [Tooltip("All items use the common background until the catalog defines rarity.")]
@@ -108,15 +117,17 @@ namespace Mmorpg.Client.Ui
         [Header("Measures")]
         public float SlotSize = 54f;
         public float SlotSpacing = 6f;
+        [Tooltip("Gap between inventory cells, independent of the equipment and HUD slots.")]
+        public float GridSpacing = 1f;
         [Tooltip("Inset of an item icon inside its slot.")]
         public float IconInset = 6f;
         public float WindowPadding = 16f;
-        public float HeaderHeight = 52f;
-        public float SectionSpacing = 10f;
+        public float HeaderHeight = 44f;
+        public float SectionSpacing = 8f;
         [Tooltip("Distance of the windows from the screen edges.")]
         public float ScreenMargin = 24f;
         [Tooltip("Distance of every window's top edge from the top of the screen, below the HUD.")]
-        public float WindowTop = 210f;
+        public float WindowTop = 176f;
         public float WindowGap = 12f;
         public float ControlGap = 8f;
         public float ButtonInset = 4f;
@@ -127,16 +138,20 @@ namespace Mmorpg.Client.Ui
         [Tooltip("Width of the Equipment window's middle, where the character stands between the slot columns.")]
         public float EquipmentCenterWidth = 180f;
         [Tooltip("The experience bar at the bottom of the screen, between its level and its numbers.")]
-        public float ExperienceBarWidth = 520f;
-        public float ExperienceBarHeight = 14f;
+        public float ExperienceBarWidth = 420f;
+        public float ExperienceBarHeight = 9f;
         [Tooltip("The size of the level beside the experience bar, in the title font.")]
         public float ExperienceLevelSize = 18f;
 
         [Header("Window Sprites")]
         [Tooltip("Nine-sliced window background with its frame.")]
         public Sprite WindowFrame;
+        public Sprite WindowShadow;
         [Tooltip("Thin line under a window header or beside a section heading.")]
         public Sprite Separator;
+        public Sprite DividerMark;
+        public Sprite LevelBadge;
+        public bool ShowWindowIcons;
         public Sprite CloseIcon;
         public Sprite EquipmentIcon;
         public Sprite InventoryIcon;
@@ -157,6 +172,7 @@ namespace Mmorpg.Client.Ui
 
         [Header("Slot Sprites")]
         public Sprite SlotBackground;
+        public Sprite TileFrame;
         public Sprite SlotWash;
         public Sprite SlotSlate;
         [Tooltip("Temporary correction mark when an inventory operation rolls back.")]
@@ -179,6 +195,11 @@ namespace Mmorpg.Client.Ui
         public List<SpriteEntry> TagSilhouettes = new List<SpriteEntry>();
         [Tooltip("The picture of an empty slot without its own silhouette.")]
         public Sprite FallbackSilhouette;
+
+        private void OnEnable()
+        {
+            Panels.Theme = this;
+        }
 
         // The theme the client's windows draw with. The handle keeps it, its sprites, and its
         // fonts loaded; the owner releases it with ClientAssets.Release. Without the bundled

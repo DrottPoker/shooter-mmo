@@ -4,6 +4,8 @@
     { "file": "WindowFrame.svg", "width": 128, "height": 128, "border": [ 32, 32, 32, 32 ] },
     { "file": "DialogFrame.svg", "width": 128, "height": 128, "border": [ 32, 32, 32, 32 ] },
     { "file": "TooltipFrame.svg", "width": 64, "height": 64, "border": [ 16, 16, 16, 16 ] },
+    { "file": "WindowShadow.svg", "width": 96, "height": 96, "border": [ 34, 34, 34, 34 ] },
+    { "file": "TileFrame.svg", "width": 64, "height": 64, "border": [ 14, 14, 14, 14 ] },
     { "file": "SlotBackground.svg", "width": 64, "height": 64, "border": [ 14, 14, 14, 14 ] },
     { "file": "ItemFrame.svg", "width": 64, "height": 64, "border": [ 14, 14, 14, 14 ] },
     { "file": "SlotHighlight.svg", "width": 64, "height": 64, "border": [ 14, 14, 14, 14 ] },

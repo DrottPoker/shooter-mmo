@@ -14,11 +14,18 @@ namespace Mmorpg.Client.Ui
 
         public static void PlaceSocial(RectTransform button, UiTheme theme, bool inWorld)
         {
-            var anchor = new Vector2(0.5f, 1f);
-            var left = inWorld ? UnitFrameView.TargetWidth * 0.5f + theme.WindowGap : -SocialWidth * 0.5f;
+            var anchor = new Vector2(inWorld ? 1f : 0.5f, 1f);
+            var left = inWorld ? -theme.ScreenMargin - SocialWidth : -SocialWidth * 0.5f;
             var top = inWorld ? theme.ScreenMargin : ColumnGap;
             UiFactory.Stretch(button, anchor, anchor,
                 new Vector2(left, -top - SocialHeight), new Vector2(left + SocialWidth, -top));
+        }
+
+        public static void PlaceTracker(RectTransform tracker, UiTheme theme)
+        {
+            tracker.anchorMin = tracker.anchorMax = tracker.pivot = Vector2.one;
+            tracker.anchoredPosition = new Vector2(-theme.ScreenMargin, -theme.ScreenMargin - SocialHeight - theme.ControlGap);
+            tracker.sizeDelta = new Vector2(theme.QuestTrackerWidth, 0f);
         }
 
         public static void PlaceChat(RectTransform chat, UiTheme theme)

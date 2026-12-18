@@ -19,9 +19,6 @@ namespace Mmorpg.Client.Ui
     // of the worker's stat sheet in two columns, as CharacterStatsPresentation words them.
     internal sealed class EquipmentWindow
     {
-        // Between two slots in a column or a row.
-        private const float SlotGap = 8f;
-
         // Between the two columns of the stats block.
         private const float StatsColumnGap = 16f;
 
@@ -303,16 +300,16 @@ namespace Mmorpg.Client.Ui
 
             var slotSize = theme.SlotSize;
             var rows = Math.Max(arrangement.Left.Count, arrangement.Right.Count);
-            var columnsHeight = rows > 0 ? rows * slotSize + (rows - 1) * SlotGap : 0f;
+            var columnsHeight = rows > 0 ? rows * slotSize + (rows - 1) * theme.SlotSpacing : 0f;
             for (var index = 0; index < arrangement.Left.Count; index++)
             {
-                PlaceSideSlot(arrangement.Left[index], 0f, index * (slotSize + SlotGap));
+                PlaceSideSlot(arrangement.Left[index], 0f, index * (slotSize + theme.SlotSpacing));
             }
 
             var rightX = InnerWidth - slotSize;
             for (var index = 0; index < arrangement.Right.Count; index++)
             {
-                PlaceSideSlot(arrangement.Right[index], rightX, index * (slotSize + SlotGap));
+                PlaceSideSlot(arrangement.Right[index], rightX, index * (slotSize + theme.SlotSpacing));
             }
 
             UiFactory.Place(
@@ -324,21 +321,21 @@ namespace Mmorpg.Client.Ui
             var top = columnsHeight + BottomGap;
             foreach (var row in arrangement.BottomRows)
             {
-                var rowWidth = row.Count * slotSize + (row.Count - 1) * SlotGap;
+                var rowWidth = row.Count * slotSize + (row.Count - 1) * theme.SlotSpacing;
                 var left = (InnerWidth - rowWidth) / 2f;
                 for (var index = 0; index < row.Count; index++)
                 {
                     var view = SlotView(row[index]);
                     UiFactory.Place(
                         (RectTransform)view.transform,
-                        new Vector2(left + index * (slotSize + SlotGap), top),
+                        new Vector2(left + index * (slotSize + theme.SlotSpacing), top),
                         new Vector2(slotSize, slotSize));
                 }
 
-                top += slotSize + SlotGap;
+                top += slotSize + theme.SlotSpacing;
             }
 
-            var height = arrangement.BottomRows.Count > 0 ? top - SlotGap : columnsHeight;
+            var height = arrangement.BottomRows.Count > 0 ? top - theme.SlotSpacing : columnsHeight;
             dollLayout.preferredHeight = height;
             dollLayout.minHeight = height;
             headwearToggle.transform.SetAsLastSibling();

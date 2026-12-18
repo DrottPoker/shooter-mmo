@@ -143,7 +143,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     "No cost, Instant, 12 s cooldown",
                     "15 Mana, 2 s cast, 10 s cooldown"
                 }));
-            Assert.That(window.Window.Title.text, Is.EqualTo("ABILITIES"));
+            Assert.That(window.Window.Title.text, Is.EqualTo("Abilities"));
             Assert.That(BodyTexts(window), Does.Contain(texts.Get("ui/abilities/window-hint")));
 
             var empty = new GameObject("EmptyWindow").AddComponent<AbilitiesWindow>();

@@ -174,6 +174,7 @@ namespace Mmorpg.Client.Ui
         private ChatLine MakeLine()
         {
             var label = UiFactory.BodyText(theme, content, "Message", 17, Color.white, TextAlignmentOptions.TopLeft);
+            HudText.Floating(label);
             label.richText = false;
             label.parseCtrlCharacters = false;
             label.textWrappingMode = TextWrappingModes.Normal;
@@ -364,7 +365,10 @@ namespace Mmorpg.Client.Ui
             var canvas = UiCanvas.Create(transform, "ChatCanvas", UiLayer.Chat, true);
             bubbles = new SpeechBubbles(theme, views, UiCanvas.Create(transform, "SpeechCanvas", UiLayer.Speech, false));
             panel = UiFactory.Create("Chat", canvas.transform);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.035f, 0.05f, 0.07f, 0.76f);
+            var background = panel.gameObject.AddComponent<Image>();
+            background.color = Color.clear;
+            Rule(1f, -36f);
+            Rule(0f, 4f);
 
             Filter(Channel.Say, 0, 0.15f);
             Filter(Channel.Party, 0.15f, 0.32f);
@@ -392,20 +396,26 @@ namespace Mmorpg.Client.Ui
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 32;
 
-            var sendTo = UiFactory.Button(theme, panel, names[1], () => SetChannel(channel == Channel.Shard ? Channel.Say : channel + 1));
+            var sendTo = UiFactory.HudButton(theme, panel, names[1], () => SetChannel(channel == Channel.Shard ? Channel.Say : channel + 1));
             UiFactory.Stretch((RectTransform)sendTo.transform, Vector2.zero, new Vector2(0.24f, 0f), new Vector2(6, 6), new Vector2(-2, 42));
             destination = Caption(sendTo);
             SetChannel(channel);
             input = UiFactory.Field(theme, panel, "Draft", "", texts.Get("ui/chat/hint"), null, TMP_InputField.ContentType.Standard);
             UiFactory.Stretch((RectTransform)input.transform, new Vector2(0.24f, 0), Vector2.right, new Vector2(2, 6), new Vector2(-6, 42));
             input.characterLimit = RealtimeProtocolLimits.MaximumChatTextLength + 8;
+            var field = input.GetComponent<Image>();
+            field.color = Color.clear;
+            HudText.Floating((TextMeshProUGUI)input.placeholder);
+            HudText.Floating((TextMeshProUGUI)input.textComponent);
+            input.onSelect.AddListener(_ => background.color = theme.ChatActiveColor);
+            input.onDeselect.AddListener(_ => background.color = Color.clear);
             input.textComponent.parseCtrlCharacters = false;
             input.onSubmit.AddListener(Submit);
             input.onEndEdit.AddListener(_ => closedFrame = Time.frameCount);
 
             menu = UiFactory.Create("ChatActions", panel);
             UiFactory.Place(menu, Vector2.zero, new Vector2(230, social == null ? 76 : 184));
-            menu.gameObject.AddComponent<Image>().color = theme.HudPlateColor;
+            UiFactory.Surface(menu.gameObject, theme.TooltipFrame, theme.WindowTint, theme.HudPlateColor);
             var invite = UiFactory.Button(theme, menu, texts.Get("ui/party/invite"), Invite);
             var silence = UiFactory.Button(theme, menu, texts.Get("ui/chat/silence"), () => Silence(selected.MessageId));
             UiFactory.Place((RectTransform)invite.transform, new Vector2(4, 3), new Vector2(222, 34));
@@ -454,9 +464,18 @@ namespace Mmorpg.Client.Ui
             });
         }
 
+        private void Rule(float anchor, float offset)
+        {
+            var rule = UiFactory.Image(panel, "Rule", theme.Separator, theme.SeparatorColor);
+            rule.preserveAspect = false;
+            var half = UiWindow.SeparatorHeight(theme) * 0.5f;
+            UiFactory.Stretch(rule.rectTransform, new Vector2(0, anchor), new Vector2(1, anchor),
+                new Vector2(0, offset - half), new Vector2(0, offset + half));
+        }
+
         private Button Tab(string text, float start, float end)
         {
-            var button = UiFactory.Button(theme, panel, text, null);
+            var button = UiFactory.HudButton(theme, panel, text, null);
             UiFactory.Stretch((RectTransform)button.transform, new Vector2(start, 1), new Vector2(end, 1),
                 new Vector2(2, -34), new Vector2(-2, -3));
             Caption(button);

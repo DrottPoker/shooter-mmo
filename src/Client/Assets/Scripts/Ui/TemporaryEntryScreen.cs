@@ -101,9 +101,7 @@ namespace Mmorpg.Client.Ui
             card.pivot = new Vector2(0.5f, fitContent ? 1f : 0.5f);
             card.anchoredPosition = position;
             card.sizeDelta = size;
-            var image = card.gameObject.AddComponent<Image>();
-            image.color = panels.PanelColor;
-            UiFactory.AddOutline(image, panels.PanelBorderColor);
+            panels.PanelBackground(card.gameObject);
             var layout = AddStackLayout(card.gameObject, 8f);
             layout.padding = new RectOffset(24, 24, 22, 22);
             if (fitContent)
@@ -135,13 +133,15 @@ namespace Mmorpg.Client.Ui
 
         public TextMeshProUGUI AddHeading(RectTransform parent, string text, int fontSize)
         {
-            return panels.Label(
-                parent,
-                text,
-                fontSize,
-                FontStyles.Bold,
-                panels.TextPrimary,
-                fontSize + 10f);
+            var label = panels.Label(parent, text, fontSize, FontStyles.Bold, panels.TextPrimary, fontSize + 10f);
+            if (panels.Theme != null && panels.Theme.TitleFont != null)
+            {
+                label.font = panels.Theme.TitleFont;
+                label.color = panels.Theme.TitleColor;
+                label.alignment = TextAlignmentOptions.Center;
+            }
+
+            return label;
         }
 
         // A wrapping line of secondary or quiet text.

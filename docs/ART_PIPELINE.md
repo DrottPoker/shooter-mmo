@@ -6005,7 +6005,7 @@ goes into the client. The sheets stay outside the Unity project.
 ### Tune The Inventory Surface
 
 Select `Assets/Content/Config/UiTheme.asset`. The Inspector's **Inventory Slots**
-group defaults to **Background Tint** 36%, **Stone Texture** 22% and
+group defaults to **Background Tint** 15%, **Stone Texture** 10% and
 **Hover Light** 20%. Change **Rarity Common** to tune the common color. **Preview only** accepts
 another item Sprite. **Preview tint** compares example colors on the normal
 and hovered slot without changing the catalog or the live item's rarity.
@@ -6074,6 +6074,11 @@ approves a new look from screenshots of the running windows before it is merged.
   its margins. An import without a graphics device can only supply a placeholder
   texture. The importer marks that result for reimport when the project next
   opens with graphics, so running headless tests first is safe.
+- In Skiffer, `WindowShadow` stretches independently of the silver rim.
+  `DividerMark` stays square at the center of the header line. `LevelBadge`
+  is a fixed-aspect HUD decoration. `SlotBackground` is the quiet grid cell,
+  while `TileFrame` frames separate equipment and action slots. The button
+  sprite is grayscale so the theme controls its fill and interaction tints.
 - Draw an icon or silhouette in white on a 128 by 128 view box, since the theme
   tints it: the window icons and the close button in the title color, the
   silhouettes in a faint grey. A frame that shows a color of the game, such as

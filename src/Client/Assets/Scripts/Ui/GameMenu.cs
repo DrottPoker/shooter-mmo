@@ -137,7 +137,7 @@ namespace Mmorpg.Client.Ui
 
         private UiWindow CreatePage(string name, string title, float width)
         {
-            var page = UiWindow.Create(theme, entry.Canvas.transform, name, null, title, width);
+            var page = UiWindow.Create(theme, entry.Canvas.transform, name, title, width);
             page.Place(new Vector2(0.5f, 0.5f), Vector2.zero);
             page.CloseRequested += Back;
             return page;

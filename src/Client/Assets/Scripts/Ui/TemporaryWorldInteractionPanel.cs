@@ -166,9 +166,7 @@ namespace Mmorpg.Client.Ui
             var panelObject = UiFactory.Create(PanelName, canvasObject.transform).gameObject;
             panel = panelObject.GetComponent<RectTransform>();
             Place(panel);
-            var background = panelObject.AddComponent<Image>();
-            background.color = windowManager.Panels.PanelColor;
-            UiFactory.AddOutline(background, windowManager.Panels.PanelBorderColor);
+            windowManager.Panels.PanelBackground(panelObject);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(16, 16, 14, 14);
             layout.spacing = 6f;

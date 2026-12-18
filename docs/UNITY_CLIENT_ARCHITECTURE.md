@@ -3529,7 +3529,9 @@ equipment slot whose drop validator accepts the payload glows with the theme's
 `SlotGlow` sprite, breathing through `UiPulse`. Every slot is a square of the
 theme's slot size; the Inventory and storage windows show their grids in five
 columns, and Permanent Inventory draws no heading.
-The root `SlotBackground` owns the rim and pointer hits. Inside it, an occupied
+The root owns the rim and pointer hits. A grid uses `SlotBackground` and
+`GridSpacing`. Equipment and separate ability tiles use `TileFrame` and
+`SlotSpacing`. These settings keep the grid dense without changing hit sizes. Inside it, an occupied
 `ItemSlotView` draws a common gradient wash, masked slate, then the transparent
 icon from `ClientItemCatalog.LoadIcon`. `SlotSlateImportRules` bakes the radial
 fade into one shared sprite at import. Search dims the surface and icon together.
@@ -3641,20 +3643,24 @@ code change; what goes where stays in the windows' code.
   colors, [slot surface settings](ART_PIPELINE.md#tune-the-inventory-surface), measures such as the slot size and the windows'
   distance from the screen edges, and the sprites: frames, slot states, controls,
   icons, and a silhouette per equipment slot id and per accepted Bag tag.
-- `UiTheme.Panels` holds the flat panel palette, type sizes, padding and spacing.
-  An unset panel font uses the project's TMP default. The content check runs
-  before the theme loads. It and the Debug and Admin tools use
-  `UiPanelStyle.Default`. Framed buttons, tabs and icon controls take their
-  interaction tints from the theme's Control States group.
+- `UiTheme.Panels` holds the panel palette, type sizes, padding and spacing.
+  On enable the theme links this style to its sprites and fonts. Unless the
+  panel overrides its font, it uses the theme body face. Startup before the
+  theme loads and standalone diagnostic controls use `UiPanelStyle.Default`
+  with TMP defaults. Buttons share the panel fill colors and take interaction
+  tints from the theme's Control States group.
 - `UiFactory` shares text creation, button binding, layout and masked single-line
   field construction across both styles. Its panel helpers include sections
   and steppers shared by character creation and the diagnostic menus.
   It builds themed texts, headings, buttons, icon buttons, fields, rows,
-  and section headings. A heading's text holds its capitals, so layout measures
-  what it draws.
+  and section headings. Section headings use capitals. Window titles keep the
+  source casing. `WindowSurface` adds a sliced frame and a non-interactive
+  shadow outside layout. `HudButton` gives floating labels a full hit area.
 - `UiWindow` is a framed window with a header, a body that grows with its content
   up to a maximum and scrolls beyond it, and a footer that shows only with
-  content. Its title takes the room that the icon, the detail, and the close
+  content. The Skiffer header balances a plain title between two flexible
+  lines, with `DividerMark` centered on the separator. `ShowWindowIcons`
+  controls optional leading icons. The title takes the room that the icon, detail and close
   button leave: a long title shrinks to `UiWindow.TitleFitFloor` (0.7) of its
   size and ends with an ellipsis beyond that, so it never draws over the detail
   or the close button. `Attach` puts it on the window manager's stack.
@@ -3678,6 +3684,27 @@ code change; what goes where stays in the windows' code.
 - `UiPulse` breathes a graphic's alpha between a floor and its color's alpha,
   for the drop target glow with the theme's `DropTargetGlowColor`,
   `DropTargetPulseSeconds`, and `DropTargetGlowFloor`.
+
+To add a player window, take the existing theme, canvas and window manager
+from the owner. Build the window once, then bind the owner's commands and
+refresh its content. A minimal right-hand window uses the following pattern.
+
+```csharp
+var window = UiWindow.Create(theme, parent, "NotesWindow", title, width);
+window.Attach(manager, UiLayer.Windows);
+window.CloseRequested += Close;
+window.Place(Vector2.one, new Vector2(-theme.ScreenMargin, -theme.WindowTop));
+UiFactory.Button(theme, window.Body, inspectLabel, Inspect);
+UiFactory.Button(theme, window.Footer, closeLabel, Close);
+window.SetOpen(true);
+HudWindowRoom.Fit(window, canvasSize, theme);
+```
+
+Use localized labels and owner callbacks. Close through `window.SetOpen(false)`.
+Run `HudWindowRoom.Fit` again on canvas resize or content change while open.
+Leave the footer empty to collapse it. Reserve a place beside other windows
+that can open at the same time. A menu already hosted by a stack entry uses
+its existing canvas and omits the second registration.
 
 The theme's sources are in `Assets/Art/Ui/Sprites`, as
 [UI Art](ART_PIPELINE.md#ui-art) describes, and `UiThemeBuilder` in the Editor
@@ -5775,8 +5802,7 @@ runs behind its typing and modal guards, including the keyboard fallback
 on Character Select. The selection screen suspends its Enter and Tab
 handling while the window is open. The window renders one page at a time
 and keeps the search field across updates. The launcher stays centered on
-Character Select and sits one window gap to the right of the target frame in
-the World. A page keeps its rows through presence updates while the order,
+Character Select and becomes a text button at the top right in the World. A page keeps its rows through presence updates while the order,
 recipients, actions and pager are unchanged. Invitations, mail and confirmation
 use separate views that invalidate the contact bindings. See the
 [controls](GAME_FEATURES.md#social-window) and [wire contract](SERVICE_FEATURES.md#social-api).
@@ -5784,7 +5810,8 @@ use separate views that invalidate the contact bindings. See the
 ## Chat Client
 
 `ChatConnection` keeps up to 100 deliveries for the current connection.
-`ChatHud` filters that list below the game notices and hands visible Say
+`ChatHud` darkens its backdrop while the draft is focused. It filters the list
+below the game notices and hands visible Say
 lines to a pool of eight `SpeechBubbles`. The bubbles use the same visible
 body lookup as targeting. All three text surfaces disable rich text and
 control sequence parsing. The single-line field uses the window manager's
@@ -6112,8 +6139,9 @@ else of the HUD blocks a world click. The canvas draws:
   `TargetFriendlyColor`, made opaque by `CombatHudPresentation.Opaque`. It
   hides without a target.
 
-Both frames keep the dark `HudPlateColor`; the target's relation is only the
-border, a `HudEdge` of four thin images inside the plate. A status, detail, or
+Both frames use outlined text directly over the world. The player has a
+numeric `LevelBadge` beside the meters. The target's `HudEdge` runs inside
+the health meter. A status, detail, or
 arrow line with no text gives its row up, and the frame shrinks to the rows
 that remain. The health and mana numbers, the message line, and the slots' keys
 and seconds use `HudText.Strong`, a TextMesh Pro outline with a dark underlay,
@@ -6162,7 +6190,7 @@ The health bars, the damage numbers, and the death overlay moved unchanged from
 the temporary HUD that this replaced.
 
 The same canvas holds two rows of `HudSlotBarView`, each ten
-`HudSlotView`s on one plate at the bottom center: the ability bar at
+`HudSlotView`s on a transparent layout root at the bottom center: the ability bar at
 `CombatHud.BarBottom` above the bottom edge, just over the experience bar, and
 the action bar at `CombatHud.ActionBarBottom`, `CombatHud.BarGap` above it.
 Both rows draw the same slot and shrink alike. This paragraph describes the
@@ -6763,8 +6791,8 @@ never for a level that an admin tool lowered.
   above the edge, the theme's `ExperienceBarWidth` by `ExperienceBarHeight`
   from its `MeterTrack` and `MeterFill` in `ExperienceColor`, the level left of
   it in the title font at `ExperienceLevelSize`, and the numbers right of it in
-  `TextColor` at `LabelSize`, all on one plate of the theme's `HudPlateColor`
-  with 10 px of padding beside the texts and 6 px above and below the row. The
+  `TextColor` at `LabelSize`. Both use `HudText.Floating`. The invisible layout
+  plate reserves 10 px beside the texts and 6 px above and below the row. The
   texts take their preferred widths and the plate hugs them, measured again
   whenever a text changes, while the bar stays at the screen's centre; the
   plate's top stays below `ExperienceBar.ReservedBottom`.
@@ -6939,9 +6967,9 @@ button opens it again.
 `QuestWindows` also owns the quest log, `QuestLogWindow` beside the dialog,
 which the `ToggleQuestLog` action on `L` opens and closes through the window
 manager unless a text field has focus and which shows only the refusals of
-abandoning, and `QuestTracker`, a panel at the right edge of the screen that
-takes no raycasts and keeps its lines while the same character's log is read
-again. `Abandon` asks in the window manager's dialog, which an Escape closes
+abandoning. `QuestTracker` reuses unframed rows below Social, with wrapping
+plain text and a right-aligned `QuestObjectiveLine.Counter`. It takes no
+raycasts and keeps its lines while the same character's log is read again. `Abandon` asks in the window manager's dialog, which an Escape closes
 alone; the next Escape closes the newest window, which may be the log. Escape
 closes the quest dialog and leaves its interaction open.
 

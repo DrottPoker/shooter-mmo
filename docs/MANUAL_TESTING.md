@@ -1040,7 +1040,11 @@ Before the window checks, start the local stack with `./tools/LocalStack.ps1`,
 open `Assets/Scenes/LoginMenu.unity` and enter Play Mode. Check the login and
 character screens, including the selected tab, masked password, character
 selection and centered Social button. Enter a World and select a target.
-Social should sit to the right of its frame. Open Social with O and check
+Social should sit at the top right. Track an active quest. Its title,
+objective marker and right-aligned count should appear below Social with
+the world visible behind them. Click the ground through the objective.
+The character should move. Press Enter to focus chat, then Escape. Only
+focused chat should darken its backdrop. Open Social with O and check
 that a presence change updates the friend label and keeps the search text.
 
 Open Inventory with I and Ctrl+click a stack of at least two items. Click
@@ -2791,8 +2795,8 @@ development worker opens the Bank and Recovery Storage everywhere, and the
 Admin menu (F3) opens them on its `Storage` tab.
 
 1. Press B. Expected result: the Inventory window opens at the right edge below
-   the HUD: a dark panel with a gold frame and the title `INVENTORY` in serif
-   capitals, a search field, `1040 / 2500` over the carry meter with
+   the HUD. Look for clipped silver corners, a centered serif title,
+   an amber mark on the divider, a search field, `1040 / 2500` over the carry meter with
    `Load 41.6% | Move speed 100%`, 20 slots in four rows of five with no heading
    above them, `TRAVELER'S PACK` with the Bag's seven slots below them in the
    same columns, and `100 Gold` with a coin at the bottom. Press I. Expected
@@ -3480,7 +3484,7 @@ the town, where three defensive Wary Frostwolves stand, so they never attack fir
 1. Stand about 15 m from the wolves with the camera turned toward them and press
    Tab. Expected result: a red ring lies flat on the ground under the nearest
    Wary Frostwolf, a little wider than its body, and the target frame shows
-   `Wary Frostwolf` with `50 / 50` on the dark plate with a thin red border. The
+   `Wary Frostwolf` with `50 / 50` inside a red-edged health bar. The
    character neither walks nor shoots, and the player frame shows no attack
    status.
 2. Press Tab three more times. Expected result: the ring moves to the next
@@ -3757,8 +3761,8 @@ Fire Bolt, Heavy Strike, and Mend in slots 1 to 3 and the rest empty, which a
 new character has and [The Stored Ability Bar](#the-stored-ability-bar) puts
 back at its end.
 
-1. Look at the bar without a target. Expected result: ten square slots on one
-   dark plate just above the experience bar, with the keys `1` to `9` and `0`
+1. Look at the bar without a target. Expected result: ten separate square slots
+   just above the experience bar, with the keys `1` to `9` and `0`
    in bold white with a dark outline in their top left corners. Fire Bolt's
    orange flame is dark in slot 1 because it needs a magic weapon. Heavy
    Strike's blue sword in slot 2 is dim with a bright red border because it
@@ -4023,7 +4027,7 @@ The Abilities window changes the ability bar by drag and drop, as
 Heavy Strike and Mend on slots 1 to 3. Select a Wary Frostwolf next to the
 character with Tab.
 
-1. Press `K`. Expected result: the `ABILITIES` window opens at the bottom,
+1. Press `K`. Expected result: the `Abilities` window opens at the bottom,
    right of the center column and above where a `+N XP` label rises, with a
    hint and three rows: Fire
    Bolt `12 Mana, 2 s cast, 8 s cooldown`, Heavy Strike
@@ -4183,10 +4187,10 @@ an NPC nearby. In the Game view, pick each of these sizes in turn: 1280x720,
 1920x1080, 2560x1080, 3840x2160, and 1024x768.
 
 Expected result at every size: the player frame in the top left corner with the
-name, `Level N`, health and mana bars with their outlined numbers, the attack
+name, numeric level badge, health and mana bars with outlined values, the attack
 status during an attack, and the arrow count; the target frame at the top
-center with the wolf's name, `Level 1`, health, and a thin red border on its
-dark plate; the ability bar centered above the experience bar and the action
+center with the wolf's name, `Level 1`, health, and a thin red border around
+the health bar. The ability bar is centered above the experience bar and the action
 bar directly above it, as wide and with slots of the same size, its `S1` to
 `S0` keys and carried counts readable; a refusal line, such as
 `You need a target.` after `2` without a target, just above the action bar;
@@ -4464,9 +4468,8 @@ take its id from `--dev-items-list` as
    of Development World 2. Expected result: `1 | 25`, and the quest tracker
    counts one wolf of five. The bar slides to a quarter, shows `25 / 100 XP`,
    and `+25 XP` rises in violet with a dark outline above its right end and
-   fades. The level, the bar, and the numbers stand on one dark plate that ends
-   a little past the level on the left and the numbers on the right, and the
-   numbers read clearly over green ground.
+   fades. The outlined level and XP remain legible on either side of the
+   thin bar over green ground.
 3. Kill three more Frostwolves. Expected result: `2 | 0`: the fourth kill
    brings the experience to 100, which makes level 2 with nothing left over. On
    the fourth kill the bar runs to full and starts again from empty, it says

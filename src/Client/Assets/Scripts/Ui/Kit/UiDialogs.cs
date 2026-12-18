@@ -205,17 +205,7 @@ namespace Mmorpg.Client.Ui
             rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0f, 1f);
             rect.sizeDelta = new Vector2(Width, 0f);
-            var frame = rect.gameObject.AddComponent<Image>();
-            if (theme.DialogFrame != null)
-            {
-                UiFactory.SetSprite(frame, theme.DialogFrame, theme.WindowTint);
-            }
-            else
-            {
-                frame.color = new Color(0.06f, 0.09f, 0.10f, 0.98f);
-            }
-
-            frame.raycastTarget = true;
+            UiFactory.WindowSurface(rect.gameObject, theme, theme.DialogFrame);
             var layout = rect.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(18, 18, 14, 16);
             layout.spacing = 10f;
@@ -226,7 +216,7 @@ namespace Mmorpg.Client.Ui
             var fitter = rect.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            title = UiFactory.Heading(theme, rect, "Title", theme.SectionSize + 2f, TextAlignmentOptions.MidlineLeft);
+            title = UiFactory.Heading(theme, rect, "Title", theme.SectionSize + 2f, TextAlignmentOptions.Center);
             UiFactory.Layout(title, preferredHeight: theme.SectionSize + 10f);
             message = UiFactory.BodyText(theme, rect, "Message", theme.BodySize, theme.TextColor, TextAlignmentOptions.TopLeft);
             message.textWrappingMode = TextWrappingModes.Normal;

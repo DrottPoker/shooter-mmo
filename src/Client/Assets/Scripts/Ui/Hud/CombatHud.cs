@@ -532,7 +532,7 @@ namespace Mmorpg.Client.Ui
             if (level != shownLevel)
             {
                 shownLevel = level;
-                playerFrame.SetLevel(level > 0 ? ExperienceBarPresentation.LevelText(texts, level) : string.Empty);
+                playerFrame.SetLevel(level > 0 ? level.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
             }
 
             playerFrame.SetHealth(owner.Health, owner.MaximumHealth);

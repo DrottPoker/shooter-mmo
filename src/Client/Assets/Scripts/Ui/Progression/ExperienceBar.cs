@@ -11,7 +11,7 @@ namespace Mmorpg.Client.Ui
 {
     // The experience bar at the bottom centre of the screen: the character's level left of the
     // bar, the experience of the level in it, and its numbers right of it, all from the worker's
-    // progression, on one dark plate that hugs them. The fill slides to every new value and runs
+    // progression, outlined over the world. The fill slides to every new value and runs
     // over the top on a level-up, and outlined gained experience rises over the bar's right end
     // from above the combat HUD's ability bar and message line, so it never covers them, and
     // right of the interaction panel's centred column. It shows once the state has a progression, so only in a joined World, and nothing on
@@ -295,10 +295,7 @@ namespace Mmorpg.Client.Ui
             root.anchoredPosition = new Vector2(0f, look.ScreenMargin);
             root.sizeDelta = new Vector2(look.ExperienceBarWidth, look.ExperienceBarHeight);
 
-            var plateImage = UiFactory.Create("Plate", root).gameObject.AddComponent<Image>();
-            plateImage.color = look.HudPlateColor;
-            plateImage.raycastTarget = false;
-            plate = plateImage.rectTransform;
+            plate = UiFactory.Create("Plate", root);
             plate.anchorMin = new Vector2(0f, 0.5f);
             plate.anchorMax = new Vector2(0f, 0.5f);
             plate.pivot = new Vector2(0f, 0.5f);
@@ -324,9 +321,11 @@ namespace Mmorpg.Client.Ui
 
             levelText = UiFactory.Text(root, "Level", look.TitleFont, look.ExperienceLevelSize, look.TitleColor, TextAlignmentOptions.MidlineRight);
             levelText.characterSpacing = look.TitleCharacterSpacing;
+            HudText.Floating(levelText);
             HangOff(levelText.rectTransform, 0f, new Vector2(1f, 0.5f), new Vector2(-SideGap, 0f));
 
             numbersText = UiFactory.BodyText(look, root, "Numbers", look.LabelSize, look.TextColor, TextAlignmentOptions.MidlineLeft);
+            HudText.Floating(numbersText);
             HangOff(numbersText.rectTransform, 1f, new Vector2(0f, 0.5f), new Vector2(SideGap, 0f));
 
             FitRow();

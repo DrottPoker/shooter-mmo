@@ -1790,11 +1790,11 @@ icons. This project sets rules from the start:
 - Put consumables on the action bar, with keys of their own, instead of
   clicking them in the inventory.
 
-The inventory windows are the first permanent UI: dark panels with gold frames
-and serif headings, at fixed places on the screen, on a UI kit whose theme holds
-the whole look, so a new design changes the theme rather than the windows. The
-other panels are still explicitly temporary, so they can move onto the kit and
-follow these rules without migration. The inventory layout rules are in
+The Skiffer style uses charcoal surfaces, fine silver edges, serif titles
+and a small amber accent. Keep the world visible behind names, tracked
+objectives and shortcuts. Use the shared [UI kit](UNITY_CLIENT_ARCHITECTURE.md#ui-kit-and-theme)
+for new windows so that a theme change reaches them together.
+The inventory layout rules are in
 [Inventory UI Layout](INVENTORY_AND_DEATH_LOOT_DESIGN.md#inventory-ui-layout).
 
 ## MVP

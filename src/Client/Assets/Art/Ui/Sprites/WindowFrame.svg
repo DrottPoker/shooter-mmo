@@ -1,23 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#16272d"/>
-      <stop offset="1" stop-color="#0a1418"/>
+    <linearGradient id="slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232931"/>
+      <stop offset="0.35" stop-color="#1b2027"/>
+      <stop offset="1" stop-color="#14181e"/>
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="124" height="124" rx="5" fill="#050b0d"/>
-  <!-- A rounded rectangle of a gradient cracks along a triangle edge when rasterized, so the
-       gradient fills a plain rectangle inside the gold border over a solid rounded one. -->
-  <rect x="3" y="3" width="122" height="122" rx="5" fill="#101e23"/>
-  <rect x="5" y="5" width="118" height="118" fill="url(#panel)"/>
-  <rect x="3.5" y="3.5" width="121" height="121" rx="5" fill="none" stroke="#9c7b45" stroke-width="2"/>
-  <rect x="8.5" y="8.5" width="111" height="111" rx="3" fill="none" stroke="#4d3f27" stroke-width="1"/>
-  <path d="M3.5 26 V9 Q3.5 3.5 9 3.5 H26" fill="none" stroke="#e3c27c" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M102 3.5 H119 Q124.5 3.5 124.5 9 V26" fill="none" stroke="#e3c27c" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M124.5 102 V119 Q124.5 124.5 119 124.5 H102" fill="none" stroke="#e3c27c" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M26 124.5 H9 Q3.5 124.5 3.5 119 V102" fill="none" stroke="#e3c27c" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M12 8 L16 12 L12 16 L8 12 Z" fill="#e3c27c"/>
-  <path d="M116 8 L120 12 L116 16 L112 12 Z" fill="#e3c27c"/>
-  <path d="M116 112 L120 116 L116 120 L112 116 Z" fill="#e3c27c"/>
-  <path d="M12 112 L16 116 L12 120 L8 116 Z" fill="#e3c27c"/>
+  <path d="M21 4 H125 V107 L108 126 H3 V21 Z" fill="#030508" fill-opacity="0.65"/>
+  <path d="M21 2 H125 V107 L107 125 H2 V21 Z" fill="#090c10"/>
+  <path d="M21 3 H124 V106 L106 123 H3 V21 Z" fill="#535962"/>
+  <path d="M22 5 H122 V105 L105 121 H5 V22 Z" fill="#232931"/>
+  <rect x="5" y="26" width="117" height="76" fill="url(#slate)"/>
+  <path d="M5 102 H122 V105 L105 121 H5 Z" fill="#14181e"/>
+  <path d="M3 21 L21 3 H121 L115 5 H22 L5 22 V98 L3 113 Z" fill="#888d92"/>
+  <path d="M4 21 L21 3 H31 L21 5 L5 22 Z" fill="#ded9ca"/>
+  <path d="M124 10 V106 L106 123 H18 L28 121 H105 L122 105 V21 Z" fill="#666870"/>
+  <path d="M124 94 V106 L106 123 H97 L105 121 L122 105 Z" fill="#cec9bd"/>
 </svg>

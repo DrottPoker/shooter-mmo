@@ -836,10 +836,10 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // A unit frame is the dark HUD plate; a target's relation shows only in a thin border.
+        // A target's relation shows at the meter without covering the world behind the name.
         // An empty status, detail, or arrow line gives its row up, and the frame shrinks.
         [Test]
-        public void AFrameKeepsItsPlateDarkAndCollapsesAnEmptyLine()
+        public void AFrameLeavesTheWorldVisibleAndCollapsesAnEmptyLine()
         {
             var theme = ScriptableObject.CreateInstance<UiTheme>();
             var host = new GameObject("Frames", typeof(RectTransform));
@@ -847,7 +847,8 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 var target = UnitFrameView.CreateTarget(theme, host.transform, CombatHud.TargetFrameName);
                 target.SetEdge(CombatHudPresentation.Opaque(theme.TargetHostileColor));
-                Assert.That(target.PlateColor, Is.EqualTo(theme.HudPlateColor));
+                Assert.That(target.Root.GetComponent<UnityEngine.UI.Image>(), Is.Null);
+                Assert.That(target.Root.Find("Health/EdgeTop"), Is.Not.Null);
                 Assert.That(target.EdgeColor, Is.EqualTo(CombatHudPresentation.Opaque(theme.TargetHostileColor)));
                 Assert.That(target.EdgeColor.a, Is.EqualTo(1f));
                 Assert.That(target.Root.GetComponents<UnityEngine.UI.BaseMeshEffect>(), Is.Empty, "No Outline tints the plate.");
@@ -861,6 +862,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That((target.IsStatusShown, target.Height), Is.EqualTo((false, collapsed)));
 
                 var player = UnitFrameView.CreatePlayer(theme, host.transform, CombatHud.PlayerFrameName);
+                Assert.That(player.Root.GetComponent<UnityEngine.UI.Image>(), Is.Null);
+                Assert.That(player.Root.Find("Badge/Level"), Is.Not.Null);
+                Assert.That(player.Root.GetComponentsInChildren<UnityEngine.UI.Graphic>(true).Any(graphic => graphic.raycastTarget), Is.False);
                 var bare = player.Height;
                 Assert.That((player.IsStatusShown, player.IsArrowLineShown), Is.EqualTo((false, false)));
                 player.SetArrows("No arrows equipped");

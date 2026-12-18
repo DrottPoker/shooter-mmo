@@ -57,7 +57,9 @@ namespace Mmorpg.Client.Ui
             chat = connection;
             lastActivity = Time.unscaledTime;
             root = (RectTransform)UiCanvas.Create(transform, "SocialCanvas", UiLayer.Social, true).transform;
-            toggle = UiFactory.Button(theme, root, texts.Get("ui/social/toggle"), Toggle);
+            toggle = inWorld
+                ? UiFactory.HudButton(theme, root, texts.Get("ui/social/toggle"), Toggle)
+                : UiFactory.Button(theme, root, texts.Get("ui/social/toggle"), Toggle);
             HudLayout.PlaceSocial((RectTransform)toggle.transform, theme, inWorld);
             manager.SetCommand(UiCommand.ToggleSocial, Toggle);
             client.Changed += Changed;
