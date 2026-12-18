@@ -349,7 +349,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             var bots = new HashSet<ulong>();
             foreach (var view in run.Context.RemotePlayers)
             {
-                if (view != null && view.ArchetypeId == RealtimePlayerArchetypeIds.DevelopmentBot)
+                if (view != null && view.IsDevelopmentBot)
                 {
                     bots.Add(view.NetworkEntityId);
                 }
@@ -571,7 +571,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         {
             AuthResponse account = null;
             CharacterResponse character = null;
-            yield return LiveStackWalker.CreateAccountAndCharacter(api, BaseUrl, "Crowd", (value, created) =>
+            yield return LiveStackAccount.CreateAccountAndCharacter(api, BaseUrl, "Crowd", (value, created) =>
             {
                 account = value;
                 character = created;
@@ -722,7 +722,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             var withBody = 0;
             foreach (var view in context.RemotePlayers)
             {
-                if (view == null || view.ArchetypeId != RealtimePlayerArchetypeIds.DevelopmentBot)
+                if (view == null || !view.IsDevelopmentBot)
                 {
                     continue;
                 }

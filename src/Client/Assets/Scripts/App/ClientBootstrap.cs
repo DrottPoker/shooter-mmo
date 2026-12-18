@@ -33,6 +33,9 @@ namespace Mmorpg.Client.App
         // The client measurements, which the Debug menu reads and which record to files below
         // the persistent data path on request.
         private ClientMeasurements measurements;
+#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
+        private CrowdBenchmarkRunner crowdBenchmark;
+#endif
 
         private string previousSceneName;
         private ClientSession clientSession;
@@ -219,6 +222,10 @@ namespace Mmorpg.Client.App
                 localPlayer,
                 Path.Combine(Application.persistentDataPath, ClientMeasurements.FolderName));
             GetOrAddComponent<ClientMeasurementDriver>().Initialize(measurements);
+#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
+            crowdBenchmark = GetOrAddComponent<CrowdBenchmarkRunner>();
+            crowdBenchmark.Initialize(this, simulationClient);
+#endif
             previousSceneName = SceneManager.GetActiveScene().name;
         }
 
@@ -726,6 +733,9 @@ namespace Mmorpg.Client.App
                 context.AddEntryReadiness(placePresenter);
             }
 
+#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
+            crowdBenchmark.SetWorld(sceneContext);
+#endif
             AddSceneComponentIfMissing<GameMenu>(
                 menu => menu.Initialize(windowManager, uiTheme, texts, worldExit, graphics));
             AddSceneComponentIfMissing<TemporaryDebugMenu>(

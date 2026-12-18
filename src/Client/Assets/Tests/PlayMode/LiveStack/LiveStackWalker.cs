@@ -2,9 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Mmorpg.Client.Api;
+using Mmorpg.Client.App;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Networking;
-using Mmorpg.Client.Ui;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using UnityEngine;
@@ -58,85 +58,13 @@ namespace Mmorpg.Client.Tests.PlayMode
             get { return hub == null ? "the walker's hub was destroyed" : failure; }
         }
 
-        // Creates an account and a character, as the entry screens do.
-        public static IEnumerator CreateAccountAndCharacter(
-            ApiClient api,
-            string baseUrl,
-            string prefix,
-            Action<AuthResponse, CharacterResponse> created)
-        {
-            // A random name, so reruns against the same database never collide.
-            var suffix = Guid.NewGuid().ToString("N").Substring(0, 12);
-            var username = prefix.ToLowerInvariant() + "_" + suffix;
-            AuthResponse account = null;
-            ApiError error = null;
-            yield return Register(
-                api,
-                baseUrl,
-                new RegisterAccountRequest
-                {
-                    email = username + "@example.test",
-                    username = username,
-                    password = prefix.ToLowerInvariant() + "-" + suffix
-                },
-                value => account = value,
-                value => error = value);
-            ThrowOnError(error, "registering the account");
-
-            CharacterAppearanceCatalogResponse appearanceCatalog = null;
-            yield return api.GetCharacterAppearanceCatalog(baseUrl, account.sessionToken, value => appearanceCatalog = value, value => error = value);
-            ThrowOnError(error, "reading what character creation offers");
-            var look = new CharacterCreationLook(appearanceCatalog);
-            CharacterResponse character = null;
-            yield return api.CreateCharacter(
-                baseUrl,
-                account.sessionToken,
-                new CreateCharacterRequest { name = prefix + " " + suffix.Substring(0, 10), appearance = look.ToRequest() },
-                value => character = value,
-                value => error = value);
-            ThrowOnError(error, "creating the character");
-            created(account, character);
-        }
-
-        // Registers an account and waits out GameService's auth_busy as the login screen does: the
-        // answer's Retry-After, then the request again, as AuthBusyRetry allows.
-        public static IEnumerator Register(
-            ApiClient api,
-            string baseUrl,
-            RegisterAccountRequest request,
-            Action<AuthResponse> registered,
-            Action<ApiError> failed)
-        {
-            var retry = new AuthBusyRetry();
-            while (true)
-            {
-                AuthResponse account = null;
-                ApiError error = null;
-                yield return api.Register(baseUrl, request, value => account = value, value => error = value);
-                if (error == null)
-                {
-                    registered(account);
-                    yield break;
-                }
-
-                if (!retry.TrySchedule(error, Time.realtimeSinceStartupAsDouble))
-                {
-                    failed(error);
-                    yield break;
-                }
-
-                yield return new WaitForSecondsRealtime(AuthBusyRetry.DelaySeconds(error));
-                retry.BeginAttempt();
-            }
-        }
-
         // Joins with a new character on the worker the script started, on directPort when it is
         // above zero, and starts walking.
         public IEnumerator JoinAndWalk(string shardId, string expectedRuntime, int directPort)
         {
             AuthResponse account = null;
             CharacterResponse character = null;
-            yield return CreateAccountAndCharacter(api, baseUrl, "Walker", (value, created) =>
+            yield return LiveStackAccount.CreateAccountAndCharacter(api, baseUrl, "Walker", (value, created) =>
             {
                 account = value;
                 character = created;

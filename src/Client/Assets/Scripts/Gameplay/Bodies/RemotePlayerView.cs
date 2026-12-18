@@ -54,6 +54,8 @@ namespace Mmorpg.Client.Gameplay
 
         public string ArchetypeId { get; private set; }
 
+        public bool IsDevelopmentBot => ArchetypeId == RealtimePlayerArchetypeIds.DevelopmentBot;
+
         // The height of the movement capsule above the root, the player's ground point.
         public float TargetHeight { get; private set; }
 

@@ -5575,15 +5575,19 @@ programs first, and leave the machine alone while it runs.
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1
-   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Arrival -Bots 200
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Standing -PlayerBuild StandaloneRelease
    ```
 
-   Standing and arrival now run at 200, 400 and 600. For a visual check in
+   Standing and arrival run at 250, 500 and 1,000. For the second command
+   expect one local release build, three 60-second recordings and three rows
+   in `crowd-summary.md`. Check the JSON for `developmentBuild: false`, the
+   full population in `fewestShownBots`, frame p95 and remote starvation.
+   For a visual check in
    an already open Editor, run the first command below, wait for the joined
    count, then run the second in another terminal. Keep the Game view visible.
 
    ```powershell
-   ./tools/Measure-ClientCrowd.ps1 -Platform Editor -Bots 600 -HoldMinutes 4
+   ./tools/Measure-ClientCrowd.ps1 -Platform Editor -Bots 1000 -HoldMinutes 4
    ./tools/Run-UnityEditorTests.ps1 -Mode PlayMode -Filter LiveStackCrowdPlayModeTests -IncludeExplicit
    ```
 
@@ -5795,7 +5799,7 @@ an otherwise idle machine and takes about ten minutes. Its validity rules
 must pass, or the run could not measure: the script then prints
 `could not measure` and exits with code 2.
 
-### Playing With 200, 400 And 600 Bots
+### Playing With 250, 500 And 1000 Bots
 
 ```powershell
 ./tools/Test-PlayingScale.ps1 -Plan
@@ -5803,9 +5807,9 @@ must pass, or the run could not measure: the script then prints
 ```
 
 Expect three full-stack plans with the same World variant and 300 steady
-seconds each. The second command should print `Playing scale passed through
-600 bots` and save three tables under `artifacts/load`. Check the 600 row for
-600 joined bots and the activity table for Heavy Strike, Mend, gathering,
+seconds each. The second command saves three tables under `artifacts/load`.
+Expect `Playing scale passed through 1000 bots` only when every tier passes.
+Check the 1,000 row for 1,000 joined bots and the activity table for Heavy Strike, Mend, gathering,
 sales and varied walks. See [Playing Scale](STACK_STRESS_TESTING.md#playing-scale)
 for the rules and single-tier command.
 

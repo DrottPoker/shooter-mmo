@@ -1446,10 +1446,10 @@ before and after a change of interest, snapshot encoding, or the byte budgets.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-Replication.ps1
 ```
 
-Expected result: one block per layout, `spread-500`, `crowd-200`, and
-`crowd-500`, the fingerprint of the deterministic numbers, the line that they
+Expected result: one block per layout, `spread-500`, `crowd-250`, `crowd-500`
+and `crowd-1000`, the fingerprint of the deterministic numbers, the line that they
 equal those of every earlier run of the same source state, the difference to
-the baseline, and exit code 0, in about half a minute. Exit code 1 means that a
+the baseline, and exit code 0. Exit code 1 means that a
 run of the same commit and changes had other byte or record numbers.
 `-UpdateBaseline` records the run as the baseline.
 
@@ -1579,7 +1579,9 @@ dressed players and of Mobs, the baseline of
 [Crowd Performance](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance). It starts
 PostgreSQL and Redis when they do not run, GameService with the development bot
 endpoint, and the stress arena worker, `local-shard-2` with Development World 1
-on UDP 27016, where every player stays inside one interest radius. Both
+on UDP 27016, where every player stays inside one interest radius. Only this
+arena allows 1,008 connections so that all 1,000 bots fit alongside the
+eight slots reserved for humans, including the observer. Both
 services and the bots run from Release builds, so they take as little of the
 machine as they can. Each measurement runs the PlayMode test
 `LiveStackCrowdPlayModeTests`, category `ClientCrowd`, in an IL2CPP test player
@@ -1610,17 +1612,31 @@ script stops the bots and waits until their bodies are gone.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Standing -PlayerBuild StandaloneRelease
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Mobs -Mobs 100
 ```
+
+For release timings use the second command. It builds once with
+`Build-Client.ps1 -Environment local -CrowdBenchmark` and starts that same
+Windows executable afresh for each tier. This is a separate local benchmark
+in `Builds/local-release-crowd` with the release settings and a driver for
+the client's frame recorder. It runs with development mode off and without
+test assemblies. Keep this build out of distributions. A normal release
+excludes the driver. The script requires a successful exit,
+the marker written after the checks, a complete crowd and
+`developmentBuild: false` in the IL2CPP result. The ordinary Unity test
+players keep development mode on for their connection to the Editor even
+when compiled with release settings.
 
 | Parameter | Meaning |
 | --- | --- |
 | `-Only <kinds>` | The kinds of measurement, `Standing`, `Arrival`, `Churn`, and `Mobs`, every kind by default. `Standing` alone leaves out the departure and the return, `Arrival` alone the standing recording |
-| `-Bots <sizes>` | The crowd sizes of `Standing` and `Arrival`, `200,400,600` by default |
-| `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default |
+| `-Bots <sizes>` | The crowd sizes of `Standing` and `Arrival`, `250,500,1000` by default, maximum 1,000 |
+| `-ProjectPath <path>` | Unity project for the player build, normally `src/Client`. A separate checkout with the same client changes allows a build while the main Editor stays open |
+| `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default for the separate turnover test, maximum 1,000 |
 | `-Mobs <sizes>` | The Mob counts of `Mobs`, `100,200` by default |
 | `-Seconds <n>` | How long each standing, churn, and Mob recording lasts, 60 by default |
-| `-PlayerBuild <Release\|Development>` | How the test player compiles, like a release build by default |
+| `-PlayerBuild <Release\|Development\|StandaloneRelease>` | The compilation settings of the Unity test player (Release by default), or a standalone release benchmark for `-Only Standing` |
 | `-Attempts <n>` | How many attempts each measurement gets when one does not count, 3 by default |
 | `-QuietTimeoutMinutes <n>` | How long a measurement waits for other programs to leave the machine alone, 30 by default |
 | `-DisturbedProcessors <n>`, `-DisturbedGpuPercent <n>` | What other programs may use on average, 2.5 processors and 10 % of the 3D engine by default |

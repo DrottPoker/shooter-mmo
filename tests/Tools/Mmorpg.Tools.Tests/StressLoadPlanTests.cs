@@ -45,6 +45,7 @@ public sealed class StressLoadPlanTests
                 "playing-400",
                 "playing-500",
                 "playing-600",
+                "playing-1000",
                 "hotspot-100",
                 "soak-10min",
                 "soak-30min",
@@ -57,20 +58,47 @@ public sealed class StressLoadPlanTests
 
     [Theory]
     [InlineData(200)]
+    [InlineData(250)]
     [InlineData(400)]
+    [InlineData(500)]
     [InlineData(600)]
-    public void PlayingScaleChangesOnlyPopulationAndKeepsItsOwnReportName(int bots)
+    [InlineData(1000)]
+    public void PlayingScaleKeepsTheWorkloadAndSizesTheGeneratorForItsPopulation(int bots)
     {
         var name = $"playing-{bots}";
         var scenario = LoadShipped(name);
         var reference = LoadShipped("playing-500");
         Assert.Equal(name, Plan(scenario).Scenario);
+        Assert.Equal("1000", Plan(scenario).GameServiceEnvironment["RateLimiting__Authentication__PermitLimit"]);
         Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
         Assert.Equal(300, scenario.Generator["duration-seconds"]);
         Assert.Equal(bots, scenario.Generator["bots"]);
-        Assert.Equal(reference.Generator.Where(pair => pair.Key != "bots"), scenario.Generator.Where(pair => pair.Key != "bots"));
+        Assert.Equal(bots == 1000 ? 8 : 4, scenario.Generator["poll-threads"]);
+        Assert.Equal(
+            reference.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")),
+            scenario.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")));
         Assert.Equal(JsonSerializer.Serialize(reference.Playing), JsonSerializer.Serialize(scenario.Playing));
         Assert.Equal(JsonSerializer.Serialize(reference.WorldVariant), JsonSerializer.Serialize(scenario.WorldVariant));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    public void ScaledPollThreadsMustStayInsideTheGeneratorLimits(int threads)
+    {
+        var folder = Directory.CreateTempSubdirectory("scale-");
+        try
+        {
+            File.Copy(Path.Combine(LoadDirectory, "scenarios", "playing-500.json"), Path.Combine(folder.FullName, "base.json"));
+            var path = Path.Combine(folder.FullName, "large.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(new { scaleFrom = "base", bots = 1000, description = "test", pollThreads = threads }));
+            var exception = Assert.Throws<StressGeneratorOptionException>(() => StressLoadScenario.Load(path));
+            Assert.Contains("pollThreads", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Theory]

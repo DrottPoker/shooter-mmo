@@ -54,9 +54,9 @@ namespace Mmorpg.Client.Worlds
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Install()
         {
+            // RenderSettings needs a scene. Subsystem registration runs before the first one.
             RenderPipelineManager.beginContextRendering -= OnBeginContextRendering;
             RenderPipelineManager.beginContextRendering += OnBeginContextRendering;
-            Apply();
         }
 
         private static void OnBeginContextRendering(ScriptableRenderContext context, List<Camera> cameras)

@@ -337,54 +337,54 @@
         "actorId": "resource.iron_vein",
         "centerX": 60,
         "centerZ": -40,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "road-veins",
         "actorId": "resource.iron_vein",
         "centerX": -100,
         "centerZ": 30,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "gate-veins",
         "actorId": "resource.iron_vein",
         "centerX": -10,
         "centerZ": -60,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "east-veins",
         "actorId": "resource.iron_vein",
         "centerX": 150,
         "centerZ": 0,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 5
+        "rows": 6,
+        "columns": 6,
+        "spacing": 4
       },
       {
         "name": "north-oaks",
         "actorId": "resource.oak_tree",
         "centerX": -10,
         "centerZ": 165,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 7
+        "rows": 6,
+        "columns": 6,
+        "spacing": 5
       },
       {
         "name": "east-oaks",
         "actorId": "resource.oak_tree",
         "centerX": 150,
         "centerZ": -100,
-        "rows": 4,
-        "columns": 5,
-        "spacing": 7
+        "rows": 6,
+        "columns": 6,
+        "spacing": 5
       }
     ]
   }

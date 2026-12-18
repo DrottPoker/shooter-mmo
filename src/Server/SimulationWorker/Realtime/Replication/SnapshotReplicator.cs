@@ -11,7 +11,7 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // before brought up to date. Every entity's remote record is quantized once per
 // snapshot, and the scheduler sends each recipient the records that are due for it, nearest
 // tier first, within its own byte budget and its share of the aggregate one, assembled
-// without allocating. The recipient rotation keeps the aggregate budget fair across peers in
+// in reusable buffers. The recipient rotation keeps the aggregate budget fair across peers in
 // registry order. A recipient whose packets fail to build or send is disconnected alone, and
 // the others still get theirs. The aggregate budget refills on the time provider's clock,
 // the system's unless the replication benchmark gives it its own. Loop-confined.
@@ -28,7 +28,8 @@ internal sealed class SnapshotReplicator(
     RealtimeSimulationClock clock,
     RealtimeFailureIsolation isolation,
     TimeProvider? timeProvider = null,
-    uint lastSnapshotSequence = 0)
+    uint lastSnapshotSequence = 0,
+    int maxPlanningWorkers = 4)
 {
     public const string PhaseName = "snapshots";
 
@@ -36,7 +37,12 @@ internal sealed class SnapshotReplicator(
     private readonly List<SnapshotRecipient> snapshotRecipientBuffer = [];
     private readonly List<SnapshotEntityState> mobStateBuffer = [];
     private readonly SnapshotRecords records = new();
-    private readonly SnapshotScheduler scheduler = new(config.SnapshotReplication);
+    private const int BatchSize = 256;
+    private const int ParallelVisibleEntries = 32_768;
+    private readonly ParallelOptions planOptions = new() { MaxDegreeOfParallelism = Math.Min(maxPlanningWorkers, Environment.ProcessorCount) };
+    private readonly PendingPlan?[] batch = new PendingPlan[BatchSize];
+    private Action<int>? planRecipient;
+    private int planBudget;
     private readonly Dictionary<int, SnapshotRecipientState> recipientStates = [];
     private readonly List<int> staleRecipientStates = [];
     private readonly Dictionary<ulong, OwnerState> ownerStates = [];
@@ -199,31 +205,38 @@ internal sealed class SnapshotReplicator(
             // The owner snapshots include gathering the recipients.
             ownerSnapshotsTimer.Record(Stopwatch.GetElapsedTime(recordsEnded));
 
-            // Stopwatch ticks summed over the recipients, timed at the boundaries between the parts.
+            // Wall time for planning (including the join), encoding and sending.
             long planTicks = 0;
             long encodingTicks = 0;
             long sendTicks = 0;
             var recipientStart = snapshotRecipientRotation.Begin(
                 snapshotRecipientBuffer.Count);
             var lastAdmittedRecipientOffset = -1;
+            planBudget = bytesPerRecipient;
             for (var recipientIndex = 0;
                 recipientIndex < snapshotRecipientBuffer.Count;
                 recipientIndex++)
             {
-                var recipient = snapshotRecipientBuffer[
-                    (recipientStart + recipientIndex) % snapshotRecipientBuffer.Count];
-                var sent = false;
                 var partStarted = Stopwatch.GetTimestamp();
+                var batchIndex = recipientIndex % BatchSize;
+                if (batchIndex == 0)
+                {
+                    PlanBatch(recipientStart, recipientIndex);
+                }
+
+                var pending = batch[batchIndex]!;
+                var recipient = pending.Recipient;
+                var scheduler = pending.Scheduler;
+                var sent = false;
                 try
                 {
-                    presence.GetVisibleSpans(recipient.Context.PeerId, out var orderedVisible, out var orderedNear, out var visibleVersion);
-                    var plan = scheduler.Plan(
-                        records,
-                        RecipientStateOf(recipient),
-                        orderedVisible,
-                        orderedNear,
-                        bytesPerRecipient,
-                        visibleVersion);
+                    if (pending.Error is { } error)
+                    {
+                        isolation.DisconnectPeer(PhaseName, recipient.Peer, recipient.Context, error);
+                        continue;
+                    }
+
+                    var plan = pending.Plan;
                     var planned = Stopwatch.GetTimestamp();
                     planTicks += planned - partStarted;
                     partStarted = planned;
@@ -274,6 +287,7 @@ internal sealed class SnapshotReplicator(
                 finally
                 {
                     scheduler.Complete(sent);
+                    pending.Clear();
                     planTicks += Stopwatch.GetTimestamp() - partStarted;
                 }
             }
@@ -299,6 +313,64 @@ internal sealed class SnapshotReplicator(
     }
 
     // What the recipient got so far, or a new state for another connection or character.
+    // The loop freezes the interest lists and records while workers read them. Each worker
+    // writes only its recipient's state and scratch buffers. Quotas, sends and disconnects
+    // stay on the loop in rotation order, after all workers have joined.
+    private void PlanBatch(int start, int offset)
+    {
+        var count = Math.Min(BatchSize, snapshotRecipientBuffer.Count - offset);
+        var entries = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var recipient = snapshotRecipientBuffer[(start + offset + i) % snapshotRecipientBuffer.Count];
+            var pending = batch[i] ??= new PendingPlan(config.SnapshotReplication);
+            pending.Recipient = recipient;
+            pending.State = RecipientStateOf(recipient);
+            entries += pending.State.Entities.Count;
+        }
+
+        if (entries >= ParallelVisibleEntries && planOptions.MaxDegreeOfParallelism > 1)
+        {
+            Parallel.For(0, count, planOptions, planRecipient ??= PlanRecipient);
+            return;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            PlanRecipient(i);
+        }
+    }
+
+    private void PlanRecipient(int index)
+    {
+        var pending = batch[index]!;
+        try
+        {
+            presence.GetVisibleSpans(pending.Recipient.Context.PeerId, out var visible, out var near, out var version);
+            pending.Plan = pending.Scheduler.Plan(records, pending.State!, visible, near, planBudget, version);
+        }
+        catch (Exception exception)
+        {
+            pending.Error = exception;
+        }
+    }
+
+    private sealed class PendingPlan(SnapshotReplicationConfig settings)
+    {
+        public SnapshotScheduler Scheduler { get; } = new(settings);
+        public SnapshotRecipient Recipient { get; set; }
+        public SnapshotRecipientState? State { get; set; }
+        public SnapshotRecipientPlan Plan { get; set; }
+        public Exception? Error { get; set; }
+
+        public void Clear()
+        {
+            Recipient = default;
+            State = null;
+            Error = null;
+        }
+    }
+
     private SnapshotRecipientState RecipientStateOf(SnapshotRecipient recipient)
     {
         var peerId = recipient.Context.PeerId;

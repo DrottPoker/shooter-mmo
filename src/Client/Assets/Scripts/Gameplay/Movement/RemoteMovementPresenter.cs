@@ -520,14 +520,20 @@ namespace Mmorpg.Client.Gameplay
                 return false;
             }
 
-            point = new Vector2(state.PositionX, state.PositionZ);
+            point = ShownPoint(targetTick, state);
+            return true;
+        }
+
+        private Vector2 ShownPoint(double targetTick, in PlayerMovementState state)
+        {
+            var point = new Vector2(state.PositionX, state.PositionZ);
             if (targetTick > interpolation.LatestServerTick && IsWalking(out var velocityX, out var velocityZ))
             {
                 var seconds = ExtrapolatedSeconds(OverrunSecondsAt(targetTick));
                 point += new Vector2(velocityX * seconds, velocityZ * seconds);
             }
 
-            return true;
+            return point;
         }
 
         private void Present(double targetTick, float deltaTime)
@@ -537,11 +543,7 @@ namespace Mmorpg.Client.Gameplay
                 return;
             }
 
-            if (TrySampleShown(targetTick, out var planar))
-            {
-                planar += correction;
-            }
-
+            var planar = ShownPoint(targetTick, state) + correction;
             var position = new Vector3(planar.x, state.PositionY, planar.y);
             var shouldSmoothGroundedHeight = false;
             if (GroundedMovementPresentation.TryGetVisualHeight(

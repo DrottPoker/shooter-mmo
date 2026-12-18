@@ -2148,7 +2148,9 @@ for a person or a development bot.
 Its `RemoteMovementPresenter`, which moving Mobs share, buffers server states in
 `RemoteMovementInterpolation`, advances an adaptive monotonic frame-rate
 `RemoteRenderClock` behind the server, and applies the grounded presentation
-described above. A snapshot record carries a quantized position, facing, and
+described above. Presentation samples the buffer once per frame and uses the
+same state for planar extrapolation, height, grounding and facing.
+A snapshot record carries a quantized position, facing, and
 ground flag, and no velocity: `RemoteMovementPresenter.ToMovementState` turns it
 into a state within half a step of the worker's, and the presenter derives the
 velocity it needs from the positions and ticks of its two newest states.
@@ -4760,7 +4762,7 @@ release build, as
 describes. It makes four kinds of measurement, each with a table of its own in
 `crowd-summary.md`:
 
-- **Standing.** 200, 400, and 600 dressed bots by default, 60 seconds once the whole crowd
+- **Standing.** 250, 500, and 1,000 dressed bots by default, 60 seconds once the whole crowd
   is shown: the time until it was shown, the frame times, the owner snapshots
   per second, the starvation of the remote players, and the memory, allocated,
   reserved, and managed as Unity's profiler counts them, and the test player's
@@ -4837,7 +4839,58 @@ its ticks or drops snapshots, which its log in the run's folder says, the
 client sees fewer owner snapshots and starves its remote players for reasons
 outside the client.
 
-The 2026-12-18 Editor check with the new active bot movement kept the full
+The standalone release benchmark uses the same local account setup and
+`ClientMeasurements` frame recorder as the live tests. Only the local
+benchmark defines `MMORPG_CROWD_BENCHMARK`. In that build, `ClientBootstrap`
+passes the simulation client and the composed World context to the runner.
+The runner enters the stress arena,
+waits for the authoritative player and every dressed bot, and checks the
+population once per second and at the end. The recording ends in failure
+if the client disconnects, a check fails or the population shrinks.
+The [release command](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
+builds the executable once and restarts it for each population.
+
+On 2026-12-18 the standalone Windows release (`af0c8b98`, local build,
+IL2CPP OptimizeSpeed, C++ Master, development off) ran once per tier on
+a Core Ultra 7 270K Plus and RTX 5070 at 1920 by 1080, PC quality, VSync
+off, uncapped. The build checkout had two Unity-rewritten importer metadata
+files. Each 60-second run kept the requested population, 15 owner snapshots
+per second, zero missing owner snapshots and zero remote starvation events.
+These are frame measurements. The separate
+[playing scale](STACK_STRESS_TESTING.md#playing-scale) checks gameplay quality.
+
+| Dressed bots | Mean FPS | Frame p50 / p95 / p99 / max in ms | Frames over 33.3 ms | Player private MB |
+| ---: | ---: | ---: | ---: | ---: |
+| 250 | 263.6 | 3.60 / 5.14 / 7.03 / 13.55 | 0 | 2,519 |
+| 500 | 119.0 | 8.03 / 11.57 / 14.54 / 59.89 | 2 | 3,289 |
+| 1,000 | 66.8 | 14.72 / 17.37 / 19.33 / 27.31 | 0 | 4,166 |
+
+At 1,000 the median meets a 16.67 ms frame budget for 60 FPS and p95
+exceeds it. The two hitches at 500 warrant checking on repeated runs. The
+standalone player starts its arrival timer when the World scene finishes
+loading. The test player below measures arrival from the first uncovered
+frame and includes the Editor connection, so compare like builds.
+
+The 2026-12-18 comparison in Unity's test player used 1920 by 1080, PC
+quality, no VSync or frame cap, a Core Ultra 7 270K Plus and RTX 5070.
+The player used Release code and Master IL2CPP with the development flag
+required by Unity's test runner. At 1,000 bots the earlier code included
+the arena capacity and water startup fixes needed to run it. Each row is
+one accepted 60-second run with 15 owner snapshots per second and no loss.
+
+| Test player | All shown after | Frame p50 / p95 / p99 / max in ms | Frames over 33.3 ms | Remote players starved |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 before | 10.92 s | 14.29 / 17.01 / 18.97 / 22.82 | 0 | 1.36% |
+| 250 after | 1.46 s | 4.00 / 5.27 / 6.38 / 52.47 | 1 | 0.00% |
+| 500 after | 3.28 s | 7.19 / 8.76 / 10.31 / 20.42 | 0 | 0.00% |
+| 1,000 after | 9.87 s | 15.18 / 18.43 / 20.80 / 56.92 | 3 | 0.00% |
+
+At 1,000 the new scheduling removed the 8,096 observed starvation events.
+The whole-frame p95 increased in this pair. Total machine use also rose
+from 55 to 62 percent. The pair does not isolate a cause for the increase.
+An independent Editor visual check kept all 1,000 bodies for a minute.
+
+The earlier 2026-12-18 Editor check with the new active bot movement kept the full
 population visible for all 60 seconds at each size, with 15 owner snapshots
 per second and zero owner snapshot loss. Each size ran once in a 977 by 548
 Game view on a Core Ultra 7 270K Plus and RTX 5070, PC quality, VSync off.

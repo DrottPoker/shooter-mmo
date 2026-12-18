@@ -111,7 +111,7 @@ public sealed record StressLoadScenario(
             if (allowScale && root.TryGetProperty("scaleFrom", out _))
             {
                 // A single sibling file owns the entire workload. No chains or path traversal.
-                StrictJson.RequireOnly(root, source, "the scale scenario", "scaleFrom", "bots", "description");
+                StrictJson.RequireOnly(root, source, "the scale scenario", "scaleFrom", "bots", "description", "pollThreads");
                 var template = StrictJson.RequireString(root, "scaleFrom", source, "the scale scenario");
                 if (!Regex.IsMatch(template, @"\A[a-z0-9][a-z0-9-]*\z", RegexOptions.CultureInvariant)
                     || !root.TryGetProperty("bots", out var bots)
@@ -121,11 +121,22 @@ public sealed record StressLoadScenario(
                 }
 
                 var original = ReadFile(Path.Combine(Path.GetDirectoryName(source)!, template + ".json"), allowScale: false);
+                var scaledGenerator = new Dictionary<string, int>(original.Generator, StringComparer.Ordinal) { ["bots"] = count };
+                if (root.TryGetProperty("pollThreads", out var threads))
+                {
+                    if (threads.ValueKind != JsonValueKind.Number || !threads.TryGetInt32(out var value) || value is < 1 or > 16)
+                    {
+                        throw new StressGeneratorOptionException($"'{source}': pollThreads must be an integer from 1 to 16.");
+                    }
+
+                    scaledGenerator["poll-threads"] = value;
+                }
+
                 return original with
                 {
                     Name = name,
                     Description = StrictJson.RequireString(root, "description", source, "the scale scenario"),
-                    Generator = new Dictionary<string, int>(original.Generator, StringComparer.Ordinal) { ["bots"] = count }
+                    Generator = scaledGenerator
                 };
             }
 

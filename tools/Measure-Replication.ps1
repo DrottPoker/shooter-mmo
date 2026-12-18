@@ -1,8 +1,8 @@
 # Measures the worker's replication path in about a minute, as docs/STACK_STRESS_TESTING.md
 # describes under Replication Benchmark. It builds Mmorpg.SimulationWorker.Tests in Release, runs
 # its Benchmark category, which builds the worker's replication objects around counting peers
-# without UDP, GameService, or a database and plays the layouts spread-500, crowd-200, and
-# crowd-500 from fixed seeds, prints one table, and writes
+# without UDP, GameService, or a database and plays spread-500 and the 250, 500 and 1,000
+# player crowds from fixed seeds, prints the comparison, and writes
 # artifacts/replication/<yyyyMMdd-HHmmss>/result.json.
 #
 # The byte, packet, and record numbers are deterministic: one source state gives the same ones on
@@ -180,7 +180,7 @@ try {
         Set-Item "Env:$name" $variables[$name]
     }
 
-    Write-Step "Running the layouts spread-500, crowd-200, and crowd-500."
+    Write-Step "Running the layouts spread-500, crowd-250, crowd-500 and crowd-1000."
     try {
         $testExit = Invoke-Logged "dotnet" @("test", $testProject, "--configuration", "Release", "--no-build", "--filter", "Category=Benchmark") (Join-Path $runFolder "test.log")
     }

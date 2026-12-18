@@ -41,6 +41,7 @@ namespace Mmorpg.Client.Gameplay
         // The cameras of this frame, the main camera first, and the planes of each one's view.
         private readonly List<Camera> cameras = new List<Camera>();
         private readonly List<Plane[]> cameraPlanes = new List<Plane[]>();
+        private readonly List<View> views = new List<View>();
         private readonly List<Body> bodies = new List<Body>();
         private readonly List<int> order = new List<int>();
         private ClothWorld world;
@@ -120,33 +121,71 @@ namespace Mmorpg.Client.Gameplay
             {
                 var body = plan[index];
                 body.Detail = !body.InView ? ClothDetail.Hidden : ClothChainSolver.DetailAt(body.Distance);
-                plan[index] = body;
-                if (body.Detail == ClothDetail.Spring)
+                if (body.Detail == ClothDetail.Spring && body.Cost > 0)
                 {
-                    // The largest first, and of equals the first in the plan.
-                    var at = order.Count;
-                    while (at > 0 && plan[order[at - 1]].Rank < body.Rank)
+                    body.Detail = ClothDetail.Pose;
+                    if (body.Cost <= budget)
                     {
-                        at--;
+                        order.Add(index);
                     }
-
-                    order.Insert(at, index);
-                }
-            }
-
-            var used = 0;
-            foreach (var index in order)
-            {
-                var body = plan[index];
-                if (used + body.Cost <= budget)
-                {
-                    used += body.Cost;
-                    continue;
                 }
 
-                body.Detail = ClothDetail.Pose;
                 plan[index] = body;
             }
+
+            // Heapify once. Only rank enough bodies to fill the spring budget.
+            for (var parent = order.Count / 2 - 1; parent >= 0; parent--)
+            {
+                SiftDown(plan, order, parent);
+            }
+
+            while (budget > 0 && order.Count > 0)
+            {
+                var index = order[0];
+                var body = plan[index];
+                if (body.Cost <= budget)
+                {
+                    budget -= body.Cost;
+                    body.Detail = ClothDetail.Spring;
+                    plan[index] = body;
+                }
+
+                order[0] = order[order.Count - 1];
+                order.RemoveAt(order.Count - 1);
+                if (order.Count > 0)
+                {
+                    SiftDown(plan, order, 0);
+                }
+            }
+        }
+
+        private static void SiftDown(List<Body> plan, List<int> order, int parent)
+        {
+            var index = order[parent];
+            for (var child = parent * 2 + 1; child < order.Count; child = parent * 2 + 1)
+            {
+                if (child + 1 < order.Count && Higher(plan, order[child + 1], order[child]))
+                {
+                    child++;
+                }
+
+                if (!Higher(plan, order[child], index))
+                {
+                    break;
+                }
+
+                order[parent] = order[child];
+                parent = child;
+            }
+
+            order[parent] = index;
+        }
+
+        private static bool Higher(List<Body> plan, int left, int right)
+        {
+            var a = plan[left].Rank;
+            var b = plan[right].Rank;
+            return a > b || (a == b && left < right);
         }
 
         internal static void Register(ClothChainSolver solver)
@@ -234,10 +273,10 @@ namespace Mmorpg.Client.Gameplay
                 var ours = solver != null && solver.IsActive && solver.World == world;
                 var inView = false;
                 var size = 0f;
-                var distance = solver != null ? Vector3.Distance(solver.transform.position, eye) : 0f;
+                var distance = 0f;
                 if (ours)
                 {
-                    Measure(solver.transform, eye, cameras, cameraPlanes, out inView, out distance, out size);
+                    Measure(solver.transform, eye, views, out inView, out distance, out size);
                 }
 
                 bodies.Add(new Body(distance, inView, size, ours ? solver.SpringCost : 0,
@@ -257,32 +296,53 @@ namespace Mmorpg.Client.Gameplay
             world.Step(Time.deltaTime);
         }
 
+        // Capture the camera once per frame, outside the body loop.
+        public readonly struct View
+        {
+            public readonly Vector3 Position;
+            public readonly Plane[] Planes;
+            private readonly bool orthographic;
+            private readonly float halfHeight;
+
+            public View(Camera camera, Plane[] planes)
+            {
+                Position = camera.transform.position;
+                Planes = planes;
+                orthographic = camera.orthographic;
+                halfHeight = orthographic ? camera.orthographicSize : Mathf.Tan(0.5f * camera.fieldOfView * Mathf.Deg2Rad);
+            }
+
+            public float HeightAt(float distance)
+            {
+                return orthographic ? 2f * halfHeight : 2f * Mathf.Max(distance, 0.1f) * halfHeight;
+            }
+        }
+
         // Whether any of the cameras sees the body, and its distance from and share of the view
         // height of the camera it looks largest in; a body no camera sees is measured from the eye.
         public static void Measure(
             Transform body,
             Vector3 eye,
-            IReadOnlyList<Camera> cameras,
-            IReadOnlyList<Plane[]> planes,
+            List<View> views,
             out bool inView,
             out float distance,
             out float screenSize)
         {
             inView = false;
             screenSize = 0f;
-            distance = Vector3.Distance(body.position, eye);
-            var bounds = ViewBounds(body);
+            var position = body.position;
+            distance = Vector3.Distance(position, eye);
             var scale = ClothChainSolver.LargestScale(body.lossyScale);
-            for (var index = 0; index < cameras.Count; index++)
+            var bounds = ViewBounds(position, body.up, scale);
+            foreach (var view in views)
             {
-                if (!GeometryUtility.TestPlanesAABB(planes[index], bounds))
+                if (!GeometryUtility.TestPlanesAABB(view.Planes, bounds))
                 {
                     continue;
                 }
 
-                var camera = cameras[index];
-                var cameraDistance = Vector3.Distance(body.position, camera.transform.position);
-                var size = BodyHeight * scale / ViewHeight(camera, cameraDistance);
+                var cameraDistance = Vector3.Distance(position, view.Position);
+                var size = BodyHeight * scale / view.HeightAt(cameraDistance);
                 if (!inView || size > screenSize)
                 {
                     inView = true;
@@ -322,6 +382,7 @@ namespace Mmorpg.Client.Gameplay
         private void CollectCameras()
         {
             CollectViews(cameras);
+            views.Clear();
             while (cameraPlanes.Count < cameras.Count)
             {
                 cameraPlanes.Add(new Plane[6]);
@@ -330,15 +391,8 @@ namespace Mmorpg.Client.Gameplay
             for (var index = 0; index < cameras.Count; index++)
             {
                 GeometryUtility.CalculateFrustumPlanes(cameras[index], cameraPlanes[index]);
+                views.Add(new View(cameras[index], cameraPlanes[index]));
             }
-        }
-
-        // The height of the camera's view at a distance from it, in meters.
-        private static float ViewHeight(Camera camera, float distance)
-        {
-            return camera.orthographic
-                ? 2f * camera.orthographicSize
-                : 2f * Mathf.Max(distance, 0.1f) * Mathf.Tan(0.5f * camera.fieldOfView * Mathf.Deg2Rad);
         }
 
         private void OnDestroy()
@@ -355,7 +409,12 @@ namespace Mmorpg.Client.Gameplay
         public static Bounds ViewBounds(Transform body)
         {
             var scale = ClothChainSolver.LargestScale(body.lossyScale);
-            return new Bounds(body.position + body.up * (ViewCentreHeight * scale), Vector3.one * (2f * ViewHalfSize * scale));
+            return ViewBounds(body.position, body.up, scale);
+        }
+
+        private static Bounds ViewBounds(Vector3 position, Vector3 up, float scale)
+        {
+            return new Bounds(position + up * (ViewCentreHeight * scale), Vector3.one * (2f * ViewHalfSize * scale));
         }
     }
 }

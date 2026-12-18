@@ -96,6 +96,31 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void AThousandBodiesMatchStableRankOrderWithMixedCostsAndTies()
+        {
+            var plan = Enumerable.Range(0, 1000).Select(i =>
+                new ClothChainScheduler.Body(5f, true, (i * 17 % 31) / 31f, i % 3, i % 5 == 0)).ToList();
+            var order = new List<int>();
+            foreach (var budget in new[] { 48, 0, 1, 3, 1000 })
+            {
+                var remaining = budget;
+                var expected = new ClothDetail[plan.Count];
+                foreach (var index in Enumerable.Range(0, plan.Count).OrderByDescending(i => plan[i].Rank))
+                {
+                    var fits = plan[index].Cost <= remaining;
+                    expected[index] = fits ? ClothDetail.Spring : ClothDetail.Pose;
+                    if (fits)
+                    {
+                        remaining -= plan[index].Cost;
+                    }
+                }
+
+                ClothChainScheduler.Plan(plan, budget, order);
+                Assert.That(plan.Select(body => body.Detail), Is.EqualTo(expected));
+            }
+        }
+
+        [Test]
         public void ABodyKeepsItsSpringsAgainstASlightlyLargerOne()
         {
             var plan = new List<ClothChainScheduler.Body>
@@ -149,23 +174,23 @@ namespace Mmorpg.Client.Tests.EditMode
             view.transform.SetPositionAndRotation(stage + new Vector3(0f, 0.9f, 4.4f), Quaternion.Euler(0f, 180f, 0f));
             view.fieldOfView = 28f;
             var cameras = new List<Camera> { main, view };
-            var planes = cameras.Select(GeometryUtility.CalculateFrustumPlanes).ToList();
+            var views = cameras.Select(c => new ClothChainScheduler.View(c, GeometryUtility.CalculateFrustumPlanes(c))).ToList();
             body = new GameObject("ClothChainSchedulerTests Body") { hideFlags = HideFlags.HideAndDontSave };
 
             body.transform.position = stage;
-            ClothChainScheduler.Measure(body.transform, main.transform.position, cameras, planes, out var inView, out var distance, out var size);
+            ClothChainScheduler.Measure(body.transform, main.transform.position, views, out var inView, out var distance, out var size);
             Assert.That(inView, Is.True);
             Assert.That(distance, Is.EqualTo(Vector3.Distance(stage, view.transform.position)).Within(1e-3f));
             Assert.That(size, Is.GreaterThan(0.8f), "the body nearly fills the preview's height");
 
             body.transform.position = Vector3.zero;
-            ClothChainScheduler.Measure(body.transform, main.transform.position, cameras, planes, out inView, out distance, out size);
+            ClothChainScheduler.Measure(body.transform, main.transform.position, views, out inView, out distance, out size);
             Assert.That(inView, Is.True);
             Assert.That(distance, Is.EqualTo(Vector3.Distance(Vector3.zero, main.transform.position)).Within(1e-3f));
             Assert.That(size, Is.LessThan(0.3f));
 
             body.transform.position = new Vector3(0f, 0f, -200f);
-            ClothChainScheduler.Measure(body.transform, main.transform.position, cameras, planes, out inView, out distance, out size);
+            ClothChainScheduler.Measure(body.transform, main.transform.position, views, out inView, out distance, out size);
             Assert.That(inView, Is.False);
             Assert.That(distance, Is.EqualTo(Vector3.Distance(body.transform.position, main.transform.position)).Within(1e-3f));
         }

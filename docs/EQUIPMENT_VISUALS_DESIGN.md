@@ -1015,6 +1015,10 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   body flickers between the levels; every other body shows its target pose. The
   springs fade in over 0.3 s, always from the target, and out over 0.3 s; a body
   out of view or at rest starts again from the target when it has springs again.
+  The scheduler captures each camera's projection once per frame. A max-heap
+  of visible candidates gives the next largest body until the budget runs
+  out, preserving registration order for ties. A cheaper garment can still
+  take a remaining slot after a two-unit body no longer fits.
 
 The solver is presentation only. It runs the same for the local player, other
 players, and bots. Its state stays on the client. See

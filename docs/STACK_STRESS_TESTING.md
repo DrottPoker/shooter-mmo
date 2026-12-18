@@ -454,11 +454,14 @@ with every baseline.
 
 ### Playing Scale
 
-Run `tools/Test-PlayingScale.ps1` for 200, 400 and 600 players in order.
+Run `tools/Test-PlayingScale.ps1` for 250, 500 and 1,000 players in order.
 `-Plan` only prints the three plans. Each run gets a fresh isolated database,
 the same direct connection, the reference World variant and seed, 25 joins
-every five seconds and 300 steady seconds. At 600 this gives 240 fighters
-(60 bows), 120 gatherers, 180 walkers and 60 traders. This stress goal is
+every five seconds and 300 steady seconds. The 250 and 500 tiers use four
+poll threads. The 1,000 tier uses eight so a thread drives at most 125
+players, as at 500. At 1,000 this
+gives 400 fighters (100 bows), 200 gatherers, 300 walkers and 100 traders.
+Registration and login keep their separate limits at all tiers. This stress goal is
 separate from the 500-player Scale Target and its longer soak, and from
 [client crowd measurements](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 where all bodies share one interest area.
@@ -474,10 +477,32 @@ gathering, vendor sales and short steps. A failed tier leaves the series red
 even if higher tiers pass. An invalid measurement or setup failure stops it.
 Use `-ReportFrom` with three comma-separated run folders to rebuild the
 tables. Check the recorded commits, dirty trees and machine warnings before
-comparing runs. For one tier use `tools/Test-Load.ps1 -Scenario playing-600`
+comparing runs. For one tier use `tools/Test-Load.ps1 -Scenario playing-1000`
 or the corresponding smaller scenario.
 
-On 2026-12-18 all three tiers passed on one Windows machine with an Intel
+On 2026-12-18 the new tiers ran locally in Release on a Core Ultra 7 270K
+Plus, with the services, generator, PostgreSQL, Redis and an open Unity Editor
+on the same host. All requested bots joined and completed. Each tier exercised
+both abilities, gathering, sales and movement. The table combines the first
+two tiers on `af0c8b98` with the last 1,000 run on `9908ff8a`. The builds
+had uncommitted changes. The worker code was the same in all three.
+
+| Players | Result | Tick p99 ms | Input ack p99 ms | Moving p5 Hz | Poll delay p99 ms | Worker busy | KiB/s per bot |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 250 | Passed | 8 | 97.76 | 14.87 | 1.95 | 8.04% | 10.57 |
+| 500 | Passed | 16 | 90.14 | 14.86 | 4.21 | 16.21% | 15.98 |
+| 1,000 | Failed | 50 | 105.99 | 14.87 | 11.93 | 45.85% | 28.65 |
+
+With four threads at 1,000 the generator missed the 16.67 ms poll limit
+at 22.14 ms, invalidating that run. Two runs with eight threads met the
+poll limit (7.09 and 11.93 ms) and failed only the 33.34 ms worker tick
+limit. Both had a worst-interval p99 in the bucket above 33.34 through
+50 ms. In the last run snapshots cost 171.59 ms/s and movement 101.39 ms/s
+in that interval. Both eight-thread runs carried machine warnings (3.30
+and 4.56 processors of background load before starting). Treat them as
+local stress results and repeat on a quiet host before comparing machines.
+
+On 2026-12-18 the previous 200, 400 and 600 tiers passed on a machine with an Intel
 Core Ultra 7 270K Plus. These are individual local runs of this change on
 top of `15ccc77f`, with an open, idle Unity Editor and the generator, services
 and containers on the same host. The machine checks before the runs reported
@@ -505,9 +530,10 @@ change. The generator validates it strictly: an unknown property, an unknown
 generator option, an option that the plan owns, or a setting that the plan
 sets is an error.
 
-A scale scenario has exactly `description`, `scaleFrom` and `bots`. It
-changes only the name, description and population of a regular scenario in
-the same folder. The source name has no path or extension. Scale scenarios
+A scale scenario has `description`, `scaleFrom` and `bots`. It can also
+override `pollThreads` (1 to 16) to keep the generator on schedule. It
+inherits all other settings from a regular scenario in the same folder.
+The source name has no path or extension. Scale scenarios
 cannot inherit from each other. The three playing tiers share `playing-500`.
 
 | Property | Meaning |
@@ -535,9 +561,9 @@ cannot inherit from each other. The three playing tiers share `playing-500`.
 | `session-cache-on`, `session-cache-off` | full-stack `lifecycle` | The [Redis Session-cache A/B Baseline](#redis-session-cache-ab-baseline) |
 | `playing-smoke` | full-stack `playing` | 20 bots on Development World 2 in all four roles: 8 fighters, 2 of them with bows, in two hunting grounds, 4 gatherers at 8 Iron Veins, 6 walkers, and 2 traders; a variant with 10 Frostwolves, 10 Wary Frostwolves, and 8 Iron Veins more; steps of 10 five seconds apart, 90 s steady; a tooling check of the playing workload |
 | `playing-100` | full-stack `playing` | 100 bots of the reference mix on the reference variant, steps of 10 six seconds apart, 300 s steady |
-| `playing-250` | full-stack `playing` | 250 bots of the reference mix on the reference variant, steps of 25 six seconds apart, 300 s steady, 2 poll threads |
+| `playing-250`, `playing-1000` | full-stack `playing` | First and last stress tiers derived from `playing-500`. Older 250 runs used a six-second ramp interval and two poll threads |
 | `playing-500` | full-stack `playing` | 500 bots of the reference mix on the reference variant, steps of 25 five seconds apart, 300 s steady, 4 poll threads; the Scale Target |
-| `playing-200`, `playing-400`, `playing-600` | full-stack `playing` | The three stress tiers, with the same mix, variant, ramp and steady interval as `playing-500`. The acceptance goal is 600 |
+| `playing-200`, `playing-400`, `playing-600` | full-stack `playing` | Earlier tiers retained for comparison with historical runs |
 | `hotspot-100` | full-stack `playing` | 100 traders in the town of Development World 2 at its one vendor, steps of 20 five seconds apart, 120 s steady |
 | `soak-10min` | full-stack `playing` | The rehearsal of the soak: 100 bots of the reference mix on the reference variant with [churn](#churn) of 10 percent a minute, steps of 10 six seconds apart, 600 s steady; long enough for the [memory rule](#quality-boundary), whose limit it set, and for the [retention rules](#storage-growth) |
 | `soak-30min` | full-stack `playing` | The [Soak](#soak): 250 bots of the reference mix on the reference variant with churn of 10 percent a minute, steps of 25 six seconds apart, 1,800 s steady, 2 poll threads |
@@ -557,10 +583,12 @@ The reference mix of the playing scenarios is 40 percent fighters, a quarter of
 them with bows, 20 percent gatherers, 30 percent walkers, and 10 percent
 traders. The reference variant adds 296 wolves to Development World 2, 28 Wary
 Frostwolves and 9 Frostwolves in each of eight 40 by 40 m hunting grounds spread
-over its open land, and 120 resource nodes, four fields of 20 Iron Veins and two
-of 20 Oak Trees, away from the hunting grounds, the town, and the spawn. The
-gatherers share the fields in turn, so `playing-500` has 100 gatherers for 120
-nodes, at least one node per gatherer. The town ground holds Mira, the vendor;
+over its open land, and 216 resource nodes, four fields of 36 Iron Veins and two
+of 36 Oak Trees, away from the hunting grounds, the town, and the spawn. The
+gatherers share the fields in turn, so `playing-1000` has at most 34 gatherers
+per field. The playing, outage and soak scenarios share the denser fields.
+Runs before this scale change used 120 nodes and are historical comparisons.
+The town ground holds Mira, the vendor, and
 traders stay there, and fighters and gatherers walk there to sell.
 
 ### Burst Scenarios
@@ -2218,8 +2246,8 @@ walking Mob at 1.4 m/s, and the rest stands. After 90 ticks of warm-up, 900
 ticks, 30 seconds of the World, are measured. The peers do not join, so every
 view fills through the interest refresh, a burst of entities at a time, as
 [Interest Management](SERVICE_FEATURES.md#interest-management) describes, and
-the warm-up is long enough for it: the 499 others of `crowd-500` are in view
-after four refreshes of a connection, 24 ticks at the most. The transport
+the warm-up is long enough for it. The 999 others of `crowd-1000` are in view
+after eight refreshes of a connection, 48 ticks at the most. The transport
 doubles have no reliable queue, so only the burst limit applies and the
 benchmark does not measure the room of a queue. The worker-level checks that a
 crowd beyond the reliable queue limit enters without a disconnect, on lines that
@@ -2235,8 +2263,9 @@ same deterministic numbers, or the benchmark fails.
 | Layout | Players | Mobs | Walking | Ground |
 | --- | ---: | ---: | --- | --- |
 | `spread-500` | 500 | 180 | 60 % of the players, 20 % of the Mobs | `playing-500` on Development World 2: 200 fighters over the eight hunting grounds, 100 gatherers over the six node fields, 150 walkers that start on the three roads and walk over the World's 360 m square, and 50 traders in the town; the Mobs in the hunting grounds' wolf areas |
-| `crowd-200` | 200 | 0 | 60 % | One circle of 30 m radius |
+| `crowd-250` | 250 | 0 | 60 % | One circle of 60 m radius |
 | `crowd-500` | 500 | 0 | 60 % | One circle of 60 m radius |
+| `crowd-1000` | 1,000 | 0 | 60 % | One circle of 60 m radius |
 
 The Mobs are the benchmark's own definition shaped like the Wary Frostwolf, so no
 content change moves the numbers. What it leaves out: the movement simulation,
@@ -2264,7 +2293,8 @@ Per layout, over the measured ticks:
   over every entity the player sees with a state, standing or walking, the
   measure before changed-only replication, for comparison.
 - Informative: the average and the exact 99th percentile of the tick, the
-  interest refresh, and the snapshot broadcast, the bytes allocated per tick,
+  interest refresh, and the snapshot broadcast, bytes allocated on the loop
+  thread per tick (excluding other planning threads),
   the garbage collections and pause milliseconds per second of the World, the
   average of every tick phase, and the wall time; and the average and the
   exact 99th percentile of every part of the interest and snapshot phases, as
@@ -2285,6 +2315,27 @@ test run, plays 40 players and 12 Mobs with an aggregate budget so small that
 about half of the due records are deferred, and pins every deterministic
 number, so the harness and the budget order cannot change unnoticed. After an intended change of replication, take its new
 numbers from the test's output.
+
+### Crowd Planning At 1,000 Players
+
+On 2026-12-18 two runs of each Release build on a Core Ultra 7 270K Plus
+reproduced their respective deterministic results with zero snapshot drops.
+Both used the same 60 m ground, seed per tier and byte limits. The earlier
+worker used the new layouts on `176505dc`, the optimized worker the planning
+and scheduling changes in `8be94de3`. The table shows the second pair.
+Times are illustrative because the host also ran the arena and a player build.
+The benchmark uses a counting transport and excludes UDP and client rendering.
+
+| Players | Remote planning ms before / after | Whole broadcast ms before / after | Near moving mean Hz before / after | Nearest Hz before / after | Far Hz before / after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 250 | 0.54 / 0.35 | 0.69 / 0.52 | 14.90 / 14.90 | 15.00 / 15.00 | 4.96 / 4.96 |
+| 500 | 4.36 / 2.13 | 4.84 / 2.72 | 9.58 / 9.43 | 14.26 / 14.23 | 1.09 / 1.38 |
+| 1,000 | 17.32 / 6.63 | 18.46 / 7.86 | 4.31 / 4.11 | 8.32 / 8.08 | 0.93 / 1.24 |
+
+At 500 and 1,000 both builds used 31,020 snapshot bytes per player per
+second. Earlier delivery of deferred changes trades some near updates for
+fewer long gaps far away. At 1,000 the near moving p5 fell from 3.33 to
+3.28 Hz. The separate `spread-500` control kept 14.91 Hz at p5.
 
 ### Baseline
 
