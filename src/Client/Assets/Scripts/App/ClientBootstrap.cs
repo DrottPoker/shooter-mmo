@@ -153,7 +153,7 @@ namespace Mmorpg.Client.App
         {
             config = ClientConfig.Load(out configHandle);
             graphics = new ClientGraphics();
-            clientSession = new ClientSession(LoadSettings(config));
+            clientSession = new ClientSession(LoadSettings(config), InstalledContentRevision);
             runtimePrimitiveMaterial = config.RuntimePrimitiveMaterial;
             debugLineMaterial = config.DebugLineMaterial;
             if (runtimePrimitiveMaterial == null)
@@ -292,12 +292,17 @@ namespace Mmorpg.Client.App
             }
 
             CreateControllers(report);
-            clientSession.ContentRevision = inventoryController.State.Catalog != null
-                && questController.State.Catalog != null && abilityCatalog != null && texts.Count > 0
-                ? report.Revision
-                : "unavailable";
             IsContentReady = true;
             ComposeScene(SceneManager.GetActiveScene());
+        }
+
+        // A broken bundled set must trigger a refresh even if its headers claim to match.
+        private string InstalledContentRevision()
+        {
+            return IsContentReady && inventoryController.State.Catalog != null
+                && questController.State.Catalog != null && abilityCatalog != null && texts.Count > 0
+                ? contentReport.Revision
+                : "unavailable";
         }
 
         private ClientContentResolver CreateResolver(IReadOnlyList<ClientContentRequest> requests)
@@ -368,7 +373,6 @@ namespace Mmorpg.Client.App
             inventoryController.ReplaceCatalog(items);
             questController.ReplaceCatalog(quests);
             contentReport = next;
-            clientSession.ContentRevision = next.Revision;
             LogContent(next);
             return true;
         }

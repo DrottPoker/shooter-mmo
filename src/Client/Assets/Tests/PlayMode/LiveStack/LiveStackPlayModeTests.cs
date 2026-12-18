@@ -321,10 +321,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         // loss at once, and the reconnect asks GameService for a ticket and joins by itself.
         private IEnumerator LoseLineAndReconnect(ulong firstEntity)
         {
-            var session = new ClientSession(PlayModeClient.Session.Settings)
-            {
-                ContentRevision = PlayModeClient.Session.ContentRevision
-            };
+            var session = new ClientSession(PlayModeClient.Session.Settings, () => PlayModeClient.Session.ContentRevision);
             session.SignIn(account);
             session.EnterWorld(joined);
             var notices = new ClientNotices(() => Time.realtimeSinceStartup);

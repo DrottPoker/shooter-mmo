@@ -124,7 +124,8 @@ public sealed class StressAuthorityStateTests
                 "simulation-revision",
                 "collision-revision",
                 "item-catalog-revision",
-                "quest-catalog-revision"));
+                "quest-catalog-revision",
+                "ability-catalog-revision"));
 
         Assert.True(heartbeat.Succeeded);
         Assert.Equal(7, state.CaptureWorkerRegistration()!.ActiveConnections);
@@ -157,7 +158,8 @@ public sealed class StressAuthorityStateTests
                 "simulation-revision",
                 "collision-revision",
                 "item-catalog-revision",
-                "quest-catalog-revision"));
+                "quest-catalog-revision",
+                "ability-catalog-revision"));
 
         Assert.True(heartbeat.Succeeded);
         var value = heartbeat.Value!;
@@ -182,6 +184,7 @@ public sealed class StressAuthorityStateTests
                 value.LastHeartbeatAt,
                 value.OnlineUntil,
                 value.ItemCatalogRevision,
-                value.QuestCatalogRevision));
+                value.QuestCatalogRevision,
+                value.AbilityCatalogRevision));
     }
 }

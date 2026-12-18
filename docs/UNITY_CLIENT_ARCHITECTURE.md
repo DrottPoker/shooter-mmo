@@ -578,7 +578,9 @@ it with a fake transport and a temporary folder.
    connection fails at once. The whole check ends within 20 s: a download gets
    at most 10 s and never more than what is left of the 20 s.
 2. Every file of the set must be listed in the manifest, in the format version
-   this build reads, and the manifest itself in format 1.
+   this build reads, and the manifest itself in format 1. When the manifest
+   supplies a set revision, the matching entries must reproduce it. A build
+   that cannot resolve the full set requires an update.
 3. For each file, in order: the bundled file when its revision is the
    manifest's; otherwise the cached file of that revision; otherwise a download
    from the manifest `url`, which is relative to the GameService base URL when
@@ -883,8 +885,8 @@ pseudo-locale, which `PseudoText` builds from the resolved tables.
 `ClientSession`, in `Mmorpg.Client.Core`, is the client's in-memory view of its
 account session: a cache, not an authority. `ClientBootstrap` creates one in
 `Awake` and passes it through `Initialize` to every component that needs it.
-Its facts fall into four groups by who may change them, and each fact changes
-only through a transition with one owner:
+The bootstrap also provides `ContentRevision` from the last installed set.
+It survives a sign-out. The session itself has four groups of facts.
 
 | Facts | Members | Transitions and their owners |
 | --- | --- | --- |

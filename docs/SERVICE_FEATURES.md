@@ -697,7 +697,7 @@ A client plays only on a worker that runs exactly its realtime protocol version
 and simulation revision, and exactly its collision revision of the Shard's
 World; there is no window of versions, as
 [Versioning](REALTIME_PROTOCOL.md#versioning) describes. The join request
-carries `protocolVersion`, `simulationRevision`, and optionally `worldId` and
+carries `contentRevision`, `protocolVersion`, `simulationRevision`, and optionally `worldId` and
 `collisionRevision`, the baked collision data of the World that the client
 believes the Shard runs. GameService compares them with the versions in the last
 heartbeat of the Shard's online worker, whatever its capacity, before it

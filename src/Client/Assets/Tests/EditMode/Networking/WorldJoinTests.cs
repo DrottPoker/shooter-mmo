@@ -31,7 +31,8 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase(false)]
         public void AStaleJoinRefreshesOnceAndRetriesOnlyWithTheInstalledRevision(bool succeeds)
         {
-            var session = new ClientSession(RealtimeHubHarness.Settings) { ContentRevision = "old" };
+            var installed = "old";
+            var session = new ClientSession(RealtimeHubHarness.Settings, () => installed);
             session.SignIn(new AuthResponse { accountId = "account-1", sessionToken = "token" });
             var tickets = new FakeJoinTickets();
             var join = new WorldJoin(session, tickets, harness.Hub.Session);
@@ -43,7 +44,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 refreshes++;
                 if (succeeds)
                 {
-                    session.ContentRevision = "new";
+                    installed = "new";
                 }
 
                 complete(succeeds ? null : unavailable);

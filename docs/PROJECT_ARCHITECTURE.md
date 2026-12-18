@@ -995,8 +995,8 @@ client. It never owns authoritative gameplay state: it predicts movement and
 item operations for display and reconciles with the authoritative results. Its
 code is split into area assemblies whose dependency direction the compiler
 enforces, as [Assemblies](UNITY_CLIENT_ARCHITECTURE.md#assemblies) lists, and
-all runtime content, including World scenes and generated collision, loads
-through Addressables. The client internals are in
+bundled runtime assets, including World scenes and generated collision, load
+through Addressables. The client can fetch compatible data from GameService. The client internals are in
 [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md).
 
 The Debug menu (F2) is an observation surface for the local client. It derives
@@ -1007,7 +1007,7 @@ SimulationWorker logs and metrics. The Admin menu (F3) holds development tools
 that the servers carry out only in the Development environment: the look, the
 walk speed, a teleport, full health, and invulnerability.
 
-#### Server-First Updates
+### Server-First Updates
 
 Design every system so a routine balance fix, event or content release can
 reach players without installing a client or closing the game. Aim for 90 to
@@ -1040,7 +1040,7 @@ client. A client claiming the expected revision must still pass every server
 check on every action. Test a stale client, a partial deployment, a failed
 download and a rollback as well as an unchanged join.
 
-#### Client And Server Agreement
+### Client And Server Agreement
 
 | Agreement | What ships together | Check |
 | --- | --- | --- |
