@@ -214,6 +214,17 @@ public sealed class DeploySmokeTestTests
         string? body = null;
         using var handler = new StubHandler(request =>
         {
+            if (request.RequestUri?.AbsolutePath == "/api/shards")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = System.Net.Http.Json.JsonContent.Create(new[]
+                    {
+                        new { id = "local-shard-1", worldId = "development-world-2" }
+                    })
+                };
+            }
+
             if (request.RequestUri?.AbsolutePath == "/api/content")
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
@@ -235,6 +246,8 @@ public sealed class DeploySmokeTestTests
             () => api.JoinAsync("token", "local-shard-1", Guid.NewGuid(), TestContext.Current.CancellationToken));
 
         using var request = System.Text.Json.JsonDocument.Parse(body!);
+        Assert.Equal("development-world-2", request.RootElement.GetProperty("worldId").GetString());
+        Assert.NotEmpty(request.RootElement.GetProperty("collisionRevision").GetString()!);
         Assert.Equal("current", request.RootElement.GetProperty("contentRevision").GetString());
         Assert.Equal(RealtimeProtocol.Version, request.RootElement.GetProperty("protocolVersion").GetInt32());
         Assert.Equal(

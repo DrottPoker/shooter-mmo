@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "25ff241c78a81ba15e063e889a91d14a1319ad858cb6d31cd1673e8f9e100673",
+  "revision": "233f46b7ba4ce921c7143dd8bbbe6f1bb87963778c34d37b38384307b7dee060",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -133,8 +133,16 @@
       "text": "Level {level}  \u00B7  {body}  \u00B7  {gold} gold"
     },
     {
+      "key": "ui/characters/checking-versions",
+      "text": "Checking game and shard versions..."
+    },
+    {
       "key": "ui/characters/choose-character",
       "text": "Choose a character."
+    },
+    {
+      "key": "ui/characters/connecting",
+      "text": "Connecting to the shard..."
     },
     {
       "key": "ui/characters/create-character",
@@ -155,6 +163,10 @@
     {
       "key": "ui/characters/downloading",
       "text": "Downloading game content... {done} / {total} MB"
+    },
+    {
+      "key": "ui/characters/downloading-kb",
+      "text": "Downloading game content... {done} / {total} kB"
     },
     {
       "key": "ui/characters/enter-failed",
@@ -215,6 +227,10 @@
     {
       "key": "ui/characters/loading-selection",
       "text": "Loading characters and shards..."
+    },
+    {
+      "key": "ui/characters/loading-world",
+      "text": "Loading the world..."
     },
     {
       "key": "ui/characters/log-out",

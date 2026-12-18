@@ -415,9 +415,11 @@ Roll back the services and content together, respecting the migration rules
 above. The next Enter World can restore an older compatible set from the
 build, cache or server.
 
-This admission contract requires one client rollout. Distribute a build that
-sends `contentRevision` before enforcing it. Older builds receive
-`client_update_required`. Upgrade GameService and the workers together for the
+Distribute clients and join tools that send the
+[required fields](SERVICE_FEATURES.md#versions-of-a-join) before enforcing
+them. The loading screen needs a new client. Deploy GameService with a
+versioned manifest before that client, which refuses entry without the
+complete revision. Upgrade GameService and the workers together for the
 required heartbeat field. Later compatible data changes follow
 [Server-First Updates](PROJECT_ARCHITECTURE.md#server-first-updates).
 

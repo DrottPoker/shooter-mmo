@@ -261,6 +261,8 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
             characterId,
             RealtimeProtocol.Version,
             GameSimulationCompatibility.Revision,
+            "development-world-1",
+            "integration-collision-revision",
             ContentRevision: FixtureContentRevision);
     }
 

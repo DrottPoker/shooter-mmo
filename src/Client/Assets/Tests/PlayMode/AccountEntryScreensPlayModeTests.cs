@@ -100,6 +100,52 @@ namespace Mmorpg.Client.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator EnterWorldCoversSelectionUntilTheContentCheckFailsAndAllowsAnotherAttempt()
+        {
+            PlayModeClient.Session.SignIn(new AuthResponse
+            {
+                accountId = Guid.NewGuid().ToString(),
+                username = "join_probe",
+                sessionToken = "unreachable-token"
+            });
+            LogAssert.Expect(LogType.Error, new Regex("API request failed: network_error"));
+            yield return LoadScene(SceneNames.CharacterSelect);
+            var panel = UnityEngine.Object.FindAnyObjectByType<CharacterSelectPanel>();
+            yield return WaitUntilIdle(() => panel.IsBusy);
+            var loading = UnityEngine.Object.FindAnyObjectByType<ShardLoadingScreen>();
+            var texts = BundledTexts();
+            var shard = Shard("Local Shard", true);
+            panel.State.SetCharacters(new[] { Character("Mira") }, null);
+            panel.State.SetShards(new[] { shard }, null);
+
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                LogAssert.Expect(LogType.Error, new Regex("API request failed: 409 content_unavailable"));
+                panel.BeginJoin();
+                panel.BeginJoin();
+                Assert.That(panel.IsBusy, Is.True);
+                Assert.That(loading.IsVisible, Is.True);
+                var canvas = Page(loading, "ShardLoadingCanvas").GetComponent<Canvas>();
+                Assert.That(canvas.sortingOrder, Is.GreaterThan(UiLayers.SortingOrder(UiLayer.DeathOverlay)));
+                Assert.That(canvas.GetComponent<GraphicRaycaster>(), Is.Not.Null);
+                AssertEntryFrame(canvas, "Destination");
+                Assert.That(Page(canvas, "Heading").GetComponent<TMP_Text>().text, Is.EqualTo(shard.displayName));
+                Assert.That(canvas.GetComponentsInChildren<TMP_Text>().Select(text => text.text),
+                    Does.Contain(texts.Get("ui/login/checking-content")));
+
+                loading.SetDownload("Downloading", 1, 4);
+                Assert.That(((RectTransform)Page(canvas, "Progress").transform).anchorMax.x, Is.EqualTo(0.25f));
+                yield return WaitUntilIdle(() => panel.IsBusy);
+                Assert.That(loading.IsVisible, Is.False);
+                Assert.That(canvas == null, Is.True);
+                Assert.That(panel.StatusText, Is.EqualTo(texts.Get("message/content_unavailable")));
+                Assert.That(PlayModeClient.Session.ActiveSimulationSession, Is.Null);
+                Assert.That(panel.State.SelectedShard, Is.SameAs(shard));
+                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(SceneNames.CharacterSelect));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator LoginShowsWhyAnUnansweredRequestFailedAndEnablesTheFormAgain()
         {
             yield return LoadScene(SceneNames.LoginMenu);

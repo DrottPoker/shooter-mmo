@@ -9,5 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shared\DotNet\GameProtocol\Mmorpg.GameProtocol.csproj" />
     <ProjectReference Include="..\SimulationBotClient\Mmorpg.Tools.SimulationBotClient.csproj" />
+    <Content Include="..\..\src\Shared\WorldData\Generated\WorldCollision\**\manifest.json"
+             Link="WorldData\Worlds\%(RecursiveDir)Collision\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

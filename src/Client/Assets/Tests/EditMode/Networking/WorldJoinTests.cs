@@ -53,7 +53,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             WorldJoinResult result = null;
             var routine = new TestRoutine(join.Run(
-                "character-1", "Hero", RealtimeHubMessages.ShardId, null, null, value => result = value, Refresh));
+                "character-1", "Hero", RealtimeHubMessages.ShardId, RealtimeHubMessages.WorldId, null, value => result = value, Refresh));
             Assert.That(routine.Step(), Is.True);
             Assert.That(tickets.Last.Sent.contentRevision, Is.EqualTo("old"));
             tickets.Last.Refuse(stale);
@@ -84,19 +84,22 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(request.collisionRevision, Is.EqualTo(RealtimeHubHarness.BakedCollisionRevision));
         }
 
-        // A client without the collision data of a World names no World, so GameService judges
-        // only the versions of its code, and the later check says why the World cannot load.
         [TestCase("a-world-this-client-does-not-have")]
         [TestCase("")]
         [TestCase(null)]
-        public void AWorldWithoutBakedCollisionDataNamesNoWorldAndNoCollisionRevision(string worldId)
+        public void AWorldWithoutBakedCollisionDataCannotRequestATicket(string worldId)
         {
-            var request = WorldJoin.CreateRequest("character-1", worldId, "content-1");
+            var session = new ClientSession(RealtimeHubHarness.Settings, () => "current");
+            var tickets = new FakeJoinTickets();
+            var join = new WorldJoin(session, tickets, harness.Hub.Session);
+            WorldJoinResult result = null;
+            var routine = new TestRoutine(join.Run(
+                "character-1", "Hero", RealtimeHubMessages.ShardId, worldId, null, value => result = value));
 
-            Assert.That(request.protocolVersion, Is.EqualTo(RealtimeProtocol.Version));
-            Assert.That(request.simulationRevision, Is.EqualTo(GameSimulationCompatibility.Revision));
-            Assert.That(request.worldId, Is.Null.Or.Empty);
-            Assert.That(request.collisionRevision, Is.Null.Or.Empty);
+            Assert.That(routine.Step(), Is.False);
+            Assert.That(tickets.Requests, Is.Empty);
+            Assert.That(result.JoinError.Code, Is.EqualTo("incompatible_world_data"));
+            Assert.That(harness.Transport.IsStarted, Is.False);
         }
 
         // The whole path: the request that the join sends carries the versions, and GameService's

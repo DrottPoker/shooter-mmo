@@ -123,11 +123,20 @@ namespace Mmorpg.Client.Networking
             var token = clientSession.SessionToken;
             for (var attempt = 0; attempt < 2; attempt++)
             {
+                var request = CreateRequest(characterId, worldId, clientSession.ContentRevision);
+                if (string.IsNullOrEmpty(request.collisionRevision))
+                {
+                    onDone(WorldJoinResult.Failed(null, new RealtimeClientError(
+                        RealtimeClientErrorKind.Validation, "incompatible_world_data",
+                        "The client cannot read the collision manifest for this World.")));
+                    yield break;
+                }
+
                 yield return tickets.CreateJoinTicket(
                     clientSession.Settings.GameServiceBaseUrl,
                     token,
                     shardId,
-                    CreateRequest(characterId, worldId, clientSession.ContentRevision),
+                    request,
                     value =>
                     {
                         sampledAt = UnityEngine.Time.realtimeSinceStartupAsDouble;
@@ -198,7 +207,7 @@ namespace Mmorpg.Client.Networking
 
         // The join request of this client: its protocol version and simulation revision, and the
         // collision revision that it baked for the World, when it has the World's collision data.
-        // A client without it names no World, and GameService leaves the data to the later check.
+        // An incomplete request cannot be sent.
         internal static JoinShardRequest CreateRequest(string characterId, string worldId, string contentRevision)
         {
             var request = new JoinShardRequest

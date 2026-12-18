@@ -298,6 +298,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase("a newer protocol version", "incompatible_protocol")]
         [TestCase("an older protocol version", "shard_not_updated")]
         [TestCase("another simulation revision", "incompatible_simulation")]
+        [TestCase("missing collision manifest", "incompatible_world_data")]
         [TestCase("other collision data for the World", "incompatible_world_data")]
         public void AJoinThatCannotStartFailsBeforeTheTransportStarts(string placementCase, string code)
         {
@@ -324,6 +325,9 @@ namespace Mmorpg.Client.Tests.EditMode
                     break;
                 case "another simulation revision":
                     placement.endpoint.simulationRevision = "another-simulation";
+                    break;
+                case "missing collision manifest":
+                    placement.shard.worldId = "unknown-world";
                     break;
                 default:
                     // The worker's collision revision of the World is not the one baked into this

@@ -47,6 +47,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         private AuthResponse account;
         private string sessionToken;
         private string characterId;
+        private string worldId;
         private JoinShardResponse ticket;
         private ActiveSimulationSessionResponse joined;
         private ushort lastBodySeconds;
@@ -246,6 +247,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             var shard = Array.Find(shards, candidate => candidate.id == ShardId);
             Assert.That(shard, Is.Not.Null, "GameService lists no " + ShardId + ".");
             Assert.That(shard.isOnline, Is.True, ShardId + " is not online.");
+            worldId = shard.worldId;
         }
 
         // Asks for tickets until one names the worker that the script started, and with
@@ -262,7 +264,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                     BaseUrl,
                     sessionToken,
                     ShardId,
-                    WorldJoin.CreateRequest(characterId, null, PlayModeClient.Session.ContentRevision),
+                    WorldJoin.CreateRequest(characterId, worldId, PlayModeClient.Session.ContentRevision),
                     value => result = value,
                     value => error = value);
                 AssertNoApiError(error, "asking for a join ticket");

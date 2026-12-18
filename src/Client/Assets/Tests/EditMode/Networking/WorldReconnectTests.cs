@@ -238,6 +238,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase("shard_not_updated")]
         [TestCase("incompatible_simulation")]
         [TestCase("incompatible_world_data")]
+        [TestCase("shard_world_changed")]
         [TestCase("client_update_required")]
         [TestCase("content_refresh_required")]
         public void ATicketRefusedOverVersionsGivesUpAtOnceWithTheTextOfTheRefusal(string code)

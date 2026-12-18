@@ -363,6 +363,7 @@ ClientBootstrap (Mmorpg.Client.App, the composition root, survives scene changes
   |   +-- CombatClientState
   +-- AbilityClientController
   +-- WorldInputFocus and GameMessageLog
+  +-- ShardLoadingScreen (covers the join and the first World view)
   +-- PlayerBodyLookSetting with PlayerLookLink, and PlayerEquipment
   +-- PlayerBodyTintSetting and WorldDebugViewSettings
   +-- account-session validation, and the release of a World scene left outside the panels
@@ -618,7 +619,10 @@ complete bundled set and logs the reason as a warning with the code
 
 The report computes its revision from the files actually selected, even when
 they came from the build. Enter World rechecks the manifest before looking
-up the scene. When unchanged this costs one small request. Every `WorldJoin`
+up the scene. A manifest without the combined revision can supply startup
+text but cannot authorize entry. When unchanged this costs one small request.
+If a bundled catalog failed to load, the refresh skips bundled copies and
+revalidates cached or downloaded files. Every `WorldJoin`
 includes the active asset revision in the combined hash when a release is
 installed. On a reconnect the loaded World keeps its current set.
 GameService compares the revision and the
@@ -1469,8 +1473,8 @@ before it opens UDP. `WorldJoin` names the client's protocol version and
 simulation revision in the join request, and the baked collision revision of the
 World that the Shard's list entry names, which `UnityWorldCollisionLoader.TryReadRevision`
 reads from the World's collision manifest without loading a chunk or the World
-scene, so GameService refuses a mismatch before it issues a ticket. A World
-whose collision data the client does not have is not named. Then
+scene, so GameService refuses a mismatch before it issues a ticket. An
+unreadable manifest stops the client before it requests a ticket. Then
 `RealtimeSession.Join` checks the placement that GameService answered, as the
 second line of defence, before the transport starts, before any ticket is spent
 and before a body appears for other players; the check of the acceptance in
@@ -1481,7 +1485,7 @@ A reconnect meets the same refusals from GameService and from its own check, and
 both give up at once, because waiting does not change them. The notice that
 CharacterSelect shows is then the text of the refusal instead of `reconnect_failed`,
 so the player learns which side to update. `ReconnectRules.VersionRefusalCodes`
-lists the four codes, and `ReconnectRulesTests` keeps the list equal to the codes
+lists the codes, and `ReconnectRulesTests` keeps the list equal to the codes
 that GameService refuses a join with.
 
 ## Downloadable Assets
@@ -1632,10 +1636,16 @@ World scenes are Addressables entries addressed by scene name, and Build Profile
 contain only LoginMenu and CharacterSelect.
 
 Every scene change goes through `ClientSceneLoader`. LoginMenu and
-CharacterSelect load as built-in scenes. After an accepted join, CharacterSelect
-loads the World scene asynchronously and stays visible, with its controls
-disabled, until the World scene replaces it. If the load fails, the panel shows
-the error and `WorldExit` releases the joined simulation session gracefully.
+CharacterSelect load as built-in scenes. The bootstrap owns `ShardLoadingScreen`
+so the same canvas covers the [content refresh](#refresh-before-entering-a-world),
+ticket request, UDP join, asynchronous scene load and first view. Its layer
+blocks input above the HUD and below the reconnect notice. The resolver
+reports verified data files and the asset installer reports transferred bytes
+for its own download. An unsuccessful attempt closes the screen on the
+selection panel. A successful one closes it when `WorldSceneContext.IsWorldShown`
+becomes true. A missing or disabled context or a first view that takes over
+30 seconds returns to CharacterSelect. `WorldExit` releases a joined session
+on load failure. The screen and input handling require a client build.
 Addressables releases the World scene's handle and bundles when the scene
 unloads, so a return to a built-in scene needs no explicit release.
 
@@ -1872,6 +1882,7 @@ sets a canvas order. From the bottom up:
 | `ContextMenu` | 1200 | `TemporaryWorldContextMenu`: the world menu and its hover hint |
 | `Dialogs` | 1300 | The window manager's dialog host |
 | `DeathOverlay` | 1400 | The death overlay, a nested canvas of the combat HUD |
+| `ShardLoading` | 1450 | The loading screen during Shard entry |
 | `ReconnectNotice` | 1500 | `ReconnectNotice` |
 
 No two layers tie. The nameplates, the quest markers, the place cover, the HUD,

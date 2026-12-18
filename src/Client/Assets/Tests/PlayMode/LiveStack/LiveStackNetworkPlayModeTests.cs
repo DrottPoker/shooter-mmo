@@ -108,7 +108,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 yield return CreateAccountAndCharacter();
                 walker = new LiveStackWalker(api, BaseUrl, PlayModeClient.Session.Settings);
                 yield return walker.JoinAndWalk(
-                    ShardId,
+                    shard,
                     Environment.GetEnvironmentVariable(WorkerRuntimeVariable),
                     int.Parse(Variable(DirectPortVariable, "0"), CultureInfo.InvariantCulture));
                 yield return EnterWorld(result);

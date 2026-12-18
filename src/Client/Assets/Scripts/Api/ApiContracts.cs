@@ -166,11 +166,7 @@ namespace Mmorpg.Client.Api
         public string collisionRevision;
     }
 
-    // The join of a character with the versions of this client: the realtime protocol version and
-    // simulation and content revisions, and, when the client has baked collision data for the World it
-    // believes the Shard runs, that World and its collision revision. GameService compares them
-    // with the Shard's worker before it issues a ticket. A blank world id or collision revision
-    // says that the client has no collision data to name.
+    // GameService requires the protocol, simulation, World, collision and content fields for a ticket.
     [Serializable]
     public sealed class JoinShardRequest
     {

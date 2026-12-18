@@ -73,9 +73,10 @@ deliberately keep the client open.
 4. In CharacterSelect, enter a name, click `Create Character`, choose the
    character and `Local Shard 1`, and click `Enter World`.
 
-Expected result: CharacterSelect reports `Joined shard local-shard-1 as <name>.
-Loading DevelopmentWorld2.`, and the character stands on the spawn pad of the
-town, 18 m south of Mira the Quartermaster.
+Expect the loading screen to name Local Shard 1 and cover the selection
+buttons through the first World view. Fast checks may finish within a frame.
+Pressing Enter again must not start another join. A new character stands
+on the town spawn pad, 18 m south of Mira the Quartermaster.
 [Development Worlds](DEVELOPMENT_WORLDS.md#development-world-2-test-world) maps
 the zones that the checks below visit.
 
@@ -430,8 +431,9 @@ Expected result:
   Development`, with `Online <players> / <capacity>` in green or a dimmed
   `Offline` that cannot be chosen. A created character is chosen at once and
   shows `Human Male  ·  100 gold`, or `Human Female`, under its name.
-- `DevelopmentWorld2` loads. The local player appears only after the accepted
-  join, at the World's spawn.
+- The [loading screen](GAME_FEATURES.md#shard-entry-and-exit) covers the
+  transition into `DevelopmentWorld2`. No HUD appears over a black World.
+  The local player appears only after the accepted join, at the World's spawn.
 - The `Network` tab shows the state `Joined`, `local-shard-1 /
   development-world-2`, worker `local-simulation-worker-1` with its runtime, the
   endpoint `127.0.0.1:27015 / v<n>` with the current protocol version, and an
@@ -6228,11 +6230,22 @@ With the worker running and the shard online:
 $protocol = (Get-Content src/Shared/GameProtocol/Schema~/realtime-protocol.json -Raw | ConvertFrom-Json).protocol.version
 $simulation = (Select-String -Path src/Shared/GameSimulation/Runtime/GameSimulationCompatibility.cs -Pattern 'Revision = "([^"]+)"').Matches[0].Groups[1].Value
 $content = (Invoke-RestMethod http://localhost:5000/api/content).contentRevision
+$world = (Invoke-RestMethod http://localhost:5000/api/shards |
+  ForEach-Object { $_ } | Where-Object id -eq "local-shard-1").worldId
+$collision = (Get-Content "src/Shared/WorldData/Generated/WorldCollision/$world/manifest.json" -Raw | ConvertFrom-Json).Revision
+$request = @{
+  characterId = $character.id
+  protocolVersion = $protocol
+  simulationRevision = $simulation
+  contentRevision = $content
+  worldId = $world
+  collisionRevision = $collision
+}
 $join = Invoke-RestMethod http://localhost:5000/api/shards/local-shard-1/join `
   -Method Post `
   -Headers $headers `
   -ContentType "application/json" `
-  -Body (@{ characterId = $character.id; protocolVersion = $protocol; simulationRevision = $simulation; contentRevision = $content } | ConvertTo-Json)
+  -Body ($request | ConvertTo-Json)
 $join.shard.id
 $join.shard.worldId
 $join.endpoint
@@ -6240,8 +6253,8 @@ $join.joinTicketId
 [Convert]::FromBase64String($join.transportKey).Length
 ```
 
-The request names the protocol version and simulation revision of the code that
-the stack runs, as a client does; without them GameService refuses the join, as
+The request uses the checked-in code and collision manifest for the selected
+World and the current content revision. GameService checks all of them as
 [Versions Of A Join](#versions-of-a-join) shows. Expected result: `local-shard-1`,
 `development-world-2`, an endpoint that
 names `local-simulation-worker-1`, its current runtime, host `127.0.0.1`, and
@@ -6284,10 +6297,12 @@ Test-ShardJoin @{ protocolVersion = $previous - 1; simulationRevision = $sim; co
 Test-ShardJoin @{ protocolVersion = $v + 1; simulationRevision = $sim; contentRevision = $content }
 Test-ShardJoin @{ protocolVersion = $v; simulationRevision = "another-simulation"; contentRevision = $content }
 Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content; worldId = $join.shard.worldId; collisionRevision = "another-collision" }
-Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim }
-Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = "stale" }
-Test-ShardJoin @{ protocolVersion = $previous; simulationRevision = $sim; contentRevision = $content }
+Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content }
 Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevision = $content; worldId = "another-world"; collisionRevision = "another-collision" }
+$data = @{ worldId = $world; collisionRevision = $collision; simulationRevision = $sim }
+Test-ShardJoin ($data + @{ protocolVersion = $v })
+Test-ShardJoin ($data + @{ protocolVersion = $v; contentRevision = "stale" })
+Test-ShardJoin ($data + @{ protocolVersion = $previous; contentRevision = $content })
 ```
 
 | Request, in order | Expected output |
@@ -6297,13 +6312,14 @@ Test-ShardJoin @{ protocolVersion = $v; simulationRevision = $sim; contentRevisi
 | Newer than the worker | `shard_not_updated` |
 | Wrong simulation | `incompatible_simulation` |
 | Wrong collision for this World | `incompatible_world_data` |
+| Missing World and collision | `incompatible_world_data` |
+| Collision for a different World | `shard_world_changed` |
 | Missing content revision | `client_update_required` |
 | Stale content revision | `content_refresh_required` |
 | Supported older client with current content | The value of `$previous` |
-| Collision for a different World | The value of `$v` |
 
-The first seven requests return HTTP 409 and leave the outstanding ticket
-intact. With monitoring enabled, expect the first five to increment
+All requests except the last return HTTP 409 and leave the outstanding ticket
+intact. With monitoring enabled, expect the first seven to increment
 `game_service_placement_join_refusals_total` by Shard and reason. Each
 successful request replaces the pending ticket. The helper prints only the
 selected version or error code.
@@ -6319,8 +6335,9 @@ reject a switch of versions on the same connection.
 
 For the player-facing check, use a build with an unsupported wire version
 against the local stack. On CharacterSelect, choose the online Shard and
-press `Enter World`. Expect the [version message](GAME_FEATURES.md#version-messages)
-for that build and no World entry. Repeat with a matching build and expect
+press `Enter World`. Expect the loading screen to close and the
+[version message](GAME_FEATURES.md#version-messages) to appear without
+entering the World. Repeat with a matching build and expect
 the World to load. In an open Editor, test the same refusals during
 reconnect without modifying the worker registry.
 

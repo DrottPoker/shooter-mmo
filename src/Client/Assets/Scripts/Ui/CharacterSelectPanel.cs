@@ -30,6 +30,7 @@ namespace Mmorpg.Client.Ui
 
         private ApiClient apiClient;
         private WorldJoin worldJoin;
+        private ShardLoadingScreen loading;
         private Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refreshContent;
         private ClientSession clientSession;
         private ClientSessionRecovery recovery;
@@ -66,12 +67,14 @@ namespace Mmorpg.Client.Ui
             TextCatalog messageTexts,
             ClientNotices clientNotices,
             string notice,
-            SocialWindow social = null,
-            UiPanelStyle panelStyle = null,
-            Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refresh = null)
+            SocialWindow social,
+            UiPanelStyle panelStyle,
+            ShardLoadingScreen loadingScreen,
+            Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refresh)
         {
             panels = panelStyle ?? UiPanelStyle.Default;
-            refreshContent = refresh;
+            loading = loadingScreen;
+            refreshContent = refresh ?? throw new ArgumentNullException(nameof(refresh));
             socialWindow = social;
             this.social = socialWindow != null ? socialWindow.Social : null;
             clientSession = session;
@@ -369,47 +372,36 @@ namespace Mmorpg.Client.Ui
 
         private IEnumerator RefreshContent(Action<ApiError> complete)
         {
-            SetStatus(texts.Get("ui/login/checking-content"), panels.TextSecondary);
+            loading.SetStage(texts.Get("ui/login/checking-content"));
             yield return refreshContent(state.SelectedShard.worldId, ShowDownload, complete);
+            loading.SetStage(texts.TryGet("ui/characters/checking-versions", out var checking)
+                ? checking : texts.Get("ui/login/checking-content"));
         }
 
         private void ShowDownload(long done, long total)
         {
-            SetStatus(texts.Format("ui/characters/downloading",
-                MessageArgument.Text("done", (done / 1048576d).ToString("0.0")),
-                MessageArgument.Text("total", (total / 1048576d).ToString("0.0"))), panels.TextSecondary);
+            var small = total < 1000000 && texts.TryGet("ui/characters/downloading-kb", out _);
+            var unit = small ? 1000d : 1000000d;
+            loading.SetDownload(texts.Format(small ? "ui/characters/downloading-kb" : "ui/characters/downloading",
+                MessageArgument.Text("done", (done / unit).ToString("0.0")),
+                MessageArgument.Text("total", (total / unit).ToString("0.0"))), done, total);
         }
 
         private IEnumerator JoinSelectedShardRoutine()
         {
             var character = state.SelectedCharacter;
             var shard = state.SelectedShard;
-            // A new World can exist only in the release. Load it before testing local addresses.
-            if (refreshContent != null)
+            loading.Show(panels, shard.displayName, texts.Get("ui/login/checking-content"));
+            // Draw the screen before reading any local catalogs or collision manifests.
+            yield return null;
+            ApiError refreshError = null;
+            yield return RefreshContent(error => refreshError = error);
+            if (HandleError(refreshError))
             {
-                ApiError refreshError = null;
-                yield return RefreshContent(error => refreshError = error);
-                if (HandleError(refreshError))
-                {
-                    yield break;
-                }
-            }
-
-            if (!WorldSceneCatalog.TryResolveScene(
-                    shard.worldId,
-                    out var worldSceneName,
-                    out var worldSceneError))
-            {
-                SetJoinError(JoinFailed(shard, WorldSceneUnavailable(worldSceneError)));
                 yield break;
             }
 
-            if (!ClientSceneLoader.IsWorldSceneAvailable(worldSceneName))
-            {
-                SetJoinError(SceneMissing(shard, worldSceneName));
-                yield break;
-            }
-
+            string worldSceneName = null;
             clientSession.Select(character, shard);
 
             // The ticket and the join are the part that the reconnect shares; the ticket's World
@@ -422,7 +414,7 @@ namespace Mmorpg.Client.Ui
                 shard.worldId,
                 ticket => AcceptTicket(shard, ticket, out worldSceneName),
                 result => join = result,
-                refreshContent == null ? null : RefreshContent);
+                RefreshContent);
 
             switch (join.Status)
             {
@@ -444,13 +436,13 @@ namespace Mmorpg.Client.Ui
             var activeSession = join.Session;
             clientSession.EnterWorld(activeSession);
             AccountEntryPreferences.RememberWorldEntry(character.id, shard.id);
-            SetStatus(
-                texts.Format(
-                    "ui/characters/joined",
+            // An older compatible text table still has the combined join message.
+            loading.SetStage(texts.TryGet("ui/characters/loading-world", out var loadingWorld)
+                ? loadingWorld
+                : texts.Format("ui/characters/joined",
                     MessageArgument.Text("shard", activeSession.shardId),
                     MessageArgument.Text("character", activeSession.characterName),
-                    MessageArgument.Text("scene", worldSceneName)),
-                panels.SuccessColor);
+                    MessageArgument.Text("scene", worldSceneName)));
 
             // A successful load replaces this scene and ends the routine. A failed load keeps
             // CharacterSelect, so the World exit releases the joined session.
@@ -492,6 +484,8 @@ namespace Mmorpg.Client.Ui
                 return false;
             }
 
+            loading.SetStage(texts.TryGet("ui/characters/connecting", out var connecting)
+                ? connecting : texts.Get("ui/characters/entering-world"));
             clientSession.Select(clientSession.SelectedCharacter, ticket.shard);
             return true;
         }
@@ -513,6 +507,12 @@ namespace Mmorpg.Client.Ui
         private IEnumerator RunOperation(ClientOperation operation, IEnumerator routine)
         {
             yield return routine;
+            // A successful scene switch destroys the panel. Only a failed join returns here.
+            if (operation == ClientOperation.JoinShard)
+            {
+                loading.Close();
+            }
+
             operationState.Complete(operation);
             RefreshBusy();
         }

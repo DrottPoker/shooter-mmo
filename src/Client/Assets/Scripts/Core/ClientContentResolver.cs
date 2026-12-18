@@ -55,7 +55,8 @@ namespace Mmorpg.Client.Core
         }
 
         // Runs once; the callback always receives a complete set.
-        public IEnumerator Resolve(Action<ClientContentReport> onResolved, ClientContentReport installed = null)
+        public IEnumerator Resolve(Action<ClientContentReport> onResolved, ClientContentReport installed = null,
+            Action<long, long> progress = null)
         {
             if (onResolved == null)
             {
@@ -65,13 +66,13 @@ namespace Mmorpg.Client.Core
             warnings.Clear();
             clock = Stopwatch.StartNew();
             var outcome = new Outcome();
-            yield return ResolveServed(outcome, installed);
+            yield return ResolveServed(outcome, installed, progress);
             onResolved(outcome.Files != null
                 ? new ClientContentReport(outcome.Files, string.Empty, string.Empty, warnings.ToArray(), outcome.AssetReleaseUrl)
                 : ClientContentReport.Bundled(requests, outcome.FallbackCode, outcome.FallbackDiagnostic, warnings.ToArray()));
         }
 
-        private IEnumerator ResolveServed(Outcome outcome, ClientContentReport installed)
+        private IEnumerator ResolveServed(Outcome outcome, ClientContentReport installed, Action<long, long> progress)
         {
             if (!TryCreateHttpUrl(gameServiceBaseUrl + ManifestPath, out var manifestUrl))
             {
@@ -111,6 +112,13 @@ namespace Mmorpg.Client.Core
                 yield break;
             }
 
+            // Legacy servers can supply startup text but cannot confirm the set needed to play.
+            if (installed != null && string.IsNullOrEmpty(manifest.Revision))
+            {
+                outcome.Fail(ClientContentReport.UnavailableCode, "The server did not name the complete content revision.");
+                yield break;
+            }
+
             if (installed != null && !installed.FellBackToBundled && !ignoreBundledContent
                 && manifest.Revision == ContentRevision.WithAssets(installed.Revision, ClientAssets.ReleaseRevision)
                 && manifest.AssetReleaseUrl == installed.AssetReleaseUrl)
@@ -121,6 +129,8 @@ namespace Mmorpg.Client.Core
             }
 
             var files = new ClientContentFile[requests.Count];
+            var missing = new List<int>();
+            long total = 0;
             for (var index = 0; index < requests.Count; index++)
             {
                 var request = requests[index];
@@ -139,6 +149,16 @@ namespace Mmorpg.Client.Core
                     continue;
                 }
 
+                missing.Add(index);
+                total += Math.Min(entry.SizeBytes, MaximumFileBytes);
+            }
+
+            long received = 0;
+            foreach (var index in missing)
+            {
+                var request = requests[index];
+                var entry = entries[index];
+                progress?.Invoke(received, total);
                 string downloaded = null;
                 yield return Download(request, entry, outcome, text => downloaded = text);
                 if (downloaded == null)
@@ -147,6 +167,8 @@ namespace Mmorpg.Client.Core
                 }
 
                 files[index] = new ClientContentFile(request.Kind, request.Id, request.Locale, entry.Revision, ClientContentSource.Downloaded, downloaded);
+                received += entry.SizeBytes;
+                progress?.Invoke(received, total);
             }
 
             for (var index = 0; index < requests.Count; index++)

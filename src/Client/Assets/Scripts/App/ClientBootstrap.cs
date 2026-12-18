@@ -54,6 +54,7 @@ namespace Mmorpg.Client.App
         private UnityWebContentTransport contentTransport;
         private ClientContentReport contentReport;
         private ContentCheckPanel contentCheckPanel;
+        private ShardLoadingScreen shardLoading;
         private RealtimeSimulationClient simulationClient;
         private InventoryClientController inventoryController;
         private QuestClientController questController;
@@ -197,6 +198,9 @@ namespace Mmorpg.Client.App
             }
 
             uiTheme = UiTheme.Load(out uiThemeHandle);
+            shardLoading = GetOrAddComponent<ShardLoadingScreen>();
+            inputFocus.AddCapture(() => shardLoading.IsVisible);
+            inputFocus.AddKeyboardCapture(() => shardLoading.IsVisible);
             apiClient = new ApiClient(clientSession.Settings.RequestTimeoutSeconds);
             socialClient = GetOrAddComponent<SocialClient>();
             socialClient.Initialize(clientSession, apiClient);
@@ -306,22 +310,22 @@ namespace Mmorpg.Client.App
                 : "unavailable";
         }
 
-        private ClientContentResolver CreateResolver(IReadOnlyList<ClientContentRequest> requests)
+        private ClientContentResolver CreateResolver(IReadOnlyList<ClientContentRequest> requests, bool repair = false)
         {
             return new ClientContentResolver(
                 clientSession.Settings.GameServiceBaseUrl,
                 contentTransport,
                 new ClientContentCache(Path.Combine(Application.persistentDataPath, ContentCacheFolder)),
                 requests,
-                Debug.isDebugBuild && PlayerPrefs.GetInt(ClientContentResolver.IgnoreBundledContentPreference, 0) == 1);
+                repair || Debug.isDebugBuild && PlayerPrefs.GetInt(ClientContentResolver.IgnoreBundledContentPreference, 0) == 1);
         }
 
         private IEnumerator RefreshContent(string worldId, Action<long, long> progress, Action<ApiError> complete)
         {
             var token = clientSession.SessionToken;
-            var resolver = CreateResolver(BundledContentRequests(config));
+            var resolver = CreateResolver(BundledContentRequests(config), InstalledContentRevision() == "unavailable");
             ClientContentReport next = null;
-            yield return resolver.Resolve(value => next = value, contentReport);
+            yield return resolver.Resolve(value => next = value, contentReport, progress);
             var code = next.UpdateRequired ? ClientContentReport.UpdateRequiredCode : ClientContentReport.UnavailableCode;
             var error = next.FallbackDiagnostic;
             ClientAssetRelease release = null;
@@ -336,7 +340,7 @@ namespace Mmorpg.Client.App
                     error = "The account changed during refresh.";
                 }
 
-                if (string.IsNullOrEmpty(error) && TryApplyRelease(next, release, worldId, out error))
+                if (string.IsNullOrEmpty(error) && TryApplyRelease(next, release, worldId, out code, out error))
                 {
                     complete(null);
                     yield break;
@@ -355,8 +359,10 @@ namespace Mmorpg.Client.App
         }
 
         // Probe the new locator without yielding. Restore the last good one on any validation failure.
-        internal bool TryApplyRelease(ClientContentReport next, ClientAssetRelease release, string worldId, out string error)
+        internal bool TryApplyRelease(ClientContentReport next, ClientAssetRelease release, string worldId,
+            out string code, out string error)
         {
+            code = ClientContentReport.UnavailableCode;
             if (clientSession.ActiveSimulationSession != null || simulationClient.Session.IsJoined
                 || SceneManager.GetActiveScene().name != SceneNames.CharacterSelect)
             {
@@ -373,11 +379,16 @@ namespace Mmorpg.Client.App
             var success = false;
             try
             {
-                if (release != null
-                    && (!WorldSceneCatalog.TryResolveScene(worldId, out var scene, out error)
-                        || !ClientSceneLoader.IsWorldSceneAvailable(scene)
-                        || !UnityWorldCollisionLoader.TryReadRevision(worldId, out _, out error)))
+                if (!WorldSceneCatalog.TryResolveScene(worldId, out var scene, out error)
+                    || !ClientSceneLoader.IsWorldSceneAvailable(scene))
                 {
+                    code = CharacterSelectPanel.WorldSceneUnavailableCode;
+                    return false;
+                }
+
+                if (!UnityWorldCollisionLoader.TryReadRevision(worldId, out _, out error))
+                {
+                    code = "incompatible_world_data";
                     return false;
                 }
 
@@ -716,15 +727,44 @@ namespace Mmorpg.Client.App
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             // A World scene left outside the panel flow releases its World through the exit.
+            var isWorld = WorldSceneCatalog.IsWorldScene(scene.name);
             if (WorldSceneCatalog.IsWorldScene(previousSceneName)
-                && !WorldSceneCatalog.IsWorldScene(scene.name)
+                && !isWorld
                 && clientSession.ActiveSimulationSession != null)
             {
                 StartCoroutine(worldExit.Release(clientSession.ActiveSimulationSession));
             }
 
+            if (mode == LoadSceneMode.Single && !isWorld)
+            {
+                shardLoading.Close();
+            }
+
             previousSceneName = scene.name;
             ComposeScene(scene);
+        }
+
+        private IEnumerator WaitForWorld(Scene scene, WorldSceneContext context)
+        {
+            shardLoading.SetStage(texts.Get("ui/characters/entering-world"));
+            var deadline = Time.realtimeSinceStartupAsDouble + 30;
+            while (shardLoading.IsVisible && SceneManager.GetActiveScene() == scene)
+            {
+                if (context == null || !context.isActiveAndEnabled || Time.realtimeSinceStartupAsDouble >= deadline)
+                {
+                    notices.Post(CharacterSelectPanel.WorldSceneLoadFailedCode);
+                    ClientSceneLoader.LoadCharacterSelect();
+                    yield break;
+                }
+
+                if (context.IsWorldShown)
+                {
+                    shardLoading.Close();
+                    yield break;
+                }
+
+                yield return null;
+            }
         }
 
         private IEnumerator MonitorAccountSessionRoutine()
@@ -776,7 +816,7 @@ namespace Mmorpg.Client.App
             // Every window and panel of the scene stands on its one window manager, which also
             // runs Escape and the interface's keys.
             var windowManager = AddSceneComponentIfMissing<UiWindowManager>(
-                manager => manager.Initialize(uiTheme, texts, localPlayer, inputFocus));
+                manager => manager.Initialize(uiTheme, texts, localPlayer, inputFocus, shardLoading));
             if (scene.name == SceneNames.LoginMenu)
             {
                 AddSceneComponentIfMissing<LoginMenuPanel>(
@@ -801,6 +841,7 @@ namespace Mmorpg.Client.App
                         TakeExitNotice(),
                         socialWindow,
                         uiTheme.Panels,
+                        shardLoading,
                         RefreshContent));
                 return;
             }
@@ -880,6 +921,11 @@ namespace Mmorpg.Client.App
                     undrawnBoxes);
                 sceneContext = sceneContext != null ? sceneContext : context;
                 context.AddEntryReadiness(placePresenter);
+            }
+
+            if (shardLoading.IsVisible)
+            {
+                StartCoroutine(WaitForWorld(scene, sceneContext));
             }
 
 #if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR

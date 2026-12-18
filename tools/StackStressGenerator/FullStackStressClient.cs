@@ -154,6 +154,8 @@ public sealed class FullStackStressClient(
     public async Task<FullStackJoinShardResponse> JoinShardAsync(
         string sessionToken,
         string shardId,
+        string worldId,
+        string collisionRevision,
         Guid characterId,
         CancellationToken cancellationToken)
     {
@@ -166,6 +168,8 @@ public sealed class FullStackStressClient(
                 characterId,
                 RealtimeProtocol.Version,
                 GameSimulationCompatibility.Revision,
+                worldId,
+                collisionRevision,
                 revision),
             sessionToken,
             cancellationToken);
@@ -545,6 +549,8 @@ public sealed record FullStackJoinShardRequest(
     Guid CharacterId,
     int ProtocolVersion,
     string SimulationRevision,
+    string WorldId,
+    string CollisionRevision,
     string ContentRevision);
 
 public sealed record FullStackSimulationEndpointResponse(

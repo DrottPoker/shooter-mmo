@@ -72,7 +72,8 @@ namespace Mmorpg.Client.Networking
             "incompatible_protocol",
             "shard_not_updated",
             "incompatible_simulation",
-            "incompatible_world_data"
+            "incompatible_world_data",
+            "shard_world_changed"
         };
 
         public static RealtimeEnding Classify(RealtimeClientError error)
