@@ -218,7 +218,7 @@ namespace Mmorpg.Client.Networking
 
         private void OnTransportReceived(byte[] packet, byte channel, DeliveryMethod deliveryMethod)
         {
-            diagnostics.RecordReceivedPacket(packet.Length);
+            session.OnPacketReceived(packet.Length);
             messages.Dispatch(packet, channel, deliveryMethod);
         }
 

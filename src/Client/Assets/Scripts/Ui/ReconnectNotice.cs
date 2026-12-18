@@ -65,7 +65,8 @@ namespace Mmorpg.Client.Ui
 
         private void Refresh()
         {
-            var active = reconnect != null && reconnect.IsReconnecting;
+            var active = reconnect != null && reconnect.IsReconnecting
+                && reconnect.State != WorldReconnectState.WaitingForTimeout;
             if (panel.gameObject.activeSelf != active)
             {
                 panel.gameObject.SetActive(active);

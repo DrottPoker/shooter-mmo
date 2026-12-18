@@ -2716,11 +2716,11 @@
     },
     {
       "key": "ui/world/reconnecting",
-      "text": "Reconnecting to the world. {seconds} s left."
+      "text": "Trying to reconnect to the world... {seconds} s left."
     },
     {
       "key": "ui/world/saving-paused",
-      "text": "Saving is paused. Items, trade, and quests come back by themselves."
+      "text": "The server can't save your progress right now. You can still move and fight, but you can't loot, trade or complete quests."
     },
     {
       "key": "ui/world/select",

@@ -124,8 +124,11 @@ namespace Mmorpg.Client.Networking
                 return ReconnectAttemptFailure.SignOut;
             }
 
+            // A missed worker heartbeat is not proof of a restart. The ticket must still match.
             if (error.Kind != ApiErrorKind.Http
-                || error.StatusCode >= 500)
+                || error.StatusCode >= 500
+                || error.Code == "shard_unavailable"
+                || error.Code == "simulation_session_worker_unavailable")
             {
                 return ReconnectAttemptFailure.Retry;
             }

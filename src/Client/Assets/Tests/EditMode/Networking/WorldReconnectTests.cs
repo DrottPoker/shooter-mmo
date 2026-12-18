@@ -86,7 +86,7 @@ namespace Mmorpg.Client.Tests.EditMode
             LoseLine();
 
             Assert.That(reconnect.IsReconnecting, Is.True, "The notice over the World shows.");
-            Assert.That(reconnect.SecondsLeft, Is.EqualTo(ClientSettings.DefaultReconnectWindowSeconds));
+            Assert.That(reconnect.SecondsLeft, Is.EqualTo(50));
             Assert.That(session.ActiveSimulationSession.simulationSessionId, Is.EqualTo(LostSessionId), "The World stays.");
             Assert.That(
                 harness.Timeline.Where(entry => entry.StartsWith("Unexpectedly", StringComparison.Ordinal)
@@ -162,7 +162,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Frame();
             Assert.That(harness.TakeFailures(), Is.EqualTo(new[] { "CLIENT realtime_timeout" }));
             Assert.That(reconnect.State, Is.EqualTo(WorldReconnectState.Pausing));
-            harness.Now += WorldReconnect.PauseSeconds;
+            // Start the last join with less than its own timeout left in the window.
+            harness.Now = 152f;
             Frame();
             tickets.Last.Grant(RealtimeHubHarness.Placement("ticket-3"));
             Frame();
@@ -179,6 +180,36 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(harness.Transport.IsStarted, Is.False, "The join that still ran is closed.");
             Assert.That(session.ActiveSimulationSession, Is.Null);
             Assert.That(worldsLeft, Is.EqualTo(1));
+            Assert.That(notices.PendingCode, Is.EqualTo(WorldExit.ReconnectFailedCode));
+        }
+
+        [TestCase("shard_unavailable")]
+        [TestCase("simulation_session_worker_unavailable")]
+        public void AMissedHeartbeatCanRecoverUntilSixtySecondsFromTheLastPacket(string code)
+        {
+            harness.Now = 123f;
+            harness.Deliver(RealtimeProtocol.EncodeGameServiceAvailabilityChanged(true));
+            harness.Now = 135f;
+            harness.Transport.QueueDisconnected(DisconnectReason.Timeout);
+            Frame();
+            Assert.That(harness.TakeFailures(), Is.EqualTo(new[] { "CLIENT connection_lost" }));
+            Assert.That(reconnect.SecondsLeft, Is.EqualTo(48), "A late timeout does not extend the window.");
+
+            harness.Now = 158f;
+            tickets.Last.Refuse(new ApiError(ApiErrorKind.Http, 409, code, "Unavailable.", string.Empty));
+            Frame();
+            Assert.That(reconnect.State, Is.EqualTo(WorldReconnectState.Pausing));
+            harness.Now = 182.9f;
+            Frame();
+            Assert.That(tickets.Requests, Has.Count.EqualTo(2));
+            Assert.That(reconnect.SecondsLeft, Is.EqualTo(1));
+            Assert.That(session.ActiveSimulationSession, Is.Not.Null);
+
+            harness.Now = 183f;
+            Frame();
+            Assert.That(reconnect.State, Is.EqualTo(WorldReconnectState.Idle));
+            Assert.That(session.IsAuthenticated, Is.True);
+            Assert.That(session.ActiveSimulationSession, Is.Null);
             Assert.That(notices.PendingCode, Is.EqualTo(WorldExit.ReconnectFailedCode));
         }
 
@@ -346,7 +377,7 @@ namespace Mmorpg.Client.Tests.EditMode
             LoseLine();
 
             Assert.That(reconnect.IsReconnecting, Is.True);
-            Assert.That(reconnect.SecondsLeft, Is.EqualTo(ClientSettings.DefaultReconnectWindowSeconds));
+            Assert.That(reconnect.SecondsLeft, Is.EqualTo(50));
             Assert.That(tickets.Requests, Has.Count.EqualTo(2));
             Assert.That(session.ActiveSimulationSession.simulationSessionId, Is.EqualTo(RestoredSessionId));
         }
@@ -453,6 +484,7 @@ namespace Mmorpg.Client.Tests.EditMode
         // attempt, which waits for its ticket.
         private void LoseLine()
         {
+            harness.Now += RealtimeHubHarness.TimeoutSeconds;
             harness.Transport.QueueDisconnected(DisconnectReason.Timeout);
             Frame();
             Assert.That(harness.TakeFailures(), Is.EqualTo(new[] { "CLIENT connection_lost" }));

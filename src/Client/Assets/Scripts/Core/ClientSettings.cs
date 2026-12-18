@@ -8,10 +8,8 @@ namespace Mmorpg.Client.Core
     // restore a lost connection. They never change afterwards.
     public sealed class ClientSettings
     {
-        // Mirrors the 20 seconds that SimulationWorker keeps a character's body after its
-        // connection ended. The server decides how long the body stays; this is only how long the
-        // client tries before it gives up.
-        public const int DefaultReconnectWindowSeconds = 20;
+        // Includes the initial silence before the first retry.
+        public const int DefaultReconnectWindowSeconds = 60;
 
         // The environment of settings that come from no environment file, such as a test's.
         public const string UnnamedEnvironment = "unnamed";
@@ -97,7 +95,7 @@ namespace Mmorpg.Client.Core
 
         public int SessionValidationIntervalSeconds { get; }
 
-        // How long after a lost connection the client tries to join the World again.
+        // Total time since the last World packet, including the realtime timeout.
         public int ReconnectWindowSeconds { get; }
 
         public static ClientSettings From(ClientConfig config, ClientBuildInfo build, string gameServiceOverride)

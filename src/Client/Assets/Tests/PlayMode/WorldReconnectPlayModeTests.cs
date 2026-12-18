@@ -51,7 +51,8 @@ namespace Mmorpg.Client.Tests.PlayMode
             var hubObject = new GameObject("Reconnect test hub");
             hubObject.SetActive(false);
             var hub = hubObject.AddComponent<RealtimeSimulationClient>();
-            hub.Initialize(transport, () => Time.realtimeSinceStartup, Settings);
+            var now = 100f;
+            hub.Initialize(transport, () => now, Settings);
             hubObject.SetActive(true);
             var texts = BundledTexts();
             var theme = UiTheme.Load(out var themeHandle);
@@ -88,7 +89,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                     new WorldJoin(session, tickets, hub.Session),
                     exit,
                     recovery,
-                    () => Time.realtimeSinceStartup,
+                    () => now,
                     () => true,
                     routine => hub.StartCoroutine(routine));
                 noticeObject = new GameObject("Reconnect notice");
@@ -106,7 +107,13 @@ namespace Mmorpg.Client.Tests.PlayMode
                 // left, and input neither moves the player nor sends.
                 LogAssert.Expect(LogType.Error, new Regex("connection_lost"));
                 transport.LoseLine();
+                now = 109.9f;
                 yield return Frames(reconnect, 3);
+                Assert.That(notice.IsVisible, Is.False);
+                Assert.That(tickets.Pending, Is.Null);
+                now = 110f;
+                yield return Frames(reconnect, 3);
+                Assert.That(reconnect.SecondsLeft, Is.EqualTo(50));
                 Assert.That(reconnect.IsReconnecting, Is.True);
                 Assert.That(tickets.Pending, Is.Not.Null, "The first attempt asks for a ticket.");
                 Assert.That(notice.IsVisible, Is.True);

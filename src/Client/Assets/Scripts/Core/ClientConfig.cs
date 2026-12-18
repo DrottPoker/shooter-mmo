@@ -13,9 +13,7 @@ namespace Mmorpg.Client.Core
         [SerializeField] private int realtimeTimeoutSeconds = 10;
         [SerializeField] private int sessionValidationIntervalSeconds = 5;
 
-        // How long the client tries to restore a lost connection before it returns to character
-        // select. It mirrors the 20 seconds that the worker keeps the character's body; the server
-        // decides how long the body stays.
+        // From the last World packet to character select, independent of the worker's body timer.
         [SerializeField] private int reconnectWindowSeconds = ClientSettings.DefaultReconnectWindowSeconds;
 
         // The bundled content set: the seed and fallback of the content that the client resolves

@@ -176,20 +176,20 @@ are not implemented.
   Wait for the shard to return, press Refresh, choose a shard and press Enter
   World. A replacement worker requires a new choice even if the shutdown
   notice never arrived.
-- A lost network connection to the same worker keeps the World on screen. A notice in the upper middle of
-  the screen says `CONNECTION LOST` and `Reconnecting to the world. <n> s
-  left.`, counting down from 20, while the client joins the same character
-  again by itself, one attempt after another with a short pause. The character
+- When the network connection drops, the World stays on screen. After
+  10 seconds without contact, a notice in the upper middle of the screen
+  says `CONNECTION LOST` and `Trying to reconnect to the world... <n> s left.`
+  The countdown starts at 50. The game tries to join the same worker with
+  the same character, with a short pause between attempts. The character
   stands where it was, a click does not move it, and nothing is sent; the
   camera still turns. Other players, NPCs, and Mobs leave the screen and come
   back with the join. When the join succeeds, the notice goes and the
   character goes on where the shard says it stands, with its health and mana:
   its body, if it was still there, or a new entity at the place it was saved.
-- When the 20 seconds pass without a join, or the shard or GameService refuses
-  the join for good, the client returns to CharacterSelect, which says `The
-  connection to the world was lost and could not be restored.` A join that is
-  refused because the game and the shard are on different versions, as after an
-  update of the shard, shows the text of that refusal instead.
+- If the connection is still down 60 seconds after the last contact, the
+  client returns to CharacterSelect with `Lost connection to the world.
+  Select a shard to try again.` A final refusal ends the countdown early.
+  A version mismatch shows the reason for the refusal.
 - Every other end of a World returns to CharacterSelect with its reason above
   the selection frame, such as `This character connected from another client.`, `The
   character is no longer in the world.`, or `The connection sent too much at
@@ -198,11 +198,12 @@ are not implemented.
   that shuts down says `The shard shut down. Try joining again in a moment.`
 - While the game service is away, the World goes on: the character walks and
   fights, and Mobs live and die. A line in the upper middle of the screen says
-  `Saving is paused. Items, trade, and quests come back by themselves.` until
+  `The server can't save your progress right now. You can still move and
+  fight, but you can't loot, trade or complete quests.` until
   the game service is back. Everything that the game must save, moving or
   using items, looting, trading, insurance, quests, gathering, and changing
-  the look, is refused at once with `The game cannot save right now. Items,
-  trade, and quests are paused; they come back by themselves.`, and that text
+  the look, is refused at once with `The server can't save that change right now.
+  Please try again in a moment.`, and that text
   leaves every window when the game service is back. Deaths, kills for quests,
   Mob corpses, and spent arrows wait and are saved once the game service is
   back. When it stays away for two minutes, the shard closes and the client

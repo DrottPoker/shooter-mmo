@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "6ceaf81b9c1d0fd696289d20633a8803564b0cfb4b9099787052a59b970c9bbf",
+  "revision": "d75319b9041e1c6bfd1325d1c9df19103a8093555e2ad0f064a612ad5ccc5a74",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -330,7 +330,7 @@
     },
     {
       "key": "message/game_service_unavailable",
-      "text": "The game cannot save right now. Items, trade, and quests are paused; they come back by themselves."
+      "text": "The server can\u0027t save that change right now. Please try again in a moment."
     },
     {
       "key": "message/gathering_failed",
@@ -638,7 +638,7 @@
     },
     {
       "key": "message/reconnect_failed",
-      "text": "The connection to the world was lost and could not be restored."
+      "text": "Lost connection to the world. Select a shard to try again."
     },
     {
       "key": "message/recovery_access_required",

@@ -118,7 +118,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(notice.IsVisible, Is.True);
             Assert.That(
                 notice.LineText,
-                Is.EqualTo("Saving is paused. Items, trade, and quests come back by themselves."));
+                Is.EqualTo("The server can't save your progress right now. You can still move and fight, but you can't loot, trade or complete quests."));
             Assert.That(
                 owner.GetComponentsInChildren<TextMeshProUGUI>(true),
                 Has.Length.EqualTo(1),

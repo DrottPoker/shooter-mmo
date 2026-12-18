@@ -501,6 +501,15 @@ namespace Mmorpg.Client.Networking
             StopTransport();
         }
 
+        // Keep the last contact through teardown so a delayed timeout cannot extend recovery.
+        internal float LastPacketAt { get; private set; }
+
+        internal void OnPacketReceived(int byteCount)
+        {
+            LastPacketAt = realtimeClock();
+            diagnostics.RecordReceivedPacket(byteCount);
+        }
+
         internal void OnTransportConnected()
         {
             if (State != RealtimeConnectionState.Connecting)

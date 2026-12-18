@@ -10,7 +10,10 @@ namespace Mmorpg.Client.Networking
         // No lost connection is being restored.
         Idle,
 
-        // The short pause before the next attempt; the first attempt starts after none.
+        // An early socket error must not show a notice before the silence threshold.
+        WaitingForTimeout,
+
+        // A dropped line or the short pause between attempts.
         Pausing,
 
         // An attempt asks GameService for a join ticket for the same character and shard.
@@ -135,7 +138,8 @@ namespace Mmorpg.Client.Networking
                 return;
             }
 
-            if (State == WorldReconnectState.Pausing && clock() >= nextAttemptAt)
+            if ((State == WorldReconnectState.WaitingForTimeout || State == WorldReconnectState.Pausing)
+                && clock() >= nextAttemptAt)
             {
                 StartAttempt();
             }
@@ -161,14 +165,16 @@ namespace Mmorpg.Client.Networking
             }
 
             lostWorld = world;
-            deadline = clock() + clientSession.Settings.ReconnectWindowSeconds;
-            nextAttemptAt = clock();
+            // Freeze both times before any retry can receive another packet.
+            var lastContact = realtimeSession.LastPacketAt;
+            deadline = lastContact + clientSession.Settings.ReconnectWindowSeconds;
+            nextAttemptAt = lastContact + clientSession.Settings.RealtimeTimeoutSeconds;
             attemptsInWindow = 0;
             ClientLog.Warning(
                 ClientLogCategory.Client,
-                "The connection of simulation session '" + world.simulationSessionId + "' was lost. Reconnecting for up to "
-                + clientSession.Settings.ReconnectWindowSeconds + " s: " + error.ToDiagnostic());
-            SetState(WorldReconnectState.Pausing);
+                "The connection of simulation session '" + world.simulationSessionId + "' was lost. "
+                + clientSession.Settings.ReconnectWindowSeconds + " s from last contact to give up. " + error.ToDiagnostic());
+            SetState(clock() < nextAttemptAt ? WorldReconnectState.WaitingForTimeout : WorldReconnectState.Pausing);
         }
 
         // Leaving the World or the account in any way but this owner's stops the window, and a
@@ -270,9 +276,7 @@ namespace Mmorpg.Client.Networking
                     Fail(
                         ticketFailure,
                         "the join ticket was refused: " + result.TicketError.ToDiagnostic(),
-                        result.TicketError.Code == "shard_unavailable"
-                            || result.TicketError.Code == "simulation_session_worker_unavailable"
-                            || result.TicketError.Code == ClientContentReport.RefreshRequiredCode
+                        result.TicketError.Code == ClientContentReport.RefreshRequiredCode
                             || result.TicketError.Code == ClientContentReport.UpdateRequiredCode
                             ? result.TicketError.Code
                             : ReconnectRules.VersionRefusalCode(result.TicketError));

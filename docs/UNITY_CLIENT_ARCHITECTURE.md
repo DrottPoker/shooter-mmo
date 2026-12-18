@@ -662,7 +662,7 @@ endpoints.
 | Request timeout | 10 s | Every HTTP request |
 | Realtime timeout | 10 s | Realtime join and leave deadlines and the UDP disconnect timeout |
 | Session validation interval | 5 s, clamped to 2 to 60 s | The periodic account-session check |
-| Reconnect window | 20 s, clamped to 1 to 120 s | How long the client tries to [restore a lost connection](#restoring-a-lost-connection). It mirrors the 20 s that the worker keeps a body; the worker decides how long the body stays |
+| Reconnect window | 60 s, clamped to 1 to 120 s | Time from the last World packet to CharacterSelect, including the 10 s realtime timeout. See [Restoring A Lost Connection](#restoring-a-lost-connection). |
 | Item gameplay catalog | `core.item-catalog.json` of the local WorldData package | The bundled item catalog of the [content set](#content-resolution-at-start) |
 | Quest catalog | `core.quest-catalog.json` of the local WorldData package | The bundled quest catalog of the content set |
 | Ability catalog | `core.ability-catalog.json` of the local WorldData package | The bundled ability catalog of the content set, which the ability bar reads |
@@ -960,17 +960,21 @@ that it reads from the sources.
 
 An ending that does not reconnect, and a dropped line while no World scene is
 shown or without an account session, goes to `WorldExit.LeaveEndedWorld`. A
-dropped line in a shown World starts a window of `ReconnectWindowSeconds` from
-the loss, and the reconnect moves through explicit states:
+dropped line in a shown World keeps the time of the last packet that
+`RealtimeSession` received. `WorldReconnect` fixes both deadlines from that
+time. An early socket error waits silently in `WaitingForTimeout` until the
+realtime timeout. A late disconnect spends time from the same window. No
+retry resets the clock.
 
 ```text
-Idle -> Pausing -> RequestingTicket -> Joining -> Idle
-           ^                                |
-           +---------- a failed attempt ----+
+Idle -> WaitingForTimeout or Pausing -> RequestingTicket -> Joining -> Idle
+                             ^                  |              |
+                             +--- retryable failure -----------+
 ```
 
-- **Pausing.** The first attempt starts on the next tick; every later one 1 s
-  (`PauseSeconds`) after the last failed.
+- **Pausing.** The first attempt starts at the realtime timeout, or on the
+  next tick if it already passed. Later attempts wait 1 s (`PauseSeconds`)
+  after the last failure.
 - **RequestingTicket.** One attempt at a time asks GameService for a join
   ticket for the lost session's character and shard, through `WorldJoin` on the
   bootstrap's `ApiClient`.
@@ -984,9 +988,10 @@ Idle -> Pausing -> RequestingTicket -> Joining -> Idle
   connection that did not open or closed before its join completed, a worker
   that could not reach GameService (`auth_service_timeout`,
   `auth_service_unavailable`), a request that got no usable answer or a 5xx
-  pauses and tries again. A definite `shard_unavailable` or
-  `simulation_session_worker_unavailable` ends the window at CharacterSelect. A 401 signs out through `ClientSessionRecovery`. Every other answer is
-  a definite refusal and gives up at once.
+  pauses and tries again. The same applies to `shard_unavailable` and
+  `simulation_session_worker_unavailable` because a missed heartbeat can
+  be temporary. A 401 signs out through `ClientSessionRecovery`. Any
+  other refusal ends the attempt immediately.
 - **Giving up.** At the end of the window, also during a join, which is
   aborted, and after a definite refusal, the window ends and
   `WorldExit.LeaveLostWorld` leaves the lost World, with the notice
@@ -1008,7 +1013,9 @@ joined session, and the inventory, corpse, quest, world interaction, and combat
 controllers reset their session state at `SessionEnded` as at any end; they
 read again when their `Update` sees the session joined. The look link keeps the
 local look until the client leaves its World or its account, so the body keeps
-its look. `ReconnectNotice` shows the window's seconds over the World.
+its look. `ReconnectNotice` appears at 10 s with up to 50 s remaining.
+At 60 s from the last packet the client returns to CharacterSelect. The
+worker's timer for keeping a body is independent of this window.
 
 ### Saving Paused Notice
 
