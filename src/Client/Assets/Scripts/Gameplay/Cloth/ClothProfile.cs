@@ -17,35 +17,33 @@ namespace Mmorpg.Client.Gameplay
         {
             Margin = 0.015f,
             Slack = 0.1f,
-            FrequencyRoot = 4f,
-            FrequencyTip = 2.5f,
-            DampingRoot = 0.6f,
-            DampingTip = 0.4f,
+            FrequencyRoot = 6f,
+            FrequencyTip = 3.3f,
+            DampingRoot = 0.68f,
+            DampingTip = 0.52f,
             ConeRoot = 35f,
             ConeTip = 60f,
             Twist = 18f,
             Gravity = 1f,
-            SpeedLean = 0.6f,
-            SpeedLeanLimit = 4f,
+            SpeedLean = 4f,
+            SpeedLeanLimit = 20f,
         };
 
-        // A cloak: it lags behind turns and sways, as stiff at its hem as at its top, so it stays
-        // taut rather than flick, as Victor asked on 2026-10-25, and the wind of its speed leans it
-        // back from the heels.
+        // The shoulders follow first. The hem trails in the wind and settles after the turn.
         public static readonly ClothProfile Cloak = new ClothProfile
         {
             Margin = 0.02f,
             Slack = 0.05f,
-            FrequencyRoot = 2.5f,
-            FrequencyTip = 2.5f,
-            DampingRoot = 0.6f,
-            DampingTip = 0.6f,
+            FrequencyRoot = 4.8f,
+            FrequencyTip = 3f,
+            DampingRoot = 0.68f,
+            DampingTip = 0.54f,
             ConeRoot = 40f,
             ConeTip = 55f,
             Twist = 6f,
             Gravity = 1f,
-            SpeedLean = 8f,
-            SpeedLeanLimit = 30f,
+            SpeedLean = 18f,
+            SpeedLeanLimit = 90f,
         };
 
         // A hood: stiff, it only gives a little.

@@ -914,8 +914,15 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   degrees a second flares the cloth only as a spin at the limit does. Gravity
   counts only as far as the anchor leans away from the bind pose, damping counts
   against the anchor, not the air, and the anchor's speed leans the cloth back
-  as a wind, the more the farther it hangs from the anchor, up to a cap. Then
-  two passes of extended position-based dynamics (XPBD) resist changes
+  as a wind, the more the farther it hangs from the anchor, up to a cap.
+  Each chain computes these shared forces once per step. A turn also opens
+  the skirt and cloak outward. Use the hem's target offset perpendicular
+  to the anchor's upright axis, multiplied by four times the square of
+  the filtered angular speed around that axis. Cap this extra acceleration
+  at 100 m/s² and scale it by the square of the fraction down the chain.
+  This is an artistic response to turning. Its radius comes from the
+  target so the swing cannot amplify itself. The hood has no such lift.
+  Two passes of extended position-based dynamics (XPBD) resist changes
   in panel width, both diagonals, and the distance across each pair of
   bones. The respective compliances are 0.0007, 0.002, and 0.001 m/N.
   Each constraint compares with the current target length, keeping room
@@ -935,7 +942,14 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   Such a push takes the speed into the body out of the cloth, slides it with a
   friction of 0.3, and gives it at most 0.3 m/s, so a sudden push moves the
   cloth without flinging it. The springs' own steps collide only to keep a
-  cloak out of the skirt. For the three front skirt chains, the forward
+  cloak out of the skirt.
+  For display, the skirt and cloak spread each link's change from its
+  target vector over its neighbours. Each keeps half and takes a quarter
+  from each neighbour, repeating the end link at a boundary. Rebuild
+  the chain from its pin at the target link lengths before the knee,
+  sleeve and collision checks. This smooths a sharp crease in the swing,
+  preserves the folds over the body and leaves the next step unchanged.
+  For the three front skirt chains, the forward
   reach of the target knee controls how much of the swing is visible.
   A raised knee holds the two links next to it closer to the target
   than the waist and hem. At each free edge of the cloak, the nearest
@@ -972,8 +986,8 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
 
   | Profile | Margin, slack | Hz root, tip | Damping root, tip | Cone root, tip | Twist | Wind per m/s, at most |
   | --- | --- | --- | --- | --- | --- | --- |
-  | Robe | 15 mm, 0.1 | 4, 2.5 | 0.6, 0.4 | 35, 60 degrees | 18 degrees | 0.6, 4 m/s² |
-  | Cloak | 20 mm, 0.05 | 2.5, 2.5 | 0.6, 0.6 | 40, 55 degrees | 6 degrees | 8, 30 m/s² |
+  | Robe | 15 mm, 0.1 | 6, 3.3 | 0.68, 0.52 | 35, 60 degrees | 18 degrees | 4, 20 m/s² |
+  | Cloak | 20 mm, 0.05 | 4.8, 3 | 0.68, 0.54 | 40, 55 degrees | 6 degrees | 18, 90 m/s² |
   | Hood | 10 mm, none | 6, 6 | 0.7, 0.7 | 20, 20 degrees | none | 0.3, 2 m/s² |
 
   The robe keeps 15 mm of clearance so the back of the skirt clears the
@@ -981,10 +995,10 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   keeps the robe under it in fast spins. The spin tests sample both bodies
   every frame at 60 Hz.
 
-  The cloak is as stiff at its hem as at its top and more damped, so it stays
-  taut rather than flick up at its hem, and the wind of its speed leans it back
-  from the heels. Every profile feels gravity in full. The Wardrobe tunes them;
-  see [The Wardrobe](ART_PIPELINE.md#the-wardrobe).
+  The shoulders and waist follow first. Both hems respond more slowly
+  and catch more air as the body moves. The cloak trails farther than
+  the skirt so it can clear the heels. Every profile feels gravity in
+  full. Tune them in [The Wardrobe](ART_PIPELINE.md#the-wardrobe).
 - **Level of detail and jobs**: one `ClothWorld` holds every dressed body in
   play in fixed blocks, and `ClothChainScheduler` steps it once a frame from the
   player camera, after it moved, and from every other enabled view, such as the
@@ -1290,6 +1304,72 @@ On the female body, p95 ranged from 408.4 to 533.9 µs before and
 76.4 / 99.6 to 82.0 / 205.5 on the female body and from 78.0 / 96.0
 to 77.7 / 175.9 on the male body at the same vertex and triangle
 counts. These timings do not measure GPU cost or frame rate.
+
+#### Light folds and recovery
+
+On 2026-12-18 we compared the Wardrobe with `c01b98b6`. Both versions
+played the same motions on both bodies at 60 Hz with springs. The
+camera followed at (0, 0.3, -3.2) m. These are measurements of moving
+cloth. The authored meshes, clips and distant pose stayed the same.
+
+| Motion and measurement | Previous | Revised |
+| --- | ---: | ---: |
+| Spin 720, skirt alone, peak flare | 41-45 mm | 79-84 mm |
+| Spin 720, cloak alone, peak flare | 55 mm | 108-113 mm |
+| Spin 720, both, peak flare | 57-60 mm | 112-121 mm |
+| Spin 720, both, time to settle | 400-417 ms | 317-333 ms |
+| Jog stop jog, skirt alone, time to settle | 483-517 ms | 417-433 ms |
+| Jog stop jog, cloak alone, time to settle | 317-350 ms | 300-367 ms |
+| Jog stop jog, both, time to settle | 433-467 ms | 417-450 ms |
+| Turn 180, both, largest change per frame at the cloak centre | 4.0-4.2° | 2.7-2.9° |
+
+Flare is the largest increase in tip radius around the hips from
+the first frame. The bend is the angle between the second and third
+links, measured after one second. In the matched rear and side views
+the cloak lifted away from the boot and the folds opened near the hem.
+The cloak alone took one frame longer to settle on the female body.
+The skirt responded sooner on both bodies.
+
+With the pose frozen, the largest RMS tip deviation from the 240 Hz
+reference was 6.6 mm across both bodies wearing both garments in
+Zig-zag, Spin 1440 and Jog stop jog at 30, 60 and 144 Hz and with
+irregular frames.
+
+The moving mesh check sampled Walk, Jog, Jog stop jog, Turn 180,
+Network 15 Hz, Death, Spin 720 and Spin 2880 on both bodies with
+the robe, the cloak and both, with springs. Across 15,102 frames
+the meter detected no arm crossings, reversed seams or leg or layer
+depths greater than 2 mm.
+
+#### CPU comparison for the lighter motion
+
+We timed the old and revised solver in separate worlds in the same
+Editor. The two ran the same animation and camera conditions and
+swapped order every frame. The temporary comparison used the original
+solve job, spring code and profiles from `c01b98b6` for the first
+world. The table gives the median of three runs of p50 / p95.
+
+| Editor CPU measurement | Previous p50 / p95 | Revised p50 / p95 |
+| --- | ---: | ---: |
+| 100 jogging bodies, cloth only (ms) | 1.128 / 1.332 | 1.139 / 1.364 |
+| 200 jogging bodies, cloth only (ms) | 1.832 / 2.329 | 1.824 / 2.361 |
+| 400 jogging bodies, cloth only (ms) | 3.405 / 4.222 | 3.379 / 4.234 |
+| Stopping, female (µs) | 378.0 / 672.7 | 386.7 / 772.6 |
+| Stopping, male (µs) | 395.7 / 473.0 | 408.9 / 512.5 |
+
+The crowd followed `Benchmark Cloth`, with 60 warm-up and 180
+measured frames per run at each size and the normal spring budget.
+The single body wore both garments, boots and gloves. This time
+includes the full `WardrobePreview.Step` with animation and springs.
+Each run warmed up with two stops and measured frames 101 through
+180 of five more at 60 Hz. No mesh inspection ran during timing.
+
+Separate runs of the standard benchmark had suggested a larger
+difference at 400 bodies (2.920 to 3.517 ms median). The paired
+measurements put the change inside the run-to-run spread at all
+three crowd sizes. Single-body medians increased consistently. The
+female p95 varied from 556 to 962 µs before and 463 to 950 µs after.
+These are Editor CPU measurements only.
 
 ## Hair And Headwear
 

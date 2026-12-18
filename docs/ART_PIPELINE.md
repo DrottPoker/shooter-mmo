@@ -4860,7 +4860,9 @@ template appears in it once it and a texture of it are exported, and
 - `Tune the springs` has a slider for every spring value of every profile the
   body wears, which applies at once and keeps while other garments are worn,
   `Reset` puts a profile back, and `Log profiles` writes the tuned profiles to
-  the console, from which they go into `ClothProfile`.
+  the console, from which they go into `ClothProfile`. The travel wind
+  sliders cover 0 to 20 for `Wind per m/s` and 0 to 100 m/s² for
+  `Wind at most`. The lift in a turn is independent of those controls.
 
 `MMORPG > Tools > Art Pipeline > Measure Cloth` measures every motion on both
 bodies in the robe, the cloak, and both, and a zig-zag at other frame times

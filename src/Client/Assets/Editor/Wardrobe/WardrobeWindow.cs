@@ -380,8 +380,8 @@ namespace Mmorpg.Client.Editor
                 tuned.ConeTip = EditorGUILayout.Slider("Cone at tip", profile.ConeTip, 5f, 90f);
                 tuned.Twist = EditorGUILayout.Slider("Twist", profile.Twist, 0f, 45f);
                 tuned.Gravity = EditorGUILayout.Slider("Gravity", profile.Gravity, 0f, 3f);
-                tuned.SpeedLean = EditorGUILayout.Slider("Wind per m/s", profile.SpeedLean, 0f, 10f);
-                tuned.SpeedLeanLimit = EditorGUILayout.Slider("Wind at most", profile.SpeedLeanLimit, 0f, 30f);
+                tuned.SpeedLean = EditorGUILayout.Slider("Wind per m/s", profile.SpeedLean, 0f, 20f);
+                tuned.SpeedLeanLimit = EditorGUILayout.Slider("Wind at most", profile.SpeedLeanLimit, 0f, 100f);
                 if (!tuned.Equals(profile))
                 {
                     preview.Tune(kind, tuned);

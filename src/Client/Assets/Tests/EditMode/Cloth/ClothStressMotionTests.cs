@@ -375,6 +375,30 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [TestCase("Human_Male")]
+        [TestCase("Human_Female")]
+        public void TheHemsOpenInATurnAndRecoverAfterTheStop(string bodyName)
+        {
+            using var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName));
+            var spin = ClothStressMotion.Named("Spin 720");
+            var stop = ClothStressMotion.Named("Jog stop jog");
+            foreach (var (label, garments) in ClothMeasurement.Outfits)
+            {
+                preview.Wear(garments);
+                var turn = ClothMeasurement.Run(preview, spin, meshEvery: 1);
+                Assert.That(turn.Flare, Is.InRange(0.06f, 0.16f), label);
+                Assert.That(turn.SettleSeconds, Is.LessThan(0.4f), label);
+                Assert.That(turn.OrderBreaks, Is.Zero, label);
+                Assert.That(turn.LayerPokeDepth, Is.Zero, label);
+
+                var halt = ClothMeasurement.Run(preview, stop, meshEvery: 1);
+                Assert.That(halt.SettleSeconds, Is.LessThan(0.5f), label);
+                Assert.That(halt.OrderBreaks, Is.Zero, label);
+                Assert.That(halt.LegPokeDepth, Is.Zero, label);
+                Assert.That(halt.LayerPokeDepth, Is.Zero, label);
+            }
+        }
+
         // A spin flares the hems out, keeps the skirt's chains in their order and the
         // legs and the robe under the cloth, and the cloth settles soon after it.
         [TestCase("Human_Male", "Spin 720")]

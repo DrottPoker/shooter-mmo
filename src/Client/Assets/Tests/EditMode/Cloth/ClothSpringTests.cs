@@ -25,6 +25,59 @@ namespace Mmorpg.Client.Tests.EditMode
         };
 
         [Test]
+        public void ASpinOpensTheHemInEitherDirectionAndLeavesTheAnchorAlone()
+        {
+            var up = new float3(0f, 1f, 0f);
+            var hem = new float3(0.25f, -1f, 0f);
+            var clockwise = Spin(8f, hem);
+            var left = Spin(-8f, hem);
+            var pressure = clockwise.Felt(float3.zero, float3.zero, 1f);
+            Assert.That(pressure.x, Is.GreaterThan(0f));
+            Assert.That(pressure.yz, Is.EqualTo(float2.zero));
+            Assert.That(left.Felt(float3.zero, float3.zero, 1f), Is.EqualTo(pressure));
+            Assert.That(clockwise.Felt(float3.zero, float3.zero, 0.5f), Is.EqualTo(0.25f * pressure));
+            Assert.That(clockwise.Felt(float3.zero, float3.zero, 0f), Is.EqualTo(float3.zero));
+            Assert.That(Spin(0f, hem).Felt(float3.zero, float3.zero, 1f), Is.EqualTo(float3.zero));
+            Assert.That(Spin(8f, float3.zero).Felt(float3.zero, float3.zero, 1f), Is.EqualTo(float3.zero));
+            Assert.That(Spin(9f, 10f * hem).Felt(float3.zero, float3.zero, 1f).x, Is.EqualTo(100f).Within(1e-4f));
+
+            ClothSprings.Forces Spin(float speed, float3 tip)
+            {
+                var anchor = new ClothAnchor { FeltAngularVelocity = speed * up };
+                return new ClothSprings.Forces(ClothProfile.Robe.Spring, anchor, quaternion.identity, up, tip);
+            }
+        }
+
+        [Test]
+        public void ASharpSwingSpreadsAcrossTheFoldWithoutFlatteningTheLegPose()
+        {
+            var down = new float3(0f, -0.2f, 0f);
+            var forward = new float3(0f, 0f, 0.2f);
+            var origin = new float3(0.5f, 1f, 0f);
+            var points = new[] { origin, origin + down, origin + down + forward, origin + 2f * down + forward };
+            using var targets = new NativeArray<float3>(points, Allocator.Temp);
+            using var places = new NativeArray<float3>(points, Allocator.Temp);
+            ClothSprings.SoftenFolds(places, targets, 0, 3);
+            for (var index = 0; index < points.Length; index++)
+            {
+                Assert.That(math.distance(places[index], points[index]), Is.LessThan(1e-6f));
+            }
+
+            var movement = new float3(0.12f, 0f, -0.04f);
+            points[2] += movement;
+            points[3] += movement;
+            places.CopyFrom(points);
+            ClothSprings.SoftenFolds(places, targets, 0, 3);
+            Assert.That(places[0], Is.EqualTo(origin));
+            for (var index = 1; index < points.Length; index++)
+            {
+                var link = places[index] - places[index - 1];
+                Assert.That(math.length(link), Is.EqualTo(0.2f).Within(1e-6f));
+                Assert.That(link.x, Is.InRange(0.01f, 0.1f));
+            }
+        }
+
+        [Test]
         public void APassingSleeveHoldsOnlyTheUpperCloakLinks()
         {
             var down = new float3(0f, -0.2f, 0f);
@@ -226,6 +279,7 @@ namespace Mmorpg.Client.Tests.EditMode
         // chains' tips lie within a centimeter of where they lie stepped at 1/240 s, as RMS.
         [TestCase("Zig-zag")]
         [TestCase("Spin 1440")]
+        [TestCase("Jog stop jog")]
         public void TheSwingHardlyDependsOnTheFrameTime(string name)
         {
             using (var preview = Preview(new[] { "WoolRobe", "WoolCloak" }))
