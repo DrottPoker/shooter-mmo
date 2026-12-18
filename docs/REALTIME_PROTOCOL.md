@@ -602,7 +602,7 @@ is lost: what GameService committed is read again on the next join.
   peer that joins or reconnects while GameService does not answer; a joined
   peer that has heard nothing takes GameService as answering. While it does
   not, the worker refuses items, trade, and quests with
-  `game_service_unavailable`, and the client shows that saving is paused, as
+  `game_service_unavailable`. Only a refused action shows a message, as
   [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. The
   client handles it while joined, drops it while leaving, and holds it while a
   join waits for its answer, as [Channels](#channels) describes.

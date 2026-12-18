@@ -572,10 +572,10 @@ replication go on; everything durable is paused.
   availability, and a peer that joins or reconnects while GameService does not
   answer gets one right after its `JoinAccepted`, as
   [Session Messages](REALTIME_PROTOCOL.md#session-messages) describes. The
-  Unity client shows one line in the World while saving is paused and forgets
-  every shown `game_service_unavailable` refusal once GameService answers
-  again, as [Saving Paused Notice](UNITY_CLIENT_ARCHITECTURE.md#saving-paused-notice)
-  describes; the bots read the message and do nothing with it.
+  Unity client uses availability changes silently. It shows a refusal when
+  an action fails and clears that refusal when GameService answers again.
+  See [GameService Action Errors](UNITY_CLIENT_ARCHITECTURE.md#gameservice-action-errors).
+  The bots record the availability changes.
 - The work that must complete waits without spending a timeout and goes as soon
   as GameService answers again, with the operation id it had: a player death,
   a Mob kill credit, an arrow batch, the creation of a Mob corpse that needs
