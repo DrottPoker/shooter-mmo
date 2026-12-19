@@ -61,7 +61,7 @@ These documents explain the rules, their intent and open decisions.
 | [Game Content](../content/README.md) | Content formats, compilers, Unity authoring tools and [text tables](../content/README.md#text-tables) |
 | [Item Catalog Authoring](../content/items/README.md) | Item definitions, compatibility, revisions and fixtures |
 | [Development Worlds](DEVELOPMENT_WORLDS.md) | Test maps, rebuilds, collision, rooms, water, props and spawns |
-| [Art Pipeline](ART_PIPELINE.md) | Blender to Unity, UI art, [item icons](ART_PIPELINE.md#item-icons) and [ability icons](ART_PIPELINE.md#ability-icons) |
+| [Art Pipeline](ART_PIPELINE.md) | Blender to Unity, [tiling World textures](ART_PIPELINE.md#tiling-world-textures), UI art, [item icons](ART_PIPELINE.md#item-icons) and [ability icons](ART_PIPELINE.md#ability-icons) |
 | [Backend Tests](../tests/README.md) | Test projects, selection rules, test databases and CI |
 | [Tools](../tools/README.md) | Script and tool index. Keep usage instructions in the guide for the area. |
 | [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) | Long-running local bot populations |

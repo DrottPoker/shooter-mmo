@@ -43,7 +43,7 @@ explains the difference between a World, a Shard and a SimulationWorker.
 | [src/Server](src/Server) | GameService and its [modules](docs/GAME_SERVICE_MODULES.md#modules), SimulationWorker, SocialService and shared server libraries. |
 | [src/Shared](src/Shared) | Unity packages for the [realtime protocol](docs/REALTIME_PROTOCOL.md), movement simulation and WorldData, plus their .NET projects. |
 | [content](content/README.md) | Authored game data and text tables. |
-| [art](art) | Blender sources and review records. See [Art Pipeline](docs/ART_PIPELINE.md). |
+| [art](art) | Blender sources and review records. See [Art Pipeline](docs/ART_PIPELINE.md) and [tiling World textures](docs/ART_PIPELINE.md#tiling-world-textures). |
 | [tests](tests/README.md) | Backend tests and test infrastructure. |
 | [tools](tools/README.md) | Checks, compilers, generators, load tools and art scripts. |
 | [observability](observability) | Local [monitoring](docs/MONITORING.md) configuration. |
