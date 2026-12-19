@@ -19,6 +19,7 @@ namespace Mmorpg.Client.Editor
         private enum Tool
         {
             Raise, Lower, Level, Tile,
+            Grass, Flowers, Mixed,
             Lake, River, Sea,
             Tree, Rock, Crate, Prefab,
             Node, Npc, Mob, Patrol, Player
@@ -66,6 +67,7 @@ namespace Mmorpg.Client.Editor
             var terrainTools = new[] { Tool.Raise, Tool.Lower, Tool.Level, Tool.Tile };
             AddTab(tabs, "Terrain", terrainTools);
             AddTab(tabs, "Water", Tool.Lake, Tool.River, Tool.Sea);
+            AddTab(tabs, "Vegetation", Tool.Mixed, Tool.Grass, Tool.Flowers);
             AddTab(tabs, "Props", Tool.Tree, Tool.Rock, Tool.Crate, Tool.Prefab);
             AddTab(tabs, "Spawns", Tool.Node, Tool.Npc, Tool.Mob, Tool.Patrol, Tool.Player);
 
@@ -130,6 +132,7 @@ namespace Mmorpg.Client.Editor
         }
 
         private bool IsBrush => tool == Tool.Raise || tool == Tool.Lower || tool == Tool.Level;
+        private bool IsVegetation => tool == Tool.Mixed || tool == Tool.Grass || tool == Tool.Flowers;
         private bool IsWater => tool == Tool.Lake || tool == Tool.River || tool == Tool.Sea;
         private bool IsProp => tool >= Tool.Tree && tool <= Tool.Prefab;
         private bool IsActor => tool >= Tool.Node && tool <= Tool.Patrol;
@@ -181,7 +184,11 @@ namespace Mmorpg.Client.Editor
             available = true;
             waterActions.style.display = IsWater ? DisplayStyle.Flex : DisplayStyle.None;
             status.style.display = DisplayStyle.None;
-            if (IsBrush)
+            if (IsVegetation)
+            {
+                VegetationOptions();
+            }
+            else if (IsBrush)
             {
                 Hint("Drag on a Terrain. Release to apply one editable stroke. Level uses the first point's Y.");
                 Slider("Radius (m)", 0.5f, 64f, radius, value => radius = value);
@@ -234,7 +241,7 @@ namespace Mmorpg.Client.Editor
                 Number("Surface offset (m)", offset, value => offset = value);
             }
 
-            if (tool != Tool.Tile && !IsBrush)
+            if (tool != Tool.Tile && !IsBrush && !IsVegetation)
             {
                 Number("Grid (m, 0 = off)", grid, value => grid = Mathf.Max(0f, value));
             }
@@ -308,7 +315,7 @@ namespace Mmorpg.Client.Editor
             var enabled = available && (tool != Tool.Prefab || prefab != null);
             arm.SetEnabled(enabled || armed);
             exact.SetEnabled(enabled);
-            arm.text = armed ? "Stop placing (Esc)" : IsBrush ? "Paint in Scene" : "Place in Scene";
+            arm.text = armed ? "Stop placing (Esc)" : IsBrush || IsVegetation ? "Paint in Scene" : "Place in Scene";
         }
 
         private void SetArmed(bool value)
@@ -317,7 +324,7 @@ namespace Mmorpg.Client.Editor
             stroke.Clear();
             if (armed)
             {
-                Feedback((IsBrush ? "Click or drag on terrain." : "Click to place " + tool + ".")
+                Feedback((IsVegetation ? "Drag on the ground. Shift erases." : IsBrush ? "Click or drag on terrain." : "Click to place " + tool + ".")
                     + " Alt navigates. Esc stops.", HelpBoxMessageType.Info);
                 lastPlaced = null;
                 Selection.activeGameObject = null;

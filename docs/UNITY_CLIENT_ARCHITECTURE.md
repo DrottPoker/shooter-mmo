@@ -141,7 +141,7 @@ goes there too:
 | `UI > Build UI Fonts`, `UI > Build UI Theme` | Makes the UI font assets and fills the UI theme from its sprites | [UI Art](ART_PIPELINE.md#ui-art) |
 | `Water > Create Water Textures And Materials` | Writes the water's textures and materials | [Water](ART_PIPELINE.md#water) |
 | `Rendering > Add Occluded Silhouette To Renderers` | Puts the silhouette's renderer feature with its shader on every URP renderer | [Occluded Character Silhouette](#occluded-character-silhouette) |
-| `World Builder` | Sculpts terrain, places water, props and spawns, finds objects, checks problems and bakes collision | [World Builder](DEVELOPMENT_WORLDS.md#world-builder) |
+| `World Builder` | Sculpts terrain, paints vegetation, places water, props and spawns, finds objects, checks problems and bakes collision | [World Builder](DEVELOPMENT_WORLDS.md#world-builder) |
 
 ## Assemblies
 
@@ -401,6 +401,7 @@ World scene
       +-- WorldActorPresentationController and CorpsePresentationController
       +-- CutawayConcealment
       +-- WaterWakePresentation
+      +-- VegetationPresentation (in Worlds with painted vegetation)
       +-- WorldInteractionTargetingController
       +-- CombatTargetingController, CombatProjectilePresentation,
       |   CombatDeathPresentation, TargetRingPresentation
@@ -5969,6 +5970,25 @@ as described under
 [Corpse Client State And Presentation](#corpse-client-state-and-presentation).
 The Animator culls its transforms off screen, and `CreatureAnimator.LieDead`
 writes the corpse's pose at once anyway.
+
+### Vegetation
+
+[Painting vegetation](DEVELOPMENT_WORLDS.md#painting-vegetation) stores
+seeded clumps in scene components. `VegetationField` indexes 8 m patches,
+builds a shared mesh per visible patch on demand and releases unused meshes
+after five seconds. Scene and game cameras use the same geometry. The shader
+fades the plants between 25 and 40 m from the camera.
+
+`VegetationPresentation` supplies the nearest eight eligible actors within
+25 m of the local player to the shader. It tracks the player, visible remote
+players and active, visible mobs after concealment. A short trail bends
+the tips and recovers as the actor moves away. Teleports reset the trail.
+Roots stay fixed. Vegetation has no physics, network state or effect on
+server movement, targeting or visibility.
+
+The first release needs a client with these components, the mesh builder
+and compatible shader support. Subsequent paintings using supported species
+ship with the World scene through an [asset release](DEPLOYMENT.md#asset-releases).
 
 ### Water Wakes
 

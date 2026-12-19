@@ -1028,6 +1028,12 @@ namespace Mmorpg.Client.App
                     actorPresentation));
             AddSceneComponentIfMissing<CutawayConcealment>(
                 concealment => concealment.Initialize(cutaway, sceneContext, actorPresentation, corpsePresentation));
+            if (FindAnyObjectByType<VegetationField>() != null)
+            {
+                AddSceneComponentIfMissing<VegetationPresentation>(
+                    vegetation => vegetation.Initialize(sceneContext, actorPresentation));
+            }
+
             AddSceneComponentIfMissing<WaterWakePresentation>(
                 wakes => wakes.Initialize(
                     realtime.Movement,

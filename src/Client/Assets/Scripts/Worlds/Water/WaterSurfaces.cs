@@ -23,7 +23,7 @@ namespace Mmorpg.Client.Worlds
             streamedRoom = room == null ? null : new WaterSurfaces(room.GetComponentsInChildren<WaterBody>());
         }
 
-        public WaterSurfaces(IEnumerable<WaterBody> bodies)
+        public WaterSurfaces(IEnumerable<WaterBody> bodies, bool includeStill = false)
         {
             if (bodies == null)
             {
@@ -42,7 +42,7 @@ namespace Mmorpg.Client.Worlds
 
                 var waves = WaterWaveSettings.Of(body.TryGetComponent<MeshRenderer>(out var renderer) ? renderer.sharedMaterial : null);
                 var mesh = body.Surface;
-                if (!waves.HasWaves || mesh == null)
+                if ((!includeStill && !waves.HasWaves) || mesh == null)
                 {
                     continue;
                 }
@@ -58,11 +58,25 @@ namespace Mmorpg.Client.Worlds
                 }
 
                 var surface = new Surface(mesh, body.transform.localToWorldMatrix, waves);
-                if (surface.HasWaves)
+                if (includeStill || surface.HasWaves)
                 {
                     surfaces.Add(body.BodyId, surface);
                 }
             }
+        }
+
+        // Authoring uses the still plane even on water with no moving vertices.
+        public bool Covers(Vector3 root)
+        {
+            foreach (var surface in surfaces.Values)
+            {
+                if (surface.TryHeight(root.x, root.z, out var level) && level >= root.y)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // The water bodies of the scene's active objects.
@@ -155,6 +169,25 @@ namespace Mmorpg.Client.Worlds
 
             public bool TryLocate(float x, float z, out WaterSurfacePoint point)
             {
+                return TriangleAt(x, z, out point)
+                    && (weights[point.VertexA] > 0f || weights[point.VertexB] > 0f || weights[point.VertexC] > 0f);
+            }
+
+            public bool TryHeight(float x, float z, out float height)
+            {
+                height = 0f;
+                if (!TriangleAt(x, z, out var point))
+                {
+                    return false;
+                }
+
+                height = vertices[point.VertexA].y * point.WeightA + vertices[point.VertexB].y * point.WeightB
+                    + vertices[point.VertexC].y * point.WeightC;
+                return true;
+            }
+
+            private bool TriangleAt(float x, float z, out WaterSurfacePoint point)
+            {
                 point = default;
                 if (!cells.TryGetValue(Key(Cell(x), Cell(z)), out var list))
                 {
@@ -169,7 +202,7 @@ namespace Mmorpg.Client.Worlds
                     if (TryBarycentric(vertices[first], vertices[second], vertices[third], x, z, out var u, out var v, out var w))
                     {
                         point = new WaterSurfacePoint(this, first, second, third, u, v, w);
-                        return weights[first] > 0f || weights[second] > 0f || weights[third] > 0f;
+                        return true;
                     }
                 }
 
