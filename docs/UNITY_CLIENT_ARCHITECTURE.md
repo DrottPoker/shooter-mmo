@@ -4998,6 +4998,92 @@ if the client disconnects, a check fails or the population shrinks.
 The [release command](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 builds the executable once and restarts it for each population.
 
+#### Unity 6.7 Crowd Comparison
+
+On 2026-12-19 we rebuilt the last pre-upgrade client (`c7c07b97`,
+6000.6.12f1) and the upgraded client (`931a1652`, 6000.7.1f1). The old
+importer added trailing spaces to two Crab metadata files before the
+successful run. Both used the same server and benchmark, a Core Ultra 7
+270K Plus, RTX 5070, Windows IL2CPP Master, PC quality, 1920 by 1080,
+VSync off and no frame cap. Each row is one 60-second recording with
+every dressed bot visible. Both received 15 owner snapshots per second
+with no gaps.
+
+Other work continued on the machine. The 6.6 runs at 250 and 500 used
+the usual load limits. For the other runs we passed
+`-DisturbedProcessors 32 -DisturbedGpuPercent 100`. The last column shows
+the measured averages for other processes. These are observations of
+the whole local setup. A single run cannot isolate the engine's effect.
+
+| Unity | Bots | Mean FPS | Frame p50 / p95 / p99 / max in ms | Frames over 16.67 / 33.33 ms | Remote starvation events | Other CPU cores / GPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.6 | 250 | 258.4 | 3.68 / 5.49 / 7.36 / 18.02 | 1 / 0 | 0 | 0.85 / 1.8% |
+| 6.7 | 250 | 265.0 | 3.67 / 4.89 / 5.61 / 10.79 | 0 / 0 | 0 | 0.83 / 0.7% |
+| 6.6 | 500 | 131.7 | 7.42 / 9.64 / 11.29 / 26.32 | 1 / 0 | 0 | 2.29 / 1.8% |
+| 6.7 | 500 | 134.0 | 7.29 / 9.29 / 10.68 / 19.00 | 1 / 0 | 0 | 1.21 / 0.9% |
+| 6.6 | 1,000 | 53.8 | 17.24 / 28.48 / 36.78 / 118.16 | 1,876 / 61 | 9 | 2.41 / 0.6% |
+| 6.7 | 1,000 | 64.6 | 15.29 / 17.79 / 19.51 / 25.37 | 594 / 0 | 0 | 0.94 / 0.9% |
+
+Each pair below shows 6.6 / 6.7 in MiB. Private memory is the highest
+sample for the player process. Unity reports allocation, reservation
+and managed use at the end of the run. The counters overlap.
+
+| Bots | Peak private | Unity allocated | Unity reserved | Managed used |
+| ---: | ---: | ---: | ---: | ---: |
+| 250 | 2,463 / 2,524 | 1,014 / 1,023 | 1,059 / 1,318 | 41 / 42 |
+| 500 | 3,115 / 3,130 | 1,376 / 1,390 | 1,577 / 1,579 | 51 / 52 |
+| 1,000 | 4,010 / 4,294 | 1,890 / 1,912 | 2,099 / 2,111 | 71 / 70 |
+
+Mean FPS rose by 2.6%, 1.8% and 20.0% respectively. At 1,000 bots the
+6.7 run showed everyone after 8.94 s versus 12.83 s on 6.6. Frames over
+the 60 FPS budget fell from 58.0% to 15.3%, so even 6.7 still exceeded
+that budget at p95. The earlier 66.8 FPS result below illustrates how
+much the baseline can move. Peak private memory rose by 284 MiB (7.1%)
+at 1,000, while Unity allocation rose by 22 MiB and managed use stayed
+near 70 MiB. This cross-section does not measure a leak. Check private
+memory over repeated departures and returns before changing pooling.
+
+#### Unity 6.7 Diagnostics
+
+The [World profile](MANUAL_TESTING.md#play-mode-checkpoints) samples a
+separate, idle Editor session in Development World 2. On 2026-12-19 the
+main thread's `WaitForJobGroupID` marker averaged 0.236 ms per frame across 119
+analyzed frames from a 120-frame recording. This includes jobs
+run inside the marker, so the value cannot be read as idle time. The
+`LocalPlayerCamera` graph contained 21 passes, 0 culled, 15 unmerged and
+33 resources. It included Occluded Silhouette, Nearest Water, Reflected
+Waterfalls, Water Surfaces and Copy Water Scene Color. A pass in the
+graph does not establish a GPU bottleneck.
+
+A default Project Auditor scan with `com.unity.project-auditor-rules`
+3.2.0 in a disposable 6.7 checkout reported 21 Major findings, all in
+`Assets/TextMesh Pro/Shaders` (18 built-in pipeline includes, two surface
+shaders and one fixed-function shader). Under `Assets/Scripts`, three
+upgrade findings concern identity. `PlayerBodyMeshes.PartsKeyOf` uses
+two entity ID conversions in a local mesh cache key.
+`BodyShadowScheduler.SameRenderer` pairs reference equality with
+`RuntimeHelpers.GetHashCode` so destroyed renderers remain findable.
+Neither system persists these values. The 91 CoreCLR migration findings
+in that folder concerned lifecycle APIs. These are static findings.
+The release player uses IL2CPP. The rules package stays out of the game.
+
+The [build comparison](LOCAL_DEVELOPMENT.md#build-the-client) used a fresh
+project library for each row. Unity also reused cached shader results.
+
+| Build | Compiled variants | Local hits | Compiler CPU seconds | Player build | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 6.6.12f1 | 3,067 | 1,889 | 1,274 | 11m 04s | 13m 35s |
+| 6.7.1f1 | 5,105 | 317 | 1,756 | 13m 47s | 15m 57s |
+| 6.7.1f1 Fast Build | 3,844 | 232 | 559 | 14m 16s | 16m 40s |
+
+Fast Build compiled 24.7% fewer variants and used 68.2% less compiler
+CPU time than standard 6.7. The two builds overlapped and other work
+ran on the machine. Their elapsed times do not establish a speedup or
+a slowdown. Fast Build remains off. The crowd results use the regular
+shaders and do not test dynamic branching on the GPU.
+
+#### Earlier Crowd Measurements
+
 On 2026-12-18 the standalone Windows release (`af0c8b98`, local build,
 IL2CPP OptimizeSpeed, C++ Master, development off) ran once per tier on
 a Core Ultra 7 270K Plus and RTX 5070 at 1920 by 1080, PC quality, VSync
