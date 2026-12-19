@@ -191,6 +191,12 @@ function Write-NotPassed($results) {
     }
 }
 
+# Pipeline returns a nonzero exit code for a failed run or an empty filter.
+# --result-only drops the test report in both cases. JSON keeps it on stdout.
+function Get-EditorTestStatus {
+    Invoke-UnityCli @("command", "--project-path", $projectPath, "--format", "json", "--no-banner", "test", "status")
+}
+
 # Starts one asynchronous run and returns its completed status.
 function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
     $arguments = @("--mode", $(if ($RunMode -eq "EditMode") { "editor" } else { "playmode" }), "--async-tests")
@@ -203,7 +209,7 @@ function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
     $start = Invoke-EditorCommand "test run" $arguments
     if (-not $start.Json -or -not $start.Json.success -or $start.Json.result -ne "running") {
         # The request may still have reached the Editor; the run state decides.
-        $probe = Invoke-EditorCommand "test status"
+        $probe = Get-EditorTestStatus
         if (-not $probe.Json -or $probe.Json.status -ne "running") {
             Stop-Run 4 "the Editor did not start the $label`: $("$($start.Text)".Trim())"
         }
@@ -215,7 +221,7 @@ function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
     while ($true) {
         Start-Sleep -Milliseconds $wait
         $wait = $PollSeconds * 1000
-        $poll = Invoke-EditorCommand "test status"
+        $poll = Get-EditorTestStatus
         $status = if ($poll.Json) { "$($poll.Json.status)" } else { "unanswered" }
         switch ($status) {
             "completed" { return [pscustomobject]@{ Label = $label; Filter = $RunFilter; Run = $poll.Json } }
