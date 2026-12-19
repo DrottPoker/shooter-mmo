@@ -5,8 +5,20 @@ $manifestPath = Join-Path $unityRoot "Packages\manifest.json"
 $unityLockPath = Join-Path $unityRoot "Packages\packages-lock.json"
 $exactVersionPattern = '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$'
 
+# The LiteNetLib <version>-upm tag points at this commit. Review both values together on upgrade.
+$liteNetLibVersion = "2.1.4"
+$liteNetLibRevision = "3bfa89948f6fa4e00c421f75cbd999e048f493d8"
+$liteNetLibSource = "https://github.com/RevenantX/LiteNetLib.git?path=/LiteNetLib#$liteNetLibRevision"
+
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+if ($manifest.dependencies.'com.revenantx.litenetlib' -cne $liteNetLibSource) {
+    throw "Unity LiteNetLib must use the reviewed Git revision for $liteNetLibVersion."
+}
 foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
+    if ($dependency.Name -eq "com.revenantx.litenetlib") {
+        continue
+    }
+
     $version = [string]$dependency.Value
     if ($version.StartsWith("file:")) {
         $localPath = Join-Path (Split-Path $manifestPath) $version.Substring(5)
@@ -27,6 +39,12 @@ if (-not (Test-Path -LiteralPath $unityLockPath)) {
 }
 
 $unityLock = Get-Content -Raw -LiteralPath $unityLockPath | ConvertFrom-Json
+$lockedLiteNetLib = $unityLock.dependencies.'com.revenantx.litenetlib'
+if ($lockedLiteNetLib.source -cne 'git' -or $lockedLiteNetLib.version -cne $liteNetLibSource -or
+    $lockedLiteNetLib.hash -cne $liteNetLibRevision) {
+    throw "Unity LiteNetLib lock must match the reviewed Git source and commit."
+}
+
 $lockedDependencyNames = $unityLock.dependencies.PSObject.Properties.Name
 foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
     if ($dependency.Name -notin $lockedDependencyNames) {
@@ -91,7 +109,7 @@ if ($distinctXunitV3Versions.Count -gt 1) {
 }
 
 # The server, bot tools, and Unity client must speak the same LiteNetLib wire protocol.
-$liteNetLibVersions["Packages/manifest.json"] = [string]$manifest.dependencies.'com.revenantx.litenetlib'
+$liteNetLibVersions["Packages/manifest.json"] = $liteNetLibVersion
 $distinctLiteNetLibVersions = @($liteNetLibVersions.Values | Sort-Object -Unique)
 if ($distinctLiteNetLibVersions.Count -ne 1) {
     $details = ($liteNetLibVersions.GetEnumerator() | Sort-Object Name |

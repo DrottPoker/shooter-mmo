@@ -112,8 +112,15 @@ try {
     $null = [IO.Directory]::CreateDirectory((Join-Path $fixture 'tools'))
     $null = [IO.Directory]::CreateDirectory((Join-Path $fixture 'src/Client/Packages'))
     Copy-Item "$PSScriptRoot/../Verify-DependencyPolicy.ps1" "$fixture/tools"
-    [IO.File]::WriteAllText("$fixture/src/Client/Packages/manifest.json", '{"dependencies":{"com.revenantx.litenetlib":"1.0.0"}}')
-    [IO.File]::WriteAllText("$fixture/src/Client/Packages/packages-lock.json", '{"dependencies":{"com.revenantx.litenetlib":{}}}')
+    $packages = "$PSScriptRoot/../../src/Client/Packages"
+    $pin = (Get-Content "$packages/manifest.json" -Raw | ConvertFrom-Json).dependencies.'com.revenantx.litenetlib'
+    $locked = (Get-Content "$packages/packages-lock.json" -Raw | ConvertFrom-Json).dependencies.'com.revenantx.litenetlib'
+    $manifestPath = "$fixture/src/Client/Packages/manifest.json"
+    $lockPath = "$fixture/src/Client/Packages/packages-lock.json"
+    $manifestText = @{ dependencies = @{ 'com.revenantx.litenetlib' = $pin } } | ConvertTo-Json
+    $lockText = @{ dependencies = @{ 'com.revenantx.litenetlib' = $locked } } | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText($manifestPath, $manifestText)
+    [IO.File]::WriteAllText($lockPath, $lockText)
     $invalid = '<Project><ItemGroup><PackageReference Include="Sample" Version="*" /></ItemGroup></Project>'
     foreach ($directory in '.claude/worktrees/test', 'nested/bin', 'nested/obj') {
         $null = [IO.Directory]::CreateDirectory((Join-Path $fixture $directory))
@@ -122,6 +129,21 @@ try {
     git init --quiet $fixture
     if ($LASTEXITCODE) { throw 'Could not create the policy fixture.' }
     $null = & "$fixture/tools/Verify-DependencyPolicy.ps1"
+    foreach ($case in @(
+        @{ Path = $manifestPath; Text = $manifestText.Replace($pin, "0.0.1") },
+        @{ Path = $lockPath; Text = $lockText.Replace(('"' + $locked.hash + '"'), ('"' + ('0' * 40) + '"')) },
+        @{ Path = $lockPath; Text = $lockText.Replace('"git"', '"registry"') },
+        @{ Path = "$fixture/other.csproj"; Text = '<Project><ItemGroup><PackageReference Include="LiteNetLib" Version="0.0.1" /></ItemGroup></Project>' }
+    )) {
+        [IO.File]::WriteAllText($case.Path, $case.Text)
+        $refused = $false
+        try { $null = & "$fixture/tools/Verify-DependencyPolicy.ps1" }
+        catch { $refused = $_.Exception.Message -match "LiteNetLib" }
+        Assert-Condition $refused "Did not reject an unreviewed LiteNetLib dependency in $($case.Path)."
+        [IO.File]::WriteAllText($manifestPath, $manifestText)
+        [IO.File]::WriteAllText($lockPath, $lockText)
+    }
+    Remove-Item -LiteralPath "$fixture/other.csproj"
     [IO.File]::WriteAllText("$fixture/.gitignore", '*.targets')
     foreach ($path in 'root.props', 'nested/untracked.csproj', 'nested/ignored.targets') {
         [IO.File]::WriteAllText("$fixture/$path", $invalid)
