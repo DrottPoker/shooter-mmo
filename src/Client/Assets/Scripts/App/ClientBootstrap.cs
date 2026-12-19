@@ -854,6 +854,7 @@ namespace Mmorpg.Client.App
             var rooms = new List<RoomCutaway>();
             var sceneWalls = new List<OneSidedWall>();
             var sceneBarriers = new List<MovementBarrier>();
+            var hasVegetation = false;
             WorldPlacesAuthoring places = null;
             foreach (var root in scene.GetRootGameObjects())
             {
@@ -862,6 +863,7 @@ namespace Mmorpg.Client.App
                 rooms.AddRange(root.GetComponentsInChildren<RoomCutaway>(true));
                 sceneWalls.AddRange(root.GetComponentsInChildren<OneSidedWall>(true));
                 sceneBarriers.AddRange(root.GetComponentsInChildren<MovementBarrier>(true));
+                hasVegetation = hasVegetation || root.GetComponentInChildren<VegetationField>(true) != null;
                 places = places != null ? places : root.GetComponentInChildren<WorldPlacesAuthoring>(true);
             }
 
@@ -1028,7 +1030,7 @@ namespace Mmorpg.Client.App
                     actorPresentation));
             AddSceneComponentIfMissing<CutawayConcealment>(
                 concealment => concealment.Initialize(cutaway, sceneContext, actorPresentation, corpsePresentation));
-            if (FindAnyObjectByType<VegetationField>() != null)
+            if (hasVegetation)
             {
                 AddSceneComponentIfMissing<VegetationPresentation>(
                     vegetation => vegetation.Initialize(sceneContext, actorPresentation));

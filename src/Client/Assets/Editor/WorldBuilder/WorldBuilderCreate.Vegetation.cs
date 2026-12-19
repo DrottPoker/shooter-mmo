@@ -12,7 +12,7 @@ namespace Mmorpg.Client.Editor
 {
     public static partial class WorldBuilderCreate
     {
-        private const string VegetationMaterial = "Assets/Art/Ground/M_Vegetation.mat";
+        internal const string VegetationMaterial = "Assets/Art/Ground/M_Vegetation.mat";
 
         // The entire drag joins the caller's Undo group. Compute changes before touching the scene.
         public static int PaintVegetation(Scene scene, IReadOnlyList<Vector3> path, VegetationBrush brush, bool erase = false)

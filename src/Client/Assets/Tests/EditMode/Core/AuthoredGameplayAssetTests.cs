@@ -1636,7 +1636,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 if (path.StartsWith("Assets/Art/Ground/", System.StringComparison.Ordinal))
                 {
-                    Assert.That(material.shader.name, Is.EqualTo("Mmorpg/Painted Ground"), path);
+                    var expected = path == WorldBuilderCreate.VegetationMaterial ? "Mmorpg/Vegetation" : "Mmorpg/Painted Ground";
+                    Assert.That(material.shader.name, Is.EqualTo(expected), path);
                     continue;
                 }
 
