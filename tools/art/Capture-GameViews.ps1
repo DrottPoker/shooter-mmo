@@ -20,6 +20,8 @@
 param(
     # Ordered Play Mode checkpoints instead of the art stage. See docs/MANUAL_TESTING.md.
     [string[]]$Scenario = @(),
+    # Requires an Editor opened for this run because the Profiler replaces its frame history.
+    [switch]$ProfileWorld,
     [string[]]$Resolution = @(),
     [string]$ItemId,
     [string]$SlotId,
@@ -268,6 +270,7 @@ function Stop-LocalStack {
 function Open-Editor {
     # Uses the Editor that has the project open, or opens one and waits until it answers.
     if (Test-EditorRunning) {
+        if ($ProfileWorld) { throw "Close this project's Editor before profiling the World." }
         Write-Step "Using the Unity Editor that has $projectPath open."
         return
     }
@@ -346,6 +349,9 @@ function Save-ScenarioFrame([string]$Step, [string]$StatusPath) {
         if ($capture.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $path) -or (Get-Item -LiteralPath $path).Length -lt 32) {
             throw "Could not capture $Step at $size. Check the Unity Console."
         }
+    }
+    if ($ProfileWorld -and $Step -ceq "World") {
+        Save-WorldProfile $outputFolder
     }
     [IO.File]::WriteAllText($ack, "captured")
 }
@@ -560,6 +566,10 @@ function Write-Seconds([string]$Phase, [Diagnostics.Stopwatch]$Watch) {
 }
 
 function Invoke-GameViewCapture {
+    if ($ProfileWorld) {
+        if ($scenarioSteps -cnotcontains "World") { throw "-ProfileWorld requires the World checkpoint." }
+        . (Join-Path $PSScriptRoot "WorldProfile.ps1")
+    }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $filtered = (Split-ArtViewList $Outfit).Count + (Split-ArtViewList $Body).Count + (Split-ArtViewList $Pose).Count + (Split-ArtViewList $View).Count -gt 0
     if ($scenarioSteps.Count) {

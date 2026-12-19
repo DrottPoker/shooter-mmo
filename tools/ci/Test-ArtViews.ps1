@@ -97,8 +97,66 @@ function New-TestLine([string]$Name, [int]$Skin, [int]$Inner, [int]$Contact, [in
     return [pscustomobject]@{ Name = $Name; Key = "k-$Name"; Skin = $Skin; Inner = $Inner; Contact = $Contact; Figure = $Figure }
 }
 
+function Test-WorldProfile([string]$FailAt = "", [switch]$ViewerOpen) {
+    . (Join-Path $art "WorldProfile.ps1")
+    $calls = New-Object Collections.Generic.List[string]
+    function Invoke-EditorCode([string]$Name) {
+        $calls.Add($Name)
+        if ($Name -eq "find-viewer") { return "$($ViewerOpen.IsPresent)" }
+        return "Test Camera"
+    }
+    function Invoke-EditorCommand([string]$Name, [string[]]$Options) {
+        $calls.Add($Name)
+        if ($Name -eq $FailAt) { return @{ ExitCode = 1 } }
+        if ($Name -eq "diagnostics profiler_markers") {
+            return @{ ExitCode = 0; Text = '[{"name":"WaitForJobGroupID"}]' }
+        }
+        $json = switch ($Name) {
+            "diagnostics profiler_record" {
+                [IO.File]::WriteAllText($Options[[array]::IndexOf($Options, "--output-path") + 1], "data")
+                @{ captureId = "test" }
+            }
+            "diagnostics profiler_record_status" {
+                @{ status = "completed"; captureId = "test"; targetIsEditor = $true; framesSaved = 120 }
+            }
+            "diagnostics profiler_session" { @{ sessionId = "test" } }
+            "render_graph capture" {
+                $cameras = @(@{ executionId = 11; executionName = "Scene" }, @{ executionId = 12; executionName = "Test Camera" })
+                @{ data = @{ graphs = @(@{ graphName = "URP"; executions = $cameras }) } }
+            }
+            "render_graph metrics" { @{ data = @{ totalPasses = 4 } } }
+            "render_graph passes" { @{ data = @{ passes = @(@{ name = "Water" }) } } }
+            default { @{ ok = $true } }
+        }
+        return @{ ExitCode = 0; Json = $json }
+    }
+
+    $errorText = ""
+    try { Save-WorldProfile $root }
+    catch { $errorText = $_.Exception.Message }
+    if ($FailAt) {
+        Assert-True "A failed $FailAt stops profiling" ($errorText -like "*$FailAt*")
+    }
+    else {
+        Assert-Equal "World profile succeeded" "" $errorText
+        $result = Get-Content -Raw (Join-Path $root "World-profile.json") | ConvertFrom-Json
+        Assert-True "A single job stays in an array" ($result.jobs -is [array])
+        Assert-Equal "A job marker keeps its name" "WaitForJobGroupID" $result.jobs[0].name
+        Assert-Equal "World graph includes pass names" "Water" $result.graph.passes[0].name
+        Assert-Equal "World graph includes metrics" 4 $result.graph.metrics.totalPasses
+    }
+    Assert-True "Profiler session closed" $calls.Contains("diagnostics profiler_close")
+    Assert-Equal "Only close a new viewer" ($calls.Contains("open-viewer") -and -not $ViewerOpen) $calls.Contains("close-viewer")
+    $locked = $calls.Contains("render_graph capture") -and $FailAt -ne "render_graph capture"
+    Assert-Equal "Viewer resumed after capture" $locked $calls.Contains("render_graph resume")
+}
+
 try {
     $null = New-Item -ItemType Directory -Force $root
+    Test-WorldProfile
+    Test-WorldProfile "diagnostics profiler_summary"
+    Test-WorldProfile "render_graph capture"
+    Test-WorldProfile "render_graph metrics" -ViewerOpen
     $env:GIT_CEILING_DIRECTORIES = $root
 
     # The committed key: a field of a template's asset.json, a content fingerprint, the data of an

@@ -61,6 +61,20 @@ real stack. They never replace the automated tests.
    Equipment. For `Attack`, have a visible Mob in range. Expect an accepted
    attack intent on the nearest visible Mob. These optional actions affect
    that character. Missing prerequisites fail the run.
+5. To inspect one idle World in Unity 6.7, close this project's Editor
+   and run `./tools/art/Capture-GameViews.ps1 -Scenario World -ProfileWorld`.
+   Recording replaces the Profiler history, so the script opens its own
+   Editor and closes it afterwards. Check the usual picture and report,
+   plus `World.data` and `World-profile.json` in the same folder. Load the
+   data in Window > Analysis > Profiler and select CPU Usage > New Timeline
+   (Experimental) to follow schedules, dependencies, workers and waits.
+   The JSON lists the top markers containing `Job` on the main thread
+   and across all threads. The name filter can miss jobs. Check that
+   `graph.metrics.executionName` is `LocalPlayerCamera` and `graph.passes`
+   contains the render passes for that camera.
+   The graph comes from a separate frame after recording.
+   Keep the files local. Editor samples include Editor overhead and do
+   not measure a release crowd.
 
 Use each checkpoint once. Login comes first when present and Characters
 last. The script restores the start scene and stops the services and Editor

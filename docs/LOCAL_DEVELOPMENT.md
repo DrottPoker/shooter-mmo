@@ -511,6 +511,17 @@ player, and the build errors and warnings and the C++ warnings of IL2CPP by
 count. `<build>.build-report.json` and `<build>.unity-build.log` keep the
 details. Never share or print the head of the Unity log.
 
+To repeat the [Unity 6.7 shader comparison](UNITY_CLIENT_ARCHITECTURE.md#unity-67-diagnostics),
+start two fresh checkouts of the same revision. In the second only, set
+Project Settings > Graphics > Shader Build Settings > Fast Build to On
+and apply. Close the Editor. Run
+`./tools/Build-Client.ps1 -Environment local -CrowdBenchmark` in each.
+For a timing comparison, keep the machine idle and run the builds one
+at a time. Sum the compiled counts and their CPU seconds across the pass
+lines in `src/Client/Builds/local-release-crowd.unity-build.log`. Count
+cache hits separately. Use the build summary for elapsed times. Discard
+the test builds and leave Fast Build off in the regular checkout.
+
 A Unity run rewrites some tracked files of its own, such as the player
 settings that a development build changes for its duration and a hash in the
 Addressables settings. The script puts back every such file below
