@@ -22,9 +22,13 @@ Shader "Mmorpg/Vegetation"
             float3 Bend(float3 position, float4 root)
             {
                 float height = max(0.0, position.y - root.y);
-                float phase = dot(root.xz, float2(1.7, 0.9)) + _Time.y * 1.8;
-                float wind = (sin(phase) + 0.42 * sin(phase * 2.3 + root.z)) * root.w;
-                float2 bend = float2(0.105, 0.054) * wind;
+                // Independent rhythms avoid a travelling wave across the field.
+                float key = frac(root.w);
+                float phase = key * TWO_PI + _Time.y * (0.62 + 0.48 * frac(key * 13.0));
+                float wind = sin(phase) + 0.3 * sin(phase * 1.71 + key * 31.0);
+                float distanceToEye = distance(_WorldSpaceCameraPos, root.xyz);
+                float breeze = saturate(root.w) * (1.0 - smoothstep(8.0, 22.0, distanceToEye));
+                float2 bend = float2(0.021, 0.010) * wind * breeze;
                 float press = 0.0;
                 for (int i = 0; i < _VegetationCount; i++)
                 {
@@ -40,7 +44,7 @@ Shader "Mmorpg/Vegetation"
 
                 position.xz += height * bend / max(1.0, length(bend));
                 position.y -= height * press * 0.72;
-                return lerp(position, root.xyz - float3(0, 0.04, 0), smoothstep(25.0, 40.0, distance(_WorldSpaceCameraPos, root.xyz)));
+                return lerp(position, root.xyz - float3(0, 0.04, 0), smoothstep(25.0, 40.0, distanceToEye));
             }
         ENDHLSL
 

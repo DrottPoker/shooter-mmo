@@ -5357,6 +5357,12 @@ Use a disposable checkout for this check. There are no Unity setup steps.
    Run through the painted verge near (3, 0, -60). Expect a light breeze,
    bending at the feet and recovery behind the player. Check the same effect
    near a passing mob. Walk away and back. The same clumps should reappear.
+5. In Edit Mode, select `Grass` and the `Lawn` preset. Paint near (3, 0, -71).
+   Try `Short fill %` at 0, 50 and 100 on the same spot. Check that the
+   shorter grass fills gaps without moving the taller clumps or flowers.
+   Save and rejoin from LoginMenu. Stand still, then run through the lawn.
+   Nearby tips should move slightly at different times without a rolling wave.
+   Turn off Wind and repaint. Expect still grass that bends underfoot.
 
 ### Cave painting and entrances
 

@@ -313,6 +313,8 @@ From the south gate, worn paving gives way to gravel, exposed soil and grass.
 The `SouthRoad` decal under `Environment/Roads` covers X -24 to 24 and Z -33
 to -116. It overlaps the square by 3 m and fades back to the test grid on the
 sides and beyond the wolves.
+The [vegetation brush](#painting-vegetation) plantings beside the south road
+include both still and wind-enabled grass and flowers.
 The [painting](ART_PIPELINE.md#painted-ground) stays on a rebuild. The ground
 below still handles movement and clicks. See the
 [walk from the gate](MANUAL_TESTING.md#south-road).
@@ -2048,18 +2050,26 @@ densities and leaf tint. Use `Flower type > Wildflowers` for a mix or pick
 Daisy, Buttercup, Violet or Cornflower. A single species leaves other species
 in place. To replace a mix, erase the flowers with Wildflowers first.
 
+For a lawn, choose `Grass` and the `Lawn` preset. This keeps existing flowers.
+In `Mixed`, Lawn starts with zero flower density and clears matching blooms.
+The preset uses 12 cm grass with shorter, finer blades between clumps. Reduce
+`Short fill %` for more open ground. At 100% grass and 100% fill the brush
+can plant five times as many grass clumps as it can with fill off. Lowering
+`Grass %` thins both sizes. Switching presets resets short fill.
+
 1. Set `Grass %` and `Flowers %` independently. They set target densities.
    Painting the same stroke twice leaves it unchanged. Raise a value to fill
    gaps or lower it to thin out the patch. Surviving roots stay put.
-2. Set `Height (cm)`, `Width (mm)` and `Variation %`. Variation gives some
-   clumps narrower blades and varies height and leaf color. `Wind` controls
+2. Set `Height (cm)` down to 3 cm and `Width (mm)` down to 4 mm.
+   `Variation %` narrows some blades and varies height and leaf color. `Wind` controls
    the breeze. Passing characters can still bend the plants.
 3. Choose `Paint in Scene`. The outer circle shows the radius. `Hardness %`
    sets the inner circle where the brush affects every eligible sample.
    Drag and release to paint. Choose `Erase` or hold Shift as you begin a drag
    to remove just the chosen layer and flower selection. Undo covers the drag.
 4. Save the scene. The brush manages the patches under `Vegetation`. Roots
-   use world coordinates with one grass and one flower slot per ground cell.
+   use world coordinates with one main grass slot, four optional short grass
+   slots and one flower slot per ground cell.
    Use the brush to move a planting. Stacked floors share the same slots.
    `Rebuild` adjusts the height of roots on sculpted Unity Terrain. Repaint
    after moving a mesh surface or changing a road, water body or ground tint.

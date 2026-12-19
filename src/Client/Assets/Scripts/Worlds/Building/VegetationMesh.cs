@@ -59,7 +59,14 @@ namespace Mmorpg.Client.Worlds
             var angle = Next() * Mathf.PI * 2f;
             Color green = plant.tint;
             var grass = plant.kind == PlantKind.Grass;
+            // Softer contrast keeps subpixel tips from sparkling on a dense lawn.
+            var shortGrass = grass && plant.height <= 0.15f;
+            var tipColor = new Color(1f, 0.99f, 0.43f);
             var count = grass ? 8 + (int)(Next() * 3f) : 6;
+            if (plant.IsShortFill)
+            {
+                count += 3;
+            }
             for (var i = 0; i < count; i++)
             {
                 angle += 2.4f + (Next() - 0.5f) * 0.65f;
@@ -68,16 +75,29 @@ namespace Mmorpg.Client.Worlds
                 var height = plant.height * (grass ? 0.58f + Next() * 0.55f : 0.27f + 0.21f * Next());
                 var lean = outward * height * (grass ? 0.38f + Next() * 0.78f : 1.1f);
                 var width = side * plant.width * (0.42f + Next() * 0.16f) * (grass ? 1f : 1.55f);
-                var foot = outward * (Next() * 0.045f);
+                var foot = outward * (Next() * (plant.IsShortFill ? 0.085f : 0.045f));
                 var rise = Vector3.up * height;
                 var middle = foot + rise * 0.71f + lean * 0.32f;
                 var tone = green * (0.86f + Next() * 0.25f);
                 var index = vertices.Count;
-                Vertex(foot - width * 0.84f - Vector3.up * 0.025f, tone * 0.39f);
-                Vertex(foot + width * 0.84f - Vector3.up * 0.025f, tone * 0.39f);
+                if (plant.IsShortFill)
+                {
+                    // Keep the blade wide above ground so it reads from the game camera.
+                    var shoulder = foot + rise * 0.52f + lean * 0.29f;
+                    Vertex(foot - Vector3.up * 0.012f, tone * 0.60f);
+                    Vertex(shoulder - width, tone * 0.88f);
+                    Vertex(shoulder + width, tone);
+                    Vertex(foot + rise + lean, Color.Lerp(tone, tipColor, 0.27f));
+                    Quad(index);
+                    continue;
+                }
+
+                var baseColor = tone * (shortGrass ? 0.55f : 0.39f);
+                Vertex(foot - width * 0.84f - Vector3.up * 0.025f, baseColor);
+                Vertex(foot + width * 0.84f - Vector3.up * 0.025f, baseColor);
                 Vertex(middle - width, tone * 1.12f);
                 Vertex(middle + width, tone * 0.96f);
-                Vertex(foot + rise + lean, Color.Lerp(tone, new Color(1f, 0.99f, 0.43f), 0.58f));
+                Vertex(foot + rise + lean, Color.Lerp(tone, tipColor, shortGrass ? 0.34f : 0.58f));
                 Quad(index);
                 Triangle(index + 2, index + 3, index + 4);
             }
@@ -128,7 +148,7 @@ namespace Mmorpg.Client.Worlds
         private void Vertex(Vector3 offset, Color color)
         {
             vertices.Add(plant.root + offset);
-            roots.Add(new Vector4(plant.root.x, plant.root.y, plant.root.z, plant.wind ? 1f : 0f));
+            roots.Add(new Vector4(plant.root.x, plant.root.y, plant.root.z, plant.WindKey));
             colors.Add(color.linear);
         }
 

@@ -1375,7 +1375,10 @@ build.
 
 Use the [vegetation brush](DEVELOPMENT_WORLDS.md#painting-vegetation) for
 raised details. Keep the painted ground readable between clumps. Meadow uses
-tapered blades in varied directions, a darker base and lighter tips. Flowers
+tapered blades in varied directions, a darker base and lighter tips. For a
+lawn, keep the short blades softer in contrast so small tips do not sparkle
+at play distance. Check the breeze with the camera still. The surface should
+stay visually steady while nearby blades move independently. Flowers
 use small groups of three blooms. Check the silhouette, ground contact and
 spacing from the game camera in sun and shadow before filling a larger area.
 
