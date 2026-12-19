@@ -52,6 +52,8 @@ namespace Mmorpg.Client.Editor
             }
 
             var edits = new Dictionary<Vector2Int, Dictionary<int, VegetationPlant>>();
+            // Patches are stored in slot order. Visit old fill even when thinning to zero.
+            var includeFill = brush.shortFill > 0f || existing.Values.Any(p => p.Plants.Length > 0 && p.Plants[^1].IsShortFill);
             var visited = new HashSet<Vector3Int>();
             using (var surface = erase ? null : new VegetationSurface(scene, brush, area))
             {
@@ -75,25 +77,32 @@ namespace Mmorpg.Client.Editor
                         {
                             if (brush.layer != VegetationLayer.Flowers)
                             {
-                                Sample(x, z, false);
+                                Sample(x, z, 0);
+                                if (includeFill)
+                                {
+                                    for (var sample = 2; sample < 6; sample++)
+                                    {
+                                        Sample(x, z, sample);
+                                    }
+                                }
                             }
 
                             if (brush.layer != VegetationLayer.Grass)
                             {
-                                Sample(x, z, true);
+                                Sample(x, z, 1);
                             }
                         }
                     }
 
-                    void Sample(int x, int z, bool flowers)
+                    void Sample(int x, int z, int sample)
                     {
-                        var id = new Vector3Int(x, flowers ? 1 : 0, z);
+                        var id = new Vector3Int(x, sample, z);
                         if (visited.Contains(id))
                         {
                             return;
                         }
 
-                        var candidate = VegetationBrush.Candidate(x, z, flowers, out var random);
+                        var candidate = VegetationBrush.Candidate(x, z, sample, out var random);
                         var distance = DistanceToSegment(from, to, Planar(candidate));
                         if (distance > brush.radius)
                         {
@@ -109,8 +118,9 @@ namespace Mmorpg.Client.Editor
 
                         visited.Add(id);
                         var tile = VegetationField.Tile(candidate);
-                        const int count = VegetationBrush.Cells;
-                        var slot = ((z - tile.y * count) * count + x - tile.x * count) * 2 + id.y;
+                        const int count = VegetationPatch.Cells;
+                        var cell = (z - tile.y * count) * count + x - tile.x * count;
+                        var slot = sample < 2 ? cell * 2 + sample : VegetationPatch.FillStart + cell * 4 + sample - 2;
                         if (!edits.TryGetValue(tile, out var plants))
                         {
                             plants = existing.TryGetValue(tile, out var patch)
@@ -130,7 +140,9 @@ namespace Mmorpg.Client.Editor
                             return;
                         }
 
-                        var keep = random.NextFloat() < (flowers ? brush.flowerDensity : brush.density);
+                        var flowers = sample == 1;
+                        var density = flowers ? brush.flowerDensity : brush.density;
+                        var keep = random.NextFloat() < (sample >= 2 ? density * brush.shortFill : density);
                         if (!keep && !occupied)
                         {
                             return;

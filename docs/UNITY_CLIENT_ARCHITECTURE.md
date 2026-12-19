@@ -5979,6 +5979,12 @@ builds a shared mesh per visible patch on demand and releases unused meshes
 after five seconds. Scene and game cameras use the same geometry. The shader
 fades the plants between 25 and 40 m from the camera.
 
+Short fill occupies separate slots after the original roots. Each extra
+clump has its own surface projection and uses two triangles per blade.
+The mesh passes a seed-derived wind key per clump to the shader. Zero
+disables the breeze. Each other key sets an independent phase and speed.
+The breeze fades between 8 and 22 m to limit distant motion.
+
 `VegetationPresentation` supplies the nearest eight eligible actors within
 25 m of the local player to the shader. It tracks the player, visible remote
 players and active, visible mobs after concealment. A short trail bends
@@ -5986,8 +5992,9 @@ the tips and recovers as the actor moves away. Teleports reset the trail.
 Roots stay fixed. Vegetation has no physics, network state or effect on
 server movement, targeting or visibility.
 
-The first release needs a client with these components, the mesh builder
-and compatible shader support. Subsequent paintings using supported species
+The wind key and short blades require a client with the matching mesh builder
+and shader. Existing roots keep their wind setting without repainting.
+Subsequent paintings using supported species
 ship with the World scene through an [asset release](DEPLOYMENT.md#asset-releases).
 
 ### Water Wakes

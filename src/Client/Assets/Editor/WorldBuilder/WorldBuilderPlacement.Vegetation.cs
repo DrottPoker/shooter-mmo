@@ -37,6 +37,10 @@ namespace Mmorpg.Client.Editor
                 VegetationOptions();
             });
             options.Add(presets);
+            if (preset == VegetationPreset.Lawn && tool == Tool.Mixed)
+            {
+                Hint("Lawn starts at 0% flowers. Choose Grass to keep existing flowers.");
+            }
             if (tool != Tool.Grass)
             {
                 var flower = new EnumField("Flower type", vegetation.flower) { name = "flower-type" };
@@ -49,6 +53,7 @@ namespace Mmorpg.Client.Editor
             if (tool != Tool.Flowers)
             {
                 Slider("Grass %", 0f, 100f, vegetation.density * 100f, value => vegetation.density = value / 100f);
+                Slider("Short fill %", 0f, 100f, vegetation.shortFill * 100f, value => vegetation.shortFill = value / 100f);
             }
 
             if (tool != Tool.Grass)
@@ -56,8 +61,8 @@ namespace Mmorpg.Client.Editor
                 Slider("Flowers %", 0f, 100f, vegetation.flowerDensity * 100f, value => vegetation.flowerDensity = value / 100f);
             }
 
-            Slider("Height (cm)", 5f, 60f, vegetation.height * 100f, value => vegetation.height = value / 100f);
-            Slider("Width (mm)", 8f, 70f, vegetation.width * 1000f, value => vegetation.width = value / 1000f);
+            Slider("Height (cm)", 3f, 60f, vegetation.height * 100f, value => vegetation.height = value / 100f);
+            Slider("Width (mm)", 4f, 70f, vegetation.width * 1000f, value => vegetation.width = value / 1000f);
             Slider("Variation %", 0f, 100f, vegetation.variation * 100f, value => vegetation.variation = value / 100f);
             var tint = new ColorField("Leaf tint") { value = vegetation.tint, showAlpha = false };
             tint.RegisterValueChangedCallback(change => vegetation.tint = change.newValue);

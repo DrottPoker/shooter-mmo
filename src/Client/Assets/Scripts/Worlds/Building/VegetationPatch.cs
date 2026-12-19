@@ -18,6 +18,11 @@ namespace Mmorpg.Client.Worlds
         public bool wind;
         public bool onTerrain;
         public uint seed;
+
+        public bool IsShortFill => slot >= VegetationPatch.FillStart;
+
+        // Zero disables wind. The seed keeps the rhythm stable across patch rebuilds.
+        public float WindKey => wind ? 1f + (seed >> 8) * (1f / 16777216f) : 0f;
     }
 
     // Scene data only. Meshes are transient, so Undo and a discarded scene need no asset repair.
@@ -25,6 +30,9 @@ namespace Mmorpg.Client.Worlds
     public sealed class VegetationPatch : MonoBehaviour
     {
         public const int Size = 8;
+        public const int Cells = 20;
+        // Keep the original interleaved grass and flower slot numbers.
+        public const int FillStart = Cells * Cells * 2;
         [SerializeField, HideInInspector] private VegetationPlant[] plants = Array.Empty<VegetationPlant>();
         [NonSerialized] private bool dirty;
         private Bounds bounds;

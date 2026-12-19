@@ -81,6 +81,55 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void LawnFillsBetweenStableRootsAndThinsBackToTheOriginalGrass()
+        {
+            brush.layer = VegetationLayer.Grass;
+            brush.SetPreset(VegetationPreset.Lawn);
+            Assert.That(brush.shortFill, Is.EqualTo(1f));
+            brush.shortFill = 0f;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            var original = Plants();
+            brush.shortFill = 0.5f;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            var half = Plants();
+            brush.shortFill = 1f;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            var full = Plants();
+            Assert.That(full.Length, Is.GreaterThan(original.Length * 4));
+            Assert.That(full.Where(p => !p.IsShortFill), Is.EqualTo(original));
+            Assert.That(full.Where(p => p.IsShortFill).All(p => p.height < brush.height && p.width < brush.width), Is.True);
+            Assert.That(half, Is.SubsetOf(full));
+            Assert.That(WorldBuilderCreate.PaintVegetation(scene, path, brush), Is.Zero);
+            brush.shortFill = 0f;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            Assert.That(Plants(), Is.EqualTo(original));
+            brush.SetPreset(VegetationPreset.Lawn);
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            brush.SetPreset(VegetationPreset.Meadow);
+            Assert.That(brush.shortFill, Is.Zero);
+            WorldBuilderCreate.PaintVegetation(scene, path, brush, erase: true);
+            Assert.That(Plants(), Is.Empty);
+        }
+
+        [Test]
+        public void WindKeysVaryByClumpAndCanBeDisabledWithoutMovingRoots()
+        {
+            brush.layer = VegetationLayer.Grass;
+            brush.height = 0.03f;
+            brush.width = 0.004f;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            var original = Plants();
+            Assert.That(original.Select(p => p.WindKey).Distinct().Count(), Is.GreaterThan(30));
+            brush.wind = false;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            Assert.That(Plants().All(p => p.WindKey == 0f), Is.True);
+            Assert.That(Plants().Select(p => p.root), Is.EqualTo(original.Select(p => p.root)));
+            brush.wind = true;
+            WorldBuilderCreate.PaintVegetation(scene, path, brush);
+            Assert.That(Plants(), Is.EqualTo(original));
+        }
+
+        [Test]
         public void ErasingOneFlowerLeavesTheOthersAndGrassAlone()
         {
             WorldBuilderCreate.PaintVegetation(scene, path, brush);
@@ -225,13 +274,14 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(root.Q<Button>("place-in-scene").text, Is.EqualTo("Paint in Scene"));
             var sliders = root.Query<Slider>().ToList().Select(slider => slider.label).ToArray();
             Assert.That(sliders, Does.Contain("Grass %"));
+            Assert.That(sliders, Does.Contain("Short fill %"));
             Assert.That(sliders, Does.Contain("Flowers %"));
             Assert.That(sliders, Does.Contain("Width (mm)"));
             root.Q<WorldBuilderPlacement.ChoiceButton>("tool-Grass").Choose();
             Assert.That(root.Q<EnumField>("flower-type"), Is.Null);
             root.Q<WorldBuilderPlacement.ChoiceButton>("tool-Flowers").Choose();
             Assert.That(root.Q<EnumField>("flower-type"), Is.Not.Null);
-            Assert.That(root.Query<Slider>().ToList().Any(slider => slider.label == "Grass %"), Is.False);
+            Assert.That(root.Query<Slider>().ToList().Any(slider => slider.label == "Grass %" || slider.label == "Short fill %"), Is.False);
         }
 
         [Test]
