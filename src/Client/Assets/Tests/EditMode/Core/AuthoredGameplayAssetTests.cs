@@ -545,6 +545,43 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void SouthRoadPaintsTheWalkFromGateToMeadowWithoutCollision()
+        {
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                var roads = FindGameObject(scene, "Roads").transform;
+                var south = roads.Find("SouthRoad").GetComponent<MeshRenderer>();
+                Assert.That(south.GetComponentsInChildren<Collider>(true), Is.Empty);
+                Assert.That(south.bounds.max.z, Is.EqualTo(-33f).Within(0.001f));
+                Assert.That(south.bounds.min.z, Is.LessThan(-100f));
+                Assert.That(south.bounds.max.y, Is.EqualTo(0.02f).Within(0.001f));
+                Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(south.gameObject, WaterValidation.BakedOccluder), Is.False);
+
+                var paint = south.sharedMaterial;
+                Assert.That(paint.shader.name, Is.EqualTo("Mmorpg/Painted Ground"));
+                Assert.That(ShaderUtil.ShaderHasError(paint.shader), Is.False);
+                var control = paint.GetTexture("_Control") as Texture2D;
+                Assert.That(control, Is.Not.Null);
+                Assert.That(control.isDataSRGB, Is.False);
+                Assert.That(control.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+                foreach (var surface in new[] { "Grass", "Soil", "Gravel", "Paving" })
+                {
+                    var texture = paint.GetTexture("_" + surface) as Texture2D;
+                    Assert.That(texture, Is.Not.Null, surface);
+                    Assert.That(texture.name, Is.EqualTo("T_Ground_" + surface));
+                    Assert.That(texture.isDataSRGB, Is.True, surface);
+                    Assert.That(texture.mipmapCount, Is.GreaterThan(1), surface);
+                    Assert.That(texture.wrapMode, Is.EqualTo(TextureWrapMode.Mirror), surface);
+                }
+
+                foreach (var road in new[] { "NorthRoad", "EastRoad", "WestRoad" })
+                {
+                    Assert.That(roads.Find(road).GetComponent<MeshRenderer>().sharedMaterial, Is.Not.EqualTo(paint), road);
+                }
+            });
+        }
+
+        [Test]
         public void DevelopmentWorldTwoHasEveryTestZone()
         {
             WithScene(DevelopmentWorld2ScenePath, scene =>
@@ -1592,6 +1629,12 @@ namespace Mmorpg.Client.Tests.EditMode
                 if (AssetDatabase.LoadMainAssetAtPath(path) is Font)
                 {
                     Assert.That(material.shader.name, Is.EqualTo("GUI/Text Shader"), path);
+                    continue;
+                }
+
+                if (path.StartsWith("Assets/Art/Ground/", System.StringComparison.Ordinal))
+                {
+                    Assert.That(material.shader.name, Is.EqualTo("Mmorpg/Painted Ground"), path);
                     continue;
                 }
 

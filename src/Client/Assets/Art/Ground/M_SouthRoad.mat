@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_SouthRoad
+  m_Shader: {fileID: 4800000, guid: 047a902369d7e11448076dba34ad6c17, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Control:
+        m_Texture: {fileID: 2800000, guid: 416b35bc22c1545419fdb95cdf23abf2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Grass:
+        m_Texture: {fileID: 2800000, guid: ed29d39142014f848bc6f8d42902212f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Gravel:
+        m_Texture: {fileID: 2800000, guid: 6146d6f389bed70419195c145f05fe3f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Paving:
+        m_Texture: {fileID: 2800000, guid: 78cbb93d6aad98349b8c39d65475a804, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Soil:
+        m_Texture: {fileID: 2800000, guid: 07128a4b3fd64cf49b35cc832f543cb8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Relief: 0.025
+    m_Colors:
+    - _GrassTint: {r: 0.8, g: 0.93, b: 1, a: 1}
+    - _RoadTint: {r: 0.84, g: 0.96, b: 1, a: 1}
+    - _TileMeters: {r: 5, g: 5, b: 4.5, a: 3.1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

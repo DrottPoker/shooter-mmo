@@ -1322,6 +1322,29 @@ and their textures this means:
   Garments have budgets of their own per visual slot; see
   [Budgets](EQUIPMENT_VISUALS_DESIGN.md#budgets).
 
+## Painted Ground
+
+`Assets/Art/Ground` holds the four painted surfaces and a material for the
+[south road](DEVELOPMENT_WORLDS.md#meadow). Duplicate `M_SouthRoad` for another
+flat patch. The `Mmorpg/Painted Ground` shader projects the surfaces in World
+X/Z, with tile sizes in meters in grass, soil, gravel and paving order. Use
+mirrored wrap, mipmaps, trilinear filtering and the same sampler settings for
+all four color textures. Set Grass Tint per material. Two directions of the
+grass break up the pattern. Relief uses the painted highlights to perturb the
+surface normal in the light.
+
+The control texture fits the top of the decal once. Import it as linear data
+with Clamp wrap and alpha as data. Red exposes soil through the grass, green
+mixes gravel into the soil, blue lays paving on top and alpha fades the whole
+painting into the ground. On an unrotated builder box, increasing U goes west
+and increasing V goes south. Keep the decal clear of other paint at the same
+height. Check the [route in play](MANUAL_TESTING.md#south-road).
+
+Ship the scene and materials with the matching collision in an
+[asset release](DEPLOYMENT.md#asset-releases). Color and paint changes need
+no game code. A player missing a required shader variant needs a compatible
+build.
+
 ## Blender Rules
 
 The pipeline needs Blender 5.2 LTS. Approval and export run Blender in the

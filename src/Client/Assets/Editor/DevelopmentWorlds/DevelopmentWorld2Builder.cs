@@ -297,8 +297,21 @@ namespace Mmorpg.Client.Editor
             var path = builder.Palette.Path;
             builder.Decal(roads, "NorthRoad", new Vector2(0f, 51f), new Vector2(6f, 28f), path);
             builder.Decal(roads, "EastRoad", new Vector2(51f, 0f), new Vector2(28f, 6f), path);
-            builder.Decal(roads, "SouthRoad", new Vector2(0f, -51f), new Vector2(6f, 28f), path);
             builder.Decal(roads, "WestRoad", new Vector2(-106f, 0f), new Vector2(138f, 6f), path);
+
+            // The south road and its verges are one painting, from the gate into the meadow.
+            const string painting = "Assets/Art/Ground/M_SouthRoad.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(painting);
+            if (material == null)
+            {
+                throw new InvalidOperationException("Missing " + painting);
+            }
+
+            // Feather the paving into the square, one layer above it to avoid z-fighting.
+            const float overlap = 3f;
+            var size = new Vector2(48f, 80f + overlap);
+            var center = new Vector2(0f, -TownHalfSize + overlap - size.y * 0.5f);
+            builder.Decal(roads, "SouthRoad", center, size, material, layer: 1);
         }
     }
 }

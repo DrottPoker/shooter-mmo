@@ -67,8 +67,8 @@ in both:
 
 | Color | Meaning |
 | --- | --- |
-| Green with a grid | Ground. Thin lines every meter, a strong line every 4 meters |
-| Light brown | Paths, roads, and zone floors that are only paint |
+| Green with a grid | Ground. Thin lines every meter, a strong line every 4 meters. The [meadow](#meadow) has painted ground over the grid |
+| Light brown | Paths, roads, and zone floors, except the painted road to the meadow |
 | Light grey | Town square, booth, and arena floors |
 | Blue grey | Buildings, platforms, walls, and pillars |
 | Brick red | Roofs |
@@ -308,6 +308,14 @@ World's south-east corner at `(165, 0, -165)`, 91 m from the mouth's arrival,
 on flat ground away from every Mob, road, and building.
 
 ### Meadow
+
+From the south gate, worn paving gives way to gravel, exposed soil and grass.
+The `SouthRoad` decal under `Environment/Roads` covers X -24 to 24 and Z -33
+to -116. It overlaps the square by 3 m and fades back to the test grid on the
+sides and beyond the wolves.
+The [painting](ART_PIPELINE.md#painted-ground) stays on a rebuild. The ground
+below still handles movement and clicks. See the
+[walk from the gate](MANUAL_TESTING.md#south-road).
 
 The meadow south of the town is open ground with six greybox trees, for crowds of
 bots and players. A Rabbit waits at `(8, 0, -64)` on its northern edge. See
