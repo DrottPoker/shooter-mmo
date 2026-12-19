@@ -18,6 +18,12 @@
 #
 # Exit codes: 0 every chosen view was captured, 1 an error, or a view could not be captured.
 param(
+    # Ordered Play Mode checkpoints instead of the art stage. See docs/MANUAL_TESTING.md.
+    [string[]]$Scenario = @(),
+    [string[]]$Resolution = @(),
+    [string]$ItemId,
+    [string]$SlotId,
+    [string]$AbilityId,
     [switch]$All,
     [string[]]$Outfit = @(),
     [string[]]$Body = @(),
@@ -48,6 +54,11 @@ $repositoryRoot = $script:ArtRepositoryRoot
 $projectPath = [IO.Path]::GetFullPath((Join-Path $repositoryRoot "src\Client")).TrimEnd('\', '/')
 $blenderFolder = Join-Path $repositoryRoot "artifacts\art-views"
 $outputFolder = Join-Path $blenderFolder "game"
+$scenarioSteps = @($Scenario -split ',' | Where-Object { $_ })
+$resolutions = @($Resolution -split ',' | Where-Object { $_ })
+if ($scenarioSteps.Count) {
+    $outputFolder = Join-Path $repositoryRoot ("artifacts/play-mode/" + (Get-Date -Format "yyyyMMdd-HHmmss-fff"))
+}
 $runFolder = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-game-views\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 $gameServiceUrl = "http://localhost:5000"
 $gameServicePort = 5000
@@ -217,8 +228,22 @@ function Use-LocalStack {
     Wait-Until { Test-ShardOnline $gameServiceUrl $shardId } "The registration of $shardId" $script:worker $workerLog ($TimeoutMinutes * 60) $runFolder
 }
 
+function Start-ScenarioArena {
+    if (Test-ShardOnline $gameServiceUrl "local-shard-2") { return }
+    if (-not $script:worker) { throw "Start the second local shard with LocalStack.ps1 for SwitchWorld." }
+    if (Get-UdpListener 27016) { throw "The second worker port is busy." }
+    $profile = Get-Content "src/Server/SimulationWorker/Properties/launchSettings.json" -Raw | ConvertFrom-Json
+    $environment = @{ DOTNET_ENVIRONMENT = "Development" }
+    foreach ($setting in $profile.profiles.StressArena.environmentVariables.PSObject.Properties) {
+        $environment[$setting.Name] = $setting.Value
+    }
+    $script:arena = Start-StackProcess "arena" "dotnet" @("`"$workerDll`"") $environment $runFolder $repositoryRoot
+    Wait-Until { Test-ShardOnline $gameServiceUrl "local-shard-2" } "second shard" $script:arena (Join-Path $runFolder "arena.log") ($TimeoutMinutes * 60) $runFolder
+}
+
 function Stop-LocalStack {
     # Stops what the run started, the worker first, and the containers it started.
+    Stop-StackProcess $script:arena "StressArena"
     Stop-StackProcess $script:worker "SimulationWorker"
     Stop-StackProcess $script:gameService "GameService"
     if ($script:containersToStop.Count -gt 0) {
@@ -303,6 +328,28 @@ function Get-StatusFile([string]$Path) {
     }
 }
 
+function Save-ScenarioFrame([string]$Step, [string]$StatusPath) {
+    if ($Step -cnotin $scenarioSteps -or $Step -cnotmatch '^[A-Za-z]+$') { throw "Unexpected checkpoint." }
+    $ack = "$StatusPath.$Step"
+    if (Test-Path -LiteralPath $ack) { return }
+    foreach ($size in @("screen") + $resolutions) {
+        $path = Join-Path $outputFolder "$Step-$size.png"
+        $options = @("--output-path", $path)
+        if ($size -eq "screen") {
+            $options += @("--source", "screen")
+        }
+        else {
+            $width, $height = $size.Split('x')
+            $options += @("--source", "camera", "--overlay", "true", "--width", $width, "--height", $height)
+        }
+        $capture = Invoke-EditorCommand "capture game_view" $options
+        if ($capture.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $path) -or (Get-Item -LiteralPath $path).Length -lt 32) {
+            throw "Could not capture $Step at $size. Check the Unity Console."
+        }
+    }
+    [IO.File]::WriteAllText($ack, "captured")
+}
+
 function Wait-Capture([string]$StatusPath) {
     # Follows the capture's status until it is done or failed, with a limit on a capture that writes
     # nothing new.
@@ -320,6 +367,9 @@ function Wait-Capture([string]$StatusPath) {
 
         $status = Get-StatusFile $StatusPath
         if ($null -ne $status) {
+            if ($scenarioSteps.Count -and $status.state -eq 'running' -and $status.phase -cmatch '^capture ([A-Za-z]+)$') {
+                Save-ScenarioFrame $Matches[1] $StatusPath
+            }
             if ($status.phase -ne $phase) {
                 $phase = $status.phase
                 Write-Step "Capture: $phase ($([int]$status.done) of $([int]$status.total) views)."
@@ -512,7 +562,16 @@ function Write-Seconds([string]$Phase, [Diagnostics.Stopwatch]$Watch) {
 function Invoke-GameViewCapture {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $filtered = (Split-ArtViewList $Outfit).Count + (Split-ArtViewList $Body).Count + (Split-ArtViewList $Pose).Count + (Split-ArtViewList $View).Count -gt 0
-    if (-not ($All -or $filtered)) {
+    if ($scenarioSteps.Count) {
+        if ($All -or $filtered -or $AfterCapture) { throw "Choose scenarios or art views." }
+        foreach ($size in $resolutions) {
+            if ($size -cnotmatch '^([1-9][0-9]{1,3})x([1-9][0-9]{1,3})$' -or [int]$Matches[1] -gt 4096 -or [int]$Matches[2] -gt 4096) {
+                throw "Expected a resolution such as 1280x720, up to 4096 per side."
+            }
+        }
+        Write-Step "Play Mode pictures and report: $outputFolder"
+    }
+    elseif (-not ($All -or $filtered)) {
         throw "Name -All, or choose views with -Outfit, -Body, -Pose, or -View."
     }
 
@@ -529,9 +588,9 @@ function Invoke-GameViewCapture {
         throw "The Unity CLI was not found; install it as docs/LOCAL_DEVELOPMENT.md describes, or set UNITY_CLI_PATH."
     }
 
-    $views = @(Select-ArtViews @(Read-ArtViewSet) $Outfit $Body $Pose $View)
+    $views = @(if (-not $scenarioSteps.Count) { Select-ArtViews @(Read-ArtViewSet) $Outfit $Body $Pose $View })
     New-Item -ItemType Directory -Force -Path $runFolder, $outputFolder | Out-Null
-    Write-Step "Capturing $($views.Count) view(s) from the game; the run's logs are in $runFolder."
+    Write-Step "Capturing $($views.Count + $scenarioSteps.Count) view(s) from the game. Logs are in $runFolder."
     $jobViews = @($views | ForEach-Object {
             [ordered]@{
                 name = $_.Name
@@ -552,22 +611,34 @@ function Invoke-GameViewCapture {
         })
     $statusPath = Join-Path $runFolder "status.json"
     $job = [ordered]@{ status = $statusPath; shard = $shardId; settleSeconds = $SettleSeconds; views = $jobViews }
+    if ($scenarioSteps.Count) {
+        $job.scenarios = $scenarioSteps
+        $job.itemId = $ItemId
+        $job.slotId = $SlotId
+        $job.abilityId = $AbilityId
+    }
     $jobPath = Join-Path $runFolder "job.json"
     [IO.File]::WriteAllText($jobPath, ($job | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
     Write-Seconds "views" $watch
 
     Use-LocalStack
+    if ($scenarioSteps -contains "SwitchWorld") { Start-ScenarioArena }
     Write-Seconds "stack" $watch
     $script:treeBefore = Get-WorkingTreeState $repositoryRoot
     Open-Editor
     Write-Seconds "editor" $watch
     $state = Wait-EditorState { param($s) $true } "an answer"
     if ($state.playMode -ne "stopped") {
+        if ($scenarioSteps.Count) { throw "Leave the active Play Mode session before starting scenarios." }
         Write-Step "Leaving the Editor's Play Mode."
         $null = Invoke-EditorCommand "editor.playmode stop"
         $null = Wait-EditorState { param($s) $s.playMode -eq "stopped" } "the end of Play Mode"
     }
 
+    if ($scenarioSteps.Count) {
+        $consoleBefore = Invoke-EditorCommand "console status"
+        if ($consoleBefore.ExitCode -ne 0) { throw "Could not read the Unity Console." }
+    }
     Update-EditorScripts
     Write-Seconds "compile" $watch
 
@@ -615,13 +686,21 @@ function Invoke-GameViewCapture {
     $null = Invoke-EditorCommand "editor.playmode stop"
     $null = Wait-EditorState { param($s) $s.playMode -eq "stopped" } "the end of Play Mode"
     Write-Seconds "leave play mode" $watch
-    if ($status.state -eq "done") {
+    if ($scenarioSteps.Count) {
+        Write-Step "Console during scenarios: $($status.errors) errors, $($status.warnings) warnings."
+    }
+    elseif ($status.state -eq "done") {
         Measure-GameViewBones $views $status
     }
 
     [IO.File]::WriteAllText((Join-Path $outputFolder "capture.json"), ($status | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
     if ($status.state -ne "done") {
         throw "The capture failed in the phase $($status.phase): $($status.message)"
+    }
+
+    if ($scenarioSteps.Count) {
+        if ($status.done -ne $scenarioSteps.Count) { throw "Missing scenario checkpoints." }
+        return
     }
 
     $boneOf = @{}
@@ -723,6 +802,7 @@ $script:composeNameSet = $false
 $script:containersToStop = @()
 $script:gameService = $null
 $script:worker = $null
+$script:arena = $null
 $script:editorOpened = $false
 $script:startSceneSet = $false
 $script:previousStartScene = $null

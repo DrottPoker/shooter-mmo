@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'VerifiedMerge.ps1')
 . (Join-Path $PSScriptRoot 'UnityCheck.ps1')
+. (Join-Path $PSScriptRoot 'CheckWorkers.ps1')
+. (Join-Path $PSScriptRoot 'Delivery.ps1')
 
 function Assert-Condition([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
@@ -105,6 +107,54 @@ function Assert-Results([bool]$Pass) {
     Assert-Condition (($exitCode -eq 0) -eq $Pass) "Unexpected result verification exit $exitCode."
 }
 try {
+    # A new or ignored MSBuild input must still fail the policy, even outside a project directory.
+    $fixture = Join-Path $root 'policy'
+    $null = [IO.Directory]::CreateDirectory((Join-Path $fixture 'tools'))
+    $null = [IO.Directory]::CreateDirectory((Join-Path $fixture 'src/Client/Packages'))
+    Copy-Item "$PSScriptRoot/../Verify-DependencyPolicy.ps1" "$fixture/tools"
+    [IO.File]::WriteAllText("$fixture/src/Client/Packages/manifest.json", '{"dependencies":{"com.revenantx.litenetlib":"1.0.0"}}')
+    [IO.File]::WriteAllText("$fixture/src/Client/Packages/packages-lock.json", '{"dependencies":{"com.revenantx.litenetlib":{}}}')
+    $invalid = '<Project><ItemGroup><PackageReference Include="Sample" Version="*" /></ItemGroup></Project>'
+    foreach ($directory in '.claude/worktrees/test', 'nested/bin', 'nested/obj') {
+        $null = [IO.Directory]::CreateDirectory((Join-Path $fixture $directory))
+        [IO.File]::WriteAllText("$fixture/$directory/ignored.props", $invalid)
+    }
+    git init --quiet $fixture
+    if ($LASTEXITCODE) { throw 'Could not create the policy fixture.' }
+    $null = & "$fixture/tools/Verify-DependencyPolicy.ps1"
+    [IO.File]::WriteAllText("$fixture/.gitignore", '*.targets')
+    foreach ($path in 'root.props', 'nested/untracked.csproj', 'nested/ignored.targets') {
+        [IO.File]::WriteAllText("$fixture/$path", $invalid)
+        $refused = $false
+        try { $null = & "$fixture/tools/Verify-DependencyPolicy.ps1" }
+        catch { $refused = $_.Exception.Message.Contains($path) }
+        Assert-Condition $refused "Did not reject $path."
+        Remove-Item -LiteralPath "$fixture/$path"
+    }
+
+    $commands = @(foreach ($code in 0, 1, 0) {
+        @{ Program = $shell; Name = "case $code"; Arguments = @('-NoProfile', '-Command', "Write-Output $code; exit $code") }
+    })
+    foreach ($limit in 1, 3) {
+        $ran = @(Invoke-CheckWorkers $commands $root $limit)
+        Assert-Condition ($ran.Count -eq 3 -and ($ran.Passed -join ',') -eq 'True,False,True') "Worker statuses at $limit"
+        Assert-Condition (($ran.Lines -join ',') -eq '0,1,0') 'Lost or reordered worker output.'
+    }
+    $missing = @(Invoke-CheckWorkers @(@{ Program = 'missing-check-xyz'; Name = 'missing'; Arguments = @() }) $root)
+    Assert-Condition ($missing.Count -eq 1 -and $missing[0].Passed -eq $false) 'A missing tool must fail.'
+    $log = Join-Path $root 'checks.log'
+    [IO.File]::WriteAllLines($log, @('  Failed: Mmorpg.A.Test', '  Failed Mmorpg.B.Test(value: 2) [2 ms]', '  at Mmorpg.C.NotATest'))
+    Assert-Condition (((Get-CheckFailures $log) -join ',') -eq 'Mmorpg.A.Test,Mmorpg.B.Test') 'Failed test identities.'
+    & {
+        function Invoke-GitHubJson {
+            @{ jobs = @(@{ id = 1; name = 'CI'; created_at = '2026-01-01T10:00:00Z'; started_at = '2026-01-01T10:00:05Z'
+                completed_at = '2026-01-01T10:01:05Z'; conclusion = 'success' }) }
+        }
+        $timings = @(Get-DeliveryJobs @(@{ detailsUrl = '/actions/runs/42/job/1' }, @{ detailsUrl = '/actions/runs/42/job/2' }))
+        Assert-Condition ($timings.Count -eq 1 -and $timings[0].queueSeconds -eq 5 -and $timings[0].runSeconds -eq 60) 'CI durations.'
+        Assert-Condition ($null -eq (Get-DeliverySeconds $null '2026-01-01')) 'Missing timestamps must stay unknown.'
+    }
+
     $passed = '<TestRun><Results><UnitTestResult testName="sample" outcome="Passed" /></Results></TestRun>'
     foreach ($project in 'A', 'B', 'Unselected') {
         $null = [IO.Directory]::CreateDirectory((Join-Path $root $project))

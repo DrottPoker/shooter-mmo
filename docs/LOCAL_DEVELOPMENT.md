@@ -974,6 +974,18 @@ The project files that Unity generates below `src/Client`, and their NuGet lock
 files, are ignored by Git, and `src/Client/Directory.Build.props` keeps the
 repository build settings away from them.
 
+### Task Preflight
+
+After fetching origin and branching from origin/development, run
+`./tools/Start-Task.ps1 -Scope Feature -Path src/Client/Assets/Scripts`
+before editing. Choose the scope from [Task Intake](../AGENTS.md#task-intake).
+Pass repository-relative paths or folders. Check the current and main
+checkouts for overlapping work, earlier failures and running Editors. The
+script reports divergence from the fetched base, CLI availability, SDK
+resolution, pinned Editor, local environment presence and HTTP readiness.
+An offline stack can be normal. Resolve relevant problems before relying
+on those services. The preflight starts a local measurement interval.
+
 ### Checks For A Change
 
 Choose the checks that fit each stage.
@@ -1049,6 +1061,13 @@ The terminal shows the summary and failures. Both modes select the same checks.
   containers it started when it ends. A skipped test fails the check, as in CI.
   The `Benchmark` category never runs here or in CI; only
   [its own script](#measure-replication) runs it.
+- Independent dependency and art checks can run together. Dependency
+  discovery prunes generated bin and obj directories, top-level .claude,
+  Git metadata and directory links before descending. Ignored project files
+  and untracked inputs remain eligible. After the Release build, format
+  verification and the selected read-only content and protocol checks run
+  with at most three workers. Each exit code is checked and output stays
+  grouped in plan order. `-Sequential` uses one worker and serial suites.
 - When both are selected, the Unity suites and .NET tests overlap after the
   Release build and verifiers. Unity writes under `TestResults/Unity`, .NET
   under each project's own directory. The script waits for both results even
@@ -1131,10 +1150,38 @@ the directories it was created for, so after a project moves it cannot update
 older pull requests. Close them and let the next monthly run, or a manual check
 under `Insights > Dependency graph > Dependabot`, propose them again.
 
+### Review And Push
+
+On a clean task branch after committing, run `./tools/Review-Changes.ps1`.
+Read the full diff using its printed base and head. Check the intent and
+scope, authority and trust boundaries, protocol and client rollout,
+performance under load, allocations, concurrency, storage, migrations,
+failure handling, tests, visual evidence, docs, secrets and technical debt.
+Fix findings and review the new commit. Run the printed command with the
+full reviewed SHA. The lead makes this review decision. The script runs
+`Test-Changes.ps1 -Compact`, checks that the checkout still matches, pushes
+that commit to the task branch and sets its upstream. Do this for every push.
+The normal GitHub review and required CI still apply.
+
+Run `./tools/Show-Delivery.ps1` on the task branch or pass `-Number 123`
+after a PR wait. `-Json` includes the individual events. The scripts save
+local JSON under the main checkout's ignored `TestResults/Delivery`, one
+file per observation. A new preflight starts a fresh interval for that
+branch. Compare similar scopes, test identities and cache states. Compact
+runs report elapsed time, individual checks, log bytes and recognized
+failed test names without assertion text. Pushes count successful reviewed
+push commands. First commit to merge uses the first push's oldest
+first-parent task commit and GitHub's merge time. The wait script records
+elapsed polling time and the subset observed waiting for review, accurate
+to the polling interval. GitHub job timestamps give queue and execution
+time when available. Jobs and review can overlap. Do not sum them into
+wall time. Missing timestamps remain unknown. Measurements are best
+effort and never decide readiness. No client or service update is needed.
+
 ## Pull Request Workflow
 
 Every task reaches `development` through a pull request from its own branch,
-as `AGENTS.md` describes under Branches and Task Workflow. Two scripts carry a
+as `AGENTS.md` describes under Branches. Two scripts carry a
 pull request from opened to merged and cleaned up without anyone watching it.
 Both need the GitHub CLI signed in and run in Windows PowerShell 5.1.
 
@@ -1190,10 +1237,9 @@ GitHub, but only while it still points to the merged head and no stacked pull
 request failed to move, and
 locally: when the current checkout has the branch checked out and no
 uncommitted changes, the main checkout switches to `development` and a task
-worktree detaches first. It then deletes every other local branch that is fully
-merged into `origin/development` and checked out in no worktree, fast-forwards
-the local `development` branch wherever it is checked out, prunes stale
-worktree records, and lists the remaining worktrees. For a pull request that is
+worktree detaches first. It fast-forwards local
+`development` wherever it is checked out and lists the remaining worktrees.
+Other branches and worktree records stay untouched. For a pull request that is
 already merged, the script skips the merge and only runs the cleanup, so
 running it again finishes a cleanup that failed halfway, including returning a
 detached main checkout to `development`.
@@ -1214,8 +1260,8 @@ a branch name with characters other than letters, digits, `.`, `_`, `/`, and
 `-`.
 
 Expected result: the pull request shows as merged with a merge commit,
-`git branch -a` lists only `main`, `development`, and branches that other work
-still has checked out, and `development` in the main checkout matches
+the task branch is gone locally and on origin, unrelated branches remain,
+and `development` in the main checkout matches
 `origin/development`.
 
 ## Unity Editor Automation With Unity CLI

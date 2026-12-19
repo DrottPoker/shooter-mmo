@@ -2,9 +2,8 @@
 # task ends with nothing left behind. It refuses to merge unless Wait-PullRequest.ps1 reports the
 # pull request ready. After the merge it moves pull requests stacked on the task branch to
 # development, deletes the task branch on GitHub and locally (switching the main checkout to
-# development, or detaching a task worktree, when it has the branch checked out), deletes every
-# other local branch that is fully merged into origin/development and checked out in no worktree,
-# fast-forwards the local development branch, and prunes stale worktree records. Run it again on
+# development, or detaching a task worktree, when it has the branch checked out),
+# and fast-forwards local development. Other branches and worktree records stay put. Run it again on
 # an already merged pull request to finish a cleanup that failed.
 #
 # Exit codes: 0 merged and cleaned up, 1 not merged, 2 merged but the cleanup is incomplete: the
@@ -124,7 +123,7 @@ else {
     finally {
         Remove-Item -LiteralPath $bodyFile -ErrorAction SilentlyContinue
     }
-    $merged = Invoke-GitHubJson -ArgumentList @("pr", "view", "$Number", "--json", "state,baseRefName,mergeCommit")
+    $merged = Invoke-GitHubJson -ArgumentList @("pr", "view", "$Number", "--json", "state,baseRefName,mergeCommit,mergedAt")
     if ($merge.ExitCode -ne 0 -or $merged.state -ne "MERGED") {
         Write-Output "Merging pull request #$Number failed (gh exit code $($merge.ExitCode), state $($merged.state)), so nothing was cleaned up."
         exit 1
@@ -133,6 +132,11 @@ else {
         Write-Output "Pull request #$Number was retargeted and merged into $($merged.baseRefName), not development. Nothing was cleaned up; tell the user."
         exit 1
     }
+    try {
+        . "$PSScriptRoot/ci/Delivery.ps1"
+        Write-DeliveryEvent merge @{ number = $Number; commit = $merged.mergeCommit.oid; mergedAt = $merged.mergedAt } $pr.headRefName $pr.headRefOid
+    }
+    catch { Write-Warning 'Could not record the merge time.' }
     $mergeCommit = "$($merged.mergeCommit.oid)".Substring(0, 7)
     Write-Output "Merged pull request #$Number into development as ${mergeCommit}: $($pr.url)"
 }
@@ -235,16 +239,6 @@ if ($currentRoot -eq $mainRoot -and -not (Test-Git symbolic-ref --quiet HEAD)) {
 }
 
 $worktrees = @(Get-Worktrees)
-$checkedOut = @($worktrees | ForEach-Object { $_.Branch } | Where-Object { $_ })
-foreach ($branch in @(Invoke-Git for-each-ref '--format=%(refname:short)' refs/heads)) {
-    if ($branch -in @("main", "development") -or $branch -in $checkedOut) {
-        continue
-    }
-    if (Test-Git merge-base --is-ancestor $branch origin/development) {
-        Invoke-Git branch -D --quiet $branch | Out-Null
-        $deletedBranches += $branch
-    }
-}
 if ($deletedBranches.Count -gt 0) {
     Write-Output "Deleted local branches: $($deletedBranches -join ', ')"
 }
@@ -275,7 +269,6 @@ else {
     $exitCode = 2
 }
 
-Invoke-Git worktree prune | Out-Null
 $otherWorktrees = @($worktrees | Where-Object { (Get-FullPath $_.Path) -notin @($mainRoot, $currentRoot) })
 if ($otherWorktrees.Count -gt 0) {
     Write-Output "Other worktrees (belong to other sessions or the app's reuse pool):"

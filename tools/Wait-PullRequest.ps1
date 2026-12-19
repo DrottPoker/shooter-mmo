@@ -247,6 +247,27 @@ function Get-Readiness {
     $readiness
 }
 
+function Save-Wait($Readiness, [int]$Code) {
+    if ($NoWait) { return }
+    try {
+        . "$PSScriptRoot/ci/Delivery.ps1"
+        $pr = $Readiness.PullRequest
+        $elapsed = [Math]::Round($watch.Elapsed.TotalSeconds, 3)
+        $jobs = @()
+        try { $jobs = @(Get-DeliveryJobs $pr.statusCheckRollup) }
+        catch { Write-Warning 'Job timings unavailable.' }
+        Write-DeliveryEvent wait @{
+            number = $Number
+            seconds = $elapsed
+            exitCode = $Code
+            jobs = $jobs
+            reviewPendingSeconds = $reviewSeconds
+            review = $Readiness.Codex.Status
+        } $pr.headRefName $pr.headRefOid
+    }
+    catch { Write-Warning 'Could not record pull request timings.' }
+}
+
 function Write-Report($readiness) {
     $pr = $readiness.PullRequest
     Write-Output "Pull request #${Number}: $($pr.url)"
@@ -290,12 +311,20 @@ function Write-Report($readiness) {
     }
 }
 
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$reviewSeconds = 0
+$lastPoll = 0
+$waitingForReview = $false
 $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
 $readFailures = 0
 $lastWaitingLine = $null
 while ($true) {
     try {
         $readiness = Get-Readiness
+        $now = $watch.Elapsed.TotalSeconds
+        if ($waitingForReview) { $reviewSeconds += $now - $lastPoll }
+        $waitingForReview = $readiness.Codex.Status -eq 'pending'
+        $lastPoll = $now
         $readFailures = 0
     }
     catch {
@@ -311,6 +340,7 @@ while ($true) {
 
     if ($null -ne $readiness.ExitCode) {
         Write-Report $readiness
+        Save-Wait $readiness $readiness.ExitCode
         exit $readiness.ExitCode
     }
     if ($NoWait) {
@@ -320,6 +350,7 @@ while ($true) {
     if ([DateTime]::UtcNow -ge $deadline) {
         Write-Report $readiness
         Write-Output "Result: timed out after $TimeoutMinutes minutes"
+        Save-Wait $readiness 5
         exit 5
     }
 
