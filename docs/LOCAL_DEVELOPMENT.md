@@ -1066,7 +1066,9 @@ The terminal shows the summary and failures. Both modes select the same checks.
   Git metadata and directory links before descending. Ignored project files
   and untracked inputs remain eligible. After the Release build, format
   verification and the selected read-only content and protocol checks run
-  with at most three workers. Each exit code is checked and output stays
+  with at most three workers. The .NET Standard projects WorldData and
+  GameSimulation produce reference assemblies so the formatter can resolve
+  their project references. Each exit code is checked and output stays
   grouped in plan order. `-Sequential` uses one worker and serial suites.
 - When both are selected, the Unity suites and .NET tests overlap after the
   Release build and verifiers. Unity writes under `TestResults/Unity`, .NET
