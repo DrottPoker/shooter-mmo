@@ -59,17 +59,18 @@ Shader "Mmorpg/Painted Ground"
                 float3 positionWS : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 half3 vertexLight : TEXCOORD2;
-                half fog : TEXCOORD3;
+                half2 fogAndCoverage : TEXCOORD3;
             };
 
-            Varyings Vert(float3 positionOS : POSITION, float2 uv : TEXCOORD0)
+            Varyings Vert(float3 positionOS : POSITION, float3 normalOS : NORMAL, float2 uv : TEXCOORD0)
             {
                 Varyings output;
                 output.positionWS = TransformObjectToWorld(positionOS);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.uv = uv;
                 output.vertexLight = VertexLighting(output.positionWS, half3(0, 1, 0));
-                output.fog = ComputeFogFactor(output.positionCS.z);
+                // Each side of a builder box repeats the entire UV square. Paint only its top.
+                output.fogAndCoverage = half2(ComputeFogFactor(output.positionCS.z), saturate(normalOS.y));
                 return output;
             }
 
@@ -122,7 +123,7 @@ Shader "Mmorpg/Painted Ground"
                 material.occlusion = 1;
                 material.smoothness = 0.08h + 0.15h * stone;
                 half3 color = UniversalFragmentPBR(lighting, material).rgb;
-                return half4(MixFog(color, input.fog), paint.a);
+                return half4(MixFog(color, input.fogAndCoverage.x), paint.a * input.fogAndCoverage.y);
             }
             ENDHLSL
         }
