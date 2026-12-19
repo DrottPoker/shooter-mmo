@@ -901,11 +901,11 @@ Mmorpg.Client.Editor.WorldCollisionBaker.BakeWorldScenes();
 return 0;
 ```
 
-and run it with `unity command eval_file --file <path> --project-path
+and run it with `unity command script eval --file <path> --project-path
 src/Client`. The command may report that the Editor's main thread timed out
 after five seconds while the Editor keeps working; wait until
-`unity command editor_status` reports `ready` again, and read the Console with
-`unity command console`. The expected result is the same as above.
+`unity command editor status` reports `ready` again, and read the Console with
+`unity command console get`. The expected result is the same as above.
 
 `Bake World Scenes` validates the World scene catalog against the Addressables
 World scenes and bakes every mapped World in one deterministic pass, then

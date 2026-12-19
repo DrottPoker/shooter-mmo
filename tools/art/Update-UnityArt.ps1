@@ -37,41 +37,12 @@ function Stop-Run([int]$ExitCode, [string]$Message) {
     exit $ExitCode
 }
 
-function Invoke-UnityCli([string[]]$Arguments) {
-    # The exit code, the text, and the JSON answer of one Unity CLI call. Windows PowerShell 5.1 turns
-    # redirected native stderr into errors, so they stay suspended while the CLI runs.
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $records = @(& $UnityCliPath @Arguments 2>&1)
-        $exitCode = $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $previous
-    }
-
-    # The answer is the standard output; the error output only explains a failure.
-    $stdout = @($records | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $stderr = @($records | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $json = $null
-    if ($exitCode -eq 0 -and $stdout.TrimStart().StartsWith("{")) {
-        try { $json = $stdout | ConvertFrom-Json } catch { $json = $null }
-    }
-
-    return [pscustomobject]@{ ExitCode = $exitCode; Text = (@($stdout, $stderr) | Where-Object { $_ }) -join "`n"; Json = $json }
-}
-
-function Invoke-EditorCommand([string]$Name, [string[]]$Arguments = @()) {
-    # Asks only the Editor of this project; 'unity status' would make every running Editor log an error.
-    return Invoke-UnityCli (@("command", $Name) + $Arguments + @("--project-path", $projectPath, "--result-only", "--no-banner"))
-}
-
 function Wait-EditorIdle([string]$Activity) {
     # Waits until the Editor answers and neither compiles nor reloads, as tools/Run-UnityEditorTests.ps1
     # does; a request during a domain reload fails and counts as busy.
     $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
     while ($true) {
-        $state = (Invoke-EditorCommand "editor_status").Json
+        $state = (Invoke-EditorCommand "editor status").Json
         if ($state -and -not $state.compiling -and -not $state.domainReloadInProgress -and @("ready", "playing") -contains $state.status) {
             return $state
         }
@@ -92,10 +63,10 @@ function Invoke-InEditor {
         Stop-Run 2 "the Editor is in Play Mode; leave it and run the command again."
     }
 
-    $null = Invoke-EditorCommand "eval" @("--code", "UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceSynchronousImport); return 0;")
+    $null = Invoke-EditorCommand "script eval" @("--code", "UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceSynchronousImport); return 0;")
     $null = Wait-EditorIdle "after the refresh"
-    $compile = Invoke-EditorCommand "eval" @("--code", "return UnityEditor.EditorUtility.scriptCompilationFailed;")
-    if (-not $compile.Json -or -not $compile.Json.success) {
+    $compile = Invoke-EditorCommand "script eval" @("--code", "return UnityEditor.EditorUtility.scriptCompilationFailed;")
+    if ($compile.ExitCode -ne 0 -or -not $compile.Json) {
         Stop-Run 1 "the Editor could not report its compile state: $($compile.Text.Trim())"
     }
 
@@ -105,8 +76,8 @@ function Invoke-InEditor {
 
     # The code has no double quotes, which Windows PowerShell loses on a native command line.
     $code = "return string.Join(System.Environment.NewLine, Mmorpg.Client.Editor.ArtExportFollowUp.Apply().Lines());"
-    $run = Invoke-EditorCommand "eval" @("--code", $code)
-    if (-not $run.Json -or -not $run.Json.success) {
+    $run = Invoke-EditorCommand "script eval" @("--code", $code)
+    if ($run.ExitCode -ne 0 -or -not $run.Json) {
         Stop-Run 1 "the follow-up failed in the Editor:`n$($run.Text.Trim())"
     }
 
@@ -207,7 +178,7 @@ if (Test-UnityProjectOpen $projectPath) {
         Stop-Run 2 "a Unity process has $projectPath open, and the Unity CLI to reach it was not found; set UNITY_CLI_PATH."
     }
 
-    $status = Invoke-EditorCommand "editor_status"
+    $status = Invoke-EditorCommand "editor status"
     if ($status.ExitCode -ne 0 -and "$($status.Text)" -match "EDITOR_NOT_RUNNING|NOT_A_PROJECT") {
         Stop-Run 2 "another Unity process has $projectPath open; let it end, then run the command again."
     }

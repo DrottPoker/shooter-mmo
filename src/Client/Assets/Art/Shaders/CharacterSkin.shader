@@ -1,4 +1,4 @@
-// The skin of the player bodies: Universal Render Pipeline/Lit of URP 17.6 with up to four paint
+// The skin of the player bodies: Universal Render Pipeline/Lit of URP 17.7 with up to four paint
 // layers over the base map, such as a tattoo or underwear. Each layer is a transparent image in the
 // mesh's paint UV map, its second UV map, which lays both sides of a mirrored body apart, drawn in
 // order at its crop of that map, with its own smoothness and metallic. With no layer it draws like
@@ -533,7 +533,7 @@ Shader "Mmorpg/Character Skin"
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
             #include "CharacterSkinInput.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -560,7 +560,7 @@ Shader "Mmorpg/Character Skin"
             #define APPLICATION_SPACE_WARP_MOTION 1
 
             #include "CharacterSkinInput.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

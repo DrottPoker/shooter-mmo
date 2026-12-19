@@ -1,4 +1,4 @@
-// The garments of the player bodies: Universal Render Pipeline/Lit of URP 17.6 with up to three dye
+// The garments of the player bodies: Universal Render Pipeline/Lit of URP 17.7 with up to three dye
 // channels. The red, green, and blue of the dye mask mark the regions that each dye color
 // multiplies, such as cloth, trim, and leather; with white dyes or no dye mask it draws like Lit.
 // A garment's material cuts at alpha 0.5 and draws both faces, and the forward pass turns the
@@ -533,7 +533,7 @@ Shader "Mmorpg/Garment"
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
             #include "GarmentInput.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -560,7 +560,7 @@ Shader "Mmorpg/Garment"
             #define APPLICATION_SPACE_WARP_MOTION 1
 
             #include "GarmentInput.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

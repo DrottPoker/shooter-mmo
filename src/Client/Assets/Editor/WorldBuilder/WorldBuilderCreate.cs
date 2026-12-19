@@ -96,7 +96,7 @@ namespace Mmorpg.Client.Editor
             // each surface to put wakes on its waves, and no occluder, since it is seen through.
             GameObjectUtility.SetStaticEditorFlags(
                 body,
-                (StaticEditorFlags)~0 & ~(StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic));
+                (StaticEditorFlags)~0 & ~(StaticEditorFlags.BatchingStatic | WaterValidation.BakedOccluder));
             body.AddComponent<MeshFilter>();
             var renderer = body.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = WaterAssets.LoadMaterial(WaterAssets.SurfaceMaterialPath);

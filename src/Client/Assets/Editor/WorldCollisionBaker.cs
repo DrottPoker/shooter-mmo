@@ -590,7 +590,7 @@ namespace Mmorpg.Client.Editor
                         "Water body " + GetHierarchyPath(body.transform) + " is invalid: " + error);
                 }
 
-                if (GameObjectUtility.AreStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.BatchingStatic))
+                if (GameObjectUtility.AnyStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.BatchingStatic))
                 {
                     throw new InvalidOperationException(
                         "Water body " + GetHierarchyPath(body.transform) + " must not be Batching Static: "

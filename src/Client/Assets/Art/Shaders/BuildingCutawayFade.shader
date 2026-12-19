@@ -1,4 +1,4 @@
-// The parts of a building while they fade away or back: Universal Render Pipeline/Lit of URP 17.6
+// The parts of a building while they fade away or back: Universal Render Pipeline/Lit of URP 17.7
 // with a screen-space dither. At _CutawayFade 1 it draws exactly like Lit; below it the forward,
 // GBuffer, and depth passes leave out that share of the pixels in a 4x4 ordered pattern, so the
 // part thins out as an opaque surface and keeps sorting with the depth buffer. The shadow caster
@@ -537,7 +537,7 @@ Shader "Mmorpg/BuildingCutawayFade"
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
             #include "BuildingCutawayFadeInput.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -564,7 +564,7 @@ Shader "Mmorpg/BuildingCutawayFade"
             #define APPLICATION_SPACE_WARP_MOTION 1
 
             #include "BuildingCutawayFadeInput.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

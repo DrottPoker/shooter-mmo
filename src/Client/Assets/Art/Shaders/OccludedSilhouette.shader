@@ -26,7 +26,9 @@ Shader "Hidden/Mmorpg/OccludedSilhouette"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
+
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
 
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
@@ -70,7 +72,7 @@ Shader "Hidden/Mmorpg/OccludedSilhouette"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
             #if defined(_ALPHATEST_ON)
-                Alpha(SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).a, _BaseColor, _Cutoff);
+                AlphaDiscard(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a * _BaseColor.a, _Cutoff);
             #endif
         }
         ENDHLSL

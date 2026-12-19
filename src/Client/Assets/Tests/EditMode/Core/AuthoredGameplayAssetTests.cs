@@ -604,15 +604,15 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(body.TryValidate(out var error), Is.True, error);
                     Assert.That(body.GetComponents<Collider>(), Is.Empty, body.name);
                     Assert.That(
-                        GameObjectUtility.AreStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.BatchingStatic),
+                        GameObjectUtility.AnyStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.BatchingStatic),
                         Is.False,
                         body.name);
                     Assert.That(
-                        GameObjectUtility.AreStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.OccluderStatic),
+                        GameObjectUtility.AnyStaticEditorFlagsSet(body.gameObject, WaterValidation.BakedOccluder),
                         Is.False,
                         body.name);
                     Assert.That(
-                        GameObjectUtility.AreStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.ContributeGI),
+                        GameObjectUtility.AnyStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.ContributeGI),
                         Is.True,
                         body.name);
                     Assert.That(
@@ -625,13 +625,13 @@ namespace Mmorpg.Client.Tests.EditMode
                 // and the falling water and the sea beyond are seen through, so no occluders.
                 var sheet = FindGameObject(scene, "WaterfallSheet");
                 Assert.That(sheet.GetComponents<Collider>(), Is.Empty);
-                Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(sheet, StaticEditorFlags.OccluderStatic), Is.False);
+                Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(sheet, WaterValidation.BakedOccluder), Is.False);
                 Assert.That(
                     sheet.GetComponent<MeshRenderer>().sharedMaterial,
                     Is.EqualTo(AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.WaterfallMaterialPath)));
                 var beyond = FindGameObject(scene, "SeaBeyondTheWorld");
                 Assert.That(beyond.GetComponents<Collider>(), Is.Empty);
-                Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(beyond, StaticEditorFlags.OccluderStatic), Is.False);
+                Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(beyond, WaterValidation.BakedOccluder), Is.False);
                 Assert.That(
                     beyond.GetComponent<MeshRenderer>().sharedMaterial,
                     Is.EqualTo(AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SurfaceMaterialPath)));

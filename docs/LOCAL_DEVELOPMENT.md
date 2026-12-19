@@ -20,10 +20,13 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
   the 10.0.3xx feature band or a later one is used, never a 10.0.1xx or
   10.0.2xx SDK and never .NET 11.
 - Docker Desktop with Linux containers.
-- Unity Editor 6000.6.12f1, installed with Unity Hub in its default path, with
+- Unity Editor 6000.7.1f1 (6.7 LTS) in the default Unity Hub path, with
   the module Windows Build Support (IL2CPP), which
   [Build The Client](#build-the-client) needs. It is the version that
-  `src/Client/ProjectSettings/ProjectVersion.txt` pins.
+  `src/Client/ProjectSettings/ProjectVersion.txt` pins. Install both with
+  `unity install 6000.7.1f1 -m windows-il2cpp`. Rebuild the player to ship
+  engine or shader changes. The server and wire protocol are independent
+  of the Editor version.
 - Python 3 for the art pipeline tests in the quality gate. Install their
   dependencies with `python -m pip install -r tools/art/blender/tests/requirements.txt`
   so the numerical checks run too. They need no Blender. On Windows `tools/Test-Changes.ps1`
@@ -1218,7 +1221,7 @@ still has checked out, and `development` in the main checkout matches
 ## Unity Editor Automation With Unity CLI
 
 The Unity project includes the Editor automation package `com.unity.pipeline`,
-pinned to the experimental version `0.8.0-exp.1`. Together with the Unity CLI it
+pinned to version `1.0.1`. Together with the Unity CLI it
 lets local tools and coding agents such as Claude Code drive a running Editor:
 read and change scenes, GameObjects, components, and assets, read the console
 and compiler state, evaluate C# in the Editor, enter Play Mode, and run tests.
@@ -1231,7 +1234,7 @@ Security rules:
   token from a per-user descriptor file in the ignored `Library/` folder, and
   requests with an `Origin` header are refused, so browser pages cannot reach
   it.
-- `eval` runs arbitrary C# with full Editor access, and some Editor changes
+- `script eval` runs arbitrary C# with full Editor access, and some Editor changes
   cannot be undone. Commit or stash work before an agent makes larger Editor
   changes.
 - The package runtime assembly compiles only in the Editor and in builds that
@@ -1259,6 +1262,10 @@ One-time setup on a new machine:
    project with `Add > Add project from disk`, or run
    `unity projects add src/Client` from the repository root.
 
+On opening the project, Unity may report an unsigned OpenUPM package.
+Check Package Manager against the pinned LiteNetLib dependency before
+dismissing the notice. A modal dialog blocks automation until closed.
+
 No other manual Editor work is needed. The package is already in the manifest,
 so `unity pipeline install` is only needed for a project that does not have it
 yet.
@@ -1268,7 +1275,7 @@ Verify the connection from `src/Client`:
 ```powershell
 unity status
 unity pipeline list
-unity command editor_status
+unity command editor status
 ```
 
 Expected result:
@@ -1278,18 +1285,18 @@ Expected result:
   know, and the error that logs fails any Unity test running in that Editor,
   including the [Unity CI Runner](#unity-ci-runner)'s on this machine. Use it
   only for this setup check; afterwards ask one Editor with
-  `unity command editor_status --project-path <path>`.
-- `unity pipeline list` reports Pipeline `true`, version `0.8.0-exp.1`, and
+  `unity command editor status --project-path <path>`.
+- `unity pipeline list` reports Pipeline `true`, version `1.0.1`, and
   Server Reachable `true`.
-- `editor_status` returns `"status":"ready"`.
+- `editor status` returns `"status":"ready"`.
 
 Useful commands, run from `src/Client` or with `--project-path`:
 
-- `unity list` lists every command the connected Editor exposes.
-- `unity command console_status` reports the compiler failure state and the
-  console counts. `unity command console --level warning` returns the entries.
-- `unity command run_tests --mode editor --async_tests` starts the EditMode
-  suite, `--mode playmode` the PlayMode suite, and `unity command test_status`
+- `unity command` lists every command the connected Editor exposes.
+- `unity command console status` reports the compiler failure state and the
+  console counts. `unity command console get --level warning` returns the entries.
+- `unity command test run --mode editor --async-tests` starts the EditMode
+  suite, `--mode playmode` the PlayMode suite, and `unity command test status`
   reports the run. `tools/Run-UnityEditorTests.ps1` wraps them; use the script
   instead of polling by hand.
 
@@ -1306,7 +1313,7 @@ Coding agents:
   `unity mcp configure <client>`. `unity mcp configure --list` shows the
   supported clients. This repository configures no MCP client.
 
-The package is experimental, so review its changelog before an update, update
+Review the package changelog before upgrading Pipeline. Update
 it in a focused branch with `unity pipeline install --package-version
 <version>`, let Unity rewrite `packages-lock.json`, and run both Unity suites
 and the backend gate.
@@ -1835,7 +1842,7 @@ afterwards.
 
 Requirements on the machine:
 
-- Unity `6000.6.12f1` in the default Unity Hub path with the module Windows
+- Unity `6000.7.1f1` in the default Unity Hub path with the module Windows
   Build Support (IL2CPP), which the weekly player build needs, and the Unity
   CLI signed in: `unity preflight` reports `ok` for `auth`, `license`, and
   `terms`, and `unity license status` lists `Unity Personal` as `Assigned`.
@@ -1870,7 +1877,7 @@ Remove-Item $zip
 
 # Register the runner. The registration token is valid for one hour and is never printed.
 $token = gh api -X POST repos/DrottPoker/shooter-mmo/actions/runners/registration-token --jq .token
-& C:\actions-runner\config.cmd --unattended --replace --url https://github.com/DrottPoker/shooter-mmo --token $token --name "$env:COMPUTERNAME-unity" --labels unity-6000.6.12f1 --work _work
+& C:\actions-runner\config.cmd --unattended --replace --url https://github.com/DrottPoker/shooter-mmo --token $token --name "$env:COMPUTERNAME-unity" --labels unity-6000.7.1f1 --work _work
 Remove-Variable token
 
 # Install the job-started hook outside the runner folder.
@@ -1898,7 +1905,7 @@ Expected result:
 
 - The task state is `Running`.
 - The runner is listed with name `<COMPUTERNAME>-unity`, status `online`, and
-  labels `self-hosted`, `Windows`, `X64`, and `unity-6000.6.12f1`.
+  labels `self-hosted`, `Windows`, `X64`, and `unity-6000.7.1f1`.
 - The manual CI run passes the `Unity quality gate` job. Its `Set up runner`
   step reports `This self-hosted runner accepted the workflow_dispatch job`,
   the job summary lists both suites as passed, and the run uploads the XML
