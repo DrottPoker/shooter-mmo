@@ -29,6 +29,10 @@ Follow these rules for all future work in this repository.
 - Before creating or changing an ability icon, read "Ability Icons" in
   `docs/ART_PIPELINE.md` and inspect the approved A+C sheet. Use its 2D
   style and check the result at bar size with the key and cooldown visible.
+- Before adding or changing a tiling World texture, its material or its shader,
+  follow [Tiling World Textures](docs/ART_PIPELINE.md#tiling-world-textures).
+  Check each affected surface in [Play Mode](docs/MANUAL_TESTING.md#tiling-world-textures)
+  and fix visible repeats before approval.
 - Every system has a maturity level, Foundation, Provisional, or Temporary, as
   `docs/PROJECT_OVERVIEW.md` defines under Engineering Standard and lists per
   system. The level decides how settled a design is, never the code quality:

@@ -14,7 +14,9 @@ The scripts are in `tools/art`, and the Python that runs inside Blender is in
 Start with [What To Do](#what-to-do) for task-specific commands or the
 [checklists](#checklists) for body, clip, paint and garment changes.
 For 2D assets, go to [item icons](#item-icons), [ability icons](#ability-icons)
-or [UI art](#ui-art). For review, go to [game views](#game-views),
+or [UI art](#ui-art). For surfaces that repeat across the World, start with
+[tiling World textures](#tiling-world-textures).
+For review, go to [game views](#game-views),
 [approvals and export](#review-approve-and-export-an-asset) or
 [the art build](#build-the-art).
 
@@ -1322,21 +1324,42 @@ and their textures this means:
   Garments have budgets of their own per visual slot; see
   [Budgets](EQUIPMENT_VISUALS_DESIGN.md#budgets).
 
+## Tiling World Textures
+
+Use the [south road meadow](#painted-ground) as the reference for every new
+or revised tiling World surface. Aim for the same natural variation at player
+scale. The palette can change with the location.
+
+- Paint short, irregular strokes. Check the source for diagonal bands, rows
+  of matching clumps and distinctive marks that give away the tile spacing.
+- For grass, soil, gravel, sand and other irregular surfaces, follow
+  `MeadowGrass` in `Assets/Art/Shaders/PaintedGround.shader`. Blend overlapping
+  interior crops with stable offsets and small changes of angle by location.
+  Keep the scale fixed and use continuous texture gradients across blends.
+  Use Clamp wrap for the crops and verify both axes in the material's import
+  tests. Avoid mirrored copies and synchronized turns that meet at tile corners.
+- Vary broad patches of color independently of the fine detail. Keep the
+  variation anchored to the surface as the player and camera move.
+- Preserve intentional joints and grain in paving, masonry and boards.
+  Vary wear, tint and small details independently across the courses so a
+  distinctive crack or stain does not repeat down the whole street.
+
+Run the [in-game check](MANUAL_TESTING.md#tiling-world-textures) on each
+changed surface. A seamless source image can still form a pattern in play.
+
 ## Painted Ground
 
 `Assets/Art/Ground` holds the four painted surfaces and a material for the
 [south road](DEVELOPMENT_WORLDS.md#meadow). Duplicate `M_SouthRoad` for another
 flat patch. The `Mmorpg/Painted Ground` shader projects the surfaces in World
 X/Z, with tile sizes in meters in grass, soil, gravel and paving order. Use
-mipmaps and trilinear filtering on all four color textures. Soil, gravel and
-paving share the soil sampler and use Mirror wrap. Relief uses the painted
-highlights to perturb the surface normal in the light.
+mipmaps and trilinear filtering on all four color textures. The existing
+south road soil, gravel and paving share the soil sampler and use Mirror wrap.
+For new or revised surfaces, follow [Tiling World Textures](#tiling-world-textures).
+Relief uses the painted highlights to perturb the surface normal in the light.
 
-Use Clamp wrap for grass. Paint short strokes without long diagonal bands.
-The shader blends three overlapping crops from inside the image. Their offsets
-and angles vary by location. This keeps the blades leaning in roughly the same
-direction and avoids mirrored fans at tile corners. Set Grass Tint per material.
-Broader patches of color vary independently of the blade detail.
+Use Clamp wrap for grass. The shader blends three crops and keeps the blades
+leaning in roughly the same direction. Set Grass Tint per material.
 
 The control texture fits the top of the decal once. Import it as linear data
 with Clamp wrap and alpha as data. Red exposes soil through the grass, green

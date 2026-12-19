@@ -4994,6 +4994,24 @@ The models, materials, clips, catalogs, prefabs, and item presentation of
 every approved asset are committed, so no Unity Editor step is needed before
 these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
 
+### Tiling World Textures
+
+1. Run `./tools/LocalStack.ps1` and [join](#join-with-the-unity-client) the
+   World containing the changed surface. Find an open stretch spanning several
+   tiles and a boundary with another surface. The reference meadow lies
+   beyond the south gate of Development World 2.
+2. Walk along the boundary at normal zoom. Zoom in and inspect the joins.
+   Expect steady detail, consistent scale and continuous paving or board
+   joints where present. Watch for seams, flicker and sliding detail.
+3. Zoom out. Drag with the middle mouse button to look nearly straight down
+   at the ground or face a wall squarely. Inspect the stretch from this angle
+   and again after turning about 45 degrees. Look for mirrored V shapes,
+   swirls, diagonal bands, checkerboards or identical marks at fixed intervals.
+   Reject any unintended pattern, even if it appears at only one angle.
+4. Capture the normal and wide views. For revisions, compare before and after
+   from the same spot with matching light, camera angle and zoom. Report the
+   location, views and result for each surface.
+
 ### South Road
 
 1. Run `./tools/LocalStack.ps1` and [join](#join-with-the-unity-client)
@@ -5003,13 +5021,12 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    Zoom in and out. Check that the stones stay put and the player casts a
    shadow across the paving and gravel in sunlight.
 3. Walk past the Meadow sign to `(0, 0, -78)`. Expect the track to peter out
-   in green grass. Drag with the middle mouse button until the camera looks
-   nearly straight down. Zoom out and turn about 45 degrees. Check the open
-   grass for repeating stripes, V shapes and swirls. Expect uneven patches of
-   green and fine strokes that stay in place as you turn and zoom in.
-4. Click on both verges and walk back to town. Expect the
-   same movement across every surface, with no flicker or rectangular edge
-   across the track. The other three roads still use the test palette.
+   in green grass. Follow steps 2 to 4 of the [tiling check](#tiling-world-textures)
+   on the open meadow and the road edges. Expect uneven patches of green
+   and fine strokes that stay in place as you turn and zoom in.
+4. Click on both verges and walk back to town. Expect the same movement
+   across every surface, with no flicker or rectangular edge across the
+   track. The other three roads still use the test palette.
 
 ### Resource Node Models
 
