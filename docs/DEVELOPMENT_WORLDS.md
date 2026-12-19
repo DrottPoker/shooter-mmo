@@ -2010,6 +2010,8 @@ chasms. An invalid layout blocks apply until you correct it or undo.
   `Waterfall from the selected river` sends its last point into the highest
   water below it. For existing terrain, select it, choose `Let water shape the
   selected terrain` and set the bed layer on `World Builder Terrain`.
+- **Vegetation**. Paint [grass and flowers](#painting-vegetation) on the
+  ground. Each drag changes the scene without changing collision or spawns.
 - **Props**. Place a greybox `Tree`, `Rock` or `Crate`, or choose a `Prefab`
   or model from the Project window to place linked instances. Set yaw, scale
   and spacing. Drag a row to preview its positions and release to place them.
@@ -2025,8 +2027,8 @@ chasms. An invalid layout blocks apply until you correct it or undo.
   Unity Undo cannot revert that file. Save the scene to keep the marker in
   sync. To reverse the change, place the start at its old position and yaw.
 
-The window creates marked `Landscape`, `Water` and `Props` groups under the
-collision root or at scene level when there is no root. Keep the marked groups
+The window creates marked `Landscape`, `Water`, `Vegetation` and `Props` groups
+under the collision root or at scene level when there is no root. Keep them
 directly under `Environment` in the development Worlds. A full environment
 rebuild keeps these groups and reapplies their strokes. It replaces the
 generated objects, including edits to their components. Check references from
@@ -2038,11 +2040,42 @@ and water shapes. Use `Validate`, save the scene and changed assets, then use
 `Bake Collision` for the open World as in
 [Rebuild And Bake Workflow](#rebuild-and-bake-workflow).
 
+### Painting Vegetation
+
+Choose `Vegetation > Mixed` to paint both grass and flowers, or `Grass` or
+`Flowers` to change just one. Start with `Meadow`. A preset sets height, width,
+densities and leaf tint. Use `Flower type > Wildflowers` for a mix or pick
+Daisy, Buttercup, Violet or Cornflower. A single species leaves other species
+in place. To replace a mix, erase the flowers with Wildflowers first.
+
+1. Set `Grass %` and `Flowers %` independently. They set target densities.
+   Painting the same stroke twice leaves it unchanged. Raise a value to fill
+   gaps or lower it to thin out the patch. Surviving roots stay put.
+2. Set `Height (cm)`, `Width (mm)` and `Variation %`. Variation gives some
+   clumps narrower blades and varies height and leaf color. `Wind` controls
+   the breeze. Passing characters can still bend the plants.
+3. Choose `Paint in Scene`. The outer circle shows the radius. `Hardness %`
+   sets the inner circle where the brush affects every eligible sample.
+   Drag and release to paint. Choose `Erase` or hold Shift as you begin a drag
+   to remove just the chosen layer and flower selection. Undo covers the drag.
+4. Save the scene. The brush manages the patches under `Vegetation`. Roots
+   use world coordinates with one grass and one flower slot per ground cell.
+   Use the brush to move a planting. Stacked floors share the same slots.
+   `Rebuild` adjusts the height of roots on sculpted Unity Terrain. Repaint
+   after moving a mesh surface or changing a road, water body or ground tint.
+
+The brush projects onto upward-facing colliders. `Avoid water` checks the
+built water surface at rest. `Avoid roads` checks paths and paving in the
+Painted Ground mask and the builder's box decals directly under `Roads`.
+These filters protect existing plants when thinning too. Erasing ignores
+them. `Follow ground tint` blends the Painted Ground material's grass tint
+into the leaf color at paint time. Elsewhere the brush uses its leaf tint.
+
 ### Scripted edits
 
 Editor scripts can call the same placement methods in `Mmorpg.Client.Editor`.
 For example, in a saved scene with empty ground at the origin, the following
-adds one tile, a ridge and a tree beside it.
+adds a tile, a grassy ridge and a tree beside it.
 
 ```csharp
 var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
@@ -2050,6 +2083,7 @@ WorldBuilderCreate.AddTile(scene, Vector3.zero);
 var ridge = new[] { new Vector3(-12, 0, 0), new Vector3(12, 0, 0) };
 WorldBuilderCreate.AddStroke(scene, ridge, radius: 6, height: 3);
 WorldBuilderCreate.AddProp(scene, WorldProp.Tree, new Vector3(0, 0, 9));
+WorldBuilderCreate.PaintVegetation(scene, ridge, new VegetationBrush { width = 0.032f });
 var issues = WorldBuilder.Validate(scene);
 ```
 

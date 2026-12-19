@@ -1373,6 +1373,12 @@ Ship the scene and materials with the matching collision in an
 no game code. A player missing a required shader variant needs a compatible
 build.
 
+Use the [vegetation brush](DEVELOPMENT_WORLDS.md#painting-vegetation) for
+raised details. Keep the painted ground readable between clumps. Meadow uses
+tapered blades in varied directions, a darker base and lighter tips. Flowers
+use small groups of three blooms. Check the silhouette, ground contact and
+spacing from the game camera in sun and shadow before filling a larger area.
+
 ## Blender Rules
 
 The pipeline needs Blender 5.2 LTS. Approval and export run Blender in the

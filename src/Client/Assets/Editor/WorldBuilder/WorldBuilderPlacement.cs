@@ -19,6 +19,7 @@ namespace Mmorpg.Client.Editor
         private enum Tool
         {
             Raise, Lower, Level, Tile,
+            Grass, Flowers, Mixed,
             Lake, River, Sea,
             Tree, Rock, Crate, Prefab,
             Node, Npc, Mob, Patrol, Player
@@ -63,9 +64,9 @@ namespace Mmorpg.Client.Editor
             this.refresh = refresh;
             var tabs = Row();
             parent.Add(tabs);
-            var terrainTools = new[] { Tool.Raise, Tool.Lower, Tool.Level, Tool.Tile };
-            AddTab(tabs, "Terrain", terrainTools);
+            var terrain = AddTab(tabs, "Terrain", Tool.Raise, Tool.Lower, Tool.Level, Tool.Tile);
             AddTab(tabs, "Water", Tool.Lake, Tool.River, Tool.Sea);
+            AddTab(tabs, "Vegetation", Tool.Mixed, Tool.Grass, Tool.Flowers);
             AddTab(tabs, "Props", Tool.Tree, Tool.Rock, Tool.Crate, Tool.Prefab);
             AddTab(tabs, "Spawns", Tool.Node, Tool.Npc, Tool.Mob, Tool.Patrol, Tool.Player);
 
@@ -126,10 +127,11 @@ namespace Mmorpg.Client.Editor
                 palette.style.display = DisplayStyle.None;
                 caves.Show(rooms);
             };
-            SelectTab(tabs, tabs[0], terrainTools);
+            terrain.Choose();
         }
 
         private bool IsBrush => tool == Tool.Raise || tool == Tool.Lower || tool == Tool.Level;
+        private bool IsVegetation => tool == Tool.Mixed || tool == Tool.Grass || tool == Tool.Flowers;
         private bool IsWater => tool == Tool.Lake || tool == Tool.River || tool == Tool.Sea;
         private bool IsProp => tool >= Tool.Tree && tool <= Tool.Prefab;
         private bool IsActor => tool >= Tool.Node && tool <= Tool.Patrol;
@@ -141,11 +143,24 @@ namespace Mmorpg.Client.Editor
             return row;
         }
 
-        private void AddTab(VisualElement tabs, string title, params Tool[] choices)
+        // Initial selection and clicks use the same command, even before a panel is attached.
+        internal sealed class ChoiceButton : Button
         {
-            var tab = new Button { text = title, name = "tab-" + title };
-            tab.clicked += () => SelectTab(tabs, tab, choices);
+            public Action Choose { get; }
+
+            public ChoiceButton(Action<ChoiceButton> choose)
+            {
+                style.flexGrow = 1f;
+                Choose = () => choose(this);
+                clicked += Choose;
+            }
+        }
+
+        private ChoiceButton AddTab(VisualElement tabs, string title, params Tool[] choices)
+        {
+            var tab = new ChoiceButton(button => SelectTab(tabs, button, choices)) { text = title, name = "tab-" + title };
             tabs.Add(tab);
+            return tab;
         }
 
         private void SelectTab(VisualElement tabs, VisualElement tab, Tool[] choices)
@@ -156,12 +171,14 @@ namespace Mmorpg.Client.Editor
             modes.Clear();
             foreach (var choice in choices)
             {
-                var button = new Button { text = choice == Tool.Npc ? "NPC" : choice.ToString(), name = "tool-" + choice };
-                button.clicked += () => SelectMode(choice, button);
-                modes.Add(button);
+                modes.Add(new ChoiceButton(button => SelectMode(choice, button))
+                {
+                    text = choice == Tool.Npc ? "NPC" : choice.ToString(),
+                    name = "tool-" + choice
+                });
             }
 
-            SelectMode(choices[0], modes[0]);
+            ((ChoiceButton)modes[0]).Choose();
         }
 
         private static void Highlight(VisualElement row, VisualElement selected)
@@ -181,7 +198,11 @@ namespace Mmorpg.Client.Editor
             available = true;
             waterActions.style.display = IsWater ? DisplayStyle.Flex : DisplayStyle.None;
             status.style.display = DisplayStyle.None;
-            if (IsBrush)
+            if (IsVegetation)
+            {
+                VegetationOptions();
+            }
+            else if (IsBrush)
             {
                 Hint("Drag on a Terrain. Release to apply one editable stroke. Level uses the first point's Y.");
                 Slider("Radius (m)", 0.5f, 64f, radius, value => radius = value);
@@ -234,7 +255,7 @@ namespace Mmorpg.Client.Editor
                 Number("Surface offset (m)", offset, value => offset = value);
             }
 
-            if (tool != Tool.Tile && !IsBrush)
+            if (tool != Tool.Tile && !IsBrush && !IsVegetation)
             {
                 Number("Grid (m, 0 = off)", grid, value => grid = Mathf.Max(0f, value));
             }
@@ -308,7 +329,7 @@ namespace Mmorpg.Client.Editor
             var enabled = available && (tool != Tool.Prefab || prefab != null);
             arm.SetEnabled(enabled || armed);
             exact.SetEnabled(enabled);
-            arm.text = armed ? "Stop placing (Esc)" : IsBrush ? "Paint in Scene" : "Place in Scene";
+            arm.text = armed ? "Stop placing (Esc)" : IsBrush || IsVegetation ? "Paint in Scene" : "Place in Scene";
         }
 
         private void SetArmed(bool value)
@@ -317,7 +338,7 @@ namespace Mmorpg.Client.Editor
             stroke.Clear();
             if (armed)
             {
-                Feedback((IsBrush ? "Click or drag on terrain." : "Click to place " + tool + ".")
+                Feedback((IsVegetation ? "Drag on the ground. Shift erases." : IsBrush ? "Click or drag on terrain." : "Click to place " + tool + ".")
                     + " Alt navigates. Esc stops.", HelpBoxMessageType.Info);
                 lastPlaced = null;
                 Selection.activeGameObject = null;

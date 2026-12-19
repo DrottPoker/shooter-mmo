@@ -27,6 +27,7 @@ namespace Mmorpg.Client.Editor
             var water = WaterScene.Collect(scene);
             var changed = WaterBuilder.Build(water);
             changed |= TerrainCarver.Build(scene, WaterBed.Collect(scene, water));
+            changed |= VegetationSurface.FollowTerrain(scene);
             if (changed && !EditorApplication.isPlaying && !EditorSceneManager.IsPreviewScene(scene))
             {
                 EditorSceneManager.MarkSceneDirty(scene);

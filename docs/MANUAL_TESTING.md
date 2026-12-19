@@ -5333,8 +5333,30 @@ checkout, so the script shows that it starts and stops both.
 
 Check the [World Builder](DEVELOPMENT_WORLDS.md#world-builder) in Unity Edit
 Mode without the stack. With saved scenes and the Editor open, run
-`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderCaveBrushTests,WorldBuilderCaveTests,WorldBuilderPlacementTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderCaveBrushTests,WorldBuilderCaveTests,WorldBuilderPlacementTests,WorldBuilderVegetationTests,WaterSurfacesTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
 from the repository root. All selected tests should pass.
+
+### Vegetation Brush
+
+Use a disposable checkout for this check. There are no Unity setup steps.
+
+1. Open `Assets/Scenes/DevelopmentWorld2.unity` in Edit Mode. Choose
+   `MMORPG > Tools > World Builder > Vegetation > Mixed`. With Meadow and a
+   7 m radius, click `Paint in Scene` and drag along the south road from
+   (0, 0, -45) to (0, 0, -72). Expect grass and small clusters of flowers
+   along the verge and in the meadow, with the center of the road clear.
+2. Use `Exact position > Place at XYZ` twice on the same patch. The second
+   click should change nothing. Switch to Grass, raise and lower the density
+   and try a width of 20 mm. Repaint at the same point. Surviving roots
+   should stay fixed and the flowers should remain unchanged.
+3. Choose `Flowers > Flower type > Daisy`. Paint at high density, then
+   Shift-drag to remove daisies. Expect the other species and grass to stay.
+   Undo once, save and reopen the scene. The daisies should be back.
+4. Run `./tools/LocalStack.ps1` from the repository root. Open
+   `Assets/Scenes/LoginMenu.unity`, enter Play Mode and join the World.
+   Run through the painted verge near (3, 0, -60). Expect a light breeze,
+   bending at the feet and recovery behind the player. Check the same effect
+   near a passing mob. Walk away and back. The same clumps should reappear.
 
 ### Cave painting and entrances
 

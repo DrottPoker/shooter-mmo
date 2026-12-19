@@ -81,7 +81,7 @@ namespace Mmorpg.Client.Editor
                 input.Use();
                 var path = stroke.ToArray();
                 stroke.Clear();
-                Apply(path);
+                Apply(path, eraseStroke);
                 return;
             }
 
@@ -114,13 +114,14 @@ namespace Mmorpg.Client.Editor
             if (click)
             {
                 input.Use();
-                if (!IsBrush && !IsProp)
+                if (!IsBrush && !IsProp && !IsVegetation)
                 {
                     Apply(new[] { point });
                     return;
                 }
 
                 strokeControl = control;
+                eraseStroke = IsVegetation && (eraseVegetation || input.shift);
                 strokeView = view;
                 GUIUtility.hotControl = control;
                 stroke.Add(point);
@@ -141,7 +142,7 @@ namespace Mmorpg.Client.Editor
             }
 
             var distance = WorldBuilderGeometry.Planar(point - stroke[stroke.Count - 1]).magnitude;
-            if (distance >= (final ? 0.01f : Mathf.Max(0.25f, radius * 0.15f)))
+            if (distance >= (final ? 0.01f : Mathf.Max(0.25f, (IsVegetation ? vegetation.radius : radius) * 0.15f)))
             {
                 stroke.Add(point);
             }
@@ -205,6 +206,11 @@ namespace Mmorpg.Client.Editor
 
             public bool TryProject(Vector3 point, out Vector3 hit)
             {
+                return TryProject(point, out hit, out _);
+            }
+
+            public bool TryProject(Vector3 point, out Vector3 hit, out bool onTerrain)
+            {
                 if (grid > 0f)
                 {
                     point.x = Mathf.Round(point.x / grid) * grid;
@@ -214,7 +220,7 @@ namespace Mmorpg.Client.Editor
                 // Raising the ray for terrain must not snap a ground-level edit onto a roof.
                 var otherCeiling = point.y + 1f;
                 point.y = Mathf.Max(point.y, terrainTop) + 1f;
-                return Surface(scene, new Ray(point, Vector3.down), false, out hit, otherCeiling);
+                return Surface(scene, new Ray(point, Vector3.down), false, out hit, out onTerrain, otherCeiling);
             }
         }
 
@@ -233,7 +239,7 @@ namespace Mmorpg.Client.Editor
                 return false;
             }
 
-            if (grid > 0f && !IsBrush && !new SurfaceProjection(scene, grid).TryProject(point, out point))
+            if (grid > 0f && !IsBrush && !IsVegetation && !new SurfaceProjection(scene, grid).TryProject(point, out point))
             {
                 return false;
             }
@@ -245,8 +251,15 @@ namespace Mmorpg.Client.Editor
         internal static bool Surface(Scene scene, Ray ray, bool terrainOnly, out Vector3 point,
             float otherCeiling = float.PositiveInfinity)
         {
+            return Surface(scene, ray, terrainOnly, out point, out _, otherCeiling);
+        }
+
+        private static bool Surface(Scene scene, Ray ray, bool terrainOnly, out Vector3 point,
+            out bool onTerrain, float otherCeiling)
+        {
             var nearest = float.PositiveInfinity;
             point = default;
+            onTerrain = false;
             foreach (var hit in Physics.RaycastAll(ray, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 if (hit.distance >= nearest || hit.collider.gameObject.scene != scene || hit.normal.y <= 0.01f
@@ -258,6 +271,7 @@ namespace Mmorpg.Client.Editor
 
                 nearest = hit.distance;
                 point = hit.point;
+                onTerrain = hit.collider is TerrainCollider;
             }
 
             return !float.IsInfinity(nearest);
@@ -270,6 +284,10 @@ namespace Mmorpg.Client.Editor
                 if (tool == Tool.Tile)
                 {
                     Handles.DrawWireCube(point, new Vector3(WorldBuilderCreate.TileSize, 0f, WorldBuilderCreate.TileSize));
+                }
+                else if (IsVegetation)
+                {
+                    DrawVegetationPreview(point);
                 }
                 else if (IsBrush)
                 {
@@ -304,7 +322,7 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        private void Apply(IReadOnlyList<Vector3> path)
+        private void Apply(IReadOnlyList<Vector3> path, bool erase = false)
         {
             var scene = SceneManager.GetActiveScene();
             if (EditorApplication.isPlayingOrWillChangePlaymode || PrefabStageUtility.GetCurrentPrefabStage() != null)
@@ -339,7 +357,17 @@ namespace Mmorpg.Client.Editor
                 }
                 else
                 {
-                    PlaceInScene(scene, path);
+                    if (!PlaceInScene(scene, path, erase || eraseVegetation))
+                    {
+                        if (!repeat)
+                        {
+                            Stop();
+                        }
+
+                        Feedback("No vegetation changed. Check the layer, density and surface filters.", HelpBoxMessageType.Info);
+                        return;
+                    }
+
                     if (armed && repeat)
                     {
                         // The last object's handles must not capture the next brush click.
@@ -355,6 +383,11 @@ namespace Mmorpg.Client.Editor
                 }
 
                 var label = IsProp && path.Count > 1 ? path.Count + " x " + tool : tool.ToString();
+                if (IsVegetation)
+                {
+                    label = (erase || eraseVegetation ? "Erased " : "Painted ") + label;
+                }
+
                 Feedback(label + " at " + point.ToString("F2") + (IsActor ? ". Pending in Spawn Authoring." :
                     tool == Tool.Player ? ". Manifest updated. Save the scene." : ".") + (armed ? " Esc stops." : ""), HelpBoxMessageType.Info);
                 refresh();
@@ -365,7 +398,7 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        private void PlaceInScene(Scene scene, IReadOnlyList<Vector3> path)
+        private bool PlaceInScene(Scene scene, IReadOnlyList<Vector3> path, bool erase)
         {
             var point = path[0];
             Undo.IncrementCurrentGroup();
@@ -373,6 +406,11 @@ namespace Mmorpg.Client.Editor
             Undo.SetCurrentGroupName("World Builder " + tool);
             try
             {
+                if (IsVegetation)
+                {
+                    return WorldBuilderCreate.PaintVegetation(scene, path, vegetation, erase) > 0;
+                }
+
                 if (IsBrush)
                 {
                     WorldBuilderCreate.AddStroke(scene, path, radius, tool == Tool.Lower ? -height : height, hardness, tool == Tool.Level);
@@ -402,6 +440,8 @@ namespace Mmorpg.Client.Editor
                 {
                     WorldBuilderCreate.AddSea(scene, point);
                 }
+
+                return true;
             }
             finally
             {
