@@ -4994,6 +4994,19 @@ The models, materials, clips, catalogs, prefabs, and item presentation of
 every approved asset are committed, so no Unity Editor step is needed before
 these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
 
+### South Road
+
+1. Run `./tools/LocalStack.ps1` and [join](#join-with-the-unity-client)
+   Development World 2 on Local Shard 1. Walk south between the two guards.
+2. Cross the gate at `(0, 0, -36)`. Look down the road and turn back. Expect
+   worn paving at the gate and a gravel track with uneven earthen margins.
+   Zoom in and out. Check that the stones stay put and the player casts a
+   shadow across the paving and gravel in sunlight.
+3. Walk past the Meadow sign to `(0, 0, -74)`. Expect the track to peter out
+   in green grass. Click on both verges and walk back to town. Expect the
+   same movement across every surface, with no flicker or rectangular edge
+   across the track. The other three roads still use the test palette.
+
 ### Resource Node Models
 
 1. In Unity, open `Assets/Prefabs/WorldActors/Resource_IronVein.prefab`.

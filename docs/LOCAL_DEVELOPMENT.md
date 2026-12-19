@@ -1394,8 +1394,9 @@ scripts do not compile. It also stops before the first run when an open scene
 has unsaved changes, because the Test Runner would wait on its save dialog;
 save or discard them in the Editor first. Then it starts each run
 asynchronously and polls its status every two seconds, across the domain reloads
-of Play Mode, until the run completes. Every step has a limit of 15 minutes
-(`-TimeoutMinutes`), after which
+of Play Mode, until the run completes. It reads the JSON status with counts
+and failed tests even when the CLI exits with a failure. Every step has a
+limit of 15 minutes (`-TimeoutMinutes`), after which
 the script reports the last Editor state and cancels a running test run, so it
 never waits without a report. `-Filter` takes substrings of test full names,
 such as fixture names, separated by commas, and each filter runs as its own

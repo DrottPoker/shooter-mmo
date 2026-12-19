@@ -318,11 +318,13 @@ namespace Mmorpg.Client.Editor
                 ClearStaticFlags(waterfall.gameObject, WaterValidation.BakedOccluder);
             }
 
-            // An underground room's waterfall has no WaterfallShape, only the waterfall material.
+            // The ground painting and waterfall sheets have transparent edges. A room's
+            // waterfall has no WaterfallShape, only the waterfall material.
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var material = renderer.sharedMaterial;
-                if (material != null && material.shader != null && material.shader.name == WaterAssets.WaterfallShaderName)
+                if (material != null && material.shader != null &&
+                    (material.shader.name == WaterAssets.WaterfallShaderName || material.shader.name == "Mmorpg/Painted Ground"))
                 {
                     ClearStaticFlags(renderer.gameObject, WaterValidation.BakedOccluder);
                 }
