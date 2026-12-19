@@ -160,6 +160,27 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(job.Problem(), Is.Null);
         }
 
+        [TestCase("Login,World,Inventory,Equipment,Abilities,Quests,Characters", true)]
+        [TestCase("SwitchWorld,Attack", true)]
+        [TestCase("World,Unknown", false)]
+        [TestCase("World,World", false)]
+        [TestCase("Characters,Inventory", false)]
+        [TestCase("Inventory,Login", false)]
+        [TestCase("Equip", false)]
+        [TestCase("Cast", false)]
+        public void ScenariosRequireOrderedCheckpointsAndActionInputs(string steps, bool valid)
+        {
+            var job = new GameViewJob { status = "status.json", shard = "local-shard-1", scenarios = steps.Split(',') };
+            Assert.That(job.Problem() == null, Is.EqualTo(valid));
+            job.scenarios = new[] { "Equip", "Cast" };
+            job.itemId = "test";
+            job.slotId = "hand";
+            job.abilityId = "test";
+            Assert.That(job.Problem(), Is.Null);
+            job.views = new[] { new GameViewJobView() };
+            Assert.That(job.Problem(), Is.Not.Null);
+        }
+
         private static Vector3[] UnityPoints()
         {
             var points = new Vector3[BlenderPoints.Length];

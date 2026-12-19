@@ -33,6 +33,39 @@ Manual checks confirm what only a person can judge, such as how a model, an
 animation, or a flow looks and feels, and that the parts work together on the
 real stack. They never replace the automated tests.
 
+## Play Mode Checkpoints
+
+1. Use a local development stack and a stopped Play Mode. With the pinned
+   Editor and CLI installed, run the following from the repository root.
+   The command can open its own Editor and start the local services. Dismiss
+   any Editor startup dialog after checking its message.
+
+   ```powershell
+   ./tools/art/Capture-GameViews.ps1 -Scenario Login,World,Inventory,Equipment,Abilities,Quests,Characters -Resolution 1280x720,1024x768
+   ```
+
+2. Inspect the new folder in `artifacts/play-mode`. Expect seven screen
+   captures, fourteen additional camera renders with UI at the requested
+   sizes and a successful `capture.json`. Check the HUD, window text and
+   layout, character preview and final selection screen. Camera renders
+   supplement the real Game view and do not resize the Editor. Review any
+   warnings in the Console. An error during the scenario fails the run.
+3. For an ability and a change of World, run
+   `./tools/art/Capture-GameViews.ps1 -Scenario World,Cast,SwitchWorld,Characters -AbilityId ability.mend`.
+   Expect the worker to confirm the cast and the character to enter the
+   stress arena after leaving the first World. If using a running stack,
+   start both shards with `./tools/LocalStack.ps1` first.
+4. The local `scenario_views` account persists. Its first run creates a
+   character. For `Equip`, provide `-ItemId` and `-SlotId` for an item
+   in that character's permanent inventory. Expect the confirmed slot in
+   Equipment. For `Attack`, have a visible Mob in range. Expect an accepted
+   attack intent on the nearest visible Mob. These optional actions affect
+   that character. Missing prerequisites fail the run.
+
+Use each checkpoint once. Login comes first when present and Characters
+last. The script restores the start scene and stops the services and Editor
+it started. Check player-facing changes in person as well.
+
 ## Shared Setup
 
 Every section starts from here unless it says otherwise.

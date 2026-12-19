@@ -187,7 +187,9 @@ assembly name. Areas that read `ClientSession` reference Api as well, because
 the session caches Api contracts.
 
 The Editor-only `Mmorpg.Client.Editor` assembly references Core, Worlds,
-Gameplay, Cloth, and Ui, whose theme the UI builder fills, the shared WorldData editor, the WorldData actor editor,
+Gameplay, Cloth, Combat, Items and WorldActors for the Editor-only
+[Play Mode checkpoints](MANUAL_TESTING.md#play-mode-checkpoints), and Ui,
+whose theme the UI builder fills, the shared WorldData editor, the WorldData actor editor,
 whose compiled World actors the collision bake adds resource nodes from, the
 Addressables editor assemblies, and the shared protocol and simulation
 packages, whose versions the build stamp holds. It also holds the import side of the art

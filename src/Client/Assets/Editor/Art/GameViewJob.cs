@@ -14,6 +14,13 @@ namespace Mmorpg.Client.Editor
     [Serializable]
     public sealed class GameViewJob
     {
+        public string[] scenarios = Array.Empty<string>();
+        public string itemId;
+        public string slotId;
+        public string abilityId;
+
+        public bool IsScenario => scenarios != null && scenarios.Length > 0;
+
         public string status = string.Empty;
         public string shard = string.Empty;
         // The longest a pose waits for the cloth to sleep, in seconds of play.
@@ -38,6 +45,11 @@ namespace Mmorpg.Client.Editor
             if (string.IsNullOrEmpty(status) || string.IsNullOrEmpty(shard))
             {
                 return "it names no status file or no shard";
+            }
+
+            if (IsScenario)
+            {
+                return PlayModeScenario.Problem(this);
             }
 
             if (views == null || views.Length == 0)
@@ -144,6 +156,8 @@ namespace Mmorpg.Client.Editor
         public string state = Running;
         public string phase = string.Empty;
         public string message = string.Empty;
+        public int warnings;
+        public int errors;
         public int done;
         public int total;
         // What the capture signed in to, or registered and created on a first run.

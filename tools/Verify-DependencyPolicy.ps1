@@ -36,14 +36,26 @@ foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
 
 $liteNetLibVersions = @{}
 $xunitV3Versions = @{}
-# Shared props and targets files carry package references too. Build output and the agent
-# worktrees below .claude are not repository sources.
-$projectFiles = Get-ChildItem -Path $repositoryRoot -Recurse -Include *.csproj, *.props, *.targets -File |
-    Where-Object {
-        $relativePath = $_.FullName.Substring($repositoryRoot.Length)
-        $relativePath -notmatch '[\\/](bin|obj)[\\/]' -and $relativePath -notmatch '^[\\/]\.claude[\\/]'
+# Keep ignored and untracked inputs. Never walk other checkouts or follow directory links.
+function Get-DependencyFiles([string]$Root) {
+    $directories = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $directories.Push([IO.DirectoryInfo]::new($Root))
+    while ($directories.Count) {
+        $directory = $directories.Pop()
+        foreach ($entry in $directory.EnumerateFileSystemInfos()) {
+            if ($entry -is [IO.FileInfo]) {
+                if ($entry.Extension -in '.csproj', '.props', '.targets') { $entry }
+            }
+            elseif ($entry.Name -notin 'bin', 'obj', '.git' -and
+                -not ($directory.FullName -eq $Root -and $entry.Name -eq '.claude') -and
+                -not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                $directories.Push($entry)
+            }
+        }
     }
-foreach ($projectFile in $projectFiles) {
+}
+
+foreach ($projectFile in (Get-DependencyFiles $repositoryRoot)) {
     $projectPath = $projectFile.FullName.Substring($repositoryRoot.Length + 1).Replace('\', '/')
     [xml]$project = Get-Content -Raw -LiteralPath $projectFile.FullName
     foreach ($packageReference in $project.Project.ItemGroup.PackageReference) {

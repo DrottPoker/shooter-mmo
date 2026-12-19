@@ -48,8 +48,11 @@ namespace Mmorpg.Client.Editor
         // shard, and loads its World, until the World shows its local player; signedIn gets what it
         // signed in to or made, and entered the World's context.
         public static IEnumerator Enter(ClientBootstrap bootstrap, string shardId, Action<string> phase, Action<string> signedIn,
-            Action<WorldSceneContext> entered)
+            Action<WorldSceneContext> entered, bool scenario = false)
         {
+            var username = scenario ? "scenario_views" : Username;
+            var email = scenario ? "scenario_views@example.test" : Email;
+            var characterName = scenario ? "Scenario Views" : CharacterName;
             var session = bootstrap.Session;
             var hub = bootstrap.GetComponent<RealtimeSimulationClient>();
             if (session == null || hub == null)
@@ -73,27 +76,27 @@ namespace Mmorpg.Client.Editor
             var registered = false;
             var created = false;
             yield return WithBusyRetry(
-                (done, failed) => api.Login(baseUrl, new LoginAccountRequest { login = Username, password = Password }, done, failed),
+                (done, failed) => api.Login(baseUrl, new LoginAccountRequest { login = username, password = Password }, done, failed),
                 value => account = value,
                 value => error = value);
             if (account == null)
             {
                 if (error == null || error.Code != InvalidCredentials)
                 {
-                    throw Failure(error, "signing in to the capture's account " + Username);
+                    throw Failure(error, "signing in to the capture's account " + username);
                 }
 
                 // No such account yet: the first capture on this database makes it.
                 error = null;
                 yield return WithBusyRetry(
-                    (done, failed) => api.Register(baseUrl, new RegisterAccountRequest { email = Email, username = Username, password = Password }, done, failed),
+                    (done, failed) => api.Register(baseUrl, new RegisterAccountRequest { email = email, username = username, password = Password }, done, failed),
                     value => account = value,
                     value => error = value);
                 if (account == null)
                 {
                     throw Failure(error, error != null && error.Code == AccountExists
-                        ? "signing in to the capture's account " + Username + ", which exists with another password,"
-                        : "registering the capture's account " + Username);
+                        ? "signing in to the capture's account " + username + ", which exists with another password,"
+                        : "registering the capture's account " + username);
                 }
 
                 registered = true;
@@ -103,7 +106,7 @@ namespace Mmorpg.Client.Editor
             yield return api.GetCharacters(baseUrl, account.sessionToken, value => characters = value, value => error = value);
             ThrowOn(error, "listing the characters of the capture's account");
             characters = characters ?? new CharacterResponse[0];
-            var character = Array.Find(characters, candidate => candidate.name == CharacterName) ?? (characters.Length > 0 ? characters[0] : null);
+            var character = Array.Find(characters, candidate => candidate.name == characterName) ?? (characters.Length > 0 ? characters[0] : null);
             if (character == null)
             {
                 CharacterAppearanceCatalogResponse appearance = null;
@@ -112,14 +115,14 @@ namespace Mmorpg.Client.Editor
                 yield return api.CreateCharacter(
                     baseUrl,
                     account.sessionToken,
-                    new CreateCharacterRequest { name = CharacterName, appearance = new CharacterCreationLook(appearance).ToRequest() },
+                    new CreateCharacterRequest { name = characterName, appearance = new CharacterCreationLook(appearance).ToRequest() },
                     value => character = value,
                     value => error = value);
-                ThrowOn(error, "creating the capture's character " + CharacterName);
+                ThrowOn(error, "creating the capture's character " + characterName);
                 created = true;
             }
 
-            signedIn((registered ? "registered " : "signed in to ") + Username + (created ? " and created " : " with ") + character.name);
+            signedIn((registered ? "registered " : "signed in to ") + username + (created ? " and created " : " with ") + character.name);
 
             ShardResponse[] shards = null;
             yield return api.GetShards(baseUrl, value => shards = value, value => error = value);

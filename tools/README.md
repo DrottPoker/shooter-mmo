@@ -9,6 +9,9 @@ projects. Libraries are listed beside the tools that consume them.
 
 | Tool | Use |
 | --- | --- |
+| `Start-Task.ps1` | [Task preflight](../docs/LOCAL_DEVELOPMENT.md#task-preflight) and scope selection |
+| `Review-Changes.ps1`, `Show-Delivery.ps1`, `ci/Delivery.ps1` | [Review, checked push and local delivery measurements](../docs/LOCAL_DEVELOPMENT.md#review-and-push) |
+| `ci/CheckWorkers.ps1` | Bounded independent checks with ordered output |
 | `Test-Changes.ps1` | Runs the checks that the changes of the branch can affect; run it before every push. `-Plan` shows what it would run, `-All` runs the full gate. See [Checks For A Change](../docs/LOCAL_DEVELOPMENT.md#checks-for-a-change). Its rules also tell CI, through `-CiGate`, when a change touches only files that no job reads, as [Documentation Changes](../tests/README.md#documentation-changes) describes |
 | `Run-UnityEditorTests.ps1` | Runs Unity EditMode and PlayMode tests in the open Editor. Use `-Mode EditMode -Filter <Fixture>` for one fixture. Add `-IncludeExplicit` to opt in to named explicit tests |
 | `Run-UnityTests.ps1` | Runs both Unity suites headless when no Editor has the project open, without the `Graphics`, `LiveStack`, and `ClientCrowd` categories; CI uses it. `-Platform StandaloneWindows64` builds an IL2CPP test player that compiles like the build kind of `-PlayerBuild` and runs the `Player` category in it. See [Run The Unity Tests](../docs/LOCAL_DEVELOPMENT.md#run-the-unity-tests) |
@@ -106,7 +109,7 @@ each script is in [Art Pipeline](../docs/ART_PIPELINE.md).
 | `art/Import-ArtClip.ps1` | [Retargets a clip](../docs/ART_PIPELINE.md#start-a-clip-from-another-skeleton) for editing |
 | `art/Render-ArtClips.ps1` | [Renders animation previews](../docs/ART_PIPELINE.md#render-the-clips-as-videos) |
 | `art/Render-ArtViews.ps1` | Renders and measures [standard game views](../docs/ART_PIPELINE.md#game-views) |
-| `art/Capture-GameViews.ps1` | [Captures views in Play Mode](../docs/ART_PIPELINE.md#capturing-the-views-from-the-game) against the local stack |
+| `art/Capture-GameViews.ps1` | [Play Mode checkpoints](../docs/MANUAL_TESTING.md#play-mode-checkpoints) and art captures. [Captures views in Play Mode](../docs/ART_PIPELINE.md#capturing-the-views-from-the-game) against the local stack |
 | `art/ArtViews.ps1` | Shared helpers for view selection, cache keys and baselines |
 | `art/New-ArtAsset.ps1` | Creates a new asset: its folder, `asset.json`, and first `.blend` file |
 | `art/Render-ArtPreview.ps1` | Renders the review sheet of an asset |

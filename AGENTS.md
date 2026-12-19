@@ -41,14 +41,33 @@ Follow these rules for all future work in this repository.
   the user must perform and the expected result. Explicitly state when no manual
   Unity Editor steps are required.
 
+## Task Intake
+
+- For changes, use the global leverera skill and the project scripts below.
+  After fetching and creating the task branch, before the first edit, run
+  `./tools/Start-Task.ps1 -Scope <scope>` with likely paths where known.
+  Account for the reported baseline. Isolate overlapping work without moving
+  or discarding user edits. Treat historical failures as leads to verify.
+- Pick the scope and follow its design prompt in the preflight. Use Fix for a
+  bug, Feature for a small change, System for a new subsystem, Architecture
+  for contract changes and Visual for presentation work. Combine relevant
+  checks when concerns overlap. Record lasting decisions in their owning doc.
+- The lead session owns design, review, Git, verification and the report.
+  It may delegate large independent pieces with stable contracts and an
+  established pattern. Follow the global delegation brief and checks. Keep
+  design, subtle changes and small tasks with the lead. Give each agent
+  disjoint files and report all work here. Respect any user opt-out.
+
 ## Verification
 
 - Check at three levels, as `docs/LOCAL_DEVELOPMENT.md` describes under Checks
   For A Change. While changing code, run only the tests that cover it: one .NET
   test project, narrowed with `--filter` when that is faster, or
   `tools/Run-UnityEditorTests.ps1 -Filter <fixture>`. Before every push, run
-  `tools/Test-Changes.ps1 -Compact`, which runs the checks that the changes of the branch
-  can affect. CI runs the full quality gate for every pull request that changes
+  the [review and push procedure](docs/LOCAL_DEVELOPMENT.md#review-and-push).
+  Read the complete branch diff against the checklist and fix findings.
+  The reviewed push runs `tools/Test-Changes.ps1 -Compact` once for that head.
+  CI runs the full quality gate for every pull request that changes
   more than documentation, so run the full gate locally, with
   `tools/Test-Changes.ps1 -All`, only when the user asks for it.
 - Never rerun the full gate or a whole suite after each small change.
@@ -67,7 +86,9 @@ Follow these rules for all future work in this repository.
 - Tests do not show what the player sees. Before reporting a change that a
   player can see or feel in the client, such as UI, a notice, a flow between
   screens, or gameplay in the World, run it in Play Mode in a Unity Editor
-  against the local stack and look at the result. The report says what was
+  against the local stack and look at the result. Use the
+  [Play Mode checkpoints](docs/MANUAL_TESTING.md#play-mode-checkpoints)
+  where they cover the flow. The report says what was
   looked at and what it showed. When this was not possible, the report says
   exactly why.
 
@@ -77,21 +98,11 @@ Follow these rules for all future work in this repository.
   committed to directly; it is only fast-forwarded to `development`.
 - Start every new task on a new branch created from the latest `development`.
   A worktree branch is the task branch, so base it on `development`, not `main`.
-- When the task is finished and verified, merge its branch into `development`
-  through a pull request whose CI passes, then delete the branch locally and on
-  GitHub. This is standing permission to commit, push, open the pull request,
-  wait for CI, fix what CI and review find, merge it, and delete the branch for
-  that task. No other branch is left behind.
-- CI runs for pull requests, not for pushes to task branches, so open the pull
-  request to get CI. The ruleset `development CI gate` blocks the merge until
-  every CI job passes, including the Unity quality gate on the self-hosted
-  runner; wait for it and never disable the ruleset to get a merge through. A
-  pull request that changes only documentation skips the jobs, which counts as
-  passed, so it is ready as soon as the review bot is done.
-- Wait with `tools/Wait-PullRequest.ps1` and merge with
-  `tools/Complete-PullRequest.ps1`, as `docs/LOCAL_DEVELOPMENT.md` describes
-  under Pull Request Workflow. Before the merge, every valid finding of the
-  Codex review bot is fixed and every review thread is resolved.
+- Use the standing authorization in the global Git instructions for
+  [Pull Request Workflow](docs/LOCAL_DEVELOPMENT.md#pull-request-workflow).
+  Run the project wait and completion scripts. Every required check must
+  pass and every valid finding must be fixed with all threads resolved.
+  Only delete this task's branch locally and on GitHub.
 - After every merge into `development`, fast-forward the local `development`
   branch in the main checkout with `git pull --ff-only origin development`, so
   the user always has the latest `development` locally. Never reset or discard
@@ -100,19 +111,13 @@ Follow these rules for all future work in this repository.
 
 ## Task Workflow
 
-- Carry every task from start to finish without stopping: implement, verify,
-  open the pull request, wait for CI and the review bot, fix what they find,
-  merge, clean up, and report. Fixing CI failures and valid review findings is
-  part of the task and never needs the user's approval. Stop to ask the user
-  only about unclear product, implementation, or design decisions, or before an
-  action that these rules do not already permit.
+- Finish the entire delivery loop unless a real blocker or a decision needs
+  the user. For troubleshooting and measurements use the local delivery
+  report described in [Review And Push](docs/LOCAL_DEVELOPMENT.md#review-and-push).
 - Fix related bugs that come up during a task in the same task, in its pull
   request or in a follow-up pull request from the same task. Only large and
   independent work, such as a redesign of another system, becomes a separate
   task, and the final summary says why.
-- Do not split a task into parallel or follow-up agent sessions unless the user
-  asks for it. When work was split anyway, the session the user talks to
-  collects every part and reports all of it in one summary.
 - End every task with a summary for the user, in the conversation where the
   user asked for the work: what was implemented and why, the areas and files
   that changed, every pull request with its merge commit, the tests and checks

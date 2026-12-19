@@ -49,6 +49,8 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
     $log = Join-Path $directory.FullName "checks.log"
     $writer = [IO.StreamWriter]::new($log, $false)
     $writer.AutoFlush = $true
+    $observation = @{ checks = @() }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
     $summary = $false
     $inPlan = $false
     $failures = [Collections.Generic.List[string]]::new()
@@ -71,6 +73,18 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
     }
     finally {
         $writer.Dispose()
+    }
+    if (-not $Plan) {
+        try {
+            . "$PSScriptRoot/ci/Delivery.ps1"
+            $observation.seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 3)
+            $observation.logBytes = (Get-Item -LiteralPath $log).Length
+            $observation.exitCode = $code
+            $observation.sequential = [bool]$Sequential
+            $observation.failures = @(Get-CheckFailures $log)
+            Write-DeliveryEvent checks $observation
+        }
+        catch { Write-Warning 'Could not save local check metrics.' }
     }
     if ($code -ne 0) {
         if ($failures.Count -eq 0) { Get-Content -LiteralPath $log -Tail 30 }
@@ -118,7 +132,7 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
 $rules = @(
     @{ Pattern = '^(Directory\.Build\.(props|targets)|global\.json|Mmorpg\.slnx|\.editorconfig|\.gitattributes|tests/Directory\.Build\.props|tests/TestOutput/.+|tools/Test-Changes\.ps1)$'
         Checks = @("full"); Reason = "shared build, format, or test settings" },
-    @{ Pattern = '^tools/(Verify-TestResults|ci/(VerifiedMerge|Test-QualityGate|UnityCheck))\.ps1$'
+    @{ Pattern = '^tools/(Verify-TestResults|Start-Task|Review-Changes|Show-Delivery|Wait-PullRequest|Complete-PullRequest|ci/(CheckWorkers|Delivery|VerifiedMerge|Test-QualityGate|UnityCheck))\.ps1$'
         Checks = @("gate-helpers"); Reason = "CI evidence and test output validation" },
     @{ Pattern = '^docs/MONITORING\.md$'
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },
@@ -177,7 +191,7 @@ $rules = @(
     @{ Pattern = '^tools/art/retarget/[^/]+\.json$'
         Checks = @("blender-python"); Reason = "a retarget map, which the art pipeline's Python tests read" },
     @{ Pattern = '^tools/Verify-DependencyPolicy\.ps1$'
-        Checks = @("deps"); Reason = "the dependency policy" },
+        Checks = @("deps", "gate-helpers"); Reason = "the dependency policy and its fixtures" },
     @{ Pattern = '^tools/load/client-crowd-mobs\.json$'
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the Mob variant of the client crowd measurement, which a tools test writes" },
     @{ Pattern = '^tools/load/'
@@ -591,6 +605,21 @@ function Invoke-Script([string]$Name, [string[]]$ArgumentList = @()) {
     Invoke-Native $shell (@("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $PSScriptRoot $Name)) + $ArgumentList)
 }
 
+. (Join-Path $PSScriptRoot 'ci/CheckWorkers.ps1')
+
+function Invoke-IndependentChecks($Commands) {
+    if ($Commands.Count -eq 0) { return }
+    $limit = if ($Sequential) { 1 } else { 3 }
+    $completed = @(Invoke-CheckWorkers $Commands $repositoryRoot $limit)
+    if ($completed.Count -ne $Commands.Count) { throw 'Incomplete worker results.' }
+    foreach ($check in $completed) {
+        Write-Host ""
+        Write-Host "== $($check.Name)"
+        foreach ($line in $check.Lines) { Write-Host $line }
+        $results.Add([pscustomobject]@{ Name = $check.Name; Passed = $check.Passed; Seconds = $check.Seconds })
+    }
+}
+
 $results = New-Object System.Collections.Generic.List[object]
 # Runs one check; the last value its action returns must be $true for the check to pass.
 function Invoke-Check([string]$Name, [scriptblock]$Action, $Watch = [Diagnostics.Stopwatch]::StartNew()) {
@@ -779,12 +808,20 @@ try {
     if ($full -or $tokens.Contains("art-views")) {
         $null = Invoke-Check "Game view helpers" { (Invoke-Script "ci/Test-ArtViews.ps1") -eq 0 }
     }
-    if ($full -or $tokens.Contains("deps")) {
-        $null = Invoke-Check "Dependency policy" { (Invoke-Script "Verify-DependencyPolicy.ps1") -eq 0 }
+    $independent = @()
+    foreach ($pair in @(
+        @{ Token = "deps"; Name = "Dependency policy"; Script = "Verify-DependencyPolicy.ps1" },
+        @{ Token = "art"; Name = "Art assets"; Script = "art/Verify-ArtAssets.ps1" }
+    )) {
+        if ($full -or $tokens.Contains($pair.Token)) {
+            $independent += @{
+                Name = $pair.Name
+                Program = (Get-Process -Id $PID).Path
+                Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $PSScriptRoot $pair.Script))
+            }
+        }
     }
-    if ($full -or $tokens.Contains("art")) {
-        $null = Invoke-Check "Art assets" { (Invoke-Script "art/Verify-ArtAssets.ps1") -eq 0 }
-    }
+    Invoke-IndependentChecks $independent
     if ($full -or $tokens.Contains("blender-python")) {
         # Windows installs Python behind the py launcher; its python and python3 may be store stubs
         # that come first on the path.
@@ -821,13 +858,12 @@ try {
         $buildTarget = if ($full) { Join-Path $repositoryRoot "Mmorpg.slnx" } else { New-SolutionFilter $projects $buildNames "build" }
         if (-not $full) { $temporaryFiles.Add($buildTarget) }
         $built = Invoke-Check "Restore" { (Invoke-Native "dotnet" @("restore", $buildTarget, "--locked-mode")) -eq 0 }
+        $independent = @()
         if ($built) {
             if ($full -or $selection.FormatFiles.Count -gt 0) {
-                $null = Invoke-Check "Format" {
-                    $arguments = @("format", $buildTarget, "--verify-no-changes", "--no-restore")
-                    if (-not $full) { $arguments += @("--include") + @($selection.FormatFiles) }
-                    (Invoke-Native "dotnet" $arguments) -eq 0
-                }
+                $arguments = @("format", $buildTarget, "--verify-no-changes", "--no-restore")
+                if (-not $full) { $arguments += @("--include") + @($selection.FormatFiles) }
+                $independent += @{ Name = "Format"; Program = "dotnet"; Arguments = $arguments }
             }
             $built = Invoke-Check "Build" { (Invoke-Native "dotnet" @("build", $buildTarget, "--configuration", "Release", "--no-restore")) -eq 0 }
         }
@@ -835,8 +871,13 @@ try {
             $name = "Verify $($verifier.name)"
             if (-not $built) { Skip-Check $name "the build failed"; continue }
             $projectPath = $projects[$verifier.Tool].Path
-            $null = Invoke-Check $name { (Invoke-Native "dotnet" @("run", "--project", $projectPath, "--configuration", "Release", "--no-build", "--", "--verify")) -eq 0 }
+            $independent += @{
+                Name = $name
+                Program = "dotnet"
+                Arguments = @("run", "--project", $projectPath, "--configuration", "Release", "--no-build", "--", "--verify")
+            }
         }
+        Invoke-IndependentChecks $independent
         if ($testNames.Count -gt 0) {
             if (-not $built) {
                 Skip-Check ".NET tests" "the build failed"
@@ -915,6 +956,9 @@ finally {
     Pop-Location
 }
 
+if (Get-Variable -Name observation -Scope 1 -ErrorAction SilentlyContinue) {
+    $observation.checks = $results.ToArray()
+}
 if ($results.Count -eq 0) {
     Write-Host "Result: no check is needed for these changes"
     exit 0

@@ -130,7 +130,7 @@ namespace Mmorpg.Client.Editor
             {
                 this.job = job;
                 this.bootstrap = bootstrap;
-                status.total = job.views.Length;
+                status.total = job.IsScenario ? job.scenarios.Length : job.views.Length;
                 EditorApplication.playModeStateChanged += OnPlayModeChanged;
             }
 
@@ -197,6 +197,14 @@ namespace Mmorpg.Client.Editor
                 {
                     Expect(deadline, "The client did not resolve its content within " + ContentSeconds + " s.");
                     yield return null;
+                }
+
+                if (job.IsScenario)
+                {
+                    yield return PlayModeScenario.Run(job, bootstrap, status, Phase);
+                    Phase("done");
+                    Finish(GameViewStatus.Done, string.Empty);
+                    yield break;
                 }
 
                 yield return GameViewLogin.Enter(bootstrap, job.shard, Phase, value => status.account = value, value => context = value);
