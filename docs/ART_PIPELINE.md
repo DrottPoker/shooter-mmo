@@ -1328,10 +1328,15 @@ and their textures this means:
 [south road](DEVELOPMENT_WORLDS.md#meadow). Duplicate `M_SouthRoad` for another
 flat patch. The `Mmorpg/Painted Ground` shader projects the surfaces in World
 X/Z, with tile sizes in meters in grass, soil, gravel and paving order. Use
-mirrored wrap, mipmaps, trilinear filtering and the same sampler settings for
-all four color textures. Set Grass Tint per material. Two directions of the
-grass break up the pattern. Relief uses the painted highlights to perturb the
-surface normal in the light.
+mipmaps and trilinear filtering on all four color textures. Soil, gravel and
+paving share the soil sampler and use Mirror wrap. Relief uses the painted
+highlights to perturb the surface normal in the light.
+
+Use Clamp wrap for grass. Paint short strokes without long diagonal bands.
+The shader blends three overlapping crops from inside the image. Their offsets
+and angles vary by location. This keeps the blades leaning in roughly the same
+direction and avoids mirrored fans at tile corners. Set Grass Tint per material.
+Broader patches of color vary independently of the blade detail.
 
 The control texture fits the top of the decal once. Import it as linear data
 with Clamp wrap and alpha as data. Red exposes soil through the grass, green

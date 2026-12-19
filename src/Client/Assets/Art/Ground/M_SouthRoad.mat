@@ -49,6 +49,6 @@ Material:
     m_Colors:
     - _GrassTint: {r: 0.8, g: 0.93, b: 1, a: 1}
     - _RoadTint: {r: 0.84, g: 0.96, b: 1, a: 1}
-    - _TileMeters: {r: 5, g: 5, b: 4.5, a: 3.1}
+    - _TileMeters: {r: 6.5, g: 5, b: 4.5, a: 3.1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

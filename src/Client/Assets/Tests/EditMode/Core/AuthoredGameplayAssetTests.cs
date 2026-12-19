@@ -571,7 +571,9 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(texture.name, Is.EqualTo("T_Ground_" + surface));
                     Assert.That(texture.isDataSRGB, Is.True, surface);
                     Assert.That(texture.mipmapCount, Is.GreaterThan(1), surface);
-                    Assert.That(texture.wrapMode, Is.EqualTo(TextureWrapMode.Mirror), surface);
+                    var wrap = surface == "Grass" ? TextureWrapMode.Clamp : TextureWrapMode.Mirror;
+                    Assert.That(texture.wrapModeU, Is.EqualTo(wrap), surface);
+                    Assert.That(texture.wrapModeV, Is.EqualTo(wrap), surface);
                 }
 
                 foreach (var road in new[] { "NorthRoad", "EastRoad", "WestRoad" })
