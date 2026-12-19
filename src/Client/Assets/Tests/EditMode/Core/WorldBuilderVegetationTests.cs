@@ -166,6 +166,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Undo.PerformRedo();
             Assert.That(Plants(), Is.EqualTo(painted));
             var field = WorldBuilder.Shapes<VegetationField>(scene).Single();
+            Assert.That(field.GetComponentsInChildren<Transform>().All(t => t.gameObject.isStatic), Is.True);
             Assert.That(field.Material.shader.name, Is.EqualTo("Mmorpg/Vegetation"));
             Assert.That(ShaderUtil.ShaderHasError(field.Material.shader), Is.False);
             Undo.IncrementCurrentGroup();

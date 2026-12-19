@@ -5974,7 +5974,8 @@ writes the corpse's pose at once anyway.
 ### Vegetation
 
 [Painting vegetation](DEVELOPMENT_WORLDS.md#painting-vegetation) stores
-seeded clumps in scene components. `VegetationField` indexes 8 m patches,
+seeded clumps in scene components. The field and patch objects are static
+under Environment. Only the generated vertices move. `VegetationField` indexes 8 m patches,
 builds a shared mesh per visible patch on demand and releases unused meshes
 after five seconds. Scene and game cameras use the same geometry. The shader
 fades the plants between 25 and 40 m from the camera.

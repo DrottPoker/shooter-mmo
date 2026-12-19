@@ -197,12 +197,13 @@ namespace Mmorpg.Client.Editor
                     if (field == null)
                     {
                         var parent = Group(scene, "Vegetation");
+                        parent.gameObject.isStatic = true;
                         field = Undo.AddComponent<VegetationField>(parent.gameObject);
                         Undo.RecordObject(field, "Set vegetation material");
                         field.Material = material;
                     }
 
-                    var owner = new GameObject("Patch " + edit.Key.x + " " + edit.Key.y);
+                    var owner = new GameObject("Patch " + edit.Key.x + " " + edit.Key.y) { isStatic = true };
                     owner.transform.SetParent(field.transform, false);
                     owner.transform.position = new Vector3(edit.Key.x + 0.5f, 0f, edit.Key.y + 0.5f) * VegetationPatch.Size;
                     patch = owner.AddComponent<VegetationPatch>();
