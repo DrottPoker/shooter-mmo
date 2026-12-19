@@ -64,8 +64,7 @@ namespace Mmorpg.Client.Editor
             this.refresh = refresh;
             var tabs = Row();
             parent.Add(tabs);
-            var terrainTools = new[] { Tool.Raise, Tool.Lower, Tool.Level, Tool.Tile };
-            AddTab(tabs, "Terrain", terrainTools);
+            var terrain = AddTab(tabs, "Terrain", Tool.Raise, Tool.Lower, Tool.Level, Tool.Tile);
             AddTab(tabs, "Water", Tool.Lake, Tool.River, Tool.Sea);
             AddTab(tabs, "Vegetation", Tool.Mixed, Tool.Grass, Tool.Flowers);
             AddTab(tabs, "Props", Tool.Tree, Tool.Rock, Tool.Crate, Tool.Prefab);
@@ -128,7 +127,7 @@ namespace Mmorpg.Client.Editor
                 palette.style.display = DisplayStyle.None;
                 caves.Show(rooms);
             };
-            SelectTab(tabs, tabs[0], terrainTools);
+            terrain.Choose();
         }
 
         private bool IsBrush => tool == Tool.Raise || tool == Tool.Lower || tool == Tool.Level;
@@ -144,11 +143,24 @@ namespace Mmorpg.Client.Editor
             return row;
         }
 
-        private void AddTab(VisualElement tabs, string title, params Tool[] choices)
+        // Initial selection and clicks use the same command, even before a panel is attached.
+        internal sealed class ChoiceButton : Button
         {
-            var tab = new Button { text = title, name = "tab-" + title };
-            tab.clicked += () => SelectTab(tabs, tab, choices);
+            public Action Choose { get; }
+
+            public ChoiceButton(Action<ChoiceButton> choose)
+            {
+                style.flexGrow = 1f;
+                Choose = () => choose(this);
+                clicked += Choose;
+            }
+        }
+
+        private ChoiceButton AddTab(VisualElement tabs, string title, params Tool[] choices)
+        {
+            var tab = new ChoiceButton(button => SelectTab(tabs, button, choices)) { text = title, name = "tab-" + title };
             tabs.Add(tab);
+            return tab;
         }
 
         private void SelectTab(VisualElement tabs, VisualElement tab, Tool[] choices)
@@ -159,12 +171,14 @@ namespace Mmorpg.Client.Editor
             modes.Clear();
             foreach (var choice in choices)
             {
-                var button = new Button { text = choice == Tool.Npc ? "NPC" : choice.ToString(), name = "tool-" + choice };
-                button.clicked += () => SelectMode(choice, button);
-                modes.Add(button);
+                modes.Add(new ChoiceButton(button => SelectMode(choice, button))
+                {
+                    text = choice == Tool.Npc ? "NPC" : choice.ToString(),
+                    name = "tool-" + choice
+                });
             }
 
-            SelectMode(choices[0], modes[0]);
+            ((ChoiceButton)modes[0]).Choose();
         }
 
         private static void Highlight(VisualElement row, VisualElement selected)

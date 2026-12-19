@@ -7395,7 +7395,9 @@ namespace rule are in [Folder Layout](#folder-layout).
   [Traits](../tests/README.md#traits).
 - **Batch mode.** CI runs the suites headless, where Unity never evokes
   `WaitForEndOfFrame`, so a test yields `null` instead; `tools/Test-Changes.ps1`
-  fails a test that yields `WaitForEndOfFrame`. Headless Unity also has no
+  fails a test that yields `WaitForEndOfFrame`. Test UI Toolkit controls on a
+  detached visual tree. The same check rejects tests that open a window with
+  `ShowUtility`, which needs a graphics device. Headless Unity also has no
   graphics device, where making a render texture logs an error that fails the
   test, so client code checks `SystemInfo.graphicsDeviceType` first, as
   `CharacterPreview` does, and `tools/Test-Changes.ps1` fails code that does not.

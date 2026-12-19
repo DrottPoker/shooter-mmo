@@ -219,33 +219,19 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void BrushOptionsExposeIndependentDensitiesAndWidth()
         {
-            var window = ScriptableObject.CreateInstance<WorldBuilderWindow>();
-            try
-            {
-                window.ShowUtility();
-                var root = window.rootVisualElement;
-                Click(root.Q<Button>("tab-Vegetation"));
-                Assert.That(root.Q<Button>("place-in-scene").text, Is.EqualTo("Paint in Scene"));
-                var sliders = root.Query<Slider>().ToList().Select(slider => slider.label).ToArray();
-                Assert.That(sliders, Does.Contain("Grass %"));
-                Assert.That(sliders, Does.Contain("Flowers %"));
-                Assert.That(sliders, Does.Contain("Width (mm)"));
-                Click(root.Q<Button>("tool-Grass"));
-                Assert.That(root.Q<EnumField>("flower-type"), Is.Null);
-            }
-            finally
-            {
-                window.Close();
-            }
-        }
-
-        private static void Click(Button button)
-        {
-            using (var submit = NavigationSubmitEvent.GetPooled())
-            {
-                submit.target = button;
-                button.SendEvent(submit);
-            }
+            var root = new VisualElement();
+            _ = new WorldBuilderPlacement(root, () => { }, () => { }, () => { }, new WorldBuilderCaves());
+            root.Q<WorldBuilderPlacement.ChoiceButton>("tab-Vegetation").Choose();
+            Assert.That(root.Q<Button>("place-in-scene").text, Is.EqualTo("Paint in Scene"));
+            var sliders = root.Query<Slider>().ToList().Select(slider => slider.label).ToArray();
+            Assert.That(sliders, Does.Contain("Grass %"));
+            Assert.That(sliders, Does.Contain("Flowers %"));
+            Assert.That(sliders, Does.Contain("Width (mm)"));
+            root.Q<WorldBuilderPlacement.ChoiceButton>("tool-Grass").Choose();
+            Assert.That(root.Q<EnumField>("flower-type"), Is.Null);
+            root.Q<WorldBuilderPlacement.ChoiceButton>("tool-Flowers").Choose();
+            Assert.That(root.Q<EnumField>("flower-type"), Is.Not.Null);
+            Assert.That(root.Query<Slider>().ToList().Any(slider => slider.label == "Grass %"), Is.False);
         }
 
         [Test]

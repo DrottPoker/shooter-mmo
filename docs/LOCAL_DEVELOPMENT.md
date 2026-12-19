@@ -904,10 +904,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1 -All
 
 It starts the test containers when they do not run and stops them afterwards,
 fails on any test that was skipped, and also checks the PowerShell syntax of
-every script, that no Unity test yields `WaitForEndOfFrame`, and that client
-code makes a `RenderTexture` only after checking for a graphics device. These are the
-commands of the gate, in its order, for running one step by hand from the
-repository root:
+every script, that Unity tests avoid `WaitForEndOfFrame` and `ShowUtility`, and
+that client code checks for a graphics device before creating a `RenderTexture`.
+Run individual checks from the repository root in the following order.
 
 ```powershell
 & .\tools\Test-Changes.ps1 -VerifyRules
@@ -1090,7 +1089,8 @@ The terminal shows the summary and failures. Both modes select the same checks.
   `tools/Run-UnityTests.ps1`. CI runs them headless, where Unity never evokes
   `WaitForEndOfFrame` and has no graphics device, so whenever the Unity suites
   are selected, the check `Unity batchmode rules` fails for a test that yields
-  it and for client code that makes a `RenderTexture` without checking
+  it or opens an editor window with `ShowUtility`. It also fails for client
+  code that makes a `RenderTexture` without checking
   `SystemInfo.graphicsDeviceType` against `GraphicsDeviceType.Null`, even with
   `-SkipUnity`.
 
