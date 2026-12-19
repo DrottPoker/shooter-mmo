@@ -75,6 +75,16 @@ try {
     Assert-Equal "An answered request" 0 @(Get-PendingCrowdRequests $requests).Count
     Assert-Equal "No results folder yet" 0 @(Get-PendingCrowdRequests (Join-Path $root "missing")).Count
 
+    $samples = @(100, 0, 100, 0, 100 | ForEach-Object { [pscustomobject]@{ knownBots = $_ } })
+    Assert-CrowdMemoryCycles $samples 100 2
+    $refused = $null
+    try { Assert-CrowdMemoryCycles $samples 100 3 } catch { $refused = $_.Exception.Message }
+    Assert-True "A missing return" ("$refused" -match "Incomplete")
+    $samples[3].knownBots = 1
+    $refused = $null
+    try { Assert-CrowdMemoryCycles $samples 100 2 } catch { $refused = $_.Exception.Message }
+    Assert-True "A bot that stayed" ("$refused" -match "sample 3")
+
     # Load samples every 2 s from 10:00:00 on, one without the graphics card's use.
     $invariant = [Globalization.CultureInfo]::InvariantCulture
     $start = [DateTime]::new(2026, 11, 16, 10, 0, 0, [DateTimeKind]::Utc)
@@ -117,6 +127,8 @@ try {
     Assert-True "A recording without samples proves nothing" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $short }) 10 2.5 10)" -match "do not cover the arrival")
     Assert-True "A busy recording is disturbed" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $quiet }, [pscustomobject]@{ Name = 'return'; Load = $busyLoad }) 10 2.5 10)" -match "disturbed the return")
     Assert-Equal "Private memory near a moment" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(6.4))
+    Assert-Equal "Ignore a closer sample during shutdown" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(7.9))
+    Assert-Equal "No sample before the first reading" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(-1))"
     Assert-Equal "No private memory far from every sample" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(40))"
 
     # The summary of a crowd of 100 with its return, a churn, and Mobs.
@@ -169,6 +181,11 @@ try {
     Assert-True "A churn alone" ($churnOnly[0] -like "Crowd churn, *" -and @($churnOnly | Where-Object { $_ -like "| ---*" }).Count -eq 1)
     $standingOnly = @(New-CrowdSummary $entries @("Standing"))
     Assert-Equal "Only the standing table" 1 @($standingOnly | Where-Object { $_ -like "| ---*" }).Count
+    $standalone = $crowdResult | Select-Object * -ExcludeProperty arrival,returnArrival
+    $cycle = @(New-CrowdSummary @([pscustomobject]@{
+            Kind = "crowd"; Count = 100; Result = $standalone; Loads = @{ Standing = $load }; PrivateMemory = @(1842.0, 1700.0, $null)
+        }) @("Standing"))
+    Assert-Equal "Standalone standing and departure tables" 2 @($cycle | Where-Object { $_ -like "| ---*" }).Count
     $arrivalOnly = @(New-CrowdSummary $entries @("Arrival"))
     Assert-True "Only the arrival and memory tables" ($arrivalOnly[0] -like "Crowd arrival, *" -and @($arrivalOnly | Where-Object { $_ -like "| ---*" }).Count -eq 2)
 }

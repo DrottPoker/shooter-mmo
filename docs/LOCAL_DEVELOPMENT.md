@@ -1647,8 +1647,8 @@ dressed players and of Mobs, the baseline of
 PostgreSQL and Redis when they do not run, GameService with the development bot
 endpoint, and the stress arena worker, `local-shard-2` with Development World 1
 on UDP 27016, where every player stays inside one interest radius. Only this
-arena allows 1,008 connections so that all 1,000 bots fit alongside the
-eight slots reserved for humans, including the observer. Both
+arena allows 1,009 connections. Bot admission leaves eight slots free
+even when the observer is already connected as 1,000 bots return. Both
 services and the bots run from Release builds, so they take as little of the
 machine as they can. Each measurement runs the PlayMode test
 `LiveStackCrowdPlayModeTests`, category `ClientCrowd`, in an IL2CPP test player
@@ -1665,6 +1665,16 @@ says what each reports:
 | `Arrival` | In the same runs, the test records the frames from standing in the arena until the whole crowd is shown, from the first frame that began after the World showed; the entry before it, from the start of the frame in which the World scene became active until the World showed, it reports on its own, and it prints every frame of an arrival that took longer than 33.3 ms with what the profiler markers of its suspects took in it. After the standing recording it asks the script to stop the bots, waits until their bodies are gone, lets the client settle for 5 seconds, and reads the memory, then asks for the same number of bots again and records their arrival, from the first bot it knows until all are shown, and the memory a third time |
 | `Churn` | `-ChurnBots` bot slots, 200 by default, that log in and out at about three players a second while the test records 60 seconds |
 | `Mobs` | For each size of `-Mobs`, 100 and 200 by default, a worker on a World variant with that many walking Wary Frostwolves and no bots. The test records their arrival and 60 seconds with all of them shown |
+
+The standalone release accepts `-MemoryCycles` with `-Only Standing`. It
+records the timed frames first. It then samples memory with the full
+crowd and, for each cycle, ten seconds after all bots disappeared and
+five seconds after the full crowd was visible again. The longer wait
+allows for the mesh grace period and delayed graphics buffer release.
+Each sample checks both the known and the visible population. The last
+process sample at or before that time, at most five seconds old, supplies
+private memory. A missing sample prints a dash. Each cycle adds its number before the request name so
+replies cannot carry over between cycles.
 
 The test asks for the departure and the return through files in the run's
 folder, `crowd-<label>-depart.request` and `crowd-<label>-return.request`,
@@ -1703,6 +1713,7 @@ when compiled with release settings.
 | `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default for the separate turnover test, maximum 1,000 |
 | `-Mobs <sizes>` | The Mob counts of `Mobs`, `100,200` by default |
 | `-Seconds <n>` | How long each standing, churn, and Mob recording lasts, 60 by default |
+| `-MemoryCycles <count>` | Departure and return cycles after each standalone recording, 0 to 5 (default 0) |
 | `-PlayerBuild <Release\|Development\|StandaloneRelease>` | The compilation settings of the Unity test player (Release by default), or a standalone release benchmark for `-Only Standing` |
 | `-Attempts <n>` | How many attempts each measurement gets when one does not count, 3 by default |
 | `-QuietTimeoutMinutes <n>` | How long a measurement waits for other programs to leave the machine alone, 30 by default |

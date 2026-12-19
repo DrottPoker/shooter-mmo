@@ -4108,6 +4108,15 @@ when a character is encumbered, the walk plays slower, down to 0.3 of its rate;
 between walk and jog the rate makes the blended stride match the speed, from the
 lengths of both cycles; and above the jog speed the jog plays faster.
 
+The controller stays with its body for that body's lifetime. The driver
+reads it with the clip lengths and layer indices in `Awake`. Below the
+movement threshold, blend and playback rate are constant. The driver
+writes them once on entering Idle or enabling the body and again on every
+moving frame. Attacks, grips and tool use still update while standing.
+A live body uses the controller's default life flags after a rebind. A
+dead body reapplies both flags and its death pose. The client looks up
+a remote body for death presentation only when it has combat state.
+
 While `Dead` is true, mutually exclusive Any State transitions crossfade in
 0.15 s to `DeathForward` if `FallsForward` is set or `Death` otherwise.
 Each holds its last frame. `CombatDeathPresentation` in `Mmorpg.Client.Combat`,
@@ -4953,8 +4962,8 @@ describes. It makes four kinds of measurement, each with a table of its own in
   again, 20 a second, and their arrival, from the first bot the client knows,
   and the memory a third time are recorded. The three memory rows of a size
   show whether memory comes back when a crowd leaves and whether a second crowd
-  costs more than the first; the private memory of each row is the load sample
-  nearest to it.
+  costs more than the first. Each row uses the last available private
+  memory sample at or before that moment, at most five seconds earlier.
 - **Churn.** 200 bot slots of ActiveSimulationBots that come and go while the
   client stands, 60 seconds: the spawns and despawns of bots per second as the
   client saw them, the fewest and the most bots it knew, the frame p50, p95,
@@ -5025,8 +5034,9 @@ the whole local setup. A single run cannot isolate the engine's effect.
 | 6.7 | 1,000 | 64.6 | 15.29 / 17.79 / 19.51 / 25.37 | 594 / 0 | 0 | 0.94 / 0.9% |
 
 Each pair below shows 6.6 / 6.7 in MiB. Private memory is the highest
-sample for the player process. Unity reports allocation, reservation
-and managed use at the end of the run. The counters overlap.
+sample for the player process during recording. Unity reports allocation,
+reservation and managed use when the full crowd first appears, just
+before recording starts. The counters overlap.
 
 | Bots | Peak private | Unity allocated | Unity reserved | Managed used |
 | ---: | ---: | ---: | ---: | ---: |
@@ -5040,8 +5050,72 @@ the 60 FPS budget fell from 58.0% to 15.3%, so even 6.7 still exceeded
 that budget at p95. The earlier 66.8 FPS result below illustrates how
 much the baseline can move. Peak private memory rose by 284 MiB (7.1%)
 at 1,000, while Unity allocation rose by 22 MiB and managed use stayed
-near 70 MiB. This cross-section does not measure a leak. Check private
-memory over repeated departures and returns before changing pooling.
+near 70 MiB. The repeated departures below test for retention.
+
+#### Phase 2 at 60 FPS
+
+On 2026-12-19 we repeated the same standalone measurements with the
+animation and presentation changes above. Each row compares the published
+6.7 baseline with one new 60-second run. The two memory cycles follow
+the timed recording. These changes require a new client because they run
+in the presentation scripts. Server simulation, graphics settings and the
+player update rate are unchanged.
+
+| Bots | Mean FPS | Frame p95 (ms) | Frame p99 (ms) | Over 16.67 ms | Peak private (MiB) | Other CPU cores / GPU in phase 2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 250 | 265.0 to 249.7 | 4.89 to 5.47 | 5.61 to 6.51 | 0 to 0 | 2,524 to 2,506 | 1.14 / 1.2% |
+| 500 | 134.0 to 145.8 | 9.29 to 8.41 | 10.68 to 9.39 | 1 to 0 | 3,130 to 3,075 | 0.80 / 0.9% |
+| 1,000 | 64.6 to 71.0 | 17.79 to 16.22 | 19.51 to 17.63 | 594 to 135 | 4,294 to 4,299 | 0.83 / 0.6% |
+
+All three runs kept the full population with no remote starvation or
+frames over 33.33 ms. At 1,000, 135 of 4,261 frames (3.2%) missed the
+60 FPS budget, down from 594 of 3,877 (15.3%). Median frame time was
+13.92 ms and the longest frame was 31.13 ms. The crowd appeared in
+8.36 s. The p95 met the budget, the p99 still missed it, and the 250
+run was slower than the original. Load and outfits vary across runs.
+
+A separate phase 1 build from `d6977ed4` reached 66.0 FPS and 17.69 ms
+p95 at 1,000. After its timed run and return, an eight-second sample of
+the Player loop put script Update at 4.58 ms per frame. With the
+locomotion drivers disabled for diagnosis it fell to 2.71 ms. This
+estimates how much time the original drivers used. Disabling skinned
+motion vectors alone gave 57.0 FPS and 29.93 ms p95 without a clear
+memory benefit. With the CPU changes as well, it gave 71.5 FPS and
+15.89 ms p95, two frames over 33.33 ms and three starvation events.
+Phase 2 keeps the original graphics settings.
+
+##### What stays after 1,000 players leave
+
+The phase 2 client stayed in the same World for both cycles. Memory
+values are MiB. Dedicated GPU memory comes from the Windows GPU Process
+Memory counter sampled separately about every two seconds for this run.
+These counters overlap and must not be added.
+
+| Moment | Private | Unity allocated / reserved / managed | Dedicated GPU | Meshes / materials | Garments / attachments |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| End of recording | 4,180 | 1,945 / 2,111 / 70 | 1,576 | 542 / 18 | 22 / 5 |
+| Gone 1 | 2,118 | 967 / 2,623 / 70 | 489 | 2 / 2 | 0 / 0 |
+| Back 1 | 4,461 | 1,935 / 2,625 / 66 | 1,576 | 504 / 18 | 22 / 5 |
+| Gone 2 | 2,125 | 983 / 2,625 / 66 | 489 | 2 / 2 | 0 / 0 |
+| Back 2 | 4,128 | 1,989 / 2,625 / 66 | 1,576 | 505 / 18 | 22 / 5 |
+
+The first departure freed 978 MiB of Unity allocations and about
+1,087 MiB of dedicated GPU memory. Unity retained an extra 512 MiB of
+reservation even as allocations fell. Private memory differed by 7 MiB
+between empty samples. The second return used less private memory than
+the first. Two cycles show no accumulating crowd cache and cannot rule
+out a slower leak.
+
+To investigate the original 284 MiB difference, we repeated the 6.6 and
+phase 1 runs at 1,000. Peak private memory was 4,063 and 4,391 MiB.
+At the end of recording it was 4,011 and 4,226 MiB. Unity allocations
+were 1,881 and 1,951 MiB with 515 and 531 combined meshes, dedicated GPU
+memory 1,512 and 1,575 MiB, and managed use 68 and 75 MiB. Graphics
+buffers and varying mesh combinations contribute to the footprint.
+The counters do not attribute the full difference to a specific allocator.
+In the first probes graphics memory fell about five seconds after the
+crowd disappeared. The standalone check now waits ten seconds before
+sampling an empty arena to avoid measuring during that release.
 
 #### Unity 6.7 Diagnostics
 

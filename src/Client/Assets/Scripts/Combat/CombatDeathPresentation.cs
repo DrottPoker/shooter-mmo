@@ -79,10 +79,13 @@ namespace Mmorpg.Client.Combat
 
             foreach (var remote in views.RemotePlayers)
             {
-                var body = remote != null ? remote.Body : null;
-                if (body != null
-                    && body.isActiveAndEnabled
-                    && state.TryGetCombatant(remote.NetworkEntityId, out var combatant))
+                if (remote == null || !state.TryGetCombatant(remote.NetworkEntityId, out var combatant))
+                {
+                    continue;
+                }
+
+                var body = remote.Body;
+                if (body != null && body.isActiveAndEnabled)
                 {
                     body.ShowLifeState(combatant.LifeState == RealtimeCombatLifeState.Dead, combatant.FallsForward);
                 }

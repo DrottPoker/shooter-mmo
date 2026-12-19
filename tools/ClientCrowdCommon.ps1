@@ -152,6 +152,18 @@ function Get-PendingCrowdRequests([string]$Folder) {
         })
 }
 
+function Assert-CrowdMemoryCycles($Samples, [int]$Count, [int]$Cycles) {
+    if (@($Samples).Count -ne 1 + 2 * $Cycles) {
+        throw "Incomplete standalone memory recording."
+    }
+    for ($index = 0; $index -lt $Samples.Count; $index++) {
+        $expected = if ($index % 2 -eq 0) { $Count } else { 0 }
+        if ($null -eq $Samples[$index].knownBots -or $Samples[$index].knownBots -ne $expected) {
+            throw "Expected $expected bots at memory sample $index."
+        }
+    }
+}
+
 function Complete-CrowdRequest($Request) {
     [IO.File]::WriteAllText($Request.DonePath, [DateTime]::UtcNow.ToString("o", [Globalization.CultureInfo]::InvariantCulture))
 }
@@ -257,13 +269,13 @@ function Measure-Load([string]$Path, [DateTime]$Start, [DateTime]$End, [double]$
     }
 }
 
-# The test player's private memory at the sample nearest to a moment, within WithinSeconds, or
-# null.
+# Use a sample from at most WithinSeconds earlier. A later one can catch player shutdown.
 function Get-PrivateMemoryNear([string]$Path, [DateTime]$Time, [double]$WithinSeconds = 5.0) {
     $time = $Time.ToUniversalTime()
-    $nearest = Read-LoadSamples $Path | Where-Object { $_.Measured -and $_.playerPrivateMegabytes } |
-        Sort-Object { [Math]::Abs(($_.Time - $time).TotalSeconds) } | Select-Object -First 1
-    if ($null -eq $nearest -or [Math]::Abs(($nearest.Time - $time).TotalSeconds) -gt $WithinSeconds) {
+    $nearest = Read-LoadSamples $Path |
+        Where-Object { $_.Measured -and $_.playerPrivateMegabytes -and $_.Time -le $time } |
+        Select-Object -Last 1
+    if ($null -eq $nearest -or ($time - $nearest.Time).TotalSeconds -gt $WithinSeconds) {
         return $null
     }
 
@@ -387,7 +399,10 @@ function New-CrowdSummary($Entries, [string[]]$Kinds = $CrowdKinds) {
         }
     }
 
-    $returns = @($crowds | Where-Object { $Kinds -contains "Arrival" -and @($_.Result.memory).Count -gt 1 })
+    $returns = @($crowds | Where-Object {
+            $standalone = $Kinds -contains "Standing" -and $null -eq $_.Result.arrival
+            ($Kinds -contains "Arrival" -or $standalone) -and @($_.Result.memory).Count -gt 1
+        })
     if ($returns.Count -gt 0) {
         if ($lines.Count -gt 0) { $lines += "" }
         $lines += Get-MachineLine "Crowd departure and return, the memory with the crowd, once it left, and with it back" $returns[0].Result

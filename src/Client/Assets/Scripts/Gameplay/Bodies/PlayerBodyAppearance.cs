@@ -602,14 +602,19 @@ namespace Mmorpg.Client.Gameplay
                 Grip();
             }
 
-            // Most bodies hold no tool or weapon in both hands and no bow, so they pay nothing more
-            // per frame.
+            var usingTool = tool != null && tool.HoldsWithBothHands;
+            var usingWeapon = weapon != null && weapon.HoldsWithBothHands;
+            if (!usingTool && !usingWeapon && bow == null)
+            {
+                return;
+            }
+
             var body = Locomotion;
-            if (tool != null && tool.HoldsWithBothHands)
+            if (usingTool)
             {
                 PinOffHand(body != null ? body.UseWeight : 0f);
             }
-            else if (weapon != null && weapon.HoldsWithBothHands)
+            else if (usingWeapon)
             {
                 var attacking = body != null && string.Equals(body.ActionClip, weapon.AttackClip, StringComparison.Ordinal);
                 SetGripWeight(HumanLocomotion.OffHandGripLayer, PinOffHand(attacking ? body.ActionWeight : 0f));

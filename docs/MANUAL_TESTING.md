@@ -5663,6 +5663,18 @@ programs first, and leave the machine alone while it runs.
    expect one local release build, three 60-second recordings and three rows
    in `crowd-summary.md`. Check the JSON for `developmentBuild: false`, the
    full population in `fewestShownBots`, frame p95 and remote starvation.
+   To check memory retention, keep the same player open through two
+   departures and returns with this command.
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Standing -PlayerBuild StandaloneRelease -Bots 1000 -MemoryCycles 2
+   ```
+
+   Expect one timed recording and five memory rows with 1,000, 0,
+   1,000, 0 and 1,000 known bots. Compare the two empty samples and the
+   two returns separately. Check the mesh and material counts alongside
+   the memory readings. A peak during loading alone cannot show retention.
+
    For a visual check in
    an already open Editor, run the first command below, wait for the joined
    count, then run the second in another terminal. Keep the Game view visible.

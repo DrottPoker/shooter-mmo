@@ -152,6 +152,11 @@ namespace Mmorpg.Client.Gameplay
             get { return bodyContent != null ? bodyContent.AttachmentCount : 0; }
         }
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public (int meshes, int materials, int garments, int attachments) GetBenchmarkBodyCounts() =>
+            (BodyMeshCount, BodyMaterialCount, BodyGarmentCount, BodyAttachmentCount);
+#endif
+
         // The content of the looks of the World visit, for tests.
         internal PlayerBodyContent BodyContent
         {
