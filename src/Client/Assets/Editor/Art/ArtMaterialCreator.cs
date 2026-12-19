@@ -149,7 +149,8 @@ namespace Mmorpg.Client.Editor
 
                 material.EnableKeyword("_EMISSION");
                 material.SetColor("_EmissionColor", emission);
-                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
+                material.globalIlluminationFlags =
+                    MaterialGlobalIlluminationFlags.RealtimeDirectEmission | MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
             }
 
             if (manifest.IsGarment || manifest.IsTexture)

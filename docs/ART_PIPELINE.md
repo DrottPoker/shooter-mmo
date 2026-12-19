@@ -1605,7 +1605,11 @@ A project material is never changed by the import, and every project material
 is saved in the form its shader's Inspector keeps: URP Lit validates a material
 whenever the Inspector shows it and then derives the legacy `_Color` from
 `_BaseColor`, so a script that writes `_Color` itself leaves a file that changes
-the first time someone selects it. `EveryProjectMaterialIsInTheFormItsInspectorKeeps`
+the first time someone selects it. URP 17.7 also derives the `_EMISSION`
+keyword from `RealtimeDirectEmission`. Set it alongside
+`RealtimeIndirectEmission` on glowing materials so validation preserves
+the glow and the corresponding cutaway variant.
+`EveryProjectMaterialIsInTheFormItsInspectorKeeps`
 in `AuthoredGameplayAssetTests` fails on such a material. When an export adds a
 material, `MMORPG > Tools > Art Pipeline > Create Missing Materials` creates it
 as a URP Lit material from its export record, with its texture for a painted
