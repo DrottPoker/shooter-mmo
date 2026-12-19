@@ -126,25 +126,75 @@ namespace Mmorpg.Client.App
             result.fewestShownBots = Mathf.Min(result.fewestShownBots, Shown(world));
             Require(!failed && hub.Session.IsJoined && result.fewestShownBots == count, "The crowd shrank or disconnected.");
             result.ownerSnapshotsPerSecond = result.summary.ownerSnapshotFrames / result.summary.durationSeconds;
-            File.WriteAllText(Path.Combine(folder, "crowd-" + label + ".json"), JsonUtility.ToJson(result, true));
+            var path = Path.Combine(folder, "crowd-" + label);
+            if (int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_MEMORY_CYCLES"), out var cycles) && cycles > 0)
+            {
+                Require(cycles <= 5, "Too many crowd cycles.");
+                result.memory = new MemorySample[1 + 2 * cycles];
+                result.memory[0] = SampleMemory("with the crowd", count);
+                for (var cycle = 1; cycle <= cycles; cycle++)
+                {
+                    var prefix = path + "-" + cycle;
+                    yield return ChangeCrowd(prefix + "-depart", 0);
+                    result.memory[2 * cycle - 1] = SampleMemory("crowd gone " + cycle, 0);
+                    yield return ChangeCrowd(prefix + "-return", count);
+                    result.memory[2 * cycle] = SampleMemory("crowd back " + cycle, count);
+                }
+            }
+
+            File.WriteAllText(path + ".json", JsonUtility.ToJson(result, true));
             hub.Session.Abort();
             session.LeaveWorld(session.ActiveSimulationSession.simulationSessionId);
             File.WriteAllText(Path.Combine(folder, "crowd.passed"), "Passed");
             Application.Quit(failed ? 1 : 0);
         }
 
-        private static int Shown(WorldSceneContext world)
+        private IEnumerator ChangeCrowd(string request, int expected)
         {
-            var shown = 0;
+            File.WriteAllText(request + ".request", Utc());
+            var deadline = Time.realtimeSinceStartup + 180f;
+            while (!File.Exists(request + ".done") || CountBots(world, false) != expected || Shown(world) != expected)
+            {
+                Require(hub.Session.IsJoined && Time.realtimeSinceStartup < deadline, "Crowd change timed out.");
+                yield return new WaitForSecondsRealtime(0.1f);
+            }
+
+            // Allow time for the mesh grace period and delayed graphics buffer release.
+            yield return new WaitForSecondsRealtime(expected == 0 ? 10f : 5f);
+        }
+
+        private MemorySample SampleMemory(string moment, int expected)
+        {
+            var known = CountBots(world, false);
+            Require(!failed && hub.Session.IsJoined && known == expected && Shown(world) == expected,
+                "Unexpected crowd during memory sampling.");
+            var counts = world.GetBenchmarkBodyCounts();
+            return new MemorySample
+            {
+                utc = Utc(),
+                moment = moment,
+                knownBots = known,
+                bodyMeshes = counts.meshes,
+                bodyMaterials = counts.materials,
+                bodyGarments = counts.garments,
+                bodyAttachments = counts.attachments
+            };
+        }
+
+        private static int Shown(WorldSceneContext world) => CountBots(world, true);
+
+        private static int CountBots(WorldSceneContext world, bool requireBody)
+        {
+            var count = 0;
             foreach (var view in world.RemotePlayers)
             {
-                if (view != null && view.IsDevelopmentBot && view.Body != null)
+                if (view != null && view.IsDevelopmentBot && (!requireBody || view.Body != null))
                 {
-                    shown++;
+                    count++;
                 }
             }
 
-            return shown;
+            return count;
         }
 
         private static string Utc() => DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
@@ -164,6 +214,21 @@ namespace Mmorpg.Client.App
                 failed = true;
                 Application.Quit(1);
             }
+        }
+
+        [Serializable]
+        private sealed class MemorySample
+        {
+            public string utc;
+            public string moment;
+            public int knownBots;
+            public int bodyMeshes;
+            public int bodyMaterials;
+            public int bodyGarments;
+            public int bodyAttachments;
+            public float allocatedMegabytes = Profiler.GetTotalAllocatedMemoryLong() / (1024f * 1024f);
+            public float reservedMegabytes = Profiler.GetTotalReservedMemoryLong() / (1024f * 1024f);
+            public float managedHeapMegabytes = Profiler.GetMonoUsedSizeLong() / (1024f * 1024f);
         }
 
         [Serializable]
@@ -194,6 +259,7 @@ namespace Mmorpg.Client.App
             public string recordingStartUtc;
             public string recordingEndUtc;
             public ClientMeasurementRecord summary;
+            public MemorySample[] memory;
         }
     }
 }

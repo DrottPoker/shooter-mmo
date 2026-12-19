@@ -31,6 +31,32 @@ namespace Mmorpg.Client.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator AStandingBodyWalksAgainAfterStoppingAndRebinding()
+        {
+            var life = SpawnCombined();
+            var animator = life.GetComponent<Animator>();
+            yield return null;
+            for (var pass = 0; pass < 2; pass++)
+            {
+                Assert.That(animator.GetBool(HumanLocomotion.MovingParameter), Is.False);
+                var start = Time.time;
+                while (Time.time - start < 0.25f)
+                {
+                    body.transform.position += Vector3.forward * (Time.deltaTime * HumanLocomotion.WalkSpeed);
+                    yield return null;
+                }
+
+                Assert.That(life.Speed, Is.GreaterThan(HumanLocomotion.MovingSpeed));
+                Assert.That(animator.GetBool(HumanLocomotion.MovingParameter), Is.True);
+                Assert.That(animator.GetFloat(HumanLocomotion.SpeedParameter), Is.GreaterThan(0f));
+                yield return new WaitForSeconds(0.75f);
+                Assert.That(animator.GetBool(HumanLocomotion.MovingParameter), Is.False);
+                animator.Rebind();
+                yield return null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ABodyThatDiesClosesItsEyesAndOpensThemWhenItStandsUp()
         {
             var life = SpawnCombined();

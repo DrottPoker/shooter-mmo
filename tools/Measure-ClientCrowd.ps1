@@ -53,6 +53,9 @@ param(
     # How the test player compiles; the baseline uses a release build.
     [ValidateSet("Release", "Development", "StandaloneRelease")]
     [string]$PlayerBuild = "Release",
+    # Sample memory after the standalone recording, after the bots leave and after they return.
+    [ValidateRange(0, 5)]
+    [int]$MemoryCycles = 0,
     # How often a disturbed run is repeated.
     [int]$Attempts = 3,
     # With -Platform Editor: how long the stack and the bots stay up.
@@ -95,7 +98,7 @@ $generatorExe = Join-Path $repositoryRoot "tools\StackStressGenerator\bin\Releas
 $mobTemplatePath = Join-Path $repositoryRoot "tools\load\client-crowd-mobs.json"
 # The variables the crowd test reads.
 $crowdVariables = @("MMORPG_CROWD_MODE", "MMORPG_CROWD_BOTS", "MMORPG_CROWD_SECONDS", "MMORPG_CROWD_RESULTS", "MMORPG_CROWD_LABEL",
-    "MMORPG_CROWD_STANDING", "MMORPG_CROWD_RETURN", "MMORPG_CROWD_MOBS", "MMORPG_CROWD_MOB_ACTOR")
+    "MMORPG_CROWD_STANDING", "MMORPG_CROWD_RETURN", "MMORPG_CROWD_MEMORY_CYCLES", "MMORPG_CROWD_MOBS", "MMORPG_CROWD_MOB_ACTOR")
 # How long the bodies of stopped bots stay, 20 s, and a margin.
 $bodySeconds = 25
 # The clean logouts after which the churn runs steadily.
@@ -399,8 +402,8 @@ function Use-ArenaWorker([string]$Name, [string]$WorldDataPath) {
         SIMULATION_WORLD_ID = $worldId
         SIMULATION_WORKER_UDP_PORT = "$udpPort"
         SIMULATION_WORKER_ADVERTISED_UDP_PORT = "$udpPort"
-        # The arena alone needs 1,000 bots plus the eight reserved player slots.
-        SimulationWorker__MaxConnections = "1008"
+        # A returning crowd needs 1,000 bots, the connected observer and eight slots still reserved.
+        SimulationWorker__MaxConnections = "1009"
     }
     if ($WorldDataPath) {
         $environment["SimulationWorker__WorldDataPath"] = $WorldDataPath
@@ -518,15 +521,22 @@ function Invoke-CrowdUnityRun([string]$RunFolder, [string]$Mode, [int]$Count) {
 }
 
 # A non-development player records without the Editor or test assemblies.
-function Invoke-StandaloneCrowd([string]$RunFolder) {
+function Invoke-StandaloneCrowd([string]$RunFolder, [int]$Count) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $benchmarkPlayer
     $start.WorkingDirectory = Split-Path -Parent $benchmarkPlayer
     $start.UseShellExecute = $false
     $process = [Diagnostics.Process]::Start($start)
     try {
-        $deadline = (Get-Date).AddSeconds($Seconds + 300)
+        $deadline = (Get-Date).AddSeconds($Seconds + 300 + 380 * $MemoryCycles)
         while (-not $process.WaitForExit(500)) {
+            if ($MemoryCycles -gt 0) {
+                foreach ($request in @(Get-PendingCrowdRequests $RunFolder)) {
+                    Invoke-CrowdRequest $request "crowd" $Count
+                    Complete-CrowdRequest $request
+                }
+            }
+
             if ((Get-Date) -gt $deadline) {
                 throw "The standalone crowd benchmark timed out."
             }
@@ -554,6 +564,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
     $churnMinimum = (Get-CrowdBotSettings "Churn" $Count).MinimumActiveBots
     $what = if ($mode -eq "churn") { "$Count bot slots that come and go" }
     elseif ($mode -eq "mobs") { "$Count walking Mobs" }
+    elseif ($MemoryCycles -gt 0) { "$Count bots and $MemoryCycles memory cycles" }
     elseif ($ComeBack) { "$Count bots, their departure, and their return" }
     else { "$Count bots" }
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
@@ -581,6 +592,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
             MMORPG_CROWD_RESULTS = $runFolder
             MMORPG_CROWD_LABEL = $label
             MMORPG_CROWD_STANDING = $(if ($Standing) { "1" } else { "0" })
+            MMORPG_CROWD_MEMORY_CYCLES = "$MemoryCycles"
             MMORPG_CROWD_RETURN = $(if ($ComeBack) { "1" } else { "0" })
             MMORPG_CROWD_MOBS = $(if ($mode -eq "mobs") { "$Count" } else { "0" })
             MMORPG_CROWD_MOB_ACTOR = $mobActor
@@ -594,7 +606,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         $monitorFailure = $null
         try {
             if ($standalone) {
-                Invoke-StandaloneCrowd $runFolder
+                Invoke-StandaloneCrowd $runFolder $Count
             }
             else {
                 Invoke-CrowdUnityRun $runFolder $mode $Count
@@ -664,6 +676,9 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         if ($standalone -and ($result.developmentBuild -ne $false -or $result.runtime -ne "IL2CPP" -or
                 $result.fewestShownBots -lt $Count -or $result.expectedBots -ne $Count)) {
             throw "Expected a non-development IL2CPP release with the full crowd."
+        }
+        if ($MemoryCycles -gt 0) {
+            Assert-CrowdMemoryCycles $result.memory $Count $MemoryCycles
         }
         $windows = @()
         if ($result.arrival.measured) {
@@ -735,6 +750,9 @@ try {
     $botSizes = @(ConvertTo-CrowdNumbers $Bots "-Bots" 1 1000)
     $mobSizes = @(ConvertTo-CrowdNumbers $Mobs "-Mobs, four areas of at most 256 Mobs each," 1 1024)
     $kinds = @(ConvertTo-CrowdKinds $Only)
+    if ($MemoryCycles -gt 0 -and -not $standalone) {
+        throw "-MemoryCycles requires -PlayerBuild StandaloneRelease."
+    }
     if ($standalone -and ($Platform -ne "Player" -or $kinds.Count -ne 1 -or $kinds[0] -ne "Standing")) {
         throw "-PlayerBuild StandaloneRelease requires -Platform Player -Only Standing."
     }

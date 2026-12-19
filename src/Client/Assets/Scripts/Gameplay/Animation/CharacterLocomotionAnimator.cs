@@ -46,6 +46,7 @@ namespace Mmorpg.Client.Gameplay
         private float jogCycleSeconds = 1f;
         private Vector3 previousPosition;
         private bool hasPreviousPosition;
+        private bool idleParametersSet;
         private int fallFrame = -1;
         // The state of the tool's clip the body should play, and the one it played last, which it
         // leaves with a crossfade.
@@ -282,17 +283,16 @@ namespace Mmorpg.Client.Gameplay
             }
         }
 
-        private bool HasController
-        {
-            get { return animator != null && animator.runtimeAnimatorController != null; }
-        }
+        // A body keeps the controller whose layers and clips it reads in Awake.
+        private bool HasController { get; set; }
 
         private void Awake()
         {
             animator = GetComponent<Animator>();
             ownRotation = transform.localRotation;
             var controller = animator.runtimeAnimatorController;
-            if (controller != null)
+            HasController = controller != null;
+            if (HasController)
             {
                 mainHold.Index = animator.GetLayerIndex(mainHold.Name);
                 offHold.Index = animator.GetLayerIndex(offHold.Name);
@@ -314,6 +314,7 @@ namespace Mmorpg.Client.Gameplay
         private void OnEnable()
         {
             hasPreviousPosition = false;
+            idleParametersSet = false;
             Speed = 0f;
         }
 
@@ -407,12 +408,24 @@ namespace Mmorpg.Client.Gameplay
                 return;
             }
 
-            HumanLocomotion.Evaluate(Speed, walkCycleSeconds, jogCycleSeconds, out var blend, out var rate);
-            animator.SetBool(MovingId, Speed >= HumanLocomotion.MovingSpeed);
-            animator.SetFloat(SpeedId, blend);
-            animator.SetFloat(RateId, rate);
-            animator.SetBool(FallsForwardId, fallsForward);
-            animator.SetBool(DeadId, IsDead);
+            // Below the movement threshold the blend and rate are constant. On the first
+            // moving frame always write all three, even after an Animator rebind in Idle.
+            var moving = Speed >= HumanLocomotion.MovingSpeed;
+            if (moving || !idleParametersSet)
+            {
+                HumanLocomotion.Evaluate(Speed, walkCycleSeconds, jogCycleSeconds, out var blend, out var rate);
+                animator.SetBool(MovingId, moving);
+                animator.SetFloat(SpeedId, blend);
+                animator.SetFloat(RateId, rate);
+                idleParametersSet = !moving;
+            }
+
+            // ShowLifeState writes both flags on changes. A rebind already defaults to alive.
+            if (IsDead)
+            {
+                animator.SetBool(FallsForwardId, fallsForward);
+                animator.SetBool(DeadId, true);
+            }
 
             // An Animator that was rebound or enabled again starts over in Idle; a dead body
             // goes back to lying. A fall that just began needs a frame to enter Death.
