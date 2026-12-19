@@ -37,6 +37,7 @@ Shader "Mmorpg/Painted Ground"
             #define _SURFACE_TYPE_TRANSPARENT 1
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Hashes.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _TileMeters;
@@ -50,6 +51,7 @@ Shader "Mmorpg/Painted Ground"
             TEXTURE2D(_Grass);
             SAMPLER(sampler_Grass);
             TEXTURE2D(_Soil);
+            SAMPLER(sampler_Soil);
             TEXTURE2D(_Gravel);
             TEXTURE2D(_Paving);
 
@@ -74,6 +76,52 @@ Shader "Mmorpg/Painted Ground"
                 return output;
             }
 
+            // Each vertex of an equilateral grid owns one crop. Its six neighbors are
+            // a quarter texture away, so the crop never reaches a mirrored or repeated edge.
+            half3 GrassCrop(float2 uv, float2 vertex, float2 dx, float2 dy)
+            {
+                float3 seed;
+                Hash_Tchou_2_3_float(vertex, seed);
+                float2 center = float2(vertex.x + 0.5 * vertex.y, 0.8660254 * vertex.y) * 0.25;
+                // Vary the lean of the strokes without flipping the clumps.
+                float2 axis = normalize(float2(1.0, seed.z * 1.6 - 0.8));
+                float2x2 turn = float2x2(axis.x, -axis.y, axis.y, axis.x);
+                float2 sampleUV = mul(turn, uv - center) + 0.26 + seed.xy * 0.48;
+                return SAMPLE_TEXTURE2D_GRAD(_Grass, sampler_Grass, sampleUV, mul(turn, dx), mul(turn, dy)).rgb;
+            }
+
+            half3 MeadowGrass(float2 uv)
+            {
+                float2 grid = float2(uv.x - uv.y * 0.57735027, uv.y * 1.15470054) * 4.0;
+                float2 cell = floor(grid);
+                float2 f = frac(grid);
+                float diagonal = 1.0 - f.x - f.y;
+                float2 corner = cell + (diagonal < 0.0 ? 1.0 : 0.0);
+                float3 weights = float3(abs(diagonal), diagonal < 0.0 ? 1.0 - f.yx : f);
+                weights *= weights;
+                weights /= weights.x + weights.y + weights.z;
+
+                // Use the continuous footprint for mip selection across triangle edges.
+                float2 dx = ddx(uv);
+                float2 dy = ddy(uv);
+                return GrassCrop(uv, corner, dx, dy) * weights.x
+                     + GrassCrop(uv, cell + float2(1, 0), dx, dy) * weights.y
+                     + GrassCrop(uv, cell + float2(0, 1), dx, dy) * weights.z;
+            }
+
+            // Color varies over several meters independently of the painted blades.
+            float GroundShade(float2 p)
+            {
+                float2 cell = floor(p);
+                float2 t = smoothstep(0.0, 1.0, frac(p));
+                float a, b, c, d;
+                Hash_Tchou_2_1_float(cell, a);
+                Hash_Tchou_2_1_float(cell + float2(1, 0), b);
+                Hash_Tchou_2_1_float(cell + float2(0, 1), c);
+                Hash_Tchou_2_1_float(cell + float2(1, 1), d);
+                return lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 // The paint follows the decal. All four surfaces keep their scale in the World.
@@ -82,15 +130,13 @@ Shader "Mmorpg/Painted Ground"
                 half4 paint = SAMPLE_TEXTURE2D(_Control, sampler_Control, input.uv);
                 // Offset and turn the grain so the middle of the road has no axis of symmetry.
                 float2 grain = mul(float2x2(0.8, -0.6, 0.6, 0.8), p) + float2(2.74, 0.36);
-                half shade = SAMPLE_TEXTURE2D_LOD(_Grass, sampler_Grass, grain * 0.028, 5).g;
-                shade = smoothstep(0.17h, 0.28h, shade);
+                half shade = GroundShade(grain * 0.24);
                 float2 warp = float2(shade, 1 - shade) * 0.4;
-                half3 soil = SAMPLE_TEXTURE2D(_Soil, sampler_Grass, (grain + warp) * frequency.y).rgb;
-                half3 gravel = SAMPLE_TEXTURE2D(_Gravel, sampler_Grass, (p + warp + 1.91) * frequency.z).rgb;
-                half3 paving = SAMPLE_TEXTURE2D(_Paving, sampler_Grass, (grain + warp * 0.33) * frequency.w).rgb;
-                half3 grass = SAMPLE_TEXTURE2D(_Grass, sampler_Grass, (p + warp + 1.27) * frequency.x).rgb;
-                half3 tufts = SAMPLE_TEXTURE2D(_Grass, sampler_Grass, (grain - warp) * frequency.x * 0.73).rgb;
-                grass = lerp(grass, tufts, shade) * _GrassTint.rgb * lerp(half3(0.65, 0.76, 1.2), half3(1.32, 1.12, 1), shade);
+                half3 soil = SAMPLE_TEXTURE2D(_Soil, sampler_Soil, (grain + warp) * frequency.y).rgb;
+                half3 gravel = SAMPLE_TEXTURE2D(_Gravel, sampler_Soil, (p + warp + 1.91) * frequency.z).rgb;
+                half3 paving = SAMPLE_TEXTURE2D(_Paving, sampler_Soil, (grain + warp * 0.33) * frequency.w).rgb;
+                half3 grass = MeadowGrass(p * frequency.x) * _GrassTint.rgb;
+                grass *= lerp(half3(0.65, 0.76, 1.2), half3(1.32, 1.12, 1), smoothstep(0.12h, 0.88h, shade));
 
                 // Keep individual brush strokes at the verge and worn joints at the end of the paving.
                 half dirt = smoothstep(0.08h, 0.95h, paint.r + (0.19h - grass.g) * 1.3h);

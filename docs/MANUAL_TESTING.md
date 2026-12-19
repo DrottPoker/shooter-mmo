@@ -5002,8 +5002,12 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    worn paving at the gate and a gravel track with uneven earthen margins.
    Zoom in and out. Check that the stones stay put and the player casts a
    shadow across the paving and gravel in sunlight.
-3. Walk past the Meadow sign to `(0, 0, -74)`. Expect the track to peter out
-   in green grass. Click on both verges and walk back to town. Expect the
+3. Walk past the Meadow sign to `(0, 0, -78)`. Expect the track to peter out
+   in green grass. Drag with the middle mouse button until the camera looks
+   nearly straight down. Zoom out and turn about 45 degrees. Check the open
+   grass for repeating stripes, V shapes and swirls. Expect uneven patches of
+   green and fine strokes that stay in place as you turn and zoom in.
+4. Click on both verges and walk back to town. Expect the
    same movement across every surface, with no flicker or rectangular edge
    across the track. The other three roads still use the test palette.
 
