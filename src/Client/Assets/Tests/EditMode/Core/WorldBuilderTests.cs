@@ -266,9 +266,9 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Assert.That(lake.transform.parent.name, Is.EqualTo(WorldBuilderCreate.WaterGroupName));
                 Assert.That(lake.transform.parent.parent, Is.EqualTo(world.transform));
-                Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(lake.gameObject, StaticEditorFlags.BatchingStatic), Is.False);
-                Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(lake.gameObject, StaticEditorFlags.OccluderStatic), Is.False);
-                Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(lake.gameObject, StaticEditorFlags.ContributeGI), Is.True);
+                Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(lake.gameObject, StaticEditorFlags.BatchingStatic), Is.False);
+                Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(lake.gameObject, WaterValidation.BakedOccluder), Is.False);
+                Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(lake.gameObject, StaticEditorFlags.ContributeGI), Is.True);
                 Assert.That(lake.GetComponent<MeshRenderer>().sharedMaterial.shader.name, Is.EqualTo(WaterAssets.ShaderName));
             }
 
@@ -283,7 +283,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var lake = WorldBuilderCreate.AddLake(scene, Vector3.zero);
             GameObjectUtility.SetStaticEditorFlags(
                 lake.gameObject,
-                GameObjectUtility.GetStaticEditorFlags(lake.gameObject) | StaticEditorFlags.OccluderStatic);
+                GameObjectUtility.GetStaticEditorFlags(lake.gameObject) | WaterValidation.BakedOccluder);
 
             var issue = WorldBuilder.Validate(scene).Single();
 

@@ -1605,7 +1605,11 @@ A project material is never changed by the import, and every project material
 is saved in the form its shader's Inspector keeps: URP Lit validates a material
 whenever the Inspector shows it and then derives the legacy `_Color` from
 `_BaseColor`, so a script that writes `_Color` itself leaves a file that changes
-the first time someone selects it. `EveryProjectMaterialIsInTheFormItsInspectorKeeps`
+the first time someone selects it. URP 17.7 also derives the `_EMISSION`
+keyword from `RealtimeDirectEmission`. Set it alongside
+`RealtimeIndirectEmission` on glowing materials so validation preserves
+the glow and the corresponding cutaway variant.
+`EveryProjectMaterialIsInTheFormItsInspectorKeeps`
 in `AuthoredGameplayAssetTests` fails on such a material. When an export adds a
 material, `MMORPG > Tools > Art Pipeline > Create Missing Materials` creates it
 as a URP Lit material from its export record, with its texture for a painted
@@ -4516,13 +4520,13 @@ light, post-processing, and cloth:
    that lists no `local-shard-1` online, and one on UDP port 27015 while
    GameService does not run, so it never restarts a stack it did not start.
 2. Uses the Editor that has this checkout's `src/Client` open, or opens one with
-   `unity open` and asks that Editor alone, with `editor_status`, until it is
+   `unity open` and asks that Editor alone, with `editor status`, until it is
    ready; `--until-ready` would make the Editor log an error. It imports changed
    files, stops when the scripts do not compile, and leaves a Play Mode that
    runs.
 3. Enters Play Mode from `LoginMenu` through `EditorSceneManager.playModeStartScene`,
    whatever scene the Editor shows, and puts the start scene back afterwards.
-4. Starts `Mmorpg.Client.Editor.GameViewCapture` through `eval_file` with a job
+4. Starts `Mmorpg.Client.Editor.GameViewCapture` through `script eval` with a job
    file of the chosen views, and follows the status file the capture writes,
    with a limit on every wait: `-TimeoutMinutes`, 10 by default, for the stack,
    the Editor, and Play Mode, and three minutes in which the capture writes
@@ -4632,7 +4636,7 @@ a pose without Blender bones is counted apart. Each pose in `capture.json` holds
 Nothing of a capture is committed; it has no baseline. `-Overlap`, 0.85 by
 default, is the overlap below which a view is listed, and `-BoneBudget`, 10 mm
 by default, the mean bone distance above which a pose is listed; neither fails
-the capture. `-AfterCapture <file>` runs a C# file through `eval_file` in the
+the capture. `-AfterCapture <file>` runs a C# file through `script eval` in the
 same Play Mode once the views are captured, for a check of one's own;
 `GameViewCapture.Picture(eye, target, path)` draws the World from a point with
 the capture's camera into a PNG.

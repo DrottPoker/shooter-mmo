@@ -1,4 +1,4 @@
-# Checks the helpers of tools/UnityCommon.ps1 that put a working tree back after a Unity run,
+# Checks CLI result handling and the helpers that restore the working tree after a Unity run,
 # in a temporary Git repository. They touch the developer's own files, so every case of what was
 # there before the run is exercised: an unchanged file, a file with local changes, a file the
 # developer deleted, an untracked file, and a file outside the folders Unity owns.
@@ -9,6 +9,33 @@ $ErrorActionPreference = "Stop"
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ("unity-common-test-" + [Guid]::NewGuid().ToString("N"))
 $failures = @()
+
+# Exercise the CLI boundary without an Editor. Pipeline 1 returns JSON scalars for script eval.
+function Invoke-TestPipeline {
+    if (($args -join " ") -eq "command --project-path Client --result-only --no-banner script eval --code bool") {
+        return "false"
+    }
+    if ($args -contains "--file") { return '""' }
+    if (($args -join " ") -eq "command --project-path Client --result-only --no-banner editor status") {
+        return '{"status":"ready"}'
+    }
+    throw "Unexpected CLI arguments: $args"
+}
+
+function Test-PipelineReplies {
+    $projectPath = "Client"
+    $UnityCliPath = "Invoke-TestPipeline"
+    $LASTEXITCODE = 0
+    $state = Invoke-EditorCommand "editor status"
+    $compile = Invoke-EditorCommand "script eval" @("--code", "bool")
+    $scenes = Invoke-EditorCommand "script eval" @("--file", "scenes.cs")
+    if ($state.Json.status -ne "ready" -or $compile.Json.result -isnot [bool] -or $compile.Json.result -or
+        $scenes.Json.result -isnot [string] -or $scenes.Json.result.Length -ne 0) {
+        throw "The Pipeline command or its JSON result changed."
+    }
+}
+
+Test-PipelineReplies
 
 function Write-TestFile([string]$Path, [string]$Content) {
     $fullPath = Join-Path $root $Path
@@ -122,9 +149,9 @@ if ($failures.Count -gt 0) {
         Write-Host "  $failure"
     }
 
-    Write-Host "Result: the Unity file restore helpers failed $($failures.Count) case(s)"
+    Write-Host "Result: the Unity CLI and file restore helpers failed $($failures.Count) case(s)"
     exit 1
 }
 
-Write-Host "Result: the Unity file restore helpers hold in every case"
+Write-Host "Result: the Unity CLI and file restore helpers hold in every case"
 exit 0

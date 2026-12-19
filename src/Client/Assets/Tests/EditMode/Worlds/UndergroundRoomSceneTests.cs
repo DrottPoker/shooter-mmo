@@ -1121,8 +1121,8 @@ namespace Mmorpg.Client.Tests.EditMode
                         Assert.That(renderer.sharedMaterial, Is.EqualTo(surfaceMaterial), name);
                         Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), name);
                         Assert.That(owner.GetComponents<Collider>(), Is.Empty, name);
-                        Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.BatchingStatic), Is.False, name);
-                        Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.OccluderStatic), Is.False, name);
+                        Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.BatchingStatic), Is.False, name);
+                        Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(owner.gameObject, WaterValidation.BakedOccluder), Is.False, name);
                         bodies++;
                     }
 
@@ -1786,7 +1786,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var renderer = owner.GetComponent<MeshRenderer>();
             Assert.That(renderer.sharedMaterial, Is.EqualTo(waterfallMaterial), name);
             Assert.That(owner.GetComponents<Collider>(), Is.Empty, name);
-            Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.OccluderStatic), Is.False, name);
+            Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(owner.gameObject, WaterValidation.BakedOccluder), Is.False, name);
 
             var bounds = renderer.bounds;
             Assert.That(bounds.max.y, Is.GreaterThanOrEqualTo(fall.Surface - 0.05f), name);

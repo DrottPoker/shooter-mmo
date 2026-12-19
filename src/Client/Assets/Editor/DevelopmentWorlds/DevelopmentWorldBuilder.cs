@@ -310,12 +310,12 @@ namespace Mmorpg.Client.Editor
             // behind them and are no occluders either.
             foreach (var body in root.GetComponentsInChildren<WaterBody>(true))
             {
-                ClearStaticFlags(body.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic);
+                ClearStaticFlags(body.gameObject, StaticEditorFlags.BatchingStatic | WaterValidation.BakedOccluder);
             }
 
             foreach (var waterfall in root.GetComponentsInChildren<WaterfallShape>(true))
             {
-                ClearStaticFlags(waterfall.gameObject, StaticEditorFlags.OccluderStatic);
+                ClearStaticFlags(waterfall.gameObject, WaterValidation.BakedOccluder);
             }
 
             // An underground room's waterfall has no WaterfallShape, only the waterfall material.
@@ -324,7 +324,7 @@ namespace Mmorpg.Client.Editor
                 var material = renderer.sharedMaterial;
                 if (material != null && material.shader != null && material.shader.name == WaterAssets.WaterfallShaderName)
                 {
-                    ClearStaticFlags(renderer.gameObject, StaticEditorFlags.OccluderStatic);
+                    ClearStaticFlags(renderer.gameObject, WaterValidation.BakedOccluder);
                 }
             }
 
@@ -333,7 +333,7 @@ namespace Mmorpg.Client.Editor
                 var horizon = sea.transform.Find(WaterBuilder.HorizonName);
                 if (horizon != null)
                 {
-                    ClearStaticFlags(horizon.gameObject, StaticEditorFlags.OccluderStatic);
+                    ClearStaticFlags(horizon.gameObject, WaterValidation.BakedOccluder);
                 }
             }
         }

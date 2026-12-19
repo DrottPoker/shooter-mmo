@@ -11,7 +11,7 @@
 # artifacts/art-views/game/<Outfit>_<Body>.png, with each view's Blender look beside the game's picture,
 # and capture.json with what the capture measured, and lists the views whose silhouettes overlap the
 # Blender view's less than -Overlap and the poses whose bone heads lie farther from the Blender view's
-# than -BoneBudget millimeters on average. -AfterCapture names a C# file that eval_file runs in the same Play
+# than -BoneBudget millimeters on average. -AfterCapture names a C# file that script eval runs in the same Play
 # Mode once the views are captured, such as pictures of one's own with GameViewCapture.Picture. A
 # worktree without .env gets a copy of the main checkout's for the run, which the script deletes again.
 # Nothing is committed from a capture. See docs/ART_PIPELINE.md, Capturing The Views From The Game.
@@ -23,7 +23,7 @@ param(
     [string[]]$Body = @(),
     [string[]]$Pose = @(),
     [string[]]$View = @(),
-    # A C# file that eval_file runs in the Play Mode of the capture once the views are captured.
+    # A C# file that script eval runs in the Play Mode of the capture once the views are captured.
     [string]$AfterCapture,
     # The overlap below which a view is listed.
     [double]$Overlap = 0.85,
@@ -66,41 +66,13 @@ function Get-Deadline {
     return [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
 }
 
-function Invoke-UnityCli([string[]]$Arguments) {
-    # The exit code, the text, and the JSON answer of one Unity CLI call. Windows PowerShell 5.1 turns
-    # redirected native stderr into errors, so they stay suspended while the CLI runs.
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $records = @(& $UnityCliPath @Arguments 2>&1)
-        $exitCode = $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $previous
-    }
-
-    $stdout = @($records | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $stderr = @($records | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $json = $null
-    if ($exitCode -eq 0 -and $stdout.TrimStart().StartsWith("{")) {
-        try { $json = $stdout | ConvertFrom-Json } catch { $json = $null }
-    }
-
-    return [pscustomobject]@{ ExitCode = $exitCode; Text = (@($stdout, $stderr) | Where-Object { $_ }) -join "`n"; Json = $json }
-}
-
-function Invoke-EditorCommand([string]$Name, [string[]]$Arguments = @()) {
-    # Asks only the Editor of this project; 'unity status' would make every running Editor log an error.
-    return Invoke-UnityCli (@("command", $Name) + $Arguments + @("--project-path", $projectPath, "--result-only", "--no-banner"))
-}
-
 function Get-EditorState {
-    return (Invoke-EditorCommand "editor_status").Json
+    return (Invoke-EditorCommand "editor status").Json
 }
 
 function Test-EditorRunning {
     # An Editor that is busy, as during a domain reload, still counts as running.
-    $status = Invoke-EditorCommand "editor_status"
+    $status = Invoke-EditorCommand "editor status"
     return $status.ExitCode -eq 0 -or "$($status.Text)" -notmatch "EDITOR_NOT_RUNNING|NOT_A_PROJECT"
 }
 
@@ -125,20 +97,20 @@ function Wait-EditorState([scriptblock]$Condition, [string]$What) {
 }
 
 function Write-EvalFile([string]$Name, [string]$Code) {
-    # The code of one eval_file request, in the run folder; eval_file runs it as a method body.
+    # The code of one script eval request, in the run folder; script eval runs it as a method body.
     $path = Join-Path $runFolder "$Name.cs"
     [IO.File]::WriteAllText($path, $Code, (New-Object Text.UTF8Encoding($false)))
     return $path
 }
 
 function Invoke-EditorCode([string]$Name, [string]$Code, [switch]$Retry) {
-    # Runs C# in the Editor through eval_file and returns its result. With -Retry a request that a
+    # Runs C# in the Editor through script eval and returns its result. With -Retry a request that a
     # domain reload or the start of Play Mode dropped is sent again for up to $retrySeconds.
     $path = Write-EvalFile $Name $Code
     $deadline = [DateTime]::UtcNow.AddSeconds($retrySeconds)
     while ($true) {
-        $answer = Invoke-EditorCommand "eval_file" @("--file", $path)
-        if ($answer.Json -and $answer.Json.success) {
+        $answer = Invoke-EditorCommand "script eval" @("--file", $path)
+        if ($answer.ExitCode -eq 0 -and $answer.Json) {
             return "$($answer.Json.result)"
         }
 
@@ -293,7 +265,7 @@ function Open-Editor {
 
 function Close-Editor {
     # Closes the Editor the run opened; the CLI's answer to an Editor that exits is no answer.
-    $null = Invoke-EditorCommand "eval_file" @("--file", (Write-EvalFile "close" "UnityEditor.EditorApplication.Exit(0); return 0;"))
+    $null = Invoke-EditorCommand "script eval" @("--file", (Write-EvalFile "close" "UnityEditor.EditorApplication.Exit(0); return 0;"))
     $deadline = Get-Deadline
     while (Test-UnityProjectOpen $projectPath) {
         if ([DateTime]::UtcNow -ge $deadline) {
@@ -309,7 +281,7 @@ function Close-Editor {
 
 function Update-EditorScripts {
     # Imports changed files and compiles the scripts; scripts that do not compile stop the run.
-    $null = Invoke-EditorCommand "eval" @("--code", "UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceSynchronousImport); return 0;")
+    $null = Invoke-EditorCommand "script eval" @("--code", "UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceSynchronousImport); return 0;")
     $null = Wait-EditorState { param($s) $s.status -eq "ready" } "an idle state after the refresh"
     $failed = Invoke-EditorCode "compile-state" "return UnityEditor.EditorUtility.scriptCompilationFailed;" -Retry
     if ($failed -eq "True") {
@@ -592,7 +564,7 @@ function Invoke-GameViewCapture {
     $state = Wait-EditorState { param($s) $true } "an answer"
     if ($state.playMode -ne "stopped") {
         Write-Step "Leaving the Editor's Play Mode."
-        $null = Invoke-EditorCommand "editor_stop"
+        $null = Invoke-EditorCommand "editor.playmode stop"
         $null = Wait-EditorState { param($s) $s.playMode -eq "stopped" } "the end of Play Mode"
     }
 
@@ -640,7 +612,7 @@ function Invoke-GameViewCapture {
     }
 
     Write-Step "Leaving Play Mode."
-    $null = Invoke-EditorCommand "editor_stop"
+    $null = Invoke-EditorCommand "editor.playmode stop"
     $null = Wait-EditorState { param($s) $s.playMode -eq "stopped" } "the end of Play Mode"
     Write-Seconds "leave play mode" $watch
     if ($status.state -eq "done") {
@@ -771,7 +743,7 @@ finally {
         if ($script:startSceneSet -and (Test-EditorRunning)) {
             $state = Get-EditorState
             if ($state -and $state.playMode -ne "stopped") {
-                $null = Invoke-EditorCommand "editor_stop"
+                $null = Invoke-EditorCommand "editor.playmode stop"
                 $null = Wait-EditorState { param($s) $s.playMode -eq "stopped" } "the end of Play Mode"
             }
 

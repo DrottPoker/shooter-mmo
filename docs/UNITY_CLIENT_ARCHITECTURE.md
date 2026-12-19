@@ -279,6 +279,12 @@ water and sky. The runtime fallback presentation sets both
 baked lighting. The [surface lighting](#surface-lighting) supplies a runtime
 Volume on HDR.
 
+The skin, garment and building cutaway shaders extend URP 17.7 Lit. When
+upgrading URP, compare their material inputs with the package's
+`Shaders/LitInput.hlsl`. Preserve the paint, dye and fade fields in
+`UnityPerMaterial` across passes. Build the Windows player as well as running
+Play Mode, since the build compiles variants that the Editor may never draw.
+
 `ClientBootstrap` owns one `ClientGraphics` across scenes. It reads the local
 `Mmorpg.Graphics.v1` PlayerPrefs entry at startup. `GraphicsOptions` validates
 the rendering values and the Windows player checks the saved display against
@@ -4174,7 +4180,7 @@ crowd measurement reads the meshes of both sets and the material copies as
 `BodyMeshCount` and `BodyMaterialCount`.
 
 When the outfit changes, `CombinedBody` takes the new mesh while it is turned
-off: Unity 6000.6 stops drawing an enabled skinned renderer whose mesh changes to
+off: Unity 6000.6 stopped drawing an enabled skinned renderer whose mesh changes to
 one of another size, with the error `does not match the expected mesh data size
 and vertex stride`. A test renders every body after each change of its outfit; it
 needs a graphics device, so it is in the `Graphics` category, see
@@ -5292,7 +5298,7 @@ of the baseline above.
   frame p50 / p95 / p99 was 11.9 / 14.6 / 18.4 ms with the rule off, and 11.8 /
   15.4 / 18.5 ms and 11.8 / 14.6 / 18.5 ms in two runs with it on. It cost the
   look of the far bodies, so it was removed.
-- **A lower animation rate.** Unity 6000.6 has no way to skip a visible
+- **A lower animation rate.** Unity 6000.7 has no way to skip a visible
   Animator for a frame that costs less than updating it, as the Editor with 400
   standing bodies showed:
 

@@ -65,7 +65,7 @@ deliberately keep the client open.
 
 ### Join With The Unity Client
 
-1. Open `src/Client` in the Unity Editor and wait for the import to finish.
+1. Open `src/Client` with the [pinned Unity Editor](LOCAL_DEVELOPMENT.md#requirements) and wait for the import to finish.
 2. Open `Assets/Scenes/LoginMenu.unity` and enter Play Mode.
 3. Open the `Create Account` tab, enter a unique `Email` and `Username`, and
    click `Create Account`; or log in with an existing account on the `Log In`
@@ -844,7 +844,7 @@ describes.
    Expected result: every body in the Scene view casts its shadow there.
 
 The game has no switch for the rule. For a comparison, run a C# file with
-`unity command eval_file` in the Editor's Play Mode that sets
+`unity command script eval` in the Editor's Play Mode that sets
 `Mmorpg.Client.Gameplay.BodyShadowScheduler.Active = false;`, and one that sets
 it back to `true`. Expected result: with the rule off, every body casts, and the
 picture shows no shadow that it lacked with the rule on.

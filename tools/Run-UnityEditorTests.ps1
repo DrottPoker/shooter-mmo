@@ -55,32 +55,7 @@ function Stop-Run([int]$ExitCode, [string]$Message) {
     exit $ExitCode
 }
 
-# Runs the Unity CLI and returns its exit code, its stdout, and the stdout parsed as JSON when it
-# is JSON. Windows PowerShell 5.1 turns redirected native stderr into errors, so errors stay
-# suspended while the CLI runs and the exit code decides.
-function Invoke-UnityCli([string[]]$Arguments) {
-    $previousPreference = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $records = @(& $UnityCliPath @Arguments 2>&1)
-        $exitCode = $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $previousPreference
-    }
-
-    $stdout = @($records | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $stderr = @($records | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $json = $null
-    if ($exitCode -eq 0 -and $stdout.TrimStart().StartsWith("{")) {
-        try { $json = $stdout | ConvertFrom-Json } catch { $json = $null }
-    }
-    [pscustomobject]@{ ExitCode = $exitCode; Text = (@($stdout, $stderr) | Where-Object { $_ }) -join "`n"; Json = $json }
-}
-
-function Invoke-EditorCommand([string]$Name, [string[]]$Arguments = @()) {
-    Invoke-UnityCli (@("command", $Name) + $Arguments + @("--project-path", $projectPath, "--result-only", "--no-banner"))
-}
+. (Join-Path $PSScriptRoot "UnityCommon.ps1")
 
 function Get-Deadline {
     [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
@@ -91,7 +66,7 @@ function Get-Deadline {
 # such as the Unity gate of the CI runner on the same machine. An Editor that is busy, as during
 # a domain reload, still counts as running; Wait-EditorIdle waits for it.
 function Test-EditorRunning {
-    $status = Invoke-EditorCommand "editor_status"
+    $status = Invoke-EditorCommand "editor status"
     $status.ExitCode -eq 0 -or "$($status.Text)" -notmatch "EDITOR_NOT_RUNNING|NOT_A_PROJECT"
 }
 
@@ -104,7 +79,7 @@ function Wait-EditorIdle([string]$Activity) {
     $last = $null
     $nextStop = [DateTime]::MinValue
     while ($true) {
-        $status = Invoke-EditorCommand "editor_status"
+        $status = Invoke-EditorCommand "editor status"
         $state = $status.Json
         if ($state -and -not $state.compiling -and -not $state.domainReloadInProgress) {
             if ($state.status -eq "ready" -and $state.playMode -eq "stopped") {
@@ -112,7 +87,7 @@ function Wait-EditorIdle([string]$Activity) {
             }
             if ($state.playMode -ne "stopped" -and [DateTime]::UtcNow -ge $nextStop) {
                 Write-Host "Leaving Play Mode."
-                $null = Invoke-EditorCommand "editor_stop"
+                $null = Invoke-EditorCommand "editor.playmode stop"
                 $nextStop = [DateTime]::UtcNow.AddSeconds(10)
             }
         }
@@ -128,7 +103,7 @@ function Wait-EditorIdle([string]$Activity) {
 # itself, and the request may drop when the refresh reloads the domain, so idle state decides.
 function Update-EditorScripts {
     $refreshStarted = [DateTime]::UtcNow
-    $null = Invoke-EditorCommand "eval" @("--code", "UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceSynchronousImport); return 0;")
+    $null = Invoke-EditorCommand "script eval" @("--code", "UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceSynchronousImport); return 0;")
     Wait-EditorIdle "after the asset refresh"
 
     # The Editor reports itself ready before its main thread has finished what the refresh found,
@@ -136,8 +111,8 @@ function Update-EditorScripts {
     # a failed read is asked again until the deadline.
     $deadline = Get-Deadline
     while ($true) {
-        $check = Invoke-EditorCommand "eval" @("--code", "return UnityEditor.EditorUtility.scriptCompilationFailed;")
-        if ($check.Json -and $check.Json.success) {
+        $check = Invoke-EditorCommand "script eval" @("--code", "return UnityEditor.EditorUtility.scriptCompilationFailed;")
+        if ($check.ExitCode -eq 0 -and $check.Json) {
             break
         }
         if ([DateTime]::UtcNow -ge $deadline) {
@@ -163,8 +138,8 @@ function Assert-OpenScenesSaved {
         "return string.Join(',', dirty);"
     $deadline = Get-Deadline
     while ($true) {
-        $check = Invoke-EditorCommand "eval" @("--code", $code)
-        if ($check.Json -and $check.Json.success) {
+        $check = Invoke-EditorCommand "script eval" @("--code", $code)
+        if ($check.ExitCode -eq 0 -and $check.Json) {
             break
         }
         if ([DateTime]::UtcNow -ge $deadline) {
@@ -194,7 +169,7 @@ function Get-EntryTimeUtc($Entry) {
 # errors of earlier compilations, which would hide the cause, so those show only when the refresh
 # compiled nothing, as when the scripts already failed before it and nothing changed.
 function Write-CompileErrors([DateTime]$Since) {
-    $console = Invoke-EditorCommand "console" @("--level", "error", "--tail", "200")
+    $console = Invoke-EditorCommand "console get" @("--level", "error", "--tail", "200")
     $entries = @($console.Json.entries | Where-Object { $_ })
     $compiler = @($entries | Where-Object { (Get-EntryMessage $_) -match "error CS\d+" })
     $shown = @($compiler | Where-Object { (Get-EntryTimeUtc $_) -ge $Since })
@@ -218,17 +193,17 @@ function Write-NotPassed($results) {
 
 # Starts one asynchronous run and returns its completed status.
 function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
-    $arguments = @("--mode", $(if ($RunMode -eq "EditMode") { "editor" } else { "playmode" }), "--async_tests")
+    $arguments = @("--mode", $(if ($RunMode -eq "EditMode") { "editor" } else { "playmode" }), "--async-tests")
     if ($RunFilter) {
-        $arguments += @("--filter", $RunFilter, "--filter_type", $FilterType.ToLowerInvariant())
+        $arguments += @("--filter", $RunFilter, "--filter-type", $FilterType.ToLowerInvariant())
     }
     if ($IncludeExplicit) {
-        $arguments += "--include_explicit"
+        $arguments += "--include-explicit"
     }
-    $start = Invoke-EditorCommand "run_tests" $arguments
+    $start = Invoke-EditorCommand "test run" $arguments
     if (-not $start.Json -or -not $start.Json.success -or $start.Json.result -ne "running") {
         # The request may still have reached the Editor; the run state decides.
-        $probe = Invoke-EditorCommand "test_status"
+        $probe = Invoke-EditorCommand "test status"
         if (-not $probe.Json -or $probe.Json.status -ne "running") {
             Stop-Run 4 "the Editor did not start the $label`: $("$($start.Text)".Trim())"
         }
@@ -240,7 +215,7 @@ function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
     while ($true) {
         Start-Sleep -Milliseconds $wait
         $wait = $PollSeconds * 1000
-        $poll = Invoke-EditorCommand "test_status"
+        $poll = Invoke-EditorCommand "test status"
         $status = if ($poll.Json) { "$($poll.Json.status)" } else { "unanswered" }
         switch ($status) {
             "completed" { return [pscustomobject]@{ Label = $label; Filter = $RunFilter; Run = $poll.Json } }
@@ -250,7 +225,7 @@ function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
         }
         # Running, a read inside a status write, or no answer during a Play Mode domain reload.
         if ([DateTime]::UtcNow -ge $deadline) {
-            $null = Invoke-EditorCommand "cancel_tests"
+            $null = Invoke-EditorCommand "test cancel"
             Stop-Run 4 "the $label did not finish within $TimeoutMinutes minutes and were cancelled; last status: $status"
         }
     }

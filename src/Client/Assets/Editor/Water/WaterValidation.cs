@@ -14,6 +14,11 @@ namespace Mmorpg.Client.Editor
     // Authoring.
     internal static class WaterValidation
     {
+        // Unity 6.7 still serializes this flag for baked occlusion. Transparent water must clear it.
+#pragma warning disable CS0618
+        public const StaticEditorFlags BakedOccluder = StaticEditorFlags.OccluderStatic;
+#pragma warning restore CS0618
+
         // Where two surfaces lie this close in height, they meet and must agree.
         public const float MeetingHeight = 0.25f;
 
@@ -67,7 +72,7 @@ namespace Mmorpg.Client.Editor
                 issues.Add(new WorldBuilderIssue(body, "A water body has no collider; the bake reads its surface mesh."));
             }
 
-            if (GameObjectUtility.AreStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.BatchingStatic))
+            if (GameObjectUtility.AnyStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.BatchingStatic))
             {
                 issues.Add(new WorldBuilderIssue(
                     body,
@@ -75,7 +80,7 @@ namespace Mmorpg.Client.Editor
                         + "and the client reads each surface to put wakes on its waves."));
             }
 
-            if (GameObjectUtility.AreStaticEditorFlagsSet(body.gameObject, StaticEditorFlags.OccluderStatic))
+            if (GameObjectUtility.AnyStaticEditorFlagsSet(body.gameObject, BakedOccluder))
             {
                 issues.Add(new WorldBuilderIssue(
                     body,

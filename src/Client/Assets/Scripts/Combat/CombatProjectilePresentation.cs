@@ -679,7 +679,8 @@ namespace Mmorpg.Client.Combat
                     boltMaterial.SetColor("_Color", BoltColor);
                     boltMaterial.EnableKeyword("_EMISSION");
                     boltMaterial.SetColor("_EmissionColor", BoltEmission);
-                    boltMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    boltMaterial.globalIlluminationFlags =
+                        MaterialGlobalIlluminationFlags.RealtimeDirectEmission | MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
                 }
 
                 pieceRenderer.sharedMaterial = boltMaterial;

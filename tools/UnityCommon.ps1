@@ -1,6 +1,38 @@
-# Shared helpers of the scripts that run Unity headless on the client project: the pinned
+# Shared helpers of the scripts that run Unity on the client project: the pinned
 # Editor, the project lock, process arguments, and the tracked files that a Unity run rewrites.
 # Dot-source it after setting $ErrorActionPreference.
+
+# Runs the Unity CLI and returns its exit code, its stdout, and the stdout parsed as JSON when it
+# is JSON. Windows PowerShell 5.1 turns redirected native stderr into errors, so errors stay
+# suspended while the CLI runs and the exit code decides.
+function Invoke-UnityCli([string[]]$Arguments, [switch]$EvalResult) {
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $records = @(& $UnityCliPath @Arguments 2>&1)
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+
+    $stdout = @($records | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+    $stderr = @($records | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+    $json = $null
+    # Pipeline 1 returns the C# value itself, including false and empty strings.
+    if ($EvalResult -and $exitCode -eq 0 -and $stdout.Trim()) {
+        $json = ('{"result":' + $stdout + '}') | ConvertFrom-Json
+    }
+    elseif ($stdout.TrimStart().StartsWith("{")) {
+        try { $json = $stdout | ConvertFrom-Json } catch { $json = $null }
+    }
+    [pscustomobject]@{ ExitCode = $exitCode; Text = (@($stdout, $stderr) | Where-Object { $_ }) -join "`n"; Json = $json }
+}
+
+function Invoke-EditorCommand([string]$Name, [string[]]$Arguments = @()) {
+    $options = @("command", "--project-path", $projectPath, "--result-only", "--no-banner")
+    Invoke-UnityCli ($options + $Name.Split(" ") + $Arguments) -EvalResult:($Name -eq "script eval")
+}
 
 # The Editor version that ProjectVersion.txt pins.
 function Get-UnityRequiredVersion([string]$ProjectPath) {
