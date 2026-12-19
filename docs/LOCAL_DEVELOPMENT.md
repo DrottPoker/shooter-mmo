@@ -1321,9 +1321,9 @@ One-time setup on a new machine:
    project with `Add > Add project from disk`, or run
    `unity projects add src/Client` from the repository root.
 
-On opening the project, Unity may report an unsigned OpenUPM package.
-Check Package Manager against the pinned LiteNetLib dependency before
-dismissing the notice. A modal dialog blocks automation until closed.
+Unity needs Git on its PATH and access to GitHub for the first
+[LiteNetLib resolution](#litenetlib-package-resolution). The Editor should
+start without a package warning.
 
 No other manual Editor work is needed. The package is already in the manifest,
 so `unity pipeline install` is only needed for a project that does not have it
@@ -2215,19 +2215,23 @@ describes them and the checks to repeat after changing one.
 
 ## Troubleshooting
 
-### LiteNetLib Package Signature Warning
+### LiteNetLib Package Resolution
 
-Unity Package Manager shows a yellow missing-signature warning for LiteNetLib
-because the package comes from the scoped OpenUPM registry and is not signed by
-Unity. It is not a compilation error, and no Unity Editor action is needed. The
-project pins the exact version in `Packages/manifest.json` and
-`Packages/packages-lock.json`. Do not select an offered package update without
-reviewing the upstream changelog and source changes, and keep LiteNetLib
-aligned as [Dependency Updates](#dependency-updates) requires. Before a
-production release, review the resolved package source and license, and
-consider vendoring the reviewed source or pinning an immutable reviewed
-upstream revision if the release threat model needs stronger supply-chain
-control.
+The former unsigned OpenUPM package could block startup with a
+`Packages with Errors` dialog. Unity now reads the `LiteNetLib` folder
+of the [upstream repository](https://github.com/RevenantX/LiteNetLib)
+using a [Git dependency](https://docs.unity3d.com/6000.0/Documentation/Manual/upm-git.html).
+If startup fails, check `git --version` in the environment that starts
+Unity, GitHub access and the actual Package Manager diagnostic. Keep
+package warnings enabled.
+
+For an upgrade, review the source, changelog and license of the
+`<version>-upm` tag. Check the version in its `LiteNetLib/package.json`.
+Pin the full commit hash in the client manifest, update the matching
+revision and version in `tools/Verify-DependencyPolicy.ps1`, and let Unity
+regenerate the lock file. Follow [Dependency Updates](#dependency-updates)
+for the corresponding NuGet changes. Run the policy check and the
+[Play Mode startup check](MANUAL_TESTING.md#play-mode-checkpoints).
 
 ### Unity License Errors
 

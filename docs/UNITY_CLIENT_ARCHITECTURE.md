@@ -249,11 +249,10 @@ packages from `src/Shared`: `com.mmorpg.game-protocol`,
   [Schema And Generator](REALTIME_PROTOCOL.md#schema-and-generator).
 - GameSimulation, the deterministic movement code that the worker runs too, has
   no Unity dependency.
-- LiteNetLib comes from the OpenUPM scoped registry. Unity shows a
-  missing-signature warning for it because the package is not signed by Unity;
-  the warning is no compile or runtime failure, see
-  [LiteNetLib Package Signature Warning](LOCAL_DEVELOPMENT.md#litenetlib-package-signature-warning).
-  Every LiteNetLib upgrade still needs a source and changelog review.
+- The client pins the upstream LiteNetLib Unity package by commit.
+  [LiteNetLib Package Resolution](LOCAL_DEVELOPMENT.md#litenetlib-package-resolution)
+  describes the dependency check. Changing the source of the same version
+  requires no client rollout or server update.
 - `com.unity.pipeline` is the Editor automation package that the Unity CLI and
   coding agents use to drive a running Editor. No client code references it. Its
   runtime and security rules are in

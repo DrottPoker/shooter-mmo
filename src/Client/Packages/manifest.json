@@ -1,18 +1,9 @@
 {
-  "scopedRegistries": [
-    {
-      "name": "package.openupm.com",
-      "url": "https://package.openupm.com",
-      "scopes": [
-        "com.revenantx.litenetlib"
-      ]
-    }
-  ],
   "dependencies": {
     "com.mmorpg.game-protocol": "file:../../Shared/GameProtocol/",
     "com.mmorpg.game-simulation": "file:../../Shared/GameSimulation/",
     "com.mmorpg.world-data": "file:../../Shared/WorldData/",
-    "com.revenantx.litenetlib": "2.1.4",
+    "com.revenantx.litenetlib": "https://github.com/RevenantX/LiteNetLib.git?path=/LiteNetLib#3bfa89948f6fa4e00c421f75cbd999e048f493d8",
     "com.unity.addressables": "4.2.0",
     "com.unity.burst": "2.0.0",
     "com.unity.collections": "6.7.0",

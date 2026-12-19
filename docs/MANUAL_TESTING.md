@@ -37,8 +37,11 @@ real stack. They never replace the automated tests.
 
 1. Use a local development stack and a stopped Play Mode. With the pinned
    Editor and CLI installed, run the following from the repository root.
-   The command can open its own Editor and start the local services. Dismiss
-   any Editor startup dialog after checking its message.
+   The command can open its own Editor and start the local services.
+   To verify package resolution, start with the Editor closed and run
+   `./tools/art/Capture-GameViews.ps1 -Scenario World`. Expect it to open
+   Unity, enter the World, save `World-screen.png` and close its Editor
+   without a package dialog or a manual click.
 
    ```powershell
    ./tools/art/Capture-GameViews.ps1 -Scenario Login,World,Inventory,Equipment,Abilities,Quests,Characters -Resolution 1280x720,1024x768
