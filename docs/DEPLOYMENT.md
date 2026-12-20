@@ -376,24 +376,41 @@ in a clean checkout. Replace the placeholder with a real commit or tag.
 ./tools/Show-ReleaseImpact.ps1 -Base <deployed-commit> -Head HEAD
 ```
 
-Record the commit for each component after a successful release. When the
-installed client, assets and server come from different commits, run the
+Record the commit for each service, client and asset release after a
+successful rollout. When they come from different commits, run the
 comparison from each relevant baseline and read the corresponding rows.
 Never assume a merge means a build reached players. The tool has no live
 deployment information. An unknown baseline needs manual verification.
 
 | Decision | Action |
 | --- | --- |
-| `SERVER ONLY` | Rebuild and deploy affected services with their [content](LOCAL_DEVELOPMENT.md#content-the-services-load). Restarting an old image keeps its old code and data. |
+| `SERVER ONLY` | Rebuild and deploy the named services with their [content](LOCAL_DEVELOPMENT.md#content-the-services-load). Restarting an old image keeps its old code and data. |
 | `PUBLISH ASSETS AND UPDATE SERVER` | Follow [Asset Releases](#asset-releases). Check the installed player supports the assets and has the required shaders and types. |
 | `BUILD A NEW CLIENT` | [Build the client](LOCAL_DEVELOPMENT.md#build-the-client) to ship the change. Check [older players](#players-who-have-not-updated) before enforcing new requirements. |
 | `REVIEW BEFORE RELEASE` | Resolve uncertain paths and check the existing build before deciding what to publish. |
 | `NO GAME UPDATE` | No game changes detected. Check any separate tooling or operations work. |
 
-Read all rows, including review items alongside a required build. A
-migration check means inspect the plan below. The report groups up to three
-example paths per reason. Add `-Json` for every changed path, component
-flags and the separate `Review` flag. `-Head` defaults to `HEAD`.
+Read the GameService, SocialService and SimulationWorker rows even when
+the headline calls for a client build or assets. SimulationWorker covers
+workers using the affected code or World data. Check the deployment
+topology to identify individual instances. Resolve every review item
+before choosing a partial rollout. Check database changes on the owning
+service. SocialService migrates its own database at startup.
+
+For `SERVER ONLY - SocialService` with compatible contracts, keep
+GameService and the workers running. Use the
+[local social maintenance commands](LOCAL_DEVELOPMENT.md#backend-services)
+in development. A shared change can require more services. For example,
+the internal social contracts affect GameService and SocialService, while
+chat normalization affects SocialService and SimulationWorker. Shared
+libraries without a narrower rule include all potential consumers.
+
+The report groups up to three example paths per reason and service set.
+Add `-Json` for every path. The `Services` array lists identified targets
+both for each path and across the comparison. The aggregate `Server` flag
+remains available. Check `Review` even if `Services` is empty, as a new
+service or a deployment file can require investigation. `-Head` defaults
+to `HEAD`.
 
 The [rules](../tools/ci/ReleaseImpact.ps1) compare committed files,
 including deletions and both sides of moves. They flag shared runtime
