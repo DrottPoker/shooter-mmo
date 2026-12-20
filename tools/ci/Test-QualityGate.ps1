@@ -1,5 +1,6 @@
 # No network, Editor or database. Pin the conditions that allow reusing a CI result.
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/Test-ReleaseImpact.ps1"
 . (Join-Path $PSScriptRoot 'VerifiedMerge.ps1')
 . (Join-Path $PSScriptRoot 'UnityCheck.ps1')
 . (Join-Path $PSScriptRoot 'CheckWorkers.ps1')

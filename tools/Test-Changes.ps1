@@ -132,7 +132,7 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
 $rules = @(
     @{ Pattern = '^(Directory\.Build\.(props|targets)|global\.json|Mmorpg\.slnx|\.editorconfig|\.gitattributes|tests/Directory\.Build\.props|tests/TestOutput/.+|tools/Test-Changes\.ps1)$'
         Checks = @("full"); Reason = "shared build, format, or test settings" },
-    @{ Pattern = '^tools/(Verify-TestResults|Start-Task|Review-Changes|Show-Delivery|Wait-PullRequest|Complete-PullRequest|ci/(CheckWorkers|Delivery|VerifiedMerge|Test-QualityGate|UnityCheck))\.ps1$'
+    @{ Pattern = '^tools/(Verify-TestResults|Start-Task|Review-Changes|Show-Delivery|Show-ReleaseImpact|Wait-PullRequest|Complete-PullRequest|ci/(CheckWorkers|Delivery|ReleaseImpact|Test-ReleaseImpact|VerifiedMerge|Test-QualityGate|UnityCheck))\.ps1$'
         Checks = @("gate-helpers"); Reason = "CI evidence and test output validation" },
     @{ Pattern = '^docs/MONITORING\.md$'
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },

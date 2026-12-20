@@ -14,6 +14,7 @@ try {
     if (-not (Test-Git diff --check $base HEAD)) { throw 'Resolve the whitespace or conflict markers.' }
     if (-not $ReviewedCommit) {
         Invoke-Git diff --stat $base HEAD
+        & "$PSScriptRoot/Show-ReleaseImpact.ps1" -Base $base -Head $head
         Write-Host "Review git diff $base $head"
         Write-Host 'Check intent, trust boundaries, server authority, protocol compatibility and client rollout.'
         Write-Host 'Check scale, allocations, concurrency, storage, migrations and error paths.'

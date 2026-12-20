@@ -52,6 +52,9 @@ explains the difference between a World, a Shard and a SimulationWorker.
 
 ## Checks
 
+Before publishing, check [release impact](docs/DEPLOYMENT.md#release-impact)
+against the last deployed commit to see whether to build a new client.
+
 Before every push, run the checks selected for the branch.
 
 ```powershell

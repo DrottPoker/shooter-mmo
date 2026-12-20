@@ -124,7 +124,9 @@ Follow these rules for all future work in this repository.
   task, and the final summary says why.
 - End every task with a summary for the user, in the conversation where the
   user asked for the work: what was implemented and why, the areas and files
-  that changed, every pull request with its merge commit, the tests and checks
+  affected, the [release impact](docs/DEPLOYMENT.md#release-impact) for the
+  server, client, assets and migrations including any review items, every
+  pull request with its merge commit, the tests and checks
   that ran and their results, related bugs fixed on the way, anything left
   open, how to test the change manually with commands and the expected result,
   whether Unity Editor steps are needed, and the cleanup state.

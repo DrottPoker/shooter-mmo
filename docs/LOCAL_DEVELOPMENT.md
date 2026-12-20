@@ -1166,6 +1166,8 @@ under `Insights > Dependency graph > Dependabot`, propose them again.
 ### Review And Push
 
 On a clean task branch after committing, run `./tools/Review-Changes.ps1`.
+Read its [release impact](DEPLOYMENT.md#release-impact) and resolve any
+uncertainty about what needs to ship.
 Read the full diff using its printed base and head. Check the intent and
 scope, authority and trust boundaries, protocol and client rollout,
 performance under load, allocations, concurrency, storage, migrations,

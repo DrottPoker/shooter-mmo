@@ -47,7 +47,7 @@ lists design decisions, technical references and guides by task.
 | [Quests](QUEST_SYSTEM_DESIGN.md) | Chains, objectives, quest drops, rewards, log, tracker and Quest Studio | More objective kinds and repeatable schedules |
 | [Social](SOCIAL_SYSTEM_DESIGN.md) | Parties, Shard chat, silencing, mutes, friends, presence, blocks, private messages and Shard invitations | Reporting, guilds and group search |
 | [Character visuals](EQUIPMENT_VISUALS_DESIGN.md) | Human bodies, appearance choices, garments, hair, cloth, weapons and tools | More races and body types, final art |
-| [Operations](DEPLOYMENT.md) | Server images, production-like stack, smoke test, monitoring, stress tools, network simulation and bots | Alert delivery, hosting, image registry and automated deployment |
+| [Operations](DEPLOYMENT.md) | Release impact reports, server images, production-like stack, smoke test, monitoring, stress tools, network simulation and bots | Alert delivery, hosting, image registry and automated deployment |
 
 ## Engineering Standard
 
