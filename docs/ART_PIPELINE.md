@@ -1883,7 +1883,7 @@ with the root objects the game code expects.
    reference it from the presentation registry, as [Prefabs](#prefabs)
    describes. To replace an existing placeholder prefab and keep its GUID and
    registry entry, save an instance of the model over the old prefab path with
-   `PrefabUtility.SaveAsPrefabAsset` through `unity command run_script`; see
+   `PrefabUtility.SaveAsPrefabAsset` through `unity command script eval`; see
    [Unity CLI automation](LOCAL_DEVELOPMENT.md#unity-editor-automation-with-unity-cli).
    Then run the tests that check the import and the prefabs:
 

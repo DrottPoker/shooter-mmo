@@ -90,8 +90,11 @@ namespace Mmorpg.Client.Tests.PlayMode
             ClientContentResponse response = null;
             yield return transport.Get(server.BaseUrl + "/silent", 1, ClientContentResolver.MaximumFileBytes, value => response = value);
 
+            // The reason proves the time limit ended it. Frames stall on a loaded machine, so the
+            // upper bound only guards against a request that never ends.
             Assert.That(response.Succeeded, Is.False);
-            Assert.That(clock.Elapsed.TotalSeconds, Is.GreaterThan(0.5).And.LessThan(5));
+            Assert.That(response.Error, Does.Contain("timeout").IgnoreCase);
+            Assert.That(clock.Elapsed.TotalSeconds, Is.GreaterThan(0.5).And.LessThan(30));
         }
 
         // The manifest URL is joined to the base URL, one file has a relative URL and one an

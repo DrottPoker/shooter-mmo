@@ -13,7 +13,7 @@ namespace Mmorpg.Client.Tests.EditMode
     // camera's real update path. Everything stands far from the origin, away from any open scene.
     public sealed class OrbitCameraCollisionTests
     {
-        private const float WantedDistance = 12f;
+        private const float WantedDistance = 6f;
 
         private static readonly Vector3 Focus = new Vector3(5000f, 5000f, 5000f);
 
@@ -51,15 +51,15 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AnUnmarkedBoxPullsTheCameraInFrontOfIt()
         {
-            Box("Barrier", 6f);
+            Box("Barrier", 3f);
 
-            Assert.That(CameraDistance(), Is.InRange(4.5f, 5.6f));
+            Assert.That(CameraDistance(), Is.InRange(1.5f, 2.6f));
         }
 
         [Test]
         public void TheCameraPassesAMarkedBox()
         {
-            Box("Thing", 6f).AddComponent<CameraPassable>();
+            Box("Thing", 3f).AddComponent<CameraPassable>();
 
             Assert.That(CameraDistance(), Is.EqualTo(WantedDistance).Within(0.001f));
         }
@@ -69,7 +69,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var thing = Create("MarkedThing");
             thing.AddComponent<CameraPassable>();
-            Box("Part", 6f).transform.SetParent(thing.transform, true);
+            Box("Part", 3f).transform.SetParent(thing.transform, true);
 
             Assert.That(CameraDistance(), Is.EqualTo(WantedDistance).Within(0.001f));
         }
@@ -77,10 +77,10 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void TheCameraStopsAtABarrierBehindAMarkedThing()
         {
-            Box("Thing", 4f).AddComponent<CameraPassable>();
-            Box("Barrier", 8f);
+            Box("Thing", 2f).AddComponent<CameraPassable>();
+            Box("Barrier", 4f);
 
-            Assert.That(CameraDistance(), Is.InRange(6.5f, 7.6f));
+            Assert.That(CameraDistance(), Is.InRange(2.5f, 3.6f));
         }
 
         // More marked things than the camera's first hit buffer holds must not hide the barrier
@@ -90,18 +90,18 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             for (var index = 0; index < 40; index++)
             {
-                Box("Thing" + index, 2f + (index * 0.1f)).AddComponent<CameraPassable>();
+                Box("Thing" + index, 1f + (index * 0.05f)).AddComponent<CameraPassable>();
             }
 
-            Box("Barrier", 8f);
+            Box("Barrier", 4f);
 
-            Assert.That(CameraDistance(), Is.InRange(6.5f, 7.6f));
+            Assert.That(CameraDistance(), Is.InRange(2.5f, 3.6f));
         }
 
         [Test]
         public void WithoutCollisionTheCameraPassesEverything()
         {
-            Box("Barrier", 6f);
+            Box("Barrier", 3f);
             orbit.CollisionEnabled = false;
 
             Assert.That(CameraDistance(), Is.EqualTo(WantedDistance).Within(0.001f));

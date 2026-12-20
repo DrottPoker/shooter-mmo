@@ -94,34 +94,34 @@ package, so a running Editor can be driven with the `unity` CLI. Setup and
 security rules are in `docs/LOCAL_DEVELOPMENT.md` under Unity Editor Automation
 With Unity CLI.
 
-- Run `unity command editor_status --project-path <checkout>/src/Client` first,
+- Run `unity command editor status --project-path <checkout>/src/Client` first,
   never `unity status`, which makes every running Editor log an error and so
   fails the CI runner's Unity gate when it runs at that moment. When an Editor
   is connected, change scenes, prefabs, and assets through `unity command ...`
   and never hand-edit `.unity`, `.prefab`, or `.asset` YAML.
-- Check compile state with `unity command console_status` after C# changes.
+- Check compile state with `unity command console status` after C# changes.
 - Unity tests: `tools/Run-UnityEditorTests.ps1` runs both suites in the Editor
   that has the script's own checkout open, and `-Mode EditMode -Filter <fixture>`
   runs one fixture while iterating. It leaves Play Mode, refreshes and compiles
   first, fails at once on compile errors, and always ends with a report, so
-  never write polling loops around `run_tests` and `test_status`.
-- `unity command eval_file --file <path>` runs a C# file. Keep such scripts in
+  never write polling loops around `test run` and `test status`.
+- `unity command script eval --file <path>` runs a C# file. Keep such scripts in
   the session scratchpad, not in the repository.
-- `capture_game_view` and `capture_scene_view` always save below `Assets/`.
+- `capture game_view` and `capture scene_view` always save below `Assets/`.
   Move the image out and delete the created folder and `.meta` file afterwards,
   so no screenshot reaches Git.
 - The headless `tools/Run-UnityTests.ps1` cannot run while the Editor has the
   project open. Use the live Editor commands above instead.
-- Exit Play Mode with `unity command editor_stop` before finishing.
+- Exit Play Mode with `unity command editor.playmode stop` before finishing.
 - Look at every change that a player can see or feel, as `AGENTS.md` requires
-  under Verification, also when a subagent made it. When `editor_status`
+  under Verification, also when a subagent made it. When `editor status`
   reports no Editor for the checkout, open one with
   `unity open <checkout>/src/Client`, start the local stack, enter Play Mode
-  from `LoginMenu`, drive the real flow with `eval_file`, and read each
-  `capture_game_view` image before reporting. Close an Editor that the session
-  opened, with `UnityEditor.EditorApplication.Exit(0)` through `eval_file`, and
+  from `LoginMenu`, drive the real flow with `script eval`, and read each
+  `capture game_view` image before reporting. Close an Editor that the session
+  opened, with `UnityEditor.EditorApplication.Exit(0)` through `script eval`, and
   leave an Editor that Victor had open as it was.
-- An Addressables content build started through `eval_file` blocks the Editor
+- An Addressables content build started through `script eval` blocks the Editor
   on a modal dialog when an open scene is unsaved, and once per Library on the
   "Addressables Build Report" question. Open a saved scene first and answer the
   question in the Editor, or build from the Addressables Groups window.

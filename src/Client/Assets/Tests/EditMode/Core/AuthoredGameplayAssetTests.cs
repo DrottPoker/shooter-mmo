@@ -220,9 +220,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(cameraProperties.FindProperty("minimumDistance").floatValue,
                     Is.EqualTo(0.6f));
                 Assert.That(cameraProperties.FindProperty("maximumDistance").floatValue,
-                    Is.EqualTo(15f));
+                    Is.EqualTo(10f));
                 Assert.That(cameraProperties.FindProperty("initialDistance").floatValue,
-                    Is.EqualTo(12f));
+                    Is.EqualTo(6f));
                 Assert.That(cameraProperties.FindProperty("minimumPitch").floatValue,
                     Is.EqualTo(10f));
                 Assert.That(cameraProperties.FindProperty("maximumPitch").floatValue,
@@ -269,7 +269,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 var orbit = cameraObject.AddComponent<OrbitCameraController>();
                 orbit.ApplyInput(Vector2.zero, Vector2.zero, 0f, 0f);
                 Assert.That(orbit.Pitch, Is.EqualTo(40f));
-                Assert.That(orbit.ZoomDistance, Is.EqualTo(12f));
+                Assert.That(orbit.ZoomDistance, Is.EqualTo(6f));
 
                 // Dragging up tilts toward the horizon until the 10 degree limit.
                 orbit.ApplyInput(new Vector2(0f, 1000f), Vector2.zero, 0f, 0f);
@@ -279,13 +279,13 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 // One notch zooms in by 15 percent; many notches stop at the limits.
                 orbit.ApplyInput(Vector2.zero, Vector2.zero, 1f, 0f);
-                Assert.That(orbit.ZoomDistance, Is.EqualTo(10.2f).Within(0.0001f));
+                Assert.That(orbit.ZoomDistance, Is.EqualTo(5.1f).Within(0.0001f));
                 for (var notch = 0; notch < 40; notch++)
                 {
                     orbit.ApplyInput(Vector2.zero, Vector2.zero, -1f, 0f);
                 }
 
-                Assert.That(orbit.ZoomDistance, Is.EqualTo(15f));
+                Assert.That(orbit.ZoomDistance, Is.EqualTo(10f));
                 for (var notch = 0; notch < 40; notch++)
                 {
                     orbit.ApplyInput(Vector2.zero, Vector2.zero, 1f, 0f);

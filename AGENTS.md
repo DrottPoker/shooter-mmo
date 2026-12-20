@@ -86,7 +86,7 @@ Follow these rules for all future work in this repository.
 - When CI fails on something that `tools/Test-Changes.ps1` did not run, fix it
   and add the missing rule to that script in the same task.
 - Run Unity tests in a running Editor with `tools/Run-UnityEditorTests.ps1`,
-  not with hand-written loops around `run_tests` and `test_status`.
+  not with hand-written loops around `test run` and `test status`.
 - Tests do not show what the player sees. Before reporting a change that a
   player can see or feel in the client, such as UI, a notice, a flow between
   screens, or gameplay in the World, run it in Play Mode in a Unity Editor

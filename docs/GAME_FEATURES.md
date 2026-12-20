@@ -467,11 +467,11 @@ not implemented, and running with run energy is planned in
   button to turn and tilt it, or hold the arrow keys: left and right turn it, up
   and down tilt it. While a text field has the focus the arrow keys move its
   caret instead.
-- The scroll wheel zooms between 0.6 and 15 meters from the pivot at neck height,
+- The scroll wheel zooms between 0.6 and 10 meters from the pivot at neck height,
   15 percent per notch, and the zoom eases in. Fully zoomed in, the camera stays
   about 30 centimeters from the character.
 - Tilt is limited to 10 through 80 degrees above the horizon. The camera starts
-  12 meters away and 40 degrees above the horizon, behind the player.
+  6 meters away and 40 degrees above the horizon, behind the player.
 - World barriers pull the camera in front of them at once, and it eases back
   out after the obstruction clears: the ground and terrain, mountains and big
   rock, walls, buildings, stairs, platforms, and bridges. Outdoors the camera
