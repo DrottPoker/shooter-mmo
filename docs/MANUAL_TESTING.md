@@ -1285,7 +1285,7 @@ Keep the Game view focused in Development World 2.
    right arrow keys. Expected result: the caret moves through the word and the
    camera stays still; after Escape the arrow keys turn the camera again.
 7. Scroll the mouse wheel both ways. Expected result: each notch zooms by about
-   15 percent between 0.6 and 15 meters, and the zoom eases instead of jumping.
+   15 percent between 0.6 and 10 meters, and the zoom eases instead of jumping.
    Fully zoomed in, the camera stays about 30 centimeters from the head and the
    shoulders at every tilt.
 8. Walk so that the service hall stands between the character and the camera.
@@ -5160,7 +5160,7 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    then twice in quick succession. The figure in the Equipment window blinks
    too. Characters further than about 25 m from the camera do not blink; the
    distance counts from the camera, not from your character, which the orbit
-   camera can be up to 15 m away from.
+   camera can be up to 10 m away from.
 8. Die, or watch another character die, as in steps 5 and 6. Expected result:
    the eyes close as the body falls and stay closed while it lies dead, also
    for a client that joins while it lies there; the corpse left after the
