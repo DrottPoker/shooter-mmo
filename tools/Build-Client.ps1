@@ -38,13 +38,20 @@ param(
     # How long the build may take before the script ends Unity.
     [int]$TimeoutMinutes = 60,
     # How long the start check waits for the login screen.
-    [int]$StartCheckTimeoutSeconds = 120
+    [int]$StartCheckTimeoutSeconds = 120,
+    # Package a clean release after a successful start check.
+    [switch]$Publish
 )
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "UnityCommon.ps1")
+. (Join-Path $PSScriptRoot "ci/ReleaseVersions.ps1")
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+if ($Publish) {
+    if ($Development -or $CrowdBenchmark) { throw 'Only release players can be published.' }
+    $StartCheck = $true
+}
 $projectPath = Join-Path $repositoryRoot "src\Client"
 $kind = if ($Development) { "development" } else { "release" }
 $buildName = "$Environment-$kind"
@@ -240,6 +247,7 @@ function Invoke-StartCheck([string]$ExpectedAddress) {
 }
 
 $environmentDocument = Read-Environment
+$publication = Join-Path $repositoryRoot "artifacts/published/$Environment"
 $requiredVersion = Get-UnityRequiredVersion $projectPath
 $editorPath = Get-UnityEditorPath $UnityEditorPath $requiredVersion
 $expectedAddress = if ($Development -and -not [string]::IsNullOrWhiteSpace($OverrideAddress)) {
@@ -250,6 +258,7 @@ else {
 }
 
 if ($Plan) {
+    if ($Publish) { Write-Output "Publish a clean release after the start check to $publication" }
     Write-Output "Build-Client plan, nothing runs:"
     Write-Output "  Environment:  $Environment, $($environmentDocument.gameServiceBaseUrl), from $environmentFile"
     Write-Output "  Kind:         $kind ($(if ($Development) { 'IL2CPP, Low stripping, OptimizeSize, C++ Release, development build' } else { 'IL2CPP, Low stripping, OptimizeSpeed, C++ Master' }))"
@@ -275,6 +284,7 @@ if (Test-UnityProjectOpen $projectPath) {
 
 $commit = [string]@(Get-GitLines $repositoryRoot @("rev-parse", "HEAD"))[0]
 $dirty = @(Get-GitLines $repositoryRoot @("status", "--porcelain", "--untracked-files=all")).Count -gt 0
+if ($Publish -and $dirty) { throw 'Publishing requires a clean checkout.' }
 $builtAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", [Globalization.CultureInfo]::InvariantCulture)
 $before = Get-WorkingTreeState $repositoryRoot
 
@@ -430,4 +440,9 @@ if ($StartCheck) {
     }
 }
 
+if ($Publish) {
+    if ((Get-CleanReleaseCommit $repositoryRoot) -cne $commit) { throw 'Source changed during the build.' }
+    $package = Publish-ClientPackage $outputFolder $publication $Environment $commit $notShippedPattern
+    Write-Step "Published $package"
+}
 Stop-WithExitCode 0 "Built $buildName into $outputFolder."

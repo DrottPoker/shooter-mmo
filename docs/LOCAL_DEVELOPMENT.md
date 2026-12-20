@@ -160,6 +160,9 @@ must reach its own database and authenticate with GameService. The script
 prints process ids and writes separate builds and logs to
 `artifacts/local-stack`. Repeating Start keeps running processes. It refuses to
 take over a port held by another process, including a manual `dotnet run`.
+Status includes the build version. Use `./tools/Show-ReleaseImpact.ps1`
+for a [comparison by instance](DEPLOYMENT.md#release-impact) including
+the published client.
 
 For social maintenance, leave the game running. Between these commands, edit
 SocialService. The second command rebuilds it and checks the connection.
@@ -406,6 +409,7 @@ until every service is healthy, copies the proxy's root certificate to
 | `https://localhost:8443` | GameService through the TLS proxy; trust the root certificate above to reach it |
 | `127.0.0.1:28015/udp` | The SimulationWorker of `local-shard-1`, the address it advertises |
 
+Use `-BuildOnly` to stamp and build images without starting services.
 PostgreSQL and Redis publish no port. A start takes about 40 seconds with the images built and
 about a minute and a half from nothing. `-NoBuild` starts the images that are built,
 `-Telemetry` exports to the [monitoring stack](MONITORING.md#run-the-monitoring-stack), which must
@@ -493,10 +497,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-Client.ps1 -Envi
 | --- | --- |
 | `-Environment <name>` | The environment file `src/Client/Environments/<name>.json` that the build bakes in |
 | `-Development` | A development build; without it the build is a release build |
+| `-Publish` | Build and publish a clean release to the local folder for that environment. Includes `-StartCheck`. Development and crowd builds are excluded. |
 | `-StartCheck` | Starts the built player once after the build, as [The Start Check](#the-start-check) describes |
 | `-OverrideAddress <url>` | With `-StartCheck`: starts the player with `-gameServiceBaseUrl <url>` and checks that a development build uses that address and a release build ignores it |
 | `-Plan` | Prints the environment, the build kind with its settings, the output, and the checks, and runs nothing |
 | `-TimeoutMinutes <n>` | Ends Unity after this long, 60 by default |
+
+To offer a new client in the local publication folder, close the Editor
+and run `./tools/Build-Client.ps1 -Environment local -Publish`. Preview
+with `-Plan`. The environment file determines the server address. The
+local player connects to localhost. Nothing is uploaded.
+
+After a successful build and start check, the script writes a ZIP under
+`artifacts/published/<environment>`, omitting Unity's non-shipping debug
+directories. It then atomically switches `current.json` to the new file.
+The [release report](DEPLOYMENT.md#release-impact) checks the environment,
+filename and SHA-256 digest. Keep the folder and manifest together. Prior
+packages stay available. Regular builds leave the published version alone.
 
 The player goes to `src/Client/Builds/<environment>-<development|release>/`,
 which the script empties first, with `MMORPG.exe`. Beside that folder it

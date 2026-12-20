@@ -52,8 +52,9 @@ explains the difference between a World, a Shard and a SimulationWorker.
 
 ## Checks
 
-Before publishing, check [release impact](docs/DEPLOYMENT.md#release-impact)
-against the last deployed commit to see whether to build a new client.
+Before publishing, run `./tools/Show-ReleaseImpact.ps1` to compare each
+running local service and the published client with the current commit.
+See [Release Impact](docs/DEPLOYMENT.md#release-impact) for Docker and CI.
 
 Before every push, run the checks selected for the branch.
 

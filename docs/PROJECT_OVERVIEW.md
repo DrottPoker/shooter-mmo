@@ -47,7 +47,7 @@ lists design decisions, technical references and guides by task.
 | [Quests](QUEST_SYSTEM_DESIGN.md) | Chains, objectives, quest drops, rewards, log, tracker and Quest Studio | More objective kinds and repeatable schedules |
 | [Social](SOCIAL_SYSTEM_DESIGN.md) | Parties, Shard chat, silencing, mutes, friends, presence, blocks, private messages and Shard invitations | Reporting, guilds and group search |
 | [Character visuals](EQUIPMENT_VISUALS_DESIGN.md) | Human bodies, appearance choices, garments, hair, cloth, weapons and tools | More races and body types, final art |
-| [Operations](DEPLOYMENT.md) | Release impact reports, server images, production-like stack, smoke test, monitoring, stress tools, network simulation and bots | Alert delivery, hosting, image registry and automated deployment |
+| [Operations](DEPLOYMENT.md) | Release impact against running services and a local client publication folder, server images, production-like stack, smoke test, monitoring, stress tools, network simulation and bots | Alert delivery, hosting, image registry and automated deployment |
 
 ## Engineering Standard
 
@@ -116,7 +116,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | Monitoring, the client measurements, stress tools, the network impairment proxy, and bots | Provisional | |
 | [Server images, production-like stack and smoke test](DEPLOYMENT.md) | Provisional | Local topology and certificate authority. See [deployment gaps](DEPLOYMENT.md#not-there-yet). |
 | The game menu | Provisional | [Graphics](GAME_FEATURES.md#graphics) is the first functional Settings category |
-| The client's player build, its environments, and the build stamp | Provisional | One target, Windows x64 with IL2CPP; one GameService address per environment file; no signing, installer, or update channel; the F2 Debug menu is available in release builds |
+| The client's player build, its environments, and the build stamp | Provisional | Windows x64 with IL2CPP, one GameService address per environment and a local publication folder. Signing, installer and automatic updates remain open. The F2 Debug menu is available in release builds. |
 | The panels named `Temporary` | Temporary | Move onto the UI kit |
 | The development Worlds | Temporary | Test maps, replaced by the first real World |
 | Missing item art fallback | Temporary | A grey cube when an item has no available icon |

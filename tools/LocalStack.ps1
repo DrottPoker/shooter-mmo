@@ -1,8 +1,8 @@
 # Windows development stack. Run without arguments to start, or use Stop Social
-# and Start Social around a change. Status lists the servers and their process ids.
+# and Start Social around a change. Versions returns the managed build identities.
 # Only stop processes started by this checkout.
 param(
-    [ValidateSet("Start", "Stop", "Status")]
+    [ValidateSet("Start", "Stop", "Status", "Versions")]
     [string]$Action = "Start",
     [ValidateSet("All", "Social")]
     [string]$Target = "All"
@@ -12,6 +12,7 @@ $ErrorActionPreference = "Stop"
 $StackStepPrefix = "local"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
+. (Join-Path $PSScriptRoot "ci/ReleaseVersions.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $run = Join-Path $root "artifacts/local-stack"
 $gameUrl = "http://localhost:5000"
@@ -74,9 +75,11 @@ function Start-LocalService($Service) {
         Write-Step "Building $name."
         $buildLog = Join-Path $run "$name.build.log"
         $project = "src/Server/$($Service.Project)"
+        $revision = Get-CleanReleaseCommit $root
         if ((Invoke-Logged "dotnet" @("build", $project, "-o", $Service.Output, "-v", "q") $buildLog) -ne 0) {
             throw "Building $name failed. See $buildLog."
         }
+        if ($revision -cne (Get-CleanReleaseCommit $root)) { $revision = 'unknown' }
 
         $environment = @{ DOTNET_ENVIRONMENT = "Development"; ASPNETCORE_ENVIRONMENT = "Development" }
         if ($Service.Url) { $environment.ASPNETCORE_URLS = $Service.Url }
@@ -89,7 +92,7 @@ function Start-LocalService($Service) {
 
         $process = Start-StackProcess $name $Service.Exe @() $environment $run $root
         try {
-            @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc() } |
+            @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc(); Revision = $revision } |
                 ConvertTo-Json | Set-Content -LiteralPath $Service.Record
             Wait-Until {
                 (Get-LocalListener $Service).OwningProcess -eq $process.Id -and (Test-LocalReady $Service)
@@ -120,7 +123,7 @@ Push-Location $root
 try {
     $null = New-Item -ItemType Directory -Force -Path $run
     $lock = [IO.File]::Open((Join-Path $run "stack.lock"), "OpenOrCreate", "Write", "None")
-    Write-Step "Logs: $run"
+    if ($Action -ne 'Versions') { Write-Step "Logs: $run" }
     if ($Action -eq "Start") {
         Initialize-LocalEnvironment
         if ($Target -eq "All") {
@@ -155,13 +158,29 @@ try {
         }
 
         $listener = Get-LocalListener $service
+        if ($Action -eq 'Versions') {
+            $version = 'offline'
+            if ($listener) {
+                $version = 'unmanaged'
+                if ($process -and $listener.OwningProcess -eq $process.Id) {
+                    $record = Get-Content -Raw -LiteralPath $service.Record | ConvertFrom-Json
+                    $version = Get-LocalReleaseVersion $service $process $record
+                }
+            }
+            [pscustomobject]@{ Name = $name; Component = $service.Project; Version = $version }
+            continue
+        }
         if (-not $listener) { Write-Step "$name offline." }
         elseif ($listener.OwningProcess -ne $process.Id) { Write-Step "$name port in use by unmanaged PID $($listener.OwningProcess)." }
         elseif (-not (Test-LocalReady $service)) { Write-Step "$name not ready." }
         elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
             Write-Step "SocialService cannot authenticate with GameService."
         }
-        else { Write-Step "$name ready on $($service.Port) (PID $($process.Id))." }
+        else {
+            $record = Get-Content -Raw -LiteralPath $service.Record | ConvertFrom-Json
+            $version = Get-LocalReleaseVersion $service $process $record
+            Write-Step "$name ready on $($service.Port) (PID $($process.Id)). Version $version"
+        }
     }
 }
 finally {

@@ -363,24 +363,45 @@ out of rotation within one interval, long before its 10-second drain ends.
 
 ## Release Impact
 
+Run the first command in a clean checkout for the local stack or the
+second for the production-like Compose project on the selected Docker
+host. Both compare each component with `HEAD`. Use `-Head` for another
+candidate and `-Environment` to select the client channel (default `local`).
+
+```powershell
+./tools/Show-ReleaseImpact.ps1
+./tools/Show-ReleaseImpact.ps1 -Stack Deploy
+```
+
+Read `UPDATE` per running instance and `BUILD CLIENT` against the published
+player. Use `-Json` for full versions and the reasons for each row in
+`Versions`. Resolve `REVIEW` before relying on the result. Uncommitted
+changes are excluded and trigger a warning for every row.
+
+- LocalStack checks the process id, start time, executable, listener and
+  assembly version. The two workers have separate rows. A process started
+  before build tracking or from a dirty tree can show an `unverified-`
+  source revision. Its diff is provisional until the next clean rebuild.
+- Compose reads the revision label from the running container's image id.
+  Rebuilding a tag alone leaves this result unchanged. Use
+  `Start-DeployStack.ps1` to stamp images. Older, unstamped or dirty builds
+  and multiple containers for a single service need manual verification.
+- Offline or unmanaged services, missing Git history and missing or invalid
+  [published packages](LOCAL_DEVELOPMENT.md#build-the-client) need review.
+  The client row shows the release offered in the selected folder. It
+  cannot identify the copies installed by players. Track
+  [asset releases](#asset-releases) separately.
+
+### Comparing Two Commits
+
 Read **Release impact** in the GitHub Actions CI run summary or in the
 local [branch review](LOCAL_DEVELOPMENT.md#review-and-push). CI compares
 the proposed merge with its first parent on a pull request and uses the
 previous tip on a push to a long-lived branch. Local review compares the
 task with its merge base. These reports cover that change only.
 
-Before publishing, compare the last deployed commit with the candidate
-in a clean checkout. Replace the placeholder with a real commit or tag.
-
-```powershell
-./tools/Show-ReleaseImpact.ps1 -Base <deployed-commit> -Head HEAD
-```
-
-Record the commit for each service, client and asset release after a
-successful rollout. When they come from different commits, run the
-comparison from each relevant baseline and read the corresponding rows.
-Never assume a merge means a build reached players. The tool has no live
-deployment information. An unknown baseline needs manual verification.
+Use `./tools/Show-ReleaseImpact.ps1 -Base HEAD^1` for the latest commit
+or supply a known baseline with `-Base` to compare any two snapshots.
 
 | Decision | Action |
 | --- | --- |
@@ -450,11 +471,11 @@ In the stack, from the repository root:
 
 ```powershell
 $compose = "compose", "-p", "shooter-mmo-deploy", "-f", "deploy/docker-compose.production-like.yml", "--env-file", "deploy/stack.env"
-docker @compose build
+./tools/Start-DeployStack.ps1 -BuildOnly
 docker @compose stop simulation-worker
 docker @compose stop game-service
 docker @compose run --rm migrate migrate --plan
-docker @compose up -d --wait
+docker @compose up -d --no-build --wait
 ```
 
 `up` runs `migrate` again as GameService's dependency, which does nothing when the plan was

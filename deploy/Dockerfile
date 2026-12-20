@@ -47,6 +47,8 @@ RUN dotnet publish src/Server/GameService/Mmorpg.GameService.csproj --configurat
 # invariant, and they run as the user app, never as root. Their health check is the service's own
 # `probe` command, which the Compose file names.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled AS game-service
+ARG RELEASE_REVISION=unknown
+LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
 COPY --from=build /out/game-service ./
 USER $APP_UID
@@ -54,6 +56,8 @@ EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mmorpg.GameService.dll"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled AS social-service
+ARG RELEASE_REVISION=unknown
+LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
 COPY --from=build /out/social-service ./
 USER $APP_UID
@@ -61,6 +65,8 @@ EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mmorpg.SocialService.dll"]
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0.15-noble-chiseled AS simulation-worker
+ARG RELEASE_REVISION=unknown
+LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
 COPY --from=build /out/simulation-worker ./
 USER $APP_UID
