@@ -6,7 +6,7 @@ has the start and stop commands. No real host is deployed.
 
 - Before starting, check [settings](#settings-that-must-be-set),
   [ports](#ports-and-what-faces-the-internet) and [TLS](#tls).
-- For a release, [back up PostgreSQL](#back-up-postgresql),
+- For a release, [check release impact](#release-impact), [back up PostgreSQL](#back-up-postgresql),
   [update the deployment](#update-a-deployment) and [run the smoke test](#the-smoke-test).
 - During an incident, check [health](#health-checks),
   [monitoring signals](#what-to-watch) and [recovery](#after-a-crash).
@@ -360,6 +360,49 @@ step before a start.
 The proxy asks GameService for `/health/ready` every 3 seconds and sends it no request while it
 answers anything but 2xx. GameService answers 503 from the stop signal on, so the proxy takes it
 out of rotation within one interval, long before its 10-second drain ends.
+
+## Release Impact
+
+Read **Release impact** in the GitHub Actions CI run summary or in the
+local [branch review](LOCAL_DEVELOPMENT.md#review-and-push). CI compares
+the proposed merge with its first parent on a pull request and uses the
+previous tip on a push to a long-lived branch. Local review compares the
+task with its merge base. These reports cover that change only.
+
+Before publishing, compare the last deployed commit with the candidate
+in a clean checkout. Replace the placeholder with a real commit or tag.
+
+```powershell
+./tools/Show-ReleaseImpact.ps1 -Base <deployed-commit> -Head HEAD
+```
+
+Record the commit for each component after a successful release. When the
+installed client, assets and server come from different commits, run the
+comparison from each relevant baseline and read the corresponding rows.
+Never assume a merge means a build reached players. The tool has no live
+deployment information. An unknown baseline needs manual verification.
+
+| Decision | Action |
+| --- | --- |
+| `SERVER ONLY` | Rebuild and deploy affected services with their [content](LOCAL_DEVELOPMENT.md#content-the-services-load). Restarting an old image keeps its old code and data. |
+| `PUBLISH ASSETS AND UPDATE SERVER` | Follow [Asset Releases](#asset-releases). Check the installed player supports the assets and has the required shaders and types. |
+| `BUILD A NEW CLIENT` | [Build the client](LOCAL_DEVELOPMENT.md#build-the-client) to ship the change. Check [older players](#players-who-have-not-updated) before enforcing new requirements. |
+| `REVIEW BEFORE RELEASE` | Resolve uncertain paths and check the existing build before deciding what to publish. |
+| `NO GAME UPDATE` | No game changes detected. Check any separate tooling or operations work. |
+
+Read all rows, including review items alongside a required build. A
+migration check means inspect the plan below. The report groups up to three
+example paths per reason. Add `-Json` for every changed path, component
+flags and the separate `Review` flag. `-Head` defaults to `HEAD`.
+
+The [rules](../tools/ci/ReleaseImpact.ps1) compare committed files,
+including deletions and both sides of moves. They flag shared runtime
+changes conservatively, inspect generated format declarations and warn
+about removed text keys. They assume known data stays compatible. Review
+API semantics, asset references and [client compatibility](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
+even for a server-only result. A UI fix can require a build to deliver it
+while older clients can still play. The report neither proves compatibility
+nor blocks deployment. See the [manual check](MANUAL_TESTING.md#release-impact).
 
 ## Update A Deployment
 

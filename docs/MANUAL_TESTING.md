@@ -33,6 +33,22 @@ Manual checks confirm what only a person can judge, such as how a model, an
 animation, or a flow looks and feels, and that the parts work together on the
 real stack. They never replace the automated tests.
 
+## Release Impact
+
+From a clean checkout, run the following without opening Unity.
+
+```powershell
+./tools/Show-ReleaseImpact.ps1 -Base HEAD
+./tools/Show-ReleaseImpact.ps1 -Base HEAD^1 -Json
+./tools/ci/Test-ReleaseImpact.ps1
+```
+
+Expect `NO GAME UPDATE` for identical commits. Compare the JSON paths
+with `git diff --name-only --no-renames HEAD^1 HEAD`. The fixture checks
+should pass, including the case where a later server change follows an
+unpublished client change. On a pull request check the CI run summary
+for [release impact](DEPLOYMENT.md#release-impact) against the base.
+
 ## Play Mode Checkpoints
 
 1. Use a local development stack and a stopped Play Mode. With the pinned

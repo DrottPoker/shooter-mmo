@@ -10,6 +10,7 @@ projects. Libraries are listed beside the tools that consume them.
 | Tool | Use |
 | --- | --- |
 | `Start-Task.ps1` | [Task preflight](../docs/LOCAL_DEVELOPMENT.md#task-preflight) and scope selection |
+| `Show-ReleaseImpact.ps1`, `ci/ReleaseImpact.ps1` | [Release impact](../docs/DEPLOYMENT.md#release-impact) for two commits, also shown at review and in CI |
 | `Review-Changes.ps1`, `Show-Delivery.ps1`, `ci/Delivery.ps1` | [Review, checked push and local delivery measurements](../docs/LOCAL_DEVELOPMENT.md#review-and-push) |
 | `ci/CheckWorkers.ps1` | Bounded independent checks with ordered output |
 | `Test-Changes.ps1` | Runs the checks that the changes of the branch can affect; run it before every push. `-Plan` shows what it would run, `-All` runs the full gate. See [Checks For A Change](../docs/LOCAL_DEVELOPMENT.md#checks-for-a-change). Its rules also tell CI, through `-CiGate`, when a change touches only files that no job reads, as [Documentation Changes](../tests/README.md#documentation-changes) describes |
@@ -42,6 +43,7 @@ These run in CI and, when the changes call for them, in `Test-Changes.ps1`.
 | `Verify-Deployment.ps1` | The deploy files without starting anything: the Compose file renders, no secret has a default, no database port is published, every image tag is pinned, every service has a health check, a restart policy, and a read-only root file system, Git ignores the secrets file, the build context is small, and the secrets generator is random and silent. See [Deployment](../docs/DEPLOYMENT.md) |
 | `Verify-TestResults.ps1` | That every test in the TRX results passed, so a skipped test fails the build |
 | `ci/Test-QualityGate.ps1` | Exercises missing, failed and skipped results, Unity worker exit codes and merge evidence without external services |
+| `ci/Test-ReleaseImpact.ps1` | Checks release decisions in a temporary Git repository as part of the quality gate helper tests |
 | `ci/UnityCheck.ps1` | Runs the Editor or headless Unity tests alongside .NET and collects the result |
 | `ci/VerifiedMerge.ps1` | Verifies the [CI evidence](../tests/README.md#continuous-integration) for a merge push |
 

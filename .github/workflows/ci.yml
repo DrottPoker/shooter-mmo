@@ -81,6 +81,7 @@ jobs:
           }
           $gate = 'run'
           if ($base) {
+            "base=$base" >> $env:GITHUB_OUTPUT
             $answer = @(./tools/Test-Changes.ps1 -CiGate -Base $base)
             if ($answer.Count -gt 0 -and $answer[-1] -ceq 'skip') { $gate = 'skip' }
           }
@@ -104,6 +105,23 @@ jobs:
           Write-Host "gate=$gate"
           "gate=$gate" >> $env:GITHUB_OUTPUT
           exit 0
+
+      - name: Show release impact
+        shell: pwsh
+        env:
+          BASE: ${{ steps.decide.outputs.base }}
+        run: |
+          '## Release impact' >> $env:GITHUB_STEP_SUMMARY
+          if (!$env:BASE) {
+            'Review required. No comparison base is available.' >> $env:GITHUB_STEP_SUMMARY
+            if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { throw 'Missing pull request base.' }
+            exit 0
+          }
+          'This comparison covers this change only. Compare against the deployed commit before release.' >> $env:GITHUB_STEP_SUMMARY
+          '' >> $env:GITHUB_STEP_SUMMARY
+          $report = ./tools/Show-ReleaseImpact.ps1 -Base $env:BASE
+          $report | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
+          $report
 
   backend:
     name: Backend checks and unit tests
