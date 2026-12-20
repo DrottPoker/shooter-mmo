@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../PullRequestCommon.ps1"
 . "$PSScriptRoot/ReleaseImpact.ps1"
+. "$PSScriptRoot/ReleaseVersions.ps1"
 
 foreach ($case in @(
     @('docs/guide.txt', 'None'),
@@ -55,6 +56,48 @@ function Save-Fixture {
     Invoke-Git -c user.name=Tests -c user.email=tests@example.invalid commit --quiet --no-gpg-sign -m Snapshot
 }
 
+function Test-ImageVersions {
+    function Invoke-NativeCommand($File, $Arguments) {
+        if ($File -ne 'docker') { throw 'Expected a Docker command.' }
+        $lines = switch ($Arguments[0]) {
+            'ps' {
+                if ($Arguments -contains 'label=com.docker.compose.service=game-service') { 'container-id' }
+                if ($Arguments -contains 'label=com.docker.compose.service=social-service') { 'one'; 'two' }
+            }
+            'container' {
+                if ($Arguments[-1] -ne 'container-id') { throw 'Expected the running container id.' }
+                'true sha256:' + ('a' * 64)
+            }
+            'image' {
+                if ($Arguments[-1] -ne ('sha256:' + ('a' * 64))) { throw 'Expected an immutable image id.' }
+                @{ 'org.opencontainers.image.revision' = 'b' * 40 } | ConvertTo-Json -Compress
+            }
+            default { throw 'Unexpected Docker command.' }
+        }
+        [pscustomobject]@{ ExitCode = 0; Output = @($lines | Where-Object { $_ }) }
+    }
+    $versions = @(Get-DeployVersions 'sample')
+    if ($versions[0].Version -cne ('b' * 40) -or $versions[1].Version -ne 'unknown' -or
+        $versions[2].Version -ne 'offline') { throw 'Image, ambiguous service or stopped container misidentified.' }
+}
+
+Test-ImageVersions
+function Test-ProcessVersions {
+    $now = [datetime]::UtcNow
+    $stamp = 'a' * 40
+    function Get-Item {
+        @{ LastWriteTimeUtc = $now.AddMinutes(-1); VersionInfo = @{ ProductVersion = "1.0.0+$stamp" } }
+    }
+    $service = @{ Exe = 'service.exe' }
+    $running = @{ StartTime = $now }
+    $record = @{ Revision = $stamp }
+    if ((Get-LocalReleaseVersion $service $running $record) -ne $stamp -or
+        (Get-LocalReleaseVersion $service $running @{}) -ne "unverified-$stamp" -or
+        (Get-LocalReleaseVersion $service @{ StartTime = $now.AddMinutes(-5) } $record) -ne 'unknown') {
+        throw 'Incorrect process version for a stamped, legacy or replaced assembly.'
+    }
+}
+Test-ProcessVersions
 $root = Join-Path ([IO.Path]::GetTempPath()) "release-impact-$([guid]::NewGuid().ToString('N'))"
 $null = [IO.Directory]::CreateDirectory($root)
 Push-Location $root
@@ -107,7 +150,33 @@ try {
     if (!$both.Client -or !$both.Server -or !$both.Assets -or $both.Decision -ne 'BUILD A NEW CLIENT') {
         throw 'A later server change hid a client build.'
     }
+    $current = Get-CleanReleaseCommit $root
+    if ($current -cne $both.Head) { throw 'Clean build stamp does not match HEAD.' }
+    $live = Get-RunningReleaseImpact @(
+        @{ Name = 'GameService'; Component = 'GameService'; Version = $current }
+        @{ Name = 'SocialService'; Component = 'SocialService'; Version = $published }
+        @{ Name = 'SimulationWorker'; Component = 'SimulationWorker'; Version = $published }
+        @{ Name = 'StressArena'; Component = 'SimulationWorker'; Version = $current }
+        @{ Name = 'Client'; Component = 'Client'; Version = $published }
+    ) HEAD Local local
+    if ($live.Review -or ($live.Versions.Action -join ',') -cne
+        'No change detected,No change detected,UPDATE,No change detected,BUILD CLIENT') {
+        throw 'Check each component against its own version, including both workers.'
+    }
+    foreach ($missing in 'unknown', 'offline', 'unpublished', 'invalid', "unverified-$current", ('f' * 40)) {
+        $missingReport = Get-RunningReleaseImpact @(
+            @{ Name = 'SocialService'; Component = 'SocialService'; Version = $missing }
+        ) HEAD Local local
+        if (!$missingReport.Review -or $missingReport.Versions[0].Action -ne 'REVIEW') {
+            throw 'An unknown or unverified component was treated as current.'
+        }
+    }
     Invoke-Git mv src/Client/Assets/Scripts/UI.cs docs.txt
+    if ((Get-CleanReleaseCommit $root) -ne 'unknown') { throw 'Stamped a dirty build.' }
+    $dirtyReport = Get-RunningReleaseImpact @(
+        @{ Name = 'SocialService'; Component = 'SocialService'; Version = $current }
+    ) HEAD Local local -Dirty
+    if (!$dirtyReport.Review -or !$dirtyReport.Dirty) { throw 'Omitted dirty candidate warning.' }
     Write-Fixture 'src/Server/GameService/Persistence/ItemsMigration.cs' 'schema'
     Save-Fixture
     $move = Get-ReleaseImpact 'HEAD^' HEAD
@@ -125,6 +194,30 @@ try {
     $entry = $format.Reasons | Where-Object Path -eq $table
     if (($entry.Services -join ' ') -cne 'GameService') { throw 'Format override lost the text service.' }
     if (!(Format-ReleaseImpact $format | Select-String 'Client +REQUIRED')) { throw 'Missing client decision.' }
+
+    $source = Join-Path $root 'player'
+    $channel = Join-Path $root 'published'
+    Write-Fixture 'player/MMORPG.exe' 'player'
+    Write-Fixture 'player/MMORPG_Data/test.dat' 'data'
+    Write-Fixture 'player/debug/test.txt' 'debug'
+    if ((Get-PublishedVersion $channel local) -ne 'unpublished') { throw 'A build was mistaken for a release.' }
+    $old = Publish-ClientPackage $source $channel local $published '^debug$'
+    $zip = [IO.Compression.ZipFile]::OpenRead($old)
+    try {
+        if (!$zip.GetEntry('MMORPG.exe') -or !$zip.GetEntry('MMORPG_Data/test.dat') -or $zip.Entries.Count -ne 2) {
+            throw 'Unexpected player archive contents.'
+        }
+    }
+    finally { $zip.Dispose() }
+    if ((Get-PublishedVersion $channel local) -cne $published -or (Get-PublishedVersion $channel other) -ne 'invalid') {
+        throw 'Unexpected client version or environment.'
+    }
+    $new = Publish-ClientPackage $source $channel local $current '^debug$'
+    if ((Get-PublishedVersion $channel local) -cne $current -or !(Test-Path -LiteralPath $old)) {
+        throw 'Publication did not advance or lost the prior package.'
+    }
+    [IO.File]::AppendAllText($new, 'corruption')
+    if ((Get-PublishedVersion $channel local) -ne 'invalid') { throw 'Accepted a corrupt player archive.' }
 }
 finally {
     Pop-Location

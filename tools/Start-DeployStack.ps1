@@ -5,21 +5,41 @@
 # listens. The stack is never a deployment: it runs on this machine only, and nothing here
 # assumes a real host.
 #
+# -BuildOnly stamps and builds images without starting services.
 # -NoBuild uses the images that are already built. -Telemetry adds the overlay that exports to the
 # monitoring stack, which must run first. -TimeoutSeconds is how long the start may take to be
 # healthy. Run tools/Stop-DeployStack.ps1 to stop it. docs/LOCAL_DEVELOPMENT.md describes it.
 param(
     [switch]$NoBuild,
     [switch]$Telemetry,
-    [int]$TimeoutSeconds = 300
+    [int]$TimeoutSeconds = 300,
+    [switch]$BuildOnly
 )
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
+. (Join-Path $PSScriptRoot "ci/ReleaseVersions.ps1")
+
+if ($NoBuild -and $BuildOnly) { throw 'Choose either -BuildOnly or -NoBuild.' }
 
 if (-not (Test-DeployDocker)) {
     Write-DeployStep "Docker Compose is not available. Start Docker Desktop, or install the Compose plugin."
     exit 2
+}
+
+function Build-DeployImages {
+    $revision = Get-CleanReleaseCommit $script:DeployRoot
+    Write-DeployStep "Building GameService, SocialService and SimulationWorker images from $revision."
+    if ((Invoke-DeployCompose @("build", "--build-arg", "RELEASE_REVISION=$revision") -Telemetry:$Telemetry) -ne 0) {
+        throw 'The image build failed.'
+    }
+    if ($revision -cne (Get-CleanReleaseCommit $script:DeployRoot)) {
+        throw 'Source changed during the image build. Rebuild before starting the stack.'
+    }
+}
+if ($BuildOnly) {
+    Build-DeployImages
+    exit 0
 }
 
 if (-not (Test-Path -LiteralPath $script:DeployEnvFile)) {
@@ -47,11 +67,7 @@ if ($running.Count -eq 0) {
 
 $watch = [Diagnostics.Stopwatch]::StartNew()
 if (-not $NoBuild) {
-    Write-DeployStep "Building the GameService and SimulationWorker images."
-    if ((Invoke-DeployCompose @("build") -Telemetry:$Telemetry) -ne 0) {
-        Write-DeployStep "The image build failed."
-        exit 1
-    }
+    Build-DeployImages
 
     Write-DeployStep ("Built in {0:N0} s." -f $watch.Elapsed.TotalSeconds)
 }

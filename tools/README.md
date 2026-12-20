@@ -10,7 +10,7 @@ projects. Libraries are listed beside the tools that consume them.
 | Tool | Use |
 | --- | --- |
 | `Start-Task.ps1` | [Task preflight](../docs/LOCAL_DEVELOPMENT.md#task-preflight) and scope selection |
-| `Show-ReleaseImpact.ps1`, `ci/ReleaseImpact.ps1` | [Release impact](../docs/DEPLOYMENT.md#release-impact) for two commits, also shown at review and in CI |
+| `Show-ReleaseImpact.ps1`, `ci/ReleaseImpact.ps1`, `ci/ReleaseVersions.ps1` | [Release impact](../docs/DEPLOYMENT.md#release-impact) against running instances and the published player, or between two commits at review and in CI |
 | `Review-Changes.ps1`, `Show-Delivery.ps1`, `ci/Delivery.ps1` | [Review, checked push and local delivery measurements](../docs/LOCAL_DEVELOPMENT.md#review-and-push) |
 | `ci/CheckWorkers.ps1` | Bounded independent checks with ordered output |
 | `Test-Changes.ps1` | Runs the checks that the changes of the branch can affect; run it before every push. `-Plan` shows what it would run, `-All` runs the full gate. See [Checks For A Change](../docs/LOCAL_DEVELOPMENT.md#checks-for-a-change). Its rules also tell CI, through `-CiGate`, when a change touches only files that no job reads, as [Documentation Changes](../tests/README.md#documentation-changes) describes |
@@ -79,7 +79,7 @@ command names its own Compose project, so none touches another project's contain
 | Tool | Does |
 | --- | --- |
 | `New-DeploySecrets.ps1` | Makes `deploy/stack.env`, which Git ignores, with random secrets when it does not exist; `-Force` replaces it while no PostgreSQL volume holds the old password; it prints no secret |
-| `Start-DeployStack.ps1` | Builds the service images, provisions missing secrets, starts the stack, waits until every service is healthy, copies the proxy's root certificate to `artifacts/deploy-stack`, and prints where the stack listens; `-NoBuild` and `-Telemetry` |
+| `Start-DeployStack.ps1` | Builds stamped service images, provisions missing secrets, starts the stack, waits until every service is healthy, copies the proxy's root certificate to `artifacts/deploy-stack`, and prints where the stack listens. Supports `-BuildOnly`, `-NoBuild` and `-Telemetry`. |
 | `Stop-DeployStack.ps1` | Stops the stack in order and removes its containers and network; `-RemoveVolumes` also removes its data |
 | `Test-DeployStack.ps1` | Starts the stack, plays through it with `DeploySmokeTest`, stops it in order, checks the stop and the logs, and exits with 0 only when every check held; `-KeepRunning`, `-RemoveVolumes`, `-NoBuild`, `-Telemetry`, and `-WalkSeconds` |
 | `DeployStackCommon.ps1` | Shared helpers of these scripts: the Compose project and files, every Docker call, the secrets file, the health wait, and the export of the root certificate |

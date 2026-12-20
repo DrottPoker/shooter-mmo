@@ -163,3 +163,62 @@ function Format-ReleaseImpact($Report) {
         }
     }
 }
+
+# Compare each instance with its own baseline. Reuse a diff only for identical commits.
+function Get-RunningReleaseImpact($Versions, [string]$Head, [string]$Stack, [string]$Environment, [switch]$Dirty) {
+    $candidate = Invoke-Git rev-parse --verify --end-of-options "${Head}^{commit}"
+    $reports = @{}
+    $rows = @(foreach ($instance in $Versions) {
+        $base = $instance.Version
+        $component = $instance.Component
+        $state = 'REVIEW'
+        $changes = @()
+        $revision = $base -creplace '^unverified-', ''
+        if ($revision -cmatch '^[0-9a-f]{40}$' -and (Test-Git rev-parse --quiet --verify "${revision}^{commit}")) {
+            if (!$reports.ContainsKey($revision)) { $reports[$revision] = Get-ReleaseImpact $revision $candidate }
+            $changes = @($reports[$revision].Reasons | Where-Object {
+                ($Stack -ne 'Local' -or $_.Path -cnotmatch '^(deploy/|\.dockerignore$)') -and
+                ($component -in $_.Services -or ($component -eq 'Client' -and $_.Actions -match 'Client') -or
+                    $_.Actions -match 'Review')
+            })
+            if (!$changes.Count -and $revision -ceq $base -and !$Dirty) { $state = 'No change detected' }
+            elseif ($changes | Where-Object { $component -in $_.Services }) { $state = 'UPDATE' }
+            elseif ($component -eq 'Client' -and $reports[$revision].Client) { $state = 'BUILD CLIENT' }
+        }
+        [pscustomobject]@{
+            Name = $instance.Name
+            Component = $component
+            Version = $base
+            Action = $state
+            Review = ($Dirty -or $state -eq 'REVIEW' -or $revision -cne $base -or [bool]($changes | Where-Object { $_.Actions -match 'Review' }))
+            Assets = [bool]($changes | Where-Object { $_.Actions -match 'Assets' -and $component -in $_.Services })
+            Database = [bool]($changes | Where-Object { $_.Actions -match 'Database' -and $component -in $_.Services })
+            Reasons = $changes
+        }
+    })
+    [pscustomobject]@{
+        Stack = $Stack
+        Environment = $Environment
+        Head = $candidate
+        Dirty = [bool]$Dirty
+        Review = [bool]($rows | Where-Object Review)
+        Versions = $rows
+    }
+}
+
+function Format-RunningReleaseImpact($Report) {
+    "Running services ($($Report.Stack)) and published client ($($Report.Environment)) vs $($Report.Head)"
+    foreach ($row in $Report.Versions) {
+        $version = $row.Version -replace '([a-f0-9]{12})[a-f0-9]{28}$', '$1'
+        $actions = @($row.Action)
+        if ($row.Assets) { $actions += 'check assets' }
+        if ($row.Database) { $actions += 'check migrations' }
+        if ($row.Review -and $row.Action -ne 'REVIEW') { $actions += 'REVIEW' }
+        '{0,-18} {1,-25} {2}' -f $row.Name, $version, ($actions -join ', ')
+    }
+    if ($Report.Dirty) { 'Uncommitted changes are excluded. Compare again from a clean checkout.' }
+    if ($Report.Review) { 'Resolve unknown versions and review items before release. See -Json for details.' }
+    if ($Report.Versions.Version -match '^unverified-') { 'Unverified source versions do not establish a clean build.' }
+    if ('unpublished' -in $Report.Versions.Version) { 'No published client. Local builds do not count as releases.' }
+    'Only committed changes are compared. Check asset publication and compatibility separately.'
+}

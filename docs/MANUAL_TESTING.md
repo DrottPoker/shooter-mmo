@@ -35,6 +35,21 @@ real stack. They never replace the automated tests.
 
 ## Release Impact
 
+From a clean checkout run `./tools/Show-ReleaseImpact.ps1`. Expect one
+row per local service instance, including StressArena, and the published
+client. Compare with `./tools/LocalStack.ps1 Status`. A stopped service
+or an unverified build needs review. Use `-Stack Deploy` for the
+production-like stack. Building a new image while leaving an older
+container running should still show the older version.
+
+Preview with `./tools/Build-Client.ps1 -Environment local -Publish -Plan`.
+The published client should stay unchanged, or show `unpublished` before
+the first publication. To test publication in a disposable checkout, close
+its Unity Editor, remove `-Plan` from the command and wait for the build
+and start check. Run `./tools/Show-ReleaseImpact.ps1 -Json` and compare
+the client version with `artifacts/published/local/current.json`. Expect
+the same commit. A regular build must leave that manifest untouched.
+
 From a clean checkout, run the following without opening Unity.
 
 ```powershell
