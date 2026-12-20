@@ -40,11 +40,16 @@ From a clean checkout, run the following without opening Unity.
 ```powershell
 ./tools/Show-ReleaseImpact.ps1 -Base HEAD
 ./tools/Show-ReleaseImpact.ps1 -Base HEAD^1 -Json
+./tools/Show-ReleaseImpact.ps1 -Base 472d3641^1 -Head 472d3641
 ./tools/ci/Test-ReleaseImpact.ps1
 ```
 
 Expect `NO GAME UPDATE` for identical commits. Compare the JSON paths
-with `git diff --name-only --no-renames HEAD^1 HEAD`. The fixture checks
+with `git diff --name-only --no-renames HEAD^1 HEAD`. In a checkout with
+history, the third command compares a social performance fix with its
+parent. Expect `SERVER ONLY - SocialService`, no GameService or
+SimulationWorker update and the local social maintenance commands. Leave
+the services running while checking the report. The fixture checks
 should pass, including the case where a later server change follows an
 unpublished client change. On a pull request check the CI run summary
 for [release impact](DEPLOYMENT.md#release-impact) against the base.
