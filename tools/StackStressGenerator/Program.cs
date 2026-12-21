@@ -282,6 +282,12 @@ public static class Program
             var summary = StressRunSummary.Parse(await File.ReadAllTextAsync(summaryPath));
             report = StressRunJudge.AddLogs(report, runFolder, boundary.LogAllowances, boundary.OutageReturnLimitSeconds);
             report = StressNetworkProfiles.AddProxyCounts(report, runFolder);
+            var memory = Path.Combine(runFolder, "game-memory.json");
+            if (File.Exists(memory))
+            {
+                var samples = System.Text.Json.JsonSerializer.Deserialize<long[][]>(await File.ReadAllTextAsync(memory));
+                report = StressGameServiceMemory.Apply(report, samples ?? throw new InvalidDataException("Missing server samples."));
+            }
             report = report with { Verdict = boundary.Evaluate(report) };
             var exitCode = report.Verdict is { Valid: false }
                 ? CouldNotMeasureExitCode

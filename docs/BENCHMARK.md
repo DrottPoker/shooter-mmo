@@ -162,6 +162,11 @@ for 15 seconds cancels the run. Each surviving host stops its own processes.
 The server tears down the named Compose project. After a server power loss,
 check that project on the recovered host before starting another run.
 
+The server records GameService working set samples in `game-memory.json`.
+The final judge combines them with worker intervals and the generator's
+own heap measurements for the [memory rule](STACK_STRESS_TESTING.md#memory-and-gc-trend).
+The remote generator never searches for server processes on its own host.
+
 ### Reading Integrated Evidence
 
 The printed `artifacts/load/benchmark-<id>` directory contains the raw

@@ -76,8 +76,9 @@ public sealed record StressGeneratorOptions(
     // caller gave it with --worker-secret, so the caller's secret is never printed.
     public bool WorkerSecretGenerated { get; init; }
 
-    // The process ids of the GameService and the worker to measure, as tools/Test-Load.ps1
-    // passes them, or null to find the processes by name.
+    // Integrated runs without server process IDs have a remote server.
+    internal string? LiveDirectory { get; init; }
+
     public int? GameServiceProcessId { get; init; }
 
     public int? WorkerProcessId { get; init; }
@@ -350,6 +351,7 @@ public sealed record StressGeneratorOptions(
             SourceCommit = GetOptional(values, "source-commit")?.Trim(),
             SourceTreeDirty = ParseOptionalBool(values, "source-tree-dirty"),
             WorkerSecretGenerated = workerSecretGenerated,
+            LiveDirectory = Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_PLAYERS"),
             GameServiceProcessId = values.ContainsKey("game-service-process-id")
                 ? ParseInt(values, "game-service-process-id", 0, 1, int.MaxValue)
                 : null,

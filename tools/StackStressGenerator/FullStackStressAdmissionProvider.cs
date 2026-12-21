@@ -141,7 +141,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         }
 
         await postgresSampler.InitializeAsync(cancellationToken);
-        if (Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_PLAYERS") is { Length: > 0 } directory)
+        if (options.LiveDirectory is { Length: > 0 } directory)
         {
             // Prove the database is empty before the real players register.
             await File.WriteAllTextAsync(Path.Combine(directory, "client.start"), "ready", cancellationToken);
@@ -154,9 +154,12 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             livePlayers = 2;
             await postgresSampler.VerifyAccountCountAsync(livePlayers, cancellationToken);
         }
-        gameServiceProcessSampler = options.GameServiceProcessId is { } gameServiceProcessId
-            ? StressProcessSampler.AttachById(gameServiceProcessId, StressProcessSampler.GameServiceProcessName)
-            : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
+        gameServiceProcessSampler = options.GameServiceProcessId switch
+        {
+            int id => StressProcessSampler.AttachById(id, StressProcessSampler.GameServiceProcessName),
+            null when livePlayers > 0 => null,
+            _ => StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName)
+        };
         gameServiceProcessSampler?.Sample();
 
         Console.WriteLine(

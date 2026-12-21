@@ -677,6 +677,11 @@ try {
         }
 
         $offset = 0L
+        $serverMemory = $null
+        if ($Integrated -and (Get-Content -Raw -LiteralPath (Join-Path $runFolder "session.json") | ConvertFrom-Json).distributed) {
+            $serverMemory = [Collections.Generic.List[long[]]]::new()
+            $sampleTimer = [Diagnostics.Stopwatch]::StartNew()
+        }
         $workerStopped = $false
         $gameServiceLog = Join-Path $runFolder "game-service.log"
         # The GameService outage moves through waiting, stopped, starting, and ready.
@@ -746,6 +751,11 @@ try {
                 Write-LogTail $gameServiceLog
                 throw "GameService ended during the run; its log is in '$runFolder'."
             }
+            if ($null -ne $serverMemory -and $sampleTimer.ElapsedMilliseconds -ge 1000) {
+                $gameService.Refresh()
+                $serverMemory.Add([long[]]@([DateTime]::UtcNow.Ticks, $gameService.WorkingSet64))
+                $sampleTimer.Restart()
+            }
 
             if ($null -ne $proxy -and $proxy.HasExited) {
                 Write-LogTail (Join-Path $runFolder "network-proxy.err.log")
@@ -757,6 +767,9 @@ try {
 
         if ($Integrated) {
             $generatorExit = [int][IO.File]::ReadAllText((Join-Path $runFolder "generator.done"))
+            if ($null -ne $serverMemory) {
+                Set-IntegratedMarker "game-memory.json" (ConvertTo-Json -InputObject $serverMemory.ToArray() -Compress)
+            }
             Complete-IntegratedPlayers
         }
         else {

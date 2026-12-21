@@ -63,11 +63,13 @@ public sealed class StressRunCoordinator(
             : null;
         await admissionProvider.PrepareAsync(cancellationToken);
         await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
-        using var processSampler = options.WorkerProcessId is { } workerProcessId
-            ? StressProcessSampler.AttachById(workerProcessId, StressProcessSampler.WorkerProcessName)
-            : target.Worker is not null
-                ? StressProcessSampler.TryAttach(target.Worker.StartedAt)
-                : StressProcessSampler.TryAttach(StressProcessSampler.WorkerProcessName);
+        using var processSampler = options.WorkerProcessId switch
+        {
+            int id => StressProcessSampler.AttachById(id, StressProcessSampler.WorkerProcessName),
+            null when options.LiveDirectory is { Length: > 0 } => null,
+            null when target.Worker is not null => StressProcessSampler.TryAttach(target.Worker.StartedAt),
+            _ => StressProcessSampler.TryAttach(StressProcessSampler.WorkerProcessName)
+        };
         using var generatorProcessSampler = StressProcessSampler.AttachCurrent();
         processSampler?.Sample();
         generatorProcessSampler.Sample();
@@ -162,7 +164,7 @@ public sealed class StressRunCoordinator(
                         ? now
                         : AddDuration(now, options.SteadyDuration);
                     ScheduleChurn();
-                    if (Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_PLAYERS") is { Length: > 0 } directory)
+                    if (options.LiveDirectory is { Length: > 0 } directory)
                     {
                         File.WriteAllText(Path.Combine(directory, "go"), "steady");
                     }

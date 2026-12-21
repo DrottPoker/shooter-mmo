@@ -227,6 +227,38 @@ public sealed record StressMemoryTrend(
     public double? ManagedHeapGrowthMiB => ManagedHeapFifthsMiB is { Count: 5 } heap ? heap[4] - heap[1] : null;
 }
 
+// A remote load generator cannot sample the server's process IDs.
+public static class StressGameServiceMemory
+{
+    public static StressRunReport Apply(StressRunReport report, IEnumerable<long[]> samples)
+    {
+        if (report.SteadyStartedAt is not { } start || report.SteadyEndedAt is not { } end || end <= start ||
+            report.Soak is not { } soak)
+        {
+            return report;
+        }
+        var trend = new StressTrendAccumulator(start.Ticks, end - start, TimeSpan.TicksPerSecond);
+        long previous = 0;
+        foreach (var sample in samples)
+        {
+            if (sample is not [var ticks, > 0] || ticks <= previous)
+            {
+                throw new InvalidDataException("Invalid GameService working set sample.");
+            }
+            previous = ticks;
+            if (ticks >= start.Ticks && ticks <= end.Ticks)
+            {
+                trend.Add(ticks, sample[1] / 1048576d);
+            }
+        }
+        var memory = new StressMemoryTrend("gameService", trend.Samples, trend.SlopePerHour(), trend.Fifths());
+        return report with
+        {
+            Soak = soak with { Memory = [.. soak.Memory.Where(m => m.Process != memory.Process), memory] }
+        };
+    }
+}
+
 // The worker's memory over the steady interval from its own performance file: its working set
 // and managed heap at the end of every steady interval, generation 2 collections per hour, and
 // allocation per second.
