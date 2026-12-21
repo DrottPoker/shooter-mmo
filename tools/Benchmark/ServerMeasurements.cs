@@ -17,7 +17,9 @@ internal static class ServerMeasurements
             return (Verdict.Incomplete, "No complete steady tick intervals.");
         }
         double seconds = rows.Sum(r => r.IntervalSeconds);
-        double playerSeconds = rows.Sum(r => r.Players * r.IntervalSeconds);
+        // Full-stack accounts and synthetic worker-only clients use separate gauges.
+        static long Population(StressWorkerInterval row) => row.Players + row.Bots;
+        double playerSeconds = rows.Sum(r => Population(r) * r.IntervalSeconds);
         if (playerSeconds <= 0)
         {
             return (Verdict.Failed, "No active players during measurement.");
@@ -36,6 +38,7 @@ internal static class ServerMeasurements
         }
 
         Add("players", playerSeconds / seconds);
+        Add("syntheticBots", rows.Sum(r => r.Bots * r.IntervalSeconds) / seconds);
         Add("seconds", seconds);
         Add("cpuCores", rows.Sum(r => r.CpuSingleCorePercent * r.IntervalSeconds) / seconds / 100);
         Add("cpuMsPerPlayerSecond", rows.Sum(r => r.CpuSingleCorePercent * r.IntervalSeconds) * 10 / playerSeconds);
@@ -120,10 +123,10 @@ internal static class ServerMeasurements
         }
         Add("recoverySeconds", (until - after).TotalSeconds);
         Add("idleCpuCores", idle[^1].CpuSingleCorePercent / 100);
-        Add("idlePlayers", idle[^1].Players);
+        Add("idlePlayers", Population(idle[^1]));
         Add("idleBacklog", idle[^1].CompletedOperationBacklog + idle[^1].CorpseMutationBacklog);
         if (samples.TakeLast(2).Any(s => !s.GetProperty("ready").GetBoolean() || !s.GetProperty("online").GetBoolean()) ||
-            idle.TakeLast(2).Any(r => r.Players != 0 || r.Peers != 0 || r.CompletedOperationBacklog != 0 ||
+            idle.TakeLast(2).Any(r => Population(r) != 0 || r.Peers != 0 || r.CompletedOperationBacklog != 0 ||
                 r.CorpseMutationBacklog != 0 || r.ActiveCorpseMutations != 0 || r.Tick is not { Samples: > 0 }))
         {
             return (Verdict.Failed, "Services, peers or pending work did not recover.");

@@ -83,8 +83,10 @@ can also reuse weighted tasks. It never yields an official score.
 
 Open `report.html` beside a run summary. Each row has an independent scale.
 Filter by `activity`, `phase`, `queue`, `db` or `MiB`. CPU time and traffic
-per player use player-seconds in whole steady worker intervals. Phase costs
-are total milliseconds per second. Database counts include admission and
+per player use player-seconds in whole steady worker intervals. The active
+population includes regular accounts and synthetic clients. The latter
+also appear separately as `syntheticBots`. Unauthenticated peers do not
+count. Phase costs are total milliseconds per second. Database counts include admission and
 drain. Tick p99 bounds remain the quality input. The optional finer number
 is the worst complete interval's nearest-rank p99. Missing samples stay blank.
 

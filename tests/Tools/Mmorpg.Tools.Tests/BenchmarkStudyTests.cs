@@ -102,6 +102,33 @@ public sealed class BenchmarkStudyTests : IDisposable
     }
 
     [Fact]
+    public void WorkerOnlyChatCountsSyntheticClientsWithoutCountingUnauthenticatedPeers()
+    {
+        var interval = new
+        {
+            intervalStart = start,
+            intervalEnd = start.AddSeconds(10),
+            intervalSeconds = 10,
+            players = 0,
+            bots = 500,
+            peers = 501,
+            unauthenticatedPeers = 1,
+            cpuSingleCorePercent = 100,
+            tick = new { samples = 300, p99Ms = 8 }
+        };
+        string path = Path.Combine(folder.FullName, "worker-performance.jsonl");
+        File.WriteAllText(path, JsonSerializer.Serialize(interval));
+        var report = JsonSerializer.SerializeToElement(new { steadyStartedAt = start, steadyEndedAt = start.AddSeconds(10) });
+        Dictionary<string, decimal> values = [];
+        Assert.Null(ServerMeasurements.Collect(folder.FullName, report, values, 0));
+        Assert.Equal(500, values["detail.players"]);
+        Assert.Equal(500, values["detail.syntheticBots"]);
+        Assert.Equal(2, values["detail.cpuMsPerPlayerSecond"]);
+        File.WriteAllText(path, JsonSerializer.Serialize(interval with { bots = 0 }));
+        Assert.Equal(Verdict.Failed, ServerMeasurements.Collect(folder.FullName, report, [], 0)?.Status);
+    }
+
+    [Fact]
     public void LiveAndReplayRequireFullPresentationAndOmitUnavailableMeasurements()
     {
         string path = Path.Combine(folder.FullName, "route.json");

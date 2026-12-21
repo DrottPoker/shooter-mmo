@@ -225,7 +225,7 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         {
             required.AddRange(["chat", "deliveries"]);
         }
-        else if (task.Scenario == "mixed-100")
+        else if (plan.Workload == "mixed-gameplay" && task.Weight == 0)
         {
             required.AddRange(["inventory", "deposits", "loot"]);
         }
