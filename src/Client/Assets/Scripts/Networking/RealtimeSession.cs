@@ -797,6 +797,12 @@ namespace Mmorpg.Client.Networking
         // the requests the player sent before it.
         private void SendReliable(RealtimeMessageType type, byte[] packet)
         {
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            if (type == RealtimeMessageType.JoinRequest)
+            {
+                BenchmarkProbe.Current?.Mark("sent", "login");
+            }
+#endif
             RealtimeProtocol.TryGetDescriptor(type, out var descriptor);
             connection.Send(packet, descriptor.Channel, DeliveryMethod.ReliableOrdered);
         }

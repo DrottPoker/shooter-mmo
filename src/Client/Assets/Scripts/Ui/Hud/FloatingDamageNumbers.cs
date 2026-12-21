@@ -25,6 +25,8 @@ namespace Mmorpg.Client.Ui
         private readonly TextCatalog texts;
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
         public int CreatedEffects { get; private set; }
+        public ulong TrackedSource { get; set; }
+        public string VisibleHit { get; private set; }
 #endif
 
         public FloatingDamageNumbers(RectTransform worldLayer, TextCatalog uiTexts)
@@ -55,6 +57,14 @@ namespace Mmorpg.Client.Ui
                 }
 
                 Show(combatEvent.TargetEntityId, view.Top, look.Value);
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+                if (TrackedSource != 0 && combatEvent.SourceEntityId == TrackedSource && combatEvent.Damage > 0)
+                {
+                    var number = numbers[numbers.Count - 1];
+                    number.Key = BenchmarkPacketTrace.DamageKey(combatEvent);
+                    numbers[numbers.Count - 1] = number;
+                }
+#endif
             }
         }
 
@@ -96,6 +106,12 @@ namespace Mmorpg.Client.Ui
                 var progress = age / DamageNumberSeconds;
                 var start = overNameplate ? WorldNameplates.Height * number.NameplateScale : 0f;
                 number.Text.gameObject.SetActive(true);
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+                if (number.Key != null && number.Text.gameObject.activeInHierarchy)
+                {
+                    VisibleHit ??= number.Key;
+                }
+#endif
                 number.Text.rectTransform.anchoredPosition = local + new Vector2(0f, start + (DamageNumberRise * progress));
                 var color = number.Color;
                 color.a = 1f - (progress * progress);
@@ -175,6 +191,9 @@ namespace Mmorpg.Client.Ui
 
         private struct DamageNumber
         {
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            public string Key;
+#endif
             public DamageNumber(
                 TextMeshProUGUI text,
                 ulong targetEntityId,
@@ -182,6 +201,9 @@ namespace Mmorpg.Client.Ui
                 Color color,
                 float startedAt)
             {
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+                Key = null;
+#endif
                 Text = text;
                 TargetEntityId = targetEntityId;
                 Anchor = anchor;

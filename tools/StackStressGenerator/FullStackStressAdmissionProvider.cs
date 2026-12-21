@@ -29,6 +29,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     private StressRedisSnapshot? redisAtSteadyEnd;
     private (long Operations, long Changes)? operationTablesAtRetentionSample;
     private int steadyPlayers;
+    private int livePlayers;
     private int churnLogouts;
     private int churnLogins;
     private StressProcessSampler? gameServiceProcessSampler;
@@ -140,6 +141,19 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         }
 
         await postgresSampler.InitializeAsync(cancellationToken);
+        if (Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_PLAYERS") is { Length: > 0 } directory)
+        {
+            // Prove the database is empty before the real players register.
+            await File.WriteAllTextAsync(Path.Combine(directory, "client.start"), "ready", cancellationToken);
+            using var admission = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            admission.CancelAfter(TimeSpan.FromMinutes(10));
+            while (!File.Exists(Path.Combine(directory, "admit")))
+            {
+                await Task.Delay(250, admission.Token);
+            }
+            livePlayers = 2;
+            await postgresSampler.VerifyAccountCountAsync(livePlayers, cancellationToken);
+        }
         gameServiceProcessSampler = options.GameServiceProcessId is { } gameServiceProcessId
             ? StressProcessSampler.AttachById(gameServiceProcessId, StressProcessSampler.GameServiceProcessName)
             : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
@@ -346,7 +360,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
 
         provisionedAccounts.Clear();
         await postgresSampler.VerifyAccountCountAsync(
-            Volatile.Read(ref registeredBots) + Volatile.Read(ref fixtureAccounts) + (burst?.RegisteredAccounts ?? 0),
+            Volatile.Read(ref registeredBots) + Volatile.Read(ref fixtureAccounts) + (burst?.RegisteredAccounts ?? 0) + livePlayers,
             cancellationToken);
         await postgresSampler.VerifyGameplayInvariantsAsync(
             options.Workload,
@@ -366,7 +380,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
 
     public async Task<StressDriftSample?> SampleDriftAsync(int botsHoldingSession, int botsThatMayHoldSession, CancellationToken cancellationToken)
     {
-        return await postgresSampler.SampleDriftAsync(botsHoldingSession, botsThatMayHoldSession, cancellationToken);
+        return await postgresSampler.SampleDriftAsync(botsHoldingSession + livePlayers, botsThatMayHoldSession + livePlayers, cancellationToken);
     }
 
     // The tables and Redis at one end of the steady interval. A count that fails or times out
@@ -379,7 +393,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         {
             tablesAtSteadyStart = tables;
             redisAtSteadyStart = redis;
-            steadyPlayers = players;
+            steadyPlayers = players + livePlayers;
         }
         else
         {

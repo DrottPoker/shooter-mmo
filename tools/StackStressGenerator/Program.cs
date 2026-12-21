@@ -140,7 +140,8 @@ public static class Program
     {
         try
         {
-            if (args.Length != 4 || args[0] != "--scenario" || args[2] != "--run-folder")
+            bool integrated = args.Length == 5 && args[4] == "--with-client-route";
+            if ((!integrated && args.Length != 4) || args[0] != "--scenario" || args[2] != "--run-folder")
             {
                 throw new StressGeneratorOptionException(
                     "Usage: StackStressGenerator world-variant --scenario <file> --run-folder <dir>");
@@ -148,6 +149,15 @@ public static class Program
 
             var workingDirectory = Directory.GetCurrentDirectory();
             var scenario = StressLoadScenario.Load(Path.GetFullPath(args[1], workingDirectory));
+            if (integrated)
+            {
+                var route = StressLoadScenario.Load(Path.Combine(workingDirectory, "tools/load/client-route.json"));
+                var variant = scenario.WorldVariant ?? throw new InvalidDataException("Expected a playing variant.");
+                scenario = scenario with
+                {
+                    WorldVariant = variant with { Areas = [.. variant.Areas, .. route.WorldVariant!.Areas] }
+                };
+            }
             var variantRoot = Path.Combine(
                 Path.GetFullPath(args[3], workingDirectory),
                 StressLoadPlan.WorldVariantFolderName);

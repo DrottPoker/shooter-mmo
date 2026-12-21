@@ -71,7 +71,7 @@ internal sealed class LoadRunner(string root, string folder)
         return Files.Fingerprint(inputs);
     }
 
-    internal async Task<EnvironmentStamp> Prepare(ResolvedSuite suite, CancellationToken token)
+    internal async Task<EnvironmentStamp> Prepare(ResolvedSuite suite, CancellationToken token, bool integrated = false)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -88,12 +88,13 @@ internal sealed class LoadRunner(string root, string folder)
         await Command("docker", ["version", "--format", "{{.Server.Version}}"], token);
         string commit = await Git(token, "rev-parse", "HEAD");
         string source = await Source(token);
-        foreach (var project in Projects)
+        string[] services = integrated ? [.. Projects, "src/Server/SocialService"] : Projects;
+        foreach (var project in services)
         {
             Console.WriteLine($"Building {project} in Release.");
             await Command("dotnet", ["build", project, "-c", "Release", "--nologo", "-v", "q"], token);
         }
-        string[] builds = [.. Projects, "tools/Benchmark", "tools/StackStressGenerator", "tools/NetworkImpairmentProxy"];
+        string[] builds = [.. services, "tools/Benchmark", "tools/StackStressGenerator", "tools/NetworkImpairmentProxy"];
         string build = Files.Fingerprint(builds.SelectMany(project =>
             Directory.EnumerateFiles(Path.Combine(root, project, "bin", "Release", "net10.0"), "Mmorpg.*.dll")
                 .Order(StringComparer.Ordinal).Select(Files.Hash)).ToArray());
@@ -119,7 +120,7 @@ internal sealed class LoadRunner(string root, string folder)
         });
     }
 
-    private Task<string> Git(CancellationToken token, params string[] args) => Command("git", args, token);
+    internal Task<string> Git(CancellationToken token, params string[] args) => Command("git", args, token);
 
     private Process Start(string file, string[] arguments, string? project = null)
     {
@@ -212,7 +213,11 @@ internal sealed class LoadRunner(string root, string folder)
         }
     }
 
-    internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token)
+    internal Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token) =>
+        Execute(task, attempt, token, null, 0);
+
+    internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token,
+        LiveSession? session, int bots)
     {
         if (ServiceSettings(root) != settings)
         {
@@ -227,16 +232,21 @@ internal sealed class LoadRunner(string root, string folder)
             "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Test-Load.ps1",
             "-Scenario", task.Scenario, "-Network", task.Network, "-BenchmarkId", attempt.Id,
             "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
-            "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds)
+            "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds),
+            .. session == null ? Array.Empty<string>() : new[] { "-Integrated", "-Bots", Number(bots) }
         ], project);
         // Keep service output in the load tool's private logs, outside the index.
         var stdout = Progress(process.StandardOutput);
         var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
         try
         {
+            if (session != null)
+            {
+                await Integrated.Coordinate(root, raw, session, process, token);
+            }
             await process.WaitForExitAsync(token);
         }
-        catch (OperationCanceledException)
+        catch
         {
             // Let the load tool stop the services in order before tearing down Compose.
             Directory.CreateDirectory(raw);

@@ -254,6 +254,14 @@ namespace Mmorpg.Client.App
                     : string.Empty,
                 out var overrideDiagnostic);
             var settings = ClientSettings.From(configuration, build, gameServiceOverride);
+#if MMORPG_CROWD_BENCHMARK
+            if (settings.GameServiceBaseUrl == "http://localhost:5000"
+                && Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_ROLE") is string role
+                && (role == "BenchA" || role == "BenchB"))
+            {
+                settings = settings.WithGameServiceBaseUrl("http://127.0.0.1:5500");
+            }
+#endif
             ClientLog.Info(
                 ClientLogCategory.Client,
                 "Environment " + settings.Environment.Name + " at " + settings.Environment.GameServiceBaseUrl
@@ -1167,7 +1175,7 @@ namespace Mmorpg.Client.App
             if (crowdBenchmark != null)
             {
                 crowdBenchmark.SetWorld(sceneContext, actorPresentation, inventoryController, inventoryWindows,
-                    combatController, combatHud, targetRing);
+                    combatController, combatHud, targetRing, abilityController, corpseController);
             }
 #endif
             AddSceneComponentIfMissing<AbilitiesWindow>(

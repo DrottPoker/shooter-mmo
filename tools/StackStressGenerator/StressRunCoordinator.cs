@@ -162,6 +162,10 @@ public sealed class StressRunCoordinator(
                         ? now
                         : AddDuration(now, options.SteadyDuration);
                     ScheduleChurn();
+                    if (Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_PLAYERS") is { Length: > 0 } directory)
+                    {
+                        File.WriteAllText(Path.Combine(directory, "go"), "steady");
+                    }
                     Console.WriteLine(
                         $"Admission complete with {joined}/{options.BotCount} bots joined and {admissionFailures.Count} HTTP admission failures. Beginning {(joined == 0 ? 0 : options.SteadyDuration.TotalSeconds):0}-second steady interval on {groups.Count} poll thread{(groups.Count == 1 ? string.Empty : "s")}.");
                 }

@@ -194,7 +194,7 @@ $rules = @(
         Checks = @("deps", "gate-helpers"); Reason = "the dependency policy and its fixtures" },
     @{ Pattern = '^tools/load/client-(crowd-mobs|route)\.json$'
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the Mob variant of the client crowd measurement, which a tools test writes" },
-    @{ Pattern = '^tools/(benchmarks/|(Benchmark|Test-Load)\.ps1$)'
+    @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|Test-Load)\.ps1$)'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions and load entry points" },
     @{ Pattern = '^tools/load/'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "load scenarios, the quality boundary, and baselines, which a tools test loads" },

@@ -15,7 +15,8 @@ namespace Mmorpg.Client.App
             ApiClient api,
             string baseUrl,
             string prefix,
-            Action<AuthResponse, CharacterResponse> created)
+            Action<AuthResponse, CharacterResponse> created,
+            Action<LoginAccountRequest> credentials = null)
         {
             // A random name, so reruns against the same database never collide.
             var suffix = Guid.NewGuid().ToString("N").Substring(0, 12);
@@ -48,6 +49,7 @@ namespace Mmorpg.Client.App
                 value => error = value);
             ThrowOnError(error, "creating the character");
             created(account, character);
+            credentials?.Invoke(new LoginAccountRequest { login = username, password = prefix.ToLowerInvariant() + "-" + suffix });
         }
 
         // Registers an account and waits out GameService's auth_busy as the login screen does: the

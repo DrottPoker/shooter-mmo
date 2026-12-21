@@ -3,6 +3,13 @@
 param(
     [string]$Suite = 'v1',
     [Parameter(ParameterSetName = 'Plan')][switch]$Plan,
+    [Parameter(ParameterSetName = 'LivePlan')][switch]$PlanEndToEnd,
+    [Parameter(ParameterSetName = 'Live', Mandatory = $true)][string]$EndToEnd,
+    [Parameter(ParameterSetName = 'Live')][string]$Network = 'normal',
+    [Parameter(ParameterSetName = 'Live')][switch]$Distributed,
+    [Parameter(ParameterSetName = 'Participant', Mandatory = $true)][ValidateSet('client','generator')][string]$Participant,
+    [Parameter(ParameterSetName = 'Participant', Mandatory = $true)][string]$RunDirectory,
+    [Parameter(ParameterSetName = 'Target')][string[]]$Target1000,
     [Parameter(ParameterSetName = 'Quick')][switch]$Quick,
     [Parameter(ParameterSetName = 'Full')][switch]$Full,
     [Parameter(ParameterSetName = 'Task')][string]$Scenario,
@@ -21,6 +28,10 @@ param(
 $ErrorActionPreference = 'Stop'
 [string[]]$arguments = switch ($PSCmdlet.ParameterSetName) {
     'Quick' { 'run', $Suite, 'quick' }
+    'LivePlan' { 'live-plan', $Suite }
+    'Live' { 'live', $Suite, $EndToEnd, $Network, $(if ($Distributed) { 'distributed' } else { 'local' }) }
+    'Participant' { 'participate', $Participant, $RunDirectory }
+    'Target' { 'target'; $Suite; $Target1000 }
     'Full' { 'run', $Suite, 'full' }
     'Task' { 'run', $Suite, $Scenario }
     'Study' { 'run', $Suite, "study.$Study" }

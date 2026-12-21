@@ -4,8 +4,8 @@ Use the benchmark to measure server and client workloads and compare saved
 runs. The [v1 manifest](../tools/benchmarks/suites/v1/manifest.json) is a
 draft. Its server tasks run against a local stack. Replication and Unity
 also have dedicated runners. Import their reports or earlier SocialService
-results. The [implementation plan](BENCHMARK_PLAN.md) tracks end-to-end
-work. A diagnostic server score leaves the
+results. The [integrated runner](#live-stack) measures two real players
+alongside the simulated population. A diagnostic server score leaves the
 [population goal](PROJECT_ARCHITECTURE.md#scale-target) unverified.
 
 ## Running A Suite
@@ -111,6 +111,103 @@ the numbers in history. Route and standing results have different profiles.
 Functional checks carry a diagnostic warning. Compare only matching build
 kinds, quality, resolution, hardware, route version, population and load
 conditions. See [what is replayed](UNITY_CLIENT_ARCHITECTURE.md#client-benchmark-replay).
+
+## Live Stack
+
+The [live cases](../tools/benchmarks/suites/v1/end-to-end.json) belong to
+the selected suite. Copy the suite directory for a new version, change both
+version fields and keep the original definitions available. Preview without
+starting services using `./tools/Benchmark.ps1 -PlanEndToEnd`. The
+[short manual check](MANUAL_TESTING.md#live-stack-benchmark) builds a local
+IL2CPP player and exercises the whole route on one Windows workstation.
+
+Use `-EndToEnd smoke|interruption|five|thirty|churn` and
+`-Network none|good|normal|poor|terrible`.
+The default is normal. The smoke case uses eight bots and a 45-second steady
+window. The interruption case runs eight bots for 90 seconds to cross the
+first scheduled outage on the terrible profile. The other cases use 998
+bots for 300, 1800 and 300 seconds respectively.
+The Unity fighter and walking observer occupy slots in the
+[target mix](BENCHMARK_PLAN.md#target-1000). Both join before bot admission
+and leave after drain. Each complete steady worker interval must show the
+planned population. During churn, 10 percent of bots cycle each minute and
+the allowed population is 900 to 1000. Require bot joins, completions, exact
+role counts, kills, movement, gathering and sales, and zero remaining players
+and peers. Churn also requires both types of rejoin with no state mismatch.
+
+### Three Hosts
+
+Use three separate Windows machines with matching clean checkouts and
+synchronized clocks on a trusted private test network. Build the benchmark
+player once on the client host. Keep ports private. Arrange loopback forwards
+to the server for TCP 5500 and UDP 27035 (27025 for `none`) on both remote
+hosts, plus TCP 56432 and 56379 on the generator. Preserve distinct UDP
+flows. Share only the disposable server run folder with those hosts, with
+read/write access and no offline caching. Service logs are private.
+The server also needs free TCP 5510 for the isolated SocialService. Its
+separate PostgreSQL database and login live in the disposable container.
+
+Run the first command on the server. As soon as it prints the run folder,
+use that folder on the two remote machines, replacing the example path.
+
+```powershell
+./tools/Benchmark.ps1 -EndToEnd five -Distributed
+./tools/Benchmark.ps1 -Participant client -RunDirectory '\\server\load\benchmark-<id>'
+./tools/Benchmark.ps1 -Participant generator -RunDirectory '\\server\load\benchmark-<id>'
+```
+
+Each participant starts its own local executable from its checkout.
+The server allows five minutes for initial contact. An unchanged heartbeat
+for 15 seconds cancels the run. Each surviving host stops its own processes.
+The server tears down the named Compose project. After a server power loss,
+check that project on the recovered host before starting another run.
+
+### Reading Integrated Evidence
+
+The printed `artifacts/load/benchmark-<id>` directory contains the raw
+evidence. The separate `artifacts/benchmarks/integrated/<id>` directory
+contains `integrated.json` and `report.html`. Read the first failure and
+its source, then the checks for each area. Scores are provisional
+percentages of measured checks within each area. A partial set of checks
+can have high percentages. Missing evidence, failed integrity checks
+or a single missed requirement still block capacity. The integrated
+diagnostic does not issue the weighted score of a released suite.
+
+* **Server** uses the [load verdict](STACK_STRESS_TESTING.md#quality-boundary)
+  with its profile adjustments and the population and activity checks above.
+* **Client** uses both release players' live windows. Check p95 and p99
+  frame time, at most one frame over 50 ms per started minute, remote
+  starvation, snapshot delivery and the [per-profile movement bounds](../tools/load/network-client-bounds.json).
+* **End-to-end** correlates operation IDs, movement sequences and cumulative
+  acknowledgements, entity IDs and the same damage amount and remaining
+  health on both screens. Hit events carry no ability ID. The fighter waits
+  for the first hit to appear before starting auto-attack. Ambiguous hits
+  fail correlation. The login measurement begins at login after
+  account setup. Leave and rejoin include a two-second break and a new scene
+  load. A player must retain its authoritative inventory and survive with
+  at least the previous health, allowing regeneration. A silence over a
+  second ends on the next owner snapshot. The terrible profile also needs
+  observed outage drops and recovery on both players in windows of 90 seconds
+  or longer. Count gaps from 90 percent of the scheduled outage through its
+  duration plus the response budget. A missing action always fails correlation.
+
+The participants exchange clock probes with the server. Each request and
+reply also bounds the offset between worker and client clocks. Intersect
+the intervals and reject inconsistent or overly uncertain measurements.
+Input-to-frame times use the shared client clock. Worker times use only
+the server clock. The evidence cannot support a cross-host precision finer
+than half the offset interval. Treat the response limits as draft budgets.
+
+Run each of `five`, `thirty` and `churn` three times with `-Distributed`
+and the normal profile. Supply the nine distinct raw directories as an
+array to `./tools/Benchmark.ps1 -Target1000 $directories`. The command
+re-reads the evidence, checks the build, machine identities, graphics
+settings and configuration and writes `target.json` and a comparison
+chart. To inspect one raw directory again, run
+`./tools/Benchmark.ps1 -Analyze <directory>`. Both commands check the
+receipt recorded after cleanup before re-reading the files.
+Only three complete passing sets qualify. Dense challenge tests
+stay separate. Keep these directories private and unchanged.
 
 ## Saved Runs
 

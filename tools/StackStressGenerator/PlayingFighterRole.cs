@@ -82,6 +82,7 @@ public sealed class FighterRole : PlayingRoleBase
     private ulong strikeTarget;
     private uint strikeTick;
     private long strikeTimestamp;
+    private readonly Dictionary<string, TimeSpan> awaitingCooldown = new(StringComparer.Ordinal);
     public PlayingMetrics? Focus { get; init; }
 
     public FighterRole(PlayingGround home, bool teleport, Random random, PlayingGround? town = null)
@@ -115,6 +116,7 @@ public sealed class FighterRole : PlayingRoleBase
     protected override void ResumeRole(TimeSpan now)
     {
         walker?.Resume(now);
+        awaitingCooldown.Clear();
         var recovering = state is FighterState.Dead or FighterState.Recover || lootingOwnCorpse;
         target = 0;
         corpse = Guid.Empty;
@@ -137,6 +139,11 @@ public sealed class FighterRole : PlayingRoleBase
 
     protected override void OnOutcome(IPlayingBotBody body, PlayingIntentOutcome outcome, TimeSpan now)
     {
+        // The acceptance can arrive before the owner's updated cooldowns, especially after loss.
+        if (outcome.Succeeded && body.GameData.Abilities.TryGetValue(outcome.Operation, out var ability))
+        {
+            awaitingCooldown[outcome.Operation] = now + TimeSpan.FromSeconds(ability.CastTimeSeconds + ability.CooldownSeconds);
+        }
         switch (outcome.Operation)
         {
             case PlayingOperations.HeavyStrike when outcome.Succeeded && Focus != null:
@@ -424,7 +431,7 @@ public sealed class FighterRole : PlayingRoleBase
                 strikeTarget = target;
                 strikeTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
             }
-            TryUseAbility(body, PlayingOperations.HeavyStrike, target);
+            TryUseAbility(body, PlayingOperations.HeavyStrike, target, now);
         }
     }
 
@@ -453,11 +460,11 @@ public sealed class FighterRole : PlayingRoleBase
         }
         else if (HealthShare(body) < RestHealthShare)
         {
-            TryUseAbility(body, PlayingOperations.Mend, 0);
+            TryUseAbility(body, PlayingOperations.Mend, 0, now);
         }
     }
 
-    private static void TryUseAbility(IPlayingBotBody body, string id, ulong targetId)
+    private void TryUseAbility(IPlayingBotBody body, string id, ulong targetId, TimeSpan now)
     {
         var view = body.View;
         if (view.AbilityState is not { } state
@@ -477,10 +484,15 @@ public sealed class FighterRole : PlayingRoleBase
         {
             if (cooldown.AbilityId == id && cooldown.EndTick > view.LatestServerTick)
             {
+                awaitingCooldown.Remove(id);
                 return;
             }
         }
 
+        if (awaitingCooldown.TryGetValue(id, out var deadline) && now < deadline)
+        {
+            return;
+        }
         body.UseAbility(id, targetId);
     }
 
