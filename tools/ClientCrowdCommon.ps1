@@ -152,6 +152,23 @@ function Get-PendingCrowdRequests([string]$Folder) {
         })
 }
 
+function Assert-CrowdRoute($Result, [int]$Count) {
+    if ($Result.replayVersion -ne 1 -or $Result.packets -le 0 -or $Result.worldReloadSeconds -le 0 -or
+        $Result.effects.Count -ne 3 -or $Result.shownPlayers.Count -ne 3 -or $Result.shownMobs.Count -ne 3) {
+        throw "Incomplete route."
+    }
+    foreach ($index in 0..2) {
+        if ($Result.shownPlayers[$index] -ne $Count -or $Result.shownMobs[$index] -le 0 -or
+            $Result.shownMobs[$index] -ne $Result.shownMobs[0] -or $Result.effects[$index] -le 0 -or
+            $Result.effects[$index] -ne $Result.effects[0]) { throw "Route population or effects mismatch." }
+    }
+    foreach ($phase in @("standing", "inventory", "exploration", "town-entry", "fast-turns", "combat-approach", "combat-live", "combat-replay-1", "combat-replay-2")) {
+        if (@($Result.phases | Where-Object { $_.phase -eq $phase -and $_.framesMs.count -gt 0 }).Count -ne 1) {
+            throw "Missing route measurement for $phase."
+        }
+    }
+}
+
 function Assert-CrowdMemoryCycles($Samples, [int]$Count, [int]$Cycles) {
     if (@($Samples).Count -ne 1 + 2 * $Cycles) {
         throw "Incomplete standalone memory recording."

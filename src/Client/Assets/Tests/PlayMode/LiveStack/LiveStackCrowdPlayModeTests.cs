@@ -134,6 +134,20 @@ namespace Mmorpg.Client.Tests.PlayMode
             yield return PlayModeClient.WaitForContent();
             var bootstrap = Object.FindAnyObjectByType<ClientBootstrap>();
             var hub = bootstrap.GetComponent<RealtimeSimulationClient>();
+#if UNITY_EDITOR
+            var route = Environment.GetEnvironmentVariable("MMORPG_CROWD_ROUTE");
+            if (route == "1" || route == "check")
+            {
+                var runner = bootstrap.AttachCrowdBenchmark();
+                yield return runner.Run();
+                Assert.That(File.Exists(Path.Combine(results, "crowd.passed")), Is.True);
+                foreach (var moment in new[] { "crowd", "inventory", "gate", "reloaded", "combat-0", "combat-1", "combat-2" })
+                {
+                    Assert.That(File.Exists(Path.Combine(results, "crowd-" + label + "-" + moment + ".png")), Is.True, moment);
+                }
+                yield break;
+            }
+#endif
             var measurements = bootstrap.Measurements;
             api = new ApiClient(10);
 

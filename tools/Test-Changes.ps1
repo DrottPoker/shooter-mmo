@@ -192,7 +192,7 @@ $rules = @(
         Checks = @("blender-python"); Reason = "a retarget map, which the art pipeline's Python tests read" },
     @{ Pattern = '^tools/Verify-DependencyPolicy\.ps1$'
         Checks = @("deps", "gate-helpers"); Reason = "the dependency policy and its fixtures" },
-    @{ Pattern = '^tools/load/client-crowd-mobs\.json$'
+    @{ Pattern = '^tools/load/client-(crowd-mobs|route)\.json$'
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the Mob variant of the client crowd measurement, which a tools test writes" },
     @{ Pattern = '^tools/(benchmarks/|(Benchmark|Test-Load)\.ps1$)'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions and load entry points" },

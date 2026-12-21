@@ -98,6 +98,41 @@ public sealed class BenchmarkStudyTests : IDisposable
     }
 
     [Fact]
+    public void LiveAndReplayRequireFullPresentationAndOmitUnavailableMeasurements()
+    {
+        string path = Path.Combine(folder.FullName, "route.json");
+        var frames = new { count = 10, p99 = 24 };
+        var missing = new { count = 0, p99 = 0 };
+        var result = new
+        {
+            expectedBots = 12,
+            summary = new { },
+            diagnosticOnly = true,
+            replayVersion = 1,
+            effects = new[] { 4, 4, 4 },
+            shownPlayers = new[] { 12, 12, 12 },
+            shownMobs = new[] { 3, 3, 3 },
+            phases = new[] { "combat-live", "combat-replay-1", "combat-replay-2" }
+                .Select(phase => new { phase, framesMs = frames, cpuMs = frames, gpuMs = missing }).ToArray()
+        };
+        Files.Write(path, result);
+        var rows = StudyReport.Read(path).ToArray();
+        Assert.Equal(4, rows.Length);
+        Assert.All(rows.Skip(1), row =>
+        {
+            Assert.Equal(24, row.Metrics["framesMs.p99"]);
+            Assert.False(row.Metrics.ContainsKey("gpuMs.p99"));
+        });
+        foreach (var counts in new[] { result.shownMobs, result.shownPlayers, result.effects })
+        {
+            counts[1]--;
+            Files.Write(path, result);
+            Assert.Throws<InvalidDataException>(() => Import.Read(path));
+            counts[1]++;
+        }
+    }
+
+    [Fact]
     public void ChartEscapesLabelsAndDistinguishesZeroFromMissing()
     {
         StudyReport.Write(folder.FullName, "Study", [

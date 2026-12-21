@@ -32,6 +32,81 @@ namespace Mmorpg.Client.Networking
         private RealtimeProgressionChannel progression;
         private RealtimeCharacterStatsChannel characterStats;
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        private RealtimePresenceRegistry benchmarkPresence;
+        private CrowdReplay recording;
+        private double captureTime;
+        private CrowdReplay replay;
+        private double replayTime;
+        private int cursor;
+
+        public CrowdReplay StartPresentationCapture()
+        {
+            recording = new CrowdReplay();
+            foreach (var player in players.SpawnedEntities)
+            {
+                recording.Capture(RealtimeProtocol.EncodeEntitySpawn(player), -1);
+            }
+            foreach (var actor in worldActors.SpawnedWorldActors)
+            {
+                recording.Capture(RealtimeProtocol.EncodeWorldActorSpawn(actor), -1);
+            }
+            captureTime = Time.realtimeSinceStartupAsDouble;
+            return recording;
+        }
+
+        public void FinishPresentationCapture(string file)
+        {
+            var duration = (float)(Time.realtimeSinceStartupAsDouble - captureTime);
+            connection.Stop();
+            recording.Save(file, duration);
+            recording = null;
+        }
+
+        public void ClearPresentation()
+        {
+            if (connection.IsStarted)
+            {
+                throw new InvalidOperationException("Replay requires a stopped transport.");
+            }
+            replay = null;
+            benchmarkPresence.Clear("benchmark_reset");
+        }
+
+        public void SeedPresentation(CrowdReplay trace)
+        {
+            if (connection.IsStarted)
+            {
+                throw new InvalidOperationException("Replay requires a stopped transport.");
+            }
+            cursor = trace.DispatchThrough(0, -1, ReplayPacket);
+        }
+
+        public void StartPresentationReplay(CrowdReplay trace)
+        {
+            if (connection.IsStarted)
+            {
+                throw new InvalidOperationException("Replay requires a stopped transport.");
+            }
+            replay = trace;
+            replayTime = Time.realtimeSinceStartupAsDouble;
+        }
+
+        public bool PresentationComplete => replay != null && cursor == replay.Count &&
+            Time.realtimeSinceStartupAsDouble - replayTime >= replay.Duration;
+
+        private void ReplayPacket(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryReadMessageType(packet, out var type) ||
+                !RealtimeProtocol.TryGetDescriptor(type, out var descriptor))
+            {
+                throw new InvalidOperationException("Missing replay descriptor.");
+            }
+            messages.Dispatch(packet, descriptor.Channel, descriptor.Delivery == RealtimeDelivery.Unreliable
+                ? DeliveryMethod.Unreliable : DeliveryMethod.ReliableOrdered);
+        }
+#endif
+
         public RealtimeSession Session
         {
             get { return Composed().session; }
@@ -160,6 +235,12 @@ namespace Mmorpg.Client.Networking
             }
 
             connection.Poll();
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            if (replay != null)
+            {
+                cursor = replay.DispatchThrough(cursor, (float)(Time.realtimeSinceStartupAsDouble - replayTime), ReplayPacket);
+            }
+#endif
             session.EndFrame();
         }
 
@@ -190,6 +271,9 @@ namespace Mmorpg.Client.Networking
             connection = new RealtimeConnection(transport);
             diagnostics = new RealtimeDiagnostics(connection, clock);
             var presence = new RealtimePresenceRegistry();
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            benchmarkPresence = presence;
+#endif
             session = new RealtimeSession(connection, settings, clock, diagnostics, presence);
             var sender = new RealtimeSender(connection, session, diagnostics);
             messages = new RealtimeMessageTable(session);
@@ -218,6 +302,9 @@ namespace Mmorpg.Client.Networking
 
         private void OnTransportReceived(byte[] packet, byte channel, DeliveryMethod deliveryMethod)
         {
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            recording?.Capture(packet, (float)(Time.realtimeSinceStartupAsDouble - captureTime));
+#endif
             session.OnPacketReceived(packet.Length);
             messages.Dispatch(packet, channel, deliveryMethod);
         }

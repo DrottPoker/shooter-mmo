@@ -1,10 +1,10 @@
 # MMO Benchmark
 
-Use the benchmark to measure individual server tasks and compare saved
+Use the benchmark to measure server and client workloads and compare saved
 runs. The [v1 manifest](../tools/benchmarks/suites/v1/manifest.json) is a
-draft. Its server tasks run against a local stack. Replication, SocialService
-and Unity crowd reports are historical inputs. The
-[implementation plan](BENCHMARK_PLAN.md) tracks live client and end-to-end
+draft. Its server tasks run against a local stack. Replication and Unity
+also have dedicated runners. Import their reports or earlier SocialService
+results. The [implementation plan](BENCHMARK_PLAN.md) tracks end-to-end
 work. A diagnostic server score leaves the
 [population goal](PROJECT_ARCHITECTURE.md#scale-target) unverified.
 
@@ -94,6 +94,21 @@ This is a diagnostic view of raw results, including failed and invalid runs.
 It does not establish comparability, change scores or add history entries.
 The load status uses the generator boundary and any available recovery data.
 Use a suite run for the additional activity and environment checks.
+
+## Client Route
+
+Use the [local crowd runner](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
+to verify the visual sequence in Editor Play Mode and measure a separate
+local IL2CPP release. Follow the [manual check](MANUAL_TESTING.md#client-benchmark-route).
+The client run is independent of the weighted server tasks.
+
+Pass the resulting `crowd-player-*.json` file to
+`./tools/Benchmark.ps1 -Analyze <file>` for a chart of each window, including
+the live encounter and both replays. Use `-Import` on that file to keep
+the numbers in history. Route and standing results have different profiles.
+Functional checks carry a diagnostic warning. Compare only matching build
+kinds, quality, resolution, hardware, route version, population and load
+conditions. See [what is replayed](UNITY_CLIENT_ARCHITECTURE.md#client-benchmark-replay).
 
 ## Saved Runs
 

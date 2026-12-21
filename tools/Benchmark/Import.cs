@@ -120,6 +120,7 @@ internal static class Import
             selection = Files.Id(Text(root, "mode") ?? "crowd");
             Profile(root, "expectedBots", "expectedMobs", "mobActorId", "standing", "runtime", "platform",
                 "developmentBuild", "screenWidth", "screenHeight", "graphicsDevice", "graphicsApi", "processor",
+                "diagnosticOnly", "scene", "replayVersion",
                 "processorCount", "systemMemoryMegabytes", "qualityLevel", "vSyncCount", "targetFrameRate");
             if (!profile.ContainsKey("graphicsApi"))
             {
@@ -130,6 +131,60 @@ internal static class Import
             if (crowd.ValueKind == JsonValueKind.Object)
             {
                 Frames(crowd, "");
+            }
+            if (Boolean(root, "diagnosticOnly") == true)
+            {
+                warnings.Add("Functional check on an uncontrolled host. Do not compare performance.");
+            }
+            if (root.TryGetProperty("replayVersion", out var version) && version.GetInt32() != 0)
+            {
+                if (version.GetInt32() != 1)
+                {
+                    throw new InvalidDataException("Unknown replay schema.");
+                }
+                selection = "client-route";
+                ValidateReplay(root);
+                Numbers(root, "", "packets", "worldLoadSeconds", "worldReloadSeconds");
+                foreach (string key in new[] { "effects", "shownPlayers", "shownMobs" })
+                {
+                    var recorded = root.GetProperty(key);
+                    values["combat-live." + key] = recorded[0].GetInt32();
+                    values["combat-replay-1." + key] = recorded[1].GetInt32();
+                    values["combat-replay-2." + key] = recorded[2].GetInt32();
+                }
+                if (root.TryGetProperty("memory", out var memory) && memory.ValueKind == JsonValueKind.Array)
+                {
+                    int sample = 0;
+                    profile["memorySamples"] = memory.GetArrayLength().ToString(CultureInfo.InvariantCulture);
+                    foreach (var point in memory.EnumerateArray())
+                    {
+                        Numbers(point, $"memory-{sample++}.", "knownBots", "bodyMeshes", "bodyMaterials", "bodyGarments",
+                            "bodyAttachments", "allocatedMegabytes", "reservedMegabytes", "managedHeapMegabytes");
+                    }
+                }
+            }
+            if (root.TryGetProperty("phases", out var windows) && windows.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var phase in windows.EnumerateArray())
+                {
+                    string name = Files.Id(phase.GetProperty("phase").GetString()!);
+                    string prefix = name + ".";
+                    Numbers(phase, prefix, "seconds", "low1Fps", "low01Fps", "stallsOver50Ms",
+                        "collections", "heapBytes", "allocatedBytes", "graphicsDriverBytes");
+                    foreach (string key in new[] { "framesMs", "cpuMs", "gpuMs" })
+                    {
+                        var stats = phase.GetProperty(key);
+                        if (stats.GetProperty("count").GetInt32() > 0)
+                        {
+                            Numbers(stats, prefix + key + ".", "count", "average", "p50", "p95", "p99", "maximum");
+                        }
+                    }
+                }
+            }
+            if (selection == "client-route" && new[] { "combat-live", "combat-replay-1", "combat-replay-2" }
+                .Any(name => !values.ContainsKey(name + ".framesMs.p99")))
+            {
+                throw new InvalidDataException("Missing live or replay frames.");
             }
             foreach (string key in new[] { "arrival", "returnArrival" })
             {
@@ -209,6 +264,20 @@ internal static class Import
             if (element.TryGetProperty("frameMilliseconds", out var frames))
             {
                 Numbers(frames, prefix + "frameMs.", "p50", "p95", "p99", "maximum");
+            }
+        }
+    }
+
+    private static void ValidateReplay(JsonElement data)
+    {
+        int expected = data.GetProperty("expectedBots").GetInt32();
+        foreach (string name in new[] { "effects", "shownPlayers", "shownMobs" })
+        {
+            var counts = data.GetProperty(name).EnumerateArray().Select(c => c.GetInt32()).ToArray();
+            if (counts.Length != 3 || counts[0] <= 0 || counts.Distinct().Count() != 1 ||
+                name == "shownPlayers" && counts[0] != expected)
+            {
+                throw new InvalidDataException($"Missing or inconsistent {name} in the client route.");
             }
         }
     }

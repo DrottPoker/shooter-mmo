@@ -5007,6 +5007,53 @@ if the client disconnects, a check fails or the population shrinks.
 The [release command](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 builds the executable once and restarts it for each population.
 
+#### Client Benchmark Replay
+
+In the [route](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd),
+`ClientBootstrap` passes the live World, actor presentation, inventory,
+combat controller, target ring and HUD to the same driver in Editor tests
+and in the local benchmark build. Both use a real character, inventory
+transaction and combat target. The runner navigates through the south
+gate, turns the orbit camera, reloads the World through Addressables,
+and approaches a passive wolf. A disconnect or missing crowd fails the
+sequence. Normal player builds exclude the driver, capture and replay.
+Changes to this instrumentation require rebuilding the local benchmark.
+Server workloads, analysis and compatible World variants can change
+independently of player distributions.
+
+For the stationary combat window, the v1 binary file starts with the
+trace and protocol versions, duration and packet count. Each record holds
+a relative time, length and presentation payload. Initial player and
+World actor presence and combat states have time -1. The timed stream
+includes remote snapshots, actor lifecycle and appearance messages,
+combat states including the owner's target, and combat events.
+It excludes authentication, transport keys, input, chat and inventory.
+Keep traces private because presence includes names and identifiers.
+
+After capture the driver stops the socket, clears presence and combat
+state, replays the initial records and waits for the same player bodies
+and Mob models. It dispatches the remaining records at their relative
+times through the normal message table and scene presenters. Each pass
+reads the file again, requires the target ring and combat effects, and
+checks the final identities and the number of damage labels against live.
+The observer stays in the same scene. This measures presentation without
+live delivery, excludes login and server simulation, and does not promise
+identical frame times or pixel output. Replay is local to the recorded
+observation. It cannot issue new actions.
+
+Frame windows report nearest-rank p95 and p99, counts over 50 ms, GC
+collections, managed and allocated memory and graphics driver allocation.
+The 1% and 0.1% lows use 1,000 divided by the mean milliseconds of the
+slowest fraction, rounding the frame count up. Short windows may have
+only one tail frame. Unity frame timing is enabled for the separate
+benchmark build and the setting restored afterwards. CPU and GPU
+distributions use new frame timing samples only. A zero count means
+unavailable. The Windows monitor records player working set, private
+memory and dedicated GPU memory when available in `load.csv`.
+Editor checks render selected camera views. Only the standalone player
+measures normal screen rendering. Keep scene load, arrival and return
+times separate from steady play.
+
 #### Unity 6.7 Crowd Comparison
 
 On 2026-12-19 we rebuilt the last pre-upgrade client (`c7c07b97`,

@@ -103,6 +103,25 @@ public sealed class StressWorldVariantTests
         }
     }
 
+    [Fact]
+    public void TheClientRouteKeepsTheTownCollisionAndAddsMeleeTargets()
+    {
+        var scenario = StressLoadScenario.Load(Path.Combine(RepositoryPaths.Root, "tools", "load", "client-route.json"));
+        var area = Assert.Single(scenario.WorldVariant!.Areas);
+        Assert.Equal("mob.grey_wolf", area.ActorId);
+        var folder = TemporaryFolder();
+        try
+        {
+            var result = StressWorldVariant.Write(scenario, Path.Combine(folder, "world-variant"), RepositoryPaths.Root, TextWriter.Null);
+            Assert.Equal(4, result.AddedInstances);
+            Assert.True(result.KeepsCollisionRevision);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // The walking Mobs of tools/Measure-ClientCrowd.ps1: every area walks its own patrol, and
     // Mobs leave the collision alone, so a Unity client can join the variant and watch them.
     [Fact]

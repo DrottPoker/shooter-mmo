@@ -34,8 +34,15 @@ namespace Mmorpg.Client.App
         // The client measurements, which the Debug menu reads and which record to files below
         // the persistent data path on request.
         private ClientMeasurements measurements;
-#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
         private CrowdBenchmarkRunner crowdBenchmark;
+
+        public CrowdBenchmarkRunner AttachCrowdBenchmark()
+        {
+            crowdBenchmark = GetOrAddComponent<CrowdBenchmarkRunner>();
+            crowdBenchmark.Initialize(this, simulationClient);
+            return crowdBenchmark;
+        }
 #endif
 
         private string previousSceneName;
@@ -228,8 +235,7 @@ namespace Mmorpg.Client.App
                 Path.Combine(Application.persistentDataPath, ClientMeasurements.FolderName));
             GetOrAddComponent<ClientMeasurementDriver>().Initialize(measurements);
 #if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
-            crowdBenchmark = GetOrAddComponent<CrowdBenchmarkRunner>();
-            crowdBenchmark.Initialize(this, simulationClient);
+            AttachCrowdBenchmark();
 #endif
             previousSceneName = SceneManager.GetActiveScene().name;
         }
@@ -930,9 +936,6 @@ namespace Mmorpg.Client.App
                 StartCoroutine(WaitForWorld(scene, sceneContext));
             }
 
-#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
-            crowdBenchmark.SetWorld(sceneContext);
-#endif
             AddSceneComponentIfMissing<GameMenu>(
                 menu => menu.Initialize(windowManager, uiTheme, texts, worldExit, graphics));
             AddSceneComponentIfMissing<TemporaryDebugMenu>(
@@ -1109,7 +1112,7 @@ namespace Mmorpg.Client.App
             // approach of its attacks.
             abilityController.SetTargetSource(combatTargeting);
             combatTargeting.SetCastSource(abilityController);
-            AddSceneComponentIfMissing<TargetRingPresentation>(
+            var targetRing = AddSceneComponentIfMissing<TargetRingPresentation>(
                 ring => ring.Initialize(
                     combatTargeting,
                     combatantViews,
@@ -1160,6 +1163,13 @@ namespace Mmorpg.Client.App
                     inventoryWindows,
                     texts,
                     actionBarController));
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            if (crowdBenchmark != null)
+            {
+                crowdBenchmark.SetWorld(sceneContext, actorPresentation, inventoryController, inventoryWindows,
+                    combatController, combatHud, targetRing);
+            }
+#endif
             AddSceneComponentIfMissing<AbilitiesWindow>(
                 window => window.Initialize(
                     uiTheme,

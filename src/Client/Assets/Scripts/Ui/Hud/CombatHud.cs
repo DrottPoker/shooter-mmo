@@ -93,6 +93,9 @@ namespace Mmorpg.Client.Ui
         private DeathOverlay deathOverlay;
         private WorldHealthBars healthBars;
         private FloatingDamageNumbers damageNumbers;
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public int BenchmarkEffects => damageNumbers?.CreatedEffects ?? 0;
+#endif
         private InventoryWindows inventoryWindows;
         private AbilityDragCoordinator abilityDrag;
         private SlotBarDragDrop<AbilityBar> barDragDrop;

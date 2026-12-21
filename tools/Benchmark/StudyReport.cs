@@ -46,6 +46,20 @@ internal static class StudyReport
         var report = Import.Read(source);
         var notes = report.Warnings.ToList();
         string commit = report.Commit ?? "unknown";
+        if (report.Kind == "crowd" && report.Selection == "client-route")
+        {
+            yield return new("World", commit, "Diagnostic", [.. notes],
+                report.Values.Where(p => !p.Key.Contains('.')).ToDictionary());
+            foreach (var group in report.Values.Where(p => p.Key.Contains('.')).GroupBy(p => p.Key.Split('.')[0]))
+            {
+                if (group.Key != "frameMs")
+                {
+                    yield return new(group.Key, commit, "Diagnostic", [],
+                        group.ToDictionary(p => p.Key[(group.Key.Length + 1)..], p => p.Value));
+                }
+            }
+            yield break;
+        }
         if (report.Kind == "replication")
         {
             string path = Directory.Exists(source) ? Path.Combine(source, "result.json") : source;
