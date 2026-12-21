@@ -11,7 +11,12 @@ internal sealed record Requirement(string Area, string Name, double Actual, doub
 internal sealed record LiveReport(string Id, string Case, string Profile, string Identity, bool Reference,
     Verdict Status, List<Requirement> Checks, ActionTimeline? Timeline, string[] Issues)
 {
+    // The integrated runs record these for both players. Unlike settings never share an identity.
+    private static readonly string[] Graphics = ["graphicsDevice", "graphicsApi", "screenWidth", "screenHeight", "qualityLevel",
+        "targetFrameRate", "vSyncCount", "renderScale", "msaaSamples", "shadowDistance", "shadowResolution", "textureLimit"];
+
     public bool Passed => Status == Verdict.Passed && Checks.Count != 0 && Checks.All(c => c.Met);
+    internal int ExitCode => Passed ? 0 : Status == Verdict.Passed ? 2 : Scoring.ExitCode(Status);
     public string? FirstFailure => Status is Verdict.Incomplete or Verdict.Invalid or Verdict.Critical
         ? Issues.FirstOrDefault() : Checks.Where(c => !c.Met)
             .Select(c => $"{c.Name} measured {c.Actual:F3}, expected {c.Minimum} to {c.Maximum} in {c.Source}")
@@ -77,6 +82,10 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         ActionTimeline? timeline = null;
         try
         {
+            if (stamp.Engine != LoadRunner.Version)
+            {
+                throw new InvalidDataException($"Measured by engine {stamp.Engine}. Engine {LoadRunner.Version} cannot judge it.");
+            }
             if (session.Suite != suite.Version || session.Configuration != Integrated.Configuration(root, suite) ||
                 !Guid.TryParseExact(session.Id, "N", out _) || Path.GetFileName(Path.TrimEndingDirectorySeparator(raw)) != "benchmark-" + session.Id ||
                 !File.Exists(PathOf("cleanup-complete")) || !File.Exists(PathOf("social.checked")) ||
@@ -129,7 +138,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 {
                     bool maximum = rule.Kind == StressRuleKind.Maximum;
                     double limit = item.GetProperty("limit").GetDouble();
-                    Check("server", key, value.GetDouble(), maximum ? 0 : limit, maximum ? limit : long.MaxValue, "summary.json");
+                    // Memory and tables may shrink.
+                    double floor = key is "process_memory_growth" or "retained_table_growth" ? long.MinValue : 0;
+                    Check("server", key, value.GetDouble(), maximum ? floor : limit, maximum ? limit : long.MaxValue, "summary.json");
                 }
             }
             var start = report.GetProperty("steadyStartedAt").GetDateTime();
@@ -157,12 +168,13 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             Check("server", "remaining players", intervals[^1].Players, 0, 0, worker);
             Check("server", "remaining peers", intervals[^1].Peers, 0, 0, worker);
             Check("server", "synthetic players", steady.Max(i => i.Bots), 0, 0, worker);
-            ActivityChecks(trial.Roster(root), observation.Activity, churn, checks);
+            ActivityChecks(trial.Roster(root), observation.Activity, churn, trial.Seconds, checks);
 
             var bounds = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root,
                 "tools/load/network-client-bounds.json"))).GetProperty("profiles").EnumerateArray()
                 .Single(x => x.GetProperty("profile").GetString() == session.Profile);
             var graphics = new List<object>();
+            var windows = new Dictionary<string, (long From, long Until)>();
             foreach (string role in new[] { "BenchA", "BenchB" })
             {
                 string source = role + ".json";
@@ -181,14 +193,14 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 {
                     throw new InvalidDataException($"The live window for {role} differs from the steady load.");
                 }
-                graphics.Add(new[] { "graphicsDevice", "graphicsApi", "screenWidth", "screenHeight", "qualityLevel",
-                    "targetFrameRate", "vSyncCount" }.Select(k => data.GetProperty(k)).ToArray());
+                windows[role] = (began.Ticks, ended.Ticks);
+                graphics.Add(Graphics.Select(k => data.GetProperty(k)).ToArray());
                 var live = data.GetProperty("phases")[0];
                 var frames = live.GetProperty("framesMs");
                 var metrics = data.GetProperty("summary");
                 void Limit(string name, double value, double max, double min = 0) =>
                     Check("client", role + "." + name, value, min, max, source);
-                Limit("windowSeconds", live.GetProperty("seconds").GetDouble(), trial.Seconds + 180, trial.Seconds - 1);
+                Limit("windowSeconds", live.GetProperty("seconds").GetDouble(), trial.Seconds + 5, trial.Seconds - 1);
                 Limit("p95Ms", frames.GetProperty("p95").GetDouble(), limits.FrameP95, 0.01);
                 Limit("p99Ms", frames.GetProperty("p99").GetDouble(), limits.FrameP99, 0.01);
                 Limit("stallsOver50Ms", live.GetProperty("stallsOver50Ms").GetInt32(), Math.Ceiling(trial.Seconds / 60d));
@@ -200,7 +212,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                         : metrics.GetProperty(key);
                     Limit(key, value.GetDouble(), bounds.GetProperty(key).GetDouble());
                 }
-                var silence = metrics.GetProperty("longestSilenceSeconds").GetDouble() * 1000;
+                // The client only calls a gap over a second a silence. The snapshot age covers shorter ones.
+                var silence = Math.Max(metrics.GetProperty("longestSilenceSeconds").GetDouble(),
+                    metrics.GetProperty("largestSnapshotAgeSeconds").GetDouble()) * 1000;
                 Check("endToEnd", role + ".silenceMs", silence, 0, link.OutageMs + link.ResponseMs, source);
                 Check("endToEnd", role + ".remoteStallMs", metrics.GetProperty("longestRemoteStarvationSeconds").GetDouble() * 1000,
                     0, link.OutageMs + link.ResponseMs, source);
@@ -208,7 +222,12 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             identity = Files.Fingerprint(new { stamp, session.Configuration, session.Server, client, generator, graphics });
             timeline = ActionTimeline.Read(new[] { "worker.trace", "BenchA.trace", "BenchB.trace" }
                 .SelectMany(name => File.ReadLines(PathOf(name))).Select(Mark.Parse));
-            timeline = timeline with { Clock = timeline.Clock.Intersect(clientClock) };
+            // World loads block the client for seconds. Only gaps inside the live window are network gaps.
+            timeline = timeline with
+            {
+                Clock = timeline.Clock.Intersect(clientClock),
+                Gaps = timeline.Gaps.Where(g => g.Within(windows[g.Role].From, windows[g.Role].Until)).ToList()
+            };
             timeline.Clock.RequirePrecision(limits.ClockErrorMs);
             if (link.OutageMs > 0 && trial.Seconds >= 90)
             {
@@ -246,7 +265,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     }
 
     internal static void ActivityChecks(Dictionary<string, int> roster, Dictionary<string, int> activity,
-        bool churn, List<Requirement> checks)
+        bool churn, int seconds, List<Requirement> checks)
     {
         void Require(string name, int min, int max = int.MaxValue) => checks.Add(new("server", name,
             activity.GetValueOrDefault(name, -1), min, max, "generator-report.json"));
@@ -260,16 +279,17 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         }
         checks.Add(new("server", "walker actions",
             activity.GetValueOrDefault("steps") + activity.GetValueOrDefault("walkerExplorations"),
-            1, int.MaxValue, "generator-report.json"));
+            ActivityFloor.For("steps", bots, activity, seconds), int.MaxValue, "generator-report.json"));
         foreach (var action in new[] { "kills", "yields", "sales" })
         {
-            Require(action, 1);
+            Require(action, ActivityFloor.For(action, bots, activity, seconds));
         }
         if (churn)
         {
-            Require("leaves", 1);
-            Require("rejoinsBody", 1);
-            Require("rejoinsSaved", 1);
+            foreach (var action in new[] { "leaves", "rejoinsBody", "rejoinsSaved" })
+            {
+                Require(action, ActivityFloor.For(action, bots, activity, seconds));
+            }
             Require("rejoinChecksFailed", 0, 0);
         }
     }
@@ -320,6 +340,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         Files.Write(Path.Combine(directory, "target.json"), new { provisional = true, passed = blocker == null, blocker, reports });
         StudyReport.Write(directory, "Target-1000 - provisional", reports.Select(r => r.Row()).ToArray());
         Console.WriteLine($"Target-1000 {(blocker == null ? "passed." : "not verified. " + blocker)} Evidence in {directory}");
-        return blocker == null ? 0 : 1;
+        // Missing or untrustworthy evidence is not a measured failure.
+        return blocker == null ? 0 : reports.Any(r => r.ExitCode == 1) ? 1 : 2;
     }
 }

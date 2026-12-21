@@ -144,18 +144,20 @@ function Stop-StackProcess($Process, [string]$Name) {
 
     $watch = [Diagnostics.Stopwatch]::StartNew()
     if (-not (Send-ControlC $Process.Id)) {
-        Write-Step "Ctrl+C could not be sent to $Name; ending the process."
+        $result = "Ctrl+C could not be sent to $Name; ended the process."
     }
     elseif ($Process.WaitForExit(30000)) {
         Write-Step ("$Name stopped in {0:N1} s." -f $watch.Elapsed.TotalSeconds)
         return
     }
     else {
-        Write-Step "$Name did not stop on Ctrl+C within 30 seconds; ending the process."
+        $result = "$Name did not stop on Ctrl+C within 30 seconds; ended the process."
     }
 
+    # End it before the progress line, which fails when nobody reads the script's output any more.
     Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
     $null = $Process.WaitForExit(10000)
+    Write-Step $result
 }
 
 function Test-HttpReady([string]$Url) {

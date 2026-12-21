@@ -117,6 +117,7 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
 #   gate-helpers     local result validation, Unity worker and CI reuse tests
 #   unity-restore    tools/ci/Test-UnityCommon.ps1
 #   crowd            tools/ci/Test-ClientCrowdCommon.ps1
+#   load-lifecycle   tools/ci/Test-LoadLifecycle.ps1
 #   art-views        tools/ci/Test-ArtViews.ps1
 #   ci-images        the integration and BuildKit manifests in the CI workflow
 #   observability    tools/Verify-Observability.ps1
@@ -194,6 +195,8 @@ $rules = @(
         Checks = @("deps", "gate-helpers"); Reason = "the dependency policy and its fixtures" },
     @{ Pattern = '^tools/load/client-(crowd-mobs|route)\.json$'
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the Mob variant of the client crowd measurement, which a tools test writes" },
+    @{ Pattern = '^tools/(LoadLifecycle|ci/Test-LoadLifecycle)\.ps1$'
+        Checks = @("load-lifecycle"); Reason = "the rules that stop and clean up a load run, and their check" },
     @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|Test-Load)\.ps1$)'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions and load entry points" },
     @{ Pattern = '^tools/load/'
@@ -806,6 +809,9 @@ try {
     }
     if ($full -or $tokens.Contains("crowd")) {
         $null = Invoke-Check "Client crowd helpers" { (Invoke-Script "ci/Test-ClientCrowdCommon.ps1") -eq 0 }
+    }
+    if ($full -or $tokens.Contains("load-lifecycle")) {
+        $null = Invoke-Check "Load run lifecycle" { (Invoke-Script "ci/Test-LoadLifecycle.ps1") -eq 0 }
     }
     if ($full -or $tokens.Contains("art-views")) {
         $null = Invoke-Check "Game view helpers" { (Invoke-Script "ci/Test-ArtViews.ps1") -eq 0 }

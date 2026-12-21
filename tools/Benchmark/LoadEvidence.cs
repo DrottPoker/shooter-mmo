@@ -54,9 +54,11 @@ internal static class LoadEvidence
     internal static Observation Read(string directory, Attempt attempt, BenchmarkTask task, Workload workload,
         EnvironmentStamp stamp)
     {
-        if (attempt.Status is "critical" || File.Exists(Path.Combine(directory, "crash")))
+        string crash = Path.Combine(directory, "crash");
+        if (attempt.Status is "critical" || File.Exists(crash))
         {
-            return new(attempt.Sample, Verdict.Critical, [], [], ["Service crashed."]);
+            string cause = File.Exists(crash) ? File.ReadAllText(crash).Trim() : "";
+            return new(attempt.Sample, Verdict.Critical, [], [], [cause.Length == 0 ? "Service crashed." : $"Service crashed. {cause}."]);
         }
         try
         {
@@ -216,8 +218,11 @@ internal static class LoadEvidence
         if (report.TryGetProperty("playing", out var playing) && playing.ValueKind == JsonValueKind.Object)
         {
             var moves = playing.GetProperty("steadyCounters");
-            activity["strike"] = Successes("ability.heavy_strike");
-            activity["mend"] = Successes("ability.mend");
+            // Reports from before the steady counters only have totals for the whole run.
+            int Steady(string counter, string operation) =>
+                moves.TryGetProperty(counter, out var count) ? count.GetInt32() : Successes(operation);
+            activity["strike"] = Steady("heavyStrikes", "ability.heavy_strike");
+            activity["mend"] = Steady("mends", "ability.mend");
             if (playing.TryGetProperty("peakVolley", out var volley))
             {
                 activity["volley"] = volley.GetInt32();

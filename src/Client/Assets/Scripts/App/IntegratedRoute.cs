@@ -77,6 +77,7 @@ namespace Mmorpg.Client.App
                 client.Measurements.StartRecording(role, 5f);
                 result.recordingStartUtc = Utc();
                 integratedFrames = new CrowdFrames();
+                StartCoroutine(StopWithLoad(folder, result));
                 if (fighter)
                 {
                     yield return EquipSword();
@@ -95,6 +96,7 @@ namespace Mmorpg.Client.App
                     yield return VisibleDamage();
                 }
 
+                Require(integratedFrames != null, "The encounter outlasted the steady load.");
                 Signal(path + ".played", "complete");
                 var end = Time.realtimeSinceStartup + 2400f;
                 var next = 0f;
@@ -110,10 +112,7 @@ namespace Mmorpg.Client.App
                     }
                     yield return new WaitForSecondsRealtime(0.1f);
                 }
-                result.phases = new[] { integratedFrames.End("live") };
-                integratedFrames = null;
-                result.summary = client.Measurements.StopRecording();
-                result.recordingEndUtc = Utc();
+                yield return Until(() => integratedFrames == null, "End of the steady load");
                 var before = inventory.State.ConfirmedSnapshot.CoherenceSignature();
                 var health = combat.BenchmarkHealth;
                 Require(health > 0, "Missing authoritative health.");
@@ -132,6 +131,21 @@ namespace Mmorpg.Client.App
             File.WriteAllLines(path + ".trace", probe.Lines);
             Signal(path + ".json", JsonUtility.ToJson(result, true));
             Application.Quit(0);
+        }
+
+        // The bots leave after the steady load, so only this window has the full population. The
+        // player goes on until the server asks it to finish.
+        private IEnumerator StopWithLoad(string folder, Result result)
+        {
+            var ended = Path.Combine(folder, "steady.ended");
+            while (!File.Exists(ended))
+            {
+                yield return new WaitForSecondsRealtime(0.1f);
+            }
+            result.phases = new[] { integratedFrames.End("live") };
+            integratedFrames = null;
+            result.summary = client.Measurements.StopRecording();
+            result.recordingEndUtc = Utc();
         }
 
         private static void Signal(string path, string value)
@@ -220,11 +234,12 @@ namespace Mmorpg.Client.App
             var camera = player.PlayerCamera;
             camera.RotateYaw(Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg - camera.Yaw);
             yield return new WaitForSecondsRealtime(0.8f);
+            var damage = StartCoroutine(VisibleDamage());
             probe.Mark("input", "ability", target.ToString());
             Require(skills.TryUseAbility("ability.heavy_strike", target, out var id, out var error), error);
             var key = id.ToString("N");
             yield return Until(() => probe.Confirmed.Contains(key), "Heavy Strike");
-            yield return VisibleDamage();
+            yield return damage;
             probe.Mark("frame", "ability", key);
             Require(combat.TryAttackTarget(target, out _, out error), error);
             yield return Until(() => loot.State.NearbyCorpses.Any(c => c.IsLootable && !c.IsEmpty), "Lootable wolf");
@@ -250,8 +265,14 @@ namespace Mmorpg.Client.App
 
         private IEnumerator VisibleDamage()
         {
-            yield return Until(() => hud.VisibleHit != null, "Damage in the shared encounter", 60);
-            yield return new WaitForEndOfFrame();
+            // The HUD shows the hit after coroutines resume, so look at the end of the same frame.
+            var frame = new WaitForEndOfFrame();
+            var deadline = Time.realtimeSinceStartup + 60f;
+            while (hud.VisibleHit == null)
+            {
+                Require(!failed && Time.realtimeSinceStartup < deadline, "Damage in the shared encounter timed out.");
+                yield return frame;
+            }
             probe.Mark("frame", "damage", hud.VisibleHit);
         }
     }

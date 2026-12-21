@@ -221,6 +221,12 @@ public sealed class StressRunCoordinator(
                 samplingGate.Release();
             }
 
+            if (options.LiveDirectory is { Length: > 0 } live)
+            {
+                // The Unity players stop recording here, before the bots leave.
+                File.WriteAllText(Path.Combine(live, "steady.ended"), "");
+            }
+
             playing?.Metrics.EndSteadyMeasurement(steadyEndedTimestamp);
             foreach (var group in groups)
             {

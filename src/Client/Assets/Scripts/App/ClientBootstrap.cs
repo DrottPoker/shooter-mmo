@@ -161,7 +161,11 @@ namespace Mmorpg.Client.App
         private void Awake()
         {
             config = ClientConfig.Load(out configHandle);
+#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
+            graphics = new ClientGraphics(useSavedOptions: false);
+#else
             graphics = new ClientGraphics();
+#endif
             clientSession = new ClientSession(LoadSettings(config), InstalledContentRevision);
             runtimePrimitiveMaterial = config.RuntimePrimitiveMaterial;
             debugLineMaterial = config.DebugLineMaterial;

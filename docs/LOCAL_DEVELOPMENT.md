@@ -929,6 +929,7 @@ Run individual checks from the repository root in the following order.
 & .\tools\Test-Changes.ps1 -VerifyRules
 & .\tools\ci\Test-UnityCommon.ps1
 & .\tools\ci\Test-ClientCrowdCommon.ps1
+& .\tools\ci\Test-LoadLifecycle.ps1
 & .\tools\ci\Test-ArtViews.ps1
 & .\tools\Verify-DependencyPolicy.ps1
 & .\tools\art\Verify-ArtAssets.ps1
@@ -1066,6 +1067,7 @@ The terminal shows the summary and failures. Both modes select the same checks.
   `tools/ci/Test-ArtViews.ps1`. The client crowd
   measurement, its helpers, and its Mob variant run
   `tools/ci/Test-ClientCrowdCommon.ps1`, the Mob variant also the tool tests.
+  `tools/LoadLifecycle.ps1` runs `tools/ci/Test-LoadLifecycle.ps1`.
   Monitoring configuration runs `tools/Verify-Observability.ps1` and every test
   project, and the test containers' Compose file runs every test project. The
   files of the production-like stack, its Compose files, Dockerfile,

@@ -72,6 +72,9 @@ namespace Mmorpg.Client.Ui
         {
             var playerCamera = views.PlayerCamera;
             var player = views.LocalPlayer;
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            string visibleHit = null;
+#endif
             for (var index = numbers.Count - 1; index >= 0; index--)
             {
                 var number = numbers[index];
@@ -109,7 +112,8 @@ namespace Mmorpg.Client.Ui
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
                 if (number.Key != null && number.Text.gameObject.activeInHierarchy)
                 {
-                    VisibleHit ??= number.Key;
+                    // The loop runs from the newest number, so the oldest one wins.
+                    visibleHit = number.Key;
                 }
 #endif
                 number.Text.rectTransform.anchoredPosition = local + new Vector2(0f, start + (DamageNumberRise * progress));
@@ -117,6 +121,9 @@ namespace Mmorpg.Client.Ui
                 color.a = 1f - (progress * progress);
                 number.Text.color = color;
             }
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            VisibleHit ??= visibleHit;
+#endif
         }
 
         public void Hide()

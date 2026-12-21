@@ -37,6 +37,8 @@ internal sealed record SnapshotGap(string Role, long From, long Until)
 {
     public double Milliseconds => (Until - From) / 10000d;
 
+    internal bool Within(long from, long until) => From >= from && Until <= until;
+
     internal bool Expected(Link link, long outageDrops) =>
         link.OutageMs > 0 && outageDrops > 0 && Milliseconds >= link.OutageMs * 0.9 &&
         Milliseconds <= link.OutageMs + link.ResponseMs;

@@ -19,6 +19,14 @@ internal sealed record ScoreCard(Verdict Verdict, TaskScore[] Tasks, Dictionary<
 
 internal static class Scoring
 {
+    // 1 is a measured failure, 2 is evidence that cannot establish a result.
+    internal static int ExitCode(Verdict verdict) => verdict switch
+    {
+        Verdict.Passed => 0,
+        Verdict.Failed or Verdict.Critical => 1,
+        _ => 2
+    };
+
     internal static decimal Points(Metric metric, decimal value)
     {
         Point previous = metric.Curve[0];
@@ -110,7 +118,7 @@ internal static class Scoring
                     "joined" or "completed" => workload.Bots,
                     "burst" => workload.BurstAccounts,
                     "volley" => 2,
-                    _ => 1
+                    _ => ActivityFloor.For(activity, workload.Bots, sample.Activity, task.DurationSeconds)
                 };
                 if (!sample.Activity.TryGetValue(activity, out int count))
                 {

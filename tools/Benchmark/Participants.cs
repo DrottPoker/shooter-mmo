@@ -56,19 +56,53 @@ internal sealed record ClockProbe(long Before, long Server, long After)
         return new((Server - After) / 10000d, (Server - Before) / 10000d);
     }
 
-    internal static async Task Measure(string raw, string role, CancellationToken token)
+    internal const int Rounds = 5;
+
+    // Keep the shortest of several round trips. Refuse an imprecise clock before any load starts.
+    internal static async Task Measure(string raw, string role, double limitMs, Action pulse, CancellationToken token)
     {
-        long before = DateTime.UtcNow.Ticks;
-        Files.Write(Path.Combine(raw, role + ".ping"), new[] { before });
-        string reply = Path.Combine(raw, role + ".pong");
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        while (!File.Exists(reply))
+        ClockProbe? best = null;
+        for (int round = 1; round <= Rounds; round++)
         {
-            await Task.Delay(5, limit.Token);
+            pulse();
+            long before = DateTime.UtcNow.Ticks;
+            Files.Write(Path.Combine(raw, $"{role}.ping.{round}"), new[] { before });
+            string reply = Path.Combine(raw, $"{role}.pong.{round}");
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(10));
+            while (!File.Exists(reply))
+            {
+                await Task.Delay(5, limit.Token);
+            }
+            var probe = new ClockProbe(before, Files.Read<long[]>(reply).Single(), DateTime.UtcNow.Ticks);
+            if (best == null || probe.After - probe.Before < best.After - best.Before)
+            {
+                best = probe;
+            }
         }
-        var probe = new ClockProbe(before, Files.Read<long[]>(reply).Single(), DateTime.UtcNow.Ticks);
-        Files.Write(Path.Combine(raw, role + ".clock"), probe);
+        double uncertainty = best!.Window().UncertaintyMs;
+        if (uncertainty > limitMs)
+        {
+            throw new InvalidDataException($"Clock uncertainty {uncertainty:F1} ms exceeds {limitMs} ms. " +
+                "Check the shared folder's latency and the SMB client cache settings in docs/BENCHMARK.md.");
+        }
+        Files.Write(Path.Combine(raw, role + ".clock"), best);
+    }
+}
+
+// Answers one participant's probes in order on the server.
+internal sealed class ClockAnswers(string raw, string role)
+{
+    private int round = 1;
+    internal bool Finished => round > ClockProbe.Rounds;
+
+    internal void Answer()
+    {
+        if (!Finished && File.Exists(Path.Combine(raw, $"{role}.ping.{round}")))
+        {
+            Files.Write(Path.Combine(raw, $"{role}.pong.{round}"), new[] { DateTime.UtcNow.Ticks });
+            round++;
+        }
     }
 }
 
@@ -101,6 +135,7 @@ internal static class Participants
         string FileInRun(string name) => Path.Combine(raw, name);
         using (File.Open(FileInRun(role + ".claim"), FileMode.CreateNew, FileAccess.Write)) { }
         var jobs = new List<Process>();
+        using var tree = new ProcessTree(endWithOwner: true);
         bool completed = false;
         try
         {
@@ -117,7 +152,7 @@ internal static class Participants
                 : Path.ChangeExtension(executable, ".dll");
             var participant = new Participant(Environment.MachineName, Files.Hash(binary), StressMachine.Current());
             Pulse();
-            await ClockProbe.Measure(raw, role, token);
+            await ClockProbe.Measure(raw, role, suite.Limits.ClockErrorMs, Pulse, token);
             Files.Write(FileInRun(role + ".json"), participant);
             while (!File.Exists(FileInRun(role + ".start")))
             {
@@ -146,6 +181,7 @@ internal static class Participants
                 }
                 var job = Process.Start(info) ?? throw new IOException($"Cannot start {role}.");
                 jobs.Add(job);
+                tree.Add(job);
                 return job;
             }
 

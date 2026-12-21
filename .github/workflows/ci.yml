@@ -159,6 +159,11 @@ jobs:
         shell: pwsh
         run: ./tools/ci/Test-ClientCrowdCommon.ps1
 
+      # A load run must stop and clean up when the benchmark that started it ends.
+      - name: Verify the load run lifecycle
+        shell: pwsh
+        run: ./tools/ci/Test-LoadLifecycle.ps1
+
       # The helpers of the game views decide what their baseline keys, keeps, and reports.
       - name: Verify the game view helpers
         shell: pwsh

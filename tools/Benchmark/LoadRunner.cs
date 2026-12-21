@@ -9,8 +9,10 @@ namespace Mmorpg.Tools.Benchmark;
 
 internal sealed class LoadRunner(string root, string folder)
 {
-    internal const string Version = "1.0";
+    // Raise when judging or scoring changes. Saved runs only open with the engine that judged them.
+    internal const string Version = "1.1";
     private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService"];
+    private const string Social = "src/Server/SocialService";
     private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
     {
         "SystemRoot", "windir", "SystemDrive", "ComSpec", "Path", "PATHEXT", "PSModulePath",
@@ -19,6 +21,7 @@ internal sealed class LoadRunner(string root, string folder)
         "COMPUTERNAME", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "NUMBER_OF_PROCESSORS", "OS"
     };
     private string? settings;
+    private bool social;
 
     internal static void Isolate(IDictionary<string, string?> environment, string project)
     {
@@ -33,7 +36,7 @@ internal sealed class LoadRunner(string root, string folder)
         environment["COMPOSE_PROJECT_NAME"] = project;
     }
 
-    internal static string ServiceSettings(string root)
+    internal static string ServiceSettings(string root, bool social = false)
     {
         var inputs = new SortedDictionary<string, string>(StringComparer.Ordinal);
         void Include(string path)
@@ -45,7 +48,7 @@ internal sealed class LoadRunner(string root, string folder)
         }
 
         Include(Path.Combine(root, ".env"));
-        foreach (string project in Projects)
+        foreach (string project in social ? [.. Projects, Social] : Projects)
         {
             string relative = Path.Combine(project, "bin", "Release", "net10.0");
             string output = Path.Combine(root, relative);
@@ -54,7 +57,7 @@ internal sealed class LoadRunner(string root, string folder)
                 Include(Path.Combine(folder, "appsettings.json"));
                 Include(Path.Combine(folder, "appsettings.Development.json"));
             }
-            // Both services also search upward from the executable if the root has no .env.
+            // The services also search upward from the executable if the root has no .env.
             if (!inputs.ContainsKey(".env"))
             {
                 for (string? dir = relative; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
@@ -88,7 +91,8 @@ internal sealed class LoadRunner(string root, string folder)
         await Command("docker", ["version", "--format", "{{.Server.Version}}"], token);
         string commit = await Git(token, "rev-parse", "HEAD");
         string source = await Source(token);
-        string[] services = integrated ? [.. Projects, "src/Server/SocialService"] : Projects;
+        social = integrated;
+        string[] services = social ? [.. Projects, Social] : Projects;
         foreach (var project in services)
         {
             Console.WriteLine($"Building {project} in Release.");
@@ -98,12 +102,18 @@ internal sealed class LoadRunner(string root, string folder)
         string build = Files.Fingerprint(builds.SelectMany(project =>
             Directory.EnumerateFiles(Path.Combine(root, project, "bin", "Release", "net10.0"), "Mmorpg.*.dll")
                 .Order(StringComparer.Ordinal).Select(Files.Hash)).ToArray());
-        var content = await Git(token, "rev-parse", "HEAD:content", "HEAD:src/Shared/WorldData");
+        // Bot or proxy changes alter the workload, so they separate profiles like the content does.
+        string[] inputs = ["content", "src/Shared/WorldData", "tools/StackStressGenerator", "tools/NetworkImpairmentProxy"];
+        var content = new
+        {
+            trees = await Git(token, ["rev-parse", .. inputs.Select(path => "HEAD:" + path)]),
+            changes = await Git(token, ["diff", "--binary", "HEAD", "--", .. inputs])
+        };
         if (source != await Source(token) || commit != await Git(token, "rev-parse", "HEAD"))
         {
             throw new InvalidDataException("Checkout changed while building.");
         }
-        settings = ServiceSettings(root);
+        settings = ServiceSettings(root, social);
         return new(commit, (await Git(token, "status", "--porcelain")).Length != 0, source, build,
             Files.Fingerprint(new { content, settings }), machine, Version, Files.Fingerprint(suite));
     }
@@ -219,7 +229,7 @@ internal sealed class LoadRunner(string root, string folder)
     internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token,
         LiveSession? session, int bots)
     {
-        if (ServiceSettings(root) != settings)
+        if (ServiceSettings(root, social) != settings)
         {
             throw new InvalidDataException("Service configuration changed before the sample.");
         }
@@ -232,9 +242,12 @@ internal sealed class LoadRunner(string root, string folder)
             "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Test-Load.ps1",
             "-Scenario", task.Scenario, "-Network", task.Network, "-BenchmarkId", attempt.Id,
             "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
+            "-OwnerProcessId", Number(Environment.ProcessId),
             "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds),
             .. session == null ? Array.Empty<string>() : new[] { "-Integrated", "-Bots", Number(bots) }
         ], project);
+        using var tree = new ProcessTree(endWithOwner: false);
+        tree.Add(process);
         // Keep service output in the load tool's private logs, outside the index.
         var stdout = Progress(process.StandardOutput);
         var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
@@ -267,7 +280,12 @@ internal sealed class LoadRunner(string root, string folder)
         {
             try
             {
-                await Task.WhenAll(stdout, stderr);
+                // Services outlive a killed load tool and keep its output pipes open.
+                if (!File.Exists(Path.Combine(raw, "cleanup-complete")))
+                {
+                    tree.Kill();
+                }
+                await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(30));
             }
             finally
             {
@@ -280,7 +298,7 @@ internal sealed class LoadRunner(string root, string folder)
         {
             return 3;
         }
-        if (ServiceSettings(root) != settings)
+        if (ServiceSettings(root, social) != settings)
         {
             Console.Error.WriteLine("Service configuration changed during the sample.");
             return 4;

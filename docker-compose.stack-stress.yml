@@ -34,6 +34,9 @@ services:
       - "no"
     ports:
       - "127.0.0.1:56379:6379"
+    # The image declares a volume here, which would stay behind after every run.
+    tmpfs:
+      - /data
     healthcheck:
       test:
         - CMD
