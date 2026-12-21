@@ -54,7 +54,7 @@ namespace Mmorpg.Client.Networking
                 RealtimeProtocol.TryGetDescriptor(type, out var descriptor);
                 connection.Send(packet, descriptor.Channel, DeliveryMethod.ReliableOrdered);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
-                BenchmarkProbe.Current?.Sent(packet);
+                session.Benchmark?.Sent(packet);
 #endif
                 diagnostics.RecordSentPacket(packet.Length);
                 if (operationId != Guid.Empty)
@@ -86,7 +86,7 @@ namespace Mmorpg.Client.Networking
         {
             connection.Send(packet, RealtimeProtocol.MovementInputChannel, DeliveryMethod.Sequenced);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
-            BenchmarkProbe.Current?.Sent(packet);
+            session.Benchmark?.Sent(packet);
 #endif
             connection.Flush();
             diagnostics.RecordSentPacket(packet.Length);

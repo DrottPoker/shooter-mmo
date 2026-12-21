@@ -8,7 +8,6 @@ namespace Mmorpg.Client.Networking
     // One instance per standalone player. No disk I/O in the measured packet path.
     public sealed class BenchmarkProbe
     {
-        public static BenchmarkProbe Current { get; set; }
         public readonly List<string> Lines = new List<string>();
         public readonly Dictionary<string, string> Requests = new Dictionary<string, string>();
         public readonly HashSet<string> Confirmed = new HashSet<string>();

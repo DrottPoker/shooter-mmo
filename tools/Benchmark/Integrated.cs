@@ -160,7 +160,8 @@ internal static class Integrated
         profiles = suite.Profiles.Keys.Where(name => name != "none").Select(name =>
             Files.Hash(Path.Combine(StressNetworkProfiles.FolderPath(root), name + ".json"))).ToArray(),
         scenarios = suite.Cases.Values.Select(t => StressLoadScenario.Load(
-            Path.Combine(root, "tools/load/scenarios", t.Scenario + ".json")) with { SourcePath = null }).ToArray()
+            Path.Combine(root, "tools/load/scenarios", t.Scenario + ".json")) with
+        { SourcePath = null }).ToArray()
     });
 
     internal static async Task Coordinate(string root, string raw, LiveSession session, Process process, CancellationToken token)

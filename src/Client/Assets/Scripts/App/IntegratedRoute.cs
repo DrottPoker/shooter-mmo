@@ -39,7 +39,7 @@ namespace Mmorpg.Client.App
             yield return Until(() => client.IsContentReady, "Content", 90);
             var url = session.Settings.GameServiceBaseUrl;
             Require(url == "http://127.0.0.1:5500", "Only the isolated local gateway is supported.");
-            probe = BenchmarkProbe.Current = new BenchmarkProbe(role);
+            probe = hub.Session.Benchmark = new BenchmarkProbe(role);
             using (var api = new ApiClient(15))
             {
                 AuthResponse registration = null;

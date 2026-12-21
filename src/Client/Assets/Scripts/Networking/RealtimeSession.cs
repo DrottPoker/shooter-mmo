@@ -126,6 +126,10 @@ namespace Mmorpg.Client.Networking
 
         public RealtimeConnectionState State { get; private set; }
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public BenchmarkProbe Benchmark { get; set; }
+#endif
+
         public bool IsJoined
         {
             get { return State == RealtimeConnectionState.Joined; }
@@ -800,7 +804,7 @@ namespace Mmorpg.Client.Networking
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
             if (type == RealtimeMessageType.JoinRequest)
             {
-                BenchmarkProbe.Current?.Mark("sent", "login");
+                Benchmark?.Mark("sent", "login");
             }
 #endif
             RealtimeProtocol.TryGetDescriptor(type, out var descriptor);

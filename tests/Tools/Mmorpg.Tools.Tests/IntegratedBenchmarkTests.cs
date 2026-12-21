@@ -21,14 +21,24 @@ public sealed class IntegratedBenchmarkTests
             Assert.Equal(998, trial.Bots);
             var expected = new Dictionary<string, int>
             {
-                ["fighter"] = 400, ["gatherer"] = 200, ["walker"] = 300, ["trader"] = 100
+                ["fighter"] = 400,
+                ["gatherer"] = 200,
+                ["walker"] = 300,
+                ["trader"] = 100
             };
             Assert.Equal(expected, trial.Roster(RepositoryPaths.Root));
             var activity = new Dictionary<string, int>
             {
-                ["joined"] = 998, ["completed"] = 998, ["roles.fighter"] = 399, ["roles.gatherer"] = 200,
-                ["roles.walker"] = 299, ["roles.trader"] = 100, ["kills"] = 1, ["yields"] = 1,
-                ["steps"] = 1, ["sales"] = 1
+                ["joined"] = 998,
+                ["completed"] = 998,
+                ["roles.fighter"] = 399,
+                ["roles.gatherer"] = 200,
+                ["roles.walker"] = 299,
+                ["roles.trader"] = 100,
+                ["kills"] = 1,
+                ["yields"] = 1,
+                ["steps"] = 1,
+                ["sales"] = 1
             };
             var checks = new List<Requirement>();
             LiveReport.ActivityChecks(expected, activity, name == "churn", checks);

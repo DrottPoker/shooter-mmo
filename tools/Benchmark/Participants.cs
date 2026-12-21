@@ -156,10 +156,10 @@ internal static class Participants
                 {
                     var player = Start(["-screen-fullscreen", "0", "-screen-width", "1920", "-screen-height", "1080",
                         "-logFile", FileInRun(name + ".log")], new Dictionary<string, string>
-                    {
-                        ["MMORPG_CROWD_RESULTS"] = raw,
-                        ["MMORPG_BENCHMARK_ROLE"] = name
-                    });
+                        {
+                            ["MMORPG_CROWD_RESULTS"] = raw,
+                            ["MMORPG_BENCHMARK_ROLE"] = name
+                        });
                     logs.Add(player.StandardOutput.BaseStream.CopyToAsync(Stream.Null));
                     logs.Add(player.StandardError.BaseStream.CopyToAsync(Stream.Null));
                 }
