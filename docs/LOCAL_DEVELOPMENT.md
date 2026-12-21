@@ -1681,7 +1681,12 @@ development database retains this data. No service schema changes apply.
 `-CheckRoute` selects the same route as a single functional check, by default
 with twelve bots and ten seconds standing. It reports background disturbance
 without waiting for a quiet host, writes diagnostic evidence and produces
-no comparison table. `-MemoryCycles` is available on either route platform.
+no comparison table. On both route platforms the load monitor checks
+Standing and the rest of the route separately. `-MemoryCycles` is available
+on either platform. To retry an interrupted standalone check, add
+`-ReusePlayer` to `-CheckRoute -PlayerBuild StandaloneRelease`. This runs
+the last local benchmark build, even if the source has changed. Check its
+printed commit. Omit the switch to rebuild.
 The [manual check](MANUAL_TESTING.md#client-benchmark-route) lists commands.
 The normal arena runs below keep their separate settings and baselines.
 

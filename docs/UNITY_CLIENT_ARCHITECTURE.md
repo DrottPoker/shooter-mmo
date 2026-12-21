@@ -5041,7 +5041,9 @@ live delivery, excludes login and server simulation, and does not promise
 identical frame times or pixel output. Replay is local to the recorded
 observation. It cannot issue new actions.
 
-Frame windows report nearest-rank p95 and p99, counts over 50 ms, GC
+The inventory window covers the equipment transaction and 30 frames
+after confirmation. Frame windows report nearest-rank p95 and p99,
+counts over 50 ms, GC
 collections, managed and allocated memory and graphics driver allocation.
 The 1% and 0.1% lows use 1,000 divided by the mean milliseconds of the
 slowest fraction, rounding the frame count up. Short windows may have

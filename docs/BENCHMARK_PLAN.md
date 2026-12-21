@@ -98,14 +98,14 @@ limits to run a test.
     study and complete extremes and endurance studies on a quiet machine.
     Inspect both the 30-minute and two-hour trends before drawing capacity
     or long-term stability conclusions.
-- [ ] **07. Automate the Unity client.** Extend the standalone IL2CPP
+- [x] **07. Automate the Unity client.** Extend the standalone IL2CPP
   [crowd benchmark](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance) beyond
   Standing. Script camera paths, exploration, town entry, crowd arrival,
   departure and return, fast turns, combat, Mobs, effects, gear changes,
   inventory and World reloads. Check population and visible behavior in
   Play Mode against the local stack. Measure a release build with the test
   driver excluded from player distributions.
-- [ ] **08. Isolate client costs.** Replay versioned server inputs through
+- [x] **08. Isolate client costs.** Replay versioned server inputs through
   the same presentation paths as live play. Compare equivalent live and
   replay sequences. Reject missing actors or effects. Collect
   [client measurements](UNITY_CLIENT_ARCHITECTURE.md#client-measurements),

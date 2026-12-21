@@ -44,7 +44,10 @@ internal static class ServerMeasurements
         Add("inKiBPerPlayerSecond", rows.Sum(r => r.BytesIn) / playerSeconds / 1024);
         Add("completionQueuePeak", rows.Max(r => r.MaximumCompletedOperationBacklog));
         Add("corpseQueuePeak", rows.Max(r => r.MaximumCorpseMutationBacklog));
-        Add("mobQueuePeak", rows.Max(r => r.MobPathQueue ?? 0));
+        if (rows.All(r => r.MobPathQueue.HasValue))
+        {
+            Add("mobQueuePeak", rows.Max(r => r.MobPathQueue!.Value));
+        }
         Add("tickP99BoundMs", rows.Max(r => r.Tick!.P99Ms));
         if (rows.All(r => r.Tick!.SampleP99Ms.HasValue))
         {
@@ -93,6 +96,10 @@ internal static class ServerMeasurements
         }
         using var recovery = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "recovery.json")));
         var samples = recovery.RootElement.EnumerateArray().ToArray();
+        if (samples.Length > 0 && samples[0].TryGetProperty("requestedSeconds", out var requested))
+        {
+            recoverySeconds = Math.Max(recoverySeconds, requested.GetInt32());
+        }
         if (samples.Length < 2 || samples[^1].GetProperty("seconds").GetDouble() < recoverySeconds)
         {
             return (Verdict.Incomplete, "Recovery observation ended early.");
@@ -111,6 +118,7 @@ internal static class ServerMeasurements
             Add(service + ".idleMiB", Memory(samples[^1]));
             Add(service + ".recoveryDeltaMiB", Memory(samples[^1]) - Memory(samples[0]));
         }
+        Add("recoverySeconds", (until - after).TotalSeconds);
         Add("idleCpuCores", idle[^1].CpuSingleCorePercent / 100);
         Add("idlePlayers", idle[^1].Players);
         Add("idleBacklog", idle[^1].CompletedOperationBacklog + idle[^1].CorpseMutationBacklog);

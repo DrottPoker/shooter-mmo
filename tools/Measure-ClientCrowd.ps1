@@ -60,6 +60,8 @@ param(
     [switch]$Route,
     # Verify a short route on a busy machine. Never issue a comparison table.
     [switch]$CheckRoute,
+    # Retry a functional check with the existing local benchmark player.
+    [switch]$ReusePlayer,
     # How often a disturbed run is repeated.
     [int]$Attempts = 3,
     # With -Platform Editor: how long the stack and the bots stay up.
@@ -736,6 +738,9 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
         if ($Route) {
             Assert-CrowdRoute $result $Count
+            if ($ReusePlayer -and ($result.commit -ne $existing.commit -or -not $result.diagnosticOnly)) {
+                throw "The player result does not match the saved diagnostic build."
+            }
         }
         if ($standalone -and ($result.developmentBuild -ne $false -or $result.runtime -ne "IL2CPP" -or
                 $result.fewestShownBots -lt $Count -or $result.expectedBots -ne $Count)) {
@@ -751,6 +756,14 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
 
         if ($result.standing) {
             $windows += [pscustomobject]@{ Key = "Standing"; Name = "$(if ($mode -eq 'crowd') { 'standing' } else { $mode }) recording"; Start = (ConvertFrom-UtcText $result.recordingStartUtc); End = (ConvertFrom-UtcText $result.recordingEndUtc); After = 2.0 }
+        }
+
+        if ($Route) {
+            # The player writes its result immediately after the final replay.
+            $windows += [pscustomobject]@{
+                Key = "Route"; Name = "route after standing"; Start = (ConvertFrom-UtcText $result.recordingEndUtc)
+                End = [IO.File]::GetLastWriteTimeUtc($resultPath); After = $LoadSampleGapSeconds
+            }
         }
 
         if ($result.returnArrival.measured) {
@@ -841,7 +854,21 @@ try {
     if ($Platform -eq "Player" -or $Route) {
         & $runUnityTests -Preflight -ProjectPath $projectPath | ForEach-Object { Write-Step $_ }
     }
-    if ($standalone) {
+    if ($ReusePlayer) {
+        if (-not ($CheckRoute -and $standalone)) {
+            throw "-ReusePlayer requires -CheckRoute -PlayerBuild StandaloneRelease."
+        }
+        $reportPath = Join-Path $projectPath "Builds\local-release-crowd.build-report.json"
+        $existing = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+        if ($existing.result -ne "Succeeded" -or $existing.environment -ne "local" -or
+            $existing.kind -ne "release" -or $existing.scriptingBackend -ne "IL2CPP" -or
+            -not $existing.commit -or -not (Test-Path -LiteralPath $benchmarkPlayer -PathType Leaf) -or
+            [IO.Path]::GetFullPath($existing.outputPath) -ne [IO.Path]::GetFullPath($benchmarkPlayer)) {
+            throw "Build the local standalone benchmark before retrying."
+        }
+        Write-Step "Retrying with the existing benchmark player from $($existing.commit)."
+    }
+    elseif ($standalone) {
         $builder = Join-Path $projectPath "..\..\tools\Build-Client.ps1"
         & $builder -Environment local -CrowdBenchmark | ForEach-Object { Write-Step $_ }
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $benchmarkPlayer)) {

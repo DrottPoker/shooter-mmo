@@ -1451,8 +1451,9 @@ the current security boundary.
 
 For full-stack runs, `-RecoverySeconds` on `Test-Load.ps1` adds 30 to 600
 seconds of observation after the generator exits. The default is disabled.
-`recovery.json` samples readiness, shard registration and both working sets
-every five seconds. The benchmark runner checks the requested duration, the
+`recovery.json` records the requested duration and samples readiness, shard
+registration and both working sets every five seconds. Analysis checks the
+requested duration (at least 30 seconds for older files), the
 last two probes and the last two complete worker intervals for readiness,
 zero players and peers, empty completion and corpse queues and no ongoing
 corpse mutations. The raw load tool still reports the generator verdict.

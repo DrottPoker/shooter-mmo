@@ -58,10 +58,9 @@ namespace Mmorpg.Client.App
                 Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
             }
             var path = Path.Combine(folder, "crowd-" + label);
-            var result = new Result { expectedBots = count, fewestShownBots = count, diagnosticOnly = mode == "check" };
+            string worldScene;
+            float worldLoadSeconds;
             var stamp = Mmorpg.Client.Core.ClientBuildInfo.Load().Stamp;
-            result.commit = stamp.Commit;
-            result.treeDirty = stamp.Dirty;
             yield return null;
             var deadline = Time.realtimeSinceStartup + 60f;
             while (!client.IsContentReady)
@@ -105,8 +104,8 @@ namespace Mmorpg.Client.App
                 var load = ClientSceneLoader.LoadWorldScene(scene);
                 yield return load;
                 Require(load.Status == AsyncOperationStatus.Succeeded, "World scene failed to load.");
-                result.worldLoadSeconds = Time.realtimeSinceStartup - start;
-                result.scene = scene;
+                worldLoadSeconds = Time.realtimeSinceStartup - start;
+                worldScene = scene;
             }
 
             var loaded = Time.realtimeSinceStartup;
@@ -119,10 +118,19 @@ namespace Mmorpg.Client.App
             }
             while (!Ready(count));
             windows.Add(arrival.End("arrival"));
-            result.crowdShownSeconds = Time.realtimeSinceStartup - loaded;
-            result.platform = Application.isEditor ? "Editor Play Mode" : "standalone release";
-            result.screenWidth = Screen.width;
-            result.screenHeight = Screen.height;
+            // Capture memory and graphics settings with the full crowd present.
+            var result = new Result
+            {
+                expectedBots = count,
+                fewestShownBots = count,
+                diagnosticOnly = mode == "check",
+                commit = stamp.Commit,
+                treeDirty = stamp.Dirty,
+                scene = worldScene,
+                worldLoadSeconds = worldLoadSeconds,
+                crowdShownSeconds = Time.realtimeSinceStartup - loaded,
+                platform = Application.isEditor ? "Editor Play Mode" : "standalone release"
+            };
             Require(hub.Session.IsJoined, "Crowd disconnected.");
             var standing = new CrowdFrames();
             var measurements = client.Measurements;

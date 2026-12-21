@@ -5753,7 +5753,9 @@ From the repository root run these commands separately.
 ./tools/Benchmark.ps1 -Analyze <path-to-crowd-player-json>
 ```
 
-Expect the printed result folder to contain the JSON and a v1 combat file.
+Leave the player open until it exits by itself. Closing it early invalidates
+the attempt. Retry the standalone check with `-ReusePlayer` to use the
+same local build. Expect the result folder to contain JSON and a v1 combat file.
 Check the pictures of the crowd, sword, south gate and reloaded town.
 The Editor captures the player camera without overlay UI. Use the
 standalone check for inventory windows and rising numbers. In each combat

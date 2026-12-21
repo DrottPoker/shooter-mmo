@@ -236,7 +236,8 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         Require(task.Activity.Order().SequenceEqual(required.Order()), $"Wrong activity for {task.Id}.");
         // The resolved scenario includes the inherited generator, playing fields and World variant.
         return new(bots, plan.Workload, burst, Files.Fingerprint(scenario with { SourcePath = null }),
-            plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath)) { WorkerOnly = !plan.NeedsGameService };
+            plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath))
+        { WorkerOnly = !plan.NeedsGameService };
     }
 
     private static void CheckWeights(IEnumerable<int> weights, string group)

@@ -45,13 +45,14 @@ namespace Mmorpg.Client.App
                 && world.IsWorldShown && Shown(world) == count;
         }
 
-        private IEnumerator Until(Func<bool> ready, string step, int seconds = 30)
+        private IEnumerator Until(Func<bool> ready, string step, int seconds = 30, CrowdFrames frames = null)
         {
             var end = Time.realtimeSinceStartup + seconds;
             while (!ready())
             {
                 Require(!failed && Time.realtimeSinceStartup < end, step + " timed out.");
                 yield return null;
+                frames?.Sample();
             }
         }
 
@@ -103,7 +104,7 @@ namespace Mmorpg.Client.App
             Require(inventory.TryEquip(slot.Item, "main_hand", out var error), error);
             yield return Until(() => !inventory.State.HasPendingOperations &&
                 inventory.State.ConfirmedSnapshot.Equipment.Any(s => s.Item?.ItemInstanceId == slot.Item.ItemInstanceId),
-                "Equipping sword");
+                "Equipping sword", frames: gear);
             Require(ui.IsEquipmentOpen && ui.IsInventoryOpen, "Inventory did not open.");
             for (var i = 0; i < 30; i++)
             {

@@ -746,6 +746,7 @@ try {
                 $gameService.Refresh()
                 $samples += [ordered]@{
                     utc = Get-UtcStamp
+                    requestedSeconds = $RecoverySeconds
                     seconds = $recovery.Elapsed.TotalSeconds
                     workerBytes = $worker.WorkingSet64
                     gameServiceBytes = $gameService.WorkingSet64

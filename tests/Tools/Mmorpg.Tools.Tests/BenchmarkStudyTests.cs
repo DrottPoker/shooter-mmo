@@ -55,10 +55,12 @@ public sealed class BenchmarkStudyTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, 30, null)]
-    [InlineData(1, 30, "Failed")]
-    [InlineData(0, 27, "Incomplete")]
-    public void OnlySteadyWindowsContributeAndRecoveryRequiresTwoIdleReports(int queue, int duration, string? expected)
+    [InlineData(0, 30, 30, null)]
+    [InlineData(1, 30, 30, "Failed")]
+    [InlineData(0, 27, 30, "Incomplete")]
+    [InlineData(0, 30, 60, "Incomplete")]
+    public void OnlySteadyWindowsContributeAndRecoveryRequiresTwoIdleReports(int queue, int duration,
+        int requestedSeconds, string? expected)
     {
         string Interval(int second, int players, int cpu, double sample) => JsonSerializer.Serialize(new
         {
@@ -80,6 +82,7 @@ public sealed class BenchmarkStudyTests : IDisposable
         Files.Write(Path.Combine(folder.FullName, "recovery.json"), new[] { 0, duration }.Select(seconds => new
         {
             seconds,
+            requestedSeconds,
             utc = start.AddSeconds(30 + seconds),
             workerBytes = 1048576,
             gameServiceBytes = 2097152,
@@ -95,6 +98,7 @@ public sealed class BenchmarkStudyTests : IDisposable
         Assert.Equal(21, values["detail.tickSampleP99Ms"]);
         Assert.Equal(33.34m, values["detail.tickP99BoundMs"]);
         Assert.Equal(60, values["detail.phaseMsPerSecond.move"]);
+        Assert.False(values.ContainsKey("detail.mobQueuePeak"));
     }
 
     [Fact]

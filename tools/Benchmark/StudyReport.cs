@@ -111,7 +111,8 @@ internal static class StudyReport
         {
             status = Verdict.Failed;
         }
-        if (data.GetProperty("serviceLogs").ValueKind != JsonValueKind.Object && status < Verdict.Incomplete)
+        if ((!data.TryGetProperty("serviceLogs", out var logs) || logs.ValueKind != JsonValueKind.Object)
+            && status < Verdict.Incomplete)
         {
             status = Verdict.Incomplete;
             notes.Add("Missing service judgment.");
