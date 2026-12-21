@@ -110,8 +110,14 @@ public sealed class BenchmarkHistoryTests : IDisposable
         {
             Files.Write(file, new
             {
-                expectedBots = 1000, fewestShownBots = shown, graphicsDevice = "same GPU", graphicsApi,
-                processorCount, systemMemoryMegabytes = 16384, standing = true, summary = new { }
+                expectedBots = 1000,
+                fewestShownBots = shown,
+                graphicsDevice = "same GPU",
+                graphicsApi,
+                processorCount,
+                systemMemoryMegabytes = 16384,
+                standing = true,
+                summary = new { }
             });
             var report = Import.Read(file);
             index.Store(report);
@@ -138,7 +144,8 @@ public sealed class BenchmarkHistoryTests : IDisposable
         {
             Files.Write(file, new
             {
-                scenario = "smoke", keyNumbers = new { workerTickP99Ms = 1 },
+                scenario = "smoke",
+                keyNumbers = new { workerTickP99Ms = 1 },
                 network = new { profile = "normal", seed, roundTripMs, roundTripJitterMs = 15 }
             });
             return Import.Read(file).Profile;
