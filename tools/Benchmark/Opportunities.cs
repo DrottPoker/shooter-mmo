@@ -16,6 +16,7 @@ internal sealed record Finding(FindingKind Kind, string Title, decimal? Gain, st
 
 internal static class Opportunities
 {
+    private const int TicksPerSecond = 30;
     private const string GenericFailure = "Load tool failed the workload.";
 
     // Every lost point belongs to exactly one finding, so the gains add up to the loss of the measured tasks.
@@ -163,7 +164,11 @@ internal static class Opportunities
         if (metric == "simulation_tick_p99_ms" && total > 0)
         {
             measured.Add($"{task.Id}: worker phases {string.Join(", ", phases.Take(3).Select(p => $"{p.Name} {Number(p.Cost)} ms/s ({Number(p.Cost / total * 100)}%)"))}");
-            hypotheses.Add($"{task.Id}: {phases[0].Name} is the largest average phase. Profile the slowest ticks to see whether it also causes the p99.");
+            decimal average = total / TicksPerSecond;
+            measured.Add($"{task.Id}: all phases together average {Number(average)} ms per tick");
+            hypotheses.Add(task.Metrics[metric].Median > 10 * average
+                ? $"{task.Id}: the slowest ticks are far above that average. Look for waits, garbage collection or bursts before optimizing a phase."
+                : $"{task.Id}: {phases[0].Name} is the largest average phase. Profile the slowest ticks to see whether it also causes the p99.");
         }
         else if (metric == "input_acknowledgement_p99_ms" && task.Metrics.TryGetValue("detail.completionQueuePeak", out var queue))
         {

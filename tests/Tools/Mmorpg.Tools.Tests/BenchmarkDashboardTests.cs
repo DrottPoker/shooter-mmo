@@ -334,6 +334,20 @@ public sealed class BenchmarkDashboardTests : IDisposable
         Assert.Contains(task.Id, findings[0].Title);
     }
 
+    [Theory]
+    [InlineData(600, "movement is the largest")]
+    [InlineData(3, "Look for waits")]
+    public void AHypothesisNamesAPhaseOnlyWhenThePhasesCanExplainTheTick(int cost, string expected)
+    {
+        var values = Values(tick: 50);
+        values["detail.phaseMsPerSecond.movement"] = cost;
+        values["detail.phaseMsPerSecond.chat"] = 1;
+        var run = Run("a", [.. Enumerable.Range(1, 3).Select(i => Sample(suite.Definition.Tasks[0], i, values))]);
+        var finding = Opportunities.Rank(run).Single(f => f.Title == "Lower " + Tick);
+        Assert.Contains(expected, Assert.Single(finding.Hypotheses));
+        Assert.DoesNotContain(finding.Measured, m => m.Contains(expected, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ScalingCurvesHoldEverythingButThePopulationConstant()
     {
