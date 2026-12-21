@@ -752,7 +752,7 @@ try {
                     ready = Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready"
                     online = Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId
                 }
-                $samples | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath (Join-Path $runFolder "recovery.json")
+                ConvertTo-Json -InputObject $samples | Set-Content -Encoding utf8 -LiteralPath (Join-Path $runFolder "recovery.json")
                 if ($samples[-1].seconds -ge $RecoverySeconds) { break }
                 Start-Sleep -Seconds 5
             } while ($true)
@@ -761,6 +761,7 @@ try {
 }
 catch {
     Write-Step "The load run could not run: $($_.Exception.Message)"
+    $generatorExit = $null
     $exitCode = 2
 }
 finally {

@@ -6,6 +6,9 @@ param(
     [Parameter(ParameterSetName = 'Quick')][switch]$Quick,
     [Parameter(ParameterSetName = 'Full')][switch]$Full,
     [Parameter(ParameterSetName = 'Task')][string]$Scenario,
+    [Parameter(ParameterSetName = 'Study')][string]$Study,
+    [Parameter(ParameterSetName = 'PlanStudy')][string]$PlanStudy,
+    [Parameter(ParameterSetName = 'Analyze')][string[]]$Analyze,
     [Parameter(ParameterSetName = 'Resume')][string]$Resume,
     [Parameter(ParameterSetName = 'Rescore')][string]$Rescore,
     [Parameter(ParameterSetName = 'Import')][string[]]$Import,
@@ -20,6 +23,9 @@ $ErrorActionPreference = 'Stop'
     'Quick' { 'run', $Suite, 'quick' }
     'Full' { 'run', $Suite, 'full' }
     'Task' { 'run', $Suite, $Scenario }
+    'Study' { 'run', $Suite, "study.$Study" }
+    'PlanStudy' { 'plan', $Suite, "study.$PlanStudy" }
+    'Analyze' { 'analyze'; $Analyze }
     'Resume' { 'resume', $Suite, $Resume }
     'Rescore' { 'rescore', $Rescore }
     'Import' { 'import'; $Import }

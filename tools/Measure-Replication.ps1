@@ -14,6 +14,8 @@
 # Exit codes: 0 measured, 1 the deterministic numbers differ from a run of the same source state,
 # 2 the benchmark could not run.
 param(
+    # Matched populations at constant density and within a fixed town radius.
+    [switch]$Scaling,
     # Copies the result to tools/load/baselines/replication.json.
     [switch]$UpdateBaseline
 )
@@ -24,7 +26,9 @@ $StackStepPrefix = "replication"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 
 $testProject = Join-Path $repositoryRoot "tests\Server\Mmorpg.SimulationWorker.Tests"
-$runFolder = Join-Path $repositoryRoot ("artifacts\replication\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+if ($Scaling -and $UpdateBaseline) { throw "Scaling has no checked-in baseline." }
+$resultRoot = if ($Scaling) { "artifacts\replication-scaling" } else { "artifacts\replication" }
+$runFolder = Join-Path $repositoryRoot (Join-Path $resultRoot (Get-Date -Format "yyyyMMdd-HHmmss"))
 $resultPath = Join-Path $runFolder "result.json"
 $baselinePath = Join-Path $repositoryRoot "tools\load\baselines\replication.json"
 $culture = [Globalization.CultureInfo]::InvariantCulture
@@ -170,6 +174,7 @@ try {
 
     $variables = @{
         MMORPG_REPLICATION_RESULT = $resultPath
+        MMORPG_REPLICATION_SCALING = $(if ($Scaling) { "1" } else { "0" })
         MMORPG_REPLICATION_COMMIT = $commit
         MMORPG_REPLICATION_SOURCE_STATE = $sourceState
         MMORPG_REPLICATION_TREE_DIRTY = $(if ($sourceState -eq "clean") { "false" } else { "true" })
@@ -180,7 +185,8 @@ try {
         Set-Item "Env:$name" $variables[$name]
     }
 
-    Write-Step "Running the layouts spread-500, crowd-250, crowd-500 and crowd-1000."
+    Write-Step $(if ($Scaling) { "Running paired field and town layouts from 100 to 1,000 players." }
+        else { "Running the layouts spread-500, crowd-250, crowd-500 and crowd-1000." })
     try {
         $testExit = Invoke-Logged "dotnet" @("test", $testProject, "--configuration", "Release", "--no-build", "--filter", "Category=Benchmark") (Join-Path $runFolder "test.log")
     }
@@ -201,11 +207,11 @@ try {
 
     # Every earlier run of the same source state, and the baseline when it was one, must agree.
     $exitCode = 0
-    $earlier = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot "artifacts\replication") -Directory |
+    $earlier = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot $resultRoot) -Directory |
             Where-Object { $_.FullName -ne $runFolder } |
             ForEach-Object { Join-Path $_.FullName "result.json" } |
             Where-Object { Test-Path -LiteralPath $_ })
-    if (Test-Path -LiteralPath $baselinePath) {
+    if (-not $Scaling -and (Test-Path -LiteralPath $baselinePath)) {
         $earlier += $baselinePath
     }
 
@@ -227,7 +233,10 @@ try {
         Write-Step "The deterministic numbers equal those of $compared earlier runs of the same source state."
     }
 
-    if (Test-Path -LiteralPath $baselinePath) {
+    if ($Scaling) {
+        Write-Step "Additional tick sampling cost, including capture: $(Format-Number $result.tickSampling.extraNsPerTick) ns/tick."
+    }
+    elseif (Test-Path -LiteralPath $baselinePath) {
         Write-BaselineDifference $result (Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json)
     }
     else {

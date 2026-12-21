@@ -5877,6 +5877,22 @@ import and both IDs in the rebuilt history. Compare two matching runs with
 `./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
 commits and deltas. A different scenario or host should block comparison.
 
+### Server Studies
+
+Check all three [study plans](BENCHMARK.md#server-studies) and the two
+endurance durations before scheduling long runs. For a short check run
+`./tools/Test-Load.ps1 -Scenario focus-8 -DurationSeconds 45 -RecoverySeconds 30`
+then `./tools/Benchmark.ps1 -Analyze artifacts/load/<run>`. Open the printed
+HTML file. Expect eight joins and equipment changes, accepted strikes,
+nonzero kills, tick bounds and sampled timing, and zero remaining players
+and backlog. Inspect the volley count. A short run can miss a synchronized
+attack. The full task requires at least two fighters in one volley.
+
+Run `./tools/Measure-Replication.ps1 -Scaling` and analyze the printed
+directory. Expect ten paired layouts, matching movement counts within
+each pair and the cost of sampling. Check that the normal baseline remains
+unchanged. No Unity Editor steps apply.
+
 ## Load Tooling
 
 Needs Docker Desktop running and no local stack on TCP 5500 and UDP 27025, and

@@ -5,6 +5,30 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 public sealed class RealtimePerformanceMetricsTests
 {
     [Fact]
+    public void SamplePercentileKeepsTheExistingBoundAndOmitsTruncatedIntervals()
+    {
+        using var metrics = new RealtimePerformanceMetrics(null, captureTickSamples: true);
+        var budget = TimeSpan.FromMilliseconds(33.34);
+        for (int i = 100; i > 0; i--)
+        {
+            metrics.RecordSimulationTick(TimeSpan.FromTicks(350000 + 100 * i), budget);
+        }
+        var tick = metrics.CaptureAndReset().SimulationTick!;
+        Assert.Equal(50, tick.P99UpperBoundMilliseconds);
+        Assert.Equal(35.99, RealtimeDurationEntry.From(tick)!.SampleP99Ms!.Value, 5);
+        for (int i = 0; i < 4097; i++)
+        {
+            metrics.RecordSimulationTick(budget, budget);
+        }
+        Assert.Null(metrics.CaptureAndReset().SimulationTick!.SampleP99Milliseconds);
+        metrics.RecordSimulationTick(TimeSpan.FromMilliseconds(3), budget);
+        Assert.Equal(3, metrics.CaptureAndReset().SimulationTick!.SampleP99Milliseconds);
+        using var normal = new RealtimePerformanceMetrics();
+        normal.RecordSimulationTick(budget, budget);
+        Assert.Null(normal.CaptureAndReset().SimulationTick!.SampleP99Milliseconds);
+    }
+
+    [Fact]
     public void CapturesIntervalDurationDistributionAndResets()
     {
         using var metrics = new RealtimePerformanceMetrics();

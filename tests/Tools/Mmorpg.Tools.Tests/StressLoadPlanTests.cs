@@ -60,8 +60,10 @@ public sealed class StressLoadPlanTests
                 "playing-400",
                 "playing-500",
                 "playing-600",
+                "playing-750",
                 "playing-1000",
                 "hotspot-100",
+                "focus-8",
                 "soak-10min",
                 "soak-30min",
                 "soak-500-30min",
@@ -77,6 +79,7 @@ public sealed class StressLoadPlanTests
     [InlineData(400)]
     [InlineData(500)]
     [InlineData(600)]
+    [InlineData(750)]
     [InlineData(1000)]
     public void PlayingScaleKeepsTheWorkloadAndSizesTheGeneratorForItsPopulation(int bots)
     {
@@ -88,7 +91,7 @@ public sealed class StressLoadPlanTests
         Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
         Assert.Equal(300, scenario.Generator["duration-seconds"]);
         Assert.Equal(bots, scenario.Generator["bots"]);
-        Assert.Equal(bots == 1000 ? 8 : 4, scenario.Generator["poll-threads"]);
+        Assert.Equal(bots switch { 1000 => 8, 750 => 6, _ => 4 }, scenario.Generator["poll-threads"]);
         Assert.Equal(
             reference.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")),
             scenario.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")));

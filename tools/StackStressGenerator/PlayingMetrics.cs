@@ -143,6 +143,40 @@ public sealed class PlayingMetrics(int seed)
     private long steadyEndTimestamp;
     private volatile bool steady;
 
+    public const uint VolleyTicks = 45;
+    public const uint VolleyWindowTicks = 12;
+    private readonly Dictionary<(ulong Target, uint Volley), Dictionary<int, long>> volleys = [];
+    private int peakVolley;
+
+    // Both the observed server window and the independent send clock must agree.
+    public void RecordAcceptedStrike(int bot, ulong target, uint tick, long sent)
+    {
+        lock (gate)
+        {
+            if (!steady || sent < steadyStartTimestamp || tick % VolleyTicks >= VolleyWindowTicks || target == 0)
+            {
+                return;
+            }
+            var key = (target, tick / VolleyTicks);
+            if (!volleys.TryGetValue(key, out var submissions))
+            {
+                submissions = [];
+                volleys.Add(key, submissions);
+            }
+            submissions[bot] = sent;
+            var times = submissions.Values.Order().ToArray();
+            int first = 0;
+            for (int last = 0; last < times.Length; last++)
+            {
+                while (System.Diagnostics.Stopwatch.GetElapsedTime(times[first], times[last]).TotalMilliseconds > 400)
+                {
+                    first++;
+                }
+                peakVolley = Math.Max(peakVolley, last - first + 1);
+            }
+        }
+    }
+
     // The first mismatches of the churn's rejoin check keep their evidence; the count goes on.
     public const int MaximumKeptMismatches = 20;
 
@@ -262,6 +296,7 @@ public sealed class PlayingMetrics(int seed)
             {
                 SteadySeconds = steadySeconds,
                 SteadyCounters = steadyCounters,
+                PeakVolley = peakVolley,
                 DeathsPerBotPerTenMinutes = steadyCounters is null
                     ? null
                     : DeathsPerBotPerTenMinutes(roles, steadyCounters, steadySeconds),
@@ -332,6 +367,8 @@ public sealed record PlayingSummary(
 {
     // The steady interval's length and its counters, the difference of its ends.
     public double SteadySeconds { get; init; }
+
+    public int PeakVolley { get; init; }
 
     public IReadOnlyDictionary<string, long>? SteadyCounters { get; init; }
 

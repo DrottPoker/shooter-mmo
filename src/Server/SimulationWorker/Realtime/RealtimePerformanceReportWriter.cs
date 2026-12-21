@@ -63,6 +63,9 @@ internal sealed record RealtimeDurationEntry(
     double P99Ms,
     double MaximumMs)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SampleP99Ms { get; init; }
+
     // For a duration watched for garbage collection pauses, the tick and every tick phase: the
     // samples a pause fell into, the pause time inside them, and the p99 bucket and the longest
     // sample once each sample's pauses are taken out.
@@ -89,6 +92,7 @@ internal sealed record RealtimeDurationEntry(
                 summary.P99UpperBoundMilliseconds,
                 summary.MaximumMilliseconds)
             {
+                SampleP99Ms = summary.SampleP99Milliseconds,
                 GcPausedSamples = summary.GcPauses?.PausedSamples,
                 GcPauseMs = summary.GcPauses?.PauseMilliseconds,
                 P99WithoutGcPausesMs = summary.GcPauses?.P99UpperBoundWithoutPausesMilliseconds,

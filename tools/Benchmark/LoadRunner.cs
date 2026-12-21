@@ -184,7 +184,7 @@ internal sealed class LoadRunner(string root, string folder)
         try
         {
             // Save definitive evidence first, even if Docker is no longer available.
-            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl" })
+            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl", "recovery.json", "outage-window.json" })
             {
                 string source = Path.Combine(raw, name);
                 if (File.Exists(source))
@@ -227,7 +227,7 @@ internal sealed class LoadRunner(string root, string folder)
             "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Test-Load.ps1",
             "-Scenario", task.Scenario, "-Network", task.Network, "-BenchmarkId", attempt.Id,
             "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
-            "-WarmupSeconds", Number(task.WarmupSeconds)
+            "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds)
         ], project);
         // Keep service output in the load tool's private logs, outside the index.
         var stdout = Progress(process.StandardOutput);

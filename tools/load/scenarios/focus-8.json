@@ -1,0 +1,30 @@
+{
+  "description": "Eight sword fighters converge on the same living Mob and time Heavy Strike to a common snapshot window.",
+  "mode": "full-stack",
+  "workload": "playing",
+  "shardId": "local-shard-2",
+  "worldId": "development-world-2",
+  "generator": {
+    "bots": 8,
+    "ramp-step": 8,
+    "ramp-interval-seconds": 5,
+    "duration-seconds": 120,
+    "http-concurrency": 8,
+    "report-interval-seconds": 10,
+    "seed": 1337
+  },
+  "playing": {
+    "roles": { "fighter": 100 },
+    "focusFire": true,
+    "teleportToGrounds": true,
+    "grounds": [
+      { "name": "west-field", "kind": "hunting", "minimumX": -140, "minimumZ": -40, "maximumX": -130, "maximumZ": -30 },
+      { "name": "town", "kind": "town", "minimumX": -24, "minimumZ": -24, "maximumX": 24, "maximumZ": 4 }
+    ]
+  },
+  "worldVariant": {
+    "areas": [
+      { "name": "west-field-wolves", "actorId": "mob.feral_wolf", "minimumX": -141, "minimumZ": -41, "maximumX": -129, "maximumZ": -29, "count": 4 }
+    ]
+  }
+}

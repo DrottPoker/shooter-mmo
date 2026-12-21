@@ -25,7 +25,7 @@ Desktop with Linux containers, the profile's CPU and memory and free
 
 With no arguments the command validates and lists the full plan. Quick
 selects the smoke workload. Scenario accepts a task ID. Both include declared
-dependencies once, in manifest order. Full runs all tasks in this suite.
+dependencies once, in manifest order. Full runs the weighted tasks in this suite.
 Each seed and repetition gets a new attempt. Exit 0 means success, 1 means
 a measured failure or critical error, and 2 means invalid, incomplete,
 cancelled or unable to run. Build or shell failures can exit before the
@@ -46,6 +46,54 @@ measurement deadline. See `artifacts/load/benchmark-<attempt-id>/` for local
 diagnostics. The runner archives available evidence before retrying Compose
 cleanup. If that cleanup fails, the command reports the error and the saved
 run still records any crash or completed judgment. Keep service logs private.
+
+## Server Studies
+
+Use `-PlanStudy` to see the duration, order and population without launching
+services. Replace it with `-Study` to run a group. Diagnostic tasks in the
+versioned manifest have zero weight and cannot enter Quick or Full. A study
+can also reuse weighted tasks. It never yields an official score.
+
+```powershell
+./tools/Benchmark.ps1 -PlanStudy scaling
+./tools/Benchmark.ps1 -PlanStudy extremes
+./tools/Benchmark.ps1 -PlanStudy endurance
+./tools/Benchmark.ps1 -Scenario server.focus-8
+./tools/Measure-Replication.ps1 -Scaling
+./tools/Benchmark.ps1 -Analyze artifacts/load/<run>,artifacts/replication-scaling/<run>
+```
+
+* **Scaling** holds the role mix, World variant, seed and 300 steady seconds
+  constant at 100, 250, 500, 750 and 1,000 players. Admission and poll thread
+  counts come from the individual scenarios. Check the observed role counts,
+  completed bots and activity alongside cost per active player. Use the
+  [paired replication layouts](STACK_STRESS_TESTING.md#replication-benchmark)
+  to distinguish population from density.
+* **Extremes** covers synchronized [melee](STACK_STRESS_TESTING.md#playing-scale),
+  town trading, mixed item transfers and contested loot, worker-only shard
+  chat, login and logout bursts, and the 60-second GameService outage.
+  Recovery requires the availability notices and a successful durable
+  operation after readiness returns.
+* **Endurance** runs the 250-player churn workload for 1,800 and 7,200 steady
+  seconds. Use `-Scenario server.soak-30min` or `-Scenario server.soak-2h`
+  for one duration. Review memory slopes, storage rates, session drift,
+  inventory invariants and reconnect checks with the
+  [soak evidence](STACK_STRESS_TESTING.md#soak). Short tests cannot establish
+  a leak or predict a sustained growth rate.
+
+Open `report.html` beside a run summary. Each row has an independent scale.
+Filter by `activity`, `phase`, `queue`, `db` or `MiB`. CPU time and traffic
+per player use player-seconds in whole steady worker intervals. Phase costs
+are total milliseconds per second. Database counts include admission and
+drain. Tick p99 bounds remain the quality input. The optional finer number
+is the worst complete interval's nearest-rank p99. Missing samples stay blank.
+
+`-Analyze` reads saved load directories or isolated result files and writes
+`report.html` and `measurements.json` in `artifacts/benchmarks/analysis/<id>/`.
+This is a diagnostic view of raw results, including failed and invalid runs.
+It does not establish comparability, change scores or add history entries.
+The load status uses the generator boundary and any available recovery data.
+Use a suite run for the additional activity and environment checks.
 
 ## Saved Runs
 
@@ -115,9 +163,9 @@ the load planner and fingerprints the workload, network and quality rules.
 A new draft can change independently. Keep shared inputs fixed when comparing
 runs. A frozen suite also needs the [release checks](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
 
-Tasks refer to earlier dependencies, a full-stack scenario and the activity
+Tasks refer to earlier dependencies, a load scenario and the activity
 counters it must exercise. Every requested bot must join and complete.
-Playing also requires both abilities, movement, gathering and sales. A burst
+Mixed-role play also requires both abilities, movement, gathering and sales. A burst
 must finish all accounts on time. Warmup, steady duration and timeout are in
 seconds. Weights total 100 within each category, area and metric group.
 The effective shares across the six difficulties must match the manifest.

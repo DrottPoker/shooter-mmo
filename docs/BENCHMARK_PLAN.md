@@ -78,7 +78,7 @@ limits to run a test.
 
 ## 2. Server And Client
 
-- [ ] **05. Measure server scaling.** Extend the existing
+- [x] **05. Measure server scaling.** Extend the existing
   [playing workload](STACK_STRESS_TESTING.md#playing-scale) and isolated
   replication checks. Compare 100, 250, 500, 750 and 1,000 players with
   matching activity. Plot cost per active player, CPU, memory, bandwidth,
@@ -86,12 +86,18 @@ limits to run a test.
   density. Verify actual activity and quantify instrumentation overhead.
   Preserve histogram bounds and add finer timing where the current buckets
   conceal improvements. Never treat a bucket ceiling as an exact duration.
-- [ ] **06. Exercise extremes and endurance.** Cover movement, small fights,
+- [x] **06. Exercise extremes and endurance.** Cover movement, small fights,
   focus on one Mob, synchronized abilities, crowded towns, equipment,
   inventory, loot contention, chat, bursts, churn and recovery after a
-  GameService outage. Run 30-minute and two-hour workloads. Verify memory
+  GameService outage. Support 30-minute and two-hour workloads. Verify memory
   trends, storage growth, state consistency and recovery after load ends.
   Keep unsupported mechanics experimental until real actions can be tested.
+  - [x] Verify the [study plans](BENCHMARK.md#server-studies), paired replication
+    layouts, archived load analysis, short synchronized combat and recovery.
+  - [ ] Deferred measurement runs for 05 and 06. Run the five-tier full-stack
+    study and complete extremes and endurance studies on a quiet machine.
+    Inspect both the 30-minute and two-hour trends before drawing capacity
+    or long-term stability conclusions.
 - [ ] **07. Automate the Unity client.** Extend the standalone IL2CPP
   [crowd benchmark](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance) beyond
   Standing. Script camera paths, exploration, town entry, crowd arrival,

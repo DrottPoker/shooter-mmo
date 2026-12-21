@@ -67,7 +67,7 @@ public sealed record PlayingScenario(
     public static PlayingScenario Parse(JsonElement element, string source)
     {
         StrictJson.RequireObject(element, source, "'playing'");
-        StrictJson.RequireOnly(element, source, "'playing'", "roles", "fighterBowPercent", "teleportToGrounds", "grounds", "churn");
+        StrictJson.RequireOnly(element, source, "'playing'", "roles", "fighterBowPercent", "teleportToGrounds", "grounds", "churn", "focusFire");
         if (!element.TryGetProperty("roles", out var rolesElement) || rolesElement.ValueKind != JsonValueKind.Object)
         {
             throw Invalid(source, "'playing' needs the object 'roles' with the percent of every role.");
@@ -172,8 +172,20 @@ public sealed record PlayingScenario(
             throw Invalid(source, "fighters, gatherers, and traders need a ground of kind 'town' with the vendor.");
         }
 
+        bool focus = element.TryGetProperty("focusFire", out var option) && option.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw Invalid(source, "'focusFire' must be true or false.")
+        };
+        if (focus && (shares.GetValueOrDefault(PlayingRole.Fighter) != 100 || bowPercent != 0 ||
+            grounds.Count(g => g.Kind == PlayingGroundKind.Hunting) != 1))
+        {
+            throw Invalid(source, "'focusFire' needs sword fighters in a single hunting ground.");
+        }
         return new PlayingScenario(shares, bowPercent, teleport, grounds)
         {
+            FocusFire = focus,
             Churn = element.TryGetProperty("churn", out var churn) ? PlayingChurnSettings.Parse(churn, source) : null
         };
     }
@@ -181,6 +193,9 @@ public sealed record PlayingScenario(
     // The share of the bots that leaves and comes back every minute of the steady interval, or
     // null for none.
     public PlayingChurnSettings? Churn { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FocusFire { get; init; }
 
     public IReadOnlyList<PlayingGround> GroundsOf(PlayingGroundKind kind)
     {

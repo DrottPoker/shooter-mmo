@@ -94,6 +94,20 @@ internal sealed record ReplicationLayout(
 
     public static IReadOnlyList<ReplicationLayout> Measured { get; } = [Spread500, Crowd250, Crowd500, Crowd1000];
 
+    // Paired layouts differ only in area. Hold density constant across the spread series.
+    public static IEnumerable<ReplicationLayout> Scaling()
+    {
+        foreach (int players in new[] { 100, 250, 500, 750, 1000 })
+        {
+            foreach (bool dense in new[] { false, true })
+            {
+                string kind = dense ? "town" : "field";
+                float radius = dense ? 40f : 160f * MathF.Sqrt(players / 1000f);
+                yield return Crowd($"{kind}-{players}", players, radius, 1337) with { MeasuredTicks = 300 };
+            }
+        }
+    }
+
     // The small layout of the fast test: 40 players in two groups 150 m apart and 12 Mobs, with an
     // aggregate snapshot budget small enough to defer updates as 500 players do.
     public static ReplicationLayout Small { get; } = new(

@@ -54,11 +54,27 @@ internal sealed record Metric(string Name, string Unit, int Weight, bool LowerIs
 internal sealed record Category(string Name, string Area, int Weight);
 internal sealed record BenchmarkTask(string Id, string Category, int Difficulty, int Weight,
     string Scenario, string Network, int[] Seeds, int WarmupSeconds, int DurationSeconds,
-    int Repetitions, int TimeoutSeconds, string[] DependsOn, string[] Activity, bool Quick);
+    int Repetitions, int TimeoutSeconds, string[] DependsOn, string[] Activity, bool Quick)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RecoverySeconds { get; init; }
+}
+
+internal sealed record Studies(BenchmarkTask[] Diagnostics, Dictionary<string, string[]> Groups);
+
 internal sealed record Suite(int Schema, string Version, bool Released, Hardware Hardware,
     Dictionary<string, int> Areas, int[] DifficultyWeights, Category[] Categories,
-    Metric[] Metrics, BenchmarkTask[] Tasks);
-internal sealed record Workload(int Bots, string Profile, int BurstAccounts, string ScenarioHash, string? NetworkHash);
+    Metric[] Metrics, BenchmarkTask[] Tasks)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Studies? Studies { get; init; }
+}
+
+internal sealed record Workload(int Bots, string Profile, int BurstAccounts, string ScenarioHash, string? NetworkHash)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WorkerOnly { get; init; }
+}
 internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dictionary<string, Workload> Workloads)
 {
     internal static ResolvedSuite Load(string root, string version, string? suiteDirectory = null)
@@ -119,24 +135,38 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
 
         var workloads = new Dictionary<string, Workload>();
         var levels = new long[6];
-        foreach (var task in suite.Tasks)
+        var all = suite.Tasks.Concat(suite.Studies?.Diagnostics ?? []).ToArray();
+        foreach (var task in all)
         {
+            bool diagnostic = workloads.Count >= suite.Tasks.Length;
             Require(task != null && task.Id is not ("quick" or "full") &&
+                !task.Id.StartsWith("study.", StringComparison.Ordinal) &&
                 Regex.IsMatch(task.Id, @"\A[a-z][a-z0-9.-]{0,95}\z") &&
                 !workloads.ContainsKey(task.Id), "Invalid or duplicate task ID.");
             Require(categories.ContainsKey(task!.Category) && task.Difficulty is >= 1 and <= 6 &&
-                task.Weight is > 0 and <= 100, $"Unknown category, difficulty or weight for {task.Id}.");
+                (diagnostic ? task.Weight == 0 && !task.Quick : task.Weight is > 0 and <= 100),
+                $"Unknown category, difficulty or weight for {task.Id}.");
             Require(task.DependsOn.Distinct().Count() == task.DependsOn.Length &&
                 task.DependsOn.All(workloads.ContainsKey), $"{task.Id} needs an earlier, distinct dependency.");
             Require(task.Seeds.Length > 0 && task.Seeds.All(s => s > 0) &&
                 task.Seeds.Distinct().Count() == task.Seeds.Length && task.Repetitions is >= 1 and <= 100 &&
                 task.WarmupSeconds is >= 0 and <= 3600 && task.DurationSeconds is > 0 and <= 86400 &&
-                task.TimeoutSeconds > task.WarmupSeconds + task.DurationSeconds && task.TimeoutSeconds <= 172800,
+                task.RecoverySeconds is 0 or >= 30 and <= 600 &&
+                task.TimeoutSeconds > task.WarmupSeconds + task.DurationSeconds + task.RecoverySeconds && task.TimeoutSeconds <= 172800,
                 $"Invalid seeds or timings for {task.Id}.");
             var category = categories[task.Category];
             Require(category.Area == "server", "Only server load tasks can be resolved by this runner.");
             levels[task.Difficulty - 1] += task.Weight * category.Weight * suite.Areas[category.Area];
             workloads.Add(task.Id, ResolveWorkload(root, task));
+        }
+        if (suite.Studies is { } studies)
+        {
+            foreach (var (group, ids) in studies.Groups)
+            {
+                Files.Id(group);
+                Require(ids.Length > 0 && ids.Distinct().Count() == ids.Length && ids.All(workloads.ContainsKey),
+                    $"Invalid study {group}.");
+            }
         }
         foreach (var category in categories.Keys)
         {
@@ -154,16 +184,59 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             StressLoadPlanRequest.DefaultQualityBoundaryPath, DurationSeconds: task.DurationSeconds,
             Network: Files.Id(task.Network)), root);
         int bots = scenario.Generator["bots"];
-        Require(bots is >= 1 and <= 1000 && plan.NeedsGameService, "Expected a full-stack load within the connection ceiling.");
+        Require(bots is >= 1 and <= 1000 && (plan.NeedsGameService ||
+            task.Weight == 0 && plan.Workload == "chat" && task.RecoverySeconds == 0 && task.WarmupSeconds == 0),
+            "Expected a full-stack load or isolated chat within the connection ceiling.");
         int burst = scenario.Generator.GetValueOrDefault("login-burst-accounts") +
             scenario.Generator.GetValueOrDefault("logout-burst-accounts");
-        string[] required = scenario.Playing != null
-            ? ["joined", "completed", "strike", "mend", "steps", "yields", "sales"]
-            : burst > 0 ? ["joined", "completed", "burst"] : ["joined", "completed", "operations"];
+        List<string> required = ["joined", "completed"];
+        if (scenario.Playing is { } playing)
+        {
+            if (playing.FocusFire)
+            {
+                required.AddRange(["strike", "equip", "volley", "kills"]);
+            }
+            else if (playing.RoleShares.GetValueOrDefault(PlayingRole.Fighter) > 0)
+            {
+                required.AddRange(["strike", "mend"]);
+            }
+            if (playing.RoleShares.GetValueOrDefault(PlayingRole.Walker) > 0)
+            {
+                required.Add("steps");
+            }
+            if (playing.RoleShares.GetValueOrDefault(PlayingRole.Gatherer) > 0)
+            {
+                required.Add("yields");
+            }
+            if (playing.RoleShares.GetValueOrDefault(PlayingRole.Trader) > 0)
+            {
+                required.Add("sales");
+            }
+            if (playing.Churn != null)
+            {
+                required.AddRange(["leaves", "rejoinsBody", "rejoinsSaved"]);
+            }
+            if (scenario.Outage != null)
+            {
+                required.Add("recovery");
+            }
+        }
+        else if (plan.Workload == "chat")
+        {
+            required.AddRange(["chat", "deliveries"]);
+        }
+        else if (task.Scenario == "mixed-100")
+        {
+            required.AddRange(["inventory", "deposits", "loot"]);
+        }
+        else
+        {
+            required.Add(burst > 0 ? "burst" : "operations");
+        }
         Require(task.Activity.Order().SequenceEqual(required.Order()), $"Wrong activity for {task.Id}.");
         // The resolved scenario includes the inherited generator, playing fields and World variant.
         return new(bots, plan.Workload, burst, Files.Fingerprint(scenario with { SourcePath = null }),
-            plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath));
+            plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath)) { WorkerOnly = !plan.NeedsGameService };
     }
 
     private static void CheckWeights(IEnumerable<int> weights, string group)

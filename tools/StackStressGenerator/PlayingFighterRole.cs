@@ -79,6 +79,10 @@ public sealed class FighterRole : PlayingRoleBase
     private TimeSpan? atDeathSpotSince;
     private bool lootRefusedFull;
     private bool restockTried;
+    private ulong strikeTarget;
+    private uint strikeTick;
+    private long strikeTimestamp;
+    public PlayingMetrics? Focus { get; init; }
 
     public FighterRole(PlayingGround home, bool teleport, Random random, PlayingGround? town = null)
         : base(home ?? throw new ArgumentNullException(nameof(home)), teleport, random, town)
@@ -135,6 +139,9 @@ public sealed class FighterRole : PlayingRoleBase
     {
         switch (outcome.Operation)
         {
+            case PlayingOperations.HeavyStrike when outcome.Succeeded && Focus != null:
+                Focus.RecordAcceptedStrike(body.BotIndex, strikeTarget, strikeTick, strikeTimestamp);
+                break;
             case PlayingOperations.Teleport:
                 OnTeleportOutcome(outcome);
                 break;
@@ -264,7 +271,7 @@ public sealed class FighterRole : PlayingRoleBase
             return;
         }
 
-        var choice = attacker ?? NearestHuntableMob(body, now);
+        var choice = Focus == null ? attacker ?? NearestHuntableMob(body, now) : NearestHuntableMob(body, now) ?? attacker;
         if (choice is null)
         {
             // Nothing to hunt nearby: walk to another part of the ground and look again.
@@ -289,7 +296,7 @@ public sealed class FighterRole : PlayingRoleBase
             return;
         }
 
-        if (!combatant.TagIncludesViewer && combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != body.View.OwnEntityId)
+        if (Focus == null && !combatant.TagIncludesViewer && combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != body.View.OwnEntityId)
         {
             body.Stand();
             Drop(now);
@@ -407,6 +414,16 @@ public sealed class FighterRole : PlayingRoleBase
             && body.Kit.Name == PlayingRoster.SwordKit
             && PlanarDistance(body.Position, targetPosition) <= body.Kit.WeaponRange - RangeMargin)
         {
+            if (Focus != null)
+            {
+                strikeTick = body.View.LatestServerTick;
+                if (strikeTick % PlayingMetrics.VolleyTicks >= PlayingMetrics.VolleyWindowTicks)
+                {
+                    return;
+                }
+                strikeTarget = target;
+                strikeTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
             TryUseAbility(body, PlayingOperations.HeavyStrike, target);
         }
     }
@@ -764,13 +781,21 @@ public sealed class FighterRole : PlayingRoleBase
                 || !area.Contains(actor.Position.X, actor.Position.Z, GroundMargin)
                 || !body.View.Combatants.TryGetValue(actor.EntityId, out var combatant)
                 || combatant.LifeState != RealtimeCombatLifeState.Alive
-                || (!combatant.TagIncludesViewer && combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != own)
-                || (combatant.TargetEntityId != 0 && combatant.TargetEntityId != own)
+                || (Focus == null && !combatant.TagIncludesViewer && combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != own)
+                || (Focus == null && combatant.TargetEntityId != 0 && combatant.TargetEntityId != own)
                 || (ignored.TryGetValue(actor.EntityId, out var until) && now < until))
             {
                 continue;
             }
 
+            if (Focus != null)
+            {
+                if (nearest == null || actor.EntityId < nearest.EntityId)
+                {
+                    nearest = actor;
+                }
+                continue;
+            }
             var distance = PlanarDistance(body.Position, ToVector(actor.Position));
             var score = distance + (CountAggressiveNeighbors(body, actor) * CrowdPenalty);
             if (score < nearestScore)

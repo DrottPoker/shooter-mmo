@@ -252,7 +252,7 @@ public sealed class PlayingStressBot : IStressBot, ISimulationBotRealtimeObserve
                 assignment.Home ?? throw new InvalidOperationException($"Fighter bot {admission.BotIndex} has no hunting ground."),
                 context.Scenario.TeleportToGrounds,
                 decisions,
-                town),
+                town) { Focus = context.Scenario.FocusFire ? context.Metrics : null },
             PlayingRole.Gatherer => new GathererRole(
                 assignment.Home ?? throw new InvalidOperationException($"Gatherer bot {admission.BotIndex} has no node field."),
                 context.Scenario.TeleportToGrounds,
