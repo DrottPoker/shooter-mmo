@@ -117,6 +117,44 @@ public sealed class BenchmarkExecutionTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedFallbackCleanupReportsTheErrorAndPreservesCrashEvidence()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        var raw = folder.CreateSubdirectory("load");
+        File.WriteAllText(Path.Combine(raw.FullName, "crash"), "SimulationWorker");
+        File.WriteAllText(Path.Combine(raw.FullName, "worker-performance.jsonl"), "{}\n");
+        async Task<int> Crash(BenchmarkTask task, Attempt attempt, CancellationToken token)
+        {
+            var archive = folder.CreateSubdirectory(attempt.Id);
+            await LoadRunner.ArchiveAndCleanup(raw.FullName, archive.FullName,
+                () => throw new IOException("Docker unavailable"));
+            return 0;
+        }
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            run.Run(folder.FullName, suite.Definition, Crash, TestContext.Current.CancellationToken));
+        Assert.Equal("Docker unavailable", error.Message);
+        var saved = Assert.Single(run.Attempts);
+        Assert.Equal("critical", saved.Status);
+        Assert.True(File.Exists(Path.Combine(folder.FullName, saved.Id, "worker-performance.jsonl")));
+        Assert.Equal(Verdict.Critical, Report.FromRun(folder.FullName).Scores!.Verdict);
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, Crash, TestContext.Current.CancellationToken);
+        Assert.Equal(saved, Assert.Single(resumed.Attempts));
+    }
+
+    [Fact]
+    public async Task FailedArchiveStillRunsFallbackCleanup()
+    {
+        var raw = folder.CreateSubdirectory("load");
+        var archive = folder.CreateSubdirectory("archive");
+        File.WriteAllText(Path.Combine(raw.FullName, "machine-before.json"), "{");
+        int cleanups = 0;
+        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() =>
+            LoadRunner.ArchiveAndCleanup(raw.FullName, archive.FullName, () => Task.FromResult(++cleanups)));
+        Assert.Equal(1, cleanups);
+    }
+
+    [Fact]
     public async Task CancellationDuringCleanupPreservesCriticalEvidenceEvenWithoutTheFinalReport()
     {
         var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);

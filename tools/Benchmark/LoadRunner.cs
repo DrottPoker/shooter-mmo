@@ -179,6 +179,39 @@ internal sealed class LoadRunner(string root, string folder)
         }
     }
 
+    internal static async Task ArchiveAndCleanup(string raw, string archive, Func<Task> cleanup)
+    {
+        try
+        {
+            // Save definitive evidence first, even if Docker is no longer available.
+            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl" })
+            {
+                string source = Path.Combine(raw, name);
+                if (File.Exists(source))
+                {
+                    File.Copy(source, Path.Combine(archive, name));
+                }
+            }
+            string background = Path.Combine(raw, "machine-before.json");
+            if (File.Exists(background))
+            {
+                using var load = JsonDocument.Parse(File.ReadAllText(background));
+                Files.Write(Path.Combine(archive, "background.json"), new
+                {
+                    processors = load.RootElement.GetProperty("processors").GetDouble(),
+                    largest = load.RootElement.GetProperty("largest").GetDouble()
+                });
+            }
+        }
+        finally
+        {
+            if (!File.Exists(Path.Combine(raw, "cleanup-complete")))
+            {
+                await cleanup();
+            }
+        }
+    }
+
     internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token)
     {
         if (ServiceSettings(root) != settings)
@@ -222,29 +255,14 @@ internal sealed class LoadRunner(string root, string folder)
         }
         finally
         {
-            await Task.WhenAll(stdout, stderr);
-            if (!File.Exists(Path.Combine(raw, "cleanup-complete")))
+            try
             {
-                await Command("docker", ["compose", "-p", project, "-f", "docker-compose.stack-stress.yml", "down"],
-                    CancellationToken.None);
+                await Task.WhenAll(stdout, stderr);
             }
-            foreach (string name in new[] { "summary.json", "generator-report.json", "worker-performance.jsonl", "crash" })
+            finally
             {
-                string source = Path.Combine(raw, name);
-                if (File.Exists(source))
-                {
-                    File.Copy(source, Path.Combine(archive, name));
-                }
-            }
-            string background = Path.Combine(raw, "machine-before.json");
-            if (File.Exists(background))
-            {
-                using var load = JsonDocument.Parse(File.ReadAllText(background));
-                Files.Write(Path.Combine(archive, "background.json"), new
-                {
-                    processors = load.RootElement.GetProperty("processors").GetDouble(),
-                    largest = load.RootElement.GetProperty("largest").GetDouble()
-                });
+                await ArchiveAndCleanup(raw, archive, () => Command("docker",
+                    ["compose", "-p", project, "-f", "docker-compose.stack-stress.yml", "down"], CancellationToken.None));
             }
         }
 

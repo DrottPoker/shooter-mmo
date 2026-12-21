@@ -43,7 +43,9 @@ still applies. Never point a workload at an existing game database.
 Use Ctrl+C to cancel. Let the load tool stop its own processes and disposable
 containers. A task timeout starts cleanup and can take longer than the
 measurement deadline. See `artifacts/load/benchmark-<attempt-id>/` for local
-diagnostics. Keep service logs private.
+diagnostics. The runner archives available evidence before retrying Compose
+cleanup. If that cleanup fails, the command reports the error and the saved
+run still records any crash or completed judgment. Keep service logs private.
 
 ## Saved Runs
 
