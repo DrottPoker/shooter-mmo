@@ -1,0 +1,101 @@
+using System.Text.Json;
+
+namespace Mmorpg.Tools.Benchmark;
+
+internal sealed record Report(int Schema, string Id, DateTime Date, string Kind, string Selection, string? Commit,
+    bool? Dirty, string Profile, string[] Warnings, Dictionary<string, decimal> Values,
+    Observation[] Observations, ScoreCard? Scores)
+{
+    public SortedDictionary<string, string>? Metadata { get; init; }
+
+    internal static Report FromRun(string folder)
+    {
+        var suite = Files.Read<ResolvedSuite>(Path.Combine(folder, "manifest.json"));
+        var run = Files.Read<Execution>(Path.Combine(folder, "execution.json"));
+        var stamp = run.Environment;
+        if (run.Id != Path.GetFileName(folder) || run.Schema != 1 || stamp.Engine != LoadRunner.Version ||
+            Files.Fingerprint(suite) != stamp.SuiteHash)
+        {
+            throw new InvalidDataException("Archived run identity, engine or manifest mismatch.");
+        }
+
+        List<string> warnings = [];
+        if (stamp.Dirty)
+        {
+            warnings.Add("Uncommitted source changes.");
+        }
+        List<Observation> observations = [];
+        var tasks = Execution.Select(suite.Definition, run.Selection).ToDictionary(t => t.Id);
+        foreach (var attempt in run.Attempts.Where(a => a.Status is "measured" or "invalid" or "critical"))
+        {
+            string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
+            string background = Path.Combine(directory, "background.json");
+            if (!File.Exists(background))
+            {
+                warnings.Add("Missing background load.");
+            }
+            else
+            {
+                using var load = JsonDocument.Parse(File.ReadAllText(background));
+                if (load.RootElement.GetProperty("processors").GetDouble() > 2.5 ||
+                    load.RootElement.GetProperty("largest").GetDouble() > 0.75)
+                {
+                    warnings.Add("High background load.");
+                }
+            }
+
+            var task = tasks[attempt.Sample.TaskId];
+            observations.Add(LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp));
+        }
+        var card = Scoring.Evaluate(suite, run.Selection, [.. observations], warnings.Count == 0);
+        Dictionary<string, decimal> values = [];
+        foreach (var task in card.Tasks)
+        {
+            if (task.Score.HasValue)
+            {
+                values[task.Id + ".points"] = task.Score.Value;
+            }
+            foreach (var (name, distribution) in task.Metrics)
+            {
+                values[task.Id + "." + name] = distribution.Median;
+            }
+        }
+        string profile = Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Content });
+        return new(1, run.Id, run.StartedUtc, "benchmark", run.Selection, stamp.Commit, stamp.Dirty,
+            profile, warnings.Distinct().ToArray(), values, [.. observations], card);
+    }
+
+    internal int Save(string folder)
+    {
+        Files.Write(Path.Combine(folder, "summary.json"), this);
+        foreach (string warning in Warnings)
+        {
+            Console.WriteLine($"Warning: {warning}");
+        }
+        if (Scores == null)
+        {
+            return 0;
+        }
+        foreach (var task in Scores.Tasks)
+        {
+            Console.WriteLine($"{task.Id} {task.Verdict} {task.Score:F2}");
+            foreach (string reason in task.Reasons)
+            {
+                Console.WriteLine($"  {reason}");
+            }
+        }
+        foreach (var (area, points) in Scores.Areas)
+        {
+            Console.WriteLine($"{area} {points:F2}/100");
+        }
+        Console.WriteLine(Scores.OfficialScore.HasValue
+            ? $"Official: {Scores.OfficialScore:F2}/100" : "Diagnostic only. No official total.");
+        Console.WriteLine("Target-1000: not evaluated by the load runner.");
+        return Scores.Verdict switch
+        {
+            Verdict.Passed => 0,
+            Verdict.Failed or Verdict.Critical => 1,
+            _ => 2
+        };
+    }
+}

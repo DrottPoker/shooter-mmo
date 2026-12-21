@@ -1,5 +1,5 @@
 {
-  "description": "1,000 players on the reference playing workload for 300 seconds, the upper stress tier.",
+  "description": "1,000 players on the reference playing workload for 300 seconds, the population goal.",
   "scaleFrom": "playing-500",
   "bots": 1000,
   "pollThreads": 8

@@ -259,7 +259,7 @@ called world chat, because several Shards run the same
   to the usual limits. Reconnecting resets no limit.
 - A refused message is answered with a reason, and its text stays in the input
   field.
-- One message on the Shard channel goes to as many as 500 players, the
+- One message on the Shard channel goes to as many as 1,000 players at the
   [Scale Target](PROJECT_ARCHITECTURE.md#scale-target). The worker encodes it
   once and spreads the sends over ticks within a budget, so a burst of chat
   never takes a tick from the simulation. When the queue is full, new messages
@@ -515,7 +515,7 @@ Full-stack capacity testing remains planned.
   reader cannot stall delivery to other players.
 - Size SocialService for all Shards together. At the
   [scale target](PROJECT_ARCHITECTURE.md#scale-target), ten full Shards mean
-  5,000 session checks per interval, plus players at character select.
+  10,000 session checks per interval, plus players at character select.
   Exercise one instance with increasing populations, busy friend lists,
   private messages, slow readers, simultaneous reconnects and GameService
   outages.

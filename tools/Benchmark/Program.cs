@@ -1,0 +1,129 @@
+namespace Mmorpg.Tools.Benchmark;
+
+internal static class Program
+{
+    internal static async Task<int> Main(string[] args)
+    {
+        using var cancellation = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cancellation.Cancel();
+        };
+        try
+        {
+            return await Run(args, cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.Error.WriteLine(cancellation.IsCancellationRequested ? "Cancelled." : "Timed out.");
+            return 2;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"Benchmark stopped: {e.Message}");
+            return 2;
+        }
+    }
+
+    private static async Task<int> Run(string[] args, CancellationToken token)
+    {
+        string root = Directory.GetCurrentDirectory();
+        string runs = Path.Combine(root, "artifacts", "benchmarks", "runs");
+        if (args is ["schema"])
+        {
+            Console.WriteLine(Files.Schema<Suite>());
+            return 0;
+        }
+        if (args is ["result-schema"])
+        {
+            Console.WriteLine(Files.Schema<Report>());
+            return 0;
+        }
+        if (args.Length != 0 && args[0] is "history" or "rebuild" or "import" or "compare")
+        {
+            using var index = new History(runs);
+            if (args is ["compare", var before, var after])
+            {
+                foreach (string line in index.Compare(before, after))
+                {
+                    Console.WriteLine(line);
+                }
+                return 0;
+            }
+            if (args is ["import", _, ..])
+            {
+                foreach (string path in args.Skip(1))
+                {
+                    var report = Import.Read(path);
+                    index.Store(report);
+                    Console.WriteLine($"{report.Id} {report.Kind} {report.Selection} {report.Commit ?? "unknown"}");
+                }
+                return 0;
+            }
+            if (args is ["rebuild"])
+            {
+                index.Rebuild();
+            }
+            else if (args is not ["history"])
+            {
+                throw new ArgumentException("Supply report paths or two run IDs.");
+            }
+            foreach (var report in index.List())
+            {
+                Console.WriteLine($"{report.Id} {report.Date:u} {report.Kind} {report.Selection} {report.Commit ?? "unknown"} {report.Scores?.Verdict.ToString() ?? "Partial"}");
+            }
+            return 0;
+        }
+        if (args is ["rescore", var saved])
+        {
+            string archive = Path.Combine(runs, Guid.ParseExact(saved, "N").ToString("N"));
+            return Save(archive);
+        }
+        if (args.Length != 3 || args[0] is not ("run" or "plan" or "resume"))
+        {
+            throw new ArgumentException("Use tools/Benchmark.ps1 -Plan, -Quick, -Full or -Resume <id>.");
+        }
+
+        bool resume = args[0] == "resume";
+        string id = resume ? Guid.ParseExact(args[2], "N").ToString("N") : Guid.NewGuid().ToString("N");
+        string folder = Path.Combine(runs, id);
+        var suite = ResolvedSuite.Load(root, args[1]);
+        var definition = suite.Definition;
+        string selection = resume ? Files.Read<Execution>(Path.Combine(folder, "execution.json")).Selection : args[2];
+        Console.WriteLine($"Suite {definition.Version} ({(definition.Released ? "released" : "draft")}), {selection}");
+        foreach (var task in Execution.Select(definition, selection))
+        {
+            Console.WriteLine($"{task.Id}: {suite.Workloads[task.Id].Bots} bots, {task.DurationSeconds}s x {Execution.Samples(task).Count()}, {task.Network}");
+        }
+        if (args[0] == "plan")
+        {
+            return 0;
+        }
+
+        Console.WriteLine($"Run {id}");
+        Directory.CreateDirectory(runs);
+        using var lease = new FileStream(Path.Combine(runs, ".live"), FileMode.OpenOrCreate,
+            FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        var runner = new LoadRunner(root, folder);
+        var stamp = await runner.Prepare(suite, token);
+        var execution = Execution.Open(folder, suite, stamp, selection, resume);
+        try
+        {
+            await execution.Run(folder, definition, runner.Execute, token);
+        }
+        catch
+        {
+            Save(folder);
+            throw;
+        }
+        Console.WriteLine($"Evidence in {folder}");
+        return Save(folder);
+
+        int Save(string directory)
+        {
+            using var index = new History(runs);
+            return index.Store(Report.FromRun(directory));
+        }
+    }
+}

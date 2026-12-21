@@ -57,7 +57,13 @@ param(
     # How long GameService and the worker may take to become ready.
     [int]$ReadyTimeoutSeconds = 180,
     # Lets a calling script collect this exact run without scanning earlier results.
-    [ref]$RunDirectory
+    [ref]$RunDirectory,
+    # Benchmark.ps1 builds once and owns a fresh Compose project for each sample.
+    [ValidatePattern('^[0-9a-f]{32}$')]
+    [string]$BenchmarkId,
+    [int]$Seed = 0,
+    [ValidateRange(0, 3600)]
+    [int]$WarmupSeconds = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,6 +75,18 @@ $composeFile = Join-Path $repositoryRoot "docker-compose.stack-stress.yml"
 $scenarioPath = Join-Path $repositoryRoot "tools\load\scenarios\$Scenario.json"
 $baselinePath = $null
 $runFolder = Join-Path $repositoryRoot ("artifacts\load\" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-$Scenario")
+if ($BenchmarkId) {
+    $runFolder = Join-Path $repositoryRoot "artifacts/load/benchmark-$BenchmarkId"
+    if ($env:COMPOSE_PROJECT_NAME -cne "benchmark-$BenchmarkId" -or (Test-Path -LiteralPath $runFolder)) {
+        throw "Expected a new benchmark run and a matching isolated Compose project."
+    }
+}
+
+function Assert-LoadActive {
+    if ($BenchmarkId -and (Test-Path -LiteralPath (Join-Path $runFolder "cancel"))) {
+        throw "Benchmark cancelled."
+    }
+}
 if ($null -ne $RunDirectory) {
     $RunDirectory.Value = $runFolder
 }
@@ -232,6 +250,7 @@ function Assert-PortsFree([int[]]$TcpPorts, [int[]]$UdpPorts) {
 }
 
 function Build-Project([string]$Project, [string]$LogPath) {
+    if ($BenchmarkId) { return }
     if ((Invoke-Logged "dotnet" @("build", (Join-Path $repositoryRoot $Project), "--configuration", "Release", "-nologo", "-v", "q") $LogPath) -ne 0) {
         Write-LogTail $LogPath
         throw "Building $Project failed; the log is '$LogPath'."
@@ -497,6 +516,10 @@ try {
         $planArguments += @("--duration-seconds", "$DurationSeconds")
     }
 
+    if ($Seed -gt 0) {
+        $planArguments += @("--seed", "$Seed")
+    }
+
     if ($Network) {
         $planArguments += @("--network", $Network)
     }
@@ -553,25 +576,27 @@ try {
             Write-Step $machineWarning
         }
 
+        Assert-LoadActive
         if ($loadPlan.needsContainers) {
             if ((Get-NativeLines "docker" @("compose", "-f", $composeFile, "config", "--services")).ExitCode -ne 0) {
                 throw "Docker Compose cannot read docker-compose.stack-stress.yml; is Docker running?"
             }
 
-            Write-Step "Recreating the disposable stack."
+            Write-Step "Preparing the disposable stack."
             $containersStarted = $true
-            if ((Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down-before.log")) -ne 0) {
+            if (-not $BenchmarkId -and (Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down-before.log")) -ne 0) {
                 Write-LogTail (Join-Path $runFolder "docker-compose-down-before.log")
                 throw "docker compose down failed."
             }
 
             Assert-PortsFree @($loadPlan.containerTcpPorts) @()
-            if ((Invoke-Logged "docker" @("compose", "-f", $composeFile, "up", "-d", "--wait") (Join-Path $runFolder "docker-compose-up.log")) -ne 0) {
+            if ((Invoke-Logged "docker" @("compose", "-f", $composeFile, "up", "-d", "--wait", "--wait-timeout", "120") (Join-Path $runFolder "docker-compose-up.log")) -ne 0) {
                 Write-LogTail (Join-Path $runFolder "docker-compose-up.log")
                 throw "docker compose up failed. A bind error means Windows reserved one of the ports $($loadPlan.containerTcpPorts -join ', '); see docs/STACK_STRESS_TESTING.md."
             }
         }
 
+        Assert-LoadActive
         $workerLog = Join-Path $runFolder "simulation-worker.log"
         $generatorLog = Join-Path $runFolder "generator.log"
         $udpLine = "Realtime transport listening on UDP port $($loadPlan.workerUdpPort)"
@@ -594,6 +619,11 @@ try {
             Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
 
             Write-Step "Starting StackStressGenerator."
+            for ($remaining = $WarmupSeconds; $remaining -gt 0; $remaining--) {
+                Assert-LoadActive
+                Start-Sleep -Seconds 1
+            }
+            Assert-LoadActive
             # The ids make the generator measure the processes of this run, also next to a
             # running local stack.
             $generatorArguments = @($loadPlan.generatorArguments) + @("--game-service-process-id", "$($gameService.Id)", "--worker-process-id", "$($worker.Id)")
@@ -625,6 +655,7 @@ try {
         $outageStopped = $null
         $outageRestarted = $null
         while (-not $generator.HasExited) {
+            Assert-LoadActive
             $offset = Write-NewOutput $generatorLog $offset
             if ($outage -and $outageState -eq "waiting" -and (Test-Path -LiteralPath $outage.requestPath)) {
                 $outageWindow.requestedAt = (Get-Content -LiteralPath $outage.requestPath -Raw | ConvertFrom-Json).requestedAt
@@ -669,11 +700,13 @@ try {
             }
 
             if ($worker.HasExited -and -not $workerStopped) {
+                if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "crash") -Value "SimulationWorker" }
                 Write-LogTail $workerLog
                 throw "SimulationWorker ended during the run; its log is in '$runFolder'."
             }
 
             if ($null -ne $gameService -and $gameService.HasExited) {
+                if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "crash") -Value "GameService" }
                 Write-LogTail $gameServiceLog
                 throw "GameService ended during the run; its log is in '$runFolder'."
             }
@@ -710,7 +743,8 @@ finally {
         # is only in the PostgreSQL log.
         Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log")
         Save-ContainerLog "redis" (Join-Path $runFolder "redis.log")
-        $null = Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")
+        $down = Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")
+        if ($down -ne 0) { throw "Disposable stack cleanup failed. See docker-compose-down.log." }
         Write-Step "Kept the PostgreSQL and Redis logs and removed the disposable stack."
     }
 

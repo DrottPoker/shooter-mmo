@@ -1,0 +1,118 @@
+using Mmorpg.Tools.StackStressGenerator;
+
+namespace Mmorpg.Tools.Benchmark;
+
+internal sealed record EnvironmentStamp(string Commit, bool Dirty, string Source, string Build,
+    string Content, StressMachine Machine, string Engine, string SuiteHash);
+
+internal sealed record Sample(string TaskId, int Seed, int Repetition);
+internal sealed record Attempt(Sample Sample, string Id, string Status, int? ExitCode);
+internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, string Selection,
+    EnvironmentStamp Environment, List<Attempt> Attempts)
+{
+    internal static BenchmarkTask[] Select(Suite suite, string selection)
+    {
+        if (selection == "full")
+        {
+            return suite.Tasks;
+        }
+        var wanted = suite.Tasks.Where(t => selection == "quick" ? t.Quick : t.Id == selection)
+            .Select(t => t.Id).ToHashSet();
+        if (wanted.Count == 0)
+        {
+            throw new InvalidDataException("No matching benchmark tasks.");
+        }
+        foreach (var task in suite.Tasks.Reverse().Where(t => wanted.Contains(t.Id)))
+        {
+            wanted.UnionWith(task.DependsOn);
+        }
+        return suite.Tasks.Where(t => wanted.Contains(t.Id)).ToArray();
+    }
+
+    internal static IEnumerable<Sample> Samples(BenchmarkTask task) =>
+        from seed in task.Seeds
+        from repeat in Enumerable.Range(1, task.Repetitions)
+        select new Sample(task.Id, seed, repeat);
+
+    internal static Execution Open(string folder, ResolvedSuite suite, EnvironmentStamp stamp, string selection, bool resume)
+    {
+        var path = Path.Combine(folder, "execution.json");
+        var manifest = Path.Combine(folder, "manifest.json");
+        if (resume)
+        {
+            var existing = Files.Read<Execution>(path);
+            if (existing.Schema != 1 || existing.Id != Path.GetFileName(folder) || existing.Environment != stamp ||
+                Files.Fingerprint(Files.Read<ResolvedSuite>(manifest)) != stamp.SuiteHash)
+            {
+                throw new InvalidDataException("Cannot resume after build, suite, input or environment drift.");
+            }
+            return existing;
+        }
+
+        Select(suite.Definition, selection);
+        Directory.CreateDirectory(folder);
+        var run = new Execution(1, Path.GetFileName(folder), DateTime.UtcNow, selection, stamp, []);
+        Files.Write(manifest, suite);
+        Files.Write(path, run);
+        return run;
+    }
+
+    // Only interruptions and setup failures can be retried. Never replace a measured failure.
+    internal async Task Run(string folder, Suite suite,
+        Func<BenchmarkTask, Attempt, CancellationToken, Task<int>> execute, CancellationToken cancellation)
+    {
+        var path = Path.Combine(folder, "execution.json");
+        foreach (var task in Select(suite, Selection))
+        {
+            foreach (var sample in Samples(task))
+            {
+                if (Attempts.Any(a => a.Sample == sample && a.Status is "measured" or "critical" or "invalid"))
+                {
+                    continue;
+                }
+
+                cancellation.ThrowIfCancellationRequested();
+                var attempt = new Attempt(sample, Guid.NewGuid().ToString("N"), "running", null);
+                Attempts.Add(attempt);
+                Files.Write(path, this);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                timeout.CancelAfter(TimeSpan.FromSeconds(task.TimeoutSeconds));
+                try
+                {
+                    int code = await execute(task, attempt, timeout.Token);
+                    string status = code switch
+                    {
+                        0 or 1 => "measured",
+                        3 => "critical",
+                        4 => "invalid",
+                        _ => "setup-failed"
+                    };
+                    Attempts[^1] = attempt with { Status = status, ExitCode = code };
+                    if (status != "measured")
+                    {
+                        break;
+                    }
+                }
+                catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+                {
+                    Attempts[^1] = attempt with { Status = cancellation.IsCancellationRequested ? "cancelled" : "timeout" };
+                    throw;
+                }
+                catch
+                {
+                    Attempts[^1] = attempt with { Status = "setup-failed" };
+                    throw;
+                }
+                finally
+                {
+                    Files.Write(path, this);
+                }
+            }
+
+            if (Attempts[^1].Status != "measured")
+            {
+                return;
+            }
+        }
+    }
+}

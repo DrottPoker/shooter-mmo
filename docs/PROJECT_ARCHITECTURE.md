@@ -1969,7 +1969,7 @@ dashboards, alerts, and operating guidance are in [Monitoring](MONITORING.md).
 
 ## Scale Target
 
-The target is 500 concurrent players on one Shard, spread over a World that is
+The target is 1,000 active players on one Shard, spread over a World that is
 large enough to hold them. One worker process simulates the whole Shard, and
 that stays so: Zones and Layers are not planned. More players than one Shard
 holds play on more Shards, and because accounts, characters, and items are
@@ -1977,6 +1977,13 @@ global, a character can play on any of them. It is a target and not a supported
 tier: a tier counts as supported only when it passes the
 [Quality Boundary](STACK_STRESS_TESTING.md#quality-boundary), and
 [Stack Stress Testing](STACK_STRESS_TESTING.md) records the tiers that did.
+
+The [playing scale runs](STACK_STRESS_TESTING.md#playing-scale) exercise the
+population goal. Check the five-minute workload, sustained play with churn,
+real client responsiveness and state integrity before claiming it. Keep the
+measured 500-player reference for comparison. Doubling the population doubles
+session demand at a fixed cadence. Measure admission, heartbeats, persistence,
+chat fan-out and replication under load before changing any service limits.
 
 The target counts two things separately:
 

@@ -26,7 +26,7 @@ v1. Do not tune the score to give a particular build a desired grade.
 
 ## 1. Benchmark Core
 
-- [ ] **01. Define the suite and its boundaries.** Formalize the population
+- [x] **01. Define the suite and its boundaries.** Formalize the population
   goal in the Scale Target and review dependent workloads against the
   [Realtime Performance Contract](PROJECT_ARCHITECTURE.md#realtime-performance-contract).
   Define a versioned JSON manifest, schemas and hardware profiles. Give each
@@ -35,7 +35,7 @@ v1. Do not tune the score to give a particular build a desired grade.
   limits and scoring curves. Reject duplicate IDs, missing dependencies,
   invalid units and inconsistent weights. Load two different suites with
   the same engine and prove that editing one cannot alter the other.
-- [ ] **02. Automate execution.** Use a PowerShell entry point and a .NET
+- [x] **02. Automate execution.** Use a PowerShell entry point and a .NET
   runner under `tools/Benchmark/`. Validate the environment, build once,
   provision isolated data, start services and clients, wait for readiness,
   warm up, run, collect evidence and clean up only resources owned by the
@@ -43,12 +43,12 @@ v1. Do not tune the score to give a particular build a desired grade.
   [database safety](STACK_STRESS_TESTING.md#full-stack-database-safety).
   Test cancellation, timeout, failure during setup and a successful rerun.
   Resume only if the build, inputs and environment still match.
-- [ ] **03. Validate and score.** Implement the [scoring rules](#scoring)
+- [x] **03. Validate and score.** Implement the [scoring rules](#scoring)
   independently of execution. Test every curve boundary, missing samples,
   a slow generator, a late network proxy, inactive bots, crashes and partial
   runs. Preserve critical failures even if later measurements are missing.
   Recomputing a result from identical inputs must give identical scores.
-- [ ] **04. Import and compare evidence.** Adapt the existing
+- [x] **04. Import and compare evidence.** Adapt the existing
   [load reports](STACK_STRESS_TESTING.md#baselines), playing tiers at 250,
   500 and 1,000, replication, login and logout bursts, SocialService and
   [client crowd runs](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd).
