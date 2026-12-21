@@ -301,6 +301,7 @@ namespace Mmorpg.Client.Networking
         {
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
             recording?.Capture(packet, (float)(Time.realtimeSinceStartupAsDouble - captureTime));
+            session.Benchmark?.Received(packet);
 #endif
             session.OnPacketReceived(packet.Length);
             messages.Dispatch(packet, channel, deliveryMethod);

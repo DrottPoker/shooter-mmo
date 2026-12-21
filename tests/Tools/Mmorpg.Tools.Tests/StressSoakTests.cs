@@ -405,6 +405,31 @@ public sealed class StressSoakTests
     }
 
     [Fact]
+    public void ARemoteGeneratorUsesTheServerWorkingSetOnlyDuringSteadyLoad()
+    {
+        var boundary = StressQualityBoundary.Load(BoundaryPath);
+        var complete = SoakReport(minutes: 30, workerGrowth: 0);
+        var report = complete with
+        {
+            Soak = complete.Soak! with { Memory = [complete.Soak.Memory[0], complete.Soak.Memory[2]] }
+        };
+        long[] Sample(int minutes, int mib) => [LeftAt.AddMinutes(minutes).Ticks, mib * 1048576L];
+        long[][] samples = [Sample(-1, 900), Sample(1, 100), Sample(7, 100), Sample(13, 100),
+            Sample(19, 100), Sample(25, 100), Sample(31, 900)];
+        const string rule = "process_memory_growth";
+        Assert.False(Rule(boundary, report, rule).Passed);
+        var judged = StressGameServiceMemory.Apply(report, samples);
+        Assert.True(Rule(boundary, judged, rule).Passed);
+        Assert.Equal(5, judged.Soak!.Memory.Single(t => t.Process == "gameService").Samples);
+        Assert.False(Rule(boundary, StressGameServiceMemory.Apply(judged, samples[..5]), rule).Passed);
+        samples[5] = Sample(25, 150);
+        var leak = Rule(boundary, StressGameServiceMemory.Apply(judged, samples), rule);
+        Assert.False(leak.Passed);
+        Assert.Equal(50d, leak.Measured);
+        Assert.Throws<InvalidDataException>(() => StressGameServiceMemory.Apply(report, samples.Reverse()));
+    }
+
+    [Fact]
     public void TheMemoryRuleJudgesOnlyALongSteadyIntervalAndTheWorstProcess()
     {
         var boundary = StressQualityBoundary.Load(BoundaryPath);

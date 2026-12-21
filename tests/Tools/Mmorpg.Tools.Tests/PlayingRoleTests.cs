@@ -39,6 +39,18 @@ public sealed class PlayingRoleTests
         Assert.Equal(PlayingOperations.HeavyStrike, test.Body.Pending);
         Assert.Equal(Wolf, test.Body.AbilityTarget);
         Assert.False(PlayingExpectedConflicts.IsExpected(PlayingOperations.HeavyStrike, "ability_on_cooldown"));
+
+        // A reliable success overtakes the state change. Do not send again using the old state.
+        test.Body.Answer();
+        test.Think();
+        Assert.Null(test.Body.Pending);
+        view.ApplyAbilityState(new RealtimeOwnerAbilityState(21, 0,
+            [new RealtimeAbilityCooldown(PlayingOperations.HeavyStrike, 30)], []));
+        test.Think();
+        Assert.Null(test.Body.Pending);
+        view.ApplyOwnerSnapshot(OwnerAt(15, -131.5f, -35f));
+        test.Think();
+        Assert.Equal(PlayingOperations.HeavyStrike, test.Body.Pending);
     }
 
     [Fact]

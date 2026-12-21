@@ -58,9 +58,20 @@ namespace Mmorpg.Client.Worlds
             }
 
             var addressDirectory = ClientAddresses.WorldCollisionPrefix + worldId.Trim() + "/";
+            string manifestJson;
+#if MMORPG_CROWD_BENCHMARK
+            var role = Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_ROLE");
+            if ((role == "BenchA" || role == "BenchB") && worldId == "development-world-2")
+            {
+                addressDirectory = Path.Combine(Environment.GetEnvironmentVariable("MMORPG_CROWD_RESULTS"),
+                    "world-variant", "worker", worldId, "Collision");
+                manifestJson = File.ReadAllText(Path.Combine(addressDirectory, ContentLayout.CollisionManifestFileName));
+            }
+            else
+#endif
             if (!ClientAssets.TryReadText(
                     addressDirectory + ContentLayout.CollisionManifestFileName,
-                    out var manifestJson,
+                    out manifestJson,
                     out var readError))
             {
                 error = "Collision manifest is missing for world '" + worldId + "'. " + readError;

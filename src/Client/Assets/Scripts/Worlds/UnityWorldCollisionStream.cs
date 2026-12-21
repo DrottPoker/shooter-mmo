@@ -160,9 +160,21 @@ namespace Mmorpg.Client.Worlds
                 return;
             }
 
+            byte[] bytes;
+#if MMORPG_CROWD_BENCHMARK
+            if (Path.IsPathRooted(addressDirectory))
+            {
+                if (Path.GetFileName(entry.ResourceName) != entry.ResourceName)
+                {
+                    throw new InvalidDataException("Invalid benchmark chunk name.");
+                }
+                bytes = File.ReadAllBytes(Path.Combine(addressDirectory, entry.ResourceName + CollisionDataFormat.ChunkFileExtension));
+            }
+            else
+#endif
             if (!ClientAssets.TryReadBytes(
                     addressDirectory + entry.ResourceName + CollisionDataFormat.ChunkFileExtension,
-                    out var bytes,
+                    out bytes,
                     out var readError))
             {
                 throw new InvalidDataException(

@@ -29,9 +29,24 @@ internal static class Program
     private static async Task<int> Run(string[] args, CancellationToken token)
     {
         string root = Directory.GetCurrentDirectory();
+        if (args is ["live-plan", _] or ["live", _, _, _, _] or ["participate", _, _] or ["target", _, _, ..])
+        {
+            return await Integrated.Run(root, args, token);
+        }
         string runs = Path.Combine(root, "artifacts", "benchmarks", "runs");
         if (args is ["analyze", _, ..])
         {
+            if (args is ["analyze", var path] && File.Exists(Path.Combine(path, "receipt.json")))
+            {
+                var session = Files.Read<LiveSession>(Path.Combine(path, "session.json"));
+                var report = LiveReport.Reopen(root, LiveSuite.Load(root, session.Suite), Path.GetFullPath(path));
+                string destination = Directory.CreateDirectory(Path.Combine(root, "artifacts/benchmarks/integrated",
+                    "analysis-" + Guid.NewGuid().ToString("N"))).FullName;
+                Files.Write(Path.Combine(destination, "integrated.json"), report);
+                StudyReport.Write(destination, "Live stack - provisional", [report.Row()]);
+                Console.WriteLine(report.Description());
+                return report.Passed ? 0 : 1;
+            }
             return StudyReport.Analyze(root, args.Skip(1));
         }
         if (args is ["schema"])

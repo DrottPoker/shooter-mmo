@@ -18,6 +18,9 @@ namespace Mmorpg.Client.Combat
         private bool initialized;
 
         public CombatClientState State { get; } = new CombatClientState();
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public int BenchmarkHealth => State.Owner?.Health ?? -1;
+#endif
 
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
         public void SeedPresentation(CrowdReplay trace)

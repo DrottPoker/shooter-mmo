@@ -5007,6 +5007,19 @@ if the client disconnects, a check fails or the population shrinks.
 The [release command](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 builds the executable once and restarts it for each population.
 
+#### Integrated Route
+
+The [live stack runner](BENCHMARK.md#live-stack) sets a role only in a local
+benchmark player. The player uses the isolated loopback gateway and the
+worker's generated collision manifest and chunks. The packet probe
+belongs to that player's realtime session. Resource nodes change
+collision. The normal join revision, chunk checksum and coordinate checks
+still apply. Only this test build reads the variant. The HUD records the
+first projected damage number from the tracked fighter. The runner samples
+after the frame renders and compares the authoritative inventory across
+leave and rejoin. New probes or actions require rebuilding the benchmark
+player. Scenario selection, server budgets and analysis stay in the tools.
+
 #### Client Benchmark Replay
 
 In the [route](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd),

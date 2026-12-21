@@ -40,6 +40,12 @@ namespace Mmorpg.Client.App
         {
             Application.logMessageReceived += OnMessage;
             var folder = Environment.GetEnvironmentVariable("MMORPG_CROWD_RESULTS");
+            var role = Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_ROLE");
+            if (role == "BenchA" || role == "BenchB")
+            {
+                yield return Integrated(folder, role);
+                yield break;
+            }
             var label = Environment.GetEnvironmentVariable("MMORPG_CROWD_LABEL");
             var mode = Environment.GetEnvironmentVariable("MMORPG_CROWD_ROUTE");
             var route = mode == "1" || mode == "check";

@@ -346,8 +346,8 @@ internal static class PlayingTestWorld
         {
             Abilities =
             [
-                new AbilityDefinition { Id = PlayingOperations.HeavyStrike, GlobalCooldown = true },
-                new AbilityDefinition { Id = PlayingOperations.Mend, ManaCost = 15, CastTimeSeconds = 2, GlobalCooldown = true }
+                new AbilityDefinition { Id = PlayingOperations.HeavyStrike, CooldownSeconds = 12, GlobalCooldown = true },
+                new AbilityDefinition { Id = PlayingOperations.Mend, ManaCost = 15, CastTimeSeconds = 2, CooldownSeconds = 10, GlobalCooldown = true }
             ]
         });
 

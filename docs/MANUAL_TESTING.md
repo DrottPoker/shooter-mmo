@@ -5918,6 +5918,33 @@ directory. Expect ten paired layouts, matching movement counts within
 each pair and the cost of sampling. Check that the normal baseline remains
 unchanged. No Unity Editor steps apply.
 
+### Live Stack Benchmark
+
+Use the [live stack prerequisites](BENCHMARK.md#live-stack) and Docker
+Desktop on Windows. Close Unity for the build. No manual Editor actions
+are required.
+
+```powershell
+./tools/Benchmark.ps1 -PlanEndToEnd
+./tools/Build-Client.ps1 -Environment local -CrowdBenchmark
+./tools/Benchmark.ps1 -EndToEnd smoke -Network normal
+```
+
+Expect 998 bots and two players in each target plan. The short case uses
+eight bots and two release clients. Inspect the printed evidence directory
+for both player traces, the worker trace and the load summary. Open the
+HTML report and check both observations of the same damage event, the
+inventory after rejoin and zero remaining players. A failed performance
+check can still produce a complete report. Pass the raw smoke directory
+to `./tools/Benchmark.ps1 -Target1000 <directory>` and expect a refusal.
+For a short outage test, run
+`./tools/Benchmark.ps1 -EndToEnd interruption -Network terrible`.
+Inspect the dropped packets and the time until owner snapshots return on
+each client. A lost operation must fail even during an expected outage.
+To check interruption, stop one test player during admission. Expect a
+failed run, the other player to exit and the named project to disappear
+from `docker compose ls`.
+
 ## Load Tooling
 
 Needs Docker Desktop running and no local stack on TCP 5500 and UDP 27025, and

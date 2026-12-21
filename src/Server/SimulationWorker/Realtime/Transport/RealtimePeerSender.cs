@@ -54,6 +54,7 @@ internal sealed class RealtimePeerSender(
             return;
         }
 
+        BenchmarkObserver.Current?.Send(peer.Id, packet);
         networkMetrics.RecordSent(packet);
     }
 
@@ -69,6 +70,7 @@ internal sealed class RealtimePeerSender(
             return false;
         }
 
+        BenchmarkObserver.Current?.Send(peer.Id, packet);
         networkMetrics.RecordSent(packet);
         return true;
     }

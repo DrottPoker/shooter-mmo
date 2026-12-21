@@ -140,26 +140,41 @@ and stall frequency before scoring. Separate loading from steady play.
 
 ## 3. End-To-End
 
-- [ ] **09. Coordinate the full stack.** Support one workstation for local
+The [live stack](BENCHMARK.md#live-stack) keeps implementation checks
+separate from reference measurements.
+
+- [x] **09a. Coordinate the full stack.** Support one workstation for local
   diagnostics and separate client, server and load-generator hosts for
   reference runs. Coordinate Unity, GameService, SimulationWorker,
-  SocialService, PostgreSQL, Redis and the network proxy. Prove that two
-  real clients plus 998 bots count as exactly 1,000 players. Verify cleanup
-  after losing a host.
-- [ ] **10. Trace player actions.** Correlate input, local prediction,
+  SocialService, PostgreSQL, Redis and the network proxy. The short run
+  measured ten players with two release clients and eight bots. The roster
+  test verifies 998 bots plus two players. Heartbeat expiry is tested
+  with a simulated clock and stack cleanup after a client failure
+  was observed locally.
+- [ ] **09b. Validate three physical hosts.** Observe 1,000 players on the
+  worker and verify cleanup after losing a remote host.
+- [x] **10. Trace player actions.** Correlate input, local prediction,
   server receipt, authoritative result, delivery and the frame that shows
   the result. Test movement, abilities, damage, loot, inventory and login
   until playable. Check what a second client sees during a shared encounter.
   Measure clock uncertainty across hosts and reject timing claims finer
   than the clocks allow. Verify correlation under loss and reordering.
-- [ ] **11. Exercise degraded networks and recovery.** Select combinations
+- [x] **11. Exercise degraded networks and recovery.** Select combinations
   of local, good, normal, poor and terrible connections for the actions
   above, reconnects, crowds and long sessions. Use the existing
   [profile adjustments](STACK_STRESS_TESTING.md#what-a-profile-changes-in-the-verdict).
   Measure corrections, jumps, remote stalls and time to recover. Verify
   authoritative health, inventories and persistence after interruptions.
   Demonstrate that an expected outage and a lost action are distinguishable.
-- [ ] **12. Verify Target-1000.** Run the package below. Produce the first
+  In a 90-second terrible-profile check both clients resumed snapshots
+  after about 3.1 seconds and retained inventory after rejoin. The run
+  failed latency checks. A test removes responses during a recorded gap
+  and verifies that the action is still required.
+- [x] **12a. Implement the Target-1000 decision.** Check the exact
+  998-bot roster with two player slots and require three distinct sets.
+  Automated cases reject 999 active players at a 99 percent pass rate,
+  repeated evidence, a missing run, changed builds and local diagnostics.
+- [ ] **12b. Verify Target-1000.** Run the package below. Produce the first
   complete provisional report for all three areas. Demonstrate that a high
   score cannot override a failed capacity check. The benchmark can be
   complete while the game still falls short of its goal.

@@ -61,6 +61,7 @@ param(
     # Benchmark.ps1 builds once and owns a fresh Compose project for each sample.
     [ValidatePattern('^[0-9a-f]{32}$')]
     [string]$BenchmarkId,
+    [switch]$Integrated,
     [int]$Seed = 0,
     [ValidateRange(0, 3600)]
     [int]$WarmupSeconds = 0,
@@ -73,6 +74,10 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
+if ($Integrated) {
+    if (-not $BenchmarkId -or $Plan -or $UpdateBaseline) { throw "Expected an isolated live benchmark." }
+    . (Join-Path $PSScriptRoot "IntegratedStack.ps1")
+}
 
 $composeFile = Join-Path $repositoryRoot "docker-compose.stack-stress.yml"
 $scenarioPath = Join-Path $repositoryRoot "tools\load\scenarios\$Scenario.json"
@@ -480,6 +485,7 @@ $couldNotMeasure = $false
 $gameService = $null
 $worker = $null
 $generator = $null
+$social = $null
 $proxy = $null
 # The plan names the profile; until it ran, the one -Network asked for.
 $runNetwork = if ($Network) { $Network } else { "none" }
@@ -550,7 +556,9 @@ try {
         Assert-PortsFree @($loadPlan.tcpPorts) @($loadPlan.udpPorts)
         if ($loadPlan.worldVariantPath) {
             Write-Step "Writing the scenario's World variant with the content compilers."
-            $variantResult = Invoke-Captured $generatorExe @("world-variant", "--scenario", $scenarioPath, "--run-folder", $runFolder)
+            $variantArgs = @("world-variant", "--scenario", $scenarioPath, "--run-folder", $runFolder)
+            if ($Integrated) { $variantArgs += "--with-client-route" }
+            $variantResult = Invoke-Captured $generatorExe $variantArgs
             if ($variantResult.ExitCode -ne 0) {
                 throw "The World variant could not be written: $($variantResult.Error.Trim())"
             }
@@ -616,11 +624,23 @@ try {
 
         if ($loadPlan.needsGameService) {
             Write-Step "Starting GameService."
-            $gameService = Start-StackProcess "game-service" $gameServiceExe @() (ConvertTo-Hashtable $loadPlan.gameServiceEnvironment) $runFolder $repositoryRoot
+            $gameEnvironment = ConvertTo-Hashtable $loadPlan.gameServiceEnvironment
+            $workerEnvironment = ConvertTo-Hashtable $loadPlan.workerEnvironment
+            if ($Integrated) {
+                $gameEnvironment["Social__ServiceKey"] = [Guid]::NewGuid().ToString("N")
+                $workerEnvironment["MMORPG_BENCHMARK_TRACE"] = Join-Path $runFolder "worker.trace"
+            }
+            $gameService = Start-StackProcess "game-service" $gameServiceExe @() $gameEnvironment $runFolder $repositoryRoot
             Wait-Until { Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready" } "GameService readiness" $gameService (Join-Path $runFolder "game-service.log") $ReadyTimeoutSeconds $runFolder
 
             Write-Step "Starting SimulationWorker."
-            $worker = Start-StackProcess "simulation-worker" $workerExe @() (ConvertTo-Hashtable $loadPlan.workerEnvironment) $runFolder $repositoryRoot
+            if ($Integrated) {
+                $socialExe = Join-Path $repositoryRoot "src/Server/SocialService/bin/Release/net10.0/Mmorpg.SocialService.exe"
+                $socialEnvironment = New-IntegratedSocialEnvironment $gameEnvironment["Social__ServiceKey"]
+                $social = Start-StackProcess "social-service" $socialExe @() $socialEnvironment $runFolder $repositoryRoot
+                Wait-Until { Test-HttpReady "http://127.0.0.1:5510/health/game" } "SocialService" $social (Join-Path $runFolder "social-service.log") $ReadyTimeoutSeconds $runFolder
+            }
+            $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
             Wait-Until { (Read-SharedText $workerLog) -match $udpLine } "The worker's UDP listener" $worker $workerLog $ReadyTimeoutSeconds $runFolder
             Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
 
@@ -633,9 +653,14 @@ try {
             # The ids make the generator measure the processes of this run, also next to a
             # running local stack.
             $generatorArguments = @($loadPlan.generatorArguments) + @("--game-service-process-id", "$($gameService.Id)", "--worker-process-id", "$($worker.Id)")
-            $generator = Start-StackProcess "generator" $generatorExe $generatorArguments (ConvertTo-Hashtable $loadPlan.generatorEnvironment) $runFolder $repositoryRoot
-            # Windows PowerShell reports an exit code only for a process whose handle was opened.
-            $null = $generator.Handle
+            if ($Integrated) {
+                Start-IntegratedPlayers
+            }
+            else {
+                $generator = Start-StackProcess "generator" $generatorExe $generatorArguments (ConvertTo-Hashtable $loadPlan.generatorEnvironment) $runFolder $repositoryRoot
+                # Windows PowerShell reports an exit code only for a process whose handle was opened.
+                $null = $generator.Handle
+            }
         }
         else {
             # In worker-only mode the generator is the worker's authority, so it starts first.
@@ -652,6 +677,11 @@ try {
         }
 
         $offset = 0L
+        $serverMemory = $null
+        if ($Integrated -and (Get-Content -Raw -LiteralPath (Join-Path $runFolder "session.json") | ConvertFrom-Json).distributed) {
+            $serverMemory = [Collections.Generic.List[long[]]]::new()
+            $sampleTimer = [Diagnostics.Stopwatch]::StartNew()
+        }
         $workerStopped = $false
         $gameServiceLog = Join-Path $runFolder "game-service.log"
         # The GameService outage moves through waiting, stopped, starting, and ready.
@@ -660,8 +690,13 @@ try {
         $outageWindow = [ordered]@{ requestedAt = $null; stoppedAt = $null; exitedAt = $null; restartedAt = $null; readyAt = $null }
         $outageStopped = $null
         $outageRestarted = $null
-        while (-not $generator.HasExited) {
+        while (($Integrated -and -not (Test-Path -LiteralPath (Join-Path $runFolder "generator.done"))) -or
+            (-not $Integrated -and -not $generator.HasExited)) {
             Assert-LoadActive
+            if ($Integrated -and $social.HasExited) {
+                Set-IntegratedMarker "crash" "SocialService"
+                throw "SocialService stopped."
+            }
             $offset = Write-NewOutput $generatorLog $offset
             if ($outage -and $outageState -eq "waiting" -and (Test-Path -LiteralPath $outage.requestPath)) {
                 $outageWindow.requestedAt = (Get-Content -LiteralPath $outage.requestPath -Raw | ConvertFrom-Json).requestedAt
@@ -716,6 +751,11 @@ try {
                 Write-LogTail $gameServiceLog
                 throw "GameService ended during the run; its log is in '$runFolder'."
             }
+            if ($null -ne $serverMemory -and $sampleTimer.ElapsedMilliseconds -ge 1000) {
+                $gameService.Refresh()
+                $serverMemory.Add([long[]]@([DateTime]::UtcNow.Ticks, $gameService.WorkingSet64))
+                $sampleTimer.Restart()
+            }
 
             if ($null -ne $proxy -and $proxy.HasExited) {
                 Write-LogTail (Join-Path $runFolder "network-proxy.err.log")
@@ -725,10 +765,19 @@ try {
             Start-Sleep -Milliseconds 500
         }
 
-        $generator.WaitForExit()
+        if ($Integrated) {
+            $generatorExit = [int][IO.File]::ReadAllText((Join-Path $runFolder "generator.done"))
+            if ($null -ne $serverMemory) {
+                Set-IntegratedMarker "game-memory.json" (ConvertTo-Json -InputObject $serverMemory.ToArray() -Compress)
+            }
+            Complete-IntegratedPlayers
+        }
+        else {
+            $generator.WaitForExit()
+            $generatorExit = $generator.ExitCode
+        }
         $null = Write-NewOutput $generatorLog $offset
         Write-LogTail (Join-Path $runFolder "generator.err.log")
-        $generatorExit = $generator.ExitCode
         if (-not ((Test-Path -LiteralPath $summaryPath) -and $generatorExit -in @(0, 1, 3, 4))) {
             throw "The generator ended with exit code $generatorExit before it wrote a summary; its log is in '$runFolder'."
         }
@@ -767,6 +816,7 @@ catch {
 }
 finally {
     Stop-StackProcess $generator "StackStressGenerator"
+    Stop-StackProcess $social "SocialService"
     Stop-StackProcess $worker "SimulationWorker"
     Stop-StackProcess $gameService "GameService"
     # The proxy stops last, so the worker's last packets still pass, and writes its counts.

@@ -90,6 +90,7 @@ internal sealed class RealtimeMessageDispatcher
                 return;
             }
 
+            BenchmarkObserver.Current?.Receive(peer.Id, messageType, packet);
             route.Handler(new RealtimeInboundMessage(
                 peer,
                 context,

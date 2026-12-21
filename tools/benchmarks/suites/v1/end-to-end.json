@@ -1,0 +1,73 @@
+{
+  "version": "v1",
+  "roles": {
+    "fighter": 400,
+    "gatherer": 200,
+    "walker": 300,
+    "trader": 100
+  },
+  "target": [
+    "five",
+    "thirty",
+    "churn"
+  ],
+  "repetitions": 3,
+  "minimumChurnPlayers": 900,
+  "limits": {
+    "frameP95": 16.67,
+    "frameP99": 25,
+    "remoteStarvedPercent": 5,
+    "loginMs": 30000,
+    "rejoinMs": 30000,
+    "clockErrorMs": 100
+  },
+  "profiles": {
+    "none": {
+      "responseMs": 300,
+      "outageMs": 0
+    },
+    "good": {
+      "responseMs": 400,
+      "outageMs": 0
+    },
+    "normal": {
+      "responseMs": 600,
+      "outageMs": 0
+    },
+    "poor": {
+      "responseMs": 1200,
+      "outageMs": 0
+    },
+    "terrible": {
+      "responseMs": 2000,
+      "outageMs": 3000
+    }
+  },
+  "cases": {
+    "smoke": {
+      "scenario": "playing-1000",
+      "bots": 8,
+      "seconds": 45
+    },
+    "interruption": {
+      "scenario": "playing-1000",
+      "bots": 8,
+      "seconds": 90
+    },
+    "five": {
+      "scenario": "playing-1000",
+      "bots": 998,
+      "seconds": 300
+    },
+    "thirty": {
+      "scenario": "playing-1000",
+      "bots": 998,
+      "seconds": 1800
+    },
+    "churn": {
+      "scenario": "soak-500-30min",
+      "bots": 998,
+      "seconds": 300
+    }
+  }
+}

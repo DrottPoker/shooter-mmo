@@ -95,6 +95,8 @@ namespace Mmorpg.Client.Ui
         private FloatingDamageNumbers damageNumbers;
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
         public int BenchmarkEffects => damageNumbers?.CreatedEffects ?? 0;
+        public void TrackFighter(ulong entity) => damageNumbers.TrackedSource = entity;
+        public string VisibleHit => damageNumbers?.VisibleHit;
 #endif
         private InventoryWindows inventoryWindows;
         private AbilityDragCoordinator abilityDrag;

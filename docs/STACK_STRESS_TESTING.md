@@ -972,6 +972,9 @@ Sword fighters use Heavy Strike during a confirmed attack within reach.
 Resting fighters below 85 percent health cast Mend on themselves and wait
 for the cast before moving. Both use the server's ability bar, equipment
 lockout, movement, mana and cooldown state and the compiled ability catalog.
+When acceptance arrives before the updated cooldown, fighters wait up to
+the catalog cast time plus cooldown before trying that ability again.
+Once a running cooldown is observed its server end tick takes precedence.
 `ability.heavy_strike` and `ability.mend` measure the reply to the intent.
 An accepted cast can still be interrupted before its effect. Target death,
 evade, despawn, lost reach or lost sight while a strike travels and the
@@ -1354,7 +1357,11 @@ Mobs do not change the collision, so a variant that adds only Mobs keeps the
 checked-in collision revision, and a Unity client can join the run and watch
 it. Resource nodes block movement with their collision boxes, so a variant with
 nodes has another collision revision, and a Unity client refuses it. The script
-prints which applies.
+prints which applies. The [live stack benchmark](BENCHMARK.md#live-stack)
+uses a separate test player that loads the exact generated collision data
+for its two participants. The generator verifies the empty database before
+either player registers, then counts both accounts during admission, drift
+sampling and the final audit.
 
 `tools/load/client-crowd-mobs.json` is no load run: it holds the walking Wary
 Frostwolves that `tools/Measure-ClientCrowd.ps1` writes as a variant of the stress

@@ -28,7 +28,8 @@ namespace Mmorpg.Client.App
 
         public void SetWorld(WorldSceneContext context, WorldActorPresentationController presentation,
             InventoryClientController items, InventoryWindows inventoryWindows, CombatClientController fight,
-            CombatHud combatHud, TargetRingPresentation targetRing)
+            CombatHud combatHud, TargetRingPresentation targetRing,
+            AbilityClientController abilities, CorpseClientController corpses)
         {
             world = context;
             actors = presentation;
@@ -37,6 +38,8 @@ namespace Mmorpg.Client.App
             combat = fight;
             hud = combatHud;
             ring = targetRing;
+            skills = abilities;
+            loot = corpses;
         }
 
         private bool Ready(int count)
