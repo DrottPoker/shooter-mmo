@@ -156,7 +156,7 @@ internal static class Import
         string fingerprint = Files.Fingerprint(profile);
         string id = Files.Fingerprint(new { kind, selection, commit, dirty, fingerprint, date, values, warnings })[..32];
         return new Report(1, id, date, kind, selection, commit, dirty, fingerprint, [.. warnings], values, [], null)
-            { Metadata = profile };
+        { Metadata = profile };
 
         void ReadMachine()
         {

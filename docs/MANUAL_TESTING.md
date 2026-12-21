@@ -5842,6 +5842,37 @@ Expect a short plan with both .NET and Unity, a detailed reason for the
 selection in the log and a passing summary for the helper checks. The
 helpers simulate failure and missing results without opening Unity.
 
+## Benchmark Core
+
+Use the [load prerequisites](#load-tooling) from a clean checkout. No Unity
+Editor steps are required. Run the following in PowerShell.
+
+```powershell
+./tools/Benchmark.ps1 -Plan
+./tools/Benchmark.ps1 -Quick
+./tools/Benchmark.ps1 -History
+```
+
+Expect the plan to include `server.playing-1000` without starting services.
+Quick runs the ten-bot smoke test and prints a run ID and diagnostic score
+on a healthy host. Check the activity, verdicts and measurement warnings
+in the [saved run](BENCHMARK.md#saved-runs). No official total or population
+claim appears. Its disposable containers and services should be gone.
+
+Substitute that ID for `<id>` in the following commands.
+
+```powershell
+./tools/Benchmark.ps1 -Resume <id>
+./tools/Benchmark.ps1 -Rescore <id>
+./tools/Benchmark.ps1 -Import tools/load/baselines/playing-500.json
+./tools/Benchmark.ps1 -RebuildIndex
+```
+
+Expect no second measured attempt, identical scores, a partial historical
+import and both IDs in the rebuilt history. Compare two matching runs with
+`./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
+commits and deltas. A different scenario or host should block comparison.
+
 ## Load Tooling
 
 Needs Docker Desktop running and no local stack on TCP 5500 and UDP 27025, and

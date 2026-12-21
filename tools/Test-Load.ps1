@@ -745,6 +745,7 @@ finally {
         Save-ContainerLog "redis" (Join-Path $runFolder "redis.log")
         $down = Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")
         if ($down -ne 0) { throw "Disposable stack cleanup failed. See docker-compose-down.log." }
+        if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "cleanup-complete") -Value "ok" }
         Write-Step "Kept the PostgreSQL and Redis logs and removed the disposable stack."
     }
 

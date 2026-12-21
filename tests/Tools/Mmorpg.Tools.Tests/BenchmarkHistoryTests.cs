@@ -62,6 +62,46 @@ public sealed class BenchmarkHistoryTests : IDisposable
     }
 
     [Fact]
+    public void ReplayRequiresTheJudgedReportForTheRightBuildSeedAndPopulation()
+    {
+        var suite = BenchmarkSuiteTests.Draft();
+        var task = suite.Definition.Tasks[0];
+        var sample = Assert.Single(Execution.Samples(task));
+        var baseline = Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", "smoke.json");
+        var summary = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(baseline))!;
+        summary["commit"] = "abc";
+        summary["treeDirty"] = false;
+        var stamp = new EnvironmentStamp("abc", false, "tree", "build", "content",
+            Mmorpg.Tools.StackStressGenerator.StressMachine.Current(), LoadRunner.Version, Files.Fingerprint(suite));
+        var execution = Execution.Open(root.FullName, suite, stamp, "quick", false);
+        string id = Guid.NewGuid().ToString("N");
+        var raw = root.CreateSubdirectory(id);
+        execution.Attempts.Add(new(sample, id, "measured", 0));
+        Files.Write(Path.Combine(root.FullName, "execution.json"), execution);
+        Files.Write(Path.Combine(raw.FullName, "summary.json"), summary);
+        File.WriteAllText(Path.Combine(raw.FullName, "worker-performance.jsonl"), "{}\n");
+        string path = Path.Combine(raw.FullName, "generator-report.json");
+        void Write(int seed, int bots) => Files.Write(path, new
+        {
+            serviceLogs = new { },
+            configuration = new { seed, workload = "mixed-gameplay", steadyDurationSeconds = task.DurationSeconds },
+            bots = new { requestedBots = bots, joinedBots = 10, completedBots = 10 },
+            gameplay = new { operations = new { equip = new { successes = 1 } } }
+        });
+        Verdict Read() => Report.FromRun(root.FullName).Scores!.Verdict;
+        Assert.Equal(Verdict.Incomplete, Read());
+        Write(123, 10);
+        Assert.Equal(Verdict.Incomplete, Read());
+        Write(sample.Seed, 9);
+        Assert.Equal(Verdict.Incomplete, Read());
+        Write(sample.Seed, 10);
+        Assert.Equal(Verdict.Passed, Read());
+        summary["commit"] = "def";
+        Files.Write(Path.Combine(raw.FullName, "summary.json"), summary);
+        Assert.Equal(Verdict.Invalid, Read());
+    }
+
+    [Fact]
     public void ImportsStandaloneCrowdAndSocialWithoutCopyingArbitraryFields()
     {
         string file = Path.Combine(root.FullName, "result.json");

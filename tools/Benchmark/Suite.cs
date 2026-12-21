@@ -121,7 +121,8 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         var levels = new long[6];
         foreach (var task in suite.Tasks)
         {
-            Require(task != null && Regex.IsMatch(task.Id, @"\A[a-z][a-z0-9.-]{0,95}\z") &&
+            Require(task != null && task.Id is not ("quick" or "full") &&
+                Regex.IsMatch(task.Id, @"\A[a-z][a-z0-9.-]{0,95}\z") &&
                 !workloads.ContainsKey(task.Id), "Invalid or duplicate task ID.");
             Require(categories.ContainsKey(task!.Category) && task.Difficulty is >= 1 and <= 6 &&
                 task.Weight is > 0 and <= 100, $"Unknown category, difficulty or weight for {task.Id}.");

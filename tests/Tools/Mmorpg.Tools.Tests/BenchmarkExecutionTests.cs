@@ -73,13 +73,25 @@ public sealed class BenchmarkExecutionTests : IDisposable
     }
 
     [Fact]
+    public async Task ResumingCannotSkipAStopFromTheMeasuringTools()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
+        await run.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(4), TestContext.Current.CancellationToken);
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "full", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
+        Assert.Equal("invalid", Assert.Single(resumed.Attempts).Status);
+    }
+
+    [Fact]
     public void SelectsDependenciesOnceBeforeEachSeedAndRepeat()
     {
         var definition = suite.Definition;
         definition.Tasks[1] = definition.Tasks[1] with { DependsOn = [definition.Tasks[0].Id] };
         definition.Tasks[2] = definition.Tasks[2] with
         {
-            DependsOn = [definition.Tasks[1].Id], Seeds = [10, 20], Repetitions = 2
+            DependsOn = [definition.Tasks[1].Id],
+            Seeds = [10, 20],
+            Repetitions = 2
         };
         var tasks = Execution.Select(definition, definition.Tasks[2].Id);
         Assert.Equal(definition.Tasks.Take(3), tasks);

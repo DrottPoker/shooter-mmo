@@ -32,8 +32,11 @@ internal static class LoadEvidence
                 }
                 using var generator = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "generator-report.json")));
                 var report = generator.RootElement;
+                var config = report.GetProperty("configuration");
                 if (report.GetProperty("serviceLogs").ValueKind != JsonValueKind.Object ||
-                    report.GetProperty("configuration").GetProperty("seed").GetInt32() != attempt.Sample.Seed ||
+                    config.GetProperty("seed").GetInt32() != attempt.Sample.Seed ||
+                    config.GetProperty("workload").GetString() != workload.Profile ||
+                    config.GetProperty("steadyDurationSeconds").GetDouble() != task.DurationSeconds ||
                     report.GetProperty("bots").GetProperty("requestedBots").GetInt32() != workload.Bots ||
                     new FileInfo(Path.Combine(directory, "worker-performance.jsonl")).Length == 0)
                 {
@@ -62,7 +65,7 @@ internal static class LoadEvidence
     }
 
     private static bool Missing(Exception ex) =>
-        ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException;
+        ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException;
 
     internal static string Network(JsonElement root) =>
         root.TryGetProperty("network", out var network) && network.ValueKind == JsonValueKind.Object
@@ -81,12 +84,26 @@ internal static class LoadEvidence
         HashSet<string> seen = [];
         foreach (var entry in entries.EnumerateArray())
         {
+            try
+            {
+                JudgeEntry(entry);
+            }
+            catch (Exception ex) when (Missing(ex))
+            {
+                result = Flag(result, Verdict.Incomplete, "Malformed quality measurement.");
+            }
+        }
+        return seen.Count == StressQualityBoundary.KnownRules.Count
+            ? result : Flag(result, Verdict.Incomplete, "Incomplete quality boundary.");
+
+        void JudgeEntry(JsonElement entry)
+        {
             string key = entry.GetProperty("rule").GetString() ?? "";
             if (!StressQualityBoundary.KnownRules.TryGetValue(key, out var rule) || !seen.Add(key) ||
                 entry.GetProperty("unit").GetString() != rule.Unit)
             {
                 result = Flag(result, Verdict.Invalid, "Duplicate or unknown rule or invalid unit.");
-                continue;
+                return;
             }
 
             var measured = entry.GetProperty("measured");
@@ -101,7 +118,7 @@ internal static class LoadEvidence
                 {
                     result = Flag(result, Verdict.Critical, $"{key} detected.");
                 }
-                if (!passed)
+                if (!passed || (rule.Kind == StressRuleKind.Maximum ? value > limit : value < limit))
                 {
                     result = Flag(result, validity ? Verdict.Invalid : Verdict.Failed,
                         FormattableString.Invariant($"{key} {value} misses {limit} {rule.Unit}."));
@@ -113,8 +130,6 @@ internal static class LoadEvidence
                 result = Flag(result, validity ? Verdict.Invalid : Verdict.Incomplete, $"Missing {key} measurement.");
             }
         }
-        return seen.Count == StressQualityBoundary.KnownRules.Count
-            ? result : Flag(result, Verdict.Incomplete, "Incomplete quality boundary.");
     }
 
     private static void Activity(JsonElement report, JsonElement summary, Dictionary<string, int> activity)

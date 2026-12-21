@@ -88,6 +88,10 @@ internal static class Program
         bool resume = args[0] == "resume";
         string id = resume ? Guid.ParseExact(args[2], "N").ToString("N") : Guid.NewGuid().ToString("N");
         string folder = Path.Combine(runs, id);
+        if (resume && !Directory.Exists(folder))
+        {
+            throw new InvalidDataException("Unknown run ID.");
+        }
         var suite = ResolvedSuite.Load(root, args[1]);
         var definition = suite.Definition;
         string selection = resume ? Files.Read<Execution>(Path.Combine(folder, "execution.json")).Selection : args[2];

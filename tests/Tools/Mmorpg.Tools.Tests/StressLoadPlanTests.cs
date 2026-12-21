@@ -10,6 +10,21 @@ public sealed class StressLoadPlanTests
 {
     private static string LoadDirectory => Path.Combine(RepositoryPaths.Root, "tools", "load");
 
+    [Fact]
+    public void SeedOverrideAppliesToBothTheGeneratorAndTheNetworkProxy()
+    {
+        var (path, request) = StressLoadPlanRequest.Parse([
+            "--scenario", Path.Combine(LoadDirectory, "scenarios", "smoke.json"),
+            "--run-folder", RunFolder(), "--network", "normal", "--seed", "817"
+        ]);
+        var plan = StressLoadPlan.Create(StressLoadScenario.Load(path), request, RepositoryPaths.Root);
+        foreach (var arguments in new[] { plan.GeneratorArguments, plan.Proxy!.Arguments })
+        {
+            Assert.Single(arguments, value => value == "--seed");
+            Assert.Equal("817", arguments.SkipWhile(value => value != "--seed").Skip(1).First());
+        }
+    }
+
     public static TheoryData<string> Scenarios()
     {
         var data = new TheoryData<string>();

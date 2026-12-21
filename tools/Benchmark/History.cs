@@ -93,6 +93,10 @@ internal sealed class History : IDisposable
         List<string> lines = [$"{left.Kind} {left.Selection}: {left.Commit ?? "unknown"} -> {right.Commit ?? "unknown"}"];
         var warnings = left.Warnings.Concat(right.Warnings).Distinct().ToArray();
         lines.AddRange(warnings.Select(w => $"Warning: {w}"));
+        if (left.Scores != null && right.Scores != null)
+        {
+            lines.Add($"Verdict: {left.Scores.Verdict} -> {right.Scores.Verdict}");
+        }
         if (left.Scores?.OfficialScore != null && right.Scores?.OfficialScore != null)
         {
             lines.Add($"Official points: {left.Scores.OfficialScore:F2} -> {right.Scores.OfficialScore:F2}");

@@ -131,4 +131,15 @@ public sealed class BenchmarkScoringTests
         Assert.Equal(expected, result.Verdict.ToString());
         Assert.Contains(result.Reasons, message => message.Contains(rule));
     }
+
+    [Fact]
+    public void MissingLaterEvidenceDoesNotEraseACriticalFinding()
+    {
+        using var rules = JsonDocument.Parse("""
+            [{"rule":"item_invariant_violations","unit":"count","passed":false,"measured":1,"limit":0},{}]
+            """);
+        var result = LoadEvidence.Judge(new(Smoke.Id, 1337, 1), rules.RootElement, "none");
+        Assert.Equal(Verdict.Critical, result.Verdict);
+        Assert.Contains("Malformed quality measurement.", result.Reasons);
+    }
 }

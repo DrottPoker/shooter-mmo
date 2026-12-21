@@ -26,9 +26,15 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         }
         List<Observation> observations = [];
         var tasks = Execution.Select(suite.Definition, run.Selection).ToDictionary(t => t.Id);
-        foreach (var attempt in run.Attempts.Where(a => a.Status is "measured" or "invalid" or "critical"))
+        foreach (var attempt in run.Attempts)
         {
             string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
+            if (attempt.Status is not ("measured" or "invalid" or "critical") &&
+                !File.Exists(Path.Combine(directory, "crash")))
+            {
+                Console.WriteLine($"{attempt.Sample.TaskId}: {attempt.Status}. See artifacts/load/benchmark-{attempt.Id}/.");
+                continue;
+            }
             string background = Path.Combine(directory, "background.json");
             if (!File.Exists(background))
             {
@@ -78,7 +84,12 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         }
         foreach (var task in Scores.Tasks)
         {
-            Console.WriteLine($"{task.Id} {task.Verdict} {task.Score:F2}");
+            Console.WriteLine($"{task.Id} {task.Verdict} {task.Score:F2}".TrimEnd());
+            foreach (var (metric, values) in task.Metrics)
+            {
+                string bound = metric == "simulation_tick_p99_ms" ? " bucket upper bound" : "";
+                Console.WriteLine($"  {metric}{bound}: {values.Median:F2} (min {values.Minimum:F2}, max {values.Maximum:F2})");
+            }
             foreach (string reason in task.Reasons)
             {
                 Console.WriteLine($"  {reason}");

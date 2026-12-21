@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -105,6 +106,19 @@ internal sealed class LoadRunner(string root, string folder)
         return (await output).TrimEnd('\r', '\n');
     }
 
+    // Report progress without echoing service logs or the generator command line.
+    private static async Task Progress(StreamReader output)
+    {
+        while (await output.ReadLineAsync() is { } line)
+        {
+            var match = Regex.Match(line, @"^  \| (Bots joined [0-9]+, joining [0-9]+, failed [0-9]+);");
+            if (match.Success)
+            {
+                Console.WriteLine(match.Groups[1].Value);
+            }
+        }
+    }
+
     internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token)
     {
         string project = "benchmark-" + attempt.Id;
@@ -119,7 +133,7 @@ internal sealed class LoadRunner(string root, string folder)
             "-WarmupSeconds", Number(task.WarmupSeconds)
         ], project);
         // Keep service output in the load tool's private logs, outside the index.
-        var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        var stdout = Progress(process.StandardOutput);
         var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
         try
         {
@@ -145,7 +159,7 @@ internal sealed class LoadRunner(string root, string folder)
         finally
         {
             await Task.WhenAll(stdout, stderr);
-            if (process.ExitCode is not (0 or 1) || token.IsCancellationRequested)
+            if (!File.Exists(Path.Combine(raw, "cleanup-complete")))
             {
                 await Command("docker", ["compose", "-p", project, "-f", "docker-compose.stack-stress.yml", "down"],
                     CancellationToken.None);

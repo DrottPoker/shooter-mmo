@@ -1,5 +1,11 @@
 # Stack Stress Testing
 
+For versioned suites, partial scores and historical imports, use the
+[MMO benchmark](BENCHMARK.md). Its load adapter can override the generator
+and proxy seed together with `-Seed` and wait `-WarmupSeconds` after the
+full stack becomes ready. Standalone runs retain each scenario's seed and
+start admission immediately by default.
+
 - [Choose a scenario](#scenarios), [run it](#run-a-scenario) or look up
   [command options](#command-reference).
 - Compare [playing populations](#playing-scale), [network profiles](#load-runs-under-a-network-profile)
@@ -514,6 +520,15 @@ limit. Both had a worst-interval p99 in the bucket above 33.34 through
 in that interval. Both eight-thread runs carried machine warnings (3.30
 and 4.56 processors of background load before starting). Treat them as
 local stress results and repeat on a quiet host before comparing machines.
+
+The [benchmark](BENCHMARK.md) ran `server.playing-1000` on the same CPU
+model at `9fcf4489` with 2.15 processors of background load. All 1,000 bots
+completed. The worst tick p99 again fell above 33.34 through 50 ms, the only
+failed rule. Input acknowledgement p99 was 113.23 ms, moving remote p5 was
+14.87 Hz and poll delay p99 was 5.78 ms. Snapshots, movement and interest
+cost 130.32, 85.82 and 71.64 ms/s in the worst interval. The draft task
+scored 26.81/100. This single five-minute result leaves sustained capacity
+and live client experience open.
 
 On 2026-12-18 the previous 200, 400 and 600 tiers passed on a machine with an Intel
 Core Ultra 7 270K Plus. These are individual local runs of this change on
@@ -2994,7 +3009,8 @@ other checks say; 130 when the run was cancelled with Ctrl+C.
 `StackStressGenerator plan --scenario <file> --run-folder <folder>` prints the
 plan of a scenario as JSON for `tools/Test-Load.ps1` and runs nothing. It takes
 `--bots`, `--duration-seconds`, `--quality-boundary`, `--source-commit`,
-`--source-tree-dirty`, and `--network <profile or none>`, validates the scenario, the generator arguments it
+`--source-tree-dirty`, `--seed <positive integer>` and `--network <profile or none>`.
+It validates the scenario, the generator arguments it
 results in, and the quality boundary file, and exits with 2 and the reason when
 one is invalid.
 

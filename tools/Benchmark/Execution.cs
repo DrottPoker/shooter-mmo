@@ -62,11 +62,15 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         Func<BenchmarkTask, Attempt, CancellationToken, Task<int>> execute, CancellationToken cancellation)
     {
         var path = Path.Combine(folder, "execution.json");
+        if (Attempts.Any(a => a.Status is "critical" or "invalid"))
+        {
+            return;
+        }
         foreach (var task in Select(suite, Selection))
         {
             foreach (var sample in Samples(task))
             {
-                if (Attempts.Any(a => a.Sample == sample && a.Status is "measured" or "critical" or "invalid"))
+                if (Attempts.Any(a => a.Sample == sample && a.Status == "measured"))
                 {
                     continue;
                 }
@@ -90,7 +94,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                     Attempts[^1] = attempt with { Status = status, ExitCode = code };
                     if (status != "measured")
                     {
-                        break;
+                        return;
                     }
                 }
                 catch (OperationCanceledException) when (timeout.IsCancellationRequested)
@@ -107,11 +111,6 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                 {
                     Files.Write(path, this);
                 }
-            }
-
-            if (Attempts[^1].Status != "measured")
-            {
-                return;
             }
         }
     }
