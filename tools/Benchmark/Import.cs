@@ -32,6 +32,14 @@ internal static class Import
             selection = Files.Id(scenario);
             Profile(root, "mode", "workload", "bots", "steadySeconds");
             profile["network"] = LoadEvidence.Network(root);
+            if (root.TryGetProperty("network", out var network) && network.ValueKind == JsonValueKind.Object)
+            {
+                Profile(network, "roundTripMs", "roundTripJitterMs");
+                if (network.TryGetProperty("seed", out var seed) && seed.ValueKind == JsonValueKind.Number)
+                {
+                    profile["networkSeed"] = seed.GetRawText();
+                }
+            }
             ReadMachine();
             Numbers(numbers, "", "workerTickP99Ms", "inputAckP99Ms", "remoteUpdateRateP5Hz", "bytesOutPerBotPerSecond",
                 "generatorPollLatenessP99Ms", "workerLoopBusyAveragePercent");
@@ -67,7 +75,8 @@ internal static class Import
                 {
                     throw new InvalidDataException("Mismatched generator report.");
                 }
-                Profile(config, "seed", "rampStep", "rampIntervalSeconds", "worldId", "shardId");
+                Profile(config, "seed", "rampStep", "rampIntervalSeconds", "worldId", "shardId", "botStartIndex",
+                    "sessionValidationRequestsPerBot", "inventoryOperationIntervalSeconds", "lootOperationIntervalSeconds");
                 Numbers(source.GetProperty("bots"), "bots.", "joinedBots", "completedBots", "failedBots");
                 if (source.TryGetProperty("playing", out var playing) && playing.ValueKind == JsonValueKind.Object &&
                     playing.TryGetProperty("steadyCounters", out var counters))
@@ -109,8 +118,13 @@ internal static class Import
         {
             kind = "crowd";
             selection = Files.Id(Text(root, "mode") ?? "crowd");
-            Profile(root, "expectedBots", "expectedMobs", "runtime", "platform", "developmentBuild",
-                "screenWidth", "screenHeight", "graphicsDevice", "processor", "qualityLevel", "vSyncCount", "targetFrameRate");
+            Profile(root, "expectedBots", "expectedMobs", "mobActorId", "standing", "runtime", "platform",
+                "developmentBuild", "screenWidth", "screenHeight", "graphicsDevice", "graphicsApi", "processor",
+                "processorCount", "systemMemoryMegabytes", "qualityLevel", "vSyncCount", "targetFrameRate");
+            if (!profile.ContainsKey("graphicsApi"))
+            {
+                warnings.Add("Graphics API not recorded.");
+            }
             Numbers(root, "", "fewestShownBots", "fewestShownMobs", "ownerSnapshotsPerSecond", "crowdShownSeconds",
                 "allocatedMegabytes", "reservedMegabytes", "managedHeapMegabytes", "spawnsPerSecond", "despawnsPerSecond");
             if (crowd.ValueKind == JsonValueKind.Object)

@@ -102,6 +102,52 @@ public sealed class BenchmarkHistoryTests : IDisposable
     }
 
     [Fact]
+    public void CrowdComparisonRequiresMatchingRecordedGraphicsAndHostSettings()
+    {
+        string file = Path.Combine(root.FullName, "crowd.json");
+        using var index = new History(Runs);
+        Report Store(string? graphicsApi, int processorCount, int shown)
+        {
+            Files.Write(file, new
+            {
+                expectedBots = 1000, fewestShownBots = shown, graphicsDevice = "same GPU", graphicsApi,
+                processorCount, systemMemoryMegabytes = 16384, standing = true, summary = new { }
+            });
+            var report = Import.Read(file);
+            index.Store(report);
+            return report;
+        }
+
+        var first = Store("Direct3D 12", 8, 999);
+        Assert.Equal("Direct3D 12", first.Metadata!["graphicsApi"]);
+        Assert.Contains(index.Compare(first.Id, Store("Direct3D 12", 8, 1000).Id),
+            line => line.Contains("fewestShownBots"));
+        var unknown = Store(null, 8, 1000);
+        Assert.Contains("Graphics API not recorded.", unknown.Warnings);
+        foreach (var other in new[] { Store("Vulkan", 8, 1000), Store("Direct3D 12", 4, 1000), unknown })
+        {
+            Assert.Throws<InvalidDataException>(() => index.Compare(first.Id, other.Id));
+        }
+    }
+
+    [Fact]
+    public void NetworkInputsSeparateLoadProfiles()
+    {
+        string file = Path.Combine(root.FullName, "load.json");
+        string Profile(int seed, int roundTripMs)
+        {
+            Files.Write(file, new
+            {
+                scenario = "smoke", keyNumbers = new { workerTickP99Ms = 1 },
+                network = new { profile = "normal", seed, roundTripMs, roundTripJitterMs = 15 }
+            });
+            return Import.Read(file).Profile;
+        }
+        Assert.NotEqual(Profile(1337, 80), Profile(1338, 80));
+        Assert.NotEqual(Profile(1337, 80), Profile(1337, 200));
+    }
+
+    [Fact]
     public void ImportsStandaloneCrowdAndSocialWithoutCopyingArbitraryFields()
     {
         string file = Path.Combine(root.FullName, "result.json");

@@ -97,7 +97,10 @@ files for the rest. Identical imports reuse the same ID. Earlier reports
 lack a resolved suite and always carry a partial evidence warning.
 
 Compare prints before, after and signed differences for common measurements.
-It refuses unlike kinds, selections and profile fingerprints. A missing
+It refuses unlike kinds, selections and profile fingerprints. These include
+recorded network conditions and generator settings for load tests, and the
+recorded graphics API, hardware and display settings for a crowd. Standalone
+reports without a graphics API carry a warning. A missing
 commit, unknown machine state, different unrecorded settings or noisy host
 limits what historical differences can prove. Tick p99 values are histogram
 bucket upper bounds. Treat raw differences as leads for repeat measurements.
