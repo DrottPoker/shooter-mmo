@@ -1,5 +1,11 @@
 # Stack Stress Testing
 
+For versioned suites, partial scores and historical imports, use the
+[MMO benchmark](BENCHMARK.md). Its load adapter can override the generator
+and proxy seed together with `-Seed` and wait `-WarmupSeconds` after the
+full stack becomes ready. Standalone runs retain each scenario's seed and
+start admission immediately by default.
+
 - [Choose a scenario](#scenarios), [run it](#run-a-scenario) or look up
   [command options](#command-reference).
 - Compare [playing populations](#playing-scale), [network profiles](#load-runs-under-a-network-profile)
@@ -473,8 +479,9 @@ every five seconds and 300 steady seconds. The 250 and 500 tiers use four
 poll threads. The 1,000 tier uses eight so a thread drives at most 125
 players, as at 500. At 1,000 this
 gives 400 fighters (100 bows), 200 gatherers, 300 walkers and 100 traders.
-Registration and login keep their separate limits at all tiers. This stress goal is
-separate from the 500-player Scale Target and its longer soak, and from
+Registration and login keep their separate limits at all tiers. The highest
+tier exercises the [Scale Target](PROJECT_ARCHITECTURE.md#scale-target).
+A five-minute run alone cannot establish sustained capacity. Keep it separate from
 [client crowd measurements](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 where all bodies share one interest area.
 
@@ -513,6 +520,15 @@ limit. Both had a worst-interval p99 in the bucket above 33.34 through
 in that interval. Both eight-thread runs carried machine warnings (3.30
 and 4.56 processors of background load before starting). Treat them as
 local stress results and repeat on a quiet host before comparing machines.
+
+The [benchmark](BENCHMARK.md) ran `server.playing-1000` on the same CPU
+model at `9fcf4489` with 2.15 processors of background load. All 1,000 bots
+completed. The worst tick p99 again fell above 33.34 through 50 ms, the only
+failed rule. Input acknowledgement p99 was 113.23 ms, moving remote p5 was
+14.87 Hz and poll delay p99 was 5.78 ms. Snapshots, movement and interest
+cost 130.32, 85.82 and 71.64 ms/s in the worst interval. The draft task
+scored 26.81/100. This single five-minute result leaves sustained capacity
+and live client experience open.
 
 On 2026-12-18 the previous 200, 400 and 600 tiers passed on a machine with an Intel
 Core Ultra 7 270K Plus. These are individual local runs of this change on
@@ -574,12 +590,12 @@ cannot inherit from each other. The three playing tiers share `playing-500`.
 | `playing-smoke` | full-stack `playing` | 20 bots on Development World 2 in all four roles: 8 fighters, 2 of them with bows, in two hunting grounds, 4 gatherers at 8 Iron Veins, 6 walkers, and 2 traders; a variant with 10 Frostwolves, 10 Wary Frostwolves, and 8 Iron Veins more; steps of 10 five seconds apart, 90 s steady; a tooling check of the playing workload |
 | `playing-100` | full-stack `playing` | 100 bots of the reference mix on the reference variant, steps of 10 six seconds apart, 300 s steady |
 | `playing-250`, `playing-1000` | full-stack `playing` | First and last stress tiers derived from `playing-500`. Older 250 runs used a six-second ramp interval and two poll threads |
-| `playing-500` | full-stack `playing` | 500 bots of the reference mix on the reference variant, steps of 25 five seconds apart, 300 s steady, 4 poll threads; the Scale Target |
+| `playing-500` | full-stack `playing` | 500 bots of the reference mix on the reference variant, steps of 25 five seconds apart, 300 s steady, 4 poll threads |
 | `playing-200`, `playing-400`, `playing-600` | full-stack `playing` | Earlier tiers retained for comparison with historical runs |
 | `hotspot-100` | full-stack `playing` | 100 traders in the town of Development World 2 at its one vendor, steps of 20 five seconds apart, 120 s steady |
 | `soak-10min` | full-stack `playing` | The rehearsal of the soak: 100 bots of the reference mix on the reference variant with [churn](#churn) of 10 percent a minute, steps of 10 six seconds apart, 600 s steady; long enough for the [memory rule](#quality-boundary), whose limit it set, and for the [retention rules](#storage-growth) |
 | `soak-30min` | full-stack `playing` | The [Soak](#soak): 250 bots of the reference mix on the reference variant with churn of 10 percent a minute, steps of 25 six seconds apart, 1,800 s steady, 2 poll threads |
-| `soak-500-30min` | full-stack `playing` | The soak at the Scale Target: the 500 bots, variant, ramp, and 4 poll threads of `playing-500` with churn of 10 percent a minute, 1,800 s steady |
+| `soak-500-30min` | full-stack `playing` | The reference soak with the 500 bots, variant, ramp, and 4 poll threads of `playing-500` with churn of 10 percent a minute, 1,800 s steady |
 | `login-burst` | full-stack `inventory` | 20 bots that move items in their inventories, 90 s steady, and a [login burst](#burst-scenarios) of 400 logged-in accounts 10 s into it, each with 60 s to end logged in again |
 | `logout-burst` | full-stack `inventory` | 20 bots that move items in their inventories, 90 s steady, and a [logout burst](#burst-scenarios) of 500 logged-in accounts 10 s into it, each with 60 s to end logged out |
 | `outage-60s` | full-stack `playing` | `playing-100` with a [GameService outage](#gameservice-outage-scenario): 60 s into the steady interval GameService stops, and it starts again 60 s after the stop |
@@ -749,11 +765,12 @@ own verdict, not a parameter.
 | `playing-smoke` | A tooling check after a change to the generator, the bot client, or the fixtures: every role plays, every operation of the workload runs once or more, and the report is complete | Nothing; 20 bots say nothing about capacity |
 | `playing-100` | The first tier of the reference workload, which a change to combat, Mobs, interest, items, or the economy runs to see whether 100 players spread over a World still meet the boundary | A tier on the way: the workload that the target names passes at 100 players |
 | `playing-250` | The middle tier, which shows how the stack scales between 100 and 500 and which component grows first | A tier on the way at 250 players |
-| `playing-500` | The Scale Target itself: 500 players of the reference mix on one Shard, spread over the World | A pass on the reference machine is the claim that the Shard holds the target with the workloads it names, for that machine and commit; a 30-minute soak at the same tier must pass too before the claim is recorded |
+| `playing-500` | Reference mix on one Shard, spread over the World | A repeatable lower tier for comparison |
+| `playing-1000` | Population goal with the same mix | A pass covers the short run only. Also check sustained play, churn, integrity and the live client |
 | `hotspot-100` | Local density: 100 players in one interest radius, all trading at one NPC, which loads the vendor's interactions, the Economy and Items commits behind them, and the snapshots of a crowd at once | None for the population; it checks the dense case the target sets apart, where the remote cadence may fall by design, and that the vendor path holds a crowd |
 | `soak-10min` | The rehearsal of the soak, and with `-Bots 20 -DurationSeconds 180` the tooling check of the churn | None; it sets the memory rule's limit and shows that the soak's numbers are complete |
 | `soak-30min` | What slowly goes wrong at 250 players with players coming and going: memory, table growth, drift, and log errors over 30 minutes | A tier holds only when its 30-minute soak passes too; its table growth orders the database work of phase 5 |
-| `soak-500-30min` | The same at the Scale Target's 500 players | The Scale Target is claimed only by a tier whose 30-minute soak passes |
+| `soak-500-30min` | The same at 500 players | Evidence for the reference tier only |
 
 ### What The Bots Check
 
@@ -2003,7 +2020,7 @@ and, beside it, what the seal of
 bytes on each of about 33 datagrams a second to a player, 0.8 KiB per second,
 and 1.2 KiB per second on the 47 datagrams a second that a player sends. So a
 player receives 14.7 KiB per second on the line at 500 players, UDP and IP
-headers aside, against the 16 of the Scale Target, and no datagram was dropped
+headers aside, against the 16 of the 500-player reference, and no datagram was dropped
 in either run. The worker's share of a core is the cost of everything the
 phase added, the seal first: 82 to 84 percent in the five-minute run and 72 to
 90 percent in the soak.
@@ -2030,7 +2047,7 @@ What the tiers say about the [Scale Target](PROJECT_ARCHITECTURE.md#scale-target
   rule: the tick p99 is 24 ms of the 33.34 ms budget, the players who see the
   least receive 14.9 updates per second, every operation stays below 170 ms
   at the 95th percentile, and the worker uses 82 percent of a core while its
-  loop thread is busy 26 percent of the time. The claim of the target also
+  loop thread is busy 26 percent of the time. The claim at this tier also
   needs a 30-minute soak at 500, as
   [What The Playing Scenarios Are For](#what-the-playing-scenarios-are-for)
   says. On 2026-11-16 `soak-500-30min` held everything for 30 minutes except
@@ -2045,7 +2062,7 @@ What the tiers say about the [Scale Target](PROJECT_ARCHITECTURE.md#scale-target
   over their budget, the tick p99 bucket was 16 ms in 155 of 181 intervals
   and 24 ms in the other 26, 1,433 leaves and returns kept their place, and
   the worker used 90 percent of a core where it had used 72. So the Shard
-  holds the Scale Target on this machine in two soaks, with less room than
+  holds 500 on this machine in two soaks, with less room than
   before the seal. A run of the same morning beside a stray process that used
   one whole core failed the tick rule, with one interval in the 50 ms bucket
   and 19 ticks over their budget, and every phase of the tick 25 to 55
@@ -2142,7 +2159,7 @@ leaving and returning per minute, and passed every rule, as the run of
 - **Logs**: no error or critical line. The one warning was the start notice of
   the development admin tools.
 
-`soak-500-30min`, the same soak at the Scale Target's 500 players, ran twice
+`soak-500-30min`, the same soak at 500 players, ran twice
 on the afternoon of 2026-11-16, after health regeneration travelled as a rule
 and with the message counts of
 [What Limits The Next Tier](#what-limits-the-next-tier), while another
@@ -2219,7 +2236,7 @@ and hour.
 | `character_currency_ledger` | 7,300 | 1.9 MiB | 8 KiB |
 
 The two operation tables were 94 percent of that growth. `playing-500` grew 326
-MiB per hour then, which is about 8 GiB per day and Shard at the Scale Target;
+MiB per hour then, which is about 8 GiB per day and Shard at 500 players;
 entry 7 of [What Limits The Next Tier](#what-limits-the-next-tier) says what 14
 days of it come to.
 
@@ -2753,7 +2770,7 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
    0.33 seconds, 0.42 on 2026-11-15, `login-burst` replaced 400 sessions, and
    `mixed-250` logged 250 accounts out, without one
    `session_cache_invalidation_unavailable` or Redis timeout. Left to
-   measure: a logout burst at the Scale Target's 500 players beside a full
+   measure: a logout burst at the population goal beside a full
    World.
 6. **One corpse is one queue.** Still the limit of `mixed-250`. With 250
    clients on its shared corpse, the 95th percentile of a deposit is 1.4
@@ -2779,8 +2796,8 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
    deletes its history after `Retention:ItemHistory` and
    `Retention:SessionHistory`, 14 days each, as
    [Retention](GAME_SERVICE_MODULES.md#retention) describes, so the database
-   levels off at about 14 days of history, roughly 110 GiB per Shard at the
-   Scale Target by those numbers. `soak-30min` passed with retention on the
+   levels off at about 14 days of history, roughly 110 GiB per Shard at
+   500 players by those numbers. `soak-30min` passed with retention on the
    idle machine on 2026-11-15 and again on 2026-11-16: with windows of four
    minutes the operation tables grew 4 to 6 percent between the fifth minute
    and the end, and no row was more than 15 seconds past its window. Left to
@@ -2992,7 +3009,8 @@ other checks say; 130 when the run was cancelled with Ctrl+C.
 `StackStressGenerator plan --scenario <file> --run-folder <folder>` prints the
 plan of a scenario as JSON for `tools/Test-Load.ps1` and runs nothing. It takes
 `--bots`, `--duration-seconds`, `--quality-boundary`, `--source-commit`,
-`--source-tree-dirty`, and `--network <profile or none>`, validates the scenario, the generator arguments it
+`--source-tree-dirty`, `--seed <positive integer>` and `--network <profile or none>`.
+It validates the scenario, the generator arguments it
 results in, and the quality boundary file, and exits with 2 and the reason when
 one is invalid.
 

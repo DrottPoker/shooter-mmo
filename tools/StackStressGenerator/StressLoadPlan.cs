@@ -425,6 +425,10 @@ public sealed record StressLoadPlan(
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(request);
         var generator = new Dictionary<string, int>(scenario.Generator, StringComparer.Ordinal);
+        if (request.Seed is { } seed)
+        {
+            generator["seed"] = seed;
+        }
         if (request.Bots is { } bots)
         {
             generator["bots"] = bots;
@@ -843,13 +847,14 @@ public sealed record StressLoadPlanRequest(
     int? DurationSeconds = null,
     string? SourceCommit = null,
     bool? SourceTreeDirty = null,
-    string? Network = null)
+    string? Network = null,
+    int? Seed = null)
 {
     public const string DefaultQualityBoundaryPath = "tools/load/quality-boundary.json";
 
     // StackStressGenerator plan --scenario <file> --run-folder <dir> [--bots <n>]
     // [--duration-seconds <n>] [--quality-boundary <file>] [--source-commit <sha>]
-    // [--source-tree-dirty true|false] [--network <profile|none>]
+    // [--source-tree-dirty true|false] [--network <profile|none>] [--seed <positive integer>]
     public static (string ScenarioPath, StressLoadPlanRequest Request) Parse(IReadOnlyList<string> args)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -862,7 +867,7 @@ public sealed record StressLoadPlanRequest(
             }
 
             if (key is not ("--scenario" or "--run-folder" or "--bots" or "--duration-seconds"
-                or "--quality-boundary" or "--source-commit" or "--source-tree-dirty" or "--network"))
+                or "--quality-boundary" or "--source-commit" or "--source-tree-dirty" or "--network" or "--seed"))
             {
                 throw new StressGeneratorOptionException($"The plan argument '{key}' is unknown.");
             }
@@ -889,7 +894,8 @@ public sealed record StressLoadPlanRequest(
                     ? parsed
                     : throw new StressGeneratorOptionException("--source-tree-dirty must be true or false.")
                 : null,
-            values.GetValueOrDefault("--network")));
+            values.GetValueOrDefault("--network"),
+            OptionalInt(values, "--seed")));
     }
 
     private static int? OptionalInt(Dictionary<string, string> values, string key)

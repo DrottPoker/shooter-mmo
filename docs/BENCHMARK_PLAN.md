@@ -4,7 +4,6 @@ The goal is to measure how well the game handles different tasks, identify
 the next bottleneck and check whether an optimization helps players. Report
 the score out of 100, the population verdict and any critical errors separately.
 
-**Aim for 1,000 active players on one Shard, spread over a World.**
 Population and local density are independent. A crowd of 1,000 in one place
 is a separate challenge. The [Scale Target](PROJECT_ARCHITECTURE.md#scale-target)
 owns the current product contract. A new target requires measurements before
@@ -19,14 +18,14 @@ Move settled contracts, commands and manual checks to their
 [owning documents](README.md#where-things-belong) and link them here.
 Keep results in run artifacts and history in Git.
 
-The tools, commands and thresholds proposed here are design inputs. Use
+Use [Benchmark Core](BENCHMARK.md) for available commands and
 [Stack Stress Testing](STACK_STRESS_TESTING.md) for existing measurements.
 Calibrate the proposed counts, weights, budgets and durations before freezing
 v1. Do not tune the score to give a particular build a desired grade.
 
 ## 1. Benchmark Core
 
-- [ ] **01. Define the suite and its boundaries.** Formalize the population
+- [x] **01. Define the suite and its boundaries.** Formalize the population
   goal in the Scale Target and review dependent workloads against the
   [Realtime Performance Contract](PROJECT_ARCHITECTURE.md#realtime-performance-contract).
   Define a versioned JSON manifest, schemas and hardware profiles. Give each
@@ -35,7 +34,7 @@ v1. Do not tune the score to give a particular build a desired grade.
   limits and scoring curves. Reject duplicate IDs, missing dependencies,
   invalid units and inconsistent weights. Load two different suites with
   the same engine and prove that editing one cannot alter the other.
-- [ ] **02. Automate execution.** Use a PowerShell entry point and a .NET
+- [x] **02. Automate execution.** Use a PowerShell entry point and a .NET
   runner under `tools/Benchmark/`. Validate the environment, build once,
   provision isolated data, start services and clients, wait for readiness,
   warm up, run, collect evidence and clean up only resources owned by the
@@ -43,12 +42,12 @@ v1. Do not tune the score to give a particular build a desired grade.
   [database safety](STACK_STRESS_TESTING.md#full-stack-database-safety).
   Test cancellation, timeout, failure during setup and a successful rerun.
   Resume only if the build, inputs and environment still match.
-- [ ] **03. Validate and score.** Implement the [scoring rules](#scoring)
+- [x] **03. Validate and score.** Implement [scoring](BENCHMARK.md#scoring)
   independently of execution. Test every curve boundary, missing samples,
   a slow generator, a late network proxy, inactive bots, crashes and partial
   runs. Preserve critical failures even if later measurements are missing.
   Recomputing a result from identical inputs must give identical scores.
-- [ ] **04. Import and compare evidence.** Adapt the existing
+- [x] **04. Import and compare evidence.** Adapt the existing
   [load reports](STACK_STRESS_TESTING.md#baselines), playing tiers at 250,
   500 and 1,000, replication, login and logout bursts, SocialService and
   [client crowd runs](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd).
@@ -56,51 +55,12 @@ v1. Do not tune the score to give a particular build a desired grade.
   a local SQLite index from those files and reproduce a comparison between
   two commits. Mark older reports with missing inputs as partial evidence.
 
-### Results And Measurement Quality
+### Calibration Targets
 
-Record game commit and tree state, build IDs, engine, suite and result schema
-versions, content and configuration fingerprints, machine roles, hardware,
-OS, runtimes, resolution, quality settings and network profile. Exclude
-credentials and personal data. Keep detailed measurements by interval,
-repetition and task. Preserve the thresholds and reasons behind each verdict.
-
-Use fixed workloads and a separate set of reserved variants to check that
-optimizations generalize. Record background load and actual work completed.
-Repeat measurements, report the median and spread, and keep every failure.
-Compare like builds on matching hardware and workloads. Flag incompatible
-comparisons and distinguish normal variation from a regression.
-
-| Verdict | Meaning |
-| --- | --- |
-| Passed | The game meets all applicable task requirements. |
-| Failed | A valid test exposes a missed requirement, including work the game fails to complete. |
-| Critical | A crash, lost or duplicated item, incorrect authoritative result or persistent divergence blocks acceptance. |
-| Invalid | The measuring tools or environment cannot establish a trustworthy result. |
-| Incomplete | A required task or repetition is missing. |
-
-Use the existing [validity rules](STACK_STRESS_TESTING.md#validity). A tool
-that cannot deliver the workload invalidates the measurement. A game that
-cannot handle a delivered workload fails. Never drop failed tasks or
-redistribute their weights. Only a complete, valid Full run of a released
-suite earns an official total. Show critical errors and target failures
-independently of any diagnostic score.
-
-### Scoring
-
-For each task, score a pass as 100 and a failure as 0. Separately map each
-performance metric to 0-100 using fixed, direction-aware piecewise linear
-curves with capped endpoints. For example, a lower tick time earns more
-points even before it meets the budget. Specify the metric weights per task.
-
-1. Combine 60% pass score and 40% performance score per task.
-2. Weight tasks within each category. Set fixed category weights within
-   each area. Check that the resulting difficulty shares match the plan
-   below. Repetitions and extra samples never add weight.
-3. Combine 35% Server, 25% Client and 40% End-to-End. Round only for display.
-
-For example, a failed task improving from 45 to 60 performance points
-improves from 18 to 24 combined points. Its pass score stays at zero.
-Include this case in the scoring tests.
+Apply the [measurement and scoring contract](BENCHMARK.md#suite-contract).
+Keep reserved variants separate when checking whether optimizations
+generalize. Record resolution, quality settings and client build IDs with
+client runs. Verify the proposed distribution before freezing the suite.
 
 | Difficulty | Typical workload | Proposed share |
 | --- | --- | ---: |
@@ -235,8 +195,9 @@ tests separate from the population verdict.
 
 ### Proposed Commands And Schedule
 
-The planned entry point is `./tools/Benchmark.ps1`. The time estimates
-below need measurement. Focused runs give diagnostic results only.
+See [running a suite](BENCHMARK.md#running-a-suite) for current options.
+The time estimates below need measurement. Focused runs give diagnostic
+results only.
 
 | Selection | Time goal | Use |
 | --- | --- | --- |

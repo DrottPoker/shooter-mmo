@@ -1426,6 +1426,10 @@ each content compiler in Release. Later invocations run that build against
 their own content. The next run builds again. Normal Editor use outside
 the test run always asks .NET to check the build.
 
+EditMode tests resolve Addressables from the project's asset database, even
+when a previous player build left a packed catalog under `Library`. The test
+fixture restores the Editor's runtime path setting after the run.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Every selected test passed |
@@ -1505,6 +1509,9 @@ results through the player connection of a development build. The Editor's
 PlayMode suite runs the same category on Mono.
 
 ### Run A Load Scenario
+
+Use the [MMO benchmark](BENCHMARK.md) for a suite, scored tasks, resumable
+runs and historical comparisons.
 
 `tools/Test-Load.ps1 -Scenario <name>` starts a disposable stack, runs one load
 scenario against it, judges it against the quality boundary, and stops what it

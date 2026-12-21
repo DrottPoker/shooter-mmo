@@ -1,5 +1,5 @@
 {
-  "description": "The soak at the Scale Target: 500 players of the reference mix on the reference variant of playing-500 for 30 minutes, 10 percent of them leaving and coming back every minute, half to their standing body and half to their saved place; what slowly goes wrong at the target shows in memory, table growth, drift, and the service logs.",
+  "description": "The reference soak: 500 players of the reference mix on the reference variant of playing-500 for 30 minutes, 10 percent of them leaving and coming back every minute, half to their standing body and half to their saved place; what slowly goes wrong at this tier shows in memory, table growth, drift, and the service logs.",
   "mode": "full-stack",
   "workload": "playing",
   "shardId": "local-shard-2",

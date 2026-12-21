@@ -1,0 +1,182 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Schema;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Mmorpg.Tools.StackStressGenerator;
+
+namespace Mmorpg.Tools.Benchmark;
+
+internal static class Files
+{
+    internal static readonly JsonSerializerOptions Json = new()
+    {
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        AllowDuplicateProperties = false,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+    };
+
+    internal static T Read<T>(string path) where T : class =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"Empty {path}.");
+
+    internal static void Write<T>(string path, T value)
+    {
+        string temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json) + "\n");
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    internal static string Hash(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    internal static string Fingerprint<T>(T value) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
+
+    internal static string Id(string name) =>
+        Regex.IsMatch(name, @"\A[a-z0-9][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)
+            ? name : throw new InvalidDataException("Expected a lowercase identifier.");
+
+    internal static string Schema<T>() => Json.GetJsonSchemaAsNode(typeof(T),
+        new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true }).ToJsonString(Json);
+}
+
+internal sealed record Hardware(string Id, string[] Roles, int MinimumCores, int MinimumMemoryGiB);
+internal sealed record Point(decimal Value, decimal Points);
+internal sealed record Metric(string Name, string Unit, int Weight, bool LowerIsBetter, decimal Limit, Point[] Curve);
+internal sealed record Category(string Name, string Area, int Weight);
+internal sealed record BenchmarkTask(string Id, string Category, int Difficulty, int Weight,
+    string Scenario, string Network, int[] Seeds, int WarmupSeconds, int DurationSeconds,
+    int Repetitions, int TimeoutSeconds, string[] DependsOn, string[] Activity, bool Quick);
+internal sealed record Suite(int Schema, string Version, bool Released, Hardware Hardware,
+    Dictionary<string, int> Areas, int[] DifficultyWeights, Category[] Categories,
+    Metric[] Metrics, BenchmarkTask[] Tasks);
+internal sealed record Workload(int Bots, string Profile, int BurstAccounts, string ScenarioHash, string? NetworkHash);
+internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dictionary<string, Workload> Workloads)
+{
+    internal static ResolvedSuite Load(string root, string version, string? suiteDirectory = null)
+    {
+        string path = Path.Combine(suiteDirectory ?? Path.Combine(root, "tools", "benchmarks", "suites"),
+            Files.Id(version), "manifest.json");
+        var suite = Files.Read<Suite>(path);
+        Require(suite.Version == version, "Suite version must match its directory.");
+        return Resolve(root, suite);
+    }
+
+    internal static ResolvedSuite Resolve(string root, Suite suite)
+    {
+        Require(suite.Schema == 1, "Unsupported manifest schema.");
+        Files.Id(suite.Version);
+        var hardware = suite.Hardware;
+        Files.Id(hardware.Id);
+        Require(hardware.MinimumCores > 0 && hardware.MinimumMemoryGiB > 0 &&
+            hardware.Roles.SequenceEqual(["server", "generator"]), "Expected a local server and generator profile.");
+        CheckWeights(suite.Areas.Values, "areas");
+        Require(suite.Areas.Keys.All(a => a is "server" or "client" or "end-to-end"), "Unknown area.");
+        if (suite.Released)
+        {
+            Require(suite.Areas.Count == 3 && suite.Areas["server"] == 35 && suite.Areas["client"] == 25 &&
+                suite.Areas["end-to-end"] == 40, "A release needs all three benchmark areas.");
+        }
+
+        Require(suite.DifficultyWeights.Length == 6, "Expected six levels.");
+        CheckWeights(suite.DifficultyWeights, "difficulties");
+        var categories = new Dictionary<string, Category>();
+        foreach (var category in suite.Categories)
+        {
+            Require(category != null && categories.TryAdd(Files.Id(category.Name), category) &&
+                suite.Areas.ContainsKey(category.Area), "Duplicate category or missing area.");
+        }
+        foreach (var area in suite.Areas.Keys)
+        {
+            CheckWeights(suite.Categories.Where(c => c.Area == area).Select(c => c.Weight), area);
+        }
+
+        string boundary = Path.Combine(root, StressLoadPlanRequest.DefaultQualityBoundaryPath);
+        var rules = StressQualityBoundary.Load(boundary).Rules.ToDictionary(r => r.Rule);
+        var metrics = new HashSet<string>();
+        foreach (var metric in suite.Metrics)
+        {
+            Require(metric != null && metrics.Add(metric.Name) && rules.TryGetValue(metric.Name, out var rule) &&
+                metric.Unit == rule.Unit && !StressQualityBoundary.ValidityRules.Contains(metric.Name) &&
+                metric.LowerIsBetter == (StressQualityBoundary.KnownRules[metric.Name].Kind == StressRuleKind.Maximum),
+                "Unknown or duplicate metric, validity metric or wrong unit.");
+            Require(metric!.Curve.Length >= 2 && metric.Curve.All(p => p != null && p.Value >= 0 &&
+                p.Points is >= 0 and <= 100) && metric.Limit >= 0, $"Invalid points in {metric.Name}.");
+            int direction = metric.LowerIsBetter ? -1 : 1;
+            Require(metric.Curve[^1].Points - metric.Curve[0].Points == direction * 100 &&
+                metric.Curve.Zip(metric.Curve.Skip(1)).All(pair => pair.First.Value < pair.Second.Value &&
+                    (pair.Second.Points - pair.First.Points) * direction >= 0), $"Invalid curve for {metric.Name}.");
+        }
+        CheckWeights(suite.Metrics.Select(m => m.Weight), "metrics");
+
+        var workloads = new Dictionary<string, Workload>();
+        var levels = new long[6];
+        foreach (var task in suite.Tasks)
+        {
+            Require(task != null && task.Id is not ("quick" or "full") &&
+                Regex.IsMatch(task.Id, @"\A[a-z][a-z0-9.-]{0,95}\z") &&
+                !workloads.ContainsKey(task.Id), "Invalid or duplicate task ID.");
+            Require(categories.ContainsKey(task!.Category) && task.Difficulty is >= 1 and <= 6 &&
+                task.Weight is > 0 and <= 100, $"Unknown category, difficulty or weight for {task.Id}.");
+            Require(task.DependsOn.Distinct().Count() == task.DependsOn.Length &&
+                task.DependsOn.All(workloads.ContainsKey), $"{task.Id} needs an earlier, distinct dependency.");
+            Require(task.Seeds.Length > 0 && task.Seeds.All(s => s > 0) &&
+                task.Seeds.Distinct().Count() == task.Seeds.Length && task.Repetitions is >= 1 and <= 100 &&
+                task.WarmupSeconds is >= 0 and <= 3600 && task.DurationSeconds is > 0 and <= 86400 &&
+                task.TimeoutSeconds > task.WarmupSeconds + task.DurationSeconds && task.TimeoutSeconds <= 172800,
+                $"Invalid seeds or timings for {task.Id}.");
+            var category = categories[task.Category];
+            Require(category.Area == "server", "Only server load tasks can be resolved by this runner.");
+            levels[task.Difficulty - 1] += task.Weight * category.Weight * suite.Areas[category.Area];
+            workloads.Add(task.Id, ResolveWorkload(root, task));
+        }
+        foreach (var category in categories.Keys)
+        {
+            CheckWeights(suite.Tasks.Where(t => t.Category == category).Select(t => t.Weight), category);
+        }
+        Require(levels.SequenceEqual(suite.DifficultyWeights.Select(w => w * 10000L)), "Difficulty shares do not match.");
+        return new(suite, Files.Hash(boundary), workloads);
+    }
+
+    private static Workload ResolveWorkload(string root, BenchmarkTask task)
+    {
+        string scenarioPath = Path.Combine(root, "tools", "load", "scenarios", Files.Id(task.Scenario) + ".json");
+        var scenario = StressLoadScenario.Load(scenarioPath);
+        var plan = StressLoadPlan.Create(scenario, new("artifacts/benchmarks/validation",
+            StressLoadPlanRequest.DefaultQualityBoundaryPath, DurationSeconds: task.DurationSeconds,
+            Network: Files.Id(task.Network)), root);
+        int bots = scenario.Generator["bots"];
+        Require(bots is >= 1 and <= 1000 && plan.NeedsGameService, "Expected a full-stack load within the connection ceiling.");
+        int burst = scenario.Generator.GetValueOrDefault("login-burst-accounts") +
+            scenario.Generator.GetValueOrDefault("logout-burst-accounts");
+        string[] required = scenario.Playing != null
+            ? ["joined", "completed", "strike", "mend", "steps", "yields", "sales"]
+            : burst > 0 ? ["joined", "completed", "burst"] : ["joined", "completed", "operations"];
+        Require(task.Activity.Order().SequenceEqual(required.Order()), $"Wrong activity for {task.Id}.");
+        // The resolved scenario includes the inherited generator, playing fields and World variant.
+        return new(bots, plan.Workload, burst, Files.Fingerprint(scenario with { SourcePath = null }),
+            plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath));
+    }
+
+    private static void CheckWeights(IEnumerable<int> weights, string group)
+    {
+        int[] values = weights.ToArray();
+        Require(values.All(n => n is > 0 and <= 100) && values.Sum() == 100, $"Weights for {group} must total 100.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidDataException(message);
+        }
+    }
+}

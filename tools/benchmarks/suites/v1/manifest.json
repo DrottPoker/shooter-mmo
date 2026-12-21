@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "version": "v1",
+  "released": false,
+  "hardware": {
+    "id": "local",
+    "roles": [
+      "server",
+      "generator"
+    ],
+    "minimumCores": 4,
+    "minimumMemoryGiB": 8
+  },
+  "areas": {
+    "server": 100
+  },
+  "difficultyWeights": [
+    5,
+    10,
+    15,
+    35,
+    20,
+    15
+  ],
+  "categories": [
+    {
+      "name": "simulation",
+      "area": "server",
+      "weight": 100
+    }
+  ],
+  "metrics": [
+    {
+      "name": "simulation_tick_p99_ms",
+      "unit": "ms",
+      "weight": 50,
+      "lowerIsBetter": true,
+      "limit": 33.34,
+      "curve": [
+        { "value": 10, "points": 100 },
+        { "value": 16, "points": 90 },
+        { "value": 24, "points": 80 },
+        { "value": 33.34, "points": 70 },
+        { "value": 40, "points": 60 },
+        { "value": 50, "points": 45 },
+        { "value": 75, "points": 20 },
+        { "value": 100, "points": 0 }
+      ]
+    },
+    {
+      "name": "input_acknowledgement_p99_ms",
+      "unit": "ms",
+      "weight": 30,
+      "lowerIsBetter": true,
+      "limit": 150,
+      "curve": [
+        { "value": 60, "points": 100 },
+        { "value": 150, "points": 70 },
+        { "value": 350, "points": 0 }
+      ]
+    },
+    {
+      "name": "remote_update_rate_p5_hz",
+      "unit": "Hz",
+      "weight": 20,
+      "lowerIsBetter": false,
+      "limit": 10,
+      "curve": [
+        { "value": 0, "points": 0 },
+        { "value": 10, "points": 70 },
+        { "value": 15, "points": 100 }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "server.smoke",
+      "category": "simulation",
+      "difficulty": 1,
+      "weight": 5,
+      "scenario": "smoke",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 40,
+      "repetitions": 1,
+      "timeoutSeconds": 300,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "operations"],
+      "quick": true
+    },
+    {
+      "id": "server.playing-250",
+      "category": "simulation",
+      "difficulty": 2,
+      "weight": 10,
+      "scenario": "playing-250",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 300,
+      "repetitions": 1,
+      "timeoutSeconds": 1000,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "server.playing-500",
+      "category": "simulation",
+      "difficulty": 3,
+      "weight": 15,
+      "scenario": "playing-500",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 300,
+      "repetitions": 1,
+      "timeoutSeconds": 1000,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "server.playing-1000",
+      "category": "simulation",
+      "difficulty": 4,
+      "weight": 35,
+      "scenario": "playing-1000",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 300,
+      "repetitions": 1,
+      "timeoutSeconds": 1000,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "server.login-burst",
+      "category": "simulation",
+      "difficulty": 5,
+      "weight": 20,
+      "scenario": "login-burst",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 90,
+      "repetitions": 1,
+      "timeoutSeconds": 500,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "burst"],
+      "quick": false
+    },
+    {
+      "id": "server.logout-burst",
+      "category": "simulation",
+      "difficulty": 6,
+      "weight": 15,
+      "scenario": "logout-burst",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 90,
+      "repetitions": 1,
+      "timeoutSeconds": 500,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "burst"],
+      "quick": false
+    }
+  ]
+}

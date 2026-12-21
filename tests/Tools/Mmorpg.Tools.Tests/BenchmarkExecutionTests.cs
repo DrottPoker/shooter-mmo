@@ -1,0 +1,232 @@
+using System.Text.Json.Nodes;
+using Mmorpg.Testing;
+using Mmorpg.Tools.Benchmark;
+using Mmorpg.Tools.StackStressGenerator;
+
+namespace Mmorpg.Tools.Tests;
+
+public sealed class BenchmarkExecutionTests : IDisposable
+{
+    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    private readonly ResolvedSuite suite = BenchmarkSuiteTests.Draft();
+
+    public void Dispose() => folder.Delete(true);
+
+    private EnvironmentStamp Stamp() => new("abc", false, "tree", "build", "content",
+        StressMachine.Current(), LoadRunner.Version, Files.Fingerprint(suite));
+
+    [Fact]
+    public void TheLoadProcessDoesNotInheritServiceOrRuntimeOverrides()
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["Path"] = "tools",
+            ["DOCKER_CONTEXT"] = "desktop-linux",
+            ["COMPOSE_PROJECT_NAME"] = "unrelated",
+            ["SimulationWorker__MaxConnections"] = "10",
+            ["SIMULATION_WORKER_MAX_CONNECTIONS"] = "20",
+            ["connectionstrings:postgres"] = "other",
+            ["DOTNET_PROCESSOR_COUNT"] = "1",
+            ["ASPNETCORE_ENVIRONMENT"] = "Production"
+        };
+        LoadRunner.Isolate(environment, "benchmark-owned");
+        Assert.Equal(3, environment.Count);
+        Assert.Equal("tools", environment["Path"]);
+        Assert.Equal("desktop-linux", environment["DOCKER_CONTEXT"]);
+        Assert.Equal("benchmark-owned", environment["COMPOSE_PROJECT_NAME"]);
+    }
+
+    [Fact]
+    public void ServiceInputsSeparateResumeAndHistoryWithoutArchivingTheirValues()
+    {
+        var run = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+        var other = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+        string Settings() => LoadRunner.ServiceSettings(folder.FullName);
+        string initial = Settings();
+        string config = folder.CreateSubdirectory("src/Server/SimulationWorker/bin/Release/net10.0/Config").FullName;
+        File.WriteAllText(Path.Combine(config, "appsettings.Development.json"), "{}");
+        Assert.NotEqual(initial, Settings());
+        var stamp = Stamp() with { Content = Settings() };
+        Execution.Open(run.FullName, suite, stamp, "quick", false);
+        File.WriteAllText(Path.Combine(folder.FullName, ".env"), "SimulationWorker__MaxConnections=10");
+        var changed = stamp with { Content = Settings() };
+        Assert.NotEqual(stamp.Content, changed.Content);
+        Assert.Throws<InvalidDataException>(() => Execution.Open(run.FullName, suite, changed, "quick", true));
+        Execution.Open(other.FullName, suite, changed, "quick", false);
+        Assert.DoesNotContain("MaxConnections", File.ReadAllText(Path.Combine(other.FullName, "execution.json")));
+        Assert.NotEqual(Report.FromRun(run.FullName).Profile, Report.FromRun(other.FullName).Profile);
+    }
+
+    [Theory]
+    [InlineData("setup-failed")]
+    [InlineData("cancelled")]
+    [InlineData("timeout")]
+    public async Task InterruptionReleasesResourcesAndResumeKeepsMeasuredFailures(string failure)
+    {
+        suite.Definition.Tasks[0] = suite.Definition.Tasks[0] with { TimeoutSeconds = 1, Repetitions = 2 };
+        var stamp = Stamp();
+        var run = Execution.Open(folder.FullName, suite, stamp, "quick", false);
+        using var cancel = new CancellationTokenSource();
+        int active = 0;
+        async Task<int> Attempt(BenchmarkTask task, Attempt attempt, CancellationToken token)
+        {
+            active++;
+            try
+            {
+                if (attempt.Sample.Repetition == 1)
+                {
+                    return 1;
+                }
+                if (failure == "setup-failed")
+                {
+                    throw new IOException("Setup failed.");
+                }
+                if (failure == "cancelled")
+                {
+                    await cancel.CancelAsync();
+                }
+                await Task.Delay(Timeout.Infinite, token);
+                return 0;
+            }
+            finally
+            {
+                active--;
+            }
+        }
+
+        Task Run() => run.Run(folder.FullName, suite.Definition, Attempt, cancel.Token);
+        if (failure == "setup-failed")
+        {
+            await Assert.ThrowsAsync<IOException>(Run);
+        }
+        else
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(Run);
+        }
+        Assert.Equal(0, active);
+        foreach (var changed in new[] { stamp with { Build = "changed" }, stamp with { Source = "changed" },
+            stamp with { Machine = stamp.Machine with { Cpu = "changed" } }, stamp with { SuiteHash = "changed" } })
+        {
+            Assert.Throws<InvalidDataException>(() => Execution.Open(folder.FullName, suite, changed, "quick", true));
+        }
+        var resumed = Execution.Open(folder.FullName, suite, stamp, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
+        Assert.Equal(["measured", failure, "measured"], resumed.Attempts.Select(a => a.Status));
+        Assert.Equal(1, resumed.Attempts[0].ExitCode);
+        Assert.Equal(2, resumed.Attempts[2].Sample.Repetition);
+    }
+
+    [Fact]
+    public async Task FailedFallbackCleanupReportsTheErrorAndPreservesCrashEvidence()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        var raw = folder.CreateSubdirectory("load");
+        File.WriteAllText(Path.Combine(raw.FullName, "crash"), "SimulationWorker");
+        File.WriteAllText(Path.Combine(raw.FullName, "worker-performance.jsonl"), "{}\n");
+        async Task<int> Crash(BenchmarkTask task, Attempt attempt, CancellationToken token)
+        {
+            var archive = folder.CreateSubdirectory(attempt.Id);
+            await LoadRunner.ArchiveAndCleanup(raw.FullName, archive.FullName,
+                () => throw new IOException("Docker unavailable"));
+            return 0;
+        }
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            run.Run(folder.FullName, suite.Definition, Crash, TestContext.Current.CancellationToken));
+        Assert.Equal("Docker unavailable", error.Message);
+        var saved = Assert.Single(run.Attempts);
+        Assert.Equal("critical", saved.Status);
+        Assert.True(File.Exists(Path.Combine(folder.FullName, saved.Id, "worker-performance.jsonl")));
+        Assert.Equal(Verdict.Critical, Report.FromRun(folder.FullName).Scores!.Verdict);
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, Crash, TestContext.Current.CancellationToken);
+        Assert.Equal(saved, Assert.Single(resumed.Attempts));
+    }
+
+    [Fact]
+    public async Task FailedArchiveStillRunsFallbackCleanup()
+    {
+        var raw = folder.CreateSubdirectory("load");
+        var archive = folder.CreateSubdirectory("archive");
+        File.WriteAllText(Path.Combine(raw.FullName, "machine-before.json"), "{");
+        int cleanups = 0;
+        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() =>
+            LoadRunner.ArchiveAndCleanup(raw.FullName, archive.FullName, () => Task.FromResult(++cleanups)));
+        Assert.Equal(1, cleanups);
+    }
+
+    [Fact]
+    public async Task CancellationDuringCleanupPreservesCriticalEvidenceEvenWithoutTheFinalReport()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        using var cancel = new CancellationTokenSource();
+        Task<int> Cancel(BenchmarkTask task, Attempt attempt, CancellationToken token)
+        {
+            var raw = folder.CreateSubdirectory(attempt.Id);
+            File.WriteAllText(Path.Combine(raw.FullName, "summary.json"), """
+                {"verdict":[{"rule":"item_invariant_violations","unit":"count","passed":false,"measured":1,"limit":0}]}
+                """);
+            cancel.Cancel();
+            return Task.FromCanceled<int>(token);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            run.Run(folder.FullName, suite.Definition, Cancel, cancel.Token));
+        Assert.Equal("measured", Assert.Single(run.Attempts).Status);
+        Assert.Equal(Verdict.Critical, Report.FromRun(folder.FullName).Scores!.Verdict);
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, Assert.Single(resumed.Attempts).ExitCode);
+    }
+
+    [Theory]
+    [InlineData("timeout", "failed", "measured", 1)]
+    [InlineData("running", "passed", "measured", 0)]
+    [InlineData("cancelled", "could not measure", "invalid", 4)]
+    public async Task ArchivedFinalJudgmentPreventsRetry(string status, string result, string recovered, int code)
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        var sample = Assert.Single(Execution.Samples(suite.Definition.Tasks[0]));
+        var raw = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+        var attempt = new Attempt(sample, raw.Name, status, null);
+        run.Attempts.Add(attempt);
+        var baseline = Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", "smoke.json");
+        var summary = JsonNode.Parse(File.ReadAllText(baseline))!;
+        summary["result"] = result;
+        Files.Write(Path.Combine(raw.FullName, "summary.json"), summary);
+        Assert.Equal(attempt, LoadEvidence.Recover(folder.FullName, attempt));
+        Files.Write(Path.Combine(raw.FullName, "generator-report.json"), new { serviceLogs = new { } });
+        await run.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken);
+        var saved = Assert.Single(run.Attempts);
+        Assert.Equal(recovered, saved.Status);
+        Assert.Equal(code, saved.ExitCode);
+        Assert.Equal(saved, Assert.Single(Execution.Open(folder.FullName, suite, run.Environment, "quick", true).Attempts));
+    }
+
+    [Fact]
+    public async Task ResumingCannotSkipAStopFromTheMeasuringTools()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
+        await run.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(4), TestContext.Current.CancellationToken);
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "full", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
+        Assert.Equal("invalid", Assert.Single(resumed.Attempts).Status);
+    }
+
+    [Fact]
+    public void SelectsDependenciesOnceBeforeEachSeedAndRepeat()
+    {
+        var definition = suite.Definition;
+        definition.Tasks[1] = definition.Tasks[1] with { DependsOn = [definition.Tasks[0].Id] };
+        definition.Tasks[2] = definition.Tasks[2] with
+        {
+            DependsOn = [definition.Tasks[1].Id],
+            Seeds = [10, 20],
+            Repetitions = 2
+        };
+        var tasks = Execution.Select(definition, definition.Tasks[2].Id);
+        Assert.Equal(definition.Tasks.Take(3), tasks);
+        Assert.Equal([10, 10, 20, 20], Execution.Samples(tasks[2]).Select(s => s.Seed));
+        Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "missing"));
+    }
+}

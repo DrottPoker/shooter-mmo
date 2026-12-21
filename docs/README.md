@@ -66,6 +66,7 @@ These documents explain the rules, their intent and open decisions.
 | [Tools](../tools/README.md) | Script and tool index. Keep usage instructions in the guide for the area. |
 | [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) | Long-running local bot populations |
 | [Stack Stress Testing](STACK_STRESS_TESTING.md) | Repeatable load scenarios, measurements and baselines |
+| [MMO Benchmark](BENCHMARK.md) | Running suites, evidence, scoring, import and comparisons |
 | [MMO Benchmark Plan](BENCHMARK_PLAN.md) | Implementation checklist, scoring, capacity verification and future benchmark suites |
 | [Monitoring](MONITORING.md) | Metrics, logs, traces, dashboards, alerts and the local monitoring stack |
 | [Deployment](DEPLOYMENT.md) | Server images, production-like stack, required settings, ports, TLS, updates, backups and sizing |

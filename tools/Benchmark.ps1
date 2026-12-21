@@ -1,0 +1,42 @@
+# Run from the repository root. See docs/BENCHMARK.md.
+[CmdletBinding(DefaultParameterSetName = 'Plan')]
+param(
+    [string]$Suite = 'v1',
+    [Parameter(ParameterSetName = 'Plan')][switch]$Plan,
+    [Parameter(ParameterSetName = 'Quick')][switch]$Quick,
+    [Parameter(ParameterSetName = 'Full')][switch]$Full,
+    [Parameter(ParameterSetName = 'Task')][string]$Scenario,
+    [Parameter(ParameterSetName = 'Resume')][string]$Resume,
+    [Parameter(ParameterSetName = 'Rescore')][string]$Rescore,
+    [Parameter(ParameterSetName = 'Import')][string[]]$Import,
+    [Parameter(ParameterSetName = 'Compare')][string[]]$Compare,
+    [Parameter(ParameterSetName = 'History')][switch]$History,
+    [Parameter(ParameterSetName = 'Rebuild')][switch]$RebuildIndex,
+    [Parameter(ParameterSetName = 'ResultSchema')][switch]$ResultSchema,
+    [Parameter(ParameterSetName = 'Schema')][switch]$Schema
+)
+$ErrorActionPreference = 'Stop'
+[string[]]$arguments = switch ($PSCmdlet.ParameterSetName) {
+    'Quick' { 'run', $Suite, 'quick' }
+    'Full' { 'run', $Suite, 'full' }
+    'Task' { 'run', $Suite, $Scenario }
+    'Resume' { 'resume', $Suite, $Resume }
+    'Rescore' { 'rescore', $Rescore }
+    'Import' { 'import'; $Import }
+    'Compare' { 'compare'; $Compare }
+    'History' { 'history' }
+    'Rebuild' { 'rebuild' }
+    'ResultSchema' { 'result-schema' }
+    'Schema' { 'schema' }
+    default { 'plan', $Suite, 'full' }
+}
+
+Push-Location (Split-Path $PSScriptRoot -Parent)
+try {
+    & dotnet run --project tools/Benchmark -c Release --no-launch-profile -- @arguments
+    $code = $LASTEXITCODE
+}
+finally {
+    Pop-Location
+}
+exit $code

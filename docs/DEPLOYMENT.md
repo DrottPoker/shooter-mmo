@@ -715,7 +715,7 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
 | --- | --- | --- | --- |
 | 100 | 15 percent of one core | 5.6 KiB/s | below 250 MiB |
 | 250 | 38 percent of one core | 9.8 KiB/s | below 250 MiB |
-| 500, the scale target | 82 percent of one core | 16 KiB/s | below 250 MiB |
+| 500, measured reference | 82 percent of one core | 16 KiB/s | below 250 MiB |
 
 - **Worker.** One Shard is one worker, and the worker's loop thread is one core: give it a core
   of its own with room. The upstream bandwidth is about 16 KiB/s per player, 8 MB/s or about 64

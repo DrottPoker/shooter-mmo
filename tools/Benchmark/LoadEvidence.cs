@@ -1,0 +1,204 @@
+using System.Text.Json;
+using Mmorpg.Tools.StackStressGenerator;
+
+namespace Mmorpg.Tools.Benchmark;
+
+internal static class LoadEvidence
+{
+    // Cancellation can arrive after the measurement, while the child is judging or cleaning up.
+    internal static Attempt Recover(string folder, Attempt attempt)
+    {
+        if (attempt.Status is "measured" or "critical" or "invalid")
+        {
+            return attempt;
+        }
+        string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
+        if (File.Exists(Path.Combine(directory, "crash")))
+        {
+            return attempt with { Status = "critical", ExitCode = 3 };
+        }
+        string path = Path.Combine(directory, "summary.json");
+        if (!File.Exists(path))
+        {
+            return attempt;
+        }
+        try
+        {
+            using var summary = JsonDocument.Parse(File.ReadAllText(path));
+            var data = summary.RootElement;
+            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), Network(data));
+            if (evidence.Verdict == Verdict.Critical)
+            {
+                return attempt with { Status = "measured", ExitCode = 1 };
+            }
+            // A preliminary generator summary alone cannot establish a completed trial.
+            using var generator = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "generator-report.json")));
+            if (generator.RootElement.GetProperty("serviceLogs").ValueKind == JsonValueKind.Object)
+            {
+                return data.GetProperty("result").GetString() switch
+                {
+                    "passed" => attempt with { Status = "measured", ExitCode = 0 },
+                    "failed" => attempt with { Status = "measured", ExitCode = 1 },
+                    "could not measure" => attempt with { Status = "invalid", ExitCode = 4 },
+                    _ => attempt
+                };
+            }
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return attempt;
+        }
+        return attempt;
+    }
+
+    internal static Observation Read(string directory, Attempt attempt, BenchmarkTask task, Workload workload,
+        EnvironmentStamp stamp)
+    {
+        if (attempt.Status is "critical" || File.Exists(Path.Combine(directory, "crash")))
+        {
+            return new(attempt.Sample, Verdict.Critical, [], [], ["Service crashed."]);
+        }
+        try
+        {
+            using var summary = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "summary.json")));
+            var data = summary.RootElement;
+            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), task.Network);
+            try
+            {
+                if (data.GetProperty("scenario").GetString() != task.Scenario ||
+                    data.GetProperty("workload").GetString() != workload.Profile ||
+                    data.GetProperty("mode").GetString() != "full-stack" ||
+                    data.GetProperty("bots").GetInt32() != workload.Bots ||
+                    data.GetProperty("steadySeconds").GetDouble() != task.DurationSeconds ||
+                    data.GetProperty("commit").GetString() != stamp.Commit ||
+                    data.GetProperty("treeDirty").GetBoolean() != stamp.Dirty ||
+                    Network(data) != task.Network)
+                {
+                    return Flag(evidence, Verdict.Invalid, "Summary differs from the planned run.");
+                }
+                using var generator = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "generator-report.json")));
+                var report = generator.RootElement;
+                var config = report.GetProperty("configuration");
+                if (report.GetProperty("serviceLogs").ValueKind != JsonValueKind.Object ||
+                    config.GetProperty("seed").GetInt32() != attempt.Sample.Seed ||
+                    config.GetProperty("workload").GetString() != workload.Profile ||
+                    config.GetProperty("steadyDurationSeconds").GetDouble() != task.DurationSeconds ||
+                    report.GetProperty("bots").GetProperty("requestedBots").GetInt32() != workload.Bots ||
+                    new FileInfo(Path.Combine(directory, "worker-performance.jsonl")).Length == 0)
+                {
+                    return Flag(evidence, Verdict.Incomplete, "Missing final judgment or mismatched workload.");
+                }
+                Activity(report, data, evidence.Activity);
+                if (attempt.Status == "invalid" || data.GetProperty("result").GetString() == "could not measure")
+                {
+                    return Flag(evidence, Verdict.Invalid, "Load tool could not measure.");
+                }
+                if (attempt.ExitCode != 0 || data.GetProperty("result").GetString() != "passed")
+                {
+                    return Flag(evidence, Verdict.Failed, "Load tool failed the workload.");
+                }
+                return evidence;
+            }
+            catch (Exception ex) when (Missing(ex))
+            {
+                return Flag(evidence, Verdict.Incomplete, "Missing or malformed load evidence.");
+            }
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return new(attempt.Sample, Verdict.Incomplete, [], [], ["Missing or malformed summary."]);
+        }
+    }
+
+    private static bool Missing(Exception ex) =>
+        ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException;
+
+    internal static string Network(JsonElement root) =>
+        root.TryGetProperty("network", out var network) && network.ValueKind == JsonValueKind.Object
+            ? network.GetProperty("profile").GetString() ?? "" : "none";
+
+    private static Observation Flag(Observation evidence, Verdict verdict, string reason) =>
+        evidence with
+        {
+            Verdict = verdict > evidence.Verdict ? verdict : evidence.Verdict,
+            Reasons = [.. evidence.Reasons, reason]
+        };
+
+    internal static Observation Judge(Sample sample, JsonElement entries, string network)
+    {
+        var result = new Observation(sample, Verdict.Passed, [], [], []);
+        HashSet<string> seen = [];
+        foreach (var entry in entries.EnumerateArray())
+        {
+            try
+            {
+                JudgeEntry(entry);
+            }
+            catch (Exception ex) when (Missing(ex))
+            {
+                result = Flag(result, Verdict.Incomplete, "Malformed quality measurement.");
+            }
+        }
+        return seen.Count == StressQualityBoundary.KnownRules.Count
+            ? result : Flag(result, Verdict.Incomplete, "Incomplete quality boundary.");
+
+        void JudgeEntry(JsonElement entry)
+        {
+            string key = entry.GetProperty("rule").GetString() ?? "";
+            if (!StressQualityBoundary.KnownRules.TryGetValue(key, out var rule) || !seen.Add(key) ||
+                entry.GetProperty("unit").GetString() != rule.Unit)
+            {
+                result = Flag(result, Verdict.Invalid, "Duplicate or unknown rule or invalid unit.");
+                return;
+            }
+
+            var measured = entry.GetProperty("measured");
+            bool validity = StressQualityBoundary.ValidityRules.Contains(key);
+            bool passed = entry.GetProperty("passed").GetBoolean();
+            if (measured.ValueKind == JsonValueKind.Number)
+            {
+                decimal value = measured.GetDecimal();
+                result.Values.Add(key, value);
+                decimal limit = entry.GetProperty("limit").GetDecimal();
+                if (key is "item_invariant_violations" or "outage_kill_corpses_missing" && value > 0)
+                {
+                    result = Flag(result, Verdict.Critical, $"{key} detected.");
+                }
+                if (!passed || (rule.Kind == StressRuleKind.Maximum ? value > limit : value < limit))
+                {
+                    result = Flag(result, validity ? Verdict.Invalid : Verdict.Failed,
+                        FormattableString.Invariant($"{key} {value} misses {limit} {rule.Unit}."));
+                }
+            }
+            else if (!passed || key is "generator_poll_lateness_p99_ms" or "item_invariant_violations" ||
+                key == "network_proxy_lateness_p99_ms" && network != "none")
+            {
+                result = Flag(result, validity ? Verdict.Invalid : Verdict.Incomplete, $"Missing {key} measurement.");
+            }
+        }
+    }
+
+    private static void Activity(JsonElement report, JsonElement summary, Dictionary<string, int> activity)
+    {
+        var bots = report.GetProperty("bots");
+        activity["joined"] = bots.GetProperty("joinedBots").GetInt32();
+        activity["completed"] = bots.GetProperty("completedBots").GetInt32();
+        var operations = report.GetProperty("gameplay").GetProperty("operations");
+        activity["operations"] = operations.EnumerateObject().Sum(o => o.Value.GetProperty("successes").GetInt32());
+        if (report.TryGetProperty("playing", out var playing) && playing.ValueKind == JsonValueKind.Object)
+        {
+            var moves = playing.GetProperty("steadyCounters");
+            int Successes(string name) => operations.TryGetProperty(name, out var action)
+                ? action.GetProperty("successes").GetInt32() : 0;
+            activity["strike"] = Successes("ability.heavy_strike");
+            activity["mend"] = Successes("ability.mend");
+            activity["steps"] = moves.GetProperty("walkerRepositions").GetInt32();
+            activity["yields"] = moves.GetProperty("gatherYields").GetInt32();
+            activity["sales"] = moves.GetProperty("vendorSales").GetInt32();
+        }
+        if (summary.TryGetProperty("burst", out var burst) && burst.ValueKind == JsonValueKind.Object)
+        {
+            activity["burst"] = burst.GetProperty("completedInTime").GetInt32();
+        }
+    }
+}

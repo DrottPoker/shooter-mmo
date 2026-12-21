@@ -1,0 +1,285 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Mmorpg.Tools.StackStressGenerator;
+
+namespace Mmorpg.Tools.Benchmark;
+
+internal sealed class LoadRunner(string root, string folder)
+{
+    internal const string Version = "1.0";
+    private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService"];
+    private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SystemRoot", "windir", "SystemDrive", "ComSpec", "Path", "PATHEXT", "PSModulePath",
+        "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "LOCALAPPDATA", "APPDATA",
+        "USERPROFILE", "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH", "HOME", "TEMP", "TMP",
+        "COMPUTERNAME", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "NUMBER_OF_PROCESSORS", "OS"
+    };
+    private string? settings;
+
+    internal static void Isolate(IDictionary<string, string?> environment, string project)
+    {
+        // Keep the host tools and Docker context. Only the load plan may set service overrides.
+        foreach (string key in environment.Keys.ToArray())
+        {
+            if (!HostVariables.Contains(key) && !key.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase))
+            {
+                environment.Remove(key);
+            }
+        }
+        environment["COMPOSE_PROJECT_NAME"] = project;
+    }
+
+    internal static string ServiceSettings(string root)
+    {
+        var inputs = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        void Include(string path)
+        {
+            if (File.Exists(path))
+            {
+                inputs[Path.GetRelativePath(root, path)] = Files.Hash(path);
+            }
+        }
+
+        Include(Path.Combine(root, ".env"));
+        foreach (string project in Projects)
+        {
+            string relative = Path.Combine(project, "bin", "Release", "net10.0");
+            string output = Path.Combine(root, relative);
+            foreach (string folder in new[] { output, Path.Combine(output, "Config") })
+            {
+                Include(Path.Combine(folder, "appsettings.json"));
+                Include(Path.Combine(folder, "appsettings.Development.json"));
+            }
+            // Both services also search upward from the executable if the root has no .env.
+            if (!inputs.ContainsKey(".env"))
+            {
+                for (string? dir = relative; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+                {
+                    string path = Path.Combine(root, dir, ".env");
+                    if (File.Exists(path))
+                    {
+                        Include(path);
+                        break;
+                    }
+                }
+            }
+        }
+        return Files.Fingerprint(inputs);
+    }
+
+    internal async Task<EnvironmentStamp> Prepare(ResolvedSuite suite, CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Live load tests need Windows PowerShell.");
+        }
+
+        var machine = StressMachine.Current();
+        var profile = suite.Definition.Hardware;
+        if (machine.LogicalCores < profile.MinimumCores || machine.MemoryBytes < (long)profile.MinimumMemoryGiB << 30)
+        {
+            throw new InvalidDataException($"This host does not meet {profile.Id}.");
+        }
+        await Command("docker", ["compose", "version"], token);
+        await Command("docker", ["version", "--format", "{{.Server.Version}}"], token);
+        string commit = await Git(token, "rev-parse", "HEAD");
+        string source = await Source(token);
+        foreach (var project in Projects)
+        {
+            Console.WriteLine($"Building {project} in Release.");
+            await Command("dotnet", ["build", project, "-c", "Release", "--nologo", "-v", "q"], token);
+        }
+        string[] builds = [.. Projects, "tools/Benchmark", "tools/StackStressGenerator", "tools/NetworkImpairmentProxy"];
+        string build = Files.Fingerprint(builds.SelectMany(project =>
+            Directory.EnumerateFiles(Path.Combine(root, project, "bin", "Release", "net10.0"), "Mmorpg.*.dll")
+                .Order(StringComparer.Ordinal).Select(Files.Hash)).ToArray());
+        var content = await Git(token, "rev-parse", "HEAD:content", "HEAD:src/Shared/WorldData");
+        if (source != await Source(token) || commit != await Git(token, "rev-parse", "HEAD"))
+        {
+            throw new InvalidDataException("Checkout changed while building.");
+        }
+        settings = ServiceSettings(root);
+        return new(commit, (await Git(token, "status", "--porcelain")).Length != 0, source, build,
+            Files.Fingerprint(new { content, settings }), machine, Version, Files.Fingerprint(suite));
+    }
+
+    private async Task<string> Source(CancellationToken token)
+    {
+        string diff = await Git(token, "diff", "--binary", "HEAD");
+        string untracked = await Git(token, "ls-files", "-z", "--others", "--exclude-standard");
+        return Files.Fingerprint(new
+        {
+            diff,
+            files = untracked.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Select(file => new { file, hash = Files.Hash(Path.Combine(root, file)) }).ToArray()
+        });
+    }
+
+    private Task<string> Git(CancellationToken token, params string[] args) => Command("git", args, token);
+
+    private Process Start(string file, string[] arguments, string? project = null)
+    {
+        var info = new ProcessStartInfo(file)
+        {
+            WorkingDirectory = root,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8
+        };
+        foreach (string arg in arguments)
+        {
+            info.ArgumentList.Add(arg);
+        }
+        if (project != null)
+        {
+            Isolate(info.Environment, project);
+        }
+        return Process.Start(info) ?? throw new IOException($"Could not start {file}.");
+    }
+
+    private async Task<string> Command(string file, string[] args, CancellationToken token)
+    {
+        using var process = Start(file, args);
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
+        try
+        {
+            await process.WaitForExitAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(CancellationToken.None);
+            throw;
+        }
+        await Task.WhenAll(output, errors);
+        if (process.ExitCode != 0)
+        {
+            throw new IOException($"{file} {args[0]} failed with exit code {process.ExitCode}.");
+        }
+        return (await output).TrimEnd('\r', '\n');
+    }
+
+    // Report progress without echoing service logs or the generator command line.
+    private static async Task Progress(StreamReader output)
+    {
+        while (await output.ReadLineAsync() is { } line)
+        {
+            var match = Regex.Match(line, @"^  \| (Bots joined [0-9]+, joining [0-9]+, failed [0-9]+);");
+            if (match.Success)
+            {
+                Console.WriteLine(match.Groups[1].Value);
+            }
+        }
+    }
+
+    internal static async Task ArchiveAndCleanup(string raw, string archive, Func<Task> cleanup)
+    {
+        try
+        {
+            // Save definitive evidence first, even if Docker is no longer available.
+            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl" })
+            {
+                string source = Path.Combine(raw, name);
+                if (File.Exists(source))
+                {
+                    File.Copy(source, Path.Combine(archive, name));
+                }
+            }
+            string background = Path.Combine(raw, "machine-before.json");
+            if (File.Exists(background))
+            {
+                using var load = JsonDocument.Parse(File.ReadAllText(background));
+                Files.Write(Path.Combine(archive, "background.json"), new
+                {
+                    processors = load.RootElement.GetProperty("processors").GetDouble(),
+                    largest = load.RootElement.GetProperty("largest").GetDouble()
+                });
+            }
+        }
+        finally
+        {
+            if (!File.Exists(Path.Combine(raw, "cleanup-complete")))
+            {
+                await cleanup();
+            }
+        }
+    }
+
+    internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token)
+    {
+        if (ServiceSettings(root) != settings)
+        {
+            throw new InvalidDataException("Service configuration changed before the sample.");
+        }
+        string project = "benchmark-" + attempt.Id;
+        string raw = Path.Combine(root, "artifacts", "load", project);
+        string archive = Directory.CreateDirectory(Path.Combine(folder, attempt.Id)).FullName;
+        Console.WriteLine($"{task.Id} seed {attempt.Sample.Seed}, repetition {attempt.Sample.Repetition}. Evidence: {raw}");
+        string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
+        using var process = Start("powershell.exe", [
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Test-Load.ps1",
+            "-Scenario", task.Scenario, "-Network", task.Network, "-BenchmarkId", attempt.Id,
+            "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
+            "-WarmupSeconds", Number(task.WarmupSeconds)
+        ], project);
+        // Keep service output in the load tool's private logs, outside the index.
+        var stdout = Progress(process.StandardOutput);
+        var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+        try
+        {
+            await process.WaitForExitAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Let the load tool stop the services in order before tearing down Compose.
+            Directory.CreateDirectory(raw);
+            File.WriteAllText(Path.Combine(raw, "cancel"), "");
+            using var grace = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            try
+            {
+                await process.WaitForExitAsync(grace.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync(CancellationToken.None);
+            }
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                await Task.WhenAll(stdout, stderr);
+            }
+            finally
+            {
+                await ArchiveAndCleanup(raw, archive, () => Command("docker",
+                    ["compose", "-p", project, "-f", "docker-compose.stack-stress.yml", "down"], CancellationToken.None));
+            }
+        }
+
+        if (File.Exists(Path.Combine(archive, "crash")))
+        {
+            return 3;
+        }
+        if (ServiceSettings(root) != settings)
+        {
+            Console.Error.WriteLine("Service configuration changed during the sample.");
+            return 4;
+        }
+        if (!File.Exists(Path.Combine(archive, "summary.json")) ||
+            !File.Exists(Path.Combine(archive, "generator-report.json")))
+        {
+            return 2;
+        }
+        return process.ExitCode is 0 or 1 ? process.ExitCode : 4;
+    }
+}

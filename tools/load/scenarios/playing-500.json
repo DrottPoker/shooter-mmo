@@ -1,5 +1,5 @@
 {
-  "description": "The 500-player reference of the playing workload, the Scale Target, on Development World 2 with a variant of 296 extra wolves in 8 hunting grounds and 216 extra resource nodes in 6 node fields; 40 percent fighters with a quarter of them on bows, 20 percent gatherers, 30 percent walkers, and 10 percent traders; a gentle ramp and a 300-second steady interval.",
+  "description": "The 500-player reference of the playing workload on Development World 2 with a variant of 296 extra wolves in 8 hunting grounds and 216 extra resource nodes in 6 node fields; 40 percent fighters with a quarter of them on bows, 20 percent gatherers, 30 percent walkers, and 10 percent traders; a gentle ramp and a 300-second steady interval.",
   "mode": "full-stack",
   "workload": "playing",
   "shardId": "local-shard-2",
