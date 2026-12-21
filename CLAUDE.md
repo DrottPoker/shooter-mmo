@@ -26,20 +26,6 @@ Task Workflow. These notes override the app's defaults where they differ.
 - The wrap-up recap is too short for the task summary. When nothing waits on
   Victor, call `wrap_up` without a question and write the full summary from
   `AGENTS.md` in the closing message after it.
-- Archive finished sessions at the start and at the end of every task: list
-  this repository's sessions with `ccd_session_mgmt` `list_sessions` and
-  archive every other session that is not running and whose pull request is
-  merged or closed, or that has no pull request and a clean worktree whose
-  commit is in `origin/development`. Archiving hands the worktree back to the
-  app's reuse pool, which the app reuses or removes itself. Never archive a
-  session that is running or waits for Victor, or the session that started one,
-  because archiving a session also archives its finished side sessions. Never
-  archive a session that is less than 48 hours old, counted from its last
-  activity (`lastActivityAt` in `list_sessions`), so Victor can still read and
-  continue recent chats. A session cannot remove its own worktree while it
-  runs, so a later task archives it, and the finished session keeps its summary
-  visible until then. When the app blocks an archive, name the sessions in the
-  summary so Victor can archive them from the sidebar.
 
 ## Delegating To Subagents
 
