@@ -5,6 +5,52 @@ namespace Mmorpg.Tools.Benchmark;
 
 internal static class LoadEvidence
 {
+    // Cancellation can arrive after the measurement, while the child is judging or cleaning up.
+    internal static Attempt Recover(string folder, Attempt attempt)
+    {
+        if (attempt.Status is "measured" or "critical" or "invalid")
+        {
+            return attempt;
+        }
+        string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
+        if (File.Exists(Path.Combine(directory, "crash")))
+        {
+            return attempt with { Status = "critical", ExitCode = 3 };
+        }
+        string path = Path.Combine(directory, "summary.json");
+        if (!File.Exists(path))
+        {
+            return attempt;
+        }
+        try
+        {
+            using var summary = JsonDocument.Parse(File.ReadAllText(path));
+            var data = summary.RootElement;
+            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), Network(data));
+            if (evidence.Verdict == Verdict.Critical)
+            {
+                return attempt with { Status = "measured", ExitCode = 1 };
+            }
+            // A preliminary generator summary alone cannot establish a completed trial.
+            using var generator = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "generator-report.json")));
+            if (generator.RootElement.GetProperty("serviceLogs").ValueKind == JsonValueKind.Object)
+            {
+                return data.GetProperty("result").GetString() switch
+                {
+                    "passed" => attempt with { Status = "measured", ExitCode = 0 },
+                    "failed" => attempt with { Status = "measured", ExitCode = 1 },
+                    "could not measure" => attempt with { Status = "invalid", ExitCode = 4 },
+                    _ => attempt
+                };
+            }
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return attempt;
+        }
+        return attempt;
+    }
+
     internal static Observation Read(string directory, Attempt attempt, BenchmarkTask task, Workload workload,
         EnvironmentStamp stamp)
     {

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
 using Mmorpg.Tools.StackStressGenerator;
 
@@ -112,6 +114,55 @@ public sealed class BenchmarkExecutionTests : IDisposable
         Assert.Equal(["measured", failure, "measured"], resumed.Attempts.Select(a => a.Status));
         Assert.Equal(1, resumed.Attempts[0].ExitCode);
         Assert.Equal(2, resumed.Attempts[2].Sample.Repetition);
+    }
+
+    [Fact]
+    public async Task CancellationDuringCleanupPreservesCriticalEvidenceEvenWithoutTheFinalReport()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        using var cancel = new CancellationTokenSource();
+        Task<int> Cancel(BenchmarkTask task, Attempt attempt, CancellationToken token)
+        {
+            var raw = folder.CreateSubdirectory(attempt.Id);
+            File.WriteAllText(Path.Combine(raw.FullName, "summary.json"), """
+                {"verdict":[{"rule":"item_invariant_violations","unit":"count","passed":false,"measured":1,"limit":0}]}
+                """);
+            cancel.Cancel();
+            return Task.FromCanceled<int>(token);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            run.Run(folder.FullName, suite.Definition, Cancel, cancel.Token));
+        Assert.Equal("measured", Assert.Single(run.Attempts).Status);
+        Assert.Equal(Verdict.Critical, Report.FromRun(folder.FullName).Scores!.Verdict);
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, Assert.Single(resumed.Attempts).ExitCode);
+    }
+
+    [Theory]
+    [InlineData("timeout", "failed", "measured", 1)]
+    [InlineData("running", "passed", "measured", 0)]
+    [InlineData("cancelled", "could not measure", "invalid", 4)]
+    public async Task ArchivedFinalJudgmentPreventsRetry(string status, string result, string recovered, int code)
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        var sample = Assert.Single(Execution.Samples(suite.Definition.Tasks[0]));
+        var raw = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+        var attempt = new Attempt(sample, raw.Name, status, null);
+        run.Attempts.Add(attempt);
+        var baseline = Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", "smoke.json");
+        var summary = JsonNode.Parse(File.ReadAllText(baseline))!;
+        summary["result"] = result;
+        Files.Write(Path.Combine(raw.FullName, "summary.json"), summary);
+        Assert.Equal(attempt, LoadEvidence.Recover(folder.FullName, attempt));
+        Files.Write(Path.Combine(raw.FullName, "generator-report.json"), new { serviceLogs = new { } });
+        await run.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken);
+        var saved = Assert.Single(run.Attempts);
+        Assert.Equal(recovered, saved.Status);
+        Assert.Equal(code, saved.ExitCode);
+        Assert.Equal(saved, Assert.Single(Execution.Open(folder.FullName, suite, run.Environment, "quick", true).Attempts));
     }
 
     [Fact]

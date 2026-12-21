@@ -62,6 +62,17 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         Func<BenchmarkTask, Attempt, CancellationToken, Task<int>> execute, CancellationToken cancellation)
     {
         var path = Path.Combine(folder, "execution.json");
+        bool recovered = false;
+        for (int i = 0; i < Attempts.Count; i++)
+        {
+            var original = Attempts[i];
+            Attempts[i] = LoadEvidence.Recover(folder, original);
+            recovered |= Attempts[i] != original;
+        }
+        if (recovered)
+        {
+            Files.Write(path, this);
+        }
         if (Attempts.Any(a => a.Status is "critical" or "invalid"))
         {
             return;
@@ -109,6 +120,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                 }
                 finally
                 {
+                    Attempts[^1] = LoadEvidence.Recover(folder, Attempts[^1]);
                     Files.Write(path, this);
                 }
             }

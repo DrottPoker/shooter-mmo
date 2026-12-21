@@ -26,11 +26,11 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         }
         List<Observation> observations = [];
         var tasks = Execution.Select(suite.Definition, run.Selection).ToDictionary(t => t.Id);
-        foreach (var attempt in run.Attempts)
+        foreach (var saved in run.Attempts)
         {
+            var attempt = LoadEvidence.Recover(folder, saved);
             string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
-            if (attempt.Status is not ("measured" or "invalid" or "critical") &&
-                !File.Exists(Path.Combine(directory, "crash")))
+            if (attempt.Status is not ("measured" or "invalid" or "critical"))
             {
                 Console.WriteLine($"{attempt.Sample.TaskId}: {attempt.Status}. See artifacts/load/benchmark-{attempt.Id}/.");
                 continue;

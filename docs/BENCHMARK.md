@@ -65,9 +65,11 @@ The runner fingerprints the services' local `.env` and Release settings
 files without saving their contents. Changes prevent resume and comparison,
 and a change detected during a sample invalidates it.
 
-Resume retries unmeasured interruptions
-or setup errors. Measured failures, critical errors and invalid trials stay
-in the record. Use a fresh run to measure again. Rescore reads local evidence
+Resume retries unmeasured interruptions or setup errors. If cancellation
+arrives during cleanup, the runner checks for a finished judgment, a crash
+or a critical invariant violation before retrying. Measured failures,
+critical errors and invalid trials stay in the record. Use a fresh run to
+measure again. Rescore reads local evidence
 with the matching engine and does not start the stack.
 
 Under `artifacts/benchmarks/runs/<id>/`, `manifest.json` holds the resolved
