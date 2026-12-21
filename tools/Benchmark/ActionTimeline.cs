@@ -92,14 +92,16 @@ internal sealed record ActionTimeline(ClockWindow Clock, List<ActionTime> Action
                 Record(role, action, input, sent, received, result,
                     Find(role, "delivered", "login", frame.Key, sent.Ticks), frame);
             }
-            var move = Find(role, "sent", "move");
+            var inputMove = Find(role, "input", "move");
+            var receivedMove = Find(role, "received", "move");
+            var move = Find(role, "sent", "move", receivedMove.Key, inputMove.Ticks);
             var ack = Find(role, "frame", "move");
             if (uint.Parse(ack.Key, CultureInfo.InvariantCulture) < uint.Parse(move.Key, CultureInfo.InvariantCulture))
             {
                 throw new InvalidDataException("Stale movement acknowledgement.");
             }
-            Record(role, "move", Find(role, "input", "move"), move, Find(role, "received", "move", move.Key),
-                Find(role, "result", "ack", ack.Key), Find(role, "delivered", "ack", ack.Key), ack);
+            Record(role, "move", inputMove, move, receivedMove, Find(role, "result", "ack", ack.Key, receivedMove.Ticks),
+                Find(role, "delivered", "ack", ack.Key, move.Ticks), ack);
         }
         foreach (string action in new[] { "inventory", "ability", "loot" })
         {

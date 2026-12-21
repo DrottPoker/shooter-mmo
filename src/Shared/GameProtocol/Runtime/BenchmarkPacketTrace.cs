@@ -7,7 +7,10 @@ namespace Mmorpg.GameProtocol
     public sealed class BenchmarkPacketTrace
     {
         private readonly Action<string, string> record;
+        private const int MovementLimit = 256;
         private uint firstMovement;
+        private uint lastBatch;
+        private int movementBatches;
         private int acknowledgements;
         private int hits;
 
@@ -24,15 +27,24 @@ namespace Mmorpg.GameProtocol
             }
             switch (type)
             {
-                case RealtimeMessageType.MovementInputBatch when firstMovement == 0:
+                case RealtimeMessageType.MovementInputBatch when acknowledgements == 0 && movementBatches < MovementLimit:
                     if (RealtimeProtocol.TryDecodeMovementInputBatch(data, out var batch, out _))
                     {
                         foreach (var input in batch.Inputs)
                         {
                             if (input.PathId != 0)
                             {
-                                firstMovement = input.InputSequence;
-                                record("move", firstMovement.ToString());
+                                // The first batch to survive a burst may no longer contain the first input.
+                                if (firstMovement == 0)
+                                {
+                                    firstMovement = input.InputSequence;
+                                }
+                                if (input.InputSequence != lastBatch)
+                                {
+                                    lastBatch = input.InputSequence;
+                                    movementBatches++;
+                                    record("move", lastBatch.ToString());
+                                }
                                 break;
                             }
                         }
@@ -67,7 +79,7 @@ namespace Mmorpg.GameProtocol
             }
             switch (type)
             {
-                case RealtimeMessageType.OwnerSimulationSnapshot when firstMovement > 0 && acknowledgements < 32:
+                case RealtimeMessageType.OwnerSimulationSnapshot when firstMovement > 0 && acknowledgements < MovementLimit:
                     if (RealtimeProtocol.TryDecodeOwnerSimulationSnapshot(data.ToArray(), out var snapshot, out _)
                         && snapshot.LastProcessedInputSequence >= firstMovement)
                     {

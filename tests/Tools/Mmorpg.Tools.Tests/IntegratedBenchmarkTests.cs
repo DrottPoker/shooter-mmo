@@ -1,3 +1,4 @@
+using Mmorpg.GameProtocol;
 using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
 
@@ -128,6 +129,36 @@ public sealed class IntegratedBenchmarkTests
             Add(role, "frame", "damage", hit, 332);
         }
         return evidence;
+    }
+
+    [Fact]
+    public void MovementAfterSixLostBatchesStillIncludesTheWaitFromTheOriginalInput()
+    {
+        var evidence = Evidence();
+        evidence.RemoveAll(m => m.Role == "BenchA" && m.Action == "move" && m.Stage is "sent" or "received");
+        long sent = 201;
+        var client = new BenchmarkPacketTrace((action, key) => evidence.Add(new(sent * 10000, "BenchA", "sent", action, key)));
+        var worker = new BenchmarkPacketTrace((action, key) => evidence.Add(new(2500000, "BenchA", "received", action, key)));
+        for (int first = 6; first <= 12; first++, sent++)
+        {
+            var inputs = Enumerable.Range(first, 4)
+                .Select(i => new RealtimeMovementInput((uint)i, (uint)i, 1)).ToArray();
+            var packet = RealtimeProtocol.EncodeMovementInputBatch(new RealtimeMovementInputBatch(inputs,
+                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(2, 0, 3)])));
+            client.Request(packet);
+            if (first == 12)
+            {
+                worker.Request(packet);
+            }
+        }
+        var movement = ActionTimeline.Read(evidence).Actions.Single(a => a.Player == "BenchA" && a.Action == "move");
+        Assert.Equal(32, movement.FrameMs);
+        Assert.Equal(2, movement.PredictionMs);
+        Assert.Equal(5, movement.WorkerMs);
+        Assert.Throws<InvalidDataException>(() => ActionTimeline.Read(evidence.Where(m =>
+            m.Role != "BenchA" || m.Stage != "sent" || m.Key != "12")));
+        Assert.Throws<InvalidDataException>(() => ActionTimeline.Read(evidence.Select(m =>
+            m.Role == "BenchA" && m.Key == "14" ? m with { Key = "11" } : m)));
     }
 
     [Fact]

@@ -187,7 +187,9 @@ diagnostic does not issue the weighted score of a released suite.
   starvation, snapshot delivery and the [per-profile movement bounds](../tools/load/network-client-bounds.json).
 * **End-to-end** correlates operation IDs, movement sequences and cumulative
   acknowledgements, entity IDs and the same damage amount and remaining
-  health on both screens. Hit events carry no ability ID. The fighter waits
+  health on both screens. After packet loss, match the first movement batch
+  received by the worker to its send and a covering acknowledgement. Time
+  still starts at the player's original input. Hit events carry no ability ID. The fighter waits
   for the first hit to appear before starting auto-attack. Ambiguous hits
   fail correlation. The login measurement begins at login after
   account setup. Leave and rejoin include a two-second break and a new scene
