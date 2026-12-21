@@ -26,10 +26,34 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         return $"{Case} {Profile}, provisional {Status}. {(scores.Length == 0 ? "" : scores + ". ")}{FirstFailure}".TrimEnd();
     }
 
-    internal MeasurementRow Row() => new(Case + " " + Id[..8], Id, Status.ToString(),
-        FirstFailure == null ? [] : [FirstFailure], Checks.GroupBy(c => c.Name)
-            .ToDictionary(g => g.Key, g => (decimal)g.First().Actual)
-            .Concat(Scores.Select(s => KeyValuePair.Create("score." + s.Key, s.Value))).ToDictionary());
+    internal MeasurementRow Row()
+    {
+        var metrics = Checks.ToDictionary(c => c.Name, c => (decimal)c.Actual);
+        foreach (var (area, score) in Scores)
+        {
+            metrics["score." + area] = score;
+        }
+        if (Timeline != null)
+        {
+            metrics["clock uncertainty (ms)"] = (decimal)Timeline.Clock.UncertaintyMs;
+            foreach (var action in Timeline.Actions)
+            {
+                string key = action.Player + "." + action.Action;
+                metrics[key + ".workerMs"] = (decimal)action.WorkerMs;
+                metrics[key + ".afterDeliveryMs"] = (decimal)action.AfterDeliveryMs;
+                if (action.PredictionMs.HasValue)
+                {
+                    metrics[key + ".predictionMs"] = (decimal)action.PredictionMs.Value;
+                }
+            }
+            foreach (var gaps in Timeline.Gaps.GroupBy(g => g.Role))
+            {
+                metrics[gaps.Key + ".longestGapMs"] = (decimal)gaps.Max(g => g.Milliseconds);
+            }
+        }
+        return new(Case + " " + Profile + " " + Id[..8], Id, Status.ToString(),
+            FirstFailure == null ? [] : [FirstFailure], metrics);
+    }
 
     internal static LiveReport Read(string root, LiveSuite suite, string raw, int code)
     {
@@ -125,7 +149,8 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 throw new InvalidDataException("Incomplete worker population coverage.");
             }
             int total = trial.Bots + 2;
-            bool churn = session.Case == "churn";
+            bool churn = StressLoadScenario.Load(Path.Combine(root, "tools/load/scenarios",
+                trial.Scenario + ".json")).Playing?.Churn != null;
             Check("server", "steady seconds", (end - start).TotalSeconds, trial.Seconds - 0.1, trial.Seconds + 10, "generator-report.json");
             Check("server", "active minimum", steady.Min(i => i.Players), churn ? suite.MinimumChurnPlayers : total, total, worker);
             Check("server", "active peak", steady.Max(i => i.Players), churn ? suite.MinimumChurnPlayers : total, total, worker);

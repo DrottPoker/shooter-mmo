@@ -167,7 +167,9 @@ check that project on the recovered host before starting another run.
 The printed `artifacts/load/benchmark-<id>` directory contains the raw
 evidence. The separate `artifacts/benchmarks/integrated/<id>` directory
 contains `integrated.json` and `report.html`. Read the first failure and
-its source, then the checks for each area. Scores are provisional
+its source, then the checks for each area. The chart includes clock
+uncertainty, prediction where observed, worker processing, time from
+delivery to display and the longest gap over one second. Scores are provisional
 percentages of measured checks within each area. A partial set of checks
 can have high percentages. Missing evidence, failed integrity checks
 or a single missed requirement still block capacity. The integrated

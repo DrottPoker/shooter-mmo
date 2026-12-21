@@ -185,7 +185,7 @@ internal static class Participants
             while (jobs.Any(j => !j.HasExited))
             {
                 Pulse();
-                if (role == "client" && jobs.Any(j => j.HasExited && j.ExitCode != 0))
+                if (role == "client" && jobs.Any(j => j.HasExited && (j.ExitCode != 0 || !File.Exists(FileInRun("finish")))))
                 {
                     throw new IOException("Client stopped early. Inspect BenchA.log and BenchB.log.");
                 }

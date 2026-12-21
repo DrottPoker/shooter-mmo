@@ -82,7 +82,12 @@ internal static class Integrated
     internal static Dictionary<string, int> Roster(this LiveCase trial, string root)
     {
         var scenario = StressLoadScenario.Load(Path.Combine(root, "tools", "load", "scenarios", Files.Id(trial.Scenario) + ".json"));
-        var roles = PlayingRoster.RoleCounts(scenario.Playing!, trial.Bots)
+        if (scenario.Playing == null || scenario.WorldVariant == null ||
+            scenario.WorldId != "development-world-2" || scenario.ShardId != "local-shard-2")
+        {
+            throw new InvalidDataException("The live route requires the playing variant on Development World 2.");
+        }
+        var roles = PlayingRoster.RoleCounts(scenario.Playing, trial.Bots)
             .ToDictionary(r => r.Key.ToString().ToLowerInvariant(), r => r.Value);
         roles["fighter"]++;
         roles["walker"]++;
