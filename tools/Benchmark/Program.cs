@@ -87,16 +87,8 @@ internal static class Program
                 {
                     if (File.Exists(Path.Combine(path, "receipt.json")))
                     {
-                        // Another engine would replace the original judgment with an incomplete one.
-                        string engine = Files.Read<LiveSession>(Path.Combine(path, "session.json")).Stamp.Engine;
-                        if (engine != LoadRunner.Version)
-                        {
-                            throw new InvalidDataException($"{path} was measured by engine {engine}. Import it with that version.");
-                        }
                         var live = Reopen(path);
-                        string reports = Directory.CreateDirectory(Path.Combine(artifacts, "integrated", live.Id)).FullName;
-                        Files.Write(Path.Combine(reports, "integrated.json"), live);
-                        StudyReport.Write(reports, "Live stack - provisional", [live.Row()]);
+                        SavedRun.StoreLive(artifacts, live);
                         Console.WriteLine(live.Description());
                         continue;
                     }

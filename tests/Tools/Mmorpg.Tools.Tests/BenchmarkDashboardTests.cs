@@ -241,8 +241,11 @@ public sealed class BenchmarkDashboardTests : IDisposable
         Assert.Contains(run.Missing, m => m.Contains("server.playing-1000", StringComparison.Ordinal));
         Assert.Contains(run.Links.Keys, k => k.EndsWith("tick phases", StringComparison.Ordinal));
 
-        // Evidence that no longer supports the saved score gives another one instead of repeating it.
+        // A source that lost its evidence must not replace the good copy.
         string copy = Path.Combine(second, "runs", run.Id);
+        Directory.Delete(Path.GetDirectoryName(Directory.GetFiles(source, "background.json", SearchOption.AllDirectories).Single())!, true);
+        Assert.Equal(Verdict.Incomplete, Report.FromRun(source).Scores!.Verdict);
+        Assert.Equal(Verdict.Passed, SavedRun.Import(source, Path.Combine(second, "runs")).Scores!.Verdict);
         var changed = Files.Read<Execution>(Path.Combine(copy, "execution.json"));
         Files.Write(Path.Combine(copy, "execution.json"), changed with { StartedUtc = changed.StartedUtc.AddDays(1) });
         Assert.Throws<InvalidDataException>(() => SavedRun.Import(source, Path.Combine(second, "runs")));
@@ -256,6 +259,7 @@ public sealed class BenchmarkDashboardTests : IDisposable
         string damaged = Archive(artifacts, 8);
         File.WriteAllText(Path.Combine(damaged, "manifest.json"), "{");
         Directory.CreateDirectory(Path.Combine(artifacts, "integrated", Guid.NewGuid().ToString("N")));
+        File.WriteAllText(Path.Combine(artifacts, "baselines.json"), "{");
         const string hostile = "</script><img src=x>";
         var live = new LiveReport(Guid.NewGuid().ToString("N"), "smoke", "normal", "", false, Verdict.Critical,
             [new("client", "BenchA.p99Ms", 30, 0.01, 25, "BenchA.json"), new("server", "remaining players", 1, 0, 0, "worker")], null, [hostile])
@@ -263,15 +267,18 @@ public sealed class BenchmarkDashboardTests : IDisposable
         string folder = Directory.CreateDirectory(Path.Combine(artifacts, "integrated", live.Id)).FullName;
         Files.Write(Path.Combine(folder, "integrated.json"), live);
         string target = Directory.CreateDirectory(Path.Combine(artifacts, "integrated", "target-1")).FullName;
-        Files.Write(Path.Combine(target, "target.json"), new TargetReport(true, false, "Only one host.", [live]));
+        Files.Write(Path.Combine(target, "target.json"), new TargetReport(true, true, null, [live with { Commit = "passed" }]));
 
         string html = File.ReadAllText(Dashboard.Write(artifacts, live.Id));
         Assert.DoesNotContain(hostile, html);
+        Assert.DoesNotContain(hostile, File.ReadAllText(Path.Combine(artifacts, "dashboard", "dashboard.md")));
         var data = DashboardData.Load(artifacts, live.Id);
         Assert.Equal(2, data.Runs.Length);
-        Assert.Equal(2, data.Problems.Length);
-        Assert.Equal("Only one host.", data.Target.Reason);
+        Assert.Equal(3, data.Problems.Length);
         var run = data.Runs.Single(r => r.Id == live.Id);
+        // Another build passed the target. That says nothing about this one.
+        Assert.False(run.Target.Passed);
+        Assert.Contains("commit passed", run.Target.Reason);
         Assert.Equal([hostile], run.Critical);
         Assert.Equal([FindingKind.Correctness, FindingKind.Correctness, FindingKind.Optimization], run.Findings.Select(f => f.Kind));
         Assert.Contains("Critical errors | 1", Dashboard.Markdown(data));
@@ -289,8 +296,42 @@ public sealed class BenchmarkDashboardTests : IDisposable
         Assert.Equal([ids[1]], Baselines.Read(artifacts));
         var (before, after) = Baselines.Latest(artifacts, SavedRun.ReadAll(artifacts, []));
         Assert.Equal(ids[1], before.Report.Id);
-        Assert.NotEqual(ids[1], after.Report.Id);
+        Assert.Equal(ids[2], after.Report.Id);
         Assert.Throws<InvalidDataException>(() => Baselines.Set(artifacts, Guid.NewGuid().ToString("N")));
+    }
+
+    [Fact]
+    public void LiveRunsNeedCompleteQuietEvidenceToConfirmAChange()
+    {
+        LiveReport Live(string commit, double p99) => new(Guid.NewGuid().ToString("N"), "smoke", "normal", "", false, Verdict.Passed,
+            [new("client", "BenchA.p99Ms", p99, 0.01, 25, "BenchA.json")], null, [])
+        { Commit = commit, Dirty = false, Started = new(2026, 12, 21, 1, minutes++, 0, DateTimeKind.Utc), Comparable = "same" };
+        LiveReport[] before = [Live("a", 10), Live("a", 11), Live("a", 10)];
+        LiveReport[] after = [Live("b", 20), Live("b", 21), Live("b", 20)];
+        Change Judge(params LiveReport[] later)
+        {
+            SavedRun[] runs = [.. before.Concat(later).Select(SavedRun.From)];
+            return Assert.Single(Comparison.Create(runs[0], runs[3], runs).Values).Change;
+        }
+        Assert.Equal(Change.Regressed, Judge(after));
+        Assert.Equal(Change.Unconfirmed, Judge([.. after.Select(r => r with { LoadWarning = Report.HighLoad })]));
+        Assert.Equal(Change.Unconfirmed, Judge([.. after.Select(r => r with { Status = Verdict.Incomplete })]));
+
+        // Judging again with less evidence keeps the fuller report.
+        SavedRun.StoreLive(root.FullName, before[0]);
+        Assert.Throws<InvalidDataException>(() => SavedRun.StoreLive(root.FullName, before[0] with { Status = Verdict.Incomplete, Checks = [] }));
+        Assert.Equal(Verdict.Passed, SavedRun.Find(root.FullName, before[0].Id).Live!.Status);
+    }
+
+    [Fact]
+    public void LostWorkOutranksSpeedWhenATaskMissesBoth()
+    {
+        var task = suite.Definition.Tasks.Single(t => t.Id == "server.playing-1000");
+        var run = Run("a", [.. Enumerable.Range(1, 3).Select(i =>
+            Sample(task, i, Values(tick: 50), Verdict.Failed, "bot_failures 3 misses 0 count."))], task.Id);
+        var findings = Opportunities.Rank(run);
+        Assert.Equal(FindingKind.Correctness, findings[0].Kind);
+        Assert.Contains(task.Id, findings[0].Title);
     }
 
     [Fact]

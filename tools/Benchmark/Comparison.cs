@@ -167,15 +167,27 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
                 }
                 continue;
             }
-            var measured = member.Report.Scores.Tasks.Where(t => t.Score.HasValue).Select(t => t.Id).ToHashSet();
-            foreach (var sample in member.Report.Observations.Where(o => measured.Contains(o.Sample.TaskId)))
+            var measured = member.Report.Scores.Tasks.Where(t => t.Score.HasValue).ToDictionary(t => t.Id, t => t.Score!.Value);
+            bool current = member.Execution?.Environment.Engine == LoadRunner.Version;
+            if (!current)
+            {
+                // This engine may score differently, so an older run only offers the score it saved.
+                foreach (var (task, score) in measured)
+                {
+                    Add(task + ".points", score);
+                }
+            }
+            foreach (var sample in member.Report.Observations.Where(o => measured.ContainsKey(o.Sample.TaskId)))
             {
                 string task = sample.Sample.TaskId + ".";
                 foreach (var (key, value) in sample.Values)
                 {
                     Add(task + key, value);
                 }
-                Add(task + "points", Scoring.SamplePoints(member.Suite, sample));
+                if (current)
+                {
+                    Add(task + "points", Scoring.SamplePoints(member.Suite, sample));
+                }
             }
         }
         return samples;

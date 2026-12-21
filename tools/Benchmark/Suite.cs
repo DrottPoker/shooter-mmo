@@ -21,6 +21,9 @@ internal static class Files
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
+    // Fixed line ends, so a lock from Windows also verifies on Linux.
+    private static readonly JsonSerializerOptions Canonical = new(Json) { NewLine = "\r\n" };
+
     internal static T Read<T>(string path) where T : class =>
         JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"Empty {path}.");
 
@@ -38,7 +41,7 @@ internal static class Files
     }
 
     internal static string Fingerprint<T>(T value) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Canonical)));
 
     internal static string Id(string name) =>
         Regex.IsMatch(name, @"\A[a-z0-9][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)

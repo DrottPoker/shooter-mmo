@@ -45,15 +45,13 @@ internal static class Opportunities
         foreach (var group in scored.Where(t => t.Causes.Length == 1 && definition.Metrics.All(m => m.Name != t.Causes[0]))
             .GroupBy(t => t.Causes[0]))
         {
-            // A missed count is lost or wrong work. A missed time or rate is slow work.
-            bool slow = StressQualityBoundary.KnownRules.TryGetValue(group.Key, out var rule) && rule.Unit != "count";
-            findings.Add(new(slow ? FindingKind.Optimization : FindingKind.Correctness, $"Fix {group.Key}",
+            findings.Add(new(Kind(group.Key), $"Fix {group.Key}",
                 group.Sum(t => t.Share * 0.6m), [.. group.Select(t => t.Score.Id)], ["Passing the task recovers these points."],
                 [.. group.SelectMany(t => t.Score.Reasons.Select(r => $"{t.Score.Id}: {r}"))], []));
         }
         foreach (var task in scored.Where(t => t.Causes.Length > 1))
         {
-            findings.Add(new(FindingKind.Optimization, $"Pass {task.Score.Id}, which misses several requirements", task.Share * 0.6m,
+            findings.Add(new(task.Causes.Min(Kind), $"Pass {task.Score.Id}, which misses several requirements", task.Share * 0.6m,
                 [task.Score.Id], ["All of these must be met before the pass points return."], task.Causes, []));
         }
         foreach (var metric in definition.Metrics)
@@ -69,7 +67,7 @@ internal static class Opportunities
                 decimal points = Scoring.Points(metric, value);
                 bool blocks = causes.Length == 1 && causes[0] == metric.Name;
                 decimal loss = share * ((blocks ? 0.6m : 0) + 0.4m * metric.Weight / 100 * (100 - points) / 100);
-                if (loss == 0)
+                if (loss == 0 && !blocks)
                 {
                     continue;
                 }
@@ -80,7 +78,7 @@ internal static class Opportunities
                     (metric.Name == "simulation_tick_p99_ms" ? ", a histogram upper bound" : ""));
                 Explain(score, metric.Name, measured, hypotheses);
             }
-            if (gain > 0)
+            if (affected.Count != 0)
             {
                 findings.Add(new(FindingKind.Optimization, $"{(metric.LowerIsBetter ? "Lower" : "Raise")} {metric.Name}", gain,
                     [.. affected], [.. next], [.. measured], [.. hypotheses]));
@@ -89,13 +87,18 @@ internal static class Opportunities
         return [.. findings.OrderBy(f => f.Kind).ThenByDescending(f => f.Gain ?? decimal.MaxValue).ThenBy(f => f.Title, StringComparer.Ordinal)];
     }
 
+    // A missed count is lost or wrong work. A missed time or rate is slow work.
+    private static FindingKind Kind(string cause) =>
+        StressQualityBoundary.KnownRules.TryGetValue(cause, out var rule) && rule.Unit != "count"
+            ? FindingKind.Optimization : FindingKind.Correctness;
+
     // Live checks have no weights yet, so their findings carry no points.
     private static Finding[] Rank(LiveReport live)
     {
         List<Finding> findings = [];
-        if (live.Status > Verdict.Failed)
+        if (live.Status > Verdict.Failed || live.Status == Verdict.Failed && live.Checks.All(c => c.Met))
         {
-            findings.Add(new(live.Status == Verdict.Critical ? FindingKind.Correctness : FindingKind.MissingEvidence,
+            findings.Add(new(live.Status is Verdict.Critical or Verdict.Failed ? FindingKind.Correctness : FindingKind.MissingEvidence,
                 $"The live run is {live.Status.ToString().ToLowerInvariant()}", null, [live.Case], [], live.Issues, []));
         }
         findings.AddRange(live.Checks.Where(c => !c.Met).Select(c => new Finding(

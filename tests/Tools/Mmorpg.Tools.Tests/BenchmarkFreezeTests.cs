@@ -67,6 +67,17 @@ public sealed class BenchmarkFreezeTests : IDisposable
     }
 
     [Fact]
+    public void FingerprintsAreEqualOnWindowsAndLinux() =>
+        Assert.Equal("2e2951732892002dca4e001a818f509328496e29b581bb8cd66e293db31668ac", Files.Fingerprint(new { a = 1, b = new[] { 2 } }));
+
+    [Fact]
+    public void AReleasedSuiteNeedsItsLockForLiveRunsToo()
+    {
+        Replace("tools/benchmarks/suites/v1/manifest.json", "\"released\": false", "\"released\": true");
+        Assert.Contains("lock.json", Assert.Throws<InvalidDataException>(() => LiveSuite.Load(root.FullName, "v1")).Message);
+    }
+
+    [Fact]
     public void ChangedLiveCasesScoringOrEngineAreDriftToo()
     {
         var pinned = Freeze("v1");

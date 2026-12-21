@@ -5,14 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace Mmorpg.Tools.Benchmark;
 
-internal sealed record TargetState(bool Passed, string Reason, DateTime? Evaluated, int Runs, string? Commit);
+internal sealed record TargetState(bool Passed, string Reason);
 
 internal sealed record DashboardTask(string Id, string Area, string Category, int? Difficulty, decimal? Share, int? Players,
     Verdict Verdict, decimal? Score, Dictionary<string, Distribution> Metrics, string[] Reasons);
 
 internal sealed record CurvePoint(string Series, int Players, Dictionary<string, decimal> Values);
 
-internal sealed record DashboardRun(string Id, DateTime Date, string Kind, string Selection, string[] Areas, string? Suite,
+internal sealed record DashboardRun(string Id, DateTime Date, TargetState Target, string Kind, string Selection, string[] Areas, string? Suite,
     string? Engine, string? Commit, bool? Dirty, string Hardware, string Profile, Verdict? Verdict, decimal? OfficialScore,
     Dictionary<string, decimal> AreaScores, string[] Unofficial, DashboardTask[] Tasks, string[] Critical, string[] Missing,
     string[] Warnings, Dictionary<string, decimal> Values, CurvePoint[] Curve, Finding[] Findings, Comparison? Previous,
@@ -21,14 +21,22 @@ internal sealed record DashboardRun(string Id, DateTime Date, string Kind, strin
 internal sealed record TaskRecord(string Task, string Selection, string Hardware, string Suite, decimal Score, string Run, string? Commit);
 
 // Built from saved files only and without a build time, so the same runs always give the same bytes.
-internal sealed record DashboardData(int Schema, string? Selected, TargetState Target, DashboardRun[] Runs,
+internal sealed record DashboardData(int Schema, string? Selected, DashboardRun[] Runs,
     TaskRecord[] Records, string[] Problems)
 {
     internal static DashboardData Load(string artifacts, string? selected = null)
     {
         List<string> problems = [];
         var saved = SavedRun.ReadAll(artifacts, problems);
-        string[] baselines = Baselines.Read(artifacts);
+        string[] baselines = [];
+        try
+        {
+            baselines = Baselines.Read(artifacts);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException)
+        {
+            problems.Add($"baselines.json is unreadable. {ex.Message}");
+        }
         problems.AddRange(baselines.Where(id => saved.All(r => r.Report.Id != id)).Select(id => $"Baseline {id} is not saved here."));
         if (selected != null && saved.All(r => r.Report.Id != selected))
         {
@@ -40,11 +48,12 @@ internal sealed record DashboardData(int Schema, string? Selected, TargetState T
                 .Select(task => (Task: task.Id, Best: Comparison.Best(group, task.Id))).Where(t => t.Best != null)
                 .Select(t => new TaskRecord(t.Task, group.Key.Selection, group.First().Hardware, group.First().Suite!.Definition.Version,
                     t.Best!.Value.Score, t.Best.Value.Run.Report.Id, t.Best.Value.Run.Report.Commit))).ToArray();
-        return new(1, selected, ReadTarget(artifacts, problems), [.. saved.Select(r => Describe(r, saved, baselines, artifacts))],
+        var targets = ReadTargets(artifacts, problems);
+        return new(1, selected, [.. saved.Select(r => Describe(r, saved, baselines, targets, artifacts))],
             records, [.. problems]);
     }
 
-    private static TargetState ReadTarget(string artifacts, List<string> problems)
+    private static TargetReport[] ReadTargets(string artifacts, List<string> problems)
     {
         string parent = Path.Combine(artifacts, "integrated");
         List<TargetReport> reports = [];
@@ -59,13 +68,28 @@ internal sealed record DashboardData(int Schema, string? Selected, TargetState T
                 problems.Add($"integrated/{Path.GetFileName(folder)} is unreadable. {ex.Message}");
             }
         }
-        var latest = reports.OrderBy(r => r.Evaluated ?? DateTime.MinValue).LastOrDefault();
-        return latest == null ? new(false, "No Target-1000 evaluation is saved.", null, 0, null)
-            : new(latest.Passed, latest.Blocker ?? "Every required reference run passed.", latest.Evaluated, latest.Reports.Length,
-                latest.Reports.FirstOrDefault()?.Commit);
+        return [.. reports.OrderByDescending(r => r.Evaluated ?? DateTime.MinValue)];
     }
 
-    private static DashboardRun Describe(SavedRun run, SavedRun[] all, string[] baselines, string artifacts)
+    // A pass belongs to the clean build it measured and never carries over to another one.
+    private static TargetState Target(TargetReport[] evaluations, Report report)
+    {
+        static string? Commit(TargetReport target) => target.Reports.FirstOrDefault()?.Commit;
+        if (evaluations.Length == 0)
+        {
+            return new(false, "No evaluation is saved.");
+        }
+        var own = report is { Commit: not null, Dirty: false } ? evaluations.FirstOrDefault(t => Commit(t) == report.Commit) : null;
+        if (own != null)
+        {
+            return new(own.Passed, own.Blocker ?? FormattableString.Invariant($"{own.Reports.Length} reference runs passed on {own.Evaluated:yyyy-MM-dd}."));
+        }
+        var latest = evaluations[0];
+        return new(false, $"This build was not evaluated. The latest evaluation, of {(Commit(latest) is { } other ? "commit " + other[..Math.Min(8, other.Length)] : "an unknown commit")}, " +
+            (latest.Passed ? "passed." : "did not pass."));
+    }
+
+    private static DashboardRun Describe(SavedRun run, SavedRun[] all, string[] baselines, TargetReport[] targets, string artifacts)
     {
         var report = run.Report;
         // Another run of the same build is a repetition, not something to compare with.
@@ -91,7 +115,7 @@ internal sealed record DashboardData(int Schema, string? Selected, TargetState T
             Link($"{label} generator", $"{attempt.Id}/generator-report.json");
         }
         double seconds = run.Execution?.Attempts.Sum(a => a.Seconds ?? 0) ?? 0;
-        return new(report.Id, report.Date, report.Kind, report.Selection, [.. tasks.Select(t => t.Area).Distinct().DefaultIfEmpty(Area(report.Kind))],
+        return new(report.Id, report.Date, Target(targets, report), report.Kind, report.Selection, [.. tasks.Select(t => t.Area).Distinct().DefaultIfEmpty(Area(report.Kind))],
             run.Suite?.Definition.Version ?? run.Live?.Suite, run.Execution?.Environment.Engine, report.Commit, report.Dirty, run.Hardware,
             report.Profile, run.Live?.Status ?? report.Scores?.Verdict, report.Scores?.OfficialScore, report.Scores?.Areas ?? run.Live?.Scores ?? [],
             Unofficial(run), tasks, Critical(run), Missing(run), report.Warnings, report.Kind == "benchmark" ? [] : report.Values, Curve(run),
@@ -211,23 +235,23 @@ internal static class Baselines
     internal static void Set(string artifacts, string id)
     {
         var run = SavedRun.Find(artifacts, id);
-        var kept = Read(artifacts).Where(other => other != run.Report.Id && (SavedRun.TryFind(artifacts, other) is not { } saved ||
-            Comparison.Refusal(saved, run, out _) != null));
-        Files.Write(PathOf(artifacts), kept.Append(run.Report.Id).Order(StringComparer.Ordinal).ToArray());
+        var replaced = SavedRun.ReadAll(artifacts, []).Where(r => Comparison.Refusal(r, run, out _) == null).Select(r => r.Report.Id);
+        Files.Write(PathOf(artifacts), Read(artifacts).Except(replaced).Append(run.Report.Id).Distinct().Order(StringComparer.Ordinal).ToArray());
     }
 
-    // The newest run that has a baseline, together with that baseline.
+    // The newest run that is later than its baseline, together with that baseline.
     internal static (SavedRun Before, SavedRun After) Latest(string artifacts, SavedRun[] runs)
     {
         string[] ids = Read(artifacts);
         foreach (var run in runs.Where(r => !ids.Contains(r.Report.Id)))
         {
-            if (runs.FirstOrDefault(r => ids.Contains(r.Report.Id) && Comparison.Refusal(r, run, out _) == null) is { } baseline)
+            if (runs.FirstOrDefault(r => ids.Contains(r.Report.Id) && r.Report.Date < run.Report.Date &&
+                Comparison.Refusal(r, run, out _) == null) is { } baseline)
             {
                 return (baseline, run);
             }
         }
-        throw new InvalidDataException("No run matches a baseline. Choose one with -SetBaseline <id>.");
+        throw new InvalidDataException("No run is newer than a matching baseline. Choose one with -SetBaseline <id>.");
     }
 }
 
@@ -254,7 +278,7 @@ internal static class Dashboard
     {
         var text = new StringBuilder("# Benchmark dashboard\n");
         void Line(string line = "") => text.Append(line).Append('\n');
-        static string Cell(string? value) => (value ?? "-").Replace("|", "\\|", StringComparison.Ordinal).ReplaceLineEndings(" ");
+        static string Cell(string? value) => Regex.Replace((value ?? "-").ReplaceLineEndings(" "), @"[\\`\[<&|]", @"\$0");
         static string Short(string? commit) => commit == null ? "unknown" : commit[..Math.Min(8, commit.Length)];
         void Section(string title, IEnumerable<string> lines)
         {
@@ -266,7 +290,7 @@ internal static class Dashboard
                 Line();
                 foreach (string item in items)
                 {
-                    Line("- " + item.ReplaceLineEndings(" "));
+                    Line("- " + Cell(item));
                 }
             }
         }
@@ -288,7 +312,7 @@ internal static class Dashboard
             {
                 Line($"| {area} area | {Number(points)}/100, diagnostic |");
             }
-            Line($"| Target-1000 | {(data.Target.Passed ? "Passed" : "Not verified")}. {Cell(data.Target.Reason)} |");
+            Line($"| Target-1000 | {(run.Target.Passed ? "Passed" : "Not verified")}. {Cell(run.Target.Reason)} |");
             Line($"| Critical errors | {run.Critical.Length} |");
             Line($"| Passed | {run.Tasks.Count(t => t.Verdict == Verdict.Passed)} of {run.Tasks.Length} {(run.Kind == "live" ? "checks" : "tasks")} |");
             Line($"| Missing evidence | {run.Missing.Length} |");
@@ -311,14 +335,14 @@ internal static class Dashboard
                 foreach (var finding in run.Findings)
                 {
                     Line();
-                    Line($"### {finding.Title}{(finding.Gain.HasValue ? $", at most {Number(finding.Gain)} points" : "")}");
+                    Line($"### {Cell(finding.Title)}{(finding.Gain.HasValue ? $", at most {Number(finding.Gain)} points" : "")}");
                     Line();
                     Line($"- Affects: {string.Join(", ", finding.Tasks)}");
                     foreach (var (label, lines) in new[] { ("Next", finding.Next), ("Measured", finding.Measured), ("Hypothesis", finding.Hypotheses) })
                     {
                         foreach (string line in lines)
                         {
-                            Line($"- {label}: {line.ReplaceLineEndings(" ")}");
+                            Line($"- {label}: {Cell(line)}");
                         }
                     }
                 }

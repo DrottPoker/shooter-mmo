@@ -156,11 +156,11 @@ function ticks(max) {
   return list;
 }
 // series: [{ name, color, points: [{ x, y, label }] }] with x as a number or a position in a list.
-function lineChart(series, { limit, position, xTicks, title }) {
+function lineChart(series, { position, xTicks, title }) {
   const width = Math.max(300, Math.min(640, innerWidth - 66)), height = 280, left = 56, right = 20, top = 20, bottom = 32;
   const all = series.flatMap(s => s.points);
   const low = Math.min(0, ...all.map(p => p.y));
-  const y = ticks(Math.max(...all.map(p => p.y), limit ? limit.value : 0));
+  const y = ticks(Math.max(...all.map(p => p.y)));
   if (low < 0) y.unshift(-ticks(-low).at(-1));
   const sy = v => top + (height - top - bottom) * (1 - (v - y[0]) / (y.at(-1) - y[0]));
   const sx = v => left + 16 + (width - left - right - 32) * position(v);
@@ -170,10 +170,6 @@ function lineChart(series, { limit, position, xTicks, title }) {
     root.append(svg('text', { x: left - 8, y: sy(v) + 4, 'text-anchor': 'end' }, number(v)));
   }
   for (const t of xTicks) root.append(svg('text', { x: sx(t.x), y: height - 8, 'text-anchor': 'middle' }, t.label));
-  if (limit) {
-    root.append(svg('line', { x1: left, x2: width - right, y1: sy(limit.value), y2: sy(limit.value), stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
-    root.append(svg('text', { x: width - right, y: sy(limit.value) - 6, 'text-anchor': 'end' }, `${limit.name} ${number(limit.value)}`));
-  }
   const cross = svg('line', { y1: top, y2: height - bottom, stroke: 'var(--axis)', visibility: 'hidden' });
   root.append(cross);
   for (const s of series) {
@@ -189,7 +185,6 @@ function lineChart(series, { limit, position, xTicks, title }) {
     const x = xs[i];
     cross.setAttribute('x1', sx(x)); cross.setAttribute('x2', sx(x)); cross.setAttribute('visibility', 'visible');
     const rows = series.flatMap(s => s.points.filter(p => p.x === x).map(p => ({ color: s.color, value: number(p.y), name: s.name })));
-    if (limit) rows.push({ value: number(limit.value), name: limit.name });
     showTip(clientX, clientY, all.find(p => p.x === x).label, rows);
   }
   const leave = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; };
@@ -221,7 +216,7 @@ function tiles(run) {
   const passed = run.tasks.filter(t => t.verdict === 'Passed').length;
   return el('div', { class: 'tiles' },
     tile('Score', run.officialScore === null ? 'Not official' : `${number(run.officialScore)}/100`, [areas && `Diagnostic: ${areas}.`, ...run.unofficial].filter(Boolean).join(' ')),
-    tile('Target-1000', data.target.passed ? status('Passed') : status('Incomplete', 'Not verified'), data.target.reason),
+    tile('Target-1000', run.target.passed ? status('Passed') : status('Incomplete', 'Not verified'), run.target.reason),
     tile('Critical errors', run.critical.length ? status('Critical', run.critical.length) : '0', run.critical[0]),
     tile(run.kind === 'live' ? 'Passed checks' : 'Passed tasks', run.tasks.length ? `${passed} of ${run.tasks.length}` : '-', run.verdict ? `Verdict ${run.verdict.toLowerCase()}` : 'Imported measurements without a verdict'),
     tile('Missing evidence', run.missing.length, run.missing[0]));

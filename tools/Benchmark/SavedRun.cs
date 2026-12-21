@@ -61,15 +61,48 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
 
     internal static SavedRun From(LiveReport live)
     {
-        string[] warnings = live.Commit == null ? ["Recorded before live runs kept their date, commit and host."] : [];
+        List<string> warnings = [];
+        if (live.Commit == null)
+        {
+            warnings.Add(Report.MissingLoad);
+            warnings.Add("Recorded before live runs kept their date, commit and host.");
+        }
+        else if (live.LoadWarning != null)
+        {
+            warnings.Add(live.LoadWarning);
+        }
+        if (live.Status > Verdict.Failed)
+        {
+            warnings.Add($"Partial evidence: the live run is {live.Status.ToString().ToLowerInvariant()}.");
+        }
         var report = new Report(1, live.Id, live.Started ?? default, "live", $"{live.Case} {live.Profile}", live.Commit,
-            live.Dirty, live.Comparable ?? "unknown-" + live.Id, warnings,
+            live.Dirty, live.Comparable ?? "unknown-" + live.Id, [.. warnings],
             live.Checks.ToDictionary(c => c.Name, c => ToDecimal(c.Actual)), [], null);
         if (live.Machine != null)
         {
             report = report with { Metadata = new() { ["cpu"] = live.Machine } };
         }
         return new(report, null, null) { Live = live };
+    }
+
+    private static SavedRun ReadLive(string folder)
+    {
+        var live = Files.Read<LiveReport>(Path.Combine(folder, "integrated.json"));
+        return live.Id == Path.GetFileName(folder) ? From(live) : throw new InvalidDataException("Report belongs to a different run.");
+    }
+
+    // Judging again can lose checks when the definitions, engine or raw files changed since. Keep the fuller report.
+    internal static void StoreLive(string artifacts, LiveReport live)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(artifacts, "integrated", live.Id)).FullName;
+        string path = Path.Combine(folder, "integrated.json");
+        if (File.Exists(path) && Files.Read<LiveReport>(path).Checks.Count is var saved && saved > live.Checks.Count)
+        {
+            throw new InvalidDataException($"Kept the saved report of {live.Id} with {saved} checks. " +
+                $"The evidence now supports {live.Checks.Count}. {live.FirstFailure}");
+        }
+        Files.Write(path, live);
+        StudyReport.Write(folder, "Live stack - provisional", [live.Row()]);
     }
 
     // Unreadable folders are reported, so one damaged run never hides the others.
@@ -99,14 +132,14 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
                 {
                     found.Add(read(folder));
                 }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException)
+                catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException)
                 {
                     problems.Add($"{kind}/{name} is unreadable. {ex.Message}");
                 }
             }
         }
         Collect("runs", "summary.json", Read);
-        Collect("integrated", "integrated.json", folder => From(Files.Read<LiveReport>(Path.Combine(folder, "integrated.json"))));
+        Collect("integrated", "integrated.json", ReadLive);
         return [.. found.OrderByDescending(r => r.Report.Date).ThenBy(r => r.Report.Id, StringComparer.Ordinal)];
     }
 
@@ -117,9 +150,9 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
     {
         id = Guid.ParseExact(id, "N").ToString("N");
         string run = Path.Combine(artifacts, "runs", id);
-        string live = Path.Combine(artifacts, "integrated", id, "integrated.json");
+        string live = Path.Combine(artifacts, "integrated", id);
         return File.Exists(Path.Combine(run, "summary.json")) ? Read(run)
-            : File.Exists(live) ? From(Files.Read<LiveReport>(live)) : null;
+            : File.Exists(Path.Combine(live, "integrated.json")) ? ReadLive(live) : null;
     }
 
     // Copies a run archived in another checkout, after judging its evidence again with this engine.
@@ -141,7 +174,7 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
                     throw new InvalidDataException($"A different run {report.Id} is already saved.");
                 }
             }
-            return report;
+            return Report.FromRun(target);
         }
         // Copy beside the target first, so an interrupted copy never looks like a saved run.
         string partial = target + ".partial";

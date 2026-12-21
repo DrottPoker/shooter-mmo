@@ -33,30 +33,50 @@ internal sealed record SuiteLock(int Schema, string Version, string Engine, stri
 
     internal static void Verify(string root, LiveSuite live)
     {
-        string path = Path.Combine(root, "tools", "benchmarks", "suites", live.Version, FileName);
-        if (File.Exists(path) && Files.Read<SuiteLock>(path).Live != Integrated.Configuration(root, live))
+        string directory = Path.Combine(root, "tools", "benchmarks", "suites", live.Version);
+        string path = Path.Combine(directory, FileName);
+        if (!File.Exists(path))
+        {
+            if (Files.Read<Suite>(Path.Combine(directory, "manifest.json")).Released)
+            {
+                throw new InvalidDataException($"Released suite {live.Version} has no {FileName}.");
+            }
+            return;
+        }
+        if (Files.Read<SuiteLock>(path).Live != Integrated.Configuration(root, live))
         {
             throw new InvalidDataException($"The live cases of frozen suite {live.Version} changed. {Remedy}");
         }
     }
 
-    // Scores fixed values across every curve, so changed scoring logic shows even with the same engine version.
+    // Scores fixed results up to the official total, so changed scoring logic shows even with the same engine version.
     private static string Probe(ResolvedSuite suite)
     {
-        List<object?> scores = [];
-        foreach (var task in suite.Definition.Tasks)
+        var definition = suite.Definition with { Released = true };
+        var released = suite with { Definition = definition };
+        var roles = new[] { "fighter", "gatherer", "trader", "walker" }.ToDictionary(r => "roles." + r, _ => 100);
+        List<object> results = [];
+        foreach (int step in Enumerable.Range(0, 12))
         {
-            foreach (int step in Enumerable.Range(0, 11))
+            // Uneven repetitions separate a median from a mean. The last step did no work at all.
+            decimal At(Metric metric, int repetition) => metric.Curve[0].Value +
+                (metric.Curve[^1].Value - metric.Curve[0].Value) * Math.Min(10, step + repetition * repetition / 4m) / 10;
+            var samples = definition.Tasks.SelectMany(t => Execution.Samples(t).Select(s => new Observation(s, Verdict.Passed,
+                definition.Metrics.ToDictionary(m => m.Name, m => At(m, s.Repetition)),
+                t.Activity.ToDictionary(a => a, _ => step == 11 ? 0 : 1_000_000), []))).ToArray();
+            var card = Benchmark.Scoring.Evaluate(released, "full", samples, true);
+            results.Add(new
             {
-                var values = suite.Definition.Metrics.ToDictionary(m => m.Name, m =>
-                    m.Curve[0].Value + (m.Curve[^1].Value - m.Curve[0].Value) * step / 10);
-                var activity = task.Activity.ToDictionary(a => a, _ => 1_000_000);
-                var samples = Execution.Samples(task).Select(s => new Observation(s, Verdict.Passed, values, activity, [])).ToArray();
-                var card = Benchmark.Scoring.Evaluate(suite, task.Id, samples, true);
-                scores.AddRange(card.Tasks.Select(t => (object?)new { t.Id, t.Verdict, t.Score }));
-            }
+                tasks = card.Tasks.Select(t => new { t.Id, t.Verdict, t.Score }),
+                card.Verdict,
+                card.Categories,
+                card.Areas,
+                card.OfficialScore
+            });
         }
-        return Files.Fingerprint(scores);
+        var floors = definition.Tasks.Concat(definition.Studies?.Diagnostics ?? []).SelectMany(t => t.Activity.Select(a =>
+            new { t.Id, activity = a, minimum = ActivityFloor.For(a, suite.Workloads[t.Id].Bots, roles, t.DurationSeconds) }));
+        return Files.Fingerprint(new { results, floors });
     }
 
     internal static string[] Blockers(Suite suite)

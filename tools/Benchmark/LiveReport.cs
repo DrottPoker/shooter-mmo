@@ -26,6 +26,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     public string? Commit { get; init; }
     public bool? Dirty { get; init; }
     public string? Machine { get; init; }
+    public string? LoadWarning { get; init; }
 
     // Equal for runs of different builds on the same hosts, settings, content and case.
     public string? Comparable { get; init; }
@@ -299,6 +300,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             Commit = stamp.Commit,
             Dirty = stamp.Dirty,
             Machine = SavedRun.Describe(stamp.Machine.Cpu, stamp.Machine.LogicalCores, stamp.Machine.MemoryBytes),
+            LoadWarning = Report.LoadWarning(PathOf("machine-before.json")),
             Comparable = comparable
         };
     }
