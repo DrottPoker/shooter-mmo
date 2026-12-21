@@ -52,6 +52,9 @@ explains the difference between a World, a Shard and a SimulationWorker.
 
 ## Checks
 
+The [MMO benchmark plan](docs/BENCHMARK_PLAN.md) tracks the work on repeatable
+server, client and end-to-end performance tests.
+
 Before publishing, run `./tools/Show-ReleaseImpact.ps1` to compare each
 running local service and the published client with the current commit.
 See [Release Impact](docs/DEPLOYMENT.md#release-impact) for Docker and CI.
