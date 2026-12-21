@@ -44,6 +44,7 @@ internal sealed class RealtimePeerSender(
     // Sends a packet that a reusable buffer holds; the transport copies it.
     public void SendUnreliable(IRealtimePeerConnection peer, ReadOnlySpan<byte> packet)
     {
+        BenchmarkObserver.Current?.Send(peer.Id, packet);
         try
         {
             peer.Send(packet, DeliveryMethod.Unreliable);
@@ -54,12 +55,12 @@ internal sealed class RealtimePeerSender(
             return;
         }
 
-        BenchmarkObserver.Current?.Send(peer.Id, packet);
         networkMetrics.RecordSent(packet);
     }
 
     private bool Send(IRealtimePeerConnection peer, byte[] packet, byte channel, DeliveryMethod deliveryMethod)
     {
+        BenchmarkObserver.Current?.Send(peer.Id, packet);
         try
         {
             peer.Send(packet, channel, deliveryMethod);
@@ -70,7 +71,6 @@ internal sealed class RealtimePeerSender(
             return false;
         }
 
-        BenchmarkObserver.Current?.Send(peer.Id, packet);
         networkMetrics.RecordSent(packet);
         return true;
     }

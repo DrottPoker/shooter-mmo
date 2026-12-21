@@ -45,7 +45,7 @@ internal static class Program
                 Files.Write(Path.Combine(destination, "integrated.json"), report);
                 StudyReport.Write(destination, "Live stack - provisional", [report.Row()]);
                 Console.WriteLine(report.Description());
-                return report.Passed ? 0 : 1;
+                return report.ExitCode;
             }
             return StudyReport.Analyze(root, args.Skip(1));
         }

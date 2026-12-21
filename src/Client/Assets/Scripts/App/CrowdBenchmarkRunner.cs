@@ -125,7 +125,7 @@ namespace Mmorpg.Client.App
             while (!Ready(count));
             windows.Add(arrival.End("arrival"));
             // Capture memory and graphics settings with the full crowd present.
-            var result = new Result
+            var result = new CrowdResult
             {
                 expectedBots = count,
                 fewestShownBots = count,
@@ -294,8 +294,9 @@ namespace Mmorpg.Client.App
             public float managedHeapMegabytes = Profiler.GetMonoUsedSizeLong() / (1024f * 1024f);
         }
 
+        // Every standalone measurement records these. An unmeasured field never appears with a default.
         [Serializable]
-        private sealed class Result
+        private class Result
         {
 #if ENABLE_IL2CPP
             public string runtime = "IL2CPP";
@@ -306,19 +307,8 @@ namespace Mmorpg.Client.App
             public string scene;
             public string commit;
             public bool treeDirty;
-            public bool diagnosticOnly;
-            public float worldLoadSeconds;
-            public float worldReloadSeconds;
             public CrowdFrames.Window[] phases;
-            public int replayVersion;
-            public int packets;
-            public int[] effects;
-            public int[] shownMobs;
-            public int[] shownPlayers;
             public bool developmentBuild = Debug.isDebugBuild;
-            public int expectedBots;
-            public int fewestShownBots;
-            public float crowdShownSeconds;
             public int screenWidth = Screen.width;
             public int screenHeight = Screen.height;
             public string graphicsDevice = SystemInfo.graphicsDeviceName;
@@ -329,14 +319,40 @@ namespace Mmorpg.Client.App
             public string qualityLevel = QualitySettings.names[QualitySettings.GetQualityLevel()];
             public int vSyncCount = QualitySettings.vSyncCount;
             public int targetFrameRate = Application.targetFrameRate;
+            public float renderScale;
+            public int msaaSamples;
+            public float shadowDistance;
+            public int shadowResolution;
+            public int textureLimit = QualitySettings.globalTextureMipmapLimit;
+            public string recordingStartUtc;
+            public string recordingEndUtc;
+            public ClientMeasurementRecord summary;
+
+            public Result()
+            {
+                (renderScale, msaaSamples, shadowDistance, shadowResolution) = ClientGraphics.Rendering();
+            }
+        }
+
+        [Serializable]
+        private sealed class CrowdResult : Result
+        {
+            public bool diagnosticOnly;
+            public float worldLoadSeconds;
+            public float worldReloadSeconds;
+            public int replayVersion;
+            public int packets;
+            public int[] effects;
+            public int[] shownMobs;
+            public int[] shownPlayers;
+            public int expectedBots;
+            public int fewestShownBots;
+            public float crowdShownSeconds;
             public float ownerSnapshotsPerSecond;
             public float allocatedMegabytes = Profiler.GetTotalAllocatedMemoryLong() / (1024f * 1024f);
             public float reservedMegabytes = Profiler.GetTotalReservedMemoryLong() / (1024f * 1024f);
             public float managedHeapMegabytes = Profiler.GetMonoUsedSizeLong() / (1024f * 1024f);
             public bool standing = true;
-            public string recordingStartUtc;
-            public string recordingEndUtc;
-            public ClientMeasurementRecord summary;
             public MemorySample[] memory;
         }
     }

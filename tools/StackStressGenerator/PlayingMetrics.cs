@@ -41,6 +41,10 @@ public enum PlayingCounter
     // Nodes a gatherer gave up because cover blocked its line of sight to them.
     NodesBlockedFromSight,
 
+    // Abilities the worker accepted.
+    HeavyStrikes,
+    Mends,
+
     // Trips to the vendor, the stacks the bots sold and bought there, and the currency that
     // changed hands. A trip that left the bot without room counts once more.
     VendorTrips,

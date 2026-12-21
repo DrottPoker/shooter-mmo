@@ -15,19 +15,22 @@ namespace Mmorpg.Client.Networking
         public ulong Actor;
         public string Ack;
         private readonly string role;
+        private readonly Func<long> ticks;
         private readonly BenchmarkPacketTrace trace;
         private bool sending;
         private long previousSnapshot;
 
-        public BenchmarkProbe(string role)
+        // Tests pass their own clock.
+        public BenchmarkProbe(string role, Func<long> ticks = null)
         {
             this.role = role;
+            this.ticks = ticks ?? (() => DateTime.UtcNow.Ticks);
             trace = new BenchmarkPacketTrace(Record);
         }
 
         public void Mark(string stage, string action, string key = "-")
         {
-            Lines.Add($"{DateTime.UtcNow.Ticks} {role} {stage} {action} {key}");
+            Lines.Add($"{ticks()} {role} {stage} {action} {key}");
         }
 
         internal void Sent(byte[] packet)
@@ -41,7 +44,7 @@ namespace Mmorpg.Client.Networking
             sending = false;
             if (RealtimeProtocol.TryReadMessageType(packet, out var message) && message == RealtimeMessageType.OwnerSimulationSnapshot)
             {
-                long now = DateTime.UtcNow.Ticks;
+                long now = ticks();
                 if (previousSnapshot != 0 && now - previousSnapshot > TimeSpan.TicksPerSecond)
                 {
                     Mark("resumed", "snapshots", previousSnapshot.ToString());

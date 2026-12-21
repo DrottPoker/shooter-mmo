@@ -394,7 +394,12 @@ The script:
    in-memory authority up after it wrote the summary, and the script stops the
    worker first and the generator after it, so the worker's shutdown reaches
    its authority. A process that does not stop within 30 seconds of its
-   `Ctrl+C` is ended, and the script says which.
+   `Ctrl+C` is ended, and the script says which. A run that the benchmark
+   engine started also stops and cleans up when the engine ends. A failed
+   cleanup step does not stop the later ones. The script warns about it and
+   still judges the run. A service that ended before the script stopped it,
+   also after the load, makes the run fail as could not run and leaves its
+   name in `crash`.
 7. Once everything stopped, runs `StackStressGenerator judge`, which counts the
    lines of the service logs, as [Service Log Classes](#service-log-classes)
    describes, adds the proxy's counts under a network profile, judges the run
@@ -403,7 +408,9 @@ The script:
 8. Prints what the soak measures, as [Soak](#soak) describes, the proxy's
    counts under a network profile, a table of every rule with its limit, the
    measured value, and pass or fail, the difference to the checked-in baseline
-   of the scenario and the profile when there is one, and the result line.
+   of the scenario and the profile when there is one, and the result line. It
+   warns when the generator or the proxy changed since the baseline's commit,
+   because other bots play a different load.
 
 A process inherits whether it ignores `Ctrl+C` from the process that starts
 it, and a script started from Git Bash, or by a host that starts it in a new
@@ -573,7 +580,9 @@ A scale scenario has `description`, `scaleFrom` and `bots`. It can also
 override `pollThreads` (1 to 16) to keep the generator on schedule. It
 inherits all other settings from a regular scenario in the same folder.
 The source name has no path or extension. Scale scenarios
-cannot inherit from each other. The three playing tiers share `playing-500`.
+cannot inherit from each other. The tiers `playing-200`,
+`playing-250`, `playing-400`, `playing-600`, `playing-750` and `playing-1000`
+share `playing-500`.
 
 | Property | Meaning |
 | --- | --- |
@@ -601,8 +610,10 @@ cannot inherit from each other. The three playing tiers share `playing-500`.
 | `playing-smoke` | full-stack `playing` | 20 bots on Development World 2 in all four roles: 8 fighters, 2 of them with bows, in two hunting grounds, 4 gatherers at 8 Iron Veins, 6 walkers, and 2 traders; a variant with 10 Frostwolves, 10 Wary Frostwolves, and 8 Iron Veins more; steps of 10 five seconds apart, 90 s steady; a tooling check of the playing workload |
 | `playing-100` | full-stack `playing` | 100 bots of the reference mix on the reference variant, steps of 10 six seconds apart, 300 s steady |
 | `playing-250`, `playing-1000` | full-stack `playing` | First and last stress tiers derived from `playing-500`. Older 250 runs used a six-second ramp interval and two poll threads |
+| `playing-750` | full-stack `playing` | The tier between them for the [scaling study](BENCHMARK.md#server-studies), 6 poll threads |
 | `playing-500` | full-stack `playing` | 500 bots of the reference mix on the reference variant, steps of 25 five seconds apart, 300 s steady, 4 poll threads |
 | `playing-200`, `playing-400`, `playing-600` | full-stack `playing` | Earlier tiers retained for comparison with historical runs |
+| `focus-8` | full-stack `playing` | 8 sword fighters that attack the same Mob and time Heavy Strike to a common snapshot window, 120 s steady; the melee case of [Playing Scale](#playing-scale) |
 | `hotspot-100` | full-stack `playing` | 100 traders in the town of Development World 2 at its one vendor, steps of 20 five seconds apart, 120 s steady |
 | `soak-10min` | full-stack `playing` | The rehearsal of the soak: 100 bots of the reference mix on the reference variant with [churn](#churn) of 10 percent a minute, steps of 10 six seconds apart, 600 s steady; long enough for the [memory rule](#quality-boundary), whose limit it set, and for the [retention rules](#storage-growth) |
 | `soak-30min` | full-stack `playing` | The [Soak](#soak): 250 bots of the reference mix on the reference variant with churn of 10 percent a minute, steps of 25 six seconds apart, 1,800 s steady, 2 poll threads |
@@ -1609,8 +1620,8 @@ economy audit's `item_operation_pending_too_long`.
 ### Service Log Classes
 
 Once every process stopped, `StackStressGenerator judge` counts the warning,
-error, and critical lines of `game-service.log` and `simulation-worker.log`,
-and every first line of their `.err.log` files and of the network proxy's
+error, and critical lines of `game-service.log`, `simulation-worker.log` and,
+in a [live benchmark](BENCHMARK.md#live-stack), `social-service.log`, and every first line of their `.err.log` files and of the network proxy's
 `network-proxy.err.log` as an error, by message class:
 the service, the level, the logger category, and the message's first line with
 ids, long hexadecimal values, and numbers replaced, cut to 120 characters. The

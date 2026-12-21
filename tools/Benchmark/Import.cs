@@ -121,7 +121,8 @@ internal static class Import
             Profile(root, "expectedBots", "expectedMobs", "mobActorId", "standing", "runtime", "platform",
                 "developmentBuild", "screenWidth", "screenHeight", "graphicsDevice", "graphicsApi", "processor",
                 "diagnosticOnly", "scene", "replayVersion",
-                "processorCount", "systemMemoryMegabytes", "qualityLevel", "vSyncCount", "targetFrameRate");
+                "processorCount", "systemMemoryMegabytes", "qualityLevel", "vSyncCount", "targetFrameRate",
+                "renderScale", "msaaSamples", "shadowDistance", "shadowResolution", "textureLimit");
             if (!profile.ContainsKey("graphicsApi"))
             {
                 warnings.Add("Graphics API not recorded.");

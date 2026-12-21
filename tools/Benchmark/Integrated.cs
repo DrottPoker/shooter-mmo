@@ -154,7 +154,7 @@ internal static class Integrated
         Files.Write(Path.Combine(folder, id, "integrated.json"), report);
         StudyReport.Write(Path.Combine(folder, id), "Live stack - provisional", [report.Row()]);
         Console.WriteLine(report.Description());
-        return report.Passed ? 0 : code is 2 or 4 ? 2 : 1;
+        return code is 2 or 4 ? 2 : report.ExitCode;
     }
 
     internal static string Configuration(string root, LiveSuite suite) => Files.Fingerprint(new
@@ -188,7 +188,7 @@ internal static class Integrated
         var roles = new[] { "client", "generator" };
         var local = session.Distributed ? [] : roles.Select(r => Participants.Run(root, raw, r, stop.Token)).ToArray();
         var leases = roles.ToDictionary(r => r, _ => new Lease());
-        var waiting = roles.ToHashSet();
+        var clocks = roles.Select(r => new ClockAnswers(raw, r)).ToArray();
         var pulse = Stopwatch.StartNew();
         Lease.Pulse(raw, "server");
         try
@@ -196,13 +196,9 @@ internal static class Integrated
             while (!process.HasExited)
             {
                 token.ThrowIfCancellationRequested();
-                foreach (string role in waiting.ToArray())
+                foreach (var clock in clocks)
                 {
-                    if (File.Exists(Path.Combine(raw, role + ".ping")))
-                    {
-                        Files.Write(Path.Combine(raw, role + ".pong"), new[] { DateTime.UtcNow.Ticks });
-                        waiting.Remove(role);
-                    }
+                    clock.Answer();
                 }
                 if (pulse.ElapsedMilliseconds >= 500)
                 {
@@ -217,7 +213,7 @@ internal static class Integrated
                 {
                     leases[role].Check(raw, role, TimeSpan.FromMinutes(5));
                 }
-                await Task.Delay(waiting.Count > 0 ? 10 : 500, token);
+                await Task.Delay(clocks.All(c => c.Finished) ? 500 : 10, token);
             }
             if (local.Length > 0 && !local.All(t => t.IsCompletedSuccessfully))
             {

@@ -5943,7 +5943,9 @@ Inspect the dropped packets and the time until owner snapshots return on
 each client. A lost operation must fail even during an expected outage.
 To check interruption, stop one test player during admission. Expect a
 failed run, the other player to exit and the named project to disappear
-from `docker compose ls`.
+from `docker compose ls`. Repeat it and end `Mmorpg.Tools.Benchmark` in Task
+Manager instead. Expect both players and the generator to exit at once, and
+the services and the named project to be gone within two minutes.
 
 ## Load Tooling
 

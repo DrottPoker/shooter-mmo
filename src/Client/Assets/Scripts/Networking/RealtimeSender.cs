@@ -52,10 +52,10 @@ namespace Mmorpg.Client.Networking
                 var packet = encode(intent);
                 RealtimeProtocol.TryReadMessageType(packet, out var type);
                 RealtimeProtocol.TryGetDescriptor(type, out var descriptor);
-                connection.Send(packet, descriptor.Channel, DeliveryMethod.ReliableOrdered);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
                 session.Benchmark?.Sent(packet);
 #endif
+                connection.Send(packet, descriptor.Channel, DeliveryMethod.ReliableOrdered);
                 diagnostics.RecordSentPacket(packet.Length);
                 if (operationId != Guid.Empty)
                 {
@@ -84,10 +84,10 @@ namespace Mmorpg.Client.Networking
         // sends on its own 15 ms update, which made inputs reach the worker unevenly.
         public void SendMovementInput(byte[] packet)
         {
-            connection.Send(packet, RealtimeProtocol.MovementInputChannel, DeliveryMethod.Sequenced);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
             session.Benchmark?.Sent(packet);
 #endif
+            connection.Send(packet, RealtimeProtocol.MovementInputChannel, DeliveryMethod.Sequenced);
             connection.Flush();
             diagnostics.RecordSentPacket(packet.Length);
         }

@@ -146,8 +146,12 @@ public sealed class FighterRole : PlayingRoleBase
         }
         switch (outcome.Operation)
         {
-            case PlayingOperations.HeavyStrike when outcome.Succeeded && Focus != null:
-                Focus.RecordAcceptedStrike(body.BotIndex, strikeTarget, strikeTick, strikeTimestamp);
+            case PlayingOperations.HeavyStrike when outcome.Succeeded:
+                body.Count(PlayingCounter.HeavyStrikes);
+                Focus?.RecordAcceptedStrike(body.BotIndex, strikeTarget, strikeTick, strikeTimestamp);
+                break;
+            case PlayingOperations.Mend when outcome.Succeeded:
+                body.Count(PlayingCounter.Mends);
                 break;
             case PlayingOperations.Teleport:
                 OnTeleportOutcome(outcome);

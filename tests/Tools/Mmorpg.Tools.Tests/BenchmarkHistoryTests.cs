@@ -81,12 +81,12 @@ public sealed class BenchmarkHistoryTests : IDisposable
         Files.Write(Path.Combine(raw.FullName, "summary.json"), summary);
         File.WriteAllText(Path.Combine(raw.FullName, "worker-performance.jsonl"), "{}\n");
         string path = Path.Combine(raw.FullName, "generator-report.json");
-        void Write(int seed, int bots) => Files.Write(path, new
+        void Write(int seed, int bots, int operations = 200) => Files.Write(path, new
         {
             serviceLogs = new { },
             configuration = new { seed, workload = "mixed-gameplay", steadyDurationSeconds = task.DurationSeconds },
             bots = new { requestedBots = bots, joinedBots = 10, completedBots = 10 },
-            gameplay = new { operations = new { equip = new { successes = 1 } } }
+            gameplay = new { operations = new { equip = new { successes = operations } } }
         });
         Verdict Read() => Report.FromRun(root.FullName).Scores!.Verdict;
         Assert.Equal(Verdict.Incomplete, Read());
@@ -94,6 +94,9 @@ public sealed class BenchmarkHistoryTests : IDisposable
         Assert.Equal(Verdict.Incomplete, Read());
         Write(sample.Seed, 9);
         Assert.Equal(Verdict.Incomplete, Read());
+        // One operation from ten bots in 40 seconds is an idle population.
+        Write(sample.Seed, 10, operations: 1);
+        Assert.Equal(Verdict.Failed, Read());
         Write(sample.Seed, 10);
         Assert.Equal(Verdict.Passed, Read());
         summary["commit"] = "def";

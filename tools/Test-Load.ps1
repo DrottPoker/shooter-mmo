@@ -62,6 +62,8 @@ param(
     [ValidatePattern('^[0-9a-f]{32}$')]
     [string]$BenchmarkId,
     [switch]$Integrated,
+    # The benchmark engine. The run stops and cleans up when that process ends.
+    [int]$OwnerProcessId = 0,
     [int]$Seed = 0,
     [ValidateRange(0, 3600)]
     [int]$WarmupSeconds = 0,
@@ -74,6 +76,8 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
+. (Join-Path $PSScriptRoot "LoadLifecycle.ps1")
+$owner = Open-LoadOwner $OwnerProcessId
 if ($Integrated) {
     if (-not $BenchmarkId -or $Plan -or $UpdateBaseline) { throw "Expected an isolated live benchmark." }
     . (Join-Path $PSScriptRoot "IntegratedStack.ps1")
@@ -91,8 +95,8 @@ if ($BenchmarkId) {
 }
 
 function Assert-LoadActive {
-    if ($BenchmarkId -and (Test-Path -LiteralPath (Join-Path $runFolder "cancel"))) {
-        throw "Benchmark cancelled."
+    if ($BenchmarkId) {
+        Assert-LoadRequested $runFolder $owner
     }
 }
 if ($null -ne $RunDirectory) {
@@ -455,6 +459,11 @@ function Write-BaselineDifference($Summary) {
         return
     }
 
+    # Changed bots play a different load. An unknown commit gives another exit code and no warning.
+    if ($baseline.commit -and (Get-NativeLines "git" @("diff", "--quiet", $baseline.commit, "--", "tools/StackStressGenerator", "tools/NetworkImpairmentProxy")).ExitCode -eq 1) {
+        Write-Step "WARNING: the bots or the network proxy changed since the baseline, so the difference is not only the server's."
+    }
+
     Write-Step "Difference to the baseline of $($baseline.date) on $($baseline.machine.cpu) at $($baseline.commit) (informative only):"
     $names = @($baseline.keyNumbers.PSObject.Properties.Name) + @($Summary.keyNumbers.PSObject.Properties.Name) | Sort-Object -Unique
     foreach ($name in $names) {
@@ -693,9 +702,8 @@ try {
         while (($Integrated -and -not (Test-Path -LiteralPath (Join-Path $runFolder "generator.done"))) -or
             (-not $Integrated -and -not $generator.HasExited)) {
             Assert-LoadActive
-            if ($Integrated -and $social.HasExited) {
-                Set-IntegratedMarker "crash" "SocialService"
-                throw "SocialService stopped."
+            if ($Integrated) {
+                Assert-ServicesAlive $runFolder @{ SocialService = $social } "during the run"
             }
             $offset = Write-NewOutput $generatorLog $offset
             if ($outage -and $outageState -eq "waiting" -and (Test-Path -LiteralPath $outage.requestPath)) {
@@ -727,6 +735,7 @@ try {
                     $outageState = "ready"
                 }
                 elseif ($outageRestarted.Elapsed.TotalSeconds -gt $ReadyTimeoutSeconds) {
+                    Save-LoadCrash $runFolder "GameService did not become ready again within $ReadyTimeoutSeconds s of its restart"
                     throw "GameService did not become ready again within $ReadyTimeoutSeconds s of its restart; its log is game-service-2.log in '$runFolder'."
                 }
             }
@@ -741,13 +750,13 @@ try {
             }
 
             if ($worker.HasExited -and -not $workerStopped) {
-                if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "crash") -Value "SimulationWorker" }
+                Save-LoadCrash $runFolder "SimulationWorker ended during the run"
                 Write-LogTail $workerLog
                 throw "SimulationWorker ended during the run; its log is in '$runFolder'."
             }
 
             if ($null -ne $gameService -and $gameService.HasExited) {
-                if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "crash") -Value "GameService" }
+                Save-LoadCrash $runFolder "GameService ended during the run"
                 Write-LogTail $gameServiceLog
                 throw "GameService ended during the run; its log is in '$runFolder'."
             }
@@ -781,16 +790,22 @@ try {
         if (-not ((Test-Path -LiteralPath $summaryPath) -and $generatorExit -in @(0, 1, 3, 4))) {
             throw "The generator ended with exit code $generatorExit before it wrote a summary; its log is in '$runFolder'."
         }
+        # Worker-only mode stops its worker on purpose.
+        $services = [ordered]@{}
+        if ($loadPlan.needsGameService) {
+            $services["SimulationWorker"] = $worker
+            $services["GameService"] = $gameService
+        }
+        if ($Integrated) {
+            $services["SocialService"] = $social
+        }
         if ($RecoverySeconds) {
             Write-Step "Observing recovery for $RecoverySeconds seconds after load."
             $recovery = [Diagnostics.Stopwatch]::StartNew()
             $samples = @()
             do {
                 Assert-LoadActive
-                if ($worker.HasExited -or $null -eq $gameService -or $gameService.HasExited) {
-                    if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "crash") -Value "Recovery" }
-                    throw "A service exited during recovery."
-                }
+                Assert-ServicesAlive $runFolder $services "during recovery"
                 $worker.Refresh()
                 $gameService.Refresh()
                 $samples += [ordered]@{
@@ -807,6 +822,7 @@ try {
                 Start-Sleep -Seconds 5
             } while ($true)
         }
+        Assert-ServicesAlive $runFolder $services "after the load"
     }
 }
 catch {
@@ -815,24 +831,33 @@ catch {
     $exitCode = 2
 }
 finally {
-    Stop-StackProcess $generator "StackStressGenerator"
-    Stop-StackProcess $social "SocialService"
-    Stop-StackProcess $worker "SimulationWorker"
-    Stop-StackProcess $gameService "GameService"
-    # The proxy stops last, so the worker's last packets still pass, and writes its counts.
-    Stop-StackProcess $proxy "NetworkImpairmentProxy"
-    if ($containersStarted) {
+    # A failed cleanup is not a measured failure. The benchmark engine cleans up what is left when
+    # cleanup-complete is missing.
+    $cleanupFailures = Invoke-LoadCleanup @(
+        { Stop-StackProcess $generator "StackStressGenerator" },
+        { Stop-StackProcess $social "SocialService" },
+        { Stop-StackProcess $worker "SimulationWorker" },
+        { Stop-StackProcess $gameService "GameService" },
+        # The proxy stops last, so the worker's last packets still pass, and writes its counts.
+        { Stop-StackProcess $proxy "NetworkImpairmentProxy" },
         # The containers' logs go with them, so they are kept first: a deadlock's other statement
         # is only in the PostgreSQL log.
-        Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log")
-        Save-ContainerLog "redis" (Join-Path $runFolder "redis.log")
-        $down = Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")
-        if ($down -ne 0) { throw "Disposable stack cleanup failed. See docker-compose-down.log." }
+        { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },
+        { if ($containersStarted) { Save-ContainerLog "redis" (Join-Path $runFolder "redis.log") } },
+        {
+            if ($containersStarted -and (Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")) -ne 0) {
+                throw "The disposable stack could not be removed. See docker-compose-down.log."
+            }
+        }
+    )
+    Pop-Location
+    if ($containersStarted -and $cleanupFailures.Count -eq 0) {
         if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "cleanup-complete") -Value "ok" }
         Write-Step "Kept the PostgreSQL and Redis logs and removed the disposable stack."
     }
-
-    Pop-Location
+    foreach ($failure in $cleanupFailures) {
+        Write-Step "WARNING: cleanup failed. $failure"
+    }
 }
 
 if ($Plan) {

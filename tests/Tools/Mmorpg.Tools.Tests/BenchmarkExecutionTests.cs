@@ -61,7 +61,7 @@ public sealed class BenchmarkExecutionTests : IDisposable
     [InlineData("setup-failed")]
     [InlineData("cancelled")]
     [InlineData("timeout")]
-    public async Task InterruptionReleasesResourcesAndResumeKeepsMeasuredFailures(string failure)
+    public async Task InterruptedAttemptsEndTheirCallbackAndResumeKeepsMeasuredFailures(string failure)
     {
         suite.Definition.Tasks[0] = suite.Definition.Tasks[0] with { TimeoutSeconds = 1, Repetitions = 2 };
         var stamp = Stamp();

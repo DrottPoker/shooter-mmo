@@ -41,7 +41,9 @@ both the generator and any network proxy. The
 still applies. Never point a workload at an existing game database.
 
 Use Ctrl+C to cancel. Let the load tool stop its own processes and disposable
-containers. A task timeout starts cleanup and can take longer than the
+containers. If the engine itself is killed, the load tool notices, stops the
+run and cleans up in the same way. Windows ends the players and the generator
+of a live run with the engine. A task timeout starts cleanup and can take longer than the
 measurement deadline. See `artifacts/load/benchmark-<attempt-id>/` for local
 diagnostics. The runner archives available evidence before retrying Compose
 cleanup. If that cleanup fails, the command reports the error and the saved
@@ -144,6 +146,16 @@ to the server for TCP 5500 and UDP 27035 (27025 for `none`) on both remote
 hosts, plus TCP 56432 and 56379 on the generator. Preserve distinct UDP
 flows. Share only the disposable server run folder with those hosts, with
 read/write access and no offline caching. Service logs are private.
+The hosts signal each other through files in that folder. Windows caches
+missing files and file sizes of a share for up to ten seconds, which can
+delay a start signal. Turn the caches off on both remote hosts from an
+elevated prompt, and restore the previous values afterwards:
+
+```powershell
+Get-SmbClientConfiguration | Select-Object FileNotFoundCacheLifetime, FileInfoCacheLifetime, DirectoryCacheLifetime
+Set-SmbClientConfiguration -FileNotFoundCacheLifetime 0 -FileInfoCacheLifetime 0 -DirectoryCacheLifetime 0
+```
+
 The server also needs free TCP 5510 for the isolated SocialService. Its
 separate PostgreSQL database and login live in the disposable container.
 
@@ -182,7 +194,12 @@ diagnostic does not issue the weighted score of a released suite.
 
 * **Server** uses the [load verdict](STACK_STRESS_TESTING.md#quality-boundary)
   with its profile adjustments and the population and activity checks above.
-* **Client** uses both release players' live windows. Check p95 and p99
+* **Client** uses both release players' live windows. A window starts with
+  the steady load and ends when the generator reports its end, before the bots
+  leave. The fighter fights one encounter in it and then walks. The players
+  ignore saved graphics options and use High quality without VSync or a frame
+  limit. Render scale, antialiasing, shadows and texture limit are part of
+  the identity that the nine runs must share. Check p95 and p99
   frame time, at most one frame over 50 ms per started minute, remote
   starvation, snapshot delivery and the [per-profile movement bounds](../tools/load/network-client-bounds.json).
 * **End-to-end** correlates operation IDs, movement sequences and cumulative
@@ -197,10 +214,13 @@ diagnostic does not issue the weighted score of a released suite.
   at least the previous health, allowing regeneration. A silence over a
   second ends on the next owner snapshot. The terrible profile also needs
   observed outage drops and recovery on both players in windows of 90 seconds
-  or longer. Count gaps from 90 percent of the scheduled outage through its
+  or longer. Only gaps inside the live window count, because a World load also
+  pauses snapshots. Count gaps from 90 percent of the scheduled outage through its
   duration plus the response budget. A missing action always fails correlation.
 
-The participants exchange clock probes with the server. Each request and
+The participants exchange five clock probes with the server and keep the
+shortest round trip. A participant refuses to start when even that one is
+less precise than the suite's clock limit. Each request and
 reply also bounds the offset between worker and client clocks. Intersect
 the intervals and reject inconsistent or overly uncertain measurements.
 Input-to-frame times use the shared client clock. Worker times use only
@@ -235,13 +255,16 @@ Resume verifies the game commit, working tree fingerprint, Release binaries,
 host, runtime, engine and resolved suite. The load process inherits Windows
 host paths and Docker settings. Service overrides come from the load plan.
 The runner fingerprints the services' local `.env` and Release settings
-files without saving their contents. Changes prevent resume and comparison,
+files without saving their contents. The fingerprint also covers the game
+content, the load generator and the network proxy, because changed bots play
+a different load. Changes prevent resume and comparison,
 and a change detected during a sample invalidates it.
 
 Resume retries unmeasured interruptions or setup errors. If cancellation
 arrives during cleanup, the runner checks for a finished judgment, a crash
 or a critical invariant violation before retrying. Measured failures,
-critical errors and invalid trials stay in the record. Use a fresh run to
+critical errors and invalid trials stay in the record. Unmeasured attempts
+stay as warnings with the path to their logs. Use a fresh run to
 measure again. Rescore reads local evidence
 with the matching engine and does not start the stack.
 
@@ -288,7 +311,10 @@ runs. A frozen suite also needs the [release checks](BENCHMARK_PLAN.md#moving-fr
 
 Tasks refer to earlier dependencies, a load scenario and the activity
 counters it must exercise. Every requested bot must join and complete.
-Mixed-role play also requires both abilities, movement, gathering and sales. A burst
+Mixed-role play also requires both abilities, movement, gathering and sales.
+Each activity has a [minimum rate](../tools/Benchmark/ActivityFloor.cs) per
+player and minute, well below every healthy run, so a population that mostly
+stands idle fails. A burst
 must finish all accounts on time. Warmup, steady duration and timeout are in
 seconds. Weights total 100 within each category, area and metric group.
 The effective shares across the six difficulties must match the manifest.
@@ -303,7 +329,7 @@ takes precedence over other verdicts. Check the
 | --- | --- |
 | Passed | The game meets all applicable task requirements. |
 | Failed | A valid test exposes a missed requirement, including work the game fails to complete. |
-| Critical | A crash, lost or duplicated item, incorrect authoritative result or persistent divergence blocks acceptance. |
+| Critical | A crash, a GameService that never returns from a planned outage, a lost or duplicated item, incorrect authoritative result or persistent divergence blocks acceptance. |
 | Invalid | The measuring tools or environment cannot establish a trustworthy result. |
 | Incomplete | A required task or repetition is missing. |
 

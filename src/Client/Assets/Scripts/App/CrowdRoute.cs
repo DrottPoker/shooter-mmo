@@ -94,7 +94,7 @@ namespace Mmorpg.Client.App
 #endif
         }
 
-        private IEnumerator Town(string path, Result result)
+        private IEnumerator Town(string path, CrowdResult result)
         {
             Picture(path + "-crowd");
             inventory.EnsureFullState();
@@ -173,7 +173,7 @@ namespace Mmorpg.Client.App
         private static float Horizontal(Vector3 a, Vector3 b) =>
             Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
-        private IEnumerator Combat(string path, Result result)
+        private IEnumerator Combat(string path, CrowdResult result)
         {
             yield return Walk(new Vector3(0, 0, -44), "combat-approach");
             var player = world.LocalPlayer;

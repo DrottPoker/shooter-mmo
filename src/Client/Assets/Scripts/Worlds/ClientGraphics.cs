@@ -28,9 +28,16 @@ namespace Mmorpg.Client.Worlds
         private UniversalRenderPipelineAsset pipeline;
         private GraphicsOptions applied;
 
-        public ClientGraphics()
+        // A benchmark player ignores the saved options, so every machine measures the same settings.
+        public ClientGraphics(bool useSavedOptions = true)
         {
             applied = GraphicsOptions.Defaults(Screen.fullScreenMode, new Vector2Int(Screen.width, Screen.height));
+            if (!useSavedOptions)
+            {
+                ApplyRendering(applied);
+                return;
+            }
+
             if (!GraphicsOptions.TryRead(PlayerPrefs.GetString(Preference), out var saved))
             {
                 return;
@@ -46,6 +53,14 @@ namespace Mmorpg.Client.Worlds
         }
 
         public bool CanSetDisplay => !Application.isEditor && Application.platform == RuntimePlatform.WindowsPlayer;
+
+        // What the active pipeline renders with, for a measurement's record.
+        public static (float scale, int samples, float shadowDistance, int shadowResolution) Rendering()
+        {
+            return GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset active
+                ? (active.renderScale, active.msaaSampleCount, active.shadowDistance, active.mainLightShadowmapResolution)
+                : default;
+        }
 
         public GraphicsOptions Read()
         {

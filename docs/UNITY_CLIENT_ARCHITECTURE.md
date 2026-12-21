@@ -5046,6 +5046,8 @@ includes remote snapshots, actor lifecycle and appearance messages,
 combat states including the owner's target, and combat events.
 It excludes authentication, transport keys, input, chat and inventory.
 Keep traces private because presence includes names and identifiers.
+Capture copies each of these packets, so the `combat-live` window includes
+that cost. Compare client changes with the replay windows.
 
 After capture the driver stops the socket, clears presence and combat
 state, replays the initial records and waits for the same player bodies

@@ -36,18 +36,25 @@ public sealed class IntegratedBenchmarkTests
                 ["roles.gatherer"] = 200,
                 ["roles.walker"] = 299,
                 ["roles.trader"] = 100,
-                ["kills"] = 1,
-                ["yields"] = 1,
-                ["steps"] = 1,
-                ["sales"] = 1
+                ["kills"] = 399 * trial.Seconds / 60,
+                ["yields"] = 200 * 4 * trial.Seconds / 60,
+                ["steps"] = 299 * trial.Seconds / 60,
+                ["sales"] = 100 * trial.Seconds / 60
             };
-            var checks = new List<Requirement>();
-            LiveReport.ActivityChecks(expected, activity, name == "churn", checks);
-            Assert.Equal(name == "churn", checks.Any(c => !c.Met));
+            string[] Failed(bool churn)
+            {
+                var checks = new List<Requirement>();
+                LiveReport.ActivityChecks(expected, activity, churn, trial.Seconds, checks);
+                return checks.Where(c => !c.Met).Select(c => c.Name).ToArray();
+            }
+            Assert.Empty(Failed(churn: false));
+            Assert.Equal(["leaves", "rejoinsBody", "rejoinsSaved", "rejoinChecksFailed"], Failed(churn: true));
             activity["roles.walker"]++;
-            checks.Clear();
-            LiveReport.ActivityChecks(expected, activity, false, checks);
-            Assert.Equal("roles.walker", Assert.Single(checks, c => !c.Met).Name);
+            Assert.Equal(["roles.walker"], Failed(churn: false));
+            activity["roles.walker"]--;
+            // One bot at work never stands in for a whole role.
+            activity["kills"] = activity["yields"] = activity["steps"] = activity["sales"] = 1;
+            Assert.Equal(4, Failed(churn: false).Length);
         }
     }
 
@@ -162,7 +169,7 @@ public sealed class IntegratedBenchmarkTests
     }
 
     [Fact]
-    public void ReorderedPacketsAndCumulativeAcksSurviveButMissingResultsNeverCountAsAnOutage()
+    public void CumulativeAcksSurviveInAnyFileOrderButMissingResultsNeverCountAsAnOutage()
     {
         var evidence = Evidence();
         evidence.Reverse();
@@ -184,6 +191,77 @@ public sealed class IntegratedBenchmarkTests
         foreach (var mark in evidence.Where(m => m.Stage is "received" or "delivered" or "frame"))
         {
             Assert.Throws<InvalidDataException>(() => ActionTimeline.Read(evidence.Where(m => m != mark)));
+        }
+    }
+
+    [Fact]
+    public void OvertakenPacketsUseTheTimesOfTheOneThatArrivedFirst()
+    {
+        var evidence = Evidence();
+        evidence.RemoveAll(m => m.Role == "BenchA" && (m.Action == "ack" || m.Action == "move" && m.Stage is not ("input" or "prediction")));
+        void Add(long ms, string stage, string action, string key) =>
+            evidence.Add(new(ms * 10_000, "BenchA", stage, action, key));
+        Add(201, "sent", "move", "12");
+        Add(202, "sent", "move", "13");
+        Add(250, "received", "move", "13");
+        Add(251, "received", "move", "12");
+        Add(255, "result", "ack", "13");
+        Add(257, "result", "ack", "14");
+        Add(225, "delivered", "ack", "14");
+        Add(226, "delivered", "ack", "13");
+        Add(232, "frame", "move", "14");
+        var movement = ActionTimeline.Read(evidence).Actions.Single(a => a.Player == "BenchA" && a.Action == "move");
+        Assert.Equal(32, movement.FrameMs);
+        Assert.Equal(7, movement.WorkerMs);
+        Assert.Equal(7, movement.AfterDeliveryMs);
+    }
+
+    [Fact]
+    public void OnlyGapsInsideTheLiveWindowAreNetworkGaps()
+    {
+        var gap = new SnapshotGap("BenchA", 100, 200);
+        Assert.True(gap.Within(100, 200));
+        Assert.False(gap.Within(101, 200));
+        Assert.False(gap.Within(100, 199));
+    }
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(0.001, false)]
+    public async Task ClockMeasurementKeepsTheBestRoundAndRefusesAnImpreciseClock(double limitMs, bool accepted)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            var answers = new ClockAnswers(folder.FullName, "client");
+            var server = Task.Run(async () =>
+            {
+                while (!answers.Finished)
+                {
+                    answers.Answer();
+                    await Task.Delay(1, stop.Token);
+                }
+            }, stop.Token);
+            var measure = ClockProbe.Measure(folder.FullName, "client", limitMs, () => { }, stop.Token);
+            var saved = Path.Combine(folder.FullName, "client.clock");
+            if (accepted)
+            {
+                await measure;
+                var best = Files.Read<ClockProbe>(saved);
+                Assert.True(best.Window().UncertaintyMs <= limitMs);
+            }
+            else
+            {
+                var error = await Assert.ThrowsAsync<InvalidDataException>(() => measure);
+                Assert.Contains("SMB", error.Message);
+                Assert.False(File.Exists(saved));
+            }
+            await server;
+        }
+        finally
+        {
+            folder.Delete(true);
         }
     }
 

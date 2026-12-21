@@ -17,7 +17,7 @@ internal sealed class BenchmarkObserver
     private ulong fighter;
     private string stage = "";
 
-    private BenchmarkObserver(string path)
+    internal BenchmarkObserver(string path)
     {
         _ = Task.Run(async () =>
         {

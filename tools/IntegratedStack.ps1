@@ -2,6 +2,8 @@
 function New-IntegratedSocialEnvironment([string]$Key) {
     $password = [Guid]::NewGuid().ToString("N")
     $sql = "CREATE ROLE benchmark_social LOGIN PASSWORD '$password';`nCREATE DATABASE benchmark_social OWNER benchmark_social;"
+    # Windows PowerShell 5.1 turns native stderr into errors under "Stop". The exit code decides.
+    $ErrorActionPreference = "Continue"
     $sql | & docker compose -f $composeFile exec -T postgres psql -X -v ON_ERROR_STOP=1 -U shooter_mmo_stack_stress -d shooter_mmo_stack_stress_test *> $null
     if ($LASTEXITCODE -ne 0) { throw "Cannot create isolated SocialService database." }
     @{
@@ -28,7 +30,7 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
         }
         if ($watch.Elapsed.TotalSeconds -gt $Seconds) { throw "Timed out waiting for $Name." }
         if ($gameService.HasExited -or $worker.HasExited -or $social.HasExited -or ($proxy -and $proxy.HasExited)) {
-            Set-IntegratedMarker "crash" "Service stopped during $Name"
+            Save-LoadCrash $runFolder "A service ended while waiting for $Name"
             throw "Service stopped during $Name."
         }
         Start-Sleep -Milliseconds 250

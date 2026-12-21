@@ -20,6 +20,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         }
 
         List<string> warnings = [];
+        List<string> unmeasured = [];
         if (stamp.Dirty)
         {
             warnings.Add("Uncommitted source changes.");
@@ -32,7 +33,8 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
             if (attempt.Status is not ("measured" or "invalid" or "critical"))
             {
-                Console.WriteLine($"{attempt.Sample.TaskId}: {attempt.Status}. See artifacts/load/benchmark-{attempt.Id}/.");
+                unmeasured.Add($"{attempt.Sample.TaskId} attempt {attempt.Id[..8]}: {attempt.Status}, not measured. " +
+                    $"See artifacts/load/benchmark-{attempt.Id}/.");
                 continue;
             }
             string background = Path.Combine(directory, "background.json");
@@ -68,7 +70,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         }
         string profile = Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Content });
         return new(1, run.Id, run.StartedUtc, "benchmark", run.Selection, stamp.Commit, stamp.Dirty,
-            profile, warnings.Distinct().ToArray(), values, [.. observations], card);
+            profile, [.. warnings.Distinct(), .. unmeasured], values, [.. observations], card);
     }
 
     internal int Save(string folder)
@@ -107,11 +109,6 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         Console.WriteLine(Scores.OfficialScore.HasValue
             ? $"Official: {Scores.OfficialScore:F2}/100" : "Diagnostic only. No official total.");
         Console.WriteLine("Target-1000: not evaluated by the load runner.");
-        return Scores.Verdict switch
-        {
-            Verdict.Passed => 0,
-            Verdict.Failed or Verdict.Critical => 1,
-            _ => 2
-        };
+        return Scoring.ExitCode(Scores.Verdict);
     }
 }
