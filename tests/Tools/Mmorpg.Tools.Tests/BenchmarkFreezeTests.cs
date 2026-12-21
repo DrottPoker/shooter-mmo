@@ -1,0 +1,137 @@
+using Mmorpg.Testing;
+using Mmorpg.Tools.Benchmark;
+
+namespace Mmorpg.Tools.Tests;
+
+public sealed class BenchmarkFreezeTests : IDisposable
+{
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
+
+    public BenchmarkFreezeTests()
+    {
+        foreach (string folder in new[] { "tools/load", "tools/benchmarks" })
+        {
+            string source = Path.Combine(RepositoryPaths.Root, folder);
+            foreach (string file in Directory.EnumerateFiles(source, "*.json", SearchOption.AllDirectories))
+            {
+                string copy = Path.Combine(root.FullName, folder, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy);
+            }
+        }
+        // The load planner finds the repository by its solution and reads the service limits.
+        const string settings = "src/Server/GameService/Config/appsettings.json";
+        File.WriteAllText(PathOf("Mmorpg.slnx"), "");
+        Directory.CreateDirectory(Path.GetDirectoryName(PathOf(settings))!);
+        File.Copy(Path.Combine(RepositoryPaths.Root, settings), PathOf(settings));
+    }
+
+    public void Dispose() => root.Delete(true);
+
+    private string PathOf(string relative) => Path.Combine(root.FullName, relative);
+
+    private void Replace(string relative, string old, string value)
+    {
+        string text = File.ReadAllText(PathOf(relative));
+        Assert.Contains(old, text);
+        File.WriteAllText(PathOf(relative), text.Replace(old, value, StringComparison.Ordinal));
+    }
+
+    private SuiteLock Freeze(string version)
+    {
+        var pinned = SuiteLock.Create(root.FullName, ResolvedSuite.Load(root.FullName, version), LiveSuite.Load(root.FullName, version));
+        Files.Write(PathOf($"tools/benchmarks/suites/{version}/lock.json"), pinned);
+        return pinned;
+    }
+
+    [Fact]
+    public void EverySuiteInTheRepositoryResolvesAndMatchesItsLock()
+    {
+        foreach (string directory in Directory.EnumerateDirectories(Path.Combine(RepositoryPaths.Root, "tools", "benchmarks", "suites")))
+        {
+            string version = Path.GetFileName(directory);
+            Assert.Equal(version, ResolvedSuite.Load(RepositoryPaths.Root, version).Definition.Version);
+            Assert.Equal(version, LiveSuite.Load(RepositoryPaths.Root, version).Version);
+        }
+    }
+
+    [Theory]
+    [InlineData("tools/load/scenarios/playing-1000.json", "\"bots\": 1000", "\"bots\": 999")]
+    [InlineData("tools/benchmarks/suites/v1/manifest.json", "\"value\": 40, \"points\": 60", "\"value\": 41, \"points\": 60")]
+    public void AChangedInputCannotChangeAFrozenSuite(string file, string old, string value)
+    {
+        Freeze("v1");
+        Assert.Equal("v1", ResolvedSuite.Load(root.FullName, "v1").Definition.Version);
+        Replace(file, old, value);
+        Assert.Contains("Frozen suite v1", Assert.Throws<InvalidDataException>(() => ResolvedSuite.Load(root.FullName, "v1")).Message);
+    }
+
+    [Fact]
+    public void ChangedLiveCasesScoringOrEngineAreDriftToo()
+    {
+        var pinned = Freeze("v1");
+        string path = PathOf("tools/benchmarks/suites/v1/lock.json");
+        foreach (var other in new[] { pinned with { Engine = "0.9" }, pinned with { Scoring = "other" }, pinned with { Suite = "other" } })
+        {
+            Files.Write(path, other);
+            Assert.Throws<InvalidDataException>(() => ResolvedSuite.Load(root.FullName, "v1"));
+        }
+        Files.Write(path, pinned);
+        Replace("tools/benchmarks/suites/v1/end-to-end.json", "\"loginMs\": 30000", "\"loginMs\": 40000");
+        Assert.Throws<InvalidDataException>(() => LiveSuite.Load(root.FullName, "v1"));
+    }
+
+    [Fact]
+    public void AV2DraftLeavesV1AndItsScoreAlone()
+    {
+        Freeze("v1");
+        var first = ResolvedSuite.Load(root.FullName, "v1");
+        Observation[] observations = [.. first.Definition.Tasks.SelectMany(t => Execution.Samples(t).Select(s => new Observation(s, Verdict.Passed,
+            new() { ["simulation_tick_p99_ms"] = 24, ["input_acknowledgement_p99_ms"] = 100, ["remote_update_rate_p5_hz"] = 12 },
+            t.Activity.ToDictionary(a => a, _ => 1_000_000), [])))];
+        string archive = PathOf("archived.json");
+        Files.Write(archive, first);
+        string score = Files.Fingerprint(Scoring.Evaluate(first, "full", observations, true));
+
+        string source = PathOf("tools/benchmarks/suites/v1");
+        string target = Directory.CreateDirectory(PathOf("tools/benchmarks/suites/v2")).FullName;
+        foreach (string name in new[] { "manifest.json", "end-to-end.json" })
+        {
+            File.Copy(Path.Combine(source, name), Path.Combine(target, name));
+            Replace($"tools/benchmarks/suites/v2/{name}", "\"version\": \"v1\"", "\"version\": \"v2\"");
+        }
+        Replace("tools/benchmarks/suites/v2/manifest.json", "{ \"value\": 24, \"points\": 80 }", "{ \"value\": 24, \"points\": 75 }");
+        var second = ResolvedSuite.Load(root.FullName, "v2");
+        Assert.NotEqual(score, Files.Fingerprint(Scoring.Evaluate(second, "full", observations, true)));
+        Assert.Equal(Files.Fingerprint(first), Files.Fingerprint(ResolvedSuite.Load(root.FullName, "v1")));
+        Assert.Equal(score, Files.Fingerprint(Scoring.Evaluate(Files.Read<ResolvedSuite>(archive), "full", observations, true)));
+    }
+
+    [Fact]
+    public void TheDraftNamesWhatStillBlocksItsRelease()
+    {
+        var definition = BenchmarkSuiteTests.Draft().Definition;
+        Assert.Equal(3, SuiteLock.Blockers(definition).Length);
+        Assert.Contains(SuiteLock.Blockers(definition with { Studies = null }), b => b.Contains("reserved", StringComparison.Ordinal));
+        definition.Tasks[0] = definition.Tasks[0] with { Repetitions = 1 };
+        Assert.Contains(SuiteLock.Blockers(definition), b => b.Contains("samples", StringComparison.Ordinal));
+        Assert.Equal(2, SuiteLock.Freeze(root.FullName, "v1"));
+        Assert.False(File.Exists(PathOf("tools/benchmarks/suites/v1/lock.json")));
+    }
+
+    [Fact]
+    public void StandardRunsTheScoredMixOnceAndAreasSelectOnlyScoredTasks()
+    {
+        var definition = BenchmarkSuiteTests.Draft().Definition;
+        var standard = Execution.Select(definition, "standard");
+        Assert.Equal(definition.Tasks.Select(t => t.Id), standard.Select(t => t.Id));
+        Assert.All(standard, t => Assert.Single(Execution.Samples(t)));
+        Assert.All(Execution.Select(definition, "full"), t => Assert.Equal(3, Execution.Samples(t).Count()));
+        Assert.Equal(definition.Tasks, Execution.Select(definition, "area.server"));
+        Assert.Equal(definition.Tasks, Execution.Select(definition, "category.simulation"));
+        Assert.Contains("client", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "area.client")).Message);
+        Assert.Contains("simulation", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "category.missing")).Message);
+        // Three samples of 40, 300, 300, 300, 90 and 90 seconds with two seconds of warmup.
+        Assert.Equal(3 * (1120 + 12), Execution.MeasuredTime(definition.Tasks).TotalSeconds);
+    }
+}

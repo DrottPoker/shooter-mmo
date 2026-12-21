@@ -6,6 +6,9 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
     bool? Dirty, string Profile, string[] Warnings, Dictionary<string, decimal> Values,
     Observation[] Observations, ScoreCard? Scores)
 {
+    internal const string HighLoad = "High background load.";
+    internal const string MissingLoad = "Missing background load.";
+
     public SortedDictionary<string, string>? Metadata { get; init; }
 
     internal static Report FromRun(string folder)
@@ -40,7 +43,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             string background = Path.Combine(directory, "background.json");
             if (!File.Exists(background))
             {
-                warnings.Add("Missing background load.");
+                warnings.Add(MissingLoad);
             }
             else
             {
@@ -48,7 +51,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
                 if (load.RootElement.GetProperty("processors").GetDouble() > 2.5 ||
                     load.RootElement.GetProperty("largest").GetDouble() > 0.75)
                 {
-                    warnings.Add("High background load.");
+                    warnings.Add(HighLoad);
                 }
             }
 

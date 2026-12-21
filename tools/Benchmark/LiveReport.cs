@@ -8,6 +8,11 @@ internal sealed record Requirement(string Area, string Name, double Actual, doub
     public bool Met => Actual >= Minimum && Actual <= Maximum;
 }
 
+internal sealed record TargetReport(bool Provisional, bool Passed, string? Blocker, LiveReport[] Reports)
+{
+    public DateTime? Evaluated { get; init; }
+}
+
 internal sealed record LiveReport(string Id, string Case, string Profile, string Identity, bool Reference,
     Verdict Status, List<Requirement> Checks, ActionTimeline? Timeline, string[] Issues)
 {
@@ -15,11 +20,21 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     private static readonly string[] Graphics = ["graphicsDevice", "graphicsApi", "screenWidth", "screenHeight", "qualityLevel",
         "targetFrameRate", "vSyncCount", "renderScale", "msaaSamples", "shadowDistance", "shadowResolution", "textureLimit"];
 
+    // Missing in reports from before the dashboard.
+    public DateTime? Started { get; init; }
+    public string? Suite { get; init; }
+    public string? Commit { get; init; }
+    public bool? Dirty { get; init; }
+    public string? Machine { get; init; }
+
+    // Equal for runs of different builds on the same hosts, settings, content and case.
+    public string? Comparable { get; init; }
+
     public bool Passed => Status == Verdict.Passed && Checks.Count != 0 && Checks.All(c => c.Met);
     internal int ExitCode => Passed ? 0 : Status == Verdict.Passed ? 2 : Scoring.ExitCode(Status);
     public string? FirstFailure => Status is Verdict.Incomplete or Verdict.Invalid or Verdict.Critical
         ? Issues.FirstOrDefault() : Checks.Where(c => !c.Met)
-            .Select(c => $"{c.Name} measured {c.Actual:F3}, expected {c.Minimum} to {c.Maximum} in {c.Source}")
+            .Select(c => FormattableString.Invariant($"{c.Name} measured {c.Actual:F3}, expected {c.Minimum} to {c.Maximum} in {c.Source}"))
             .FirstOrDefault() ?? Issues.FirstOrDefault();
 
     public Dictionary<string, decimal> Scores => Checks.GroupBy(c => c.Area).ToDictionary(g => g.Key,
@@ -27,7 +42,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
 
     internal string Description()
     {
-        string scores = string.Join(", ", Scores.Select(p => $"{p.Key} {p.Value}/100"));
+        string scores = string.Join(", ", Scores.Select(p => FormattableString.Invariant($"{p.Key} {p.Value}/100")));
         return $"{Case} {Profile}, provisional {Status}. {(scores.Length == 0 ? "" : scores + ". ")}{FirstFailure}".TrimEnd();
     }
 
@@ -79,6 +94,8 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         var status = observation.Verdict;
         var identity = "";
         bool reference = false;
+        var started = session.Started;
+        string? comparable = null;
         ActionTimeline? timeline = null;
         try
         {
@@ -145,6 +162,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             }
             var start = report.GetProperty("steadyStartedAt").GetDateTime();
             var end = report.GetProperty("steadyEndedAt").GetDateTime();
+            started ??= start;
             const string worker = "worker-performance.jsonl";
             var intervals = StressWorkerPerformance.Parse(File.ReadLines(PathOf(worker))).OrderBy(i => i.IntervalEnd).ToArray();
             var steady = intervals.Where(i => i.IntervalStart >= start && i.IntervalEnd <= end).ToArray();
@@ -220,6 +238,19 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                     0, link.OutageMs + link.ResponseMs, source);
             }
             identity = Files.Fingerprint(new { stamp, session.Configuration, session.Server, client, generator, graphics });
+            var hardware = new[] { client, generator }.Select(p => new { p.Host, p.Machine });
+            comparable = Files.Fingerprint(new
+            {
+                session.Case,
+                session.Profile,
+                session.Configuration,
+                session.Server,
+                hardware,
+                graphics,
+                stamp.Machine,
+                stamp.Content,
+                stamp.Engine
+            });
             timeline = ActionTimeline.Read(new[] { "worker.trace", "BenchA.trace", "BenchB.trace" }
                 .SelectMany(name => File.ReadLines(PathOf(name))).Select(Mark.Parse));
             // World loads block the client for seconds. Only gaps inside the live window are network gaps.
@@ -261,7 +292,15 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         {
             status = Verdict.Failed;
         }
-        return new(session.Id, session.Case, session.Profile, identity, reference, status, checks, timeline, issues.ToArray());
+        return new(session.Id, session.Case, session.Profile, identity, reference, status, checks, timeline, issues.ToArray())
+        {
+            Started = started,
+            Suite = session.Suite,
+            Commit = stamp.Commit,
+            Dirty = stamp.Dirty,
+            Machine = SavedRun.Describe(stamp.Machine.Cpu, stamp.Machine.LogicalCores, stamp.Machine.MemoryBytes),
+            Comparable = comparable
+        };
     }
 
     internal static void ActivityChecks(Dictionary<string, int> roster, Dictionary<string, int> activity,
@@ -337,7 +376,10 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         var blocker = Blocker(suite, reports);
         string directory = Directory.CreateDirectory(Path.Combine(root, "artifacts/benchmarks/integrated",
             "target-" + Guid.NewGuid().ToString("N"))).FullName;
-        Files.Write(Path.Combine(directory, "target.json"), new { provisional = true, passed = blocker == null, blocker, reports });
+        Files.Write(Path.Combine(directory, "target.json"), new TargetReport(true, blocker == null, blocker, reports)
+        {
+            Evaluated = DateTime.UtcNow
+        });
         StudyReport.Write(directory, "Target-1000 - provisional", reports.Select(r => r.Row()).ToArray());
         Console.WriteLine($"Target-1000 {(blocker == null ? "passed." : "not verified. " + blocker)} Evidence in {directory}");
         // Missing or untrustworthy evidence is not a measured failure.

@@ -65,7 +65,7 @@ public sealed class BenchmarkExecutionTests : IDisposable
     {
         suite.Definition.Tasks[0] = suite.Definition.Tasks[0] with { TimeoutSeconds = 1, Repetitions = 2 };
         var stamp = Stamp();
-        var run = Execution.Open(folder.FullName, suite, stamp, "quick", false);
+        var run = Execution.Open(folder.FullName, suite, stamp, "server.smoke", false);
         using var cancel = new CancellationTokenSource();
         int active = 0;
         async Task<int> Attempt(BenchmarkTask task, Attempt attempt, CancellationToken token)
@@ -107,9 +107,9 @@ public sealed class BenchmarkExecutionTests : IDisposable
         foreach (var changed in new[] { stamp with { Build = "changed" }, stamp with { Source = "changed" },
             stamp with { Machine = stamp.Machine with { Cpu = "changed" } }, stamp with { SuiteHash = "changed" } })
         {
-            Assert.Throws<InvalidDataException>(() => Execution.Open(folder.FullName, suite, changed, "quick", true));
+            Assert.Throws<InvalidDataException>(() => Execution.Open(folder.FullName, suite, changed, "server.smoke", true));
         }
-        var resumed = Execution.Open(folder.FullName, suite, stamp, "quick", true);
+        var resumed = Execution.Open(folder.FullName, suite, stamp, "server.smoke", true);
         await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
         Assert.Equal(["measured", failure, "measured"], resumed.Attempts.Select(a => a.Status));
         Assert.Equal(1, resumed.Attempts[0].ExitCode);
@@ -185,7 +185,7 @@ public sealed class BenchmarkExecutionTests : IDisposable
     public async Task ArchivedFinalJudgmentPreventsRetry(string status, string result, string recovered, int code)
     {
         var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
-        var sample = Assert.Single(Execution.Samples(suite.Definition.Tasks[0]));
+        var sample = Assert.Single(Execution.Samples(Execution.Select(suite.Definition, "quick")[0]));
         var raw = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
         var attempt = new Attempt(sample, raw.Name, status, null);
         run.Attempts.Add(attempt);

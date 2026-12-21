@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>MMO Benchmark</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --series-1: #257de0; --series-2: #f47230; --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --wash: rgba(37, 125, 224, .10);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c; --grid: #303030; --axis: #474747;
+    --series-1: #338ced; --series-2: #e76624; --wash: rgba(51, 140, 237, .16);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px clamp(16px, 3vw, 48px) 64px; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+h3 { font-size: 14px; margin: 0; }
+p { margin: 0 0 12px; max-width: 80ch; }
+.muted { color: var(--muted); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+select, input { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; min-width: 9em; max-width: 26em; }
+:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
+.tile, section { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 16px; }
+.tile .label { color: var(--muted); }
+.tile .value { font-size: 20px; font-weight: 600; line-height: 1.3; }
+.tile .note { color: var(--muted); font-size: 12px; }
+section { margin: 16px 0; }
+.scroll { overflow: auto; max-height: 480px; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+thead th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 500; font-size: 12px; z-index: 1; }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+tr.pick { cursor: pointer; }
+tr.pick:hover, tr.current { background: var(--wash); }
+tr button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.status { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.status i { font-style: normal; font-weight: 700; }
+.finding { border-top: 1px solid var(--grid); padding: 12px 0; }
+.finding header { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+.finding ul { margin: 6px 0 0; padding-left: 18px; }
+.tag { color: var(--muted); font-size: 12px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.charts section { margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+.legend b { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; }
+svg { display: block; width: 100%; max-width: 760px; height: auto; touch-action: pan-y; }
+svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 10px; font-size: 12px; max-width: 320px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); z-index: 5; }
+#tip strong { font-size: 14px; }
+#tip b { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>MMO Benchmark</h1>
+<p class="muted">Saved local runs. Scores from a draft suite are diagnostic. The population target is judged separately and never follows from a score.</p>
+<div class="filters" id="filters"></div>
+<main id="run"></main>
+<section>
+  <h2>Runs</h2>
+  <p class="muted" id="count"></p>
+  <div class="scroll"><table id="runs"></table></div>
+</section>
+<section id="records"></section>
+<section id="problems"></section>
+<div id="tip" hidden></div>
+<script>
+const data = "__DATA__";
+const $ = id => document.getElementById(id);
+const format = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+const number = v => v === null || v === undefined ? '-' : format.format(v);
+const short = c => c ? c.slice(0, 8) : 'unknown';
+const when = d => d.startsWith('0001') ? 'unknown date' : d.slice(0, 16).replace('T', ' ');
+
+// Everything from a saved file goes through text nodes.
+function el(tag, options = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(options)) {
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== '').map(c => c instanceof Node ? c : String(c)));
+  return node;
+}
+function table(target, heads, rows) {
+  target.replaceChildren(el('thead', {}, el('tr', {}, heads.map(h => el('th', { class: h.number ? 'number' : '', scope: 'col' }, h.name)))), el('tbody', {}, rows));
+  return target;
+}
+const statuses = {
+  Passed: ['✓', '--good'], Failed: ['✕', '--serious'], Critical: ['!', '--critical'], Invalid: ['?', '--warning'], Incomplete: ['…', '--warning'],
+  Improved: ['▲', '--good'], Regressed: ['▼', '--critical']
+};
+function status(name, text = name) {
+  const [icon, color] = statuses[name] || ['·', '--muted'];
+  return el('span', { class: 'status' }, el('i', { style: `color:var(${color})`, 'aria-hidden': 'true' }, icon), text);
+}
+
+const filters = [
+  { key: 'suite', label: 'Suite', of: r => [r.suite || 'no suite'] },
+  { key: 'kind', label: 'Kind', of: r => [r.kind] },
+  { key: 'area', label: 'Area', of: r => r.areas },
+  { key: 'scenario', label: 'Scenario', of: r => [...new Set([r.selection, ...(r.kind === 'benchmark' ? r.tasks.map(t => t.id) : [])])] },
+  { key: 'commit', label: 'Commit', of: r => [short(r.commit)] },
+  { key: 'hardware', label: 'Hardware', of: r => [r.hardware] }
+];
+const chosen = {};
+let selected = data.selected;
+let scalingMetric = null;
+let trendTask = null;
+const visible = () => data.runs.filter(r => filters.every(f => !chosen[f.key] || f.of(r).includes(chosen[f.key])));
+
+for (const f of filters) {
+  const values = [...new Set(data.runs.flatMap(f.of))].sort();
+  $('filters').append(el('label', {}, f.label, el('select', { onchange: e => {
+    chosen[f.key] = e.target.value;
+    const runs = visible();
+    if (runs.length && !runs.some(r => r.id === selected)) selected = runs[0].id;
+    render();
+  } }, el('option', { value: '' }, 'All'), values.map(v => el('option', { value: v }, v)))));
+}
+
+const tip = $('tip');
+function showTip(x, y, title, rows) {
+  tip.replaceChildren(el('div', { class: 'muted' }, title), ...rows.map(r => el('div', {},
+    r.color ? el('b', { style: `background:${r.color}` }) : null, el('strong', {}, r.value), ' ', r.name)));
+  tip.hidden = false;
+  tip.style.left = Math.max(4, Math.min(x + 14, innerWidth - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = Math.max(4, Math.min(y + 14, innerHeight - tip.offsetHeight - 8)) + 'px';
+}
+
+function svg(tag, attributes, text) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function ticks(max) {
+  if (!(max > 0)) return [0, 1];
+  const step = [1, 2, 2.5, 5, 10].map(s => s * 10 ** Math.floor(Math.log10(max / 4))).find(s => max / s <= 5);
+  const list = [];
+  for (let v = 0; list.length < 2 || list.at(-1) < max; v += step) list.push(+v.toPrecision(12));
+  return list;
+}
+// series: [{ name, color, points: [{ x, y, label }] }] with x as a number or a position in a list.
+function lineChart(series, { limit, position, xTicks, title }) {
+  const width = Math.max(300, Math.min(640, innerWidth - 66)), height = 280, left = 56, right = 20, top = 20, bottom = 32;
+  const all = series.flatMap(s => s.points);
+  const low = Math.min(0, ...all.map(p => p.y));
+  const y = ticks(Math.max(...all.map(p => p.y), limit ? limit.value : 0));
+  if (low < 0) y.unshift(-ticks(-low).at(-1));
+  const sy = v => top + (height - top - bottom) * (1 - (v - y[0]) / (y.at(-1) - y[0]));
+  const sx = v => left + 16 + (width - left - right - 32) * position(v);
+  const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': title, tabindex: '0' });
+  for (const v of y) {
+    root.append(svg('line', { x1: left, x2: width - right, y1: sy(v), y2: sy(v), stroke: v === 0 ? 'var(--axis)' : 'var(--grid)' }));
+    root.append(svg('text', { x: left - 8, y: sy(v) + 4, 'text-anchor': 'end' }, number(v)));
+  }
+  for (const t of xTicks) root.append(svg('text', { x: sx(t.x), y: height - 8, 'text-anchor': 'middle' }, t.label));
+  if (limit) {
+    root.append(svg('line', { x1: left, x2: width - right, y1: sy(limit.value), y2: sy(limit.value), stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+    root.append(svg('text', { x: width - right, y: sy(limit.value) - 6, 'text-anchor': 'end' }, `${limit.name} ${number(limit.value)}`));
+  }
+  const cross = svg('line', { y1: top, y2: height - bottom, stroke: 'var(--axis)', visibility: 'hidden' });
+  root.append(cross);
+  for (const s of series) {
+    const points = [...s.points].sort((a, b) => position(a.x) - position(b.x));
+    root.append(svg('polyline', { points: points.map(p => `${sx(p.x)},${sy(p.y)}`).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    for (const p of points) root.append(svg('circle', { cx: sx(p.x), cy: sy(p.y), r: 4.5, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+    if (series.length === 1) root.append(svg('text', { x: sx(points.at(-1).x), y: sy(points.at(-1).y) - 10, 'text-anchor': 'middle' }, number(points.at(-1).y)));
+  }
+  const xs = [...new Set(all.map(p => p.x))].sort((a, b) => position(a) - position(b));
+  let index = -1;
+  function focus(i, clientX, clientY) {
+    index = i;
+    const x = xs[i];
+    cross.setAttribute('x1', sx(x)); cross.setAttribute('x2', sx(x)); cross.setAttribute('visibility', 'visible');
+    const rows = series.flatMap(s => s.points.filter(p => p.x === x).map(p => ({ color: s.color, value: number(p.y), name: s.name })));
+    if (limit) rows.push({ value: number(limit.value), name: limit.name });
+    showTip(clientX, clientY, all.find(p => p.x === x).label, rows);
+  }
+  const leave = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+  root.addEventListener('pointermove', e => {
+    const box = root.getBoundingClientRect();
+    const at = (e.clientX - box.left) * width / box.width;
+    focus(xs.reduce((best, x, i) => Math.abs(sx(x) - at) < Math.abs(sx(xs[best]) - at) ? i : best, 0), e.clientX, e.clientY);
+  });
+  root.addEventListener('pointerleave', leave);
+  root.addEventListener('blur', leave);
+  const keyboard = i => {
+    const box = root.getBoundingClientRect();
+    focus(i, box.left + sx(xs[i]) * box.width / width, box.top + box.height / 2);
+  };
+  root.addEventListener('focus', () => { if (root.matches(':focus-visible')) keyboard(xs.length - 1); });
+  root.addEventListener('keydown', e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); keyboard(Math.max(0, Math.min(xs.length - 1, index + step))); }
+  });
+  return root;
+}
+const legend = series => series.length < 2 ? null : el('div', { class: 'legend' }, series.map(s => el('span', {}, el('b', { style: `background:${s.color}` }), s.name)));
+const picker = (label, options, value, change) => el('label', {}, label, el('select', { onchange: e => change(e.target.value) },
+  options.map(o => el('option', { value: o, ...(o === value ? { selected: '' } : {}) }, o))));
+
+const tile = (label, value, note) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), note ? el('div', { class: 'note' }, note) : null);
+function tiles(run) {
+  const areas = Object.entries(run.areaScores).map(([name, points]) => `${name} ${number(points)}/100`).join(', ');
+  const passed = run.tasks.filter(t => t.verdict === 'Passed').length;
+  return el('div', { class: 'tiles' },
+    tile('Score', run.officialScore === null ? 'Not official' : `${number(run.officialScore)}/100`, [areas && `Diagnostic: ${areas}.`, ...run.unofficial].filter(Boolean).join(' ')),
+    tile('Target-1000', data.target.passed ? status('Passed') : status('Incomplete', 'Not verified'), data.target.reason),
+    tile('Critical errors', run.critical.length ? status('Critical', run.critical.length) : '0', run.critical[0]),
+    tile(run.kind === 'live' ? 'Passed checks' : 'Passed tasks', run.tasks.length ? `${passed} of ${run.tasks.length}` : '-', run.verdict ? `Verdict ${run.verdict.toLowerCase()}` : 'Imported measurements without a verdict'),
+    tile('Missing evidence', run.missing.length, run.missing[0]));
+}
+function list(title, items) {
+  return items.length ? el('section', {}, el('h2', {}, title), el('ul', {}, items.map(i => el('li', {}, i)))) : null;
+}
+function findings(run) {
+  if (!run.findings.length) return null;
+  const kinds = { Correctness: 'Correctness', MissingEvidence: 'Missing evidence', Optimization: 'Optimization' };
+  return el('section', {}, el('h2', {}, 'Opportunities'),
+    el('p', { class: 'muted' }, 'Correctness comes first. Points are upper bounds of the suite\'s 100, and no loss is counted twice. A hypothesis still needs a profile.'),
+    run.findings.map(f => el('div', { class: 'finding' },
+      el('header', {}, el('h3', {}, f.title), el('span', { class: 'nowrap' }, f.gain === null ? '' : `at most ${number(f.gain)} points`)),
+      el('div', { class: 'tag' }, `${kinds[f.kind]}. Affects ${f.tasks.join(', ')}.`),
+      el('ul', {}, f.next.map(x => el('li', {}, x)), f.measured.map(x => el('li', {}, 'Measured: ', x)), f.hypotheses.map(x => el('li', { class: 'muted' }, 'Hypothesis: ', x))))));
+}
+function tasks(run) {
+  if (!run.tasks.length) return null;
+  const live = run.kind === 'live';
+  const area = chosen.area;
+  const rows = run.tasks.filter(t => !area || t.area === area);
+  const heads = live
+    ? [{ name: 'Check' }, { name: 'Area' }, { name: 'Verdict' }, { name: 'Measured', number: true }, { name: 'Requirement' }, { name: 'Source' }]
+    : [{ name: 'Task' }, { name: 'Area' }, { name: 'Level', number: true }, { name: 'Players', number: true }, { name: 'Weight', number: true }, { name: 'Verdict' }, { name: 'Score', number: true }, { name: 'Reasons' }];
+  return el('section', {}, el('h2', {}, live ? 'Checks' : 'Tasks'), el('div', { class: 'scroll' }, table(el('table'), heads, rows.map(t => el('tr', {},
+    el('td', { class: 'nowrap' }, t.id), el('td', {}, live ? t.area : `${t.area}, ${t.category}`),
+    live ? null : [el('td', { class: 'number' }, t.difficulty), el('td', { class: 'number' }, number(t.players)), el('td', { class: 'number' }, number(t.share))],
+    el('td', {}, status(t.verdict)),
+    el('td', { class: 'number' }, live ? number(t.metrics.measured.median) : number(t.score)),
+    el('td', {}, t.reasons.join(' ')), live ? el('td', { class: 'muted' }, t.category) : null)))));
+}
+function scaling(run) {
+  if (!run.curve.length) return null;
+  const metrics = [...new Set(run.curve.flatMap(p => Object.keys(p.values)))].sort();
+  const preferred = ['detail.cpuMsPerPlayerSecond', 'simulation_tick_p99_ms', 'tickP99Ms'];
+  if (!metrics.includes(scalingMetric)) scalingMetric = preferred.find(m => metrics.includes(m)) || metrics[0];
+  const names = [...new Set(run.curve.map(p => p.series))].slice(0, 2);
+  const series = names.map((name, i) => ({ name, color: `var(--series-${i + 1})`, points: run.curve.filter(p => p.series === name && scalingMetric in p.values)
+    .map(p => ({ x: p.players, y: p.values[scalingMetric], label: `${number(p.players)} players` })) })).filter(s => s.points.length);
+  const counts = [...new Set(series.flatMap(s => s.points.map(p => p.x)))].sort((a, b) => a - b);
+  const span = counts.at(-1) - counts[0] || 1;
+  return el('section', {}, el('h2', {}, 'Scaling curve'), el('p', { class: 'muted' }, 'Medians by number of players.'),
+    picker('Measurement', metrics, scalingMetric, v => { scalingMetric = v; render(); }),
+    lineChart(series, { title: `${scalingMetric} by players`, position: x => counts.length < 2 ? .5 : (x - counts[0]) / span, xTicks: counts.map(x => ({ x, label: number(x) })) }),
+    legend(series),
+    el('details', {}, el('summary', {}, 'Table'), table(el('table'), [{ name: 'Players', number: true }, ...series.map(s => ({ name: s.name, number: true }))],
+      counts.map(x => el('tr', {}, el('td', { class: 'number' }, number(x)), series.map(s => el('td', { class: 'number' }, number(s.points.find(p => p.x === x)?.y))))))));
+}
+function trend(run) {
+  const group = data.runs.filter(r => r.profile === run.profile && r.selection === run.selection && r.kind === 'benchmark')
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const ids = [...new Set(group.flatMap(r => r.tasks.filter(t => t.score !== null).map(t => t.id)))];
+  if (!ids.includes(trendTask)) trendTask = ids[0];
+  const points = group.flatMap(r => r.tasks.filter(t => t.id === trendTask && t.score !== null).map(t => ({ r, t })));
+  if (points.length < 2) return null;
+  const at = Object.fromEntries(points.map((p, i) => [p.r.id, i]));
+  const series = [{ name: trendTask, color: 'var(--series-1)', points: points.map(({ r, t }) => ({ x: r.id, y: t.score, label: `${short(r.commit)}${r.dirty ? ' + local changes' : ''}, ${when(r.date)}` })) }];
+  const every = Math.ceil(points.length / 7);
+  return el('section', {}, el('h2', {}, 'Score history'), el('p', { class: 'muted' }, 'Runs with the same suite, selection, content and host. 60 points come from passing.'),
+    picker('Task', ids, trendTask, v => { trendTask = v; render(); }),
+    lineChart(series, { title: `Score history of ${trendTask}`, position: x => at[x] / (points.length - 1), xTicks: points.filter((p, i) => i % every === 0).map(p => ({ x: p.r.id, label: short(p.r.commit) })) }),
+    el('details', {}, el('summary', {}, 'Table'), table(el('table'), [{ name: 'Date' }, { name: 'Commit' }, { name: 'Verdict' }, { name: 'Score', number: true }],
+      points.map(({ r, t }) => el('tr', {}, el('td', {}, when(r.date)), el('td', {}, short(r.commit)), el('td', {}, status(t.verdict)), el('td', { class: 'number' }, number(t.score)))))));
+}
+const changes = { Same: 'same', WithinVariation: 'within variation', Unconfirmed: 'unconfirmed', Improved: 'improved', Regressed: 'regressed', Changed: 'changed' };
+function range(d, n) { return n > 1 ? `${number(d.median)} [${number(d.minimum)} to ${number(d.maximum)}], n=${n}` : number(d.median); }
+function comparison(title, c) {
+  if (!c) return null;
+  const body = el('tbody');
+  const fill = query => body.replaceChildren(...c.values.filter(v => v.name.toLowerCase().includes(query.toLowerCase())).map(v => el('tr', {},
+    el('td', {}, v.name), el('td', { class: 'number' }, range(v.before, v.beforeSamples)), el('td', { class: 'number' }, range(v.after, v.afterSamples)),
+    el('td', { class: 'number' }, number(v.after.median - v.before.median)), el('td', {}, status(v.change, changes[v.change])))));
+  fill('');
+  return el('section', {}, el('h2', {}, title),
+    el('p', { class: 'muted' }, `${short(c.beforeCommit)} (${c.before.slice(0, 8)}) to ${short(c.afterCommit)} (${c.after.slice(0, 8)}). A change is confirmed only with three samples on each side that stand clearly apart.`),
+    c.notes.length ? el('details', {}, el('summary', {}, `${c.notes.length} notes`), el('ul', {}, c.notes.map(n => el('li', {}, n)))) : null,
+    c.tasks.length ? el('div', { class: 'scroll' }, table(el('table'), [{ name: 'Task' }, { name: 'Before' }, { name: 'After' }, { name: 'Points before', number: true }, { name: 'Points after', number: true }, { name: 'Outcome' }],
+      c.tasks.map(t => el('tr', {}, el('td', { class: 'nowrap' }, t.id), el('td', {}, status(t.before)), el('td', {}, status(t.after)),
+        el('td', { class: 'number' }, t.score ? range(t.score.before, t.score.beforeSamples) : '-'), el('td', { class: 'number' }, t.score ? range(t.score.after, t.score.afterSamples) : '-'),
+        el('td', {}, t.outcome + (t.record ? ', record' : '')))))) : null,
+    el('details', {}, el('summary', {}, `${c.values.length} measurements`),
+      el('input', { type: 'search', placeholder: 'Filter measurements', 'aria-label': 'Filter measurements', oninput: e => fill(e.target.value) }),
+      el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Measurement', 'Before', 'After', 'Difference', 'Change'].map((h, i) => el('th', { class: i > 0 && i < 4 ? 'number' : '', scope: 'col' }, h)))), body))));
+}
+function values(run) {
+  const rows = Object.entries(run.values);
+  if (!rows.length || run.kind === 'live') return null;
+  return el('section', {}, el('h2', {}, 'Imported measurements'), el('div', { class: 'scroll' }, table(el('table'), [{ name: 'Measurement' }, { name: 'Value', number: true }],
+    rows.map(([name, value]) => el('tr', {}, el('td', {}, name), el('td', { class: 'number' }, number(value)))))));
+}
+function links(run) {
+  const rows = Object.entries(run.links);
+  return rows.length ? el('section', {}, el('h2', {}, 'Evidence and profiles'), el('ul', {}, rows.map(([name, url]) => el('li', {}, el('a', { href: url }, name))))) : null;
+}
+
+function render() {
+  const shown = visible();
+  const run = shown.find(r => r.id === selected);
+  const facts = run && [run.kind + ' ' + run.selection, when(run.date), `commit ${short(run.commit)}${run.dirty ? ' with local changes' : ''}`, run.hardware,
+    run.suite && `suite ${run.suite}`, run.engine && `engine ${run.engine}`, run.seconds && `${number(run.seconds / 60)} minutes`, run.isBaseline && 'baseline'].filter(Boolean);
+  const charts = run ? [scaling(run), trend(run)].filter(Boolean) : [];
+  $('run').replaceChildren(...(run ? [
+    el('h2', {}, `Run ${run.id.slice(0, 8)}`), el('p', { class: 'muted' }, facts.join(' · ')),
+    tiles(run), list('Critical errors', run.critical), findings(run),
+    charts.length ? el('div', { class: 'charts' }, charts) : null,
+    tasks(run), comparison('Compared with the previous build', run.previous), comparison('Compared with the baseline', run.baseline),
+    list('Missing evidence', run.missing), list('Warnings', run.warnings), values(run), links(run)
+  ].filter(Boolean) : [el('p', {}, data.runs.length ? 'No run matches the filters.' : 'No runs are saved. Start with ./tools/Benchmark.ps1 -Quick.')]));
+  $('count').textContent = `${shown.length} of ${data.runs.length}. Select a run to open it.`;
+  table($('runs'), [{ name: 'Date (UTC)' }, { name: 'Run' }, { name: 'Kind' }, { name: 'Selection' }, { name: 'Commit' }, { name: 'Verdict' }, { name: 'Hardware' }],
+    shown.map(r => el('tr', { class: 'pick' + (r.id === selected ? ' current' : ''), onclick: () => { selected = r.id; render(); scrollTo({ top: 0 }); } },
+      el('td', { class: 'nowrap' }, when(r.date)), el('td', {}, el('button', { 'aria-current': r.id === selected }, r.id.slice(0, 8))), el('td', {}, r.kind), el('td', {}, r.selection),
+      el('td', { class: 'nowrap' }, short(r.commit) + (r.dirty ? ' +' : '')), el('td', {}, r.verdict ? status(r.verdict) : 'Partial'), el('td', {}, r.hardware))));
+}
+if (data.records.length) $('records').append(el('h2', {}, 'Records'), el('p', { class: 'muted' }, 'Best quiet run of each task on one suite, selection and host.'),
+  el('div', { class: 'scroll' }, table(el('table'), [{ name: 'Task' }, { name: 'Selection' }, { name: 'Suite' }, { name: 'Score', number: true }, { name: 'Commit' }, { name: 'Run' }, { name: 'Hardware' }],
+    data.records.map(r => el('tr', {}, el('td', { class: 'nowrap' }, r.task), el('td', {}, r.selection), el('td', {}, r.suite), el('td', { class: 'number' }, number(r.score)), el('td', {}, short(r.commit)), el('td', {}, r.run.slice(0, 8)), el('td', {}, r.hardware))))));
+$('records').hidden = !data.records.length;
+if (data.problems.length) $('problems').append(el('h2', {}, 'Unreadable or unfinished'), el('ul', {}, data.problems.map(p => el('li', {}, p))));
+$('problems').hidden = !data.problems.length;
+render();
+</script>
+</body>
+</html>

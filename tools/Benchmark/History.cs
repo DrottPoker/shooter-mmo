@@ -79,38 +79,4 @@ internal sealed class History : IDisposable
             yield return JsonSerializer.Deserialize<Report>(reader.GetString(0), Files.Json)!;
         }
     }
-
-    internal string[] Compare(string before, string after)
-    {
-        Report Find(string id) => List(id).SingleOrDefault()
-            ?? throw new InvalidDataException($"Run {id} not indexed. Check -History or use -RebuildIndex.");
-        var left = Find(before);
-        var right = Find(after);
-        if (left.Kind != right.Kind || left.Selection != right.Selection || left.Profile != right.Profile)
-        {
-            throw new InvalidDataException("Run kinds, selections, workloads or environments differ.");
-        }
-        List<string> lines = [$"{left.Kind} {left.Selection}: {left.Commit ?? "unknown"} -> {right.Commit ?? "unknown"}"];
-        var warnings = left.Warnings.Concat(right.Warnings).Distinct().ToArray();
-        lines.AddRange(warnings.Select(w => $"Warning: {w}"));
-        if (left.Scores != null && right.Scores != null)
-        {
-            lines.Add($"Verdict: {left.Scores.Verdict} -> {right.Scores.Verdict}");
-        }
-        if (left.Scores?.OfficialScore != null && right.Scores?.OfficialScore != null)
-        {
-            lines.Add($"Official points: {left.Scores.OfficialScore:F2} -> {right.Scores.OfficialScore:F2}");
-        }
-        else
-        {
-            lines.Add("Diagnostic values only. No official score comparison.");
-        }
-        foreach (string key in left.Values.Keys.Intersect(right.Values.Keys).Order(StringComparer.Ordinal))
-        {
-            decimal a = left.Values[key];
-            decimal b = right.Values[key];
-            lines.Add(FormattableString.Invariant($"{key}: {a:0.####} -> {b:0.####} ({b - a:+0.####;-0.####;0})"));
-        }
-        return lines.ToArray();
-    }
 }
