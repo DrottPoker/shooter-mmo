@@ -255,7 +255,7 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
     {
         static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
         static string Range(Distribution d, int samples) => samples == 1 ? Number(d.Median)
-            : $"{Number(d.Median)} [{Number(d.Minimum)}-{Number(d.Maximum)}, n={samples}]";
+            : $"{Number(d.Median)} [{Number(d.Minimum)} to {Number(d.Maximum)}, n={samples}]";
         yield return $"{Before[..8]} {BeforeCommit} -> {After[..8]} {AfterCommit}";
         foreach (string note in Notes)
         {

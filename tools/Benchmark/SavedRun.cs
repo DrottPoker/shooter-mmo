@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
 
@@ -202,6 +203,10 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
         if (Suite?.Definition.Metrics.FirstOrDefault(m => name.EndsWith("." + m.Name, StringComparison.Ordinal)) is { } metric)
         {
             return metric.LowerIsBetter;
+        }
+        if (StressQualityBoundary.KnownRules.TryGetValue(name[(name.LastIndexOf('.') + 1)..], out var rule))
+        {
+            return rule.Kind == StressRuleKind.Maximum;
         }
         if (name.EndsWith(".points", StringComparison.Ordinal) || Regex.IsMatch(name, "(Fps|RateP5Hz)$"))
         {
