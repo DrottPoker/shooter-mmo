@@ -1668,6 +1668,28 @@ cannot clean up: stop the two processes whose ids it printed, and run
 
 ### Measure The Client With A Crowd
 
+For the [client route](BENCHMARK.md#client-route), close this project's
+Editor and free TCP 5000 and UDP 27015. Use `-Route -Platform Editor`
+for rendered Play Mode or `-Route -PlayerBuild StandaloneRelease`
+for the separate local release. Pick a single population with `-Bots 100`.
+The route uses Development World 2 on `local-shard-1` with four added
+wolves and a higher bot idle probability to keep the crowd near town.
+It registers a fresh local test account and character on each attempt and
+uses the Development item command to grant one sword before joining. The
+development database retains this data. No service schema changes apply.
+
+`-CheckRoute` selects the same route as a single functional check, by default
+with twelve bots and ten seconds standing. It reports background disturbance
+without waiting for a quiet host, writes diagnostic evidence and produces
+no comparison table. On both route platforms the load monitor checks
+Standing and the rest of the route separately. `-MemoryCycles` is available
+on either platform. To retry an interrupted standalone check, add
+`-ReusePlayer` to `-CheckRoute -PlayerBuild StandaloneRelease`. This runs
+the last local benchmark build, even if the source has changed. Check its
+printed commit. Omit the switch to rebuild.
+The [manual check](MANUAL_TESTING.md#client-benchmark-route) lists commands.
+The normal arena runs below keep their separate settings and baselines.
+
 `tools/Measure-ClientCrowd.ps1` measures how the client copes with a crowd of
 dressed players and of Mobs, the baseline of
 [Crowd Performance](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance). It starts
@@ -1740,7 +1762,7 @@ when compiled with release settings.
 | `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default for the separate turnover test, maximum 1,000 |
 | `-Mobs <sizes>` | The Mob counts of `Mobs`, `100,200` by default |
 | `-Seconds <n>` | How long each standing, churn, and Mob recording lasts, 60 by default |
-| `-MemoryCycles <count>` | Departure and return cycles after each standalone recording, 0 to 5 (default 0) |
+| `-MemoryCycles <count>` | Departure and return cycles for a standalone recording or route, 0 to 5 (default 0) |
 | `-PlayerBuild <Release\|Development\|StandaloneRelease>` | The compilation settings of the Unity test player (Release by default), or a standalone release benchmark for `-Only Standing` |
 | `-Attempts <n>` | How many attempts each measurement gets when one does not count, 3 by default |
 | `-QuietTimeoutMinutes <n>` | How long a measurement waits for other programs to leave the machine alone, 30 by default |

@@ -82,11 +82,16 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         {
             return 0;
         }
+        StudyReport.Save(folder, this);
         foreach (var task in Scores.Tasks)
         {
             Console.WriteLine($"{task.Id} {task.Verdict} {task.Score:F2}".TrimEnd());
             foreach (var (metric, values) in task.Metrics)
             {
+                if (metric.StartsWith("detail.", StringComparison.Ordinal))
+                {
+                    continue;
+                }
                 string bound = metric == "simulation_tick_p99_ms" ? " bucket upper bound" : "";
                 Console.WriteLine($"  {metric}{bound}: {values.Median:F2} (min {values.Minimum:F2}, max {values.Maximum:F2})");
             }

@@ -111,6 +111,48 @@ namespace Mmorpg.Client.WorldActors
             get { return presentations.Values; }
         }
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public void SeedPresentation(CrowdReplay trace)
+        {
+            foreach (var actor in actorController.State.Actors)
+            {
+                if (!presentations.TryGetValue(actor.EntityId, out var view) || view == null)
+                {
+                    throw new InvalidOperationException("Missing World actor view at capture.");
+                }
+                trace.SeedActor(ReplaySpawn(actor, (view as MobView)?.Movement));
+            }
+        }
+
+        internal static RealtimeWorldActorSpawn ReplaySpawn(WorldActorClientEntry actor, RemoteActorMovement movement)
+        {
+            var tick = actor.PoseTick;
+            var x = actor.PositionX;
+            var y = actor.PositionY;
+            var z = actor.PositionZ;
+            var yaw = actor.YawDegrees;
+            var moving = actor.IsMoving;
+            if (movement != null && movement.IsDriven)
+            {
+                moving = !movement.IsResting;
+                if (movement.TryGetNewestState(out tick, out var pose) && moving)
+                {
+                    x = pose.PositionX;
+                    y = pose.PositionY;
+                    z = pose.PositionZ;
+                    yaw = pose.YawDegrees;
+                }
+            }
+
+            return new RealtimeWorldActorSpawn(actor.EntityId, actor.RuntimeActorId, actor.ActorDefinitionId,
+                actor.SpawnDefinitionId, actor.Kind, actor.FactionId, actor.Disposition, (ushort)actor.Level,
+                actor.Aggression, actor.PresentationArchetypeId, actor.StateRevision, actor.InteractionRevision,
+                actor.IsActive, x, y, z, yaw, actor.ActivityTier, tick, moving,
+                actor.BoundsCenterX, actor.BoundsCenterY, actor.BoundsCenterZ,
+                actor.BoundsSizeX, actor.BoundsSizeY, actor.BoundsSizeZ, actor.MenuOptions.ToArray());
+        }
+#endif
+
         // The loaded prefab of an archetype for another presentation of it, such as a Mob's corpse:
         // true with the prefab once it is loaded; false while it loads, with loading true, or when
         // the archetype has none. A load it starts presents the actors waiting for it when done.

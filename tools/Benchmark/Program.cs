@@ -30,6 +30,10 @@ internal static class Program
     {
         string root = Directory.GetCurrentDirectory();
         string runs = Path.Combine(root, "artifacts", "benchmarks", "runs");
+        if (args is ["analyze", _, ..])
+        {
+            return StudyReport.Analyze(root, args.Skip(1));
+        }
         if (args is ["schema"])
         {
             Console.WriteLine(Files.Schema<Suite>());

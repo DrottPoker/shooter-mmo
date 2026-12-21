@@ -472,6 +472,17 @@ with every baseline.
 
 ### Playing Scale
 
+The [benchmark studies](BENCHMARK.md#server-studies) add a five-tier
+comparison and individual activity requirements. The separate `focus-8`
+scenario sets `playing.focusFire` for sword fighters on one hunting ground.
+They prefer the lowest visible living Mob ID in the area, including targets
+tagged by other players. Each tries Heavy Strike during the first 12 of
+every 45 server ticks. The reported `playing.peakVolley` counts distinct
+fighters whose intents the server accepted on the same target, sent within
+400 ms in one such window during steady play. The benchmark requires two,
+plus equipment changes and kills. It measures coordinated intent, without
+assuming the same damage frame or changing loot ownership.
+
 Run `tools/Test-PlayingScale.ps1` for 250, 500 and 1,000 players in order.
 `-Plan` only prints the three plans. Each run gets a fresh isolated database,
 the same direct connection, the reference World variant and seed, 25 joins
@@ -1438,6 +1449,15 @@ the current security boundary.
 
 ## Soak
 
+For full-stack runs, `-RecoverySeconds` on `Test-Load.ps1` adds 30 to 600
+seconds of observation after the generator exits. The default is disabled.
+`recovery.json` records the requested duration and samples readiness, shard
+registration and both working sets every five seconds. Analysis checks the
+requested duration (at least 30 seconds for older files), the
+last two probes and the last two complete worker intervals for readiness,
+zero players and peers, empty completion and corpse queues and no ongoing
+corpse mutations. The raw load tool still reports the generator verdict.
+
 A short run shows whether the stack keeps up; a long one shows what slowly goes
 wrong: memory that grows, tables that grow without bound, sessions and leases
 that drift, and errors that appear after twenty minutes. `soak-30min` is the
@@ -2241,6 +2261,21 @@ entry 7 of [What Limits The Next Tier](#what-limits-the-next-tier) says what 14
 days of it come to.
 
 ## Replication Benchmark
+
+`./tools/Measure-Replication.ps1 -Scaling` writes a separate result under
+`artifacts/replication-scaling/`. At each of the five populations, 60% move
+with the same seed in two layouts. Town uses a fixed 40 m radius. Field
+scales the radius with the square root of population up to 160 m, holding
+initial density constant. Each layout runs twice with 90 warmup and 300
+measured ticks. The deterministic counters must agree. This mode cannot
+replace the normal baseline.
+
+The worker's optional performance writer enables raw tick timing for up to
+4,096 ticks per interval. Overflow omits the sample percentile. The existing
+histogram bounds remain unchanged. The scaling result pairs eight alternating
+measurements with and without raw samples on the same synthetic tick stream,
+including capture and reset. The difference in nanoseconds per tick estimates
+incremental collector overhead and excludes disk I/O and gameplay.
 
 A load run needs eight minutes and an idle machine. The replication benchmark
 measures the worker's replication path, interest and snapshots, in about half a

@@ -194,7 +194,8 @@ builder.Services.AddSingleton<SimulationWorkerStopReason>();
 builder.Services.AddSingleton(new SimulationInterestManager(config.InterestManagement));
 builder.Services.AddSingleton<RealtimeNetworkMetrics>();
 // The worker also counts its garbage collection pauses one by one from the runtime's events.
-builder.Services.AddSingleton(_ => new RealtimePerformanceMetrics(new GcPauseMonitor()));
+builder.Services.AddSingleton(_ => new RealtimePerformanceMetrics(
+    new GcPauseMonitor(), captureTickSamples: !string.IsNullOrEmpty(config.PerformanceReportPath)));
 builder.Services.AddSingleton(workerIdentity);
 builder.Services.AddTransient<GameServiceAuthenticationHandler>();
 builder.Services.AddHttpClient<GameServiceClient>(httpClient =>

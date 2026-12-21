@@ -5741,6 +5741,31 @@ it in
   reconnect that does not come back. The live stack test plays no attack, loot,
   or trade, so only this check covers them.
 
+## Client Benchmark Route
+
+Close the Editor for this checkout. Check the [local prerequisites and
+database effects](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd).
+From the repository root run these commands separately.
+
+```powershell
+./tools/Measure-ClientCrowd.ps1 -CheckRoute -Platform Editor
+./tools/Measure-ClientCrowd.ps1 -CheckRoute -PlayerBuild StandaloneRelease -MemoryCycles 2
+./tools/Benchmark.ps1 -Analyze <path-to-crowd-player-json>
+```
+
+Leave the player open until it exits by itself. Closing it early invalidates
+the attempt. Retry the standalone check with `-ReusePlayer` to use the
+same local build. Expect the result folder to contain JSON and a v1 combat file.
+Check the pictures of the crowd, sword, south gate and reloaded town.
+The Editor captures the player camera without overlay UI. Use the
+standalone check for inventory windows and rising numbers. In each combat
+image look for a wolf and the red ring. Confirm twelve bot bodies, matching
+Mob and effect counts in all three windows, a successful reload and two
+departure and return cycles in the standalone run. Review the memory
+samples after each departure for persistent growth. The chart should
+separate standing, movement, inventory, turns, live combat and both
+replays. No manual Editor actions are needed during the runs.
+
 ## Client Under A Crowd
 
 The crowd measurement judges a change of how the client copes with many players
@@ -5876,6 +5901,22 @@ Expect no second measured attempt, identical scores, a partial historical
 import and both IDs in the rebuilt history. Compare two matching runs with
 `./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
 commits and deltas. A different scenario or host should block comparison.
+
+### Server Studies
+
+Check all three [study plans](BENCHMARK.md#server-studies) and the two
+endurance durations before scheduling long runs. For a short check run
+`./tools/Test-Load.ps1 -Scenario focus-8 -DurationSeconds 45 -RecoverySeconds 30`
+then `./tools/Benchmark.ps1 -Analyze artifacts/load/<run>`. Open the printed
+HTML file. Expect eight joins and equipment changes, accepted strikes,
+nonzero kills, tick bounds and sampled timing, and zero remaining players
+and backlog. Inspect the volley count. A short run can miss a synchronized
+attack. The full task requires at least two fighters in one volley.
+
+Run `./tools/Measure-Replication.ps1 -Scaling` and analyze the printed
+directory. Expect ten paired layouts, matching movement counts within
+each pair and the cost of sampling. Check that the normal baseline remains
+unchanged. No Unity Editor steps apply.
 
 ## Load Tooling
 

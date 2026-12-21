@@ -42,6 +42,11 @@ namespace Mmorpg.Client.Gameplay
 
         public bool IsConfigured { get; private set; }
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public bool TryGetNewestState(out uint tick, out PlayerMovementState pose) =>
+            presenter.TryGetNewestState(out tick, out pose);
+#endif
+
         // Whether snapshots drive the pose; otherwise the reliable pose applies as it is.
         public bool IsDriven
         {

@@ -1,0 +1,24 @@
+{
+  "description": "Development World 2 route. Four passive melee targets in the meadow south of town.",
+  "mode": "full-stack",
+  "workload": "lifecycle",
+  "shardId": "local-shard-1",
+  "worldId": "development-world-2",
+  "generator": {
+    "bots": 1,
+    "duration-seconds": 1
+  },
+  "worldVariant": {
+    "areas": [
+      {
+        "name": "meadow-duel",
+        "actorId": "mob.grey_wolf",
+        "minimumX": 4,
+        "minimumZ": -50,
+        "maximumX": 12,
+        "maximumZ": -42,
+        "count": 4
+      }
+    ]
+  }
+}

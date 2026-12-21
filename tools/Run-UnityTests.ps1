@@ -23,7 +23,9 @@ param(
     [ValidateSet("Release", "Development")]
     [string]$PlayerBuild = "Release",
     # Checks that Unity is installed and the project is closed, and runs no test.
-    [switch]$Preflight
+    [switch]$Preflight,
+    # Opt in to a graphics device for rendered Play Mode evidence.
+    [switch]$WithGraphics
 )
 
 $ErrorActionPreference = "Stop"
@@ -138,6 +140,9 @@ foreach ($platformName in $Platform) {
         }
     }
 
+    if ($WithGraphics) {
+        $arguments = @($arguments | Where-Object { $_ -ne "-nographics" })
+    }
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = if ($useCliForPlatform) { $UnityCliPath } else { $UnityEditorPath }
     $startInfo.Arguments = ($arguments | ForEach-Object { ConvertTo-ProcessArgument $_ }) -join ' '

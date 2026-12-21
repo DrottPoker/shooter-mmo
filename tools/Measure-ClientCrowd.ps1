@@ -56,6 +56,12 @@ param(
     # Sample memory after the standalone recording, after the bots leave and after they return.
     [ValidateRange(0, 5)]
     [int]$MemoryCycles = 0,
+    # Walk through town, equip a sword, reload the World and replay a live encounter twice.
+    [switch]$Route,
+    # Verify a short route on a busy machine. Never issue a comparison table.
+    [switch]$CheckRoute,
+    # Retry a functional check with the existing local benchmark player.
+    [switch]$ReusePlayer,
     # How often a disturbed run is repeated.
     [int]$Attempts = 3,
     # With -Platform Editor: how long the stack and the bots stay up.
@@ -77,6 +83,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if ($CheckRoute) {
+    $Route = $true
+    $Attempts = 1
+    if (-not $PSBoundParameters.ContainsKey("Bots")) { $Bots = @("12") }
+    if (-not $PSBoundParameters.ContainsKey("Seconds")) { $Seconds = 10 }
+}
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $projectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
 $standalone = $PlayerBuild -eq "StandaloneRelease"
@@ -85,9 +97,9 @@ $runUnityTests = Join-Path $PSScriptRoot "Run-UnityTests.ps1"
 $logRoot = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-client-crowd\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 $gameServiceUrl = "http://localhost:5000"
 $gameServicePort = 5000
-$shardId = "local-shard-2"
-$worldId = "development-world-1"
-$udpPort = 27016
+$shardId = if ($Route) { "local-shard-1" } else { "local-shard-2" }
+$worldId = if ($Route) { "development-world-2" } else { "development-world-1" }
+$udpPort = if ($Route) { 27015 } else { 27016 }
 $category = "ClientCrowd"
 # Release builds, so the services and the bots, which share the machine with the client, take
 # as little of it as they can.
@@ -98,7 +110,7 @@ $generatorExe = Join-Path $repositoryRoot "tools\StackStressGenerator\bin\Releas
 $mobTemplatePath = Join-Path $repositoryRoot "tools\load\client-crowd-mobs.json"
 # The variables the crowd test reads.
 $crowdVariables = @("MMORPG_CROWD_MODE", "MMORPG_CROWD_BOTS", "MMORPG_CROWD_SECONDS", "MMORPG_CROWD_RESULTS", "MMORPG_CROWD_LABEL",
-    "MMORPG_CROWD_STANDING", "MMORPG_CROWD_RETURN", "MMORPG_CROWD_MEMORY_CYCLES", "MMORPG_CROWD_MOBS", "MMORPG_CROWD_MOB_ACTOR")
+    "MMORPG_CROWD_STANDING", "MMORPG_CROWD_RETURN", "MMORPG_CROWD_MEMORY_CYCLES", "MMORPG_CROWD_MOBS", "MMORPG_CROWD_MOB_ACTOR", "MMORPG_CROWD_ROUTE")
 # How long the bodies of stopped bots stay, 20 s, and a margin.
 $bodySeconds = 25
 # The clean logouts after which the churn runs steadily.
@@ -282,7 +294,7 @@ function Start-LoadMonitor([string]$Path) {
         $previous = @{}
         $null = Get-ForeignLoadSample $OwnProjectPath $previous $RootProcessId
         $last = [DateTime]::UtcNow
-        "utc,foreignProcessors,foreignGpuPercent,processorPercent,playerPrivateMegabytes,playerWorkingSetMegabytes,foreign" | Set-Content -LiteralPath $OutputPath
+        "utc,foreignProcessors,foreignGpuPercent,processorPercent,playerPrivateMegabytes,playerWorkingSetMegabytes,foreign,playerDedicatedGpuMiB" | Set-Content -LiteralPath $OutputPath
         while ($true) {
             Start-Sleep -Seconds 2
             $sample = Get-ForeignLoadSample $OwnProjectPath $previous $RootProcessId
@@ -295,8 +307,16 @@ function Start-LoadMonitor([string]$Path) {
                 Select-Object -First 1
             $private = if ($player) { ($player.PrivateMemorySize64 / 1MB).ToString("F0", $invariant) } else { "" }
             $working = if ($player) { ($player.WorkingSet64 / 1MB).ToString("F0", $invariant) } else { "" }
+            $dedicated = ""
+            if ($player) {
+                $adapters = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Filter "Name LIKE 'pid_$($player.Id)_%'" -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -like "pid_$($player.Id)_*" -and $null -ne $_.DedicatedUsage })
+                if ($adapters.Count -gt 0) {
+                    $dedicated = (($adapters | Measure-Object DedicatedUsage -Sum).Sum / 1MB).ToString("F1", $invariant)
+                }
+            }
             $foreign = @($sample.Names) + @($sample.GpuNames | ForEach-Object { "gpu:" + $_ })
-            [string]::Format($invariant, "{0:o},{1:F2},{2:F1},{3},{4},{5},{6}", $now, $processors, $sample.GpuPercent, $processor, $private, $working, ($foreign -join " ")) |
+            [string]::Format($invariant, "{0:o},{1:F2},{2:F1},{3},{4},{5},{6},{7}", $now, $processors, $sample.GpuPercent, $processor, $private, $working, ($foreign -join " "), $dedicated) |
                 Add-Content -LiteralPath $OutputPath
         }
     }
@@ -341,6 +361,9 @@ function Start-Bots([string]$Kind, [int]$Count) {
         "--ActiveSimulationBots:AuthorityUrl", "http://127.0.0.1:$gameServicePort",
         "--ActiveSimulationBots:ShardId", $shardId
     ) + @(ConvertTo-BotArguments (Get-CrowdBotSettings $Kind $Count))
+    if ($Route) {
+        $arguments += @("--ActiveSimulationBots:IdleChance", "0.85", "--ActiveSimulationBots:Seed", "1337")
+    }
     $script:botProcess = Start-StackProcess $script:botName "dotnet" $arguments @{ ACTIVE_SIMULATION_BOTS_SECRET = $botSecret } $logRoot $repositoryRoot
 }
 
@@ -397,7 +420,7 @@ function Use-ArenaWorker([string]$Name, [string]$WorldDataPath) {
     Write-Step $(if ($WorldDataPath) { "Starting the stress arena worker on the World variant." } else { "Starting the stress arena worker." })
     $environment = @{
         DOTNET_ENVIRONMENT = "Development"
-        SIMULATION_WORKER_ID = "local-simulation-worker-2"
+        SIMULATION_WORKER_ID = $(if ($Route) { "local-simulation-worker-1" } else { "local-simulation-worker-2" })
         SIMULATION_SHARD_ID = $shardId
         SIMULATION_WORLD_ID = $worldId
         SIMULATION_WORKER_UDP_PORT = "$udpPort"
@@ -431,7 +454,12 @@ function New-MobVariant([int]$Count) {
     $folder = Join-Path $logRoot "mobs-$Count"
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     $scenarioPath = Join-Path $folder "client-crowd-mobs-$Count.json"
-    [IO.File]::WriteAllText($scenarioPath, (New-MobVariantScenario $mobTemplate $Count))
+    if ($Route) {
+        Copy-Item -LiteralPath (Join-Path $repositoryRoot "tools\load\client-route.json") -Destination $scenarioPath
+    }
+    else {
+        [IO.File]::WriteAllText($scenarioPath, (New-MobVariantScenario $mobTemplate $Count))
+    }
     $log = Join-Path $folder "world-variant-command.log"
     $exit = Invoke-Logged $generatorExe @("world-variant", "--scenario", $scenarioPath, "--run-folder", $folder) $log
     $output = (Read-SharedText $log).Trim()
@@ -449,7 +477,30 @@ function New-MobVariant([int]$Count) {
 
 # Answers a request of the crowd test: the bots leave, or the same bots come again.
 function Invoke-CrowdRequest($Request, [string]$Mode, [int]$Count) {
-    if ($Mode -eq "crowd" -and $Request.Request -eq "depart") {
+    if ($Route -and $Request.Request -eq "sword") {
+        $id = [Guid]::ParseExact([IO.File]::ReadAllText($Request.Path), "D")
+        $start = [Diagnostics.ProcessStartInfo]::new("dotnet", "`"$gameServiceDll`" --dev-items-grant $id weapon.iron_sword 1 permanent")
+        $start.WorkingDirectory = $repositoryRoot
+        $start.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Development"
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $grant = [Diagnostics.Process]::Start($start)
+        try {
+            # The development CLI returns a character list. Keep it out of the evidence.
+            $stdout = $grant.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+            $stderr = $grant.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
+            if (-not $grant.WaitForExit(45000) -or $grant.ExitCode -ne 0) { throw "Offline route equipment grant failed." }
+            $stdout.Wait()
+            $stderr.Wait()
+        }
+        finally {
+            if (-not $grant.HasExited) { $grant.Kill(); $null = $grant.WaitForExit(10000) }
+            $grant.Dispose()
+        }
+    }
+    elseif ($Mode -eq "crowd" -and $Request.Request -eq "depart") {
         Write-Step "The test asks the bots to leave; stopping them."
         Stop-Bots
     }
@@ -473,7 +524,13 @@ function Invoke-CrowdUnityRun([string]$RunFolder, [string]$Mode, [int]$Count) {
     $shown = 0
     try {
         $null = $runner.AddCommand($runUnityTests)
-        $null = $runner.AddParameter("Platform", [string[]]@("StandaloneWindows64"))
+        if ($Route -and $Platform -eq "Editor") {
+            $null = $runner.AddParameter("Platform", [string[]]@("PlayMode"))
+            $null = $runner.AddParameter("WithGraphics", $true)
+        }
+        else {
+            $null = $runner.AddParameter("Platform", [string[]]@("StandaloneWindows64"))
+        }
         $null = $runner.AddParameter("PlayerBuild", $PlayerBuild)
         $null = $runner.AddParameter("ProjectPath", $projectPath)
         $null = $runner.AddParameter("TestCategory", $category)
@@ -530,7 +587,7 @@ function Invoke-StandaloneCrowd([string]$RunFolder, [int]$Count) {
     try {
         $deadline = (Get-Date).AddSeconds($Seconds + 300 + 380 * $MemoryCycles)
         while (-not $process.WaitForExit(500)) {
-            if ($MemoryCycles -gt 0) {
+            if ($MemoryCycles -gt 0 -or $Route) {
                 foreach ($request in @(Get-PendingCrowdRequests $RunFolder)) {
                     Invoke-CrowdRequest $request "crowd" $Count
                     Complete-CrowdRequest $request
@@ -578,8 +635,13 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
             throw "The worker of the Mob variant ended; its log is in '$logRoot'."
         }
 
-        Write-Step "Waiting until no other program uses the processor or the graphics card."
-        Wait-QuietMachine
+        if ($CheckRoute) {
+            Write-Step "Functional route check only. No baseline comparison."
+        }
+        else {
+            Write-Step "Waiting until no other program uses the processor or the graphics card."
+            Wait-QuietMachine
+        }
         $label = if ($mode -eq "crowd") { "player-$Count-$attempt" } else { "player-$mode-$Count-$attempt" }
         $runFolder = Join-Path $logRoot $label
         New-Item -ItemType Directory -Force -Path $runFolder | Out-Null
@@ -587,6 +649,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         $script:monitor = Start-LoadMonitor $loadPath
         $values = @{
             MMORPG_CROWD_MODE = $mode
+            MMORPG_CROWD_ROUTE = $(if ($CheckRoute) { "check" } elseif ($Route) { "1" } else { "0" })
             MMORPG_CROWD_BOTS = $(if ($mode -eq "crowd") { "$Count" } elseif ($mode -eq "churn") { "$churnMinimum" } else { "0" })
             MMORPG_CROWD_SECONDS = "$Seconds"
             MMORPG_CROWD_RESULTS = $runFolder
@@ -601,7 +664,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
             [Environment]::SetEnvironmentVariable($name, $values[$name])
         }
 
-        Write-Step "Measuring $what in the IL2CPP player ($PlayerBuild), attempt $attempt."
+        Write-Step "Measuring $what on $Platform ($PlayerBuild), attempt $attempt."
         $testPassed = $false
         $monitorFailure = $null
         try {
@@ -628,7 +691,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
 
         # The test player logs to its own file, which the next player start replaces.
         $playerLog = Get-UnityPlayerLogPath $projectPath
-        if (Test-Path -LiteralPath $playerLog) {
+        if ($Platform -eq "Player" -and (Test-Path -LiteralPath $playerLog)) {
             Copy-Item -LiteralPath $playerLog -Destination (Join-Path $runFolder "player.log") -Force
         }
 
@@ -673,6 +736,12 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
 
         $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+        if ($Route) {
+            Assert-CrowdRoute $result $Count
+            if ($ReusePlayer -and ($result.commit -ne $existing.commit -or -not $result.diagnosticOnly)) {
+                throw "The player result does not match the saved diagnostic build."
+            }
+        }
         if ($standalone -and ($result.developmentBuild -ne $false -or $result.runtime -ne "IL2CPP" -or
                 $result.fewestShownBots -lt $Count -or $result.expectedBots -ne $Count)) {
             throw "Expected a non-development IL2CPP release with the full crowd."
@@ -687,6 +756,14 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
 
         if ($result.standing) {
             $windows += [pscustomobject]@{ Key = "Standing"; Name = "$(if ($mode -eq 'crowd') { 'standing' } else { $mode }) recording"; Start = (ConvertFrom-UtcText $result.recordingStartUtc); End = (ConvertFrom-UtcText $result.recordingEndUtc); After = 2.0 }
+        }
+
+        if ($Route) {
+            # The player writes its result immediately after the final replay.
+            $windows += [pscustomobject]@{
+                Key = "Route"; Name = "route after standing"; Start = (ConvertFrom-UtcText $result.recordingEndUtc)
+                End = [IO.File]::GetLastWriteTimeUtc($resultPath); After = $LoadSampleGapSeconds
+            }
         }
 
         if ($result.returnArrival.measured) {
@@ -709,6 +786,11 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
 
         $problem = Get-LoadProblem $windows $LoadSampleGapSeconds $DisturbedProcessors $DisturbedGpuPercent
+        if ($CheckRoute) {
+            if ($null -ne $problem) { Write-Step "Background warning: $problem" }
+            Write-Step "Verified the route and both replays. Diagnostic data: $resultPath"
+            return [pscustomobject]@{ Folder = $runFolder }
+        }
         if ($null -ne $problem) {
             Write-Step "Attempt ${attempt}: $problem; repeating it."
             continue
@@ -750,7 +832,11 @@ try {
     $botSizes = @(ConvertTo-CrowdNumbers $Bots "-Bots" 1 1000)
     $mobSizes = @(ConvertTo-CrowdNumbers $Mobs "-Mobs, four areas of at most 256 Mobs each," 1 1024)
     $kinds = @(ConvertTo-CrowdKinds $Only)
-    if ($MemoryCycles -gt 0 -and -not $standalone) {
+    if ($Route) {
+        if ($Platform -eq "Player" -and -not $standalone) { throw "-Route needs -Platform Editor or -PlayerBuild StandaloneRelease." }
+        $kinds = @("Standing")
+    }
+    if ($MemoryCycles -gt 0 -and -not ($standalone -or $Route)) {
         throw "-MemoryCycles requires -PlayerBuild StandaloneRelease."
     }
     if ($standalone -and ($Platform -ne "Player" -or $kinds.Count -ne 1 -or $kinds[0] -ne "Standing")) {
@@ -764,11 +850,25 @@ try {
     $mobActor = Get-MobVariantActor $mobTemplate
     $measureCrowd = $kinds -contains "Standing" -or $kinds -contains "Arrival"
     $needsBots = $Platform -eq "Editor" -or $measureCrowd -or $kinds -contains "Churn"
-    $needsVariant = $Platform -eq "Player" -and $kinds -contains "Mobs"
-    if ($Platform -eq "Player") {
+    $needsVariant = $Route -or ($Platform -eq "Player" -and $kinds -contains "Mobs")
+    if ($Platform -eq "Player" -or $Route) {
         & $runUnityTests -Preflight -ProjectPath $projectPath | ForEach-Object { Write-Step $_ }
     }
-    if ($standalone) {
+    if ($ReusePlayer) {
+        if (-not ($CheckRoute -and $standalone)) {
+            throw "-ReusePlayer requires -CheckRoute -PlayerBuild StandaloneRelease."
+        }
+        $reportPath = Join-Path $projectPath "Builds\local-release-crowd.build-report.json"
+        $existing = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+        if ($existing.result -ne "Succeeded" -or $existing.environment -ne "local" -or
+            $existing.kind -ne "release" -or $existing.scriptingBackend -ne "IL2CPP" -or
+            -not $existing.commit -or -not (Test-Path -LiteralPath $benchmarkPlayer -PathType Leaf) -or
+            [IO.Path]::GetFullPath($existing.outputPath) -ne [IO.Path]::GetFullPath($benchmarkPlayer)) {
+            throw "Build the local standalone benchmark before retrying."
+        }
+        Write-Step "Retrying with the existing benchmark player from $($existing.commit)."
+    }
+    elseif ($standalone) {
         $builder = Join-Path $projectPath "..\..\tools\Build-Client.ps1"
         & $builder -Environment local -CrowdBenchmark | ForEach-Object { Write-Step $_ }
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $benchmarkPlayer)) {
@@ -824,7 +924,7 @@ try {
     Wait-Until { Test-HttpReady "$gameServiceUrl/health/ready" } "GameService readiness" $gameService (Join-Path $logRoot "game-service.log") $ReadyTimeoutSeconds $logRoot
 
     $exitCode = 0
-    if ($Platform -eq "Editor") {
+    if ($Platform -eq "Editor" -and -not $Route) {
         Use-ArenaWorker "simulation-worker" $null
         Initialize-Bots "Standing" $botSizes[0] $botSizes[0]
         Write-Step "The stack and $($botSizes[0]) bots stay up for $HoldMinutes min. In the open Editor, run LiveStackCrowdPlayModeTests from the Test Runner; it measures the crowd it finds and prints [CROWD] lines. Press Ctrl+C to end earlier."
@@ -835,7 +935,8 @@ try {
     }
     else {
         if ($measureCrowd) {
-            Use-ArenaWorker "simulation-worker" $null
+            $variant = if ($Route) { New-MobVariant 4 } else { $null }
+            Use-ArenaWorker "simulation-worker" $variant
             foreach ($count in $botSizes) {
                 $entry = Measure-CrowdKind "Standing" $count ($kinds -contains "Standing") ($kinds -contains "Arrival") | Select-Object -Last 1
                 if ($null -ne $entry) {
@@ -909,12 +1010,13 @@ finally {
     Pop-Location
 }
 
-if ($results.Count -gt 0) {
+if ($results.Count -gt 0 -and -not $CheckRoute) {
     $table = @(New-CrowdSummary $results $kinds)
     $table | ForEach-Object { Write-Host $_ }
     [IO.File]::WriteAllLines((Join-Path $logRoot "crowd-summary.md"), [string[]]$table)
 }
 
-$verdict = if ($exitCode -eq 0 -and $Platform -eq "Editor") { "held for the Editor" } elseif ($exitCode -eq 0) { "measured" } elseif ($exitCode -eq 1) { "FAILED" } else { "could not run" }
+$verdict = if ($exitCode -eq 0 -and $Platform -eq "Editor" -and -not $Route) { "held for the Editor" } elseif ($exitCode -eq 0) { "measured" } elseif ($exitCode -eq 1) { "FAILED" } else { "could not run" }
+if ($exitCode -eq 0 -and $CheckRoute) { $verdict = "route checked (diagnostic only)" }
 Write-Step "Client crowd $verdict. Logs: $logRoot"
 exit $exitCode

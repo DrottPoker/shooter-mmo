@@ -12,6 +12,9 @@ public sealed record RealtimeDurationSummary(
     // What garbage collection pauses took of the samples; null for a duration that is not
     // watched for them.
     public RealtimeGcPauseShare? GcPauses { get; init; }
+
+    // Available for complete, bounded tick intervals in a performance report.
+    public double? SampleP99Milliseconds { get; init; }
 }
 
 // The samples of a duration during which a garbage collection paused the process, the pause time
@@ -169,7 +172,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
     private readonly DurationAccumulator completedOperations = new();
     private readonly DurationAccumulator joinQueueDelay = new();
     private readonly DurationAccumulator joinFinalization = new();
-    private readonly DurationAccumulator simulationTick = new();
+    private readonly DurationAccumulator simulationTick;
     private readonly GcPauseAccumulator simulationTickGcPauses = new();
     private readonly DurationAccumulator simulationTickCpu = new();
     private readonly DurationAccumulator simulationTickNotRunning = new();
@@ -208,8 +211,9 @@ public sealed class RealtimePerformanceMetrics : IDisposable
 
     // With a GC pause monitor, which it then owns, every interval also counts the pauses one by
     // one.
-    internal RealtimePerformanceMetrics(GcPauseMonitor? gcPauseMonitor)
+    internal RealtimePerformanceMetrics(GcPauseMonitor? gcPauseMonitor, bool captureTickSamples = false)
     {
+        simulationTick = new DurationAccumulator(captureTickSamples);
         this.gcPauseMonitor = gcPauseMonitor;
         networkPollHistogram = CreateHistogram("simulation_worker.loop.network_poll.duration");
         completedOperationsHistogram = CreateHistogram("simulation_worker.loop.completed_operations.duration");
@@ -692,7 +696,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
     // every sample that was being recorded has landed, so the count, the total, the maximum,
     // the buckets, and the tagged samples of one capture describe the same samples. Any thread
     // may record; one thread captures at a time.
-    private sealed class DurationAccumulator
+    private sealed class DurationAccumulator(bool captureSamples = false)
     {
         private static readonly double[] UpperBoundsMilliseconds =
         [
@@ -713,7 +717,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
             double.PositiveInfinity
         ];
 
-        private readonly Slot[] slots = [new Slot(), new Slot()];
+        private readonly Slot[] slots = [new(captureSamples), new(captureSamples)];
         private readonly Lock captureGate = new();
         private long interval;
 
@@ -746,7 +750,11 @@ public sealed class RealtimePerformanceMetrics : IDisposable
             Interlocked.Increment(ref slot.Buckets[FindBucketIndex(milliseconds)]);
             Interlocked.Add(ref slot.TotalMicroseconds, microseconds);
             RaiseMaximum(ref slot.MaximumMicroseconds, microseconds);
-            Interlocked.Increment(ref slot.Samples);
+            long index = Interlocked.Increment(ref slot.Samples) - 1;
+            if (slot.Values is { } values && index < values.Length)
+            {
+                values[index] = milliseconds;
+            }
             if (taggedMicroseconds > 0)
             {
                 Interlocked.Add(ref slot.TaggedMicroseconds, taggedMicroseconds);
@@ -804,12 +812,23 @@ public sealed class RealtimePerformanceMetrics : IDisposable
                     return null;
                 }
 
+                double? sampleP99 = null;
+                if (slot.Values is { } values && capturedSamples <= values.Length)
+                {
+                    // This slot is quiescent until the next reset. Never report a truncated sample.
+                    Array.Sort(values, 0, (int)capturedSamples);
+                    sampleP99 = values[(int)Math.Ceiling(capturedSamples * 0.99) - 1];
+                }
+
                 return new RealtimeDurationSummary(
                     capturedSamples,
                     capturedTotalMicroseconds / 1000d / capturedSamples,
                     FindPercentileUpperBound(capturedBuckets, capturedSamples, 0.95, capturedMaximumMicroseconds),
                     FindPercentileUpperBound(capturedBuckets, capturedSamples, 0.99, capturedMaximumMicroseconds),
-                    capturedMaximumMicroseconds / 1000d);
+                    capturedMaximumMicroseconds / 1000d)
+                {
+                    SampleP99Milliseconds = sampleP99
+                };
             }
         }
 
@@ -852,8 +871,9 @@ public sealed class RealtimePerformanceMetrics : IDisposable
         }
 
         // The samples of one interval.
-        private sealed class Slot
+        private sealed class Slot(bool captureSamples)
         {
+            public readonly double[]? Values = captureSamples ? new double[4096] : null;
             public readonly long[] Buckets = new long[UpperBoundsMilliseconds.Length];
             public int Writers;
             public long Samples;

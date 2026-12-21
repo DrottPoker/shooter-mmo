@@ -25,6 +25,29 @@ function Assert-True([string]$Case, [bool]$Condition) {
 try {
     $null = New-Item -ItemType Directory -Force $root
 
+    $route = [pscustomobject]@{
+        replayVersion = 1
+        packets = 20
+        worldReloadSeconds = 2
+        shownPlayers = @(12, 12, 12)
+        shownMobs = @(4, 4, 4)
+        effects = @(2, 2, 2)
+        phases = @("standing", "inventory", "exploration", "town-entry", "fast-turns", "combat-approach", "combat-live", "combat-replay-1", "combat-replay-2") |
+            ForEach-Object { [pscustomobject]@{ phase = $_; framesMs = @{ count = 10 } } }
+    }
+    Assert-CrowdRoute $route 12
+    foreach ($field in @("shownPlayers", "shownMobs", "effects")) {
+        $route.$field[1]--
+        $refused = $false
+        try { Assert-CrowdRoute $route 12 } catch { $refused = $true }
+        Assert-True "Reject missing $field on replay" $refused
+        $route.$field[1]++
+    }
+    $route.phases[-1].framesMs.count = 0
+    $refused = $false
+    try { Assert-CrowdRoute $route 12 } catch { $refused = $true }
+    Assert-True "Reject missing second replay" $refused
+
     # Lists come as lists or, through powershell -File, as one text with commas.
     Assert-Equal "Sizes as a list" "100 200 400" ((ConvertTo-CrowdNumbers @("100", "200", "400") "-Bots" 1 900) -join " ")
     Assert-Equal "Sizes as one text" "100 200" ((ConvertTo-CrowdNumbers @("100,200") "-Bots" 1 900) -join " ")

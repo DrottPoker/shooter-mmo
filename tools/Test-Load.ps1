@@ -63,7 +63,10 @@ param(
     [string]$BenchmarkId,
     [int]$Seed = 0,
     [ValidateRange(0, 3600)]
-    [int]$WarmupSeconds = 0
+    [int]$WarmupSeconds = 0,
+    # Observe the idle services after the generator exits, outside the steady interval.
+    [ValidateRange(0, 600)]
+    [int]$RecoverySeconds = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -530,6 +533,9 @@ try {
     }
 
     $loadPlan = $planResult.Output | ConvertFrom-Json
+    if ($RecoverySeconds -and (-not $loadPlan.needsGameService -or $RecoverySeconds -lt 30)) {
+        throw "Recovery needs a full stack and at least 30 seconds."
+    }
     # A baseline belongs to its scenario and network profile, so a run under a profile never
     # replaces or compares with the direct one.
     $runNetwork = $loadPlan.network
@@ -726,10 +732,37 @@ try {
         if (-not ((Test-Path -LiteralPath $summaryPath) -and $generatorExit -in @(0, 1, 3, 4))) {
             throw "The generator ended with exit code $generatorExit before it wrote a summary; its log is in '$runFolder'."
         }
+        if ($RecoverySeconds) {
+            Write-Step "Observing recovery for $RecoverySeconds seconds after load."
+            $recovery = [Diagnostics.Stopwatch]::StartNew()
+            $samples = @()
+            do {
+                Assert-LoadActive
+                if ($worker.HasExited -or $null -eq $gameService -or $gameService.HasExited) {
+                    if ($BenchmarkId) { Set-Content -LiteralPath (Join-Path $runFolder "crash") -Value "Recovery" }
+                    throw "A service exited during recovery."
+                }
+                $worker.Refresh()
+                $gameService.Refresh()
+                $samples += [ordered]@{
+                    utc = Get-UtcStamp
+                    requestedSeconds = $RecoverySeconds
+                    seconds = $recovery.Elapsed.TotalSeconds
+                    workerBytes = $worker.WorkingSet64
+                    gameServiceBytes = $gameService.WorkingSet64
+                    ready = Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready"
+                    online = Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId
+                }
+                ConvertTo-Json -InputObject $samples | Set-Content -Encoding utf8 -LiteralPath (Join-Path $runFolder "recovery.json")
+                if ($samples[-1].seconds -ge $RecoverySeconds) { break }
+                Start-Sleep -Seconds 5
+            } while ($true)
+        }
     }
 }
 catch {
     Write-Step "The load run could not run: $($_.Exception.Message)"
+    $generatorExit = $null
     $exitCode = 2
 }
 finally {

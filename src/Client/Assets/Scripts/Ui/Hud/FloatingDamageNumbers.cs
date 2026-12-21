@@ -23,6 +23,9 @@ namespace Mmorpg.Client.Ui
         private readonly Stack<TextMeshProUGUI> idleTexts = new Stack<TextMeshProUGUI>();
         private readonly RectTransform layer;
         private readonly TextCatalog texts;
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public int CreatedEffects { get; private set; }
+#endif
 
         public FloatingDamageNumbers(RectTransform worldLayer, TextCatalog uiTexts)
         {
@@ -113,6 +116,9 @@ namespace Mmorpg.Client.Ui
         // The oldest number makes room when too many fly at once.
         private void Show(ulong targetEntityId, Vector3 anchor, DamageNumberLook look)
         {
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+            CreatedEffects++;
+#endif
             if (numbers.Count >= MaximumDamageNumbers)
             {
                 var oldest = numbers[0];

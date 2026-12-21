@@ -57,7 +57,7 @@ namespace Mmorpg.Client.Networking
         }
 
         // A combatant has presence as a spawned player, a spawned world actor, or the controlled
-        // entity, which the worker never spawns for its own client.
+        // entity, even when its own spawn is absent.
         public bool HasCombatantPresence(ulong entityId, ulong controlledEntityId)
         {
             return players.ContainsKey(entityId)

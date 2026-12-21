@@ -11,7 +11,10 @@ public sealed record StressWorkerDuration(
     double AverageMs,
     double P95Ms,
     double P99Ms,
-    double MaximumMs);
+    double MaximumMs)
+{
+    public double? SampleP99Ms { get; init; }
+}
 
 // The messages of one kind in a worker interval and their bytes.
 public sealed record StressWorkerMessageCount(long Messages, long Bytes);

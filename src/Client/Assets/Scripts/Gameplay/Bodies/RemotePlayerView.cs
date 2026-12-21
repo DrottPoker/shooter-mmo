@@ -27,6 +27,20 @@ namespace Mmorpg.Client.Gameplay
 
         public ulong NetworkEntityId { get; private set; }
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        internal RealtimeEntitySpawn ReplaySpawn(RealtimeCharacterAppearance appearance)
+        {
+            if (!movement.TryGetNewestState(out var tick, out var pose))
+            {
+                throw new System.InvalidOperationException("Missing remote player pose at capture.");
+            }
+            var state = new RealtimePlayerState(pose.PositionX, pose.PositionY, pose.PositionZ,
+                pose.VelocityX, pose.VelocityY, pose.VelocityZ, pose.YawDegrees, pose.IsGrounded);
+            return new RealtimeEntitySpawn(NetworkEntityId, RealtimeEntityKind.Player, PersistentId,
+                DisplayName, ArchetypeId, tick, state, appearance);
+        }
+#endif
+
         // Whether the presented pose ran out of snapshots while this player moved.
         public bool IsMovementStarved
         {

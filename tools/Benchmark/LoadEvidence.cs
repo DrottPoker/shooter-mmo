@@ -62,12 +62,12 @@ internal static class LoadEvidence
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "summary.json")));
             var data = summary.RootElement;
-            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), task.Network);
+            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), task.Network, workload.WorkerOnly);
             try
             {
                 if (data.GetProperty("scenario").GetString() != task.Scenario ||
                     data.GetProperty("workload").GetString() != workload.Profile ||
-                    data.GetProperty("mode").GetString() != "full-stack" ||
+                    data.GetProperty("mode").GetString() != (workload.WorkerOnly ? "worker-only" : "full-stack") ||
                     data.GetProperty("bots").GetInt32() != workload.Bots ||
                     data.GetProperty("steadySeconds").GetDouble() != task.DurationSeconds ||
                     data.GetProperty("commit").GetString() != stamp.Commit ||
@@ -89,6 +89,18 @@ internal static class LoadEvidence
                     return Flag(evidence, Verdict.Incomplete, "Missing final judgment or mismatched workload.");
                 }
                 Activity(report, data, evidence.Activity);
+                if (report.TryGetProperty("steadyStartedAt", out var start) && start.ValueKind == JsonValueKind.String)
+                {
+                    var issue = ServerMeasurements.Collect(directory, report, evidence.Values, task.RecoverySeconds);
+                    if (issue != null)
+                    {
+                        evidence = Flag(evidence, issue.Value.Status, issue.Value.Reason);
+                    }
+                }
+                else if (task.RecoverySeconds > 0)
+                {
+                    evidence = Flag(evidence, Verdict.Incomplete, "Missing measurement window.");
+                }
                 if (attempt.Status == "invalid" || data.GetProperty("result").GetString() == "could not measure")
                 {
                     return Flag(evidence, Verdict.Invalid, "Load tool could not measure.");
@@ -124,7 +136,7 @@ internal static class LoadEvidence
             Reasons = [.. evidence.Reasons, reason]
         };
 
-    internal static Observation Judge(Sample sample, JsonElement entries, string network)
+    internal static Observation Judge(Sample sample, JsonElement entries, string network, bool workerOnly = false)
     {
         var result = new Observation(sample, Verdict.Passed, [], [], []);
         HashSet<string> seen = [];
@@ -170,7 +182,7 @@ internal static class LoadEvidence
                         FormattableString.Invariant($"{key} {value} misses {limit} {rule.Unit}."));
                 }
             }
-            else if (!passed || key is "generator_poll_lateness_p99_ms" or "item_invariant_violations" ||
+            else if (!passed || key == "generator_poll_lateness_p99_ms" || key == "item_invariant_violations" && !workerOnly ||
                 key == "network_proxy_lateness_p99_ms" && network != "none")
             {
                 result = Flag(result, validity ? Verdict.Invalid : Verdict.Incomplete, $"Missing {key} measurement.");
@@ -178,23 +190,59 @@ internal static class LoadEvidence
         }
     }
 
-    private static void Activity(JsonElement report, JsonElement summary, Dictionary<string, int> activity)
+    internal static void Activity(JsonElement report, JsonElement summary, Dictionary<string, int> activity)
     {
         var bots = report.GetProperty("bots");
         activity["joined"] = bots.GetProperty("joinedBots").GetInt32();
         activity["completed"] = bots.GetProperty("completedBots").GetInt32();
         var operations = report.GetProperty("gameplay").GetProperty("operations");
         activity["operations"] = operations.EnumerateObject().Sum(o => o.Value.GetProperty("successes").GetInt32());
+        int Successes(string name) => operations.TryGetProperty(name, out var action)
+            ? action.GetProperty("successes").GetInt32() : 0;
+        activity["inventory"] = Successes("item_relocate");
+        activity["deposits"] = Successes("corpse_deposit");
+        activity["loot"] = Successes("corpse_loot_partial");
+        activity["equip"] = Successes("equip");
+        activity["chat"] = Successes("shard_chat");
+        if (report.GetProperty("gameplay").TryGetProperty("chatDeliveries", out var deliveries))
+        {
+            activity["deliveries"] = deliveries.GetInt32();
+        }
+        if (report.TryGetProperty("outage", out var outage) && outage.ValueKind == JsonValueKind.Object)
+        {
+            activity["recovery"] = outage.GetProperty("firstDurableSuccessAfterReadySeconds").ValueKind == JsonValueKind.Number &&
+                outage.GetProperty("botsWithOneNoticeEach").GetInt32() == activity["joined"] ? 1 : 0;
+        }
         if (report.TryGetProperty("playing", out var playing) && playing.ValueKind == JsonValueKind.Object)
         {
             var moves = playing.GetProperty("steadyCounters");
-            int Successes(string name) => operations.TryGetProperty(name, out var action)
-                ? action.GetProperty("successes").GetInt32() : 0;
             activity["strike"] = Successes("ability.heavy_strike");
             activity["mend"] = Successes("ability.mend");
-            activity["steps"] = moves.GetProperty("walkerRepositions").GetInt32();
+            if (playing.TryGetProperty("peakVolley", out var volley))
+            {
+                activity["volley"] = volley.GetInt32();
+            }
+            if (moves.TryGetProperty("walkerRepositions", out var steps))
+            {
+                activity["steps"] = steps.GetInt32();
+            }
             activity["yields"] = moves.GetProperty("gatherYields").GetInt32();
             activity["sales"] = moves.GetProperty("vendorSales").GetInt32();
+            if (playing.TryGetProperty("roles", out var roles))
+            {
+                foreach (var role in roles.EnumerateObject())
+                {
+                    activity["roles." + role.Name] = role.Value.GetInt32();
+                }
+            }
+            foreach (string key in new[] { "leaves", "rejoinsBody", "rejoinsSaved", "kills", "botDeaths",
+                "rejoinChecksFailed", "traderItemMoves", "lootRefusedOwned", "walkerExplorations", "mobDamageTaken" })
+            {
+                if (moves.TryGetProperty(key, out var value))
+                {
+                    activity[key] = value.GetInt32();
+                }
+            }
         }
         if (summary.TryGetProperty("burst", out var burst) && burst.ValueKind == JsonValueKind.Object)
         {

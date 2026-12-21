@@ -81,8 +81,13 @@ namespace Mmorpg.Client.Editor
             var kind = ClientBuildKindSettings.For(request.Stamp.Kind);
             BuildReport report;
             ClientBuildFile.Request = request;
+            var originalTimings = PlayerSettings.enableFrameTimingStats;
             try
             {
+                if (crowdBenchmark)
+                {
+                    PlayerSettings.enableFrameTimingStats = true;
+                }
                 using (kind.Apply())
                 {
                     report = BuildPipeline.BuildPlayer(options);
@@ -90,6 +95,10 @@ namespace Mmorpg.Client.Editor
             }
             finally
             {
+                if (crowdBenchmark)
+                {
+                    PlayerSettings.enableFrameTimingStats = originalTimings;
+                }
                 ClientBuildFile.Request = null;
                 ClientBuildFile.Delete();
             }

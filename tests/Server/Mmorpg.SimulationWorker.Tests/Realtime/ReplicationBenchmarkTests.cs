@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.Testing;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
@@ -17,7 +19,15 @@ internal sealed record ReplicationRunResult(
     DateTime Date,
     ReplicationMachine Machine,
     string DeterministicFingerprint,
-    IReadOnlyList<ReplicationLayoutResult> Layouts);
+    IReadOnlyList<ReplicationLayoutResult> Layouts)
+{
+    public TickSamplingCost? TickSampling { get; init; }
+}
+
+internal sealed record TickSamplingCost(double[] HistogramOnlyNs, double[] HistogramAndSamplesNs)
+{
+    public double ExtraNsPerTick => HistogramAndSamplesNs.Average() - HistogramOnlyNs.Average();
+}
 
 internal sealed record ReplicationMachine(
     string Cpu,
@@ -43,7 +53,8 @@ public sealed class ReplicationBenchmarkTests
     public void MeasureTheReplicationLayouts()
     {
         var results = new List<ReplicationLayoutResult>();
-        foreach (var layout in ReplicationLayout.Measured)
+        bool scaling = Environment.GetEnvironmentVariable("MMORPG_REPLICATION_SCALING") == "1";
+        foreach (var layout in scaling ? ReplicationLayout.Scaling() : ReplicationLayout.Measured)
         {
             // Every layout runs twice and the second run counts. The ticks follow each other
             // without a pause, so in a first run the runtime is still compiling the optimized
@@ -78,7 +89,10 @@ public sealed class ReplicationBenchmarkTests
                     ? load
                     : null),
             Fingerprint(results),
-            results);
+            results)
+        {
+            TickSampling = scaling ? MeasureTickSampling() : null
+        };
         var json = JsonSerializer.Serialize(run, SerializerOptions);
         var path = Environment.GetEnvironmentVariable("MMORPG_REPLICATION_RESULT");
         if (!string.IsNullOrWhiteSpace(path))
@@ -94,6 +108,59 @@ public sealed class ReplicationBenchmarkTests
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
         Assert.All(results, result => Assert.Equal(0, result.Deterministic.DroppedSnapshotPackets));
+    }
+
+    [Fact]
+    public void ScalingKeepsPopulationAndMovementPaired()
+    {
+        var groups = ReplicationLayout.Scaling().GroupBy(layout => layout.PlayerCount).ToArray();
+        Assert.Equal([100, 250, 500, 750, 1000], groups.Select(group => group.Key));
+        foreach (var group in groups)
+        {
+            var pair = group.ToArray();
+            Assert.Equal(2, pair.Length);
+            Assert.Equal(pair[0].Seed, pair[1].Seed);
+            Assert.Equal(pair[0].MovingPlayerShare, pair[1].MovingPlayerShare);
+            Assert.True(pair[0].Players[0].Start.HalfSizeX > pair[1].Players[0].Start.HalfSizeX);
+        }
+    }
+
+    private static TickSamplingCost MeasureTickSampling()
+    {
+        // Same 300-sample intervals and capture cost in both arms. Alternate order after warmup.
+        var ticks = Enumerable.Range(0, 300).Select(i => TimeSpan.FromTicks(70000 + i * 1193 % 320000)).ToArray();
+        var budget = TimeSpan.FromMilliseconds(33.34);
+        double Cost(bool enabled)
+        {
+            using var metrics = new RealtimePerformanceMetrics(null, captureTickSamples: enabled);
+            var watch = Stopwatch.StartNew();
+            for (int window = 0; window < 200; window++)
+            {
+                foreach (var sample in ticks)
+                {
+                    metrics.RecordSimulationTick(sample, budget);
+                }
+                metrics.CaptureAndReset();
+            }
+            return watch.Elapsed.TotalNanoseconds / (ticks.Length * 200);
+        }
+        Cost(false);
+        Cost(true);
+        double[] off = new double[8], on = new double[8];
+        for (int i = 0; i < off.Length; i++)
+        {
+            if (i % 2 == 0)
+            {
+                off[i] = Cost(false);
+                on[i] = Cost(true);
+            }
+            else
+            {
+                on[i] = Cost(true);
+                off[i] = Cost(false);
+            }
+        }
+        return new(off, on);
     }
 
     [Fact]

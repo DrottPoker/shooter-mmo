@@ -1,0 +1,6 @@
+{
+  "description": "750 players on the same grounds and role mix as playing-500 for 300 seconds.",
+  "scaleFrom": "playing-500",
+  "bots": 750,
+  "pollThreads": 6
+}

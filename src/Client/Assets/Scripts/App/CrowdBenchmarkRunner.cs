@@ -14,7 +14,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 namespace Mmorpg.Client.App
 {
     // A standalone player has no test runner. Use the same account setup, real join and frame recorder.
-    public sealed class CrowdBenchmarkRunner : MonoBehaviour
+    public sealed partial class CrowdBenchmarkRunner : MonoBehaviour
     {
         private ClientBootstrap client;
         private RealtimeSimulationClient hub;
@@ -27,33 +27,40 @@ namespace Mmorpg.Client.App
             hub = simulation;
         }
 
-        public void SetWorld(WorldSceneContext context)
-        {
-            world = context;
-        }
-
         private void OnDestroy()
         {
             Application.logMessageReceived -= OnMessage;
         }
 
-        private IEnumerator Start()
+#if !UNITY_EDITOR
+        private IEnumerator Start() => Run();
+#endif
+
+        public IEnumerator Run()
         {
             Application.logMessageReceived += OnMessage;
             var folder = Environment.GetEnvironmentVariable("MMORPG_CROWD_RESULTS");
             var label = Environment.GetEnvironmentVariable("MMORPG_CROWD_LABEL");
-            if (Debug.isDebugBuild || !Directory.Exists(folder) || string.IsNullOrEmpty(label)
+            var mode = Environment.GetEnvironmentVariable("MMORPG_CROWD_ROUTE");
+            var route = mode == "1" || mode == "check";
+            if ((!Application.isEditor && Debug.isDebugBuild) || !Directory.Exists(folder) || string.IsNullOrEmpty(label)
                 || label != Path.GetFileName(label)
                 || !int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_BOTS"), out var count)
                 || count < 1 || count > 1000
                 || !int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_SECONDS"), out var seconds)
                 || seconds < 1)
             {
-                Application.Quit(1);
-                yield break;
+                throw new InvalidOperationException("Invalid crowd benchmark settings.");
             }
 
-            Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
+            if (!Application.isEditor)
+            {
+                Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
+            }
+            var path = Path.Combine(folder, "crowd-" + label);
+            string worldScene;
+            float worldLoadSeconds;
+            var stamp = Mmorpg.Client.Core.ClientBuildInfo.Load().Stamp;
             yield return null;
             var deadline = Time.realtimeSinceStartup + 60f;
             while (!client.IsContentReady)
@@ -77,8 +84,14 @@ namespace Mmorpg.Client.App
                 ShardResponse[] shards = null;
                 yield return api.GetShards(url, value => shards = value, _ => shards = null);
                 Require(shards != null, "Could not read the shard list.");
-                var shard = Array.Find(shards, candidate => candidate.id == "local-shard-2");
-                Require(shard != null && shard.isOnline, "Stress arena unavailable.");
+                var shard = Array.Find(shards, candidate => candidate.id == (route ? "local-shard-1" : "local-shard-2"));
+                Require(shard != null && shard.isOnline, "Benchmark shard unavailable.");
+                if (route)
+                {
+                    Require(shard.worldId == "development-world-2", "Route requires Development World 2.");
+                    File.WriteAllText(path + "-sword.request", Guid.Parse(character.id).ToString("D"));
+                    yield return Until(() => File.Exists(path + "-sword.done"), "Offline equipment grant", 60);
+                }
                 Require(WorldSceneCatalog.TryResolveScene(shard.worldId, out var scene, out var error), error);
                 session.SignIn(account);
                 session.Select(character, shard);
@@ -87,24 +100,39 @@ namespace Mmorpg.Client.App
                     character.id, character.name, shard.id, shard.worldId, ticket => true, value => join = value);
                 Require(join.Status == WorldJoinStatus.Joined, "Failed to join the stress arena.");
                 session.EnterWorld(join.Session);
+                var start = Time.realtimeSinceStartup;
                 var load = ClientSceneLoader.LoadWorldScene(scene);
                 yield return load;
                 Require(load.Status == AsyncOperationStatus.Succeeded, "World scene failed to load.");
+                worldLoadSeconds = Time.realtimeSinceStartup - start;
+                worldScene = scene;
             }
 
             var loaded = Time.realtimeSinceStartup;
-            while (world == null || world.LocalPlayer == null || !world.LocalPlayer.IsServerAuthoritative || Shown(world) != count)
+            var arrival = new CrowdFrames();
+            do
             {
-                Require(hub.Session.IsJoined && Time.realtimeSinceStartup - loaded < 120f, "Incomplete crowd.");
+                Require(!failed && hub.Session.IsJoined && Time.realtimeSinceStartup - loaded < 120, "Incomplete crowd.");
                 yield return null;
+                arrival.Sample();
             }
-
+            while (!Ready(count));
+            windows.Add(arrival.End("arrival"));
+            // Capture memory and graphics settings with the full crowd present.
             var result = new Result
             {
                 expectedBots = count,
                 fewestShownBots = count,
-                crowdShownSeconds = Time.realtimeSinceStartup - loaded
+                diagnosticOnly = mode == "check",
+                commit = stamp.Commit,
+                treeDirty = stamp.Dirty,
+                scene = worldScene,
+                worldLoadSeconds = worldLoadSeconds,
+                crowdShownSeconds = Time.realtimeSinceStartup - loaded,
+                platform = Application.isEditor ? "Editor Play Mode" : "standalone release"
             };
+            Require(hub.Session.IsJoined, "Crowd disconnected.");
+            var standing = new CrowdFrames();
             var measurements = client.Measurements;
             measurements.StartRecording("crowd-" + label, 5f);
             result.recordingStartUtc = Utc();
@@ -113,6 +141,7 @@ namespace Mmorpg.Client.App
             do
             {
                 yield return null;
+                standing.Sample();
                 if (Time.realtimeSinceStartup >= nextCount)
                 {
                     result.fewestShownBots = Mathf.Min(result.fewestShownBots, Shown(world));
@@ -126,7 +155,11 @@ namespace Mmorpg.Client.App
             result.fewestShownBots = Mathf.Min(result.fewestShownBots, Shown(world));
             Require(!failed && hub.Session.IsJoined && result.fewestShownBots == count, "The crowd shrank or disconnected.");
             result.ownerSnapshotsPerSecond = result.summary.ownerSnapshotFrames / result.summary.durationSeconds;
-            var path = Path.Combine(folder, "crowd-" + label);
+            windows.Add(standing.End("standing"));
+            if (route)
+            {
+                yield return Town(path, result);
+            }
             if (int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_MEMORY_CYCLES"), out var cycles) && cycles > 0)
             {
                 Require(cycles <= 5, "Too many crowd cycles.");
@@ -142,22 +175,43 @@ namespace Mmorpg.Client.App
                 }
             }
 
+            if (route)
+            {
+                yield return Combat(path, result);
+            }
+            result.phases = windows.ToArray();
+            Require(!failed && hub.Session.IsJoined, "Crowd run failed.");
             File.WriteAllText(path + ".json", JsonUtility.ToJson(result, true));
             hub.Session.Abort();
             session.LeaveWorld(session.ActiveSimulationSession.simulationSessionId);
             File.WriteAllText(Path.Combine(folder, "crowd.passed"), "Passed");
-            Application.Quit(failed ? 1 : 0);
+            if (!Application.isEditor)
+            {
+                Application.Quit(failed ? 1 : 0);
+            }
         }
 
         private IEnumerator ChangeCrowd(string request, int expected)
         {
+            var timing = new CrowdFrames();
             File.WriteAllText(request + ".request", Utc());
             var deadline = Time.realtimeSinceStartup + 180f;
-            while (!File.Exists(request + ".done") || CountBots(world, false) != expected || Shown(world) != expected)
+            var nextCheck = 0f;
+            while (true)
             {
                 Require(hub.Session.IsJoined && Time.realtimeSinceStartup < deadline, "Crowd change timed out.");
-                yield return new WaitForSecondsRealtime(0.1f);
+                if (Time.realtimeSinceStartup >= nextCheck)
+                {
+                    if (File.Exists(request + ".done") && CountBots(world, false) == expected && Shown(world) == expected)
+                    {
+                        break;
+                    }
+                    nextCheck = Time.realtimeSinceStartup + 0.1f;
+                }
+                yield return null;
+                timing.Sample();
             }
+            windows.Add(timing.End((expected == 0 ? "departure-" : "return-") + windows.Count));
 
             // Allow time for the mesh grace period and delayed graphics buffer release.
             yield return new WaitForSecondsRealtime(expected == 0 ? 10f : 5f);
@@ -212,7 +266,10 @@ namespace Mmorpg.Client.App
             if (type == LogType.Exception || type == LogType.Assert)
             {
                 failed = true;
-                Application.Quit(1);
+                if (!Application.isEditor)
+                {
+                    Application.Quit(1);
+                }
             }
         }
 
@@ -240,6 +297,18 @@ namespace Mmorpg.Client.App
             public string runtime = "Mono";
 #endif
             public string platform = "standalone release";
+            public string scene;
+            public string commit;
+            public bool treeDirty;
+            public bool diagnosticOnly;
+            public float worldLoadSeconds;
+            public float worldReloadSeconds;
+            public CrowdFrames.Window[] phases;
+            public int replayVersion;
+            public int packets;
+            public int[] effects;
+            public int[] shownMobs;
+            public int[] shownPlayers;
             public bool developmentBuild = Debug.isDebugBuild;
             public int expectedBots;
             public int fewestShownBots;
@@ -247,6 +316,9 @@ namespace Mmorpg.Client.App
             public int screenWidth = Screen.width;
             public int screenHeight = Screen.height;
             public string graphicsDevice = SystemInfo.graphicsDeviceName;
+            public string graphicsApi = SystemInfo.graphicsDeviceType.ToString();
+            public int processorCount = SystemInfo.processorCount;
+            public int systemMemoryMegabytes = SystemInfo.systemMemorySize;
             public string processor = SystemInfo.processorType;
             public string qualityLevel = QualitySettings.names[QualitySettings.GetQualityLevel()];
             public int vSyncCount = QualitySettings.vSyncCount;

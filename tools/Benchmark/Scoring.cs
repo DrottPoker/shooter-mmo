@@ -109,6 +109,7 @@ internal static class Scoring
                 {
                     "joined" or "completed" => workload.Bots,
                     "burst" => workload.BurstAccounts,
+                    "volley" => 2,
                     _ => 1
                 };
                 if (!sample.Activity.TryGetValue(activity, out int count))
@@ -152,6 +153,20 @@ internal static class Scoring
             }
             decimal performance = metrics.Sum(m => m.Weight * Points(m, distributions[m.Name].Median)) / 100;
             score = (verdict == Verdict.Passed ? 60 : 0) + performance * 0.4m;
+            foreach (string name in samples[0].Activity.Keys)
+            {
+                if (samples.All(s => s.Activity.ContainsKey(name)))
+                {
+                    distributions.Add("detail.activity." + name, DistributionOf(samples.Select(s => (decimal)s.Activity[name])));
+                }
+            }
+            foreach (string name in samples[0].Values.Keys.Where(n => n.StartsWith("detail.", StringComparison.Ordinal)))
+            {
+                if (samples.All(s => s.Values.ContainsKey(name)))
+                {
+                    distributions.Add(name, DistributionOf(samples.Select(s => s.Values[name])));
+                }
+            }
         }
         return new(task.Id, verdict, score, distributions, reasons.Distinct().ToArray());
     }

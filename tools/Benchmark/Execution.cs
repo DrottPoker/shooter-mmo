@@ -16,17 +16,42 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         {
             return suite.Tasks;
         }
-        var wanted = suite.Tasks.Where(t => selection == "quick" ? t.Quick : t.Id == selection)
-            .Select(t => t.Id).ToHashSet();
+        var tasks = suite.Tasks.Concat(suite.Studies?.Diagnostics ?? []).ToArray();
+        if (selection.StartsWith("study.", StringComparison.Ordinal) &&
+            suite.Studies?.Groups.TryGetValue(selection[6..], out var group) == true)
+        {
+            var seen = new HashSet<string>();
+            var ordered = new List<BenchmarkTask>();
+            var byId = tasks.ToDictionary(t => t.Id);
+            void Include(string id)
+            {
+                if (!seen.Add(id))
+                {
+                    return;
+                }
+                var task = byId[id];
+                foreach (string dependency in task.DependsOn)
+                {
+                    Include(dependency);
+                }
+                ordered.Add(task);
+            }
+            foreach (string id in group)
+            {
+                Include(id);
+            }
+            return ordered.ToArray();
+        }
+        var wanted = tasks.Where(t => selection == "quick" ? t.Quick : t.Id == selection).Select(t => t.Id).ToHashSet();
         if (wanted.Count == 0)
         {
             throw new InvalidDataException("No matching benchmark tasks.");
         }
-        foreach (var task in suite.Tasks.Reverse().Where(t => wanted.Contains(t.Id)))
+        foreach (var task in tasks.Reverse().Where(t => wanted.Contains(t.Id)))
         {
             wanted.UnionWith(task.DependsOn);
         }
-        return suite.Tasks.Where(t => wanted.Contains(t.Id)).ToArray();
+        return tasks.Where(t => wanted.Contains(t.Id)).ToArray();
     }
 
     internal static IEnumerable<Sample> Samples(BenchmarkTask task) =>

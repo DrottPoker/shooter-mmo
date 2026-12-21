@@ -554,6 +554,38 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        [Category("BenchmarkInputs")]
+        public void ReplaySeedsTheMovingMobAndItsLatestReliableState()
+        {
+            var actors = FixtureTexts.ActorState();
+            Assert.That(actors.TryApplySpawn(Spawn(MobId, RealtimeWorldActorKind.Mob), out var error), Is.True, error);
+            actors.TryGet(MobId, out var entry);
+            var root = new GameObject("Mob");
+            try
+            {
+                var mob = root.AddComponent<MobView>();
+                mob.Initialize(entry);
+                mob.Movement.Configure(TickRateHz, SnapshotRateHz, null, CollisionSettings());
+                ApplyState(actors, mob, entry, 2, true, 3f);
+                mob.PushSnapshot(102, Entity(MobId, 3.5f));
+                var moving = WorldActorPresentationController.ReplaySpawn(entry, mob.Movement);
+                Assert.That(moving.IsMoving, Is.True);
+                Assert.That(moving.PoseTick, Is.EqualTo(102));
+                Assert.That(moving.PositionX, Is.EqualTo(3.5f));
+                Assert.That(moving.StateRevision, Is.EqualTo(2));
+                ApplyState(actors, mob, entry, 3, true, 3.75f);
+                var resting = WorldActorPresentationController.ReplaySpawn(entry, mob.Movement);
+                Assert.That(resting.IsMoving, Is.False);
+                Assert.That(resting.StateRevision, Is.EqualTo(3));
+                Assert.That(resting.PositionX, Is.EqualTo(3.75f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void MobViewsSettleIgnoreUnchangedStatesAndStartAgainAfterHiding()
         {
             var actors = FixtureTexts.ActorState();

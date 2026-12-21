@@ -19,6 +19,13 @@ namespace Mmorpg.Client.Combat
 
         public CombatClientState State { get; } = new CombatClientState();
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public void SeedPresentation(CrowdReplay trace)
+        {
+            trace.SeedCombatants(State.Combatants, State.Owner);
+        }
+#endif
+
         // The entity the local player controls, or 0 outside a session.
         public ulong LocalEntityId => realtimeMovement != null && realtimeMovement.MovementSession != null
             ? realtimeMovement.MovementSession.ControlledEntityId
