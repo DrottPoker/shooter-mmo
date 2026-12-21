@@ -16,7 +16,7 @@ param(
     [Parameter(ParameterSetName = 'Schema')][switch]$Schema
 )
 $ErrorActionPreference = 'Stop'
-$arguments = switch ($PSCmdlet.ParameterSetName) {
+[string[]]$arguments = switch ($PSCmdlet.ParameterSetName) {
     'Quick' { 'run', $Suite, 'quick' }
     'Full' { 'run', $Suite, 'full' }
     'Task' { 'run', $Suite, $Scenario }

@@ -13,6 +13,48 @@ public sealed class BenchmarkExecutionTests : IDisposable
     private EnvironmentStamp Stamp() => new("abc", false, "tree", "build", "content",
         StressMachine.Current(), LoadRunner.Version, Files.Fingerprint(suite));
 
+    [Fact]
+    public void TheLoadProcessDoesNotInheritServiceOrRuntimeOverrides()
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["Path"] = "tools",
+            ["DOCKER_CONTEXT"] = "desktop-linux",
+            ["COMPOSE_PROJECT_NAME"] = "unrelated",
+            ["SimulationWorker__MaxConnections"] = "10",
+            ["SIMULATION_WORKER_MAX_CONNECTIONS"] = "20",
+            ["connectionstrings:postgres"] = "other",
+            ["DOTNET_PROCESSOR_COUNT"] = "1",
+            ["ASPNETCORE_ENVIRONMENT"] = "Production"
+        };
+        LoadRunner.Isolate(environment, "benchmark-owned");
+        Assert.Equal(3, environment.Count);
+        Assert.Equal("tools", environment["Path"]);
+        Assert.Equal("desktop-linux", environment["DOCKER_CONTEXT"]);
+        Assert.Equal("benchmark-owned", environment["COMPOSE_PROJECT_NAME"]);
+    }
+
+    [Fact]
+    public void ServiceInputsSeparateResumeAndHistoryWithoutArchivingTheirValues()
+    {
+        var run = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+        var other = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+        string Settings() => LoadRunner.ServiceSettings(folder.FullName);
+        string initial = Settings();
+        string config = folder.CreateSubdirectory("src/Server/SimulationWorker/bin/Release/net10.0/Config").FullName;
+        File.WriteAllText(Path.Combine(config, "appsettings.Development.json"), "{}");
+        Assert.NotEqual(initial, Settings());
+        var stamp = Stamp() with { Content = Settings() };
+        Execution.Open(run.FullName, suite, stamp, "quick", false);
+        File.WriteAllText(Path.Combine(folder.FullName, ".env"), "SimulationWorker__MaxConnections=10");
+        var changed = stamp with { Content = Settings() };
+        Assert.NotEqual(stamp.Content, changed.Content);
+        Assert.Throws<InvalidDataException>(() => Execution.Open(run.FullName, suite, changed, "quick", true));
+        Execution.Open(other.FullName, suite, changed, "quick", false);
+        Assert.DoesNotContain("MaxConnections", File.ReadAllText(Path.Combine(other.FullName, "execution.json")));
+        Assert.NotEqual(Report.FromRun(run.FullName).Profile, Report.FromRun(other.FullName).Profile);
+    }
+
     [Theory]
     [InlineData("setup-failed")]
     [InlineData("cancelled")]

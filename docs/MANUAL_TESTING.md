@@ -5849,11 +5849,15 @@ Editor steps are required. Run the following in PowerShell.
 
 ```powershell
 ./tools/Benchmark.ps1 -Plan
+./tools/Benchmark.ps1 -Schema | ConvertFrom-Json
+./tools/Benchmark.ps1 -ResultSchema | ConvertFrom-Json
 ./tools/Benchmark.ps1 -Quick
 ./tools/Benchmark.ps1 -History
 ```
 
 Expect the plan to include `server.playing-1000` without starting services.
+Both schemas should parse, with `tasks` in the manifest properties and
+`scores` in the result properties. History should include the new run.
 Quick runs the ten-bot smoke test and prints a run ID and diagnostic score
 on a healthy host. Check the activity, verdicts and measurement warnings
 in the [saved run](BENCHMARK.md#saved-runs). No official total or population

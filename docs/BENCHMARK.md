@@ -59,7 +59,13 @@ Use the run ID printed at startup in place of `<id>`. Repeat the original
 ```
 
 Resume verifies the game commit, working tree fingerprint, Release binaries,
-host, runtime, engine and resolved suite. It retries unmeasured interruptions
+host, runtime, engine and resolved suite. The load process inherits Windows
+host paths and Docker settings. Service overrides come from the load plan.
+The runner fingerprints the services' local `.env` and Release settings
+files without saving their contents. Changes prevent resume and comparison,
+and a change detected during a sample invalidates it.
+
+Resume retries unmeasured interruptions
 or setup errors. Measured failures, critical errors and invalid trials stay
 in the record. Use a fresh run to measure again. Rescore reads local evidence
 with the matching engine and does not start the stack.

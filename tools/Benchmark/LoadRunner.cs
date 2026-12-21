@@ -11,6 +11,65 @@ internal sealed class LoadRunner(string root, string folder)
 {
     internal const string Version = "1.0";
     private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService"];
+    private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SystemRoot", "windir", "SystemDrive", "ComSpec", "Path", "PATHEXT", "PSModulePath",
+        "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "LOCALAPPDATA", "APPDATA",
+        "USERPROFILE", "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH", "HOME", "TEMP", "TMP",
+        "COMPUTERNAME", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "NUMBER_OF_PROCESSORS", "OS"
+    };
+    private string? settings;
+
+    internal static void Isolate(IDictionary<string, string?> environment, string project)
+    {
+        // Keep the host tools and Docker context. Only the load plan may set service overrides.
+        foreach (string key in environment.Keys.ToArray())
+        {
+            if (!HostVariables.Contains(key) && !key.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase))
+            {
+                environment.Remove(key);
+            }
+        }
+        environment["COMPOSE_PROJECT_NAME"] = project;
+    }
+
+    internal static string ServiceSettings(string root)
+    {
+        var inputs = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        void Include(string path)
+        {
+            if (File.Exists(path))
+            {
+                inputs[Path.GetRelativePath(root, path)] = Files.Hash(path);
+            }
+        }
+
+        Include(Path.Combine(root, ".env"));
+        foreach (string project in Projects)
+        {
+            string relative = Path.Combine(project, "bin", "Release", "net10.0");
+            string output = Path.Combine(root, relative);
+            foreach (string folder in new[] { output, Path.Combine(output, "Config") })
+            {
+                Include(Path.Combine(folder, "appsettings.json"));
+                Include(Path.Combine(folder, "appsettings.Development.json"));
+            }
+            // Both services also search upward from the executable if the root has no .env.
+            if (!inputs.ContainsKey(".env"))
+            {
+                for (string? dir = relative; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+                {
+                    string path = Path.Combine(root, dir, ".env");
+                    if (File.Exists(path))
+                    {
+                        Include(path);
+                        break;
+                    }
+                }
+            }
+        }
+        return Files.Fingerprint(inputs);
+    }
 
     internal async Task<EnvironmentStamp> Prepare(ResolvedSuite suite, CancellationToken token)
     {
@@ -43,8 +102,9 @@ internal sealed class LoadRunner(string root, string folder)
         {
             throw new InvalidDataException("Checkout changed while building.");
         }
+        settings = ServiceSettings(root);
         return new(commit, (await Git(token, "status", "--porcelain")).Length != 0, source, build,
-            Files.Fingerprint(content), machine, Version, Files.Fingerprint(suite));
+            Files.Fingerprint(new { content, settings }), machine, Version, Files.Fingerprint(suite));
     }
 
     private async Task<string> Source(CancellationToken token)
@@ -78,7 +138,7 @@ internal sealed class LoadRunner(string root, string folder)
         }
         if (project != null)
         {
-            info.Environment["COMPOSE_PROJECT_NAME"] = project;
+            Isolate(info.Environment, project);
         }
         return Process.Start(info) ?? throw new IOException($"Could not start {file}.");
     }
@@ -121,6 +181,10 @@ internal sealed class LoadRunner(string root, string folder)
 
     internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token)
     {
+        if (ServiceSettings(root) != settings)
+        {
+            throw new InvalidDataException("Service configuration changed before the sample.");
+        }
         string project = "benchmark-" + attempt.Id;
         string raw = Path.Combine(root, "artifacts", "load", project);
         string archive = Directory.CreateDirectory(Path.Combine(folder, attempt.Id)).FullName;
@@ -187,6 +251,11 @@ internal sealed class LoadRunner(string root, string folder)
         if (File.Exists(Path.Combine(archive, "crash")))
         {
             return 3;
+        }
+        if (ServiceSettings(root) != settings)
+        {
+            Console.Error.WriteLine("Service configuration changed during the sample.");
+            return 4;
         }
         if (!File.Exists(Path.Combine(archive, "summary.json")) ||
             !File.Exists(Path.Combine(archive, "generator-report.json")))
