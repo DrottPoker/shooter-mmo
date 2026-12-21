@@ -1621,7 +1621,8 @@ economy audit's `item_operation_pending_too_long`.
 
 Once every process stopped, `StackStressGenerator judge` counts the warning,
 error, and critical lines of `game-service.log`, `simulation-worker.log` and,
-in a [live benchmark](BENCHMARK.md#live-stack), `social-service.log`, and every first line of their `.err.log` files and of the network proxy's
+in a [live benchmark](BENCHMARK.md#live-stack), `social-service.log`, and
+every first line of their `.err.log` files and of the network proxy's
 `network-proxy.err.log` as an error, by message class:
 the service, the level, the logger category, and the message's first line with
 ids, long hexadecimal values, and numbers replaced, cut to 120 characters. The

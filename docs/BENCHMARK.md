@@ -43,8 +43,8 @@ still applies. Never point a workload at an existing game database.
 Use Ctrl+C to cancel. Let the load tool stop its own processes and disposable
 containers. If the engine itself is killed, the load tool notices, stops the
 run and cleans up in the same way. Windows ends the players and the generator
-of a live run with the engine. A task timeout starts cleanup and can take longer than the
-measurement deadline. See `artifacts/load/benchmark-<attempt-id>/` for local
+of a live run with the engine. A task timeout starts cleanup and can take
+longer than the measurement deadline. See `artifacts/load/benchmark-<attempt-id>/` for local
 diagnostics. The runner archives available evidence before retrying Compose
 cleanup. If that cleanup fails, the command reports the error and the saved
 run still records any crash or completed judgment. Keep service logs private.
@@ -215,8 +215,8 @@ diagnostic does not issue the weighted score of a released suite.
   second ends on the next owner snapshot. The terrible profile also needs
   observed outage drops and recovery on both players in windows of 90 seconds
   or longer. Only gaps inside the live window count, because a World load also
-  pauses snapshots. Count gaps from 90 percent of the scheduled outage through its
-  duration plus the response budget. A missing action always fails correlation.
+  pauses snapshots. Count gaps from 90 percent of the scheduled outage
+  through its duration plus the response budget. A missing action always fails correlation.
 
 The participants exchange five clock probes with the server and keep the
 shortest round trip. A participant refuses to start when even that one is
