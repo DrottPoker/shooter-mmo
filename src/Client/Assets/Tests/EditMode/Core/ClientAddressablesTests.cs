@@ -16,9 +16,40 @@ using UnityEditor;
 using UnityEditor.AddressableAssets;
 using UnityEditor.AddressableAssets.Settings;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
+    [SetUpFixture]
+    public sealed class EditModeAddressablesScope
+    {
+        private const string RuntimePath = Addressables.kAddressablesRuntimeDataPath;
+        private string previousPath;
+
+        [OneTimeSetUp]
+        public void UseProjectAssets()
+        {
+            // A previous player build can leave a packed catalog in Library.
+            previousPath = SessionState.GetString(RuntimePath, "");
+            var guid = AssetDatabase.AssetPathToGUID(AddressableAssetSettingsDefaultObject.DefaultAssetPath);
+            Assert.That(guid, Is.Not.Empty);
+            SessionState.SetString(RuntimePath, "GUID:" + guid);
+        }
+
+        [OneTimeTearDown]
+        public void RestoreRuntimePath()
+        {
+            if (string.IsNullOrEmpty(previousPath))
+            {
+                SessionState.EraseString(RuntimePath);
+            }
+            else
+            {
+                SessionState.SetString(RuntimePath, previousPath);
+            }
+        }
+    }
+
     // The client loads all content through Addressables. These tests pin the committed
     // settings to the layout in code and check that every address the runtime builds exists.
     public sealed class ClientAddressablesTests
@@ -187,6 +218,23 @@ namespace Mmorpg.Client.Tests.EditMode
                     addressablePaths.Contains(AssetDatabase.GUIDToAssetPath(reference.AssetGUID)),
                     Is.True,
                     archetype);
+            }
+        }
+
+        [Test]
+        public void EditModeResolvesTheProjectCatalogEvenAfterAPlayerBuild()
+        {
+            var handle = Addressables.LoadResourceLocationsAsync(ClientAddresses.WorldSceneCatalog, typeof(TextAsset));
+            try
+            {
+                var locations = handle.WaitForCompletion();
+                Assert.That(locations, Has.Count.EqualTo(1));
+                Assert.That(locations[0].InternalId,
+                    Is.EqualTo(ClientAddresses.ContentRoot + ClientAddresses.WorldSceneCatalog));
+            }
+            finally
+            {
+                Addressables.Release(handle);
             }
         }
 
