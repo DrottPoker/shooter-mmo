@@ -5024,7 +5024,11 @@ independently of player distributions.
 For the stationary combat window, the v1 binary file starts with the
 trace and protocol versions, duration and packet count. Each record holds
 a relative time, length and presentation payload. Initial player and
-World actor presence and combat states have time -1. The timed stream
+World actor presence, the owner's look and combat states have time -1.
+The seed uses the newest movement sample and current look of each remote
+player, the latest reliable state of each World actor and the newest
+movement sample for a walking Mob. Capture starts after building the seed.
+The timed stream
 includes remote snapshots, actor lifecycle and appearance messages,
 combat states including the owner's target, and combat events.
 It excludes authentication, transport keys, input, chat and inventory.

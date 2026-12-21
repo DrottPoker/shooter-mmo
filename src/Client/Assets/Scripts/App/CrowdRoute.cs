@@ -200,7 +200,14 @@ namespace Mmorpg.Client.App
             {
                 var live = pass == 0;
                 CrowdReplay trace = null;
-                if (!live)
+                if (live)
+                {
+                    trace = new CrowdReplay();
+                    world.SeedPresentation(trace);
+                    actors.SeedPresentation(trace);
+                    combat.SeedPresentation(trace);
+                }
+                else
                 {
                     trace = CrowdReplay.Read(traceFile);
                     result.packets = trace.Count;
@@ -216,7 +223,7 @@ namespace Mmorpg.Client.App
                 var phase = new CrowdFrames();
                 if (live)
                 {
-                    combat.SeedPresentation(hub.StartPresentationCapture());
+                    hub.StartPresentationCapture(trace);
                     Require(combat.TryAttackTarget(wolf.TargetEntityId, out _, out var error), error);
                 }
                 else

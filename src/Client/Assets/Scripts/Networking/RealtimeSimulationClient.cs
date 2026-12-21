@@ -40,19 +40,16 @@ namespace Mmorpg.Client.Networking
         private double replayTime;
         private int cursor;
 
-        public CrowdReplay StartPresentationCapture()
+        public void StartPresentationCapture(CrowdReplay initial)
         {
-            recording = new CrowdReplay();
-            foreach (var player in players.SpawnedEntities)
+            var owner = movement.MovementSession.ControlledEntityId;
+            if (looks.TryGetAppearance(owner, out var appearance))
             {
-                recording.Capture(RealtimeProtocol.EncodeEntitySpawn(player), -1);
+                initial.Capture(RealtimeProtocol.EncodeEntityAppearanceChanged(
+                    new RealtimeEntityAppearanceChanged(owner, appearance)), -1);
             }
-            foreach (var actor in worldActors.SpawnedWorldActors)
-            {
-                recording.Capture(RealtimeProtocol.EncodeWorldActorSpawn(actor), -1);
-            }
+            recording = initial;
             captureTime = Time.realtimeSinceStartupAsDouble;
-            return recording;
         }
 
         public void FinishPresentationCapture(string file)

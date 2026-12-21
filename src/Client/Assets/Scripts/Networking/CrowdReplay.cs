@@ -18,6 +18,10 @@ namespace Mmorpg.Client.Networking
         public int Count => packets.Count;
         public float Duration { get; private set; }
 
+        public void SeedPlayer(RealtimeEntitySpawn player) => Capture(RealtimeProtocol.EncodeEntitySpawn(player), -1);
+
+        public void SeedActor(RealtimeWorldActorSpawn actor) => Capture(RealtimeProtocol.EncodeWorldActorSpawn(actor), -1);
+
         public void SeedCombatants(IReadOnlyList<RealtimeCombatantState> combatants, RealtimeOwnerCombatState owner)
         {
             Capture(RealtimeProtocol.EncodeOwnerCombatState(owner), -1);
@@ -112,6 +116,7 @@ namespace Mmorpg.Client.Networking
                 var packet = reader.ReadBytes(size);
                 if (packet.Length != size || !RealtimeProtocol.TryReadMessageType(packet, out var type)
                     || !IsPresentation(type) || (time == -1 && type != RealtimeMessageType.EntitySpawn
+                        && type != RealtimeMessageType.EntityAppearanceChanged
                         && type != RealtimeMessageType.WorldActorSpawn && type != RealtimeMessageType.CombatantState
                         && type != RealtimeMessageType.OwnerCombatState))
                 {

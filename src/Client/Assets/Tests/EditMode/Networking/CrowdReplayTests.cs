@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
 using NUnit.Framework;
@@ -47,6 +48,31 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(copy.DispatchThrough(cursor, 0.1f, Receive), Is.EqualTo(3));
                 Assert.That(seen, Is.EqualTo(new[] { RealtimeMessageType.EntitySpawn,
                     RealtimeMessageType.SimulationSnapshot, RealtimeMessageType.CombatEventBatch }));
+            }
+        }
+
+        [Test]
+        public void ReplayStartsFromTheNewestPlayerSnapshotAndLook()
+        {
+            var root = new UnityEngine.GameObject("Player");
+            try
+            {
+                var spawn = RealtimeHubMessages.EntitySpawn(11);
+                var view = root.AddComponent<RemotePlayerView>();
+                view.Initialize(11, spawn.PersistentId, spawn.DisplayName, spawn.ArchetypeId, 30, 15, null, null);
+                view.PushSnapshot(spawn.ServerTick, spawn.InitialState);
+                view.PushSnapshot(1204, RealtimeEntitySnapshot.Quantize(11, 5f, 1f, 2f, 90f, true));
+                view.PushSnapshot(1202, spawn.InitialState);
+                var look = RealtimeHubMessages.Appearance("Human_Male");
+                var seed = view.ReplaySpawn(look);
+                Assert.That(seed.ServerTick, Is.EqualTo(1204));
+                Assert.That(seed.InitialState.PositionX, Is.EqualTo(5f));
+                Assert.That(seed.InitialState.YawDegrees, Is.EqualTo(90f));
+                Assert.That(seed.Appearance, Is.SameAs(look));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
             }
         }
 

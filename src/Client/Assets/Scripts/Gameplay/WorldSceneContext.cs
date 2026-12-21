@@ -129,6 +129,26 @@ namespace Mmorpg.Client.Gameplay
             get { return remotePlayers.Values; }
         }
 
+#if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
+        public void SeedPresentation(CrowdReplay trace)
+        {
+            foreach (var spawn in realtimePlayers.SpawnedEntities)
+            {
+                // The controlled player stays in the scene. The hub seeds its current look.
+                if (spawn.EntityId == realtimeMovement.MovementSession.ControlledEntityId)
+                {
+                    continue;
+                }
+                if (!remotePlayers.TryGetValue(spawn.EntityId, out var player) || player == null ||
+                    !realtimeLooks.TryGetAppearance(spawn.EntityId, out var appearance))
+                {
+                    throw new System.InvalidOperationException("Missing remote player or look at capture.");
+                }
+                trace.SeedPlayer(player.ReplaySpawn(appearance));
+            }
+        }
+#endif
+
         // The combined meshes and the material copies that the shared body caches hold, and the
         // garment and attachment entries the body content holds loaded, which the crowd
         // measurement reads after a crowd left; nothing reads them a frame.
