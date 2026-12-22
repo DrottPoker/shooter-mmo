@@ -103,7 +103,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         var observation = LoadEvidence.Read(raw, attempt, task, new(trial.Bots, "playing", 0, "", null), stamp);
         if (observation.Verdict != Verdict.Critical && !LoadEvidence.Judged(raw))
         {
-            observation = observation with { Verdict = Verdict.Incomplete, Reasons = ["The run ended before its final judgment."] };
+            observation = LiveEvidence.GeneratorFellBehind(root, observation.Values)
+                ? observation with { Verdict = Verdict.Invalid, Reasons = ["The load generator fell behind."] }
+                : observation with { Verdict = Verdict.Incomplete, Reasons = ["The run ended before its final judgment."] };
         }
         var checks = new List<Requirement>();
         void Check(string area, string key, double actual, double min, double max, string file) =>
@@ -124,8 +126,8 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         if (status is not (Verdict.Critical or Verdict.Invalid) && stamp.Engine == LoadRunner.Version && LiveEvidence.Failure(raw) is { } failure)
         {
             // What the stopped stack left behind says nothing more.
-            return LiveEvidence.ProxyFellBehind(root, raw)
-                ? Finish() with { Status = Verdict.Invalid, Issues = ["The network proxy fell behind. " + failure] }
+            return LiveEvidence.ProxyFellBehind(root, raw, session.Profile)
+                ? Finish() with { Status = Verdict.Invalid, Issues = ["Nothing shows that the network proxy kept up. " + failure] }
                 : Finish() with { Status = Verdict.Failed, Issues = [failure], Unfinished = true };
         }
         try

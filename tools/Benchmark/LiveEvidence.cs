@@ -82,11 +82,20 @@ internal static class LiveEvidence
         };
     }
 
-    // The load tool judges the proxy only after a complete load, not when a player stopped it.
-    internal static bool ProxyFellBehind(string root, string raw)
+    // The load tool judges the instruments only after a complete load, not when a player stopped it. What
+    // they had measured by then still counts.
+    internal static bool GeneratorFellBehind(string root, IReadOnlyDictionary<string, decimal> values) =>
+        new[] { "generator_poll_lateness_p99_ms", "generator_route_queue_p99_ms" }
+            .Any(rule => values.TryGetValue(rule, out decimal value) && (double)value > Limit(root, rule));
+
+    // Without its counts nothing shows that the proxy kept up.
+    internal static bool ProxyFellBehind(string root, string raw, string profile)
     {
-        double limit = StressQualityBoundary.Load(Path.Combine(root, StressLoadPlanRequest.DefaultQualityBoundaryPath))
-            .Rules.Single(r => r.Rule == "network_proxy_lateness_p99_ms").Limit;
+        if (profile == "none")
+        {
+            return false;
+        }
+        double limit = Limit(root, "network_proxy_lateness_p99_ms");
         try
         {
             var proxy = ProxyCountsReport.Parse(File.ReadAllText(Path.Combine(raw, "network-proxy.json")));
@@ -94,9 +103,13 @@ internal static class LiveEvidence
         }
         catch (Exception ex) when (LoadEvidence.Missing(ex))
         {
-            return false;
+            return true;
         }
     }
+
+    private static double Limit(string root, string rule) =>
+        StressQualityBoundary.Load(Path.Combine(root, StressLoadPlanRequest.DefaultQualityBoundaryPath))
+            .Rules.Single(r => r.Rule == rule).Limit;
 
     // The nearest measured value, so a percentile is always one that a player had.
     internal static double Percentile(double[] ordered, int percent) =>

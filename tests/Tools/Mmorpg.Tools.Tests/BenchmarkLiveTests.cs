@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
 
@@ -107,17 +108,25 @@ public sealed class BenchmarkLiveTests : IDisposable
         File.WriteAllText(Path.Combine(raw, "BenchB.failure"), "Turn timed out.");
         Assert.Equal(Verdict.Incomplete, LiveReport.Read(RepositoryPaths.Root, live, raw, 2).Status);
         File.WriteAllText(Path.Combine(raw, LiveEvidence.PlayerFailed), "BenchB did not finish. Turn timed out.\n");
+        Assert.Equal(Verdict.Invalid, LiveReport.Read(RepositoryPaths.Root, live, raw, 1).Status);
+        Files.Write(Path.Combine(raw, "network-proxy.json"), new { clientToServer = new { latenessMs = new { p99 = 1.9 } }, serverToClient = new { } });
         var report = LiveReport.Read(RepositoryPaths.Root, live, raw, 1);
         Assert.Equal((Verdict.Failed, true), (report.Status, report.Unfinished));
         Assert.Equal(["BenchB did not finish. Turn timed out."], report.Issues);
 
         // A failure after the load leaves the generator's own summary, which nothing has judged yet.
-        File.Copy(Path.Combine(RepositoryPaths.Root, "tools/load/baselines/smoke.json"), Path.Combine(raw, "summary.json"));
+        var summary = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryPaths.Root, "tools/load/baselines/smoke.json")))!;
+        Files.Write(Path.Combine(raw, "summary.json"), summary);
         Assert.Equal(Verdict.Failed, LiveReport.Read(RepositoryPaths.Root, live, raw, 0).Status);
         File.Delete(Path.Combine(raw, LiveEvidence.PlayerFailed));
         Assert.Equal(Verdict.Incomplete, LiveReport.Read(RepositoryPaths.Root, live, raw, 4).Status);
         File.WriteAllText(Path.Combine(raw, LiveEvidence.PlayerFailed), "BenchB did not finish. Turn timed out.");
-        Files.Write(Path.Combine(raw, "network-proxy.json"), new { clientToServer = new { latenessMs = new { p99 = 1.9 } }, serverToClient = new { } });
+        var poll = summary["verdict"]!.AsArray().Single(rule => (string?)rule!["rule"] == "generator_poll_lateness_p99_ms")!;
+        poll["measured"] = 16.8;
+        Files.Write(Path.Combine(raw, "summary.json"), summary);
+        Assert.Equal(Verdict.Invalid, LiveReport.Read(RepositoryPaths.Root, live, raw, 0).Status);
+        poll["measured"] = 16.6;
+        Files.Write(Path.Combine(raw, "summary.json"), summary);
         Assert.Equal(Verdict.Failed, LiveReport.Read(RepositoryPaths.Root, live, raw, 0).Status);
         Files.Write(Path.Combine(raw, "network-proxy.json"), new { clientToServer = new { }, serverToClient = new { latenessMs = new { p99 = 2.1 } } });
         var late = LiveReport.Read(RepositoryPaths.Root, live, raw, 0);
