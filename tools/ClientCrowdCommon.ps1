@@ -1,7 +1,7 @@
-# The parts of tools/Measure-ClientCrowd.ps1 that need neither Unity nor a stack: the settings
-# of the bots, the Mob variant of each size, the requests of the crowd test, the load samples
-# that prove a recording undisturbed, and the summary tables. tools/ci/Test-ClientCrowdCommon.ps1
-# checks them. Dot-source it.
+# The parts of tools/Measure-ClientCrowd.ps1 and tools/Test-ClientLoad.ps1 that need neither Unity
+# nor a stack: the settings of the bots, the Mob variant of each size, the requests of the crowd
+# test, the load samples that prove a recording undisturbed, and the summary tables.
+# tools/ci/Test-ClientCrowdCommon.ps1 checks them. Dot-source it after LocalStackCommon.ps1.
 
 # The kinds of measurement, in the order a run measures them.
 $CrowdKinds = @("Standing", "Arrival", "Churn", "Mobs")
@@ -65,7 +65,7 @@ function Format-Number($Value, [string]$Format) {
 }
 
 # The settings of the bots of one kind, as ActiveSimulationBots takes them on its command line:
-# a crowd that stays, or the churn of that many slots.
+# a crowd that stays, a crowd that stays around the town of the route, or the churn of that many slots.
 function Get-CrowdBotSettings([string]$Kind, [int]$Count) {
     $settings = [ordered]@{}
     if ($Kind -eq "Churn") {
@@ -80,10 +80,32 @@ function Get-CrowdBotSettings([string]$Kind, [int]$Count) {
         $settings.MaximumActiveBots = $Count
         $settings.MinimumOnlineSeconds = 86400
         $settings.MaximumOnlineSeconds = 86400
+        if ($Kind -eq "Route") {
+            # Everyone stays within the 128 m that the player sees from the town to the meadow south of it.
+            $settings.IdleChance = "0.85"
+            $settings.WanderRadiusMeters = 40
+            $settings.Seed = 1337
+        }
     }
 
     $settings.StatusIntervalSeconds = 2
     $settings
+}
+
+# The last status line of a bot process: how many bots joined, and how many logged out cleanly or
+# lost their connection since it started.
+function Get-BotStatus([string]$LogPath) {
+    $statusLines = @((Read-SharedText $LogPath) -split "`n" | Where-Object { $_ -match '^Status: target ' })
+    if ($statusLines.Count -eq 0) {
+        return [pscustomobject]@{ Joined = 0; CleanLogouts = 0; SessionFailures = 0 }
+    }
+
+    $line = $statusLines[-1]
+    [pscustomobject]@{
+        Joined = [int]([regex]::Match($line, 'joined (\d+)').Groups[1].Value)
+        CleanLogouts = [int]([regex]::Match($line, 'clean logouts (\d+)').Groups[1].Value)
+        SessionFailures = [int]([regex]::Match($line, 'session failures (\d+)').Groups[1].Value)
+    }
 }
 
 function ConvertTo-BotArguments($Settings) {
@@ -299,12 +321,17 @@ function Get-PrivateMemoryNear([string]$Path, [DateTime]$Time, [double]$WithinSe
     [double]$nearest.playerPrivateMegabytes
 }
 
+# Whether the samples show what other programs used during most of a recording.
+function Test-LoadCovered($Load, [double]$GapSeconds) {
+    $Load.Samples -gt 0 -and $Load.LargestGapSeconds -le $GapSeconds -and $Load.UncoveredSeconds * 2 -le $Load.Seconds
+}
+
 # Why the loads of an attempt's recordings prove nothing, or null when every recording has
 # samples that cover it and other programs stayed below both limits in each.
 function Get-LoadProblem($Windows, [double]$GapSeconds, [double]$Processors, [double]$GpuPercent) {
     foreach ($window in $Windows) {
         $load = $window.Load
-        if ($load.Samples -eq 0 -or $load.LargestGapSeconds -gt $GapSeconds -or $load.UncoveredSeconds * 2 -gt $load.Seconds) {
+        if (-not (Test-LoadCovered $load $GapSeconds)) {
             return ("the samples of what other programs used do not cover the {0} ({1} samples, {2:N1} of its {3:N1} s without one), so nothing shows that it was undisturbed" -f
                 $window.Name, $load.Samples, $load.UncoveredSeconds, $load.Seconds)
         }

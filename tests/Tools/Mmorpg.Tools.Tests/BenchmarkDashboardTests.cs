@@ -130,6 +130,13 @@ public sealed class BenchmarkDashboardTests : IDisposable
         Refuse(Run("b", samples, stamp: Stamp() with { Engine = "2.0" }), "engines");
         Refuse(Run("b", samples, stamp: Stamp() with { Content = "other" }), "content");
         Refuse(Run("b", [samples[0]], "quick"), "selections");
+        // Another player is the change to compare. Another graphics driver or measurement is not.
+        SavedRun Client(string id, ClientStamp client) => Run(id, samples, stamp: Stamp() with { Client = client });
+        before = Client("a", new("player", "inputs", "card 1"));
+        var rebuilt = Client("b", new("other", "inputs", "card 1"));
+        Assert.NotNull(Comparison.Create(before, rebuilt, [before, rebuilt]));
+        Refuse(Client("b", new("player", "inputs", "card 2")), "graphics drivers");
+        Refuse(Client("b", new("player", "other", "card 1")), "client measurements");
 
         // Weights changed for the first task, the workload of the second.
         var tasks = suite.Definition.Tasks.ToArray();
@@ -151,7 +158,9 @@ public sealed class BenchmarkDashboardTests : IDisposable
     [Fact]
     public void GainsAreUpperBoundsThatNeverCountALossTwice()
     {
-        var tasks = suite.Definition.Tasks;
+        var tasks = Execution.Select(suite.Definition, "area.server");
+        // The findings count points of the whole suite.
+        decimal weight = suite.Definition.Areas["server"] / 100m;
         Observation[] Observe(Func<BenchmarkTask, Dictionary<string, decimal>> values) =>
             [.. tasks.SelectMany(t => Execution.Samples(t).Select(s => Sample(t, s.Repetition, values(t))))];
         // One task misses only the tick, one misses two limits, one lacks some work and the others lose curve points.
@@ -164,10 +173,10 @@ public sealed class BenchmarkDashboardTests : IDisposable
         var observations = Observe(Measured);
         int burst = Array.FindIndex(observations, o => o.Sample.TaskId == "server.login-burst");
         observations[burst].Activity["burst"] = 1;
-        var run = Run("a", observations, "full");
+        var run = Run("a", observations, "area.server");
         var findings = Opportunities.Rank(run);
         decimal score = run.Report.Scores!.Areas["server"];
-        Assert.Equal(100 - score, findings.Sum(f => f.Gain!.Value), 10);
+        Assert.Equal(weight * (100 - score), findings.Sum(f => f.Gain!.Value), 10);
 
         Assert.Equal(FindingKind.Correctness, findings[0].Kind);
         Assert.Contains("burst", findings[0].Title);
@@ -184,20 +193,20 @@ public sealed class BenchmarkDashboardTests : IDisposable
         {
             var improved = Observe(t => new(Measured(t)) { [metric] = best });
             improved[burst].Activity["burst"] = 1;
-            decimal after = Scoring.Evaluate(suite, "full", improved, true).Areas["server"];
+            decimal after = Scoring.Evaluate(suite, "area.server", improved, true).Areas["server"];
             decimal bound = findings.Single(f => f.Title.EndsWith(" " + metric, StringComparison.Ordinal) && f.Next.Length > 1).Gain!.Value;
             // The task with two missed limits passes only when both are met, which has its own finding.
-            Assert.Equal(bound, after - score, 10);
+            Assert.Equal(bound, weight * (after - score), 10);
         }
     }
 
     [Fact]
     public void CriticalErrorsAndMissingEvidenceComeBeforeOptimizations()
     {
-        var tasks = suite.Definition.Tasks;
+        var tasks = Execution.Select(suite.Definition, "area.server");
         Observation[] observations = [.. tasks.Skip(1).SelectMany(t => Execution.Samples(t).Select(s => t.Id == "server.playing-250"
             ? new Observation(s, Verdict.Critical, [], [], ["Service crashed."]) : Sample(t, s.Repetition, Values(tick: 50))))];
-        var findings = Opportunities.Rank(Run("a", observations, "full"));
+        var findings = Opportunities.Rank(Run("a", observations, "area.server"));
         Assert.Equal([FindingKind.Correctness, FindingKind.MissingEvidence, FindingKind.Optimization], findings.Select(f => f.Kind).Distinct());
         Assert.Equal(["server.playing-250"], findings[0].Tasks);
         Assert.Null(findings[0].Gain);
@@ -205,6 +214,24 @@ public sealed class BenchmarkDashboardTests : IDisposable
         // Reserved and diagnostic tasks can miss limits but never offer points.
         var reserved = Execution.Select(suite.Definition, "study.reserved")[0];
         Assert.DoesNotContain(Opportunities.Rank(Run("a", [Sample(reserved, 1, Values(tick: 50))], reserved.Id)), f => f.Gain > 0);
+    }
+
+    [Fact]
+    public void AClientThatTheGameStoppedLosesAllPointsOfItsTaskOnce()
+    {
+        Observation[] observations = [.. Execution.Select(suite.Definition, "area.client").SelectMany(t => Execution.Samples(t).Select(s =>
+            t.Id == "client.crowd-1000"
+                ? new Observation(s, Verdict.Failed, [], [], ["The client did not finish."]) { Unfinished = true }
+                : new Observation(s, Verdict.Passed,
+                    new() { ["frame_p95_ms"] = 12, ["frame_p99_ms"] = 20, ["frame_stalls_per_minute"] = 0, ["detail.gpuP95Ms"] = 2 },
+                    new() { ["shown"] = 1000, ["mobs"] = 200, ["effects"] = 3, ["replays"] = 2 }, [])))];
+        var run = Run("a", observations, "area.client");
+        var findings = Opportunities.Rank(run);
+        decimal weight = suite.Definition.Areas["client"];
+        Assert.Equal(weight * (100 - run.Report.Scores!.Areas["client"]) / 100, findings.Sum(f => f.Gain!.Value), 10);
+        Assert.Equal((FindingKind.Correctness, weight * 0.35m), (findings[0].Kind, findings[0].Gain));
+        Assert.Contains("client.crowd-1000", findings[0].Title);
+        Assert.DoesNotContain(findings.Skip(1), f => f.Tasks.Contains("client.crowd-1000"));
     }
 
     // Real files in the layout that the runner archives.

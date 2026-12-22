@@ -40,27 +40,7 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
 function Start-IntegratedPlayers {
     Set-IntegratedMarker "generator.start" "[$($gameService.Id),$($worker.Id)]"
     Wait-IntegratedMarker "BenchA.request" 480
-    $id = [Guid]::ParseExact([IO.File]::ReadAllText((Join-Path $runFolder "BenchA.request")), "D")
-    $info = [Diagnostics.ProcessStartInfo]::new($gameServiceExe, "--dev-items-grant $id weapon.iron_sword 1 permanent")
-    $info.UseShellExecute = $false
-    $info.CreateNoWindow = $true
-    $info.RedirectStandardOutput = $true
-    $info.RedirectStandardError = $true
-    foreach ($key in $gameEnvironment.Keys) { $info.EnvironmentVariables[$key] = $gameEnvironment[$key] }
-    $info.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Development"
-    $grant = [Diagnostics.Process]::Start($info)
-    try {
-        $stdout = $grant.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
-        $stderr = $grant.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
-        if (-not $grant.WaitForExit(60000)) { throw "Equipment grant timed out." }
-        $stdout.Wait()
-        $stderr.Wait()
-        if ($grant.ExitCode -ne 0) { throw "Equipment grant failed." }
-    }
-    finally {
-        if (-not $grant.HasExited) { $grant.Kill() }
-        $grant.Dispose()
-    }
+    Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText((Join-Path $runFolder "BenchA.request"))) $gameEnvironment $repositoryRoot
     Set-IntegratedMarker "BenchA.granted"
     Wait-IntegratedMarker "BenchA.ready" 150
     Wait-IntegratedMarker "BenchB.ready" 150

@@ -16,10 +16,15 @@ namespace Mmorpg.Client.App
     // A standalone player has no test runner. Use the same account setup, real join and frame recorder.
     public sealed partial class CrowdBenchmarkRunner : MonoBehaviour
     {
+        // The scored benchmark runs the crowd against its own disposable stack.
+        public const string IsolatedRole = "Crowd";
+
         private ClientBootstrap client;
         private RealtimeSimulationClient hub;
         private WorldSceneContext world;
         private bool failed;
+        // Where the isolated run learns that the client failed in the game and not before it.
+        private string failure;
 
         public void Initialize(ClientBootstrap bootstrap, RealtimeSimulationClient simulation)
         {
@@ -59,6 +64,7 @@ namespace Mmorpg.Client.App
                 throw new InvalidOperationException("Invalid crowd benchmark settings.");
             }
 
+            _ = int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_MOBS"), out var mobs);
             if (!Application.isEditor)
             {
                 Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
@@ -77,7 +83,8 @@ namespace Mmorpg.Client.App
 
             var session = client.Session;
             var url = session.Settings.GameServiceBaseUrl;
-            Require(url == "http://localhost:5000", "Only the local test stack is supported.");
+            Require(url == (role == IsolatedRole ? "http://127.0.0.1:5500" : "http://localhost:5000"),
+                "Only the local test stack is supported.");
             using (var api = new ApiClient(10))
             {
                 AuthResponse account = null;
@@ -105,6 +112,7 @@ namespace Mmorpg.Client.App
                 yield return new WorldJoin(session, api, hub.Session).Run(
                     character.id, character.name, shard.id, shard.worldId, ticket => true, value => join = value);
                 Require(join.Status == WorldJoinStatus.Joined, "Failed to join the stress arena.");
+                failure = role == IsolatedRole ? Path.Combine(folder, "crowd.failed") : null;
                 session.EnterWorld(join.Session);
                 var start = Time.realtimeSinceStartup;
                 var load = ClientSceneLoader.LoadWorldScene(scene);
@@ -118,17 +126,22 @@ namespace Mmorpg.Client.App
             var arrival = new CrowdFrames();
             do
             {
-                Require(!failed && hub.Session.IsJoined && Time.realtimeSinceStartup - loaded < 120, "Incomplete crowd.");
+                if (failed || !hub.Session.IsJoined || Time.realtimeSinceStartup - loaded >= 120)
+                {
+                    throw new InvalidOperationException("Incomplete crowd, " + (world == null ? 0 : Shown(world)) + " of " + count +
+                        " bots and " + ShownMobs() + " of " + mobs + " Mobs shown.");
+                }
                 yield return null;
                 arrival.Sample();
             }
-            while (!Ready(count));
+            while (!Ready(count) || ShownMobs() < mobs);
             windows.Add(arrival.End("arrival"));
             // Capture memory and graphics settings with the full crowd present.
             var result = new CrowdResult
             {
                 expectedBots = count,
                 fewestShownBots = count,
+                fewestShownMobs = ShownMobs(),
                 diagnosticOnly = mode == "check",
                 commit = stamp.Commit,
                 treeDirty = stamp.Dirty,
@@ -151,6 +164,7 @@ namespace Mmorpg.Client.App
                 if (Time.realtimeSinceStartup >= nextCount)
                 {
                     result.fewestShownBots = Mathf.Min(result.fewestShownBots, Shown(world));
+                    result.fewestShownMobs = Mathf.Min(result.fewestShownMobs, ShownMobs());
                     nextCount += 1f;
                 }
             }
@@ -190,6 +204,7 @@ namespace Mmorpg.Client.App
             File.WriteAllText(path + ".json", JsonUtility.ToJson(result, true));
             hub.Session.Abort();
             session.LeaveWorld(session.ActiveSimulationSession.simulationSessionId);
+            failure = null;
             File.WriteAllText(Path.Combine(folder, "crowd.passed"), "Passed");
             if (!Application.isEditor)
             {
@@ -271,6 +286,10 @@ namespace Mmorpg.Client.App
         {
             if (type == LogType.Exception || type == LogType.Assert)
             {
+                if (failure != null && !failed)
+                {
+                    File.WriteAllText(failure, message);
+                }
                 failed = true;
                 if (!Application.isEditor)
                 {
@@ -347,6 +366,7 @@ namespace Mmorpg.Client.App
             public int[] shownPlayers;
             public int expectedBots;
             public int fewestShownBots;
+            public int fewestShownMobs;
             public float crowdShownSeconds;
             public float ownerSnapshotsPerSecond;
             public float allocatedMegabytes = Profiler.GetTotalAllocatedMemoryLong() / (1024f * 1024f);

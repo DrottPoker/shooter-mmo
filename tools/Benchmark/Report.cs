@@ -46,7 +46,9 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             }
 
             var task = tasks[attempt.Sample.TaskId];
-            observations.Add(LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp));
+            observations.Add(suite.Definition.AreaOf(task) == "client"
+                ? ClientEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp)
+                : LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp));
         }
         var card = Scoring.Evaluate(suite, run.Selection, [.. observations], warnings.Count == 0);
         Dictionary<string, decimal> values = [];
@@ -62,6 +64,10 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             }
         }
         string profile = Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Content });
+        if (stamp.Client is { } client)
+        {
+            profile = Files.Fingerprint(new { profile, client.Inputs, client.Graphics });
+        }
         return new(1, run.Id, run.StartedUtc, "benchmark", run.Selection, stamp.Commit, stamp.Dirty,
             profile, [.. warnings.Distinct(), .. unmeasured], values, [.. observations], card);
     }
@@ -73,8 +79,10 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             return MissingLoad;
         }
         using var load = JsonDocument.Parse(File.ReadAllText(background));
-        return load.RootElement.GetProperty("processors").GetDouble() > 2.5 ||
-            load.RootElement.GetProperty("largest").GetDouble() > 0.75 ? HighLoad : null;
+        // Server runs look before the load, client runs during the recording and also at the graphics card.
+        bool Above(string name, double limit) => load.RootElement.TryGetProperty(name, out var used) && used.GetDouble() > limit;
+        return load.RootElement.GetProperty("processors").GetDouble() > 2.5 || Above("largest", 0.75) ||
+            Above("graphicsPercent", 10) ? HighLoad : null;
     }
 
     internal int Save(string folder)

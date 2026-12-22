@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Mmorpg.Tools.Benchmark;
 
 internal enum Verdict
@@ -10,7 +12,12 @@ internal enum Verdict
 }
 
 internal sealed record Observation(Sample Sample, Verdict Verdict, Dictionary<string, decimal> Values,
-    Dictionary<string, int> Activity, string[] Reasons);
+    Dictionary<string, int> Activity, string[] Reasons)
+{
+    // The game could not complete the work, so there is nothing to measure. The task gets no points.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unfinished { get; init; }
+}
 internal sealed record Distribution(decimal Minimum, decimal Median, decimal Maximum);
 internal sealed record TaskScore(string Id, Verdict Verdict, decimal? Score, Dictionary<string, Distribution> Metrics,
     string[] Reasons);
@@ -58,7 +65,7 @@ internal static class Scoring
     {
         var suite = manifest.Definition;
         var tasks = Execution.Select(suite, selection);
-        var results = tasks.Select(t => EvaluateTask(t, manifest.Workloads[t.Id], suite.Metrics,
+        var results = tasks.Select(t => EvaluateTask(t, manifest.Workloads[t.Id], suite.MetricsFor(t),
             observations.Where(o => o.Sample.TaskId == t.Id).ToArray())).ToArray();
         var verdict = results.Max(t => t.Verdict);
         Dictionary<string, decimal> categories = [];
@@ -91,7 +98,7 @@ internal static class Scoring
     {
         var suite = manifest.Definition;
         var task = suite.Tasks.Concat(suite.Studies?.Diagnostics ?? []).Single(t => t.Id == sample.Sample.TaskId);
-        return EvaluateTask(task with { Seeds = [sample.Sample.Seed], Repetitions = 1 }, manifest.Workloads[task.Id], suite.Metrics,
+        return EvaluateTask(task with { Seeds = [sample.Sample.Seed], Repetitions = 1 }, manifest.Workloads[task.Id], suite.MetricsFor(task),
             [sample with { Sample = sample.Sample with { Repetition = 1 } }]).Score ?? 0;
     }
 
@@ -120,13 +127,18 @@ internal static class Scoring
                 verdict = sample.Verdict;
             }
             reasons.AddRange(sample.Reasons);
+            if (sample.Unfinished)
+            {
+                continue;
+            }
             foreach (string activity in task.Activity)
             {
                 int minimum = activity switch
                 {
-                    "joined" or "completed" => workload.Bots,
+                    "joined" or "completed" or "shown" => workload.Bots,
                     "burst" => workload.BurstAccounts,
-                    "volley" => 2,
+                    "mobs" => workload.Mobs,
+                    "volley" or "replays" => 2,
                     _ => ActivityFloor.For(activity, workload.Bots, sample.Activity, task.DurationSeconds)
                 };
                 if (!sample.Activity.TryGetValue(activity, out int count))
@@ -151,7 +163,7 @@ internal static class Scoring
                 }
                 else if (metric.LowerIsBetter ? value > metric.Limit : value < metric.Limit)
                 {
-                    Flag(Verdict.Failed, FormattableString.Invariant($"{metric.Name} {value} misses {metric.Limit} {metric.Unit}."));
+                    Flag(Verdict.Failed, FormattableString.Invariant($"{metric.Name} {value:0.####} misses {metric.Limit} {metric.Unit}."));
                 }
             }
         }
@@ -162,7 +174,11 @@ internal static class Scoring
         }
         Dictionary<string, Distribution> distributions = [];
         decimal? score = null;
-        if (verdict is Verdict.Passed or Verdict.Failed)
+        if (verdict == Verdict.Failed && samples.Any(s => s.Unfinished))
+        {
+            score = 0;
+        }
+        else if (verdict is Verdict.Passed or Verdict.Failed)
         {
             foreach (var metric in metrics)
             {

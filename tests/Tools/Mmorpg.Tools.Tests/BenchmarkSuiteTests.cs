@@ -8,6 +8,10 @@ public sealed class BenchmarkSuiteTests
 {
     internal static ResolvedSuite Draft() => ResolvedSuite.Load(RepositoryPaths.Root, "v1");
 
+    // Values that earn every performance point of a task.
+    internal static Dictionary<string, decimal> Best(ResolvedSuite suite, BenchmarkTask task) =>
+        suite.Definition.MetricsFor(task).ToDictionary(m => m.Name, m => m.Curve.MaxBy(p => p.Points)!.Value);
+
     [Fact]
     public void TheDraftResolvesInheritedScenariosAndKeepsTheCeilingSeparateFromCapacity()
     {
@@ -61,6 +65,12 @@ public sealed class BenchmarkSuiteTests
         Reject(suite with { Categories = [suite.Categories[0] with { Weight = 99 }] });
         Reject(suite with { DifficultyWeights = [10, 5, 15, 35, 20, 15] });
         Reject(suite with { Released = true });
+        // Every area has its own metrics and its own part of the hardware.
+        var frames = suite.Metrics.Where(m => m.Area == "client").ToArray();
+        Reject(suite with { Metrics = [.. suite.Metrics.Except(frames)] });
+        Reject(suite with { Metrics = [.. suite.Metrics.Except(frames), .. frames.Select(m => m with { Area = null })] });
+        Reject(suite with { Metrics = [.. suite.Metrics.Select(m => m == frames[0] ? m with { Weight = m.Weight - 1 } : m)] });
+        Reject(suite with { Hardware = suite.Hardware with { Roles = ["server", "generator"] } });
         Reject(suite with { Tasks = [suite.Tasks[0] with { Seeds = [] }] });
         Reject(suite with { Metrics = [suite.Metrics[0] with { Curve = [new(0, 0), new(1, 100)] }] });
         Assert.Throws<InvalidDataException>(() => Files.Id("../outside"));

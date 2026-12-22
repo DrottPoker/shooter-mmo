@@ -62,7 +62,7 @@ internal sealed record SuiteLock(int Schema, string Version, string Engine, stri
             decimal At(Metric metric, int repetition) => metric.Curve[0].Value +
                 (metric.Curve[^1].Value - metric.Curve[0].Value) * Math.Min(10, step + repetition * repetition / 4m) / 10;
             var samples = definition.Tasks.SelectMany(t => Execution.Samples(t).Select(s => new Observation(s, Verdict.Passed,
-                definition.Metrics.ToDictionary(m => m.Name, m => At(m, s.Repetition)),
+                definition.MetricsFor(t).ToDictionary(m => m.Name, m => At(m, s.Repetition)),
                 t.Activity.ToDictionary(a => a, _ => step == 11 ? 0 : 1_000_000), []))).ToArray();
             var card = Benchmark.Scoring.Evaluate(released, "full", samples, true);
             results.Add(new

@@ -17,6 +17,15 @@ internal static class LoadEvidence
         {
             return attempt with { Status = "critical", ExitCode = 3 };
         }
+        // The client writes its marker last, after every check.
+        if (File.Exists(Path.Combine(directory, ClientEvidence.Completed)))
+        {
+            return attempt with { Status = "measured", ExitCode = 0 };
+        }
+        if (File.Exists(Path.Combine(directory, ClientEvidence.Failure)))
+        {
+            return attempt with { Status = "measured", ExitCode = 1 };
+        }
         string path = Path.Combine(directory, "summary.json");
         if (!File.Exists(path))
         {
@@ -124,7 +133,7 @@ internal static class LoadEvidence
         }
     }
 
-    private static bool Missing(Exception ex) =>
+    internal static bool Missing(Exception ex) =>
         ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException;
 
     internal static string Network(JsonElement root) =>
@@ -181,7 +190,7 @@ internal static class LoadEvidence
                 if (!passed || (rule.Kind == StressRuleKind.Maximum ? value > limit : value < limit))
                 {
                     result = Flag(result, validity ? Verdict.Invalid : Verdict.Failed,
-                        FormattableString.Invariant($"{key} {value} misses {limit} {rule.Unit}."));
+                        FormattableString.Invariant($"{key} {value:0.####} misses {limit} {rule.Unit}."));
                 }
             }
             else if (!passed || key == "generator_poll_lateness_p99_ms" || key == "item_invariant_violations" && !workerOnly ||

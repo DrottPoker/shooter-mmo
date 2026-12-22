@@ -98,7 +98,8 @@ public sealed class BenchmarkFreezeTests : IDisposable
         Freeze("v1");
         var first = ResolvedSuite.Load(root.FullName, "v1");
         Observation[] observations = [.. first.Definition.Tasks.SelectMany(t => Execution.Samples(t).Select(s => new Observation(s, Verdict.Passed,
-            new() { ["simulation_tick_p99_ms"] = 24, ["input_acknowledgement_p99_ms"] = 100, ["remote_update_rate_p5_hz"] = 12 },
+            first.Definition.AreaOf(t) == "client" ? BenchmarkSuiteTests.Best(first, t)
+                : new() { ["simulation_tick_p99_ms"] = 24, ["input_acknowledgement_p99_ms"] = 100, ["remote_update_rate_p5_hz"] = 12 },
             t.Activity.ToDictionary(a => a, _ => 1_000_000), [])))];
         string archive = PathOf("archived.json");
         Files.Write(archive, first);
@@ -122,7 +123,8 @@ public sealed class BenchmarkFreezeTests : IDisposable
     public void TheDraftNamesWhatStillBlocksItsRelease()
     {
         var definition = BenchmarkSuiteTests.Draft().Definition;
-        Assert.Equal(3, SuiteLock.Blockers(definition).Length);
+        Assert.Equal(2, SuiteLock.Blockers(definition).Length);
+        Assert.Contains(SuiteLock.Blockers(definition), b => b.Contains("end-to-end", StringComparison.Ordinal));
         Assert.Contains(SuiteLock.Blockers(definition with { Studies = null }), b => b.Contains("reserved", StringComparison.Ordinal));
         definition.Tasks[0] = definition.Tasks[0] with { Repetitions = 1 };
         Assert.Contains(SuiteLock.Blockers(definition), b => b.Contains("samples", StringComparison.Ordinal));
@@ -138,11 +140,16 @@ public sealed class BenchmarkFreezeTests : IDisposable
         Assert.Equal(definition.Tasks.Select(t => t.Id), standard.Select(t => t.Id));
         Assert.All(standard, t => Assert.Single(Execution.Samples(t)));
         Assert.All(Execution.Select(definition, "full"), t => Assert.Equal(3, Execution.Samples(t).Count()));
-        Assert.Equal(definition.Tasks, Execution.Select(definition, "area.server"));
-        Assert.Equal(definition.Tasks, Execution.Select(definition, "category.simulation"));
-        Assert.Contains("client", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "area.client")).Message);
+        var server = Execution.Select(definition, "area.server");
+        var client = Execution.Select(definition, "area.client");
+        Assert.Equal(definition.Tasks, server.Concat(client));
+        Assert.Equal(server, Execution.Select(definition, "category.simulation"));
+        Assert.All(client, t => Assert.StartsWith("client.", t.Id));
+        // A quick run never needs a player build.
+        Assert.DoesNotContain(client, t => t.Quick);
+        Assert.Contains("end-to-end", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "area.end-to-end")).Message);
         Assert.Contains("simulation", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "category.missing")).Message);
         // Three samples of 40, 300, 300, 300, 90 and 90 seconds with two seconds of warmup.
-        Assert.Equal(3 * (1120 + 12), Execution.MeasuredTime(definition.Tasks).TotalSeconds);
+        Assert.Equal(3 * (1120 + 12), Execution.MeasuredTime(server).TotalSeconds);
     }
 }

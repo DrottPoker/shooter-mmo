@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
+using Mmorpg.Server.Common.Worlds;
 using Mmorpg.Testing;
 using Mmorpg.Tools.ActiveSimulationBots;
 using Mmorpg.Tools.SimulationBotClient;
@@ -164,6 +165,53 @@ public sealed class SimulationBotNavigationTests
         Assert.All(onSurface, destination => Assert.InRange(destination.Z, -189f, 189f));
         // The test can fail: the same walks leave the cellar's rectangle without the manifest.
         Assert.Contains(withoutManifest, destination => destination.X < 1f || destination.X > 19f);
+    }
+
+    [Fact]
+    public void AWanderRadiusKeepsABotAroundWhereItJoined()
+    {
+        static double Farthest(double radius)
+        {
+            var options = WalkingOptions() with { WanderRadiusMeters = radius };
+            var source = new ActiveSimulationBotInputSource(options, 1);
+            var joined = PlayingTestWorld.Join();
+            var position = new SimulationBotPosition(20f, 0f, -8f);
+            var farthest = 0d;
+            for (var behavior = 0u; behavior < 200; behavior++)
+            {
+                var waypoint = Assert.Single(source.SelectPath(1 + (behavior * 100_000), joined, position)!.Waypoints);
+                position = new SimulationBotPosition(waypoint.X, 0f, waypoint.Z);
+                farthest = Math.Max(farthest, Math.Max(Math.Abs(waypoint.X - 20f), Math.Abs(waypoint.Z + 8f)));
+            }
+
+            return farthest;
+        }
+
+        Assert.InRange(Farthest(40d), 20d, 40d);
+        Assert.True(Farthest(0d) > 100d);
+    }
+
+    [Fact]
+    public void ABotWithAWanderRadiusStandsInsteadOfTakingAPortal()
+    {
+        var world = WorldManifestFileStore.Load("WorldData/Worlds", "development-world-2");
+        var position = new SimulationBotPosition(-22f, 0f, -11f);
+
+        (int Stands, int Portals) Walk(double radius)
+        {
+            var source = new ActiveSimulationBotInputSource(WalkingOptions() with { WanderRadiusMeters = radius }, 1, world: world);
+            var paths = Enumerable.Range(0, 200)
+                .Select(behavior => source.SelectPath(1 + ((uint)behavior * 100_000), PlayingTestWorld.Join(), position))
+                .ToArray();
+            return (paths.Count(path => path is null),
+                paths.Count(path => path is not null && SimulationBotWalkArea.PassesPortal(world, position, path.Waypoints)));
+        }
+
+        var (stands, portals) = Walk(40d);
+        Assert.Equal(0, portals);
+        Assert.InRange(stands, 1, 199);
+        // The test can fail: a bot without a radius takes the hatch from the same place.
+        Assert.True(Walk(0d).Portals > 0);
     }
 
     private static List<(float X, float Z)> WalkDestinations(

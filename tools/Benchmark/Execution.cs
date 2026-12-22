@@ -5,7 +5,12 @@ using Mmorpg.Tools.StackStressGenerator;
 namespace Mmorpg.Tools.Benchmark;
 
 internal sealed record EnvironmentStamp(string Commit, bool Dirty, string Source, string Build,
-    string Content, StressMachine Machine, string Engine, string SuiteHash);
+    string Content, StressMachine Machine, string Engine, string SuiteHash)
+{
+    // Only runs with client tasks have one.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClientStamp? Client { get; init; }
+}
 
 internal sealed record Sample(string TaskId, int Seed, int Repetition);
 internal sealed record Attempt(Sample Sample, string Id, string Status, int? ExitCode)

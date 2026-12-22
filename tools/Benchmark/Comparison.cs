@@ -42,6 +42,8 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
             Differ(a.Machine != b.Machine, "hosts or runtimes");
             Differ(a.Engine != b.Engine, "engines");
             Differ(a.Content != b.Content, "game content, load tools or service settings");
+            Differ(a.Client != null && b.Client != null && (a.Client.Inputs != b.Client.Inputs || a.Client.Graphics != b.Client.Graphics),
+                "client measurements or graphics drivers");
             onlySuite = unlike.Count == 0 && a.SuiteHash != b.SuiteHash;
             Differ(a.SuiteHash != b.SuiteHash, "suites");
         }

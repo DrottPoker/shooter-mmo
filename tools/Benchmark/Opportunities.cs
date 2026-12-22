@@ -41,8 +41,14 @@ internal static class Opportunities
                 null, [task.Id], [$"{Number(Share(definition, tasks[task.Id]))} points have no score until then."], task.Reasons, []));
         }
 
-        var scored = card.Tasks.Where(t => t.Score.HasValue).Select(t => (Score: t, Task: tasks[t.Id],
-            Share: Share(definition, tasks[t.Id]), Causes: Causes(t, definition.Metrics, run.Report.Observations))).ToArray();
+        var unfinished = run.Report.Observations.Where(o => o.Unfinished).Select(o => o.Sample.TaskId).ToHashSet();
+        foreach (var task in card.Tasks.Where(t => t.Score.HasValue && unfinished.Contains(t.Id)))
+        {
+            findings.Add(new(FindingKind.Correctness, $"Finish {task.Id}", Share(definition, tasks[task.Id]), [task.Id],
+                ["A task that the game cannot complete has no points."], task.Reasons, []));
+        }
+        var scored = card.Tasks.Where(t => t.Score.HasValue && !unfinished.Contains(t.Id)).Select(t => (Score: t, Task: tasks[t.Id],
+            Share: Share(definition, tasks[t.Id]), Causes: Causes(t, definition.MetricsFor(tasks[t.Id]), run.Report.Observations))).ToArray();
         foreach (var group in scored.Where(t => t.Causes.Length == 1 && definition.Metrics.All(m => m.Name != t.Causes[0]))
             .GroupBy(t => t.Causes[0]))
         {
@@ -66,7 +72,12 @@ internal static class Opportunities
             List<string> hypotheses = [];
             foreach (var (score, task, share, causes) in scored)
             {
-                decimal value = score.Metrics[metric.Name].Median;
+                // Another area's metric.
+                if (!score.Metrics.TryGetValue(metric.Name, out var distribution))
+                {
+                    continue;
+                }
+                decimal value = distribution.Median;
                 decimal points = Scoring.Points(metric, value);
                 bool blocks = causes.Length == 1 && causes[0] == metric.Name;
                 decimal loss = share * ((blocks ? 0.6m : 0) + 0.4m * metric.Weight / 100 * (100 - points) / 100);
@@ -92,6 +103,7 @@ internal static class Opportunities
 
     // A missed count is lost or wrong work. A missed time or rate is slow work.
     private static FindingKind Kind(string cause) =>
+        ClientEvidence.Metrics.ContainsKey(cause) ||
         StressQualityBoundary.KnownRules.TryGetValue(cause, out var rule) && rule.Unit != "count"
             ? FindingKind.Optimization : FindingKind.Correctness;
 
@@ -140,7 +152,7 @@ internal static class Opportunities
     private static string Cause(string reason)
     {
         string first = reason.Split(' ')[0];
-        return StressQualityBoundary.KnownRules.ContainsKey(first) ? first
+        return StressQualityBoundary.KnownRules.ContainsKey(first) || ClientEvidence.Metrics.ContainsKey(first) ? first
             : reason.StartsWith(first + " count ", StringComparison.Ordinal) ? $"the low {first} count" : reason;
     }
 
@@ -181,6 +193,13 @@ internal static class Opportunities
         {
             measured.Add($"{task.Id}: {Number(bytes.Median)} KiB sent per player and second");
             hypotheses.Add($"{task.Id}: the snapshot byte budget or density may defer updates. Check the paired replication layouts.");
+        }
+        else if (metric == "frame_p95_ms" && task.Metrics.TryGetValue("detail.gpuP95Ms", out var gpu))
+        {
+            measured.Add($"{task.Id}: graphics card p95 {Number(gpu.Median)} ms");
+            hypotheses.Add(gpu.Median >= 0.9m * task.Metrics[metric].Median
+                ? $"{task.Id}: the graphics card needs most of the frame. Compare a lower render scale before optimizing scripts."
+                : $"{task.Id}: the graphics card is done before the frame ends, so the processor side is the likelier limit. Profile the main and render threads.");
         }
     }
 

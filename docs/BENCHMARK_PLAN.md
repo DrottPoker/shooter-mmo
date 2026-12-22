@@ -213,8 +213,12 @@ tests separate from the population verdict.
   workstation. Hold back a workload. Rehearse a v2 change and reproduce
   the original v1 score from archived inputs. Publish verified usage and
   manual checks in the guides.
-- [ ] **16b. Calibrate and freeze v1.** Add scored client and end-to-end tasks
-  that the runner can schedule. Repeat the calibration on the reference
+- [x] **16b. Score the client.** Add weighted [client tasks](BENCHMARK.md#client-tasks)
+  that the runner schedules like the server tasks. Draft limits and curves
+  come from the [calibration targets](#calibration-targets) and the
+  development workstation.
+- [ ] **16c. Calibrate and freeze v1.** Add scored end-to-end tasks that the
+  runner can schedule. Repeat the calibration on the reference
   hosts of 09b, check every mandatory measurement, freeze the suite and
   capture its first official baseline.
 

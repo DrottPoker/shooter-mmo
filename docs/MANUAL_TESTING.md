@@ -5902,6 +5902,32 @@ import and both IDs in the rebuilt history. Compare two matching runs with
 `./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
 commits and deltas. A different scenario or host should block comparison.
 
+### Client Tasks
+
+Use the prerequisites of the [client tasks](BENCHMARK.md#client-tasks). Close
+the Unity Editor of this checkout, games and browsers with video. No manual
+Unity Editor steps are required.
+
+```powershell
+./tools/Benchmark.ps1 -Scenario client.crowd-100
+./tools/Benchmark.ps1 -Scenario client.route-1000
+./tools/Benchmark.ps1 -Dashboard
+```
+
+Expect the first command to build the player once, about 12 minutes, and the
+second to say that it uses that player. In each attempt a window shows the
+stress arena full of dressed characters, or the walk through the south gate
+and the fight with a wolf. It closes by itself. Expect three attempts per
+task, a verdict per task and frame p95, p99 and stalls in the
+[saved run](BENCHMARK.md#saved-runs). The dashboard should list the runs under
+the client area and link each attempt to its `crowd-run.json`. Afterwards no
+player, bot, service or benchmark container should be left.
+
+Close the window of the player by hand during another run. Expect the run to
+stop at once as incomplete, the same clean state and that `-Resume <id>`
+measures the attempt again. Expect a run from a changed client file to build
+again.
+
 ### Benchmark Dashboard
 
 No services or Unity Editor steps are needed. Use a checkout with a few saved
@@ -5912,7 +5938,6 @@ runs, or run Quick first.
 Invoke-Item artifacts/benchmarks/dashboard/index.html
 ./tools/Benchmark.ps1 -SetBaseline <before-id>
 ./tools/Benchmark.ps1 -Compare Baseline
-./tools/Benchmark.ps1 -Client
 ./tools/Benchmark.ps1 -Freeze
 ```
 
@@ -5921,9 +5946,9 @@ and Target-1000 stays "Not verified" until nine reference runs pass. Change a
 filter and select another run in the list. The run, its opportunities and its
 charts should follow. Point at a chart to read its values. Check a narrow
 window and the dark theme of Windows. The baseline comparison should name both
-commits, and single samples should read "unconfirmed". `-Client` should explain
-that v1 has no client tasks, and `-Freeze` should list the missing areas and
-leave no `lock.json`. Run `-Dashboard` twice and expect identical files.
+commits, and single samples should read "unconfirmed". `-Freeze` should list
+the missing end-to-end area and leave no `lock.json`. Run `-Dashboard` twice
+and expect identical files.
 
 To confirm a known slowdown, run Quick three times, commit a temporary delay
 in the worker's tick on a throwaway branch, run Quick three more times and
