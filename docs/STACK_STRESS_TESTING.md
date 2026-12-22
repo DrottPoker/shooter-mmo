@@ -582,8 +582,8 @@ override `pollThreads` (1 to 16) to keep the generator on schedule. It
 inherits all other settings from a regular scenario in the same folder.
 The source name has no path or extension. Scale scenarios
 cannot inherit from each other. The tiers `playing-200`,
-`playing-250`, `playing-400`, `playing-600`, `playing-750` and `playing-1000`
-share `playing-500`.
+`playing-250`, `playing-400`, `playing-600`, `playing-750`, `playing-1000`,
+`playing-1250`, `playing-1500` and `playing-2000` share `playing-500`.
 
 | Property | Meaning |
 | --- | --- |
@@ -612,14 +612,17 @@ share `playing-500`.
 | `playing-100` | full-stack `playing` | 100 bots of the reference mix on the reference variant, steps of 10 six seconds apart, 300 s steady |
 | `playing-250`, `playing-1000` | full-stack `playing` | First and last stress tiers derived from `playing-500`. Older 250 runs used a six-second ramp interval and two poll threads |
 | `playing-750` | full-stack `playing` | The tier between them for the [scaling study](BENCHMARK.md#server-studies), 6 poll threads |
+| `playing-1250`, `playing-1500`, `playing-2000` | full-stack `playing` | Tiers above the population goal, up to the connection ceiling of one worker, 10, 12 and 16 poll threads |
 | `playing-500` | full-stack `playing` | 500 bots of the reference mix on the reference variant, steps of 25 five seconds apart, 300 s steady, 4 poll threads |
 | `playing-200`, `playing-400`, `playing-600` | full-stack `playing` | Earlier tiers retained for comparison with historical runs |
+| `battle-500` | full-stack `playing` | One great battle: 500 fighters and 200 wolves on the same field of 40 m, a quarter of the fighters with bows, steps of 25 five seconds apart, 300 s steady, 8 poll threads |
 | `focus-8` | full-stack `playing` | 8 sword fighters that attack the same Mob and time Heavy Strike to a common snapshot window, 120 s steady; the melee case of [Playing Scale](#playing-scale) |
 | `hotspot-100` | full-stack `playing` | 100 traders in the town of Development World 2 at its one vendor, steps of 20 five seconds apart, 120 s steady |
 | `soak-10min` | full-stack `playing` | The rehearsal of the soak: 100 bots of the reference mix on the reference variant with [churn](#churn) of 10 percent a minute, steps of 10 six seconds apart, 600 s steady; long enough for the [memory rule](#quality-boundary), whose limit it set, and for the [retention rules](#storage-growth) |
 | `soak-30min` | full-stack `playing` | The [Soak](#soak): 250 bots of the reference mix on the reference variant with churn of 10 percent a minute, steps of 25 six seconds apart, 1,800 s steady, 2 poll threads |
 | `soak-500-30min` | full-stack `playing` | The reference soak with the 500 bots, variant, ramp, and 4 poll threads of `playing-500` with churn of 10 percent a minute, 1,800 s steady |
 | `login-burst` | full-stack `inventory` | 20 bots that move items in their inventories, 90 s steady, and a [login burst](#burst-scenarios) of 400 logged-in accounts 10 s into it, each with 60 s to end logged in again |
+| `login-burst-2000` | full-stack `inventory` | `login-burst` with 2,000 accounts, a full Shard that logs in again at once |
 | `logout-burst` | full-stack `inventory` | 20 bots that move items in their inventories, 90 s steady, and a [logout burst](#burst-scenarios) of 500 logged-in accounts 10 s into it, each with 60 s to end logged out |
 | `outage-60s` | full-stack `playing` | `playing-100` with a [GameService outage](#gameservice-outage-scenario): 60 s into the steady interval GameService stops, and it starts again 60 s after the stop |
 
@@ -684,11 +687,10 @@ key numbers `authBusyRefusals`, `burstRefusals`, `burstMedianSeconds`, and
 
 `login-burst` expects the lane to refuse part of its 400 logins: with eight
 lane threads and a hash of a quarter to half a second, the queue holds 160 to
-320 logins within its 10 seconds. It has 400 and not more accounts because
-all bots share one address, and their logins with every retry stay below the
-authentication limit of 1,000 per minute that the plan sets; with 500 accounts
-the retries passed it, and the logins that waited out the limit missed their
-deadline.
+320 logins within its 10 seconds. All bots share one address, so the plan
+counts the authentication limit of 1,000 per second in a run with a login
+burst. Per minute, the retries would wait out that limit and miss their
+deadline, although real players have addresses of their own.
 
 ### GameService Outage Scenario
 
@@ -848,9 +850,10 @@ masked. The local secrets and the connection string are the test values that
 - Full-stack: GameService in the Development environment on
   `http://127.0.0.1:5500` with the disposable PostgreSQL and Redis,
   `Database:RunMigrationsOnStartup`, the shared worker secret, no development
-  bots, an authentication limit of 1,000 requests per minute instead of the
-  normal five, and a public limit of 100,000 requests per minute instead of
-  300, because every bot reads the Shard list from the same address. Every
+  bots, an authentication limit of 1,000 requests per minute, or per second
+  with a [login burst](#burst-scenarios), instead of the normal five, and a
+  public limit of 100,000 requests per minute instead of 300, because every
+  bot reads the Shard list from the same address. Every
   full-stack run, the lifecycle workload too, uses the Development environment,
   because GameService accepts the published passwords of
   `docker-compose.stack-stress.yml`, a Redis without a password, and the shared
@@ -1448,8 +1451,9 @@ Use these initial tiers on one recorded machine:
 5. 100 bots.
 
 Run each steady tier for at least five minutes. After a clean 100-bot result,
-try 150, 250, and 500 bots. The checked-in worker connection ceiling is 1000,
-but that ceiling is not a supported capacity claim. Do not change a production
+try 150, 250, and 500 bots. The checked-in worker connection ceiling is 2000,
+twice the target population, but that ceiling is not a supported capacity
+claim. Do not change a production
 default based on a single local machine. The tiers work toward the
 [Scale Target](PROJECT_ARCHITECTURE.md#scale-target). A run counts toward it
 only when it passes the [Quality Boundary](#quality-boundary) with the
@@ -1956,7 +1960,7 @@ tools, not the stack:
 | Rule | Limit | Why |
 | --- | --- | --- |
 | `generator_poll_lateness_p99_ms` | p99 <= 16.67 ms over the poll rounds of every poll thread in the steady interval | Within half a 30 Hz tick, every bot sends its input in the tick it is due. `playing-smoke` runs on the reference machine measured a p99 between 2.8 and 4.6 ms. Their single rounds of up to about 100 ms came from the process and PostgreSQL samplers, whose step takes 25 to 100 ms and then ran on the poll loop; apart from it, the worst round fell to 14 ms. One poll thread held `playing-100` at a p99 of 6 ms, but 500 playing bots took 86 percent of its core and a p99 of 101 ms, so `playing-500` shares its bots over four poll threads, which measured 13.7 ms |
-| `generator_route_queue_p99_ms` | p99 <= 1,000 ms over the route plans of the steady interval | A bot that waits longer than a second for its route stands instead of walking. `playing-smoke` runs measured a p99 below 0.5 ms with 4 planner threads, and `playing-500` 0.3 ms; a workload without routes skips it |
+| `generator_route_queue_p99_ms` | p99 <= 1,000 ms over the route plans of the steady interval | A bot that waits longer than a second for its route stands instead of walking. `playing-smoke` runs measured a p99 below 0.5 ms with 4 planner threads, and `playing-500` 0.3 ms. Until 2026-12-22 all planners shared one collision world, which answers one query at a time, so 2,000 bots waited 1,742 ms. Each planner has a world of its own since; a workload without routes skips it |
 | `network_proxy_lateness_p99_ms` | p99 <= 2 ms over the packets of the whole run in the worse direction, and no packet dropped because the proxy fell behind | Under a network profile, a proxy that sends late measures itself instead of the profile; 2 ms is what its [self-test](LOCAL_DEVELOPMENT.md#delay-accuracy) proves. The judge reads the proxy's counts once it stopped, so the generator's own verdict leaves the rule to it; a run without a profile skips it |
 
 A failed validity rule makes the verdict invalid: the generator exits with 4,
@@ -2170,6 +2174,40 @@ In `playing-100` to `playing-500` every gameplay operation succeeded: no
 unexpected rejection and no timeout in 281, 727, and 1,648 kills, their loots,
 the gathering, and the vendor trades, and 0.6 to 0.7 deaths per fighter and
 ten minutes.
+
+### Above The Population Goal
+
+First measured on 2026-12-22 on the development workstation, an Intel Core
+Ultra 7 270K Plus with 24 logical processors, with everything on that one
+machine and other programs below one processor. The playing and battle runs
+held a steady interval of 60 seconds, a fifth of what a claim needs, so read
+them as where the limits lie and not as baselines.
+
+| Scenario | Result | Tick p99 | Input ack p50 / p99 | Updates per second seen, p5 | Slowest operation p95 | Loop busy | Sent per player |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `playing-1500` | failed | **50 ms** | 56 / 112 ms | 14.0 | equip 192 ms | 64% | 33 KiB/s |
+| `playing-2000` | failed | **100 ms** | 82 / **734 ms** | **1.6** | **gather close 1,005 ms** | 100% | 25 KiB/s |
+| `battle-500` | failed | **100 ms** | 45 / 92 ms | **5.6** | equip 95 ms | 21% | 56 KiB/s |
+| `login-burst-2000` | passed | 4 ms | 44 / 72 ms | 15.0 | relocation 53 ms | 1% | 5.9 KiB/s |
+
+* **1,500 players miss one rule.** Everything but the tick tail held.
+* **2,000 players are more than one loop thread can serve.** The loop was busy
+  all the time, dropped 4,403 snapshots and resynchronized the tick 116 times.
+  No operation failed and every bot stayed connected.
+* **A battle is limited by its dead, not by its fighters.** The loop was busy
+  a fifth of the time, but single ticks took 100 ms, as entry 16 of
+  [What Limits The Next Tier](#what-limits-the-next-tier) describes.
+* **The whole game falls behind earlier.** With two clients, SocialService and
+  the normal network on the same machine, the worker was busy all the time
+  from about 1,100 players and resynchronized from about 980. Trials with
+  1,500 and 2,000 turned away 84 and 368 players at the join, while everyone
+  up to 1,300 came in, so the largest live task has 1,250. Its first complete
+  run was far from the limits: a tick p99 of 250 ms and an acknowledgement p99
+  of 1,010 ms. The generator was late too, 18.9 ms at p99 against 16.67, while
+  other programs used about two processors. That run is therefore invalid, and
+  the task needs a quiet machine.
+* **2,000 accounts logged in again within 30.2 seconds**, half of them within
+  15.1. GameService asked 1,208 of them to wait at least once.
 
 ### The 30 Minute Soak
 
@@ -2947,6 +2985,18 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     lock wait, although another program used one core during 12 of them. The
     queue was rare, so the integration tests that hold a session are the
     proof. Left to find: why the first transaction was slow.
+
+16. **Corpse presence costs a whole tick in a battle.** Open. In `battle-500`
+    on 2026-12-22 the phase took 16 to 24 ms on average each time it ran,
+    twice a second, with single runs far above, while every other phase of a
+    tick stayed below 4 ms. When one corpse nearby changes, the worker sends
+    every player in range the complete list again, and
+    `CorpseRealtimePacketBuilder` encodes each entry twice per recipient. With
+    500 recipients around the same corpses that is the same work 500 times in
+    one tick, and the garbage it leaves pauses the worker as well. The same
+    phase is the third largest at 2,000 spread players. Sharing the encoded
+    entries between recipients, sending only what changed, and spreading the
+    recipients over several ticks are the ideas to measure.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and

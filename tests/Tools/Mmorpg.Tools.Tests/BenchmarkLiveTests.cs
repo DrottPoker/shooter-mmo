@@ -94,7 +94,7 @@ public sealed class BenchmarkLiveTests : IDisposable
         Assert.Equal(["player.silenceMs 912.5 misses 600.", "measured mends 2 misses 5."], observation.Reasons);
         Assert.Equal(700m, observation.Values["detail.BenchA.silenceMs"]);
         var score = Score(observation);
-        Assert.Equal((Verdict.Failed, 40m), (score.Verdict, score.Score));
+        Assert.Equal((Verdict.Failed, 50m), (score.Verdict, score.Score));
         Assert.Equal(["player.silenceMs", "measured mends"], Opportunities.Causes(score, suite.Definition.MetricsFor(Scored()), [observation]));
     }
 
@@ -239,7 +239,7 @@ public sealed class BenchmarkLiveTests : IDisposable
     public void LiveTasksNameACaseWithItsOwnDurationAndANetwork()
     {
         Assert.Equal(998, suite.Workloads[Task].Bots);
-        Assert.Equal(98, suite.Workloads["live.playing-100"].Bots);
+        Assert.Equal(1248, suite.Workloads["live.playing-1250"].Bots);
         Assert.NotEqual(suite.Workloads[Task].NetworkHash, suite.Workloads["live.poor-network-1000"].NetworkHash);
         Assert.Equal(Integrated.Configuration(RepositoryPaths.Root, live), suite.Live);
 

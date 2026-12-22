@@ -26,6 +26,12 @@ internal sealed record ScoreCard(Verdict Verdict, TaskScore[] Tasks, Dictionary<
 
 internal static class Scoring
 {
+    // Every curve gives these points at its limit. The rest is headroom beyond what the game must do.
+    internal const int PassPoints = 50;
+
+    // A failed task keeps half its performance points, so it never scores above a pass and still shows progress.
+    internal const decimal FailedShare = 0.5m;
+
     // 1 is a measured failure, 2 is evidence that cannot establish a result.
     internal static int ExitCode(Verdict verdict) => verdict switch
     {
@@ -185,7 +191,7 @@ internal static class Scoring
                 distributions.Add(metric.Name, DistributionOf(samples.Select(s => s.Values[metric.Name])));
             }
             decimal performance = metrics.Sum(m => m.Weight * Points(m, distributions[m.Name].Median)) / 100;
-            score = (verdict == Verdict.Passed ? 60 : 0) + performance * 0.4m;
+            score = verdict == Verdict.Passed ? performance : performance * FailedShare;
             foreach (string name in samples[0].Activity.Keys)
             {
                 if (samples.All(s => s.Activity.ContainsKey(name)))

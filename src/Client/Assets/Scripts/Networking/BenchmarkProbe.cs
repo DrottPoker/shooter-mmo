@@ -11,6 +11,8 @@ namespace Mmorpg.Client.Networking
         public readonly List<string> Lines = new List<string>();
         public readonly Dictionary<string, string> Requests = new Dictionary<string, string>();
         public readonly HashSet<string> Confirmed = new HashSet<string>();
+        // The error code of every ability that the worker refused, by its operation.
+        public readonly Dictionary<string, string> Refused = new Dictionary<string, string>();
         public ulong Fighter;
         public ulong Actor;
         public string Ack;
@@ -57,6 +59,11 @@ namespace Mmorpg.Client.Networking
                 Actor = join.ControlledEntityId;
                 previousSnapshot = 0;
                 Mark("delivered", "login", Actor.ToString());
+            }
+            if (type == RealtimeMessageType.AbilityIntentResult
+                && RealtimeProtocol.TryDecodeAbilityIntentResult(packet, out var ability, out _) && !ability.Succeeded)
+            {
+                Refused[ability.OperationId.ToString("N")] = ability.Error?.Code ?? string.Empty;
             }
             trace.Response(packet, Fighter);
         }

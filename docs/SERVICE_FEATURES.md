@@ -3717,7 +3717,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `SimulationWorkerId`, `FleetId`, `NodeId`, `ShardId`, `WorldId` | `local-simulation-worker-1`, `local-fleet`, `local-node-1`, `local-shard-1`, `development-world-2` | Worker identity and desired World |
 | `WorldDataPath` | `WorldData/Worlds` | The World directories in the output |
 | `UdpPort`, `AdvertisedHost`, `AdvertisedUdpPort` | `27015`, `127.0.0.1`, `27015` | UDP endpoint and the endpoint that placement hands out |
-| `MaxConnections` | `1000` | Connection slots, at most 10,000 |
+| `MaxConnections` | `2000` | Connection slots, at most 10,000. A ceiling, not a supported population, as the [Scale Target](PROJECT_ARCHITECTURE.md#scale-target) says |
 | `JoinHandshakeTimeoutSeconds` | `10` | Time for a new peer to send its join request; also LiteNetLib's disconnect timeout. It covers the wait for the join request only: a join that started is bounded by its own GameService calls, each with its call timeout, and ends in an acceptance or a rejection |
 | `NetworkPollIntervalMilliseconds` | `15` | Longest wait between transport polls, at most 1,000 |
 | `GracefulDisconnectMaximumMilliseconds` | `2000` | Longest wait for the client to acknowledge the message that says why the worker ends its connection, before the disconnect, from 1 to the `JoinHandshakeTimeoutSeconds` that is also LiteNetLib's disconnect timeout, as [Realtime UDP Transport](#realtime-udp-transport) describes |

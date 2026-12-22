@@ -118,7 +118,7 @@ internal sealed record DashboardData(int Schema, string? Selected, DashboardRun[
         double seconds = run.Execution?.Attempts.Sum(a => a.Seconds ?? 0) ?? 0;
         return new(report.Id, report.Date, Target(targets, report), report.Kind, report.Selection, [.. tasks.Select(t => t.Area).Distinct().DefaultIfEmpty(Area(report.Kind))],
             run.Suite?.Definition.Version ?? run.Live?.Suite, run.Execution?.Environment.Engine, report.Commit, report.Dirty, run.Hardware,
-            report.Profile, run.Content, run.Live?.Status ?? report.Scores?.Verdict, report.Scores?.OfficialScore, report.Scores?.Areas ?? run.Live?.Scores ?? [],
+            report.Profile, run.Content, run.Live?.Status ?? report.Scores?.Verdict, report.Scores?.OfficialScore, report.Scores?.Areas ?? [],
             Unofficial(run), tasks, Critical(run), Missing(run), report.Warnings, report.Kind == "benchmark" ? [] : report.Values, Curve(run),
             Opportunities.Rank(run), previous == null ? null : Comparison.Create(previous, run, all),
             baseline == null ? null : Comparison.Create(baseline, run, all), baselines.Contains(report.Id), seconds > 0 ? Math.Round(seconds) : null, links);

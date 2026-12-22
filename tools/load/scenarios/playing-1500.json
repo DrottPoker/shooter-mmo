@@ -1,0 +1,6 @@
+{
+  "description": "1,500 players on the reference playing workload, above the population goal.",
+  "scaleFrom": "playing-500",
+  "bots": 1500,
+  "pollThreads": 12
+}

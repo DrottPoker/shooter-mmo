@@ -23,18 +23,21 @@ public sealed class SimulationBotNavigation : IDisposable
     private readonly Thread[] threads;
     private readonly Action<SimulationBotPlanTiming>? planned;
 
+    // One planner thread per planner world. A world answers one query at a time, so planners that
+    // share one wait for each other and together plan no faster than one alone.
     private SimulationBotNavigation(
         ChunkedStaticCollisionWorld collisionWorld,
-        int threadCount,
+        IReadOnlyList<ChunkedStaticCollisionWorld> plannerWorlds,
         Action<SimulationBotPlanTiming>? planned)
     {
         CollisionWorld = collisionWorld;
         this.planned = planned;
-        requests = new BlockingCollection<PlanRequest>(threadCount * 64);
-        threads = new Thread[threadCount];
-        for (var index = 0; index < threadCount; index++)
+        requests = new BlockingCollection<PlanRequest>(plannerWorlds.Count * 64);
+        threads = new Thread[plannerWorlds.Count];
+        for (var index = 0; index < threads.Length; index++)
         {
-            threads[index] = new Thread(PlanRequests)
+            var world = plannerWorlds[index];
+            threads[index] = new Thread(() => PlanRequests(world))
             {
                 IsBackground = true,
                 Name = $"Simulation bot planner {index + 1}"
@@ -55,7 +58,13 @@ public sealed class SimulationBotNavigation : IDisposable
         Action<SimulationBotPlanTiming>? planned = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(threadCount, 1);
-        return Create(LoadCollisionWorld(worldDataPath, worldId), threadCount, planned);
+        var (manifest, chunks) = ReadChunks(
+            WorldManifestFileStore.ResolveCollisionRuntimePath(worldDataPath, worldId),
+            worldId);
+        return new SimulationBotNavigation(
+            CreateWorld(manifest, chunks),
+            [.. Enumerable.Range(0, threadCount).Select(_ => CreateWorld(manifest, chunks))],
+            planned);
     }
 
     public static ChunkedStaticCollisionWorld LoadCollisionWorld(string worldDataPath, string worldId)
@@ -94,11 +103,31 @@ public sealed class SimulationBotNavigation : IDisposable
     // Loads the compiled collision of one World from the folder that holds its manifest.
     public static ChunkedStaticCollisionWorld LoadCollisionDirectory(string directory, string worldId)
     {
+        var (manifest, chunks) = ReadChunks(directory, worldId);
+        return CreateWorld(manifest, chunks);
+    }
+
+    // The chunks never change, so several worlds can hold the same ones.
+    private static ChunkedStaticCollisionWorld CreateWorld(
+        CollisionWorldManifest manifest,
+        IReadOnlyList<CollisionChunk> chunks)
+    {
+        try
+        {
+            return new ChunkedStaticCollisionWorld(manifest.WorldId, manifest.Revision, manifest.ChunkSize, chunks);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidDataException($"The collision of World '{manifest.WorldId}' is invalid.", exception);
+        }
+    }
+
+    private static (CollisionWorldManifest Manifest, IReadOnlyList<CollisionChunk> Chunks) ReadChunks(
+        string directory,
+        string worldId)
+    {
         var manifest = ReadManifest(directory, worldId);
-        var collisionWorld = new ChunkedStaticCollisionWorld(
-            manifest.WorldId,
-            manifest.Revision,
-            manifest.ChunkSize);
+        var chunks = new List<CollisionChunk>(manifest.Chunks.Length);
         foreach (var entry in manifest.Chunks)
         {
             var bytes = File.ReadAllBytes(
@@ -106,24 +135,24 @@ public sealed class SimulationBotNavigation : IDisposable
             if (!string.Equals(
                     CollisionWorldCompiler.ComputeSha256Hex(bytes),
                     entry.Sha256,
-                    StringComparison.OrdinalIgnoreCase)
-                || !collisionWorld.TryLoadChunk(CollisionChunkCodec.Decode(bytes)))
+                    StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException($"Collision chunk '{entry.ResourceName}' is invalid.");
             }
+
+            chunks.Add(CollisionChunkCodec.Decode(bytes));
         }
 
-        return collisionWorld;
+        return (manifest, chunks);
     }
 
+    // One planner on a World that is already loaded.
     public static SimulationBotNavigation Create(
         ChunkedStaticCollisionWorld collisionWorld,
-        int threadCount,
         Action<SimulationBotPlanTiming>? planned = null)
     {
         ArgumentNullException.ThrowIfNull(collisionWorld);
-        ArgumentOutOfRangeException.ThrowIfLessThan(threadCount, 1);
-        return new SimulationBotNavigation(collisionWorld, threadCount, planned);
+        return new SimulationBotNavigation(collisionWorld, [collisionWorld], planned);
     }
 
     // Queues a plan from start toward destination. Returns null when the planners are busy, so
@@ -156,7 +185,7 @@ public sealed class SimulationBotNavigation : IDisposable
         requests.Dispose();
     }
 
-    private void PlanRequests()
+    private void PlanRequests(ChunkedStaticCollisionWorld world)
     {
         RealtimeMovementSettings? plannerSettings = null;
         MovementPathPlanner? planner = null;
@@ -171,7 +200,7 @@ public sealed class SimulationBotNavigation : IDisposable
                 {
                     plannerSettings = request.Movement;
                     planner = new MovementPathPlanner(
-                        CollisionWorld,
+                        world,
                         ToSimulationSettings(request.Movement),
                         MovementPathPlannerSettings.Default);
                 }

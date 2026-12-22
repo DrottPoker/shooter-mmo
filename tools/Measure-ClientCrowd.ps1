@@ -195,8 +195,6 @@ function Use-ArenaWorker([string]$Name, [string]$WorldDataPath) {
         SIMULATION_WORLD_ID = $worldId
         SIMULATION_WORKER_UDP_PORT = "$udpPort"
         SIMULATION_WORKER_ADVERTISED_UDP_PORT = "$udpPort"
-        # A returning crowd needs 1,000 bots, the connected observer and eight slots still reserved.
-        SimulationWorker__MaxConnections = "1009"
     }
     if ($WorldDataPath) {
         $environment["SimulationWorker__WorldDataPath"] = $WorldDataPath

@@ -17,7 +17,7 @@ param(
     [ValidatePattern('^[0-9a-f]{32}$')]
     [string]$BenchmarkId,
     [Parameter(Mandatory = $true)]
-    [ValidateRange(1, 1000)]
+    [ValidateRange(1, 1991)]
     [int]$Bots,
     # How many Mobs of the scenario's World variant the client must show before it records.
     [int]$Mobs = 0,
@@ -129,8 +129,6 @@ try {
     Wait-Until { Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready" } "GameService readiness" $gameService (Join-Path $runFolder "game-service.log") $ReadyTimeoutSeconds $runFolder
 
     $workerEnvironment = ConvertTo-Hashtable $loadPlan.workerEnvironment
-    # 1,000 bots, the client, and eight slots that stay reserved.
-    $workerEnvironment["SimulationWorker__MaxConnections"] = "1009"
     $workerLog = Join-Path $runFolder "simulation-worker.log"
     $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
     Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder

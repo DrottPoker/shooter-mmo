@@ -58,7 +58,7 @@ public sealed class SimulationBotNavigationTests
     [Fact]
     public async Task PlansAWalkAroundAWallInsteadOfIntoIt()
     {
-        using var navigation = SimulationBotNavigation.Create(WorldWithWall(), 1);
+        using var navigation = SimulationBotNavigation.Create(WorldWithWall());
 
         var plan = await navigation.TryPlan(
             Movement,
@@ -73,7 +73,7 @@ public sealed class SimulationBotNavigationTests
     [Fact]
     public async Task WalkingBotKeepsItsPathUntilThePlanArrivesThenFollowsIt()
     {
-        using var navigation = SimulationBotNavigation.Create(WorldWithWall(), 1);
+        using var navigation = SimulationBotNavigation.Create(WorldWithWall());
         var options = WalkingOptions();
         var source = new ActiveSimulationBotInputSource(options, 1, navigation);
         var joined = JoinedSession(navigation.CollisionWorld.Revision);
@@ -96,7 +96,7 @@ public sealed class SimulationBotNavigationTests
     [Fact]
     public void WithoutMatchingCollisionTheBotWalksAStraightLine()
     {
-        using var navigation = SimulationBotNavigation.Create(WorldWithWall(), 1);
+        using var navigation = SimulationBotNavigation.Create(WorldWithWall());
         var options = WalkingOptions();
         var source = new ActiveSimulationBotInputSource(options, 1, navigation);
 

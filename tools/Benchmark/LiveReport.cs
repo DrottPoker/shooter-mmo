@@ -51,13 +51,15 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             .Select(c => FormattableString.Invariant($"{c.Name} measured {c.Actual:F3}, expected {c.Minimum} to {c.Maximum} in {c.Source}"))
             .FirstOrDefault() ?? Issues.FirstOrDefault();
 
+    // The percent of met requirements per area. Saved runs hold this name, but it says nothing of how
+    // hard or how well, so no output calls it a score.
     public Dictionary<string, decimal> Scores => Checks.GroupBy(c => c.Area).ToDictionary(g => g.Key,
         g => Math.Round(100m * g.Count(c => c.Met) / g.Count(), 1));
 
     internal string Description()
     {
-        string scores = string.Join(", ", Scores.Select(p => FormattableString.Invariant($"{p.Key} {p.Value}/100")));
-        return $"{Case} {Profile}, provisional {Status}. {(scores.Length == 0 ? "" : scores + ". ")}{FirstFailure}".TrimEnd();
+        string met = string.Join(", ", Checks.GroupBy(c => c.Area).Select(g => $"{g.Key} {g.Count(c => c.Met)} of {g.Count()}"));
+        return $"{Case} {Profile}, provisional {Status}. {(met.Length == 0 ? "" : $"Requirements met: {met}. ")}{FirstFailure}".TrimEnd();
     }
 
     internal MeasurementRow Row()
@@ -67,9 +69,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         {
             metrics[name] = value;
         }
-        foreach (var (area, score) in Scores)
+        foreach (var (area, percent) in Scores)
         {
-            metrics["score." + area] = score;
+            metrics[area + " requirements met (percent)"] = percent;
         }
         if (Timeline != null)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
@@ -46,13 +47,19 @@ namespace Mmorpg.Client.Tests.EditMode
         public void OnlyASuccessfulResultConfirmsARequest()
         {
             var probe = new BenchmarkProbe("BenchA", () => 7);
-            probe.Received(RealtimeProtocol.EncodeAbilityIntentResult(AbilityIntentResult()));
+            var refused = AbilityIntentResult();
+            probe.Received(RealtimeProtocol.EncodeAbilityIntentResult(refused));
             Assert.That(probe.Lines, Is.Empty);
+            Assert.That(probe.Refused, Is.EqualTo(new Dictionary<string, string>
+            {
+                [refused.OperationId.ToString("N")] = refused.Error.Code
+            }));
 
             var id = Guid.NewGuid();
             probe.Received(RealtimeProtocol.EncodeAbilityIntentResult(
                 new RealtimeAbilityIntentResult(id, "ability.heavy_strike", true, null)));
             Assert.That(probe.Confirmed, Is.EquivalentTo(new[] { id.ToString("N") }));
+            Assert.That(probe.Refused, Has.Count.EqualTo(1));
             Assert.That(probe.Lines, Is.EqualTo(new[] { $"7 BenchA delivered ability {id:N}" }));
         }
 

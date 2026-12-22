@@ -18,7 +18,7 @@ public sealed class BenchmarkStudyTests : IDisposable
     {
         var suite = BenchmarkSuiteTests.Draft();
         var definition = suite.Definition;
-        Assert.Equal([100, 250, 500, 750, 1000],
+        Assert.Equal([100, 250, 500, 750, 1000, 1500, 2000],
             Execution.Select(definition, "study.scaling").Select(t => suite.Workloads[t.Id].Bots));
         Assert.Equal([1800, 7200], Execution.Select(definition, "study.endurance").Select(t => t.DurationSeconds));
         Assert.All(Execution.Select(definition, "study.endurance"), t => Assert.Equal(60, t.RecoverySeconds));

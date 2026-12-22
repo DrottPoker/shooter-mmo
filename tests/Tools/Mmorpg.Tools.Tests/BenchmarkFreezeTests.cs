@@ -57,7 +57,7 @@ public sealed class BenchmarkFreezeTests : IDisposable
 
     [Theory]
     [InlineData("tools/load/scenarios/playing-1000.json", "\"bots\": 1000", "\"bots\": 999")]
-    [InlineData("tools/benchmarks/suites/v1/manifest.json", "\"value\": 40, \"points\": 60", "\"value\": 41, \"points\": 60")]
+    [InlineData("tools/benchmarks/suites/v1/manifest.json", "\"value\": 16, \"points\": 65", "\"value\": 17, \"points\": 65")]
     public void AChangedInputCannotChangeAFrozenSuite(string file, string old, string value)
     {
         Freeze("v1");
@@ -97,9 +97,17 @@ public sealed class BenchmarkFreezeTests : IDisposable
     {
         Freeze("v1");
         var first = ResolvedSuite.Load(root.FullName, "v1");
-        Observation[] observations = [.. first.Definition.Tasks.SelectMany(t => Execution.Samples(t).Select(s => new Observation(s, Verdict.Passed,
-            first.Definition.AreaOf(t) == "client" ? BenchmarkSuiteTests.Best(first, t)
-                : new() { ["simulation_tick_p99_ms"] = 24, ["input_acknowledgement_p99_ms"] = 100, ["remote_update_rate_p5_hz"] = 12 },
+        const string Tick = "simulation_tick_p99_ms";
+        Dictionary<string, decimal> Values(BenchmarkTask task)
+        {
+            var values = BenchmarkSuiteTests.Best(first, task);
+            if (values.ContainsKey(Tick))
+            {
+                values[Tick] = 24;
+            }
+            return values;
+        }
+        Observation[] observations = [.. first.Definition.Tasks.SelectMany(t => Execution.Samples(t).Select(s => new Observation(s, Verdict.Passed, Values(t),
             t.Activity.ToDictionary(a => a, _ => 1_000_000), [])))];
         string archive = PathOf("archived.json");
         Files.Write(archive, first);
@@ -112,7 +120,7 @@ public sealed class BenchmarkFreezeTests : IDisposable
             File.Copy(Path.Combine(source, name), Path.Combine(target, name));
             Replace($"tools/benchmarks/suites/v2/{name}", "\"version\": \"v1\"", "\"version\": \"v2\"");
         }
-        Replace("tools/benchmarks/suites/v2/manifest.json", "{ \"value\": 24, \"points\": 80 }", "{ \"value\": 24, \"points\": 75 }");
+        Replace("tools/benchmarks/suites/v2/manifest.json", "{ \"value\": 24, \"points\": 57 }", "{ \"value\": 24, \"points\": 55 }");
         var second = ResolvedSuite.Load(root.FullName, "v2");
         Assert.NotEqual(score, Files.Fingerprint(Scoring.Evaluate(second, "full", observations, true)));
         Assert.Equal(Files.Fingerprint(first), Files.Fingerprint(ResolvedSuite.Load(root.FullName, "v1")));
@@ -145,13 +153,13 @@ public sealed class BenchmarkFreezeTests : IDisposable
         var client = Execution.Select(definition, "area.client");
         var live = Execution.Select(definition, "area.end-to-end");
         Assert.Equal(definition.Tasks, server.Concat(client).Concat(live));
-        Assert.Equal(server, Execution.Select(definition, "category.simulation"));
+        Assert.Equal(server, Execution.Select(definition, "category.simulation").Concat(Execution.Select(definition, "category.accounts")));
         Assert.All(client, t => Assert.StartsWith("client.", t.Id));
         // A quick run never needs a player build.
         Assert.DoesNotContain(client.Concat(live), t => t.Quick);
         Assert.Contains("missing", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "area.missing")).Message);
         Assert.Contains("simulation", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "category.missing")).Message);
-        // Three samples of 40, 300, 300, 300, 90 and 90 seconds with two seconds of warmup.
-        Assert.Equal(3 * (1120 + 12), Execution.MeasuredTime(server).TotalSeconds);
+        // Three samples of 40, five times 300 and 90 seconds with two seconds of warmup.
+        Assert.Equal(3 * (1630 + 14), Execution.MeasuredTime(server).TotalSeconds);
     }
 }

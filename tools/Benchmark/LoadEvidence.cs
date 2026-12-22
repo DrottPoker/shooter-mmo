@@ -144,6 +144,7 @@ internal static class LoadEvidence
                     return Flag(evidence, Verdict.Incomplete, "Missing final judgment or mismatched workload.");
                 }
                 Activity(report, data, evidence.Activity);
+                bool finished = Burst(data, evidence.Values);
                 if (report.TryGetProperty("steadyStartedAt", out var start) && start.ValueKind == JsonValueKind.String)
                 {
                     var issue = ServerMeasurements.Collect(directory, report, evidence.Values, task.RecoverySeconds);
@@ -162,7 +163,7 @@ internal static class LoadEvidence
                 }
                 if (attempt.ExitCode != 0 || data.GetProperty("result").GetString() != "passed")
                 {
-                    return Flag(evidence, Verdict.Failed, "Load tool failed the workload.");
+                    return Flag(evidence, Verdict.Failed, "Load tool failed the workload.") with { Unfinished = !finished };
                 }
                 return evidence;
             }
@@ -194,6 +195,30 @@ internal static class LoadEvidence
 
     internal static bool Missing(Exception ex) =>
         ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException;
+
+    // How long the accounts of a login or logout burst waited, which no quality rule measures.
+    internal static readonly IReadOnlyDictionary<string, string> BurstMetrics = new Dictionary<string, string>
+    {
+        ["burst_median_seconds"] = "seconds",
+        ["burst_longest_seconds"] = "seconds"
+    };
+
+    // False when an account never came through. Its wait has no length, and the waits of the others
+    // would make turning players away look faster than serving them all.
+    internal static bool Burst(JsonElement summary, Dictionary<string, decimal> values)
+    {
+        if (!summary.TryGetProperty("burst", out var burst) || burst.ValueKind != JsonValueKind.Object)
+        {
+            return true;
+        }
+        if (burst.GetProperty("completed").GetInt32() < burst.GetProperty("accounts").GetInt32())
+        {
+            return false;
+        }
+        values["burst_median_seconds"] = burst.GetProperty("medianSeconds").GetDecimal();
+        values["burst_longest_seconds"] = burst.GetProperty("longestSeconds").GetDecimal();
+        return true;
+    }
 
     internal static string Network(JsonElement root) =>
         root.TryGetProperty("network", out var network) && network.ValueKind == JsonValueKind.Object

@@ -62,19 +62,23 @@ Keep reserved variants separate when checking whether optimizations
 generalize. Record resolution, quality settings and client build IDs with
 client runs. Verify the proposed distribution before freezing the suite.
 
-| Difficulty | Typical workload | Proposed share |
+| Difficulty | Typical workload | Share |
 | --- | --- | ---: |
-| L1 Basic | 100 players | 5% |
-| L2 Standard | 250 players | 10% |
-| L3 High | 500 players | 15% |
-| L4 Target | 1,000 active players | 35% |
-| L5 Extreme | Dense or synchronized activity at 1,000 | 20% |
-| L6 Challenge | Harder combinations or separately validated higher loads | 15% |
+| L1 Basic | A small population that must always work | 4% |
+| L2 Standard | 500 players | 4% |
+| L3 Target | 1,000 active players | 12% |
+| L4 High | 1,500 players, churn or a route at 1,000 | 24% |
+| L5 Extreme | Dense or synchronized activity, or a poor network | 32% |
+| L6 Challenge | A full Shard of 2,000 players, 1,500 in view of one client, or 1,250 in the whole game | 24% |
+
+Four fifths of the points ask for more than normal play at the target
+population: half of them more players, the other half harder conditions. So
+the suite keeps asking for more after the target holds.
 
 Vary density, Mobs, simultaneous actions, network conditions, database work
-and duration independently. Keep scenarios above connection limits confined
-to a separately validated benchmark configuration. Never raise production
-limits to run a test.
+and duration independently. No scenario exceeds the worker's connection
+ceiling, which is a product decision. Never raise production limits to run a
+test.
 
 ## 2. Server And Client
 
@@ -218,6 +222,15 @@ tests separate from the population verdict.
   that the runner schedules like the server tasks. Draft limits and curves
   come from the [calibration targets](#calibration-targets) and the
   development workstation.
+- [ ] **16d. Load GameService like a game with several full Shards.** All
+  Shards share one GameService, PostgreSQL and Redis, but every run so far
+  has a single Shard. Simulate the other ones: send the calls that full
+  workers and their players would send, on schedule also when answers are
+  late, without simulating their Worlds. Include the session check that every
+  client repeats, which no load run sends today. Score the response times and
+  fail a run that loses a session lease or an operation. Choose the number of
+  Shards from what the reference computer can generate validly. This comes
+  before the freeze in 16c.
 - [ ] **16c. Calibrate and freeze v1.** Add scored
   [end-to-end tasks](BENCHMARK.md#live-tasks) that the runner can schedule.
   Repeat the calibration on the reference computer, check every mandatory

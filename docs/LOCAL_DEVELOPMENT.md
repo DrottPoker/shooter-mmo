@@ -1703,9 +1703,8 @@ dressed players and of Mobs, the baseline of
 [Crowd Performance](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance). It starts
 PostgreSQL and Redis when they do not run, GameService with the development bot
 endpoint, and the stress arena worker, `local-shard-2` with Development World 1
-on UDP 27016, where every player stays inside one interest radius. Only this
-arena allows 1,009 connections. Bot admission leaves eight slots free
-even when the observer is already connected as 1,000 bots return. Both
+on UDP 27016, where every player stays inside one interest radius. Bot admission
+leaves eight of the worker's connections free for players. Both
 services and the bots run from Release builds, so they take as little of the
 machine as they can. Each measurement runs the PlayMode test
 `LiveStackCrowdPlayModeTests`, category `ClientCrowd`, in an IL2CPP test player

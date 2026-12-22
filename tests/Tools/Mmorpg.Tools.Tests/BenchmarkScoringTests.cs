@@ -11,7 +11,7 @@ public sealed class BenchmarkScoringTests
     private BenchmarkTask Smoke => suite.Definition.Tasks[0];
 
     private Observation Good(BenchmarkTask task, Workload workload, int repeat = 1, ResolvedSuite? definition = null) =>
-        new(new(task.Id, 1337, repeat), Verdict.Passed, BenchmarkSuiteTests.Best(definition ?? suite, task), task.Activity.ToDictionary(a => a, _ => Math.Max(workload.Bots, 500)), []);
+        new(new(task.Id, 1337, repeat), Verdict.Passed, BenchmarkSuiteTests.Best(definition ?? suite, task), task.Activity.ToDictionary(a => a, _ => Math.Max(Math.Max(workload.Bots, workload.BurstAccounts), 500)), []);
 
     [Fact]
     public void CurvesClampAtBothEndsAndInterpolateInBothDirections()
@@ -33,9 +33,9 @@ public sealed class BenchmarkScoringTests
     }
 
     [Theory]
-    [InlineData(50, 18)]
-    [InlineData(40, 24)]
-    public void ImprovementsCountEvenWhenTheTaskStillFails(int tick, int points)
+    [InlineData(75, 7.5)]
+    [InlineData(50, 17.5)]
+    public void ImprovementsCountEvenWhenTheTaskStillFails(int tick, double points)
     {
         var metric = suite.Definition.Metrics[0] with { Weight = 100 };
         var spec = suite with { Definition = suite.Definition with { Metrics = [metric] } };
@@ -43,7 +43,7 @@ public sealed class BenchmarkScoringTests
         observation.Values[metric.Name] = tick;
         var card = Scoring.Evaluate(spec, "quick", [observation], true);
         Assert.Equal(Verdict.Failed, card.Verdict);
-        Assert.Equal(points, Assert.Single(card.Tasks).Score);
+        Assert.Equal((decimal)points, Assert.Single(card.Tasks).Score);
         Assert.Empty(card.Areas);
         Assert.Null(card.OfficialScore);
     }
@@ -55,8 +55,8 @@ public sealed class BenchmarkScoringTests
         samples[0].Values["simulation_tick_p99_ms"] = 50;
         var card = Scoring.Evaluate(suite, Smoke.Id, samples, true);
         Assert.Equal(Verdict.Failed, card.Verdict);
-        Assert.Equal(40m, card.Tasks[0].Score);
-        Assert.Equal(new Distribution(10, 10, 50), card.Tasks[0].Metrics["simulation_tick_p99_ms"]);
+        Assert.Equal(50m, card.Tasks[0].Score);
+        Assert.Equal(new Distribution(2, 2, 50), card.Tasks[0].Metrics["simulation_tick_p99_ms"]);
         Assert.Equal(Verdict.Incomplete, Scoring.Evaluate(suite, Smoke.Id, samples[..2], true).Verdict);
         samples[0].Values.Clear();
         samples[0] = samples[0] with { Verdict = Verdict.Critical };
@@ -84,7 +84,7 @@ public sealed class BenchmarkScoringTests
         // Every area is measured by its own metrics.
         var samples = tasks.Select(t => Good(t, released.Workloads[t.Id], definition: released)).ToArray();
         samples[2].Activity["completed"] = 0;
-        Assert.Equal(76m, Scoring.Evaluate(released, "full", samples, true).OfficialScore);
+        Assert.Equal(80m, Scoring.Evaluate(released, "full", samples, true).OfficialScore);
         Assert.Null(Scoring.Evaluate(released, "full", samples, false).OfficialScore);
         Assert.Null(Scoring.Evaluate(released, "full", samples[..2], true).OfficialScore);
         samples[1] = samples[1] with { Verdict = Verdict.Critical };
@@ -107,7 +107,7 @@ public sealed class BenchmarkScoringTests
         samples[3].Activity["steps"] = 0;
         var failed = Calculate();
         Assert.Equal(Verdict.Failed, failed.Verdict);
-        Assert.Equal(79m, failed.Areas["server"]);
+        Assert.Equal(88m, failed.Areas["server"]);
         Assert.Equal(100m, failed.Areas["client"]);
         Assert.Equal(100m, failed.Areas["end-to-end"]);
         Assert.Equal(Files.Fingerprint(failed), Files.Fingerprint(Calculate()));

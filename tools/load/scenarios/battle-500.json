@@ -1,0 +1,64 @@
+{
+  "description": "One great battle: 500 fighters on the same 40 m field of Development World 2 with 200 wolves, so combat, Mobs, interest and the snapshots of 500 players in sight of each other load at once.",
+  "mode": "full-stack",
+  "workload": "playing",
+  "shardId": "local-shard-2",
+  "worldId": "development-world-2",
+  "generator": {
+    "bots": 500,
+    "ramp-step": 25,
+    "ramp-interval-seconds": 5,
+    "duration-seconds": 300,
+    "http-concurrency": 64,
+    "report-interval-seconds": 10,
+    "seed": 1337,
+    "poll-threads": 8
+  },
+  "playing": {
+    "roles": {
+      "fighter": 100
+    },
+    "fighterBowPercent": 25,
+    "teleportToGrounds": true,
+    "grounds": [
+      {
+        "name": "west-field",
+        "kind": "hunting",
+        "minimumX": -150,
+        "minimumZ": -60,
+        "maximumX": -110,
+        "maximumZ": -20
+      },
+      {
+        "name": "town",
+        "kind": "town",
+        "minimumX": -24,
+        "minimumZ": -24,
+        "maximumX": 24,
+        "maximumZ": 4
+      }
+    ]
+  },
+  "worldVariant": {
+    "areas": [
+      {
+        "name": "west-field-grey",
+        "actorId": "mob.grey_wolf",
+        "minimumX": -148,
+        "minimumZ": -58,
+        "maximumX": -112,
+        "maximumZ": -22,
+        "count": 150
+      },
+      {
+        "name": "west-field-feral",
+        "actorId": "mob.feral_wolf",
+        "minimumX": -148,
+        "minimumZ": -58,
+        "maximumX": -112,
+        "maximumZ": -22,
+        "count": 50
+      }
+    ]
+  }
+}

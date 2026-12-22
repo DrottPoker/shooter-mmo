@@ -4,11 +4,14 @@ namespace Mmorpg.Tools.Benchmark;
 // healthy run, so idle bots fail while small populations and lossy links pass.
 internal static class ActivityFloor
 {
+    // The Mobs of a World limit the fights. More fighters than this share the same work.
+    private const int WorkingFighters = 250;
+
     private static readonly Dictionary<string, (string? Role, double PerMinute)> Rates = new()
     {
         ["kills"] = ("fighter", 0.3),
         ["strike"] = ("fighter", 0.2),
-        ["mend"] = ("fighter", 0.3),
+        ["mend"] = ("fighter", 0.2),
         ["yields"] = ("gatherer", 1.5),
         ["sales"] = ("trader", 0.5),
         ["steps"] = ("walker", 0.3),
@@ -30,6 +33,10 @@ internal static class ActivityFloor
             return 1;
         }
         int players = rate.Role == null ? bots : activity.GetValueOrDefault("roles." + rate.Role);
+        if (rate.Role == "fighter")
+        {
+            players = Math.Min(players, WorkingFighters);
+        }
         return Math.Max(1, (int)(rate.PerMinute * players * seconds / 60));
     }
 }

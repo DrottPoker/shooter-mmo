@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
 using Mmorpg.Tools.StackStressGenerator;
 
@@ -22,8 +25,13 @@ public sealed class BenchmarkEvidenceTests : IDisposable
     public void TheActivityFloorGrowsWithTheRolePlayersAndTheTime()
     {
         var activity = new Dictionary<string, int> { ["roles.fighter"] = 400, ["roles.trader"] = 1 };
-        Assert.Equal(600, ActivityFloor.For("kills", 1000, activity, 300));
-        Assert.Equal(1200, ActivityFloor.For("kills", 1000, activity, 600));
+        Assert.Equal(375, ActivityFloor.For("kills", 1000, activity, 300));
+        Assert.Equal(750, ActivityFloor.For("kills", 1000, activity, 600));
+        // The Mobs, not the fighters, limit the fights of a large population.
+        activity["roles.fighter"] = 800;
+        Assert.Equal(375, ActivityFloor.For("kills", 2000, activity, 300));
+        activity["roles.fighter"] = 100;
+        Assert.Equal(150, ActivityFloor.For("kills", 250, activity, 300));
         Assert.Equal(1, ActivityFloor.For("sales", 1000, activity, 60));
         Assert.Equal(1, ActivityFloor.For("yields", 1000, activity, 300));
         Assert.Equal(50_000, ActivityFloor.For("deliveries", 500, activity, 60));
@@ -122,5 +130,32 @@ public sealed class BenchmarkEvidenceTests : IDisposable
             tree.Kill();
         }
         Assert.True(child.WaitForExit(10_000));
+    }
+
+    [Fact]
+    public void ABurstIsScoredByHowLongItsAccountsWaited()
+    {
+        var burst = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", "login-burst.json")))!["burst"]!;
+        Dictionary<string, decimal> values = [];
+        bool Finished()
+        {
+            values.Clear();
+            return LoadEvidence.Burst(JsonSerializer.SerializeToElement(new { burst }), values);
+        }
+        Assert.True(Finished());
+        Assert.Equal(LoadEvidence.BurstMetrics.Keys, values.Keys);
+        Assert.Equal(burst["longestSeconds"]!.GetValue<decimal>(), values["burst_longest_seconds"]);
+        // Accounts that came through after the deadline still waited a known time.
+        burst["incomplete"] = 1;
+        burst["longestSeconds"] = 90;
+        Assert.True(Finished());
+        Assert.Equal(90, values["burst_longest_seconds"]);
+        // Accounts that never came through must not make the burst look fast.
+        burst["completed"] = burst["accounts"]!.GetValue<int>() - 1;
+        Assert.False(Finished());
+        Assert.Empty(values);
+
+        Assert.True(LoadEvidence.Burst(JsonSerializer.SerializeToElement(new { }), values));
+        Assert.Empty(values);
     }
 }
