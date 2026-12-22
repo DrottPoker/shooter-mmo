@@ -10,6 +10,7 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
     // Set for live runs, whose checks replace the scored tasks.
     internal LiveReport? Live { get; init; }
 
+    // A suite task without valid samples has no score, so it never taints the finished tasks of its run.
     internal bool Noisy => Report.Warnings.Any(w =>
         w is Report.HighLoad or Report.MissingLoad || w.StartsWith("Partial evidence", StringComparison.Ordinal));
 

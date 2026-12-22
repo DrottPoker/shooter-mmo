@@ -101,6 +101,25 @@ public sealed class BenchmarkDashboardTests : IDisposable
     }
 
     [Fact]
+    public void AnUnfinishedTaskIsLeftOutWhileTheFinishedTasksStillCount()
+    {
+        var tasks = suite.Definition.Tasks;
+        var (done, cut) = (tasks[0], tasks[1]);
+        SavedRun Partial(string commit, decimal tick) => Run(commit, [.. Enumerable.Range(1, 3).Select(i => Sample(done, i, Values(tick + i))),
+            Sample(cut, 1, Values(tick)), Sample(cut, 2, Values(tick), Verdict.Invalid, "The generator was late.")], "full");
+        var before = Partial("a", 45);
+        var after = Partial("b", 10);
+        var comparison = Comparison.Create(before, after, [before, after]);
+        Assert.Equal(Change.Improved, ChangeOf(comparison, Tick));
+        Assert.DoesNotContain(comparison.Values, v => v.Name.StartsWith(cut.Id + ".", StringComparison.Ordinal));
+        var unfinished = comparison.Tasks.Single(t => t.Id == cut.Id);
+        Assert.Equal("no comparable result", unfinished.Outcome);
+        Assert.False(unfinished.Record);
+        Assert.NotNull(Comparison.Best([after], done.Id));
+        Assert.Null(Comparison.Best([after], cut.Id));
+    }
+
+    [Fact]
     public void UnlikeRunsAreRefusedAndASuiteChangeOnlyShowsUnchangedMeasurements()
     {
         var before = Smoke("a", 10);

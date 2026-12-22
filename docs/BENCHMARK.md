@@ -347,9 +347,11 @@ within variation or unconfirmed. Repeated runs of the same source count as
 samples, so three `-Quick` runs before and after an edit are enough. Choose
 the number of runs beforehand. Adding runs until a change is confirmed finds
 changes that are not there. A run also has dozens of detailed measurements,
-so expect one or two false changes among them. Judge the tasks first. High
-background load or partial evidence confirms nothing. Records count only runs
-without those warnings.
+so expect one or two false changes among them. Judge the tasks first. A task
+that lacks valid samples has no score and is left out, while the finished
+tasks of the same run still count. High background load confirms nothing, and
+neither does a live run or import with partial evidence. Records count only
+runs without those warnings.
 
 Compare refuses different run kinds, selections, hosts, engines, game
 content and service settings. When only the suite differs, it shows the
