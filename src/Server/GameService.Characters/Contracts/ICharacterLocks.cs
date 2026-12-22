@@ -21,6 +21,13 @@ public interface ICharacterLocks
         Guid characterId,
         CancellationToken cancellationToken);
 
+    // Locks the character FOR KEY SHARE, as a new row that refers to it does. A transaction that
+    // writes such a row after it locked something behind the character takes this lock first.
+    Task LockForReferenceAsync(
+        PostgresTransactionScope scope,
+        Guid characterId,
+        CancellationToken cancellationToken);
+
     // Locks an active character FOR NO KEY UPDATE and returns its account id, or null
     // when the character does not exist or is deleted.
     Task<Guid?> LockActiveForItemMutationAsync(

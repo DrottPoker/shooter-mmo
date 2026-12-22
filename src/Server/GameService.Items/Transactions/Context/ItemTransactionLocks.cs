@@ -37,6 +37,12 @@ public sealed class ItemTransactionLocks
         return characterStates.LockForEventAsync(session, authority, characterId, cancellationToken);
     }
 
+    // Only for a character that the operation refers to and does not change.
+    public Task LockCharacterReferenceAsync(Guid characterId, CancellationToken cancellationToken)
+    {
+        return characterStates.LockReferenceAsync(session, characterId, cancellationToken);
+    }
+
     public Task LockMutationScopeAsync(
         IEnumerable<Guid> itemIds,
         IEnumerable<Guid> containerIds,

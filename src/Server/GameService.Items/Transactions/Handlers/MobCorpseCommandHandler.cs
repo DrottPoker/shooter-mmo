@@ -24,6 +24,12 @@ internal sealed class MobCorpseCommandHandler(ItemSimulationAuthority simulation
     {
         ValidatePersistentMobCorpseCommand(command);
         context.Authority.EnsureSystemAuthority();
+        if (command.OwnerCharacterId is { } ownerCharacterId)
+        {
+            // The corpse row refers to its owner. A join of the owner locks the character before the worker.
+            await context.Locks.LockCharacterReferenceAsync(ownerCharacterId, cancellationToken);
+        }
+
         await simulationAuthority.ValidateWorkerServiceLeaseAsync(
             context.Session,
             command.WorkerId,
