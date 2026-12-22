@@ -89,7 +89,7 @@ internal sealed class CharacterService(
         try
         {
             var scope = new PostgresTransactionScope(connection, transaction);
-            if (!await accountLocks.LockForUpdateAsync(scope, accountId, cancellationToken))
+            if (!await accountLocks.LockAsync(scope, accountId, cancellationToken))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return ServiceResult<CharacterResponse>.NotFound("account_not_found", "Account was not found.");

@@ -272,7 +272,7 @@ caller keeps its own check order, error codes, and messages.
 
 | Contract | Owner | Used by | Purpose |
 | --- | --- | --- | --- |
-| `IAccountLocks` | Accounts | Characters, Placement | Lock an account `FOR UPDATE` |
+| `IAccountLocks` | Accounts | Characters, Placement | Lock an account `FOR NO KEY UPDATE` |
 | `IAccountSessionLifecycleHandler` | Accounts (SPI) | implemented by Placement | Mark the simulation sessions and consume the join tickets of sessions that are replaced or revoked |
 | `AccountsSql` | Accounts | Placement, Items | The one rule of an active account session, which Accounts' own statements use too, and the revocation reason, existing account id, and username fragments |
 | `IAccountSessionActivity` | Accounts | Placement | Move the ends of the account sessions that live simulation sessions hold, as their activity, at most once an hour |
@@ -1022,6 +1022,15 @@ accounts -> account_sessions -> characters (ascending id)
   -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments)
   -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
 ```
+
+The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`. Two
+transactions of one account still wait for each other, but a foreign key insert,
+which takes `FOR KEY SHARE`, does not. An item operation holds its character and
+its simulation session when it writes its `item_operations` row, which refers to
+the account. With `FOR UPDATE` it would wait there for a login, a logout or a
+join of the same player, which waits for that character or session: a deadlock.
+`AccountRowLockIntegrationTests` holds the locks of such an operation and checks
+that it never waits for the account.
 
 The Shard row is the one row that every join, session, corpse, and worker
 heartbeat of a Shard touches, so its lock modes are fixed:

@@ -67,15 +67,8 @@ internal sealed class SessionService(
             Guid accountId,
             CancellationToken cancellationToken)
     {
-        const string lockAccountSql = """
-            select id
-            from accounts
-            where id = @AccountId
-            for update;
-            """;
-
         await connection.QuerySingleAsync<Guid>(new CommandDefinition(
-            lockAccountSql,
+            AccountLocks.LockSql,
             new { AccountId = accountId },
             transaction,
             cancellationToken: cancellationToken));
@@ -275,7 +268,7 @@ internal sealed class SessionService(
 
         // Lock the account first, in the same order as login, join, and ticket consume.
         await connection.ExecuteAsync(new CommandDefinition(
-            "select id from accounts where id = @AccountId for update;",
+            AccountLocks.LockSql,
             new { AccountId = accountId },
             transaction,
             cancellationToken: cancellationToken));
