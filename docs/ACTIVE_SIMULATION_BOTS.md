@@ -156,6 +156,7 @@ of `tools/ActiveSimulationBots/appsettings.json`:
 | `MinimumOfflineSeconds`, `MaximumOfflineSeconds` | `5`, `25` | 0 to 86,400 | Random rest before the same slot may log in again, at least as long as the body of its last clean logout stays |
 | `MinimumBehaviorSeconds`, `MaximumBehaviorSeconds` | `2`, `6` | 1 to 3600 | Random behavior duration; a walk heads for a destination about that many seconds of walking away |
 | `IdleChance` | `0.15` | 0 to 1 | Chance that a new behavior interval is idle |
+| `WanderRadiusMeters` | `0` | 0 to 1000 | How far east, west, north or south of where it joined a bot picks its destinations, so a crowd stays in view of one player. Such a bot also takes no portal: it stands when its way passes one. 0 leaves it the whole place |
 | `JoinAndLeaveTimeoutSeconds` | `10` | 1 to 300 | UDP handshake and graceful leave deadline |
 | `MinimumRetrySeconds`, `MaximumRetrySeconds` | `2`, `30` | 1 to 3600 | Exponential reconnect range with jitter; only a clean logout resets it, so a bot that fails right after every join backs off |
 | `ShutdownTimeoutSeconds` | `15` | 1 to 300 | Ctrl+C graceful leave deadline |

@@ -17,10 +17,18 @@ namespace Mmorpg.Client.App
         private readonly List<float> milliseconds = new List<float>(4096);
         private readonly int collections = GC.CollectionCount(0);
         private readonly double start = Time.realtimeSinceStartupAsDouble;
+        private readonly CrowdFrames whole;
         private ulong lastFrame;
+
+        // The frames also count in the window of a whole route, whose percentiles its parts cannot give.
+        public CrowdFrames(CrowdFrames whole = null)
+        {
+            this.whole = whole;
+        }
 
         public void Sample()
         {
+            whole?.Sample();
             var ms = Time.unscaledDeltaTime * 1000f;
             if (ms > 0)
             {

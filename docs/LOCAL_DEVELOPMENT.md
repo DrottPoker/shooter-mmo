@@ -1670,12 +1670,18 @@ cannot clean up: stop the two processes whose ids it printed, and run
 
 ### Measure The Client With A Crowd
 
+These commands use the development stack and database and compare client
+kinds, populations and memory cycles in detail. The weighted
+[client tasks](BENCHMARK.md#client-tasks) measure the same player against a
+disposable stack and give a score.
+
 For the [client route](BENCHMARK.md#client-route), close this project's
 Editor and free TCP 5000 and UDP 27015. Use `-Route -Platform Editor`
 for rendered Play Mode or `-Route -PlayerBuild StandaloneRelease`
 for the separate local release. Pick a single population with `-Bots 100`.
 The route uses Development World 2 on `local-shard-1` with four added
-wolves and a higher bot idle probability to keep the crowd near town.
+wolves. The bots idle more often and stay within 40 meters of where they
+joined, so the player sees all of them on the whole route.
 It registers a fresh local test account and character on each attempt and
 uses the Development item command to grant one sword before joining. The
 development database retains this data. No service schema changes apply.

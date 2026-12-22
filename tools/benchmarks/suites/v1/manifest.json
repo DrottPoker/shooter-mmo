@@ -6,13 +6,15 @@
     "id": "local",
     "roles": [
       "server",
-      "generator"
+      "generator",
+      "client"
     ],
     "minimumCores": 4,
     "minimumMemoryGiB": 8
   },
   "areas": {
-    "server": 100
+    "server": 58,
+    "client": 42
   },
   "difficultyWeights": [
     5,
@@ -26,6 +28,11 @@
     {
       "name": "simulation",
       "area": "server",
+      "weight": 100
+    },
+    {
+      "name": "rendering",
+      "area": "client",
       "weight": 100
     }
   ],
@@ -70,6 +77,50 @@
         { "value": 10, "points": 70 },
         { "value": 15, "points": 100 }
       ]
+    },
+    {
+      "name": "frame_p95_ms",
+      "unit": "ms",
+      "weight": 50,
+      "lowerIsBetter": true,
+      "limit": 16.67,
+      "curve": [
+        { "value": 6.94, "points": 100 },
+        { "value": 11.11, "points": 85 },
+        { "value": 16.67, "points": 70 },
+        { "value": 33.33, "points": 20 },
+        { "value": 50, "points": 0 }
+      ],
+      "area": "client"
+    },
+    {
+      "name": "frame_p99_ms",
+      "unit": "ms",
+      "weight": 30,
+      "lowerIsBetter": true,
+      "limit": 25,
+      "curve": [
+        { "value": 10, "points": 100 },
+        { "value": 16.67, "points": 85 },
+        { "value": 25, "points": 70 },
+        { "value": 50, "points": 20 },
+        { "value": 100, "points": 0 }
+      ],
+      "area": "client"
+    },
+    {
+      "name": "frame_stalls_per_minute",
+      "unit": "per minute",
+      "weight": 20,
+      "lowerIsBetter": true,
+      "limit": 1,
+      "curve": [
+        { "value": 0, "points": 100 },
+        { "value": 1, "points": 70 },
+        { "value": 3, "points": 30 },
+        { "value": 10, "points": 0 }
+      ],
+      "area": "client"
     }
   ],
   "tasks": [
@@ -167,6 +218,102 @@
       "timeoutSeconds": 500,
       "dependsOn": [],
       "activity": ["joined", "completed", "burst"],
+      "quick": false
+    },
+    {
+      "id": "client.crowd-100",
+      "category": "rendering",
+      "difficulty": 1,
+      "weight": 5,
+      "scenario": "client-crowd-100",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 60,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["shown"],
+      "quick": false
+    },
+    {
+      "id": "client.crowd-250",
+      "category": "rendering",
+      "difficulty": 2,
+      "weight": 10,
+      "scenario": "client-crowd-250",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 60,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["shown"],
+      "quick": false
+    },
+    {
+      "id": "client.crowd-500",
+      "category": "rendering",
+      "difficulty": 3,
+      "weight": 15,
+      "scenario": "client-crowd-500",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 60,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["shown"],
+      "quick": false
+    },
+    {
+      "id": "client.crowd-1000",
+      "category": "rendering",
+      "difficulty": 4,
+      "weight": 35,
+      "scenario": "client-crowd-1000",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 60,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["shown"],
+      "quick": false
+    },
+    {
+      "id": "client.crowd-mobs-1000",
+      "category": "rendering",
+      "difficulty": 5,
+      "weight": 20,
+      "scenario": "client-crowd-mobs-1000",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 60,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["shown", "mobs"],
+      "quick": false
+    },
+    {
+      "id": "client.route-1000",
+      "category": "rendering",
+      "difficulty": 6,
+      "weight": 15,
+      "scenario": "client-route-1000",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 30,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["shown", "mobs", "effects", "replays"],
       "quick": false
     }
   ],

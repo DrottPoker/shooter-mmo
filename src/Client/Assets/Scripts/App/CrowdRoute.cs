@@ -19,6 +19,8 @@ namespace Mmorpg.Client.App
     public sealed partial class CrowdBenchmarkRunner
     {
         private readonly List<CrowdFrames.Window> windows = new List<CrowdFrames.Window>();
+        // Everything the player does live, without the World reload and the replays.
+        private CrowdFrames played;
         private WorldActorPresentationController actors;
         private InventoryClientController inventory;
         private InventoryWindows ui;
@@ -47,6 +49,8 @@ namespace Mmorpg.Client.App
             return world != null && world.LocalPlayer != null && world.LocalPlayer.IsServerAuthoritative
                 && world.IsWorldShown && Shown(world) == count;
         }
+
+        private int ShownMobs() => actors == null ? 0 : actors.Views.Count(view => view is MobView mob && mob.Creature != null);
 
         private IEnumerator Until(Func<bool> ready, string step, int seconds = 30, CrowdFrames frames = null)
         {
@@ -99,7 +103,8 @@ namespace Mmorpg.Client.App
             Picture(path + "-crowd");
             inventory.EnsureFullState();
             yield return Until(() => inventory.State.CanMutate, "Loading inventory");
-            var gear = new CrowdFrames();
+            played = new CrowdFrames();
+            var gear = new CrowdFrames(played);
             ui.SetInventoryOpen(true);
             ui.SetEquipmentOpen(true);
             var slot = inventory.State.ConfirmedSnapshot.PermanentInventory.Slots
@@ -123,7 +128,7 @@ namespace Mmorpg.Client.App
             Picture(path + "-gate");
             yield return Walk(new Vector3(0, 0, -18), "town-entry");
 
-            var turns = new CrowdFrames();
+            var turns = new CrowdFrames(played);
             var camera = world.LocalPlayer.PlayerCamera;
             for (var i = 0; i < 4; i++)
             {
@@ -152,7 +157,7 @@ namespace Mmorpg.Client.App
             var direction = target - player.transform.position;
             var camera = player.PlayerCamera;
             camera.RotateYaw(Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg - camera.Yaw);
-            var motion = new CrowdFrames();
+            var motion = new CrowdFrames(played);
             player.MoveTo(target);
             var start = Time.realtimeSinceStartup;
             var previous = 0f;
@@ -223,7 +228,7 @@ namespace Mmorpg.Client.App
                 }
                 var before = hud.BenchmarkEffects;
                 camera.RotateYaw(yaw - camera.Yaw);
-                var phase = new CrowdFrames();
+                var phase = new CrowdFrames(live ? played : null);
                 if (live)
                 {
                     hub.StartPresentationCapture(trace);
@@ -254,12 +259,13 @@ namespace Mmorpg.Client.App
                 if (live)
                 {
                     hub.FinishPresentationCapture(traceFile);
+                    windows.Add(played.End("route"));
                 }
                 windows.Add(phase.End(live ? "combat-live" : "combat-replay-" + pass));
                 result.effects[pass] = hud.BenchmarkEffects - before;
                 Require(pictured, "Target ring or hit effect missing in pass " + pass + ".");
                 result.shownPlayers[pass] = Shown(world);
-                result.shownMobs[pass] = actors.Views.Count(view => view is MobView mob && mob.Creature != null);
+                result.shownMobs[pass] = ShownMobs();
                 Require(result.effects[pass] > 0 && result.effects[pass] == result.effects[0], "Missing combat effects.");
                 Require(result.shownPlayers[pass] == result.expectedBots && result.shownMobs[pass] > 0,
                     "Missing players or Mobs.");

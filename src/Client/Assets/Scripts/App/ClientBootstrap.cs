@@ -261,7 +261,7 @@ namespace Mmorpg.Client.App
 #if MMORPG_CROWD_BENCHMARK
             if (settings.GameServiceBaseUrl == "http://localhost:5000"
                 && Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_ROLE") is string role
-                && (role == "BenchA" || role == "BenchB"))
+                && (role == "BenchA" || role == "BenchB" || role == CrowdBenchmarkRunner.IsolatedRole))
             {
                 settings = settings.WithGameServiceBaseUrl("http://127.0.0.1:5500");
             }

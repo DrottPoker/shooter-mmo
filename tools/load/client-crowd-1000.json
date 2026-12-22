@@ -1,0 +1,5 @@
+{
+  "description": "A real client stands among 1,000 bots in the stress arena.",
+  "scaleFrom": "client-crowd-100",
+  "bots": 1000
+}

@@ -1380,7 +1380,10 @@ arena to measure the client with Mobs, as
 [Measure The Client With A Crowd](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 describes, and lies outside `tools/load/scenarios`, so `tools/Test-Load.ps1`
 does not offer it. A tool test writes it and checks that every area walks its
-patrol and that the collision revision stays.
+patrol and that the collision revision stays. The other `client-*.json` files
+beside it belong to the [client tasks](BENCHMARK.md#client-tasks), which
+`tools/Test-ClientLoad.ps1` runs. They take their World and Mobs from
+`client-crowd-mobs.json` and `client-route.json`.
 
 ## Redis Session-cache A/B Baseline
 

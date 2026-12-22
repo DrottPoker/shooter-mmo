@@ -53,7 +53,12 @@ internal static class Files
 
 internal sealed record Hardware(string Id, string[] Roles, int MinimumCores, int MinimumMemoryGiB);
 internal sealed record Point(decimal Value, decimal Points);
-internal sealed record Metric(string Name, string Unit, int Weight, bool LowerIsBetter, decimal Limit, Point[] Curve);
+internal sealed record Metric(string Name, string Unit, int Weight, bool LowerIsBetter, decimal Limit, Point[] Curve)
+{
+    // The server when missing.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Area { get; init; }
+}
 internal sealed record Category(string Name, string Area, int Weight);
 internal sealed record BenchmarkTask(string Id, string Category, int Difficulty, int Weight,
     string Scenario, string Network, int[] Seeds, int WarmupSeconds, int DurationSeconds,
@@ -71,12 +76,22 @@ internal sealed record Suite(int Schema, string Version, bool Released, Hardware
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Studies? Studies { get; init; }
+
+    internal string AreaOf(BenchmarkTask task) => Categories.Single(c => c.Name == task.Category).Area;
+
+    internal Metric[] MetricsFor(string area) => [.. Metrics.Where(m => (m.Area ?? "server") == area)];
+
+    internal Metric[] MetricsFor(BenchmarkTask task) => MetricsFor(AreaOf(task));
 }
 
 internal sealed record Workload(int Bots, string Profile, int BurstAccounts, string ScenarioHash, string? NetworkHash)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool WorkerOnly { get; init; }
+
+    // The Mobs a client must show.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Mobs { get; init; }
 }
 internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dictionary<string, Workload> Workloads)
 {
@@ -97,8 +112,9 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         Files.Id(suite.Version);
         var hardware = suite.Hardware;
         Files.Id(hardware.Id);
-        Require(hardware.MinimumCores > 0 && hardware.MinimumMemoryGiB > 0 &&
-            hardware.Roles.SequenceEqual(["server", "generator"]), "Expected a local server and generator profile.");
+        string[] roles = suite.Areas.ContainsKey("client") ? ["server", "generator", "client"] : ["server", "generator"];
+        Require(hardware.MinimumCores > 0 && hardware.MinimumMemoryGiB > 0 && hardware.Roles.SequenceEqual(roles),
+            $"Expected a local profile for {string.Join(", ", roles)}.");
         CheckWeights(suite.Areas.Values, "areas");
         Require(suite.Areas.Keys.All(a => a is "server" or "client" or "end-to-end"), "Unknown area.");
         if (suite.Released)
@@ -125,9 +141,11 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         var metrics = new HashSet<string>();
         foreach (var metric in suite.Metrics)
         {
-            Require(metric != null && metrics.Add(metric.Name) && rules.TryGetValue(metric.Name, out var rule) &&
+            Require(metric != null && metrics.Add(metric.Name) && suite.Areas.ContainsKey(metric.Area ?? "server") &&
+                (metric.Area == "client" ? ClientEvidence.Metrics.GetValueOrDefault(metric.Name) == metric.Unit && metric.LowerIsBetter
+                : rules.TryGetValue(metric.Name, out var rule) &&
                 metric.Unit == rule.Unit && !StressQualityBoundary.ValidityRules.Contains(metric.Name) &&
-                metric.LowerIsBetter == (StressQualityBoundary.KnownRules[metric.Name].Kind == StressRuleKind.Maximum),
+                metric.LowerIsBetter == (StressQualityBoundary.KnownRules[metric.Name].Kind == StressRuleKind.Maximum)),
                 "Unknown or duplicate metric, validity metric or wrong unit.");
             Require(metric!.Curve.Length >= 2 && metric.Curve.All(p => p != null && p.Value >= 0 &&
                 p.Points is >= 0 and <= 100) && metric.Limit >= 0, $"Invalid points in {metric.Name}.");
@@ -136,7 +154,10 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
                 metric.Curve.Zip(metric.Curve.Skip(1)).All(pair => pair.First.Value < pair.Second.Value &&
                     (pair.Second.Points - pair.First.Points) * direction >= 0), $"Invalid curve for {metric.Name}.");
         }
-        CheckWeights(suite.Metrics.Select(m => m.Weight), "metrics");
+        foreach (string area in suite.Areas.Keys)
+        {
+            CheckWeights(suite.MetricsFor(area).Select(m => m.Weight), area + " metrics");
+        }
 
         var workloads = new Dictionary<string, Workload>();
         var levels = new long[6];
@@ -160,9 +181,9 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
                 task.TimeoutSeconds > task.WarmupSeconds + task.DurationSeconds + task.RecoverySeconds && task.TimeoutSeconds <= 172800,
                 $"Invalid seeds or timings for {task.Id}.");
             var category = categories[task.Category];
-            Require(category.Area == "server", "Only server load tasks can be resolved by this runner.");
+            Require(category.Area is "server" or "client", "Only server and client tasks can be resolved by this runner.");
             levels[task.Difficulty - 1] += task.Weight * category.Weight * suite.Areas[category.Area];
-            workloads.Add(task.Id, ResolveWorkload(root, task));
+            workloads.Add(task.Id, category.Area == "client" ? ResolveClient(root, task) : ResolveWorkload(root, task));
         }
         if (suite.Studies is { } studies)
         {
@@ -243,6 +264,37 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         return new(bots, plan.Workload, burst, Files.Fingerprint(scenario with { SourcePath = null }),
             plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath))
         { WorkerOnly = !plan.NeedsGameService };
+    }
+
+    // A real client joins the bots of a scenario beside the server scenarios. The World decides what it plays.
+    private static Workload ResolveClient(string root, BenchmarkTask task)
+    {
+        Require(task.Scenario.StartsWith("client-", StringComparison.Ordinal) && task.Network == "none" &&
+            task.WarmupSeconds == 0 && task.RecoverySeconds == 0,
+            $"{task.Id} needs a client scenario without a network profile, warmup or recovery.");
+        var scenario = StressLoadScenario.Load(Path.Combine(root, "tools", "load", Files.Id(task.Scenario) + ".json"));
+        _ = StressLoadPlan.Create(scenario, new("artifacts/benchmarks/validation",
+            StressLoadPlanRequest.DefaultQualityBoundaryPath, DurationSeconds: task.DurationSeconds), root);
+        bool route = (scenario.WorldId, scenario.ShardId) == ("development-world-2", "local-shard-1");
+        int bots = scenario.Generator["bots"];
+        Require(bots is >= 1 and <= 1000 && scenario.Mode == StressRunMode.FullStack && scenario.Network == null &&
+            scenario.Workload == StressWorkloadProfile.Lifecycle &&
+            (route || (scenario.WorldId, scenario.ShardId) == ("development-world-1", "local-shard-2")),
+            $"{task.Id} needs the stress arena or the town route and at most 1,000 bots.");
+        int mobs = scenario.WorldVariant?.Areas.Sum(a => a.Count) ?? 0;
+        List<string> required = ["shown"];
+        if (mobs > 0)
+        {
+            required.Add("mobs");
+        }
+        if (route)
+        {
+            required.AddRange(["effects", "replays"]);
+        }
+        Require(task.Activity.Order().SequenceEqual(required.Order()), $"Wrong activity for {task.Id}.");
+        return new(bots, route ? ClientEvidence.Route : ClientEvidence.Standing, 0,
+            Files.Fingerprint(scenario with { SourcePath = null }), null)
+        { Mobs = mobs };
     }
 
     private static void CheckWeights(IEnumerable<int> weights, string group)

@@ -5007,6 +5007,12 @@ if the client disconnects, a check fails or the population shrinks.
 The [release command](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 builds the executable once and restarts it for each population.
 
+The [client benchmark tasks](BENCHMARK.md#client-tasks) start the same player
+with the role `Crowd` in `MMORPG_BENCHMARK_ROLE`. The role moves the player
+from the development GameService to the loopback gateway of the disposable
+stack. The runner also waits for the number of Mobs in `MMORPG_CROWD_MOBS`
+and keeps the fewest that were shown.
+
 #### Integrated Route
 
 The [live stack runner](BENCHMARK.md#live-stack) sets a role only in a local
@@ -5061,7 +5067,11 @@ identical frame times or pixel output. Replay is local to the recorded
 observation. It cannot issue new actions.
 
 The inventory window covers the equipment transaction and 30 frames
-after confirmation. Frame windows report nearest-rank p95 and p99,
+after confirmation. The `route` window holds the frames of every live step
+from the inventory to the live encounter. It leaves out standing, the World
+reload and the replays, and its percentiles cannot be derived from the
+steps. Its duration spans the whole route, so use its frame count and mean
+for the time played. Frame windows report nearest-rank p95 and p99,
 counts over 50 ms, GC
 collections, managed and allocated memory and graphics driver allocation.
 The 1% and 0.1% lows use 1,000 divided by the mean milliseconds of the

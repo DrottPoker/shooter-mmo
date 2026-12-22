@@ -10,13 +10,8 @@ public sealed class BenchmarkScoringTests
     private readonly ResolvedSuite suite = BenchmarkSuiteTests.Draft();
     private BenchmarkTask Smoke => suite.Definition.Tasks[0];
 
-    private static Observation Good(BenchmarkTask task, Workload workload, int repeat = 1) =>
-        new(new(task.Id, 1337, repeat), Verdict.Passed, new()
-        {
-            ["simulation_tick_p99_ms"] = 10,
-            ["input_acknowledgement_p99_ms"] = 60,
-            ["remote_update_rate_p5_hz"] = 15
-        }, task.Activity.ToDictionary(a => a, _ => Math.Max(workload.Bots, 500)), []);
+    private Observation Good(BenchmarkTask task, Workload workload, int repeat = 1, ResolvedSuite? definition = null) =>
+        new(new(task.Id, 1337, repeat), Verdict.Passed, BenchmarkSuiteTests.Best(definition ?? suite, task), task.Activity.ToDictionary(a => a, _ => Math.Max(workload.Bots, 500)), []);
 
     [Fact]
     public void CurvesClampAtBothEndsAndInterpolateInBothDirections()
@@ -83,10 +78,13 @@ public sealed class BenchmarkScoringTests
                 Released = true,
                 Areas = new() { ["server"] = 35, ["client"] = 25, ["end-to-end"] = 40 },
                 Categories = names.Select(n => new Category(n, n, 100)).ToArray(),
+                Metrics = [.. suite.Definition.Metrics,
+                    .. suite.Definition.MetricsFor("server").Select(m => m with { Area = "end-to-end" })],
                 Tasks = tasks
             }
         };
-        var samples = tasks.Select(t => Good(t, released.Workloads[t.Id])).ToArray();
+        // The client area is measured by its own metrics.
+        var samples = tasks.Select(t => Good(t, released.Workloads[t.Id], definition: released)).ToArray();
         samples[2].Activity["completed"] = 0;
         Assert.Equal(76m, Scoring.Evaluate(released, "full", samples, true).OfficialScore);
         Assert.Null(Scoring.Evaluate(released, "full", samples, false).OfficialScore);
@@ -107,13 +105,15 @@ public sealed class BenchmarkScoringTests
         ScoreCard Calculate() => Scoring.Evaluate(suite, "full", samples, true);
         Assert.Null(Calculate().OfficialScore);
         Assert.Equal(100m, Calculate().Areas["server"]);
+        Assert.Equal(100m, Calculate().Areas["client"]);
         samples[3].Activity["steps"] = 0;
         var failed = Calculate();
         Assert.Equal(Verdict.Failed, failed.Verdict);
         Assert.Equal(79m, failed.Areas["server"]);
+        Assert.Equal(100m, failed.Areas["client"]);
         Assert.Equal(Files.Fingerprint(failed), Files.Fingerprint(Calculate()));
         samples[0].Values.Clear();
-        Assert.Empty(Calculate().Areas);
+        Assert.Equal(["client"], Calculate().Areas.Keys);
         Assert.Equal(Verdict.Incomplete, Calculate().Verdict);
         samples[1] = samples[1] with { Verdict = Verdict.Invalid };
         Assert.Equal(Verdict.Invalid, Calculate().Verdict);

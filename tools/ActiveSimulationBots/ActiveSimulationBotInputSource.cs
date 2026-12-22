@@ -28,6 +28,7 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
     private readonly Random random;
     private readonly SimulationBotWalk walk;
     private readonly SimulationBotWorldView? view;
+    private SimulationBotPosition? home;
     private uint nextBehaviorTick;
     private uint lastPathId;
     private RealtimeMovementPath? currentPath;
@@ -57,10 +58,11 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
         RealtimeJoinAccepted joinedSession,
         SimulationBotPosition position)
     {
+        home ??= position;
         if (pendingPlan is { IsCompleted: true } completed)
         {
             pendingPlan = null;
-            ApplyPlan(completed);
+            ApplyPlan(completed, position);
         }
 
         if (nextBehaviorTick == 0 || clientTick >= nextBehaviorTick)
@@ -94,9 +96,15 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
                 navigation.CollisionWorld.Revision,
                 joinedSession.CollisionRevision,
                 StringComparison.Ordinal);
+        var area = SimulationBotWalkArea.Around(world, settings, position.X, position.Z);
+        if (options.WanderRadiusMeters > 0d && home is { } start)
+        {
+            area = area.Near(start.X, start.Z, (float)options.WanderRadiusMeters);
+        }
+
         var (_, x, z) = walk.Choose(
             position,
-            SimulationBotWalkArea.Around(world, settings, position.X, position.Z),
+            area,
             BoundsMargin,
             settings.WalkSpeed * durationSeconds,
             planned ? MaximumPlannedWalkDistance : MaximumStraightWalkDistance,
@@ -116,13 +124,22 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
             return;
         }
 
+        RealtimeMovementPathWaypoint[] straight = [new RealtimeMovementPathWaypoint(x, position.Y, z)];
+        if (LeavesHome(position, straight))
+        {
+            currentPath = null;
+            return;
+        }
+
         StraightWalks++;
-        currentPath = new RealtimeMovementPath(
-            NextPathId(),
-            [new RealtimeMovementPathWaypoint(x, position.Y, z)]);
+        currentPath = new RealtimeMovementPath(NextPathId(), straight);
     }
 
-    private void ApplyPlan(Task<MovementPathPlan> completed)
+    // A bot with a wander radius takes no portal: it stands until its next behavior instead.
+    private bool LeavesHome(SimulationBotPosition position, IReadOnlyList<RealtimeMovementPathWaypoint> waypoints) =>
+        options.WanderRadiusMeters > 0d && SimulationBotWalkArea.PassesPortal(world, position, waypoints);
+
+    private void ApplyPlan(Task<MovementPathPlan> completed, SimulationBotPosition position)
     {
         var plan = completed.IsCompletedSuccessfully ? completed.Result : null;
         if (plan is null || plan.Status == MovementPathPlanStatus.NoPath || plan.Waypoints.Count == 0)
@@ -136,6 +153,12 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
         {
             var waypoint = plan.Waypoints[index];
             waypoints[index] = new RealtimeMovementPathWaypoint(waypoint.X, waypoint.Y, waypoint.Z);
+        }
+
+        if (LeavesHome(position, waypoints))
+        {
+            currentPath = null;
+            return;
         }
 
         PlannedWalks++;

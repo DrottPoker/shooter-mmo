@@ -22,6 +22,7 @@ internal sealed class LoadRunner(string root, string folder)
     };
     private string? settings;
     private bool social;
+    private Dictionary<string, Workload> clients = [];
 
     internal static void Isolate(IDictionary<string, string?> environment, string project)
     {
@@ -74,7 +75,8 @@ internal sealed class LoadRunner(string root, string folder)
         return Files.Fingerprint(inputs);
     }
 
-    internal async Task<EnvironmentStamp> Prepare(ResolvedSuite suite, CancellationToken token, bool integrated = false)
+    internal async Task<EnvironmentStamp> Prepare(ResolvedSuite suite, CancellationToken token, bool integrated = false,
+        bool client = false)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -92,7 +94,9 @@ internal sealed class LoadRunner(string root, string folder)
         string commit = await Git(token, "rev-parse", "HEAD");
         string source = await Source(token);
         social = integrated;
-        string[] services = social ? [.. Projects, Social] : Projects;
+        clients = suite.Definition.Tasks.Concat(suite.Definition.Studies?.Diagnostics ?? [])
+            .Where(t => suite.Definition.AreaOf(t) == "client").ToDictionary(t => t.Id, t => suite.Workloads[t.Id]);
+        string[] services = [.. Projects, .. social ? [Social] : Array.Empty<string>(), .. client ? [ClientPlayer.Bots] : Array.Empty<string>()];
         foreach (var project in services)
         {
             Console.WriteLine($"Building {project} in Release.");
@@ -109,13 +113,15 @@ internal sealed class LoadRunner(string root, string folder)
             trees = await Git(token, ["rev-parse", .. inputs.Select(path => "HEAD:" + path)]),
             changes = await Git(token, ["diff", "--binary", "HEAD", "--", .. inputs])
         };
+        var player = client ? await new ClientPlayer(root, this).Prepare(commit, source, token) : null;
         if (source != await Source(token) || commit != await Git(token, "rev-parse", "HEAD"))
         {
             throw new InvalidDataException("Checkout changed while building.");
         }
         settings = ServiceSettings(root, social);
         return new(commit, (await Git(token, "status", "--porcelain")).Length != 0, source, build,
-            Files.Fingerprint(new { content, settings }), machine, Version, Files.Fingerprint(suite));
+            Files.Fingerprint(new { content, settings }), machine, Version, Files.Fingerprint(suite))
+        { Client = player };
     }
 
     private async Task<string> Source(CancellationToken token)
@@ -154,7 +160,7 @@ internal sealed class LoadRunner(string root, string folder)
         return Process.Start(info) ?? throw new IOException($"Could not start {file}.");
     }
 
-    private async Task<string> Command(string file, string[] args, CancellationToken token)
+    internal async Task<string> Command(string file, string[] args, CancellationToken token)
     {
         using var process = Start(file, args);
         var output = process.StandardOutput.ReadToEndAsync();
@@ -182,10 +188,10 @@ internal sealed class LoadRunner(string root, string folder)
     {
         while (await output.ReadLineAsync() is { } line)
         {
-            var match = Regex.Match(line, @"^  \| (Bots joined [0-9]+, joining [0-9]+, failed [0-9]+);");
+            var match = Regex.Match(line, @"^(?:  \| (Bots joined [0-9]+, joining [0-9]+, failed [0-9]+);|\[client\] (.+)$)");
             if (match.Success)
             {
-                Console.WriteLine(match.Groups[1].Value);
+                Console.WriteLine(match.Groups[1].Value + match.Groups[2].Value);
             }
         }
     }
@@ -195,7 +201,8 @@ internal sealed class LoadRunner(string root, string folder)
         try
         {
             // Save definitive evidence first, even if Docker is no longer available.
-            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl", "recovery.json", "outage-window.json" })
+            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl", "recovery.json", "outage-window.json",
+                "background.json", "load.csv", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure })
             {
                 string source = Path.Combine(raw, name);
                 if (File.Exists(source))
@@ -238,12 +245,14 @@ internal sealed class LoadRunner(string root, string folder)
         string archive = Directory.CreateDirectory(Path.Combine(folder, attempt.Id)).FullName;
         Console.WriteLine($"{task.Id} seed {attempt.Sample.Seed}, repetition {attempt.Sample.Repetition}. Evidence: {raw}");
         string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
+        bool client = clients.TryGetValue(task.Id, out var workload);
         using var process = Start("powershell.exe", [
-            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Test-Load.ps1",
-            "-Scenario", task.Scenario, "-Network", task.Network, "-BenchmarkId", attempt.Id,
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", client ? "tools/Test-ClientLoad.ps1" : "tools/Test-Load.ps1",
+            "-Scenario", task.Scenario, "-BenchmarkId", attempt.Id,
             "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
             "-OwnerProcessId", Number(Environment.ProcessId),
-            "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds),
+            .. client ? new[] { "-Bots", Number(workload!.Bots), "-Mobs", Number(workload.Mobs) } : new[] { "-Network", task.Network,
+                "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds) },
             .. session == null ? Array.Empty<string>() : new[] { "-Integrated", "-Bots", Number(bots) }
         ], project);
         using var tree = new ProcessTree(endWithOwner: false);
@@ -302,6 +311,11 @@ internal sealed class LoadRunner(string root, string folder)
         {
             Console.Error.WriteLine("Service configuration changed during the sample.");
             return 4;
+        }
+        if (client)
+        {
+            return File.Exists(Path.Combine(archive, ClientEvidence.Completed)) ? 0
+                : File.Exists(Path.Combine(archive, ClientEvidence.Failure)) ? 1 : 2;
         }
         if (!File.Exists(Path.Combine(archive, "summary.json")) ||
             !File.Exists(Path.Combine(archive, "generator-report.json")))

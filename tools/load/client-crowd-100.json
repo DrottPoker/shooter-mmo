@@ -1,0 +1,11 @@
+{
+  "description": "A real client stands among 100 bots in the stress arena.",
+  "mode": "full-stack",
+  "workload": "lifecycle",
+  "shardId": "local-shard-2",
+  "worldId": "development-world-1",
+  "generator": {
+    "bots": 100,
+    "duration-seconds": 60
+  }
+}

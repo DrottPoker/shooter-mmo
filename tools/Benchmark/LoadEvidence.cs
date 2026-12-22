@@ -17,6 +17,15 @@ internal static class LoadEvidence
         {
             return attempt with { Status = "critical", ExitCode = 3 };
         }
+        // The client writes its marker last, after every check.
+        if (File.Exists(Path.Combine(directory, ClientEvidence.Completed)))
+        {
+            return attempt with { Status = "measured", ExitCode = 0 };
+        }
+        if (File.Exists(Path.Combine(directory, ClientEvidence.Failure)))
+        {
+            return attempt with { Status = "measured", ExitCode = 1 };
+        }
         string path = Path.Combine(directory, "summary.json");
         if (!File.Exists(path))
         {
@@ -124,7 +133,7 @@ internal static class LoadEvidence
         }
     }
 
-    private static bool Missing(Exception ex) =>
+    internal static bool Missing(Exception ex) =>
         ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException;
 
     internal static string Network(JsonElement root) =>

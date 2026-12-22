@@ -2,10 +2,11 @@
 
 Use the benchmark to measure server and client workloads and compare saved
 runs. The [v1 manifest](../tools/benchmarks/suites/v1/manifest.json) is a
-draft. Its server tasks run against a local stack. Replication and Unity
-also have dedicated runners. Import their reports or earlier SocialService
-results. The [integrated runner](#live-stack) measures two real players
-alongside the simulated population. A diagnostic server score leaves the
+draft. Its server and [client tasks](#client-tasks) run against a local
+stack. Replication and Unity also have dedicated runners. Import their
+reports or earlier SocialService results. The
+[integrated runner](#live-stack) measures two real players alongside the
+simulated population. A diagnostic server score leaves the
 [population goal](PROJECT_ARCHITECTURE.md#scale-target) unverified.
 
 ## Running A Suite
@@ -14,7 +15,10 @@ From the repository root in Windows PowerShell, use the
 [development prerequisites](LOCAL_DEVELOPMENT.md#requirements). Planning,
 import and comparison need the pinned .NET SDK. Live runs also need Docker
 Desktop with Linux containers, the profile's CPU and memory and free
-[load ports](MANUAL_TESTING.md#load-tooling). No Unity Editor steps apply.
+[load ports](MANUAL_TESTING.md#load-tooling). Client tasks also need the
+[client build tools](LOCAL_DEVELOPMENT.md#build-the-client), a signed-in
+desktop and a closed Unity Editor for this checkout. No manual Unity Editor
+steps apply.
 
 ```powershell
 ./tools/Benchmark.ps1 -Plan
@@ -61,6 +65,48 @@ longer than the measurement deadline. See `artifacts/load/benchmark-<attempt-id>
 diagnostics. The runner archives available evidence before retrying Compose
 cleanup. If that cleanup fails, the command reports the error and the saved
 run still records any crash or completed judgment. Keep service logs private.
+
+## Client Tasks
+
+Standard, Full and `-Client` include the client tasks of the suite. Quick has
+none. The first run of a source state builds the
+[local benchmark player](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
+once. Later runs use it again until the source or the built files change.
+
+Each attempt starts a fresh stack without SocialService, the bots and one
+release player that renders 1920x1080 in a window at High quality without
+VSync or a frame limit. It ignores saved graphics options. The player
+registers its own account in the disposable database, enters the World like
+any player and starts to record once it shows every bot and Mob of the task.
+Leave its window open and do not use the computer meanwhile.
+
+| Task | Player sees | Scored frames |
+| --- | --- | --- |
+| `client.crowd-100` to `-1000` | 100, 250, 500 or 1,000 dressed bots in the stress arena | 60 seconds standing |
+| `client.crowd-mobs-1000` | 1,000 bots and 200 walking Mobs | 60 seconds standing |
+| `client.route-1000` | 1,000 bots and four wolves around the town | The live steps of the [client route](#client-route): inventory, walking, turning and combat |
+
+Three metrics score. Frame p95 may be at most 16.67 ms and frame p99 at most
+25 ms. At most one frame per minute may take over 50 ms, and a recording
+below a minute counts as a minute. A missing bot, Mob, combat effect or
+replay fails the task. World load, the time until the crowd shows, memory,
+CPU and GPU times and the single steps of the route are `detail` values
+without a limit or points. The standing part, the World reload and the
+replays of the route do not score either.
+
+A client that loses its connection, never shows the whole crowd or cannot
+finish the route fails the task without points. A client that crashes or
+hangs is critical. When the player does not reach the World, or someone
+closes its window, the attempt counts as a failed setup and Resume measures
+it again.
+
+A run is invalid with another resolution, a frame limit, another graphics
+card or a player from another source. The generator and the services share
+the host with the player, so the result describes this host. The limits hold
+for the fixed [reference hardware](BENCHMARK_PLAN.md#calibration-targets).
+A comparison refuses another graphics card, driver, bot build or
+measurement script. A changed player is what it compares. The player's log
+and the raw result stay in `artifacts/load/benchmark-<attempt-id>/`.
 
 ## Server Studies
 
@@ -121,7 +167,8 @@ Use a suite run for the additional activity and environment checks.
 Use the [local crowd runner](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
 to verify the visual sequence in Editor Play Mode and measure a separate
 local IL2CPP release. Follow the [manual check](MANUAL_TESTING.md#client-benchmark-route).
-The client run is independent of the weighted server tasks.
+These runs are diagnostic. The weighted [client tasks](#client-tasks) run the
+same route on a disposable stack.
 
 Pass the resulting `crowd-player-*.json` file to
 `./tools/Benchmark.ps1 -Analyze <file>` for a chart of each window, including
@@ -417,11 +464,12 @@ Each activity has a [minimum rate](../tools/Benchmark/ActivityFloor.cs) per
 player and minute, well below every healthy run, so a population that mostly
 stands idle fails. A burst
 must finish all accounts on time. Warmup, steady duration and timeout are in
-seconds. Weights total 100 within each category, area and metric group.
+seconds. Each metric names its area. Weights total 100 within each category,
+area and metric group.
 The effective shares across the six difficulties must match the manifest.
 
-The draft limits execution to local server load. A released score requires
-all three areas, a complete Full run and a clean reference environment.
+The draft limits execution to local server and client load. A released score
+requires all three areas, a complete Full run and a clean reference environment.
 Keep invalid measurements and missing samples visible. A critical failure
 takes precedence over other verdicts. Check the
 [manual procedure](MANUAL_TESTING.md#benchmark-core) after changes.

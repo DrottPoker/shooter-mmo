@@ -1,0 +1,5 @@
+{
+  "description": "A real client equips a sword, walks through a town of 1,000 bots, reloads the World and fights.",
+  "scaleFrom": "client-route",
+  "bots": 1000
+}

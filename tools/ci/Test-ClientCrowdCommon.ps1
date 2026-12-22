@@ -5,6 +5,7 @@
 #
 # Exit codes: 0 every case holds, 1 a case failed.
 $ErrorActionPreference = "Stop"
+. (Join-Path (Split-Path -Parent $PSScriptRoot) "LocalStackCommon.ps1")
 . (Join-Path (Split-Path -Parent $PSScriptRoot) "ClientCrowdCommon.ps1")
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ("client-crowd-common-test-" + [Guid]::NewGuid().ToString("N"))
@@ -65,6 +66,8 @@ try {
     Assert-Equal "Crowd bot minimum" 100 $crowd.MinimumActiveBots
     Assert-Equal "Crowd bot maximum" 100 $crowd.MaximumActiveBots
     Assert-Equal "Crowd bots stay" 86400 $crowd.MinimumOnlineSeconds
+    $town = Get-CrowdBotSettings "Route" 100
+    Assert-Equal "Route bots stay around the town" "100 86400 0.85 40" "$($town.MinimumActiveBots) $($town.MinimumOnlineSeconds) $($town.IdleChance) $($town.WanderRadiusMeters)"
     $churn = Get-CrowdBotSettings "Churn" 200
     Assert-Equal "Churn minimum" 120 $churn.MinimumActiveBots
     Assert-Equal "Churn slots" 200 $churn.MaximumActiveBots
@@ -72,6 +75,12 @@ try {
     Assert-Equal "Churn online time" "30-60" "$($churn.MinimumOnlineSeconds)-$($churn.MaximumOnlineSeconds)"
     Assert-Equal "Churn seed" 1337 $churn.Seed
     $arguments = @(ConvertTo-BotArguments $crowd)
+    $botLog = Join-Path $root "bots.log"
+    [IO.File]::WriteAllText($botLog, "Starting.`n")
+    Assert-Equal "Bots before their first status" 0 (Get-BotStatus $botLog).Joined
+    [IO.File]::AppendAllText($botLog, "Status: target 12, joined 3, joining 9, leaving 0; lifetime logins 3, clean logouts 0`nStatus: target 12, joined 11, joining 1, leaving 0; lifetime logins 13, clean logouts 2`n")
+    $status = Get-BotStatus $botLog
+    Assert-Equal "The last status of the bots" "11 2" "$($status.Joined) $($status.CleanLogouts)"
     Assert-Equal "Bot arguments" "--ActiveSimulationBots:MinimumActiveBots 100 --ActiveSimulationBots:MaximumActiveBots 100" (($arguments | Select-Object -First 4) -join " ")
 
     # The Mobs of a size are shared between the variant's areas.
@@ -122,6 +131,7 @@ try {
     [IO.File]::WriteAllLines($loadPath, [string[]]$csv)
     $quiet = Measure-Load $loadPath $start.AddSeconds(1) $start.AddSeconds(9)
     Assert-Equal "Samples of a recording" 5 $quiet.Samples
+    Assert-True "Samples cover a quiet recording" (Test-LoadCovered $quiet 10)
     Assert-Equal "A covered recording has no gap" 0 $quiet.LargestGapSeconds
     $first = Measure-Load $loadPath $start.AddSeconds(-1) $start.AddSeconds(1)
     Assert-Equal "The first row's own interval is unknown" "1 1" "$($first.Samples) $($first.UncoveredSeconds)"
@@ -149,6 +159,7 @@ try {
     Assert-Equal "No problem in a quiet recording" "" "$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $quiet }) 10 2.5 10)"
     Assert-True "A recording without samples proves nothing" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $short }) 10 2.5 10)" -match "do not cover the arrival")
     Assert-True "A busy recording is disturbed" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $quiet }, [pscustomobject]@{ Name = 'return'; Load = $busyLoad }) 10 2.5 10)" -match "disturbed the return")
+    Assert-True "No samples cover nothing" (-not (Test-LoadCovered $short 10))
     Assert-Equal "Private memory near a moment" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(6.4))
     Assert-Equal "Ignore a closer sample during shutdown" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(7.9))
     Assert-Equal "No sample before the first reading" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(-1))"

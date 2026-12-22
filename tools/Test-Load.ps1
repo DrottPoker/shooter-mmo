@@ -77,6 +77,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "LoadLifecycle.ps1")
+. (Join-Path $PSScriptRoot "LoadStack.ps1")
 $owner = Open-LoadOwner $OwnerProcessId
 if ($Integrated) {
     if (-not $BenchmarkId -or $Plan -or $UpdateBaseline) { throw "Expected an isolated live benchmark." }
@@ -111,33 +112,6 @@ $projects = [ordered]@{
     worker = "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj"
     gameService = "src\Server\GameService\Mmorpg.GameService.csproj"
     proxy = "tools\NetworkImpairmentProxy\Mmorpg.Tools.NetworkImpairmentProxy.csproj"
-}
-
-# Runs a program and returns its exit code, standard output, and standard error.
-function Invoke-Captured([string]$FilePath, [string[]]$ArgumentList) {
-    $info = New-Object Diagnostics.ProcessStartInfo
-    $info.FileName = $FilePath
-    $info.Arguments = ($ArgumentList | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join " "
-    $info.WorkingDirectory = $repositoryRoot
-    $info.UseShellExecute = $false
-    $info.RedirectStandardOutput = $true
-    $info.RedirectStandardError = $true
-    $process = [Diagnostics.Process]::Start($info)
-    $errorTask = $process.StandardError.ReadToEndAsync()
-    $output = $process.StandardOutput.ReadToEnd()
-    $process.WaitForExit()
-    [pscustomobject]@{ ExitCode = $process.ExitCode; Output = $output; Error = $errorTask.Result }
-}
-
-function ConvertTo-Hashtable($Object) {
-    $table = @{}
-    if ($null -ne $Object) {
-        foreach ($property in $Object.PSObject.Properties) {
-            $table[$property.Name] = [string]$property.Value
-        }
-    }
-
-    $table
 }
 
 function Format-Number($Value) {
@@ -245,37 +219,11 @@ function Write-NewOutput([string]$Path, [long]$Offset) {
     }
 }
 
-function Assert-PortsFree([int[]]$TcpPorts, [int[]]$UdpPorts) {
-    foreach ($port in $TcpPorts) {
-        $listener = Get-TcpListener $port
-        if ($listener) {
-            throw "Process $($listener.OwningProcess) already listens on TCP port $port, which the load run needs. Stop it, then run the scenario again."
-        }
-    }
-
-    foreach ($port in $UdpPorts) {
-        $listener = Get-UdpListener $port
-        if ($listener) {
-            throw "Process $($listener.OwningProcess) already uses UDP port $port, which the load run needs. Stop the SimulationWorker that runs, then run the scenario again."
-        }
-    }
-}
-
 function Build-Project([string]$Project, [string]$LogPath) {
     if ($BenchmarkId) { return }
     if ((Invoke-Logged "dotnet" @("build", (Join-Path $repositoryRoot $Project), "--configuration", "Release", "-nologo", "-v", "q") $LogPath) -ne 0) {
         Write-LogTail $LogPath
         throw "Building $Project failed; the log is '$LogPath'."
-    }
-}
-
-# Writes a container's log into the run folder before the container goes, with standard error,
-# where PostgreSQL logs, in the same file.
-function Save-ContainerLog([string]$Service, [string]$LogPath) {
-    $command = "docker compose -f ""$composeFile"" logs --no-color --no-log-prefix $Service > ""$LogPath"" 2>&1"
-    $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/c", $command -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -ne 0) {
-        Write-Step "The log of the $Service container could not be saved."
     }
 }
 

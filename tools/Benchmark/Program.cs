@@ -149,7 +149,7 @@ internal static class Program
         using var lease = new FileStream(Path.Combine(runs, ".live"), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         var runner = new LoadRunner(root, folder);
-        var stamp = await runner.Prepare(suite, token);
+        var stamp = await runner.Prepare(suite, token, client: tasks.Any(t => definition.AreaOf(t) == "client"));
         var execution = Execution.Open(folder, suite, stamp, selection, resume);
         try
         {

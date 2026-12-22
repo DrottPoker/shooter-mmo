@@ -17,6 +17,7 @@ public sealed record ActiveSimulationBotOptions(
     TimeSpan MinimumBehaviorDuration,
     TimeSpan MaximumBehaviorDuration,
     double IdleChance,
+    double WanderRadiusMeters,
     TimeSpan JoinAndLeaveTimeout,
     TimeSpan MinimumRetryDelay,
     TimeSpan MaximumRetryDelay,
@@ -146,6 +147,7 @@ public sealed record ActiveSimulationBotOptions(
             errors);
 
         var idleChance = ReadProbability(section, "IdleChance", 0.15d, errors);
+        var wanderRadius = ReadDouble(section, "WanderRadiusMeters", 0d, 0d, 1000d, errors);
 
         var joinAndLeaveTimeout = ReadSeconds(
             section,
@@ -220,6 +222,7 @@ public sealed record ActiveSimulationBotOptions(
             minimumBehaviorDuration,
             maximumBehaviorDuration,
             idleChance,
+            wanderRadius,
             joinAndLeaveTimeout,
             minimumRetryDelay,
             maximumRetryDelay,

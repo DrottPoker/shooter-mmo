@@ -113,6 +113,7 @@ internal sealed record DashboardData(int Schema, string? Selected, DashboardRun[
             string label = $"{attempt.Sample.TaskId} seed {attempt.Sample.Seed} #{attempt.Sample.Repetition} ({attempt.Id[..8]})";
             Link($"{label} tick phases", $"{attempt.Id}/worker-performance.jsonl");
             Link($"{label} generator", $"{attempt.Id}/generator-report.json");
+            Link($"{label} client frames", $"{attempt.Id}/{ClientEvidence.Result}");
         }
         double seconds = run.Execution?.Attempts.Sum(a => a.Seconds ?? 0) ?? 0;
         return new(report.Id, report.Date, Target(targets, report), report.Kind, report.Selection, [.. tasks.Select(t => t.Area).Distinct().DefaultIfEmpty(Area(report.Kind))],

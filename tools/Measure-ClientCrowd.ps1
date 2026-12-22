@@ -104,6 +104,7 @@ $category = "ClientCrowd"
 # Release builds, so the services and the bots, which share the machine with the client, take
 # as little of it as they can.
 $gameServiceDll = Join-Path $repositoryRoot "src\Server\GameService\bin\Release\net10.0\Mmorpg.GameService.dll"
+$gameServiceExe = [IO.Path]::ChangeExtension($gameServiceDll, ".exe")
 $workerDll = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Release\net10.0\Mmorpg.SimulationWorker.dll"
 $botsDll = Join-Path $repositoryRoot "tools\ActiveSimulationBots\bin\Release\net10.0\Mmorpg.Tools.ActiveSimulationBots.dll"
 $generatorExe = Join-Path $repositoryRoot "tools\StackStressGenerator\bin\Release\net10.0\Mmorpg.Tools.StackStressGenerator.exe"
@@ -120,128 +121,8 @@ $StackStepPrefix = "crowd"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "UnityCommon.ps1")
 . (Join-Path $PSScriptRoot "ClientCrowdCommon.ps1")
-
-# The ids of the processes that are part of the measurement by where they come from: the
-# processes that the script with the process id $RootProcessId started, directly or through
-# another one (the services, the bots, the Unity Editor that builds and starts the test player,
-# the player, and the load monitor), a test player below the project, and this project's Unity
-# Editor with its import workers. Command lines are only compared, never printed: an Editor's
-# holds an access token.
-function Get-MeasurementProcessIds([string]$OwnProjectPath, [int]$RootProcessId) {
-    $ownPath = $OwnProjectPath.Replace('/', '\').TrimEnd('\')
-    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate, Name, ExecutablePath)
-    $byId = @{}
-    foreach ($process in $all) {
-        $byId[[int]$process.ProcessId] = $process
-    }
-
-    $children = @{}
-    foreach ($process in $all) {
-        # A parent that started after its child is another process that got the number of the
-        # real parent, which has ended.
-        $parent = $byId[[int]$process.ParentProcessId]
-        if ($null -ne $parent -and $null -ne $parent.CreationDate -and $null -ne $process.CreationDate -and
-            $parent.CreationDate -le $process.CreationDate -and $parent.ProcessId -ne $process.ProcessId) {
-            $children[[int]$parent.ProcessId] = @($children[[int]$parent.ProcessId]) + [int]$process.ProcessId
-        }
-    }
-
-    $owned = @{}
-    $queue = [Collections.Generic.Queue[int]]::new()
-    $queue.Enqueue($RootProcessId)
-    while ($queue.Count -gt 0) {
-        $id = $queue.Dequeue()
-        if ($owned.ContainsKey($id)) {
-            continue
-        }
-
-        $owned[$id] = $true
-        foreach ($child in @($children[$id])) {
-            if ($null -ne $child) {
-                $queue.Enqueue($child)
-            }
-        }
-    }
-
-    foreach ($process in $all) {
-        if ($process.Name -eq "PlayerWithTests.exe" -and
-            ([string]$process.ExecutablePath).StartsWith($ownPath + '\', [StringComparison]::OrdinalIgnoreCase)) {
-            $owned[[int]$process.ProcessId] = $true
-        }
-    }
-
-    # The Editor names the project with backslashes, its asset import workers with slashes.
-    foreach ($unity in @(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'")) {
-        if (([string]$unity.CommandLine).Replace('/', '\').IndexOf($ownPath, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-            $owned[[int]$unity.ProcessId] = $true
-        }
-    }
-
-    $owned
-}
-
-# What one sample of the machine's load says about everything that is not the measurement: the
-# processor seconds of every other process since the last sample, and the 3D engine use of the
-# graphics card by every other process, with the busiest of each. Part of the measurement are
-# the processes of Get-MeasurementProcessIds and, by name, Docker with the containers, the
-# desktop compositor that shows the player's window, and the system itself. Everything else is
-# not, also when it has the name of a process of the measurement: another .NET program or
-# PowerShell script, another Unity Editor, such as the CI runner's, a build, or a game.
-function Get-ForeignLoadSample([string]$OwnProjectPath, [hashtable]$Previous, [int]$RootProcessId) {
-    $measurement = @("vmmem", "VmmemWSL", "com.docker.backend", "com.docker.build", "Docker Desktop",
-        "dwm", "System", "Idle", "Registry", "Memory Compression", "csrss", "smss", "wininit",
-        "services", "lsass", "WmiPrvSE", "audiodg")
-    $owned = Get-MeasurementProcessIds $OwnProjectPath $RootProcessId
-    $seconds = 0.0
-    $byName = @{}
-    $names = @{}
-    foreach ($process in Get-Process) {
-        $names[$process.Id] = $process.ProcessName
-        if ($null -eq $process.TotalProcessorTime) {
-            continue
-        }
-
-        $cpu = $process.TotalProcessorTime.TotalSeconds
-        $key = [string]$process.Id
-        $delta = if ($Previous.ContainsKey($key)) { [Math]::Max(0.0, $cpu - $Previous[$key]) } else { 0.0 }
-        $Previous[$key] = $cpu
-        $own = $owned.ContainsKey($process.Id) -or ($measurement -contains $process.ProcessName)
-        if (-not $own -and $delta -gt 0) {
-            $seconds += $delta
-            $byName[$process.ProcessName] = [double]$byName[$process.ProcessName] + $delta
-        }
-    }
-
-    # Without an answer of the counters the use of the graphics card is unknown, not zero. An
-    # engine that ended between the listing and the reading only costs its own value.
-    $gpu = $null
-    $gpuByName = @{}
-    $counters = Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -ErrorAction SilentlyContinue
-    if ($counters -and @($counters.CounterSamples).Count -gt 0) {
-        $gpu = 0.0
-        foreach ($counter in $counters.CounterSamples) {
-            if ($counter.InstanceName -notmatch 'pid_(\d+)_') {
-                continue
-            }
-
-            $processId = [int]$Matches[1]
-            $name = [string]$names[$processId]
-            if ($owned.ContainsKey($processId) -or $name -eq "dwm") {
-                continue
-            }
-
-            $gpu += $counter.CookedValue
-            $gpuByName[$name] = [double]$gpuByName[$name] + $counter.CookedValue
-        }
-    }
-
-    [pscustomobject]@{
-        Seconds = $seconds
-        Names = @($byName.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 3 | ForEach-Object { $_.Key })
-        GpuPercent = $gpu
-        GpuNames = @($gpuByName.GetEnumerator() | Where-Object { $_.Value -ge 1 } | Sort-Object Value -Descending | Select-Object -First 3 | ForEach-Object { $_.Key })
-    }
-}
+. (Join-Path $PSScriptRoot "LoadMonitor.ps1")
+. (Join-Path $PSScriptRoot "LoadStack.ps1")
 
 # Waits until other processes stay below both limits for thirty seconds. A sample without the
 # graphics card's use is not quiet.
@@ -282,75 +163,6 @@ function Wait-QuietMachine {
     }
 }
 
-# Samples the load of other processes, the whole processor, and the test player's memory into a
-# file about every two seconds while a run lasts.
-function Start-LoadMonitor([string]$Path) {
-    $definitions = "function Get-MeasurementProcessIds { ${function:Get-MeasurementProcessIds} }`nfunction Get-ForeignLoadSample { ${function:Get-ForeignLoadSample} }"
-    Start-Job -ArgumentList $projectPath, $Path, $definitions, $PID -ScriptBlock {
-        param($OwnProjectPath, $OutputPath, $Definitions, $RootProcessId)
-        . ([scriptblock]::Create($Definitions))
-        # The invariant culture, so no decimal comma splits a column.
-        $invariant = [Globalization.CultureInfo]::InvariantCulture
-        $previous = @{}
-        $null = Get-ForeignLoadSample $OwnProjectPath $previous $RootProcessId
-        $last = [DateTime]::UtcNow
-        "utc,foreignProcessors,foreignGpuPercent,processorPercent,playerPrivateMegabytes,playerWorkingSetMegabytes,foreign,playerDedicatedGpuMiB" | Set-Content -LiteralPath $OutputPath
-        while ($true) {
-            Start-Sleep -Seconds 2
-            $sample = Get-ForeignLoadSample $OwnProjectPath $previous $RootProcessId
-            $now = [DateTime]::UtcNow
-            $processors = $sample.Seconds / [Math]::Max(0.5, ($now - $last).TotalSeconds)
-            $last = $now
-            $processor = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
-            $player = Get-Process -Name "PlayerWithTests", "MMORPG" -ErrorAction SilentlyContinue |
-                Where-Object { $_.Path -and $_.Path.StartsWith($OwnProjectPath + '\', [StringComparison]::OrdinalIgnoreCase) } |
-                Select-Object -First 1
-            $private = if ($player) { ($player.PrivateMemorySize64 / 1MB).ToString("F0", $invariant) } else { "" }
-            $working = if ($player) { ($player.WorkingSet64 / 1MB).ToString("F0", $invariant) } else { "" }
-            $dedicated = ""
-            if ($player) {
-                $adapters = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Filter "Name LIKE 'pid_$($player.Id)_%'" -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -like "pid_$($player.Id)_*" -and $null -ne $_.DedicatedUsage })
-                if ($adapters.Count -gt 0) {
-                    $dedicated = (($adapters | Measure-Object DedicatedUsage -Sum).Sum / 1MB).ToString("F1", $invariant)
-                }
-            }
-            $foreign = @($sample.Names) + @($sample.GpuNames | ForEach-Object { "gpu:" + $_ })
-            [string]::Format($invariant, "{0:o},{1:F2},{2:F1},{3},{4},{5},{6},{7}", $now, $processors, $sample.GpuPercent, $processor, $private, $working, ($foreign -join " "), $dedicated) |
-                Add-Content -LiteralPath $OutputPath
-        }
-    }
-}
-
-# Stops the load monitor and says why it had stopped by itself, or nothing when it still ran.
-function Stop-LoadMonitor($Job) {
-    $failure = $null
-    if ($Job.State -ne "Running") {
-        $child = $Job.ChildJobs[0]
-        $reasons = @(@($child.JobStateInfo.Reason) + @($child.Error) | Where-Object { $null -ne $_ } | ForEach-Object { "$_" })
-        $failure = "The load monitor had stopped ($($Job.State))" + $(if ($reasons.Count -gt 0) { ": " + $reasons[0] } else { "." })
-    }
-
-    Stop-Job $Job
-    Remove-Job $Job -Force
-    $failure
-}
-
-# The last status line of a bot process: how many bots joined, and how many logged out cleanly
-# since it started.
-function Get-BotStatus([string]$Name) {
-    $statusLines = @((Read-SharedText (Join-Path $logRoot "$Name.log")) -split "`n" | Where-Object { $_ -match '^Status: target ' })
-    if ($statusLines.Count -eq 0) {
-        return [pscustomobject]@{ Joined = 0; CleanLogouts = 0 }
-    }
-
-    $line = $statusLines[-1]
-    [pscustomobject]@{
-        Joined = [int]([regex]::Match($line, 'joined (\d+)').Groups[1].Value)
-        CleanLogouts = [int]([regex]::Match($line, 'clean logouts (\d+)').Groups[1].Value)
-    }
-}
-
 # Starts the bots of a kind, Standing for a crowd that stays or Churn, under a log of their own.
 function Start-Bots([string]$Kind, [int]$Count) {
     Stop-Bots
@@ -360,10 +172,7 @@ function Start-Bots([string]$Kind, [int]$Count) {
         "`"$botsDll`"",
         "--ActiveSimulationBots:AuthorityUrl", "http://127.0.0.1:$gameServicePort",
         "--ActiveSimulationBots:ShardId", $shardId
-    ) + @(ConvertTo-BotArguments (Get-CrowdBotSettings $Kind $Count))
-    if ($Route) {
-        $arguments += @("--ActiveSimulationBots:IdleChance", "0.85", "--ActiveSimulationBots:Seed", "1337")
-    }
+    ) + @(ConvertTo-BotArguments (Get-CrowdBotSettings $(if ($Route) { "Route" } else { $Kind }) $Count))
     $script:botProcess = Start-StackProcess $script:botName "dotnet" $arguments @{ ACTIVE_SIMULATION_BOTS_SECRET = $botSecret } $logRoot $repositoryRoot
 }
 
@@ -389,7 +198,7 @@ function Wait-BotBodiesGone {
 # otherwise; the churn then waits until bots come and go steadily.
 function Initialize-Bots([string]$Kind, [int]$Count, [int]$JoinedAtLeast) {
     if ($null -ne $script:botProcess -and -not $script:botProcess.HasExited -and
-        (Get-BotStatus $script:botName).Joined -ge $JoinedAtLeast) {
+        (Get-BotStatus (Join-Path $logRoot "$($script:botName).log")).Joined -ge $JoinedAtLeast) {
         return
     }
 
@@ -399,9 +208,9 @@ function Initialize-Bots([string]$Kind, [int]$Count, [int]$JoinedAtLeast) {
     Start-Bots $Kind $Count
     $name = $script:botName
     $log = Join-Path $logRoot "$name.log"
-    Wait-Until { (Get-BotStatus $name).Joined -ge $JoinedAtLeast } "$JoinedAtLeast joined bots" $script:botProcess $log $ReadyTimeoutSeconds $logRoot
+    Wait-Until { (Get-BotStatus $log).Joined -ge $JoinedAtLeast } "$JoinedAtLeast joined bots" $script:botProcess $log $ReadyTimeoutSeconds $logRoot
     if ($Kind -eq "Churn") {
-        Wait-Until { (Get-BotStatus $name).CleanLogouts -ge $churnWarmLogouts } "$churnWarmLogouts clean bot logouts" $script:botProcess $log $ReadyTimeoutSeconds $logRoot
+        Wait-Until { (Get-BotStatus $log).CleanLogouts -ge $churnWarmLogouts } "$churnWarmLogouts clean bot logouts" $script:botProcess $log $ReadyTimeoutSeconds $logRoot
         Write-Step "The bots come and go."
     }
     else {
@@ -478,27 +287,7 @@ function New-MobVariant([int]$Count) {
 # Answers a request of the crowd test: the bots leave, or the same bots come again.
 function Invoke-CrowdRequest($Request, [string]$Mode, [int]$Count) {
     if ($Route -and $Request.Request -eq "sword") {
-        $id = [Guid]::ParseExact([IO.File]::ReadAllText($Request.Path), "D")
-        $start = [Diagnostics.ProcessStartInfo]::new("dotnet", "`"$gameServiceDll`" --dev-items-grant $id weapon.iron_sword 1 permanent")
-        $start.WorkingDirectory = $repositoryRoot
-        $start.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Development"
-        $start.UseShellExecute = $false
-        $start.CreateNoWindow = $true
-        $start.RedirectStandardOutput = $true
-        $start.RedirectStandardError = $true
-        $grant = [Diagnostics.Process]::Start($start)
-        try {
-            # The development CLI returns a character list. Keep it out of the evidence.
-            $stdout = $grant.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
-            $stderr = $grant.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
-            if (-not $grant.WaitForExit(45000) -or $grant.ExitCode -ne 0) { throw "Offline route equipment grant failed." }
-            $stdout.Wait()
-            $stderr.Wait()
-        }
-        finally {
-            if (-not $grant.HasExited) { $grant.Kill(); $null = $grant.WaitForExit(10000) }
-            $grant.Dispose()
-        }
+        Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText($Request.Path)) @{} $repositoryRoot
     }
     elseif ($Mode -eq "crowd" -and $Request.Request -eq "depart") {
         Write-Step "The test asks the bots to leave; stopping them."
@@ -646,7 +435,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         $runFolder = Join-Path $logRoot $label
         New-Item -ItemType Directory -Force -Path $runFolder | Out-Null
         $loadPath = Join-Path $runFolder "load.csv"
-        $script:monitor = Start-LoadMonitor $loadPath
+        $script:monitor = Start-LoadMonitor $loadPath $projectPath
         $values = @{
             MMORPG_CROWD_MODE = $mode
             MMORPG_CROWD_ROUTE = $(if ($CheckRoute) { "check" } elseif ($Route) { "1" } else { "0" })
@@ -722,7 +511,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
         else {
             $ended = $null -eq $script:botProcess -or $script:botProcess.HasExited
-            $joinedNow = if ($null -eq $script:botName) { 0 } else { (Get-BotStatus $script:botName).Joined }
+            $joinedNow = if ($null -eq $script:botName) { 0 } else { (Get-BotStatus (Join-Path $logRoot "$($script:botName).log")).Joined }
             $needed = if ($mode -eq "churn") { 1 } else { $Count }
             if ($ended -or $joinedNow -lt $needed) {
                 Write-Step "Attempt ${attempt}: the bots did not stay ($joinedNow joined, the bot process $(if ($ended) { 'has ended' } else { 'runs' })), so the attempt does not count."
