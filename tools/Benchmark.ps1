@@ -11,7 +11,12 @@ param(
     [Parameter(ParameterSetName = 'Participant', Mandatory = $true)][string]$RunDirectory,
     [Parameter(ParameterSetName = 'Target')][string[]]$Target1000,
     [Parameter(ParameterSetName = 'Quick')][switch]$Quick,
+    [Parameter(ParameterSetName = 'Standard')][switch]$Standard,
     [Parameter(ParameterSetName = 'Full')][switch]$Full,
+    [Parameter(ParameterSetName = 'Endurance')][switch]$Endurance,
+    [Parameter(ParameterSetName = 'Server')][switch]$Server,
+    [Parameter(ParameterSetName = 'Client')][switch]$Client,
+    [Parameter(ParameterSetName = 'Category')][string]$Category,
     [Parameter(ParameterSetName = 'Task')][string]$Scenario,
     [Parameter(ParameterSetName = 'Study')][string]$Study,
     [Parameter(ParameterSetName = 'PlanStudy')][string]$PlanStudy,
@@ -20,6 +25,10 @@ param(
     [Parameter(ParameterSetName = 'Rescore')][string]$Rescore,
     [Parameter(ParameterSetName = 'Import')][string[]]$Import,
     [Parameter(ParameterSetName = 'Compare')][string[]]$Compare,
+    [Parameter(ParameterSetName = 'SetBaseline')][string]$SetBaseline,
+    [Parameter(ParameterSetName = 'Dashboard')][switch]$Dashboard,
+    [Parameter(ParameterSetName = 'Dashboard')][string]$Run,
+    [Parameter(ParameterSetName = 'Freeze')][switch]$Freeze,
     [Parameter(ParameterSetName = 'History')][switch]$History,
     [Parameter(ParameterSetName = 'Rebuild')][switch]$RebuildIndex,
     [Parameter(ParameterSetName = 'ResultSchema')][switch]$ResultSchema,
@@ -32,7 +41,12 @@ $ErrorActionPreference = 'Stop'
     'Live' { 'live', $Suite, $EndToEnd, $Network, $(if ($Distributed) { 'distributed' } else { 'local' }) }
     'Participant' { 'participate', $Participant, $RunDirectory }
     'Target' { 'target'; $Suite; $Target1000 }
+    'Standard' { 'run', $Suite, 'standard' }
     'Full' { 'run', $Suite, 'full' }
+    'Endurance' { 'run', $Suite, 'study.endurance' }
+    'Server' { 'run', $Suite, 'area.server' }
+    'Client' { 'run', $Suite, 'area.client' }
+    'Category' { 'run', $Suite, "category.$Category" }
     'Task' { 'run', $Suite, $Scenario }
     'Study' { 'run', $Suite, "study.$Study" }
     'PlanStudy' { 'plan', $Suite, "study.$PlanStudy" }
@@ -41,6 +55,9 @@ $ErrorActionPreference = 'Stop'
     'Rescore' { 'rescore', $Rescore }
     'Import' { 'import'; $Import }
     'Compare' { 'compare'; $Compare }
+    'SetBaseline' { 'set-baseline', $SetBaseline }
+    'Dashboard' { 'dashboard'; if ($Run) { $Run } }
+    'Freeze' { 'freeze', $Suite }
     'History' { 'history' }
     'Rebuild' { 'rebuild' }
     'ResultSchema' { 'result-schema' }

@@ -21,8 +21,10 @@ public sealed class StressPollGroup : IDisposable
     private readonly Thread thread;
     private volatile bool measuring;
     private volatile bool stopping;
+    private volatile bool gameplayDrained;
     private volatile Exception? failure;
     private int count;
+    private bool drainingGameplay;
 
     public StressPollGroup(
         int index,
@@ -70,6 +72,23 @@ public sealed class StressPollGroup : IDisposable
             }
         });
     }
+
+    // Tells every bot to send no further gameplay requests and to wait for its answers.
+    public void BeginGameplayDrain()
+    {
+        commands.Enqueue(_ =>
+        {
+            drainingGameplay = true;
+            foreach (var bot in bots)
+            {
+                bot.BeginGameplayDrain();
+            }
+        });
+    }
+
+    // Whether every bot knows about the drain and waits for nothing. The poll thread decides it:
+    // a bot that looks idle from another thread may not have heard yet and still send a request.
+    public bool IsGameplayDrained => gameplayDrained;
 
     // Runs an action on the poll thread before the next round, with the round's timestamp, such
     // as a request to one bot of the group.
@@ -152,6 +171,11 @@ public sealed class StressPollGroup : IDisposable
             }
 
             bot.Poll(now, cancellationToken);
+        }
+
+        if (drainingGameplay)
+        {
+            gameplayDrained = bots.All(bot => bot.IsGameplayIdle);
         }
 
         if (measuring && bots.Count > 0)

@@ -6,6 +6,9 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
     bool? Dirty, string Profile, string[] Warnings, Dictionary<string, decimal> Values,
     Observation[] Observations, ScoreCard? Scores)
 {
+    internal const string HighLoad = "High background load.";
+    internal const string MissingLoad = "Missing background load.";
+
     public SortedDictionary<string, string>? Metadata { get; init; }
 
     internal static Report FromRun(string folder)
@@ -37,19 +40,9 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
                     $"See artifacts/load/benchmark-{attempt.Id}/.");
                 continue;
             }
-            string background = Path.Combine(directory, "background.json");
-            if (!File.Exists(background))
+            if (LoadWarning(Path.Combine(directory, "background.json")) is { } warning)
             {
-                warnings.Add("Missing background load.");
-            }
-            else
-            {
-                using var load = JsonDocument.Parse(File.ReadAllText(background));
-                if (load.RootElement.GetProperty("processors").GetDouble() > 2.5 ||
-                    load.RootElement.GetProperty("largest").GetDouble() > 0.75)
-                {
-                    warnings.Add("High background load.");
-                }
+                warnings.Add(warning);
             }
 
             var task = tasks[attempt.Sample.TaskId];
@@ -71,6 +64,17 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         string profile = Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Content });
         return new(1, run.Id, run.StartedUtc, "benchmark", run.Selection, stamp.Commit, stamp.Dirty,
             profile, [.. warnings.Distinct(), .. unmeasured], values, [.. observations], card);
+    }
+
+    internal static string? LoadWarning(string background)
+    {
+        if (!File.Exists(background))
+        {
+            return MissingLoad;
+        }
+        using var load = JsonDocument.Parse(File.ReadAllText(background));
+        return load.RootElement.GetProperty("processors").GetDouble() > 2.5 ||
+            load.RootElement.GetProperty("largest").GetDouble() > 0.75 ? HighLoad : null;
     }
 
     internal int Save(string folder)

@@ -56,17 +56,16 @@ public sealed class BenchmarkScoringTests
     [Fact]
     public void MedianNeverHidesAFailureAndCriticalOutranksMissing()
     {
-        suite.Definition.Tasks[0] = Smoke with { Repetitions = 3 };
         var samples = Enumerable.Range(1, 3).Select(i => Good(Smoke, suite.Workloads[Smoke.Id], i)).ToArray();
         samples[0].Values["simulation_tick_p99_ms"] = 50;
-        var card = Scoring.Evaluate(suite, "quick", samples, true);
+        var card = Scoring.Evaluate(suite, Smoke.Id, samples, true);
         Assert.Equal(Verdict.Failed, card.Verdict);
         Assert.Equal(40m, card.Tasks[0].Score);
         Assert.Equal(new Distribution(10, 10, 50), card.Tasks[0].Metrics["simulation_tick_p99_ms"]);
-        Assert.Equal(Verdict.Incomplete, Scoring.Evaluate(suite, "quick", samples[..2], true).Verdict);
+        Assert.Equal(Verdict.Incomplete, Scoring.Evaluate(suite, Smoke.Id, samples[..2], true).Verdict);
         samples[0].Values.Clear();
         samples[0] = samples[0] with { Verdict = Verdict.Critical };
-        var critical = Scoring.Evaluate(suite, "quick", samples[..2], true);
+        var critical = Scoring.Evaluate(suite, Smoke.Id, samples[..2], true);
         Assert.Equal(Verdict.Critical, critical.Verdict);
         Assert.Null(critical.Tasks[0].Score);
     }
@@ -76,7 +75,7 @@ public sealed class BenchmarkScoringTests
     {
         string[] names = ["server", "client", "end-to-end"];
         var tasks = suite.Definition.Tasks.Take(3).Select((t, i) =>
-            t with { Category = names[i], Weight = 100 }).ToArray();
+            t with { Category = names[i], Weight = 100, Repetitions = 1 }).ToArray();
         var released = suite with
         {
             Definition = suite.Definition with
@@ -99,7 +98,12 @@ public sealed class BenchmarkScoringTests
     [Fact]
     public void AllObservationsMustBeValidAndActive()
     {
-        var samples = suite.Definition.Tasks.Select(t => Good(t, suite.Workloads[t.Id])).ToArray();
+        var tasks = suite.Definition.Tasks;
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            tasks[i] = tasks[i] with { Repetitions = 1 };
+        }
+        var samples = tasks.Select(t => Good(t, suite.Workloads[t.Id])).ToArray();
         ScoreCard Calculate() => Scoring.Evaluate(suite, "full", samples, true);
         Assert.Null(Calculate().OfficialScore);
         Assert.Equal(100m, Calculate().Areas["server"]);

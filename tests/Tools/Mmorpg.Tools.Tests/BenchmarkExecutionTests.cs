@@ -65,7 +65,7 @@ public sealed class BenchmarkExecutionTests : IDisposable
     {
         suite.Definition.Tasks[0] = suite.Definition.Tasks[0] with { TimeoutSeconds = 1, Repetitions = 2 };
         var stamp = Stamp();
-        var run = Execution.Open(folder.FullName, suite, stamp, "quick", false);
+        var run = Execution.Open(folder.FullName, suite, stamp, "server.smoke", false);
         using var cancel = new CancellationTokenSource();
         int active = 0;
         async Task<int> Attempt(BenchmarkTask task, Attempt attempt, CancellationToken token)
@@ -107,9 +107,9 @@ public sealed class BenchmarkExecutionTests : IDisposable
         foreach (var changed in new[] { stamp with { Build = "changed" }, stamp with { Source = "changed" },
             stamp with { Machine = stamp.Machine with { Cpu = "changed" } }, stamp with { SuiteHash = "changed" } })
         {
-            Assert.Throws<InvalidDataException>(() => Execution.Open(folder.FullName, suite, changed, "quick", true));
+            Assert.Throws<InvalidDataException>(() => Execution.Open(folder.FullName, suite, changed, "server.smoke", true));
         }
-        var resumed = Execution.Open(folder.FullName, suite, stamp, "quick", true);
+        var resumed = Execution.Open(folder.FullName, suite, stamp, "server.smoke", true);
         await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
         Assert.Equal(["measured", failure, "measured"], resumed.Attempts.Select(a => a.Status));
         Assert.Equal(1, resumed.Attempts[0].ExitCode);
@@ -185,7 +185,7 @@ public sealed class BenchmarkExecutionTests : IDisposable
     public async Task ArchivedFinalJudgmentPreventsRetry(string status, string result, string recovered, int code)
     {
         var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
-        var sample = Assert.Single(Execution.Samples(suite.Definition.Tasks[0]));
+        var sample = Assert.Single(Execution.Samples(Execution.Select(suite.Definition, "quick")[0]));
         var raw = folder.CreateSubdirectory(Guid.NewGuid().ToString("N"));
         var attempt = new Attempt(sample, raw.Name, status, null);
         run.Attempts.Add(attempt);
@@ -204,13 +204,31 @@ public sealed class BenchmarkExecutionTests : IDisposable
     }
 
     [Fact]
-    public async Task ResumingCannotSkipAStopFromTheMeasuringTools()
+    public async Task AnInvalidSampleEndsItsTaskButNotTheOthersAndIsNeverRetried()
+    {
+        const string overloaded = "server.playing-1000";
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
+        await run.Run(folder.FullName, suite.Definition,
+            (task, _, _) => Task.FromResult(task.Id == overloaded ? 4 : 0), TestContext.Current.CancellationToken);
+        Assert.Equal("invalid", Assert.Single(run.Attempts, a => a.Sample.TaskId == overloaded).Status);
+        foreach (var task in Execution.Select(suite.Definition, "full").Where(t => t.Id != overloaded))
+        {
+            Assert.Equal(Execution.Samples(task).Count(), run.Attempts.Count(a => a.Sample.TaskId == task.Id && a.Status == "measured"));
+        }
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "full", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(run.Attempts, resumed.Attempts);
+    }
+
+    [Fact]
+    public async Task ACriticalSampleStopsTheWholeRun()
     {
         var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
-        await run.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(4), TestContext.Current.CancellationToken);
+        await run.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(3), TestContext.Current.CancellationToken);
         var resumed = Execution.Open(folder.FullName, suite, run.Environment, "full", true);
         await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
-        Assert.Equal("invalid", Assert.Single(resumed.Attempts).Status);
+        Assert.Equal("critical", Assert.Single(resumed.Attempts).Status);
     }
 
     [Fact]

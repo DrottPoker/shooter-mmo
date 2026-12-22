@@ -48,7 +48,7 @@ lists design decisions, technical references and guides by task.
 | [Social](SOCIAL_SYSTEM_DESIGN.md) | Parties, Shard chat, silencing, mutes, friends, presence, blocks, private messages and Shard invitations | Reporting, guilds and group search |
 | [Character visuals](EQUIPMENT_VISUALS_DESIGN.md) | Human bodies, appearance choices, garments, hair, cloth, weapons and tools | More races and body types, final art |
 | [Operations](DEPLOYMENT.md) | Release impact against running services and a local client publication folder, server images, production-like stack, smoke test, monitoring, stress tools, network simulation and bots | Alert delivery, hosting, image registry and automated deployment |
-| [Benchmark](BENCHMARK.md) | Server studies, client routes, replay, integrated diagnostics and capacity checks | [Reference runs, calibration and dashboard](BENCHMARK_PLAN.md) |
+| [Benchmark](BENCHMARK.md) | Server studies, client routes, replay, integrated diagnostics, capacity checks and dashboard | [Reference runs, scored client tasks and calibration](BENCHMARK_PLAN.md) |
 
 ## Engineering Standard
 
@@ -79,7 +79,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | The protocol schema, its generator, and the codec checks | Foundation | |
 | Shared movement simulation, prediction, and reconciliation | Foundation | |
 | The content compilers and their verification | Foundation | |
-| [Benchmark core](BENCHMARK.md) | Provisional | Server, client and integrated measurements. Scoring and reference hardware still need calibration. |
+| [Benchmark core](BENCHMARK.md) | Provisional | Server, client and integrated measurements with a dashboard. Scoring and reference hardware still need calibration. |
 | Module and assembly boundaries with their guard tests, and the quality gate | Foundation | |
 | Snapshot encoding and replication scheduling: full-state records, the interest set with its entry budget, the far refresh, and the missed states | Foundation | Full-state snapshots without delta coding. No load scenario enters a crowd on a slow line, which a worker test covers; a hook that fails after a spawn was sent is not isolated |
 | Protocol versioning | Provisional | Explicit one-way compatibility for [reviewed wire changes](REALTIME_PROTOCOL.md#versioning). Simulation and collision stay exact. |

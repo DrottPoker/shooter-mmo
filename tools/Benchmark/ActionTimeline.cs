@@ -28,7 +28,7 @@ internal sealed record ClockWindow(double EarliestMs, double LatestMs)
     {
         if (EarliestMs > LatestMs || UncertaintyMs > milliseconds)
         {
-            throw new InvalidDataException($"Clock uncertainty {UncertaintyMs:F1} ms cannot support {milliseconds} ms.");
+            throw new InvalidDataException(FormattableString.Invariant($"Clock uncertainty {UncertaintyMs:F1} ms cannot support {milliseconds} ms."));
         }
     }
 }

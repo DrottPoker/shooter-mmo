@@ -710,7 +710,7 @@ public sealed class StressRunCoordinator(
     {
         foreach (var group in groups)
         {
-            group.ForEachBot((bot, _) => bot.BeginGameplayDrain());
+            group.BeginGameplayDrain();
         }
 
         var drainTimeout = options.GameplayOperationTimeout > options.HttpTimeout
@@ -723,7 +723,7 @@ public sealed class StressRunCoordinator(
         {
             cancellationToken.ThrowIfCancellationRequested();
             ThrowOnFailure(Task.CompletedTask);
-            if (bots.All(bot => bot.IsGameplayIdle))
+            if (groups.All(group => group.IsGameplayDrained))
             {
                 return;
             }

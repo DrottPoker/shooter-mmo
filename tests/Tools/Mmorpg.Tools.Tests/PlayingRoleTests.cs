@@ -78,6 +78,30 @@ public sealed class PlayingRoleTests
     }
 
     [Fact]
+    public void AFighterStandsStillUntilItsMendIsReleased()
+    {
+        var test = new FighterTest(teleport: false, equipped: true);
+        var view = test.Body.View;
+        view.ApplyAbilityBar(new RealtimeOwnerAbilityBar([PlayingOperations.Mend]));
+        view.ApplyAbilityState(new RealtimeOwnerAbilityState(1, 0, [], []));
+        view.ApplyOwnerCombatState(OwnCombat(2, health: 60));
+        test.Think();
+        test.Think();
+        Assert.Equal(PlayingOperations.Mend, test.Body.Pending);
+        test.Body.Answer();
+        test.Think();
+
+        // A full bar would send the fighter hunting, which interrupts the cast.
+        view.ApplyOwnerCombatState(OwnCombat(3));
+        test.AddWolf(-130f, -35f);
+        test.Think(TimeSpan.FromSeconds(1));
+        Assert.Equal("rest", test.Role.State);
+        Assert.Empty(test.Body.Walks);
+        test.Think(TimeSpan.FromSeconds(1));
+        Assert.NotEqual("rest", test.Role.State);
+    }
+
+    [Fact]
     public void AFighterEquipsTeleportsHuntsAMobAndLootsItsCorpse()
     {
         var test = new FighterTest(teleport: true);

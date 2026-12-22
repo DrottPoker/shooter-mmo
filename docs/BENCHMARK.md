@@ -21,11 +21,24 @@ Desktop with Linux containers, the profile's CPU and memory and free
 ./tools/Benchmark.ps1 -Quick
 ./tools/Benchmark.ps1 -Scenario server.playing-1000
 ./tools/Benchmark.ps1 -Suite v1 -Full
+./tools/Benchmark.ps1 -Dashboard
 ```
 
-With no arguments the command validates and lists the full plan. Quick
-selects the smoke workload. Scenario accepts a task ID. Both include declared
-dependencies once, in manifest order. Full runs the weighted tasks in this suite.
+With no arguments the command validates and lists the full plan with its
+minutes of load. Every selection includes declared dependencies once, in
+manifest order.
+
+| Selection | Runs | Time on the development workstation |
+| --- | --- | --- |
+| `-Quick` | The smoke task once, to check an edit | 1.5 minutes, 2.5 with a build |
+| `-Standard` | Every weighted task once, to evaluate an optimization | About 31 minutes, calculated from the first repetitions of a Full run |
+| `-Full` | Every weighted task with all repetitions | 91 minutes |
+| `-Server`, `-Client` | The weighted tasks of one area | As Full. V1 has no client tasks yet. |
+| `-Category <name>` | The weighted tasks of one category | By its tasks |
+| `-Scenario <id>` | One task with all repetitions | By the task |
+| `-Study <name>`, `-Endurance` | A [diagnostic study](#server-studies) | See `-PlanStudy` |
+| `-EndToEnd <case>` | One [live case](#live-stack) | See `-PlanEndToEnd` |
+
 Each seed and repetition gets a new attempt. Exit 0 means success, 1 means
 a measured failure or critical error, and 2 means invalid, incomplete,
 cancelled or unable to run. Build or shell failures can exit before the
@@ -53,13 +66,14 @@ run still records any crash or completed judgment. Keep service logs private.
 
 Use `-PlanStudy` to see the duration, order and population without launching
 services. Replace it with `-Study` to run a group. Diagnostic tasks in the
-versioned manifest have zero weight and cannot enter Quick or Full. A study
+versioned manifest have zero weight and cannot enter Quick, Standard or Full. A study
 can also reuse weighted tasks. It never yields an official score.
 
 ```powershell
 ./tools/Benchmark.ps1 -PlanStudy scaling
 ./tools/Benchmark.ps1 -PlanStudy extremes
 ./tools/Benchmark.ps1 -PlanStudy endurance
+./tools/Benchmark.ps1 -PlanStudy reserved
 ./tools/Benchmark.ps1 -Scenario server.focus-8
 ./tools/Measure-Replication.ps1 -Scaling
 ./tools/Benchmark.ps1 -Analyze artifacts/load/<run>,artifacts/replication-scaling/<run>
@@ -82,6 +96,9 @@ can also reuse weighted tasks. It never yields an official score.
   inventory invariants and reconnect checks with the
   [soak evidence](STACK_STRESS_TESTING.md#soak). Short tests cannot establish
   a leak or predict a sustained growth rate.
+* **Reserved** holds back 750 players and a login burst with another seed.
+  Run it only after an optimization is finished, to check that the gain
+  is not limited to the tuned workloads. Never tune against it.
 
 Open `report.html` beside a run summary. Each row has an independent scale.
 Filter by `activity`, `phase`, `queue`, `db` or `MiB`. CPU time and traffic
@@ -248,7 +265,6 @@ Use the run ID printed at startup in place of `<id>`. Repeat the original
 ./tools/Benchmark.ps1 -Rescore <id>
 ./tools/Benchmark.ps1 -History
 ./tools/Benchmark.ps1 -RebuildIndex
-./tools/Benchmark.ps1 -Compare <before-id>,<after-id>
 ```
 
 Resume verifies the game commit, working tree fingerprint, Release binaries,
@@ -263,18 +279,98 @@ and a change detected during a sample invalidates it.
 Resume retries unmeasured interruptions or setup errors. If cancellation
 arrives during cleanup, the runner checks for a finished judgment, a crash
 or a critical invariant violation before retrying. Measured failures,
-critical errors and invalid trials stay in the record. Unmeasured attempts
-stay as warnings with the path to their logs. Use a fresh run to
-measure again. Rescore reads local evidence
-with the matching engine and does not start the stack.
+critical errors and invalid trials stay in the record. An invalid sample
+ends its own task and the others still run. A critical error or failed setup
+ends the run. Unmeasured attempts stay as warnings with the path to their
+logs. Use a fresh run to measure again. Rescore reads local evidence with the
+matching engine and does not start the stack.
+
+A pause of the whole computer counts against the server, for example as a tick
+resynchronization or one slow operation. Compare `pollLateness.maximumMs` in
+the sample's `generator-report.json` with `tickLag.maximumMs` in its
+`worker-performance.jsonl`. When both jumped at the same time, the host
+paused. Keep the result and measure again on a quiet host.
 
 Under `artifacts/benchmarks/runs/<id>/`, `manifest.json` holds the resolved
 tasks and input fingerprints, `execution.json` records the environment and
 attempts, and `summary.json` records the verdict, measurements and reasons.
 Attempt folders hold the generator report, judged load summary, worker
 intervals and background load. Archive the run directory to preserve that
-evidence. The SQLite file `artifacts/benchmarks/history.sqlite` is a local
+evidence. `-Import <run-directory>` judges an archived run again with the
+matching engine and copies it here, with the same ID and score. A run that
+is already saved here keeps its own evidence. Another run with the same ID
+is refused. The SQLite file `artifacts/benchmarks/history.sqlite` is a local
 index. RebuildIndex replaces its rows transactionally from saved summaries.
+
+### Dashboard
+
+```powershell
+./tools/Benchmark.ps1 -Dashboard
+./tools/Benchmark.ps1 -Dashboard -Run <id>
+```
+
+The command starts nothing. It reads the saved runs and writes
+`index.html`, `dashboard.md` and `dashboard.json` to
+`artifacts/benchmarks/dashboard/`. The page works offline. The same saved
+runs always give identical files. The Markdown file covers one run, by
+default the newest suite run. The other two hold every run.
+
+Filter by suite, kind, area, scenario, commit and hardware, then select a
+run. The top row keeps score, Target-1000, critical errors, passed tasks and
+missing evidence apart. Below it are the opportunities, a scaling curve when
+the run varies only the population, the score history of the same selection
+and host, the tasks, and comparisons with the previous build and the
+baseline. Links lead to the tick phases and generator reports of each
+attempt. Unreadable and unfinished runs are listed at the end. Target-1000
+counts only for the clean commit that was evaluated.
+
+Live reports that lack a date, commit and host get them when you import their raw
+directory with `-Import artifacts/load/benchmark-<id>`. The command keeps
+the saved report when the raw files no longer support all its checks.
+
+### Comparing Runs
+
+```powershell
+./tools/Benchmark.ps1 -Compare <before-id>,<after-id>
+./tools/Benchmark.ps1 -SetBaseline <id>
+./tools/Benchmark.ps1 -Compare Baseline
+```
+
+A baseline applies to one kind, selection and environment. `Baseline`
+compares it with the newest matching run after it. The report shows medians with
+their range and sample count, the outcome of each task and new records.
+
+A change counts as improved or regressed only with three samples on each side
+whose ranges lie apart by more than half of the wider range. Noise
+alone passes that rule in about 2 of 100 comparisons. Any other difference is
+within variation or unconfirmed. Repeated runs of the same source count as
+samples, so three `-Quick` runs before and after an edit are enough. Choose
+the number of runs beforehand. Adding runs until a change is confirmed finds
+changes that are not there. A run also has dozens of detailed measurements,
+so expect one or two false changes among them. Judge the tasks first. A task
+that lacks valid samples has no score and is left out, while the finished
+tasks of the same run still count. High background load confirms nothing, and
+neither does a live run or import with partial evidence. Records count only
+runs without those warnings.
+
+Compare refuses different run kinds, selections, hosts, engines, game
+content and service settings. When only the suite differs, it shows the
+measurements of unchanged tasks and no scores. Imported reports compare the
+network conditions, generator settings, graphics API, hardware and display
+settings that they recorded. Tick p99 values are histogram bucket upper
+bounds.
+
+### Opportunities
+
+The dashboard ranks where a run lost points, correctness first, then missing
+evidence, then optimizations by points. Points are parts of the suite's 100.
+Each lost point belongs to one finding, so the gains add up to the whole
+loss and each gain is an upper bound. When a task misses several
+requirements, its pass points form a finding of their own, because meeting
+one of them does not recover any. Lost or wrong work outranks slow work. The
+next threshold is the next point on the metric's curve. Measured lines repeat
+saved numbers. Hypotheses name a likely cause to profile and are not evidence.
+Live checks have no weights, so their findings carry no points.
 
 ### Importing Earlier Results
 
@@ -290,14 +386,10 @@ Imports store recognized measurements and metadata only. Keep the original
 files for the rest. Identical imports reuse the same ID. Earlier reports
 lack a resolved suite and always carry a partial evidence warning.
 
-Compare prints before, after and signed differences for common measurements.
-It refuses unlike kinds, selections and profile fingerprints. These include
-recorded network conditions and generator settings for load tests, and the
-recorded graphics API, hardware and display settings for a crowd. Standalone
-reports without a graphics API carry a warning. A missing
+Standalone reports without a graphics API carry a warning. A missing
 commit, unknown machine state, different unrecorded settings or noisy host
-limits what historical differences can prove. Tick p99 values are histogram
-bucket upper bounds. Treat raw differences as leads for repeat measurements.
+limits what historical differences can prove. Treat raw differences as leads
+for repeat measurements.
 
 ## Suite Contract
 
@@ -307,7 +399,16 @@ Use `-Suite <version> -Plan` to validate references and weights. The runner
 resolves load scenarios including inherited settings, validates them through
 the load planner and fingerprints the workload, network and quality rules.
 A new draft can change independently. Keep shared inputs fixed when comparing
-runs. A frozen suite also needs the [release checks](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
+runs. CI resolves every suite in the repository.
+
+`./tools/Benchmark.ps1 -Freeze` lists what still blocks a release. When
+nothing does, it writes `lock.json` beside the manifest with fingerprints of
+the resolved tasks, scenarios, networks, limits, live cases, engine version,
+activity floors and scoring. From then on the runner refuses the suite when
+any of them changes. Restore the input or put the change in a new suite
+version. Commit the lock with the manifest and never edit it. A released
+suite cannot load without one. Archived runs keep their resolved suite, so `-Rescore` still
+gives the original score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
 
 Tasks refer to earlier dependencies, a load scenario and the activity
 counters it must exercise. Every requested bot must join and complete.

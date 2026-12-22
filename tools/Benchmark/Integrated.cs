@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -48,6 +49,7 @@ internal sealed record LiveSuite(string Version, Dictionary<string, int> Roles, 
                 throw new InvalidDataException($"Outage budget differs from {name}.");
             }
         }
+        SuiteLock.Verify(root, suite);
         return suite;
     }
 }
@@ -78,6 +80,9 @@ internal sealed record Receipt(int ExitCode, string Evidence)
 internal sealed record LiveSession(string Id, string Suite, string Case, string Profile, bool Distributed,
     EnvironmentStamp Stamp, string Server, string Configuration)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? Started { get; init; }
+
     internal BenchmarkTask Task(LiveCase trial) => new(Case, "integrated", 1, 1, trial.Scenario, Profile,
         [1337], 0, trial.Seconds, 1, trial.Seconds + 1500, [], [], false);
 }
@@ -134,7 +139,8 @@ internal static class Integrated
             throw new InvalidOperationException("Distributed measurements require a clean build.");
         }
         var session = new LiveSession(id, suite.Version, args[2], profile, distributed, stamp, Environment.MachineName,
-            Configuration(root, suite));
+            Configuration(root, suite))
+        { Started = DateTime.UtcNow };
         var task = session.Task(trial);
         var attempt = new Attempt(new(task.Id, 1337, 1), id, "running", null);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -6,7 +8,12 @@ internal sealed record EnvironmentStamp(string Commit, bool Dirty, string Source
     string Content, StressMachine Machine, string Engine, string SuiteHash);
 
 internal sealed record Sample(string TaskId, int Seed, int Repetition);
-internal sealed record Attempt(Sample Sample, string Id, string Status, int? ExitCode);
+internal sealed record Attempt(Sample Sample, string Id, string Status, int? ExitCode)
+{
+    // Wall time with setup and cleanup.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Seconds { get; init; }
+}
 internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, string Selection,
     EnvironmentStamp Environment, List<Attempt> Attempts)
 {
@@ -15,6 +22,11 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         if (selection == "full")
         {
             return suite.Tasks;
+        }
+        // Standard covers the scored mix once. Full adds the remaining seeds and repetitions.
+        if (selection == "standard")
+        {
+            return [.. suite.Tasks.Select(Once)];
         }
         var tasks = suite.Tasks.Concat(suite.Studies?.Diagnostics ?? []).ToArray();
         if (selection.StartsWith("study.", StringComparison.Ordinal) &&
@@ -42,17 +54,29 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
             }
             return ordered.ToArray();
         }
-        var wanted = tasks.Where(t => selection == "quick" ? t.Quick : t.Id == selection).Select(t => t.Id).ToHashSet();
+        string? category = selection.StartsWith("category.", StringComparison.Ordinal) ? selection[9..] : null;
+        string? area = selection.StartsWith("area.", StringComparison.Ordinal) ? selection[5..] : null;
+        var wanted = suite.Tasks.Where(t => category != null ? t.Category == category
+            : area != null ? suite.Categories.Single(c => c.Name == t.Category).Area == area
+            : selection == "quick" && t.Quick).Concat(tasks.Where(t => t.Id == selection)).Select(t => t.Id).ToHashSet();
         if (wanted.Count == 0)
         {
-            throw new InvalidDataException("No matching benchmark tasks.");
+            throw new InvalidDataException(area != null ? $"Suite {suite.Version} has no scored {area} tasks yet."
+                : category != null ? $"Unknown category {category}. Choose {string.Join(", ", suite.Categories.Select(c => c.Name))}."
+                : "No matching benchmark tasks.");
         }
         foreach (var task in tasks.Reverse().Where(t => wanted.Contains(t.Id)))
         {
             wanted.UnionWith(task.DependsOn);
         }
-        return tasks.Where(t => wanted.Contains(t.Id)).ToArray();
+        var selected = tasks.Where(t => wanted.Contains(t.Id));
+        return (selection == "quick" ? selected.Select(Once) : selected).ToArray();
     }
+
+    private static BenchmarkTask Once(BenchmarkTask task) => task with { Seeds = [task.Seeds[0]], Repetitions = 1 };
+
+    internal static TimeSpan MeasuredTime(IEnumerable<BenchmarkTask> tasks) => TimeSpan.FromSeconds(
+        tasks.Sum(t => (long)Samples(t).Count() * (t.WarmupSeconds + t.DurationSeconds + t.RecoverySeconds)));
 
     internal static IEnumerable<Sample> Samples(BenchmarkTask task) =>
         from seed in task.Seeds
@@ -98,7 +122,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         {
             Files.Write(path, this);
         }
-        if (Attempts.Any(a => a.Status is "critical" or "invalid"))
+        if (Attempts.Any(a => a.Status == "critical"))
         {
             return;
         }
@@ -106,6 +130,11 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         {
             foreach (var sample in Samples(task))
             {
+                // This host cannot measure this load. The other tasks can still be measured.
+                if (Attempts.Any(a => a.Sample.TaskId == task.Id && a.Status == "invalid"))
+                {
+                    break;
+                }
                 if (Attempts.Any(a => a.Sample == sample && a.Status == "measured"))
                 {
                     continue;
@@ -117,6 +146,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                 Files.Write(path, this);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                 timeout.CancelAfter(TimeSpan.FromSeconds(task.TimeoutSeconds));
+                var clock = Stopwatch.StartNew();
                 try
                 {
                     int code = await execute(task, attempt, timeout.Token);
@@ -128,7 +158,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                         _ => "setup-failed"
                     };
                     Attempts[^1] = attempt with { Status = status, ExitCode = code };
-                    if (status != "measured")
+                    if (status is not ("measured" or "invalid"))
                     {
                         return;
                     }
@@ -145,7 +175,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                 }
                 finally
                 {
-                    Attempts[^1] = LoadEvidence.Recover(folder, Attempts[^1]);
+                    Attempts[^1] = LoadEvidence.Recover(folder, Attempts[^1]) with { Seconds = Math.Round(clock.Elapsed.TotalSeconds, 1) };
                     Files.Write(path, this);
                 }
             }

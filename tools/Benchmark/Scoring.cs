@@ -46,7 +46,7 @@ internal static class Scoring
         return previous.Points;
     }
 
-    private static Distribution DistributionOf(IEnumerable<decimal> values)
+    internal static Distribution DistributionOf(IEnumerable<decimal> values)
     {
         var ordered = values.Order().ToArray();
         int middle = ordered.Length / 2;
@@ -84,6 +84,15 @@ internal static class Scoring
             verdict is Verdict.Passed or Verdict.Failed && areas.Count == suite.Areas.Count;
         return new(verdict, results, categories, areas,
             official ? areas.Sum(a => suite.Areas[a.Key] * a.Value) / 100 : null);
+    }
+
+    // What one sample alone would score, to show how much repetitions vary.
+    internal static decimal SamplePoints(ResolvedSuite manifest, Observation sample)
+    {
+        var suite = manifest.Definition;
+        var task = suite.Tasks.Concat(suite.Studies?.Diagnostics ?? []).Single(t => t.Id == sample.Sample.TaskId);
+        return EvaluateTask(task with { Seeds = [sample.Sample.Seed], Repetitions = 1 }, manifest.Workloads[task.Id], suite.Metrics,
+            [sample with { Sample = sample.Sample with { Repetition = 1 } }]).Score ?? 0;
     }
 
     private static TaskScore EvaluateTask(BenchmarkTask task, Workload workload, Metric[] metrics, Observation[] samples)

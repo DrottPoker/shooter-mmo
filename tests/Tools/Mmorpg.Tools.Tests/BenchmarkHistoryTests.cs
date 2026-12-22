@@ -11,6 +11,9 @@ public sealed class BenchmarkHistoryTests : IDisposable
 
     public void Dispose() => root.Delete(true);
 
+    private string[] Compare(string before, string after) => [.. Comparison.Create(SavedRun.Find(root.FullName, before),
+        SavedRun.Find(root.FullName, after), SavedRun.ReadAll(root.FullName, [])).Lines()];
+
     private static Report Baseline(string name) =>
         Import.Read(Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", name + ".json"));
 
@@ -31,7 +34,7 @@ public sealed class BenchmarkHistoryTests : IDisposable
             history.Store(after);
             history.Store(after);
             Assert.Equal(2, history.List().Count());
-            lines = history.Compare(before.Id, after.Id);
+            lines = Compare(before.Id, after.Id);
             Assert.Contains(lines, line => line.Contains("workerTickP99Ms"));
             Assert.Contains(lines, line => line.Contains("abcdef01"));
             Assert.Contains(lines, line => line.Contains("Partial evidence"));
@@ -41,9 +44,10 @@ public sealed class BenchmarkHistoryTests : IDisposable
         using var rebuilt = new History(Runs);
         Assert.Empty(rebuilt.List());
         rebuilt.Rebuild();
-        Assert.Equal(lines, rebuilt.Compare(before.Id, after.Id));
+        Assert.Equal(2, rebuilt.List().Count());
+        Assert.Equal(lines, Compare(before.Id, after.Id));
         rebuilt.Store(after with { Profile = "different" });
-        Assert.Throws<InvalidDataException>(() => rebuilt.Compare(before.Id, after.Id));
+        Assert.Throws<InvalidDataException>(() => Compare(before.Id, after.Id));
         Assert.Null(Assert.Single(rebuilt.List(before.Id)).Scores);
     }
 
@@ -65,7 +69,7 @@ public sealed class BenchmarkHistoryTests : IDisposable
     public void ReplayRequiresTheJudgedReportForTheRightBuildSeedAndPopulation()
     {
         var suite = BenchmarkSuiteTests.Draft();
-        var task = suite.Definition.Tasks[0];
+        var task = Execution.Select(suite.Definition, "quick")[0];
         var sample = Assert.Single(Execution.Samples(task));
         var baseline = Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", "smoke.json");
         var summary = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(baseline))!;
@@ -129,13 +133,13 @@ public sealed class BenchmarkHistoryTests : IDisposable
 
         var first = Store("Direct3D 12", 8, 999);
         Assert.Equal("Direct3D 12", first.Metadata!["graphicsApi"]);
-        Assert.Contains(index.Compare(first.Id, Store("Direct3D 12", 8, 1000).Id),
+        Assert.Contains(Compare(first.Id, Store("Direct3D 12", 8, 1000).Id),
             line => line.Contains("fewestShownBots"));
         var unknown = Store(null, 8, 1000);
         Assert.Contains("Graphics API not recorded.", unknown.Warnings);
         foreach (var other in new[] { Store("Vulkan", 8, 1000), Store("Direct3D 12", 4, 1000), unknown })
         {
-            Assert.Throws<InvalidDataException>(() => index.Compare(first.Id, other.Id));
+            Assert.Throws<InvalidDataException>(() => Compare(first.Id, other.Id));
         }
     }
 

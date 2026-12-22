@@ -21,6 +21,9 @@ internal static class Files
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
+    // Fixed line ends, so a lock from Windows also verifies on Linux.
+    private static readonly JsonSerializerOptions Canonical = new(Json) { NewLine = "\r\n" };
+
     internal static T Read<T>(string path) where T : class =>
         JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"Empty {path}.");
 
@@ -38,7 +41,7 @@ internal static class Files
     }
 
     internal static string Fingerprint<T>(T value) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Canonical)));
 
     internal static string Id(string name) =>
         Regex.IsMatch(name, @"\A[a-z0-9][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)
@@ -83,7 +86,9 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             Files.Id(version), "manifest.json");
         var suite = Files.Read<Suite>(path);
         Require(suite.Version == version, "Suite version must match its directory.");
-        return Resolve(root, suite);
+        var resolved = Resolve(root, suite);
+        SuiteLock.Verify(Path.GetDirectoryName(path)!, resolved);
+        return resolved;
     }
 
     internal static ResolvedSuite Resolve(string root, Suite suite)
@@ -139,8 +144,8 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         foreach (var task in all)
         {
             bool diagnostic = workloads.Count >= suite.Tasks.Length;
-            Require(task != null && task.Id is not ("quick" or "full") &&
-                !task.Id.StartsWith("study.", StringComparison.Ordinal) &&
+            Require(task != null && task.Id is not ("quick" or "standard" or "full") &&
+                !Regex.IsMatch(task.Id, @"\A(study|category|area)\.") &&
                 Regex.IsMatch(task.Id, @"\A[a-z][a-z0-9.-]{0,95}\z") &&
                 !workloads.ContainsKey(task.Id), "Invalid or duplicate task ID.");
             Require(categories.ContainsKey(task!.Category) && task.Difficulty is >= 1 and <= 6 &&
