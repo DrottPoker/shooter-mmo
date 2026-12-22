@@ -76,7 +76,7 @@ internal sealed record SuiteLock(int Schema, string Version, string Engine, stri
         }
         var floors = definition.Tasks.Concat(definition.Studies?.Diagnostics ?? []).SelectMany(t => t.Activity.Select(a =>
             new { t.Id, activity = a, minimum = ActivityFloor.For(a, suite.Workloads[t.Id].Bots, roles, t.DurationSeconds) }));
-        return Files.Fingerprint(new { results, floors });
+        return Files.Fingerprint(new { results, floors, live = LiveEvidence.Probe() });
     }
 
     internal static string[] Blockers(Suite suite)

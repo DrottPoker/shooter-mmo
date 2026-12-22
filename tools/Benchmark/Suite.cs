@@ -62,8 +62,8 @@ internal sealed record Hardware(string Id, string[] Roles, int MinimumCores, int
 
     // Only runs with a client know the graphics card.
     internal bool Matches(EnvironmentStamp stamp) =>
-        (Cpu == null || stamp.Machine.Cpu.Contains(Cpu, StringComparison.OrdinalIgnoreCase)) &&
-        (Graphics == null || stamp.Client == null || stamp.Client.Graphics.Contains(Graphics, StringComparison.OrdinalIgnoreCase));
+        (Cpu == null || stamp.Machine.Cpu.Trim() == Cpu) &&
+        (Graphics == null || stamp.Client == null || stamp.Client.Cards.Contains(Graphics));
 }
 internal sealed record Point(decimal Value, decimal Points);
 internal sealed record Metric(string Name, string Unit, int Weight, bool LowerIsBetter, decimal Limit, Point[] Curve)

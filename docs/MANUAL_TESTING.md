@@ -5983,7 +5983,8 @@ are required.
 ./tools/Benchmark.ps1 -EndToEnd smoke -Network normal
 ```
 
-Expect 998 bots and two players in each target plan. The short case uses
+Expect 998 bots and two players in each target plan, and fewer in the
+`playing` cases of the live tasks. The short case uses
 eight bots and two release clients. Inspect the printed evidence directory
 for both player traces, the worker trace and the load summary. Open the
 HTML report and check both observations of the same damage event, the
@@ -5999,6 +6000,20 @@ failed run, the other player to exit and the named project to disappear
 from `docker compose ls`. Repeat it and end `Mmorpg.Tools.Benchmark` in Task
 Manager instead. Expect both players and the generator to exit at once, and
 the services and the named project to be gone within two minutes.
+
+For a scored [live task](BENCHMARK.md#live-tasks), run:
+
+```powershell
+./tools/Benchmark.ps1 -Scenario live.playing-100
+./tools/Benchmark.ps1 -Dashboard
+```
+
+Expect three attempts. In each of them two windows show the town, a fight with
+a wolf, and then a character that turns, changes its sword and heals until both
+windows close by themselves. Expect the three response and starvation metrics
+in the [saved run](BENCHMARK.md#saved-runs), the task under the end-to-end area
+of the dashboard and no player, service or container afterwards. Another
+computer than the suite's reference adds a warning.
 
 ## Load Tooling
 

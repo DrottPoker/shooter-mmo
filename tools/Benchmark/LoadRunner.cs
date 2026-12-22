@@ -49,6 +49,7 @@ internal sealed class LoadRunner(string root, string folder)
         }
 
         Include(Path.Combine(root, ".env"));
+        Include(Path.Combine(root, "docker-compose.stack-stress.yml"));
         foreach (string project in social ? [.. Projects, Social] : Projects)
         {
             string relative = Path.Combine(project, "bin", "Release", "net10.0");

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
 
@@ -102,7 +103,10 @@ public sealed class BenchmarkLiveTests : IDisposable
         string raw = Directory.CreateDirectory(PathOf("benchmark-raw")).FullName;
         var session = new LiveSession(Guid.NewGuid().ToString("N"), "v1", "five", "normal", false, Stamp(), "host", "configuration");
         Files.Write(Path.Combine(raw, "session.json"), session);
-        File.WriteAllText(Path.Combine(raw, "BenchB.failure"), "Turn timed out.\n");
+        // Alone it proves nothing, because players also stop when the stack around them does.
+        File.WriteAllText(Path.Combine(raw, "BenchB.failure"), "Turn timed out.");
+        Assert.Equal(Verdict.Incomplete, LiveReport.Read(RepositoryPaths.Root, live, raw, 2).Status);
+        File.WriteAllText(Path.Combine(raw, LiveEvidence.PlayerFailed), "BenchB did not finish. Turn timed out.\n");
         var report = LiveReport.Read(RepositoryPaths.Root, live, raw, 1);
         Assert.Equal((Verdict.Failed, true), (report.Status, report.Unfinished));
         Assert.Equal(["BenchB did not finish. Turn timed out."], report.Issues);
@@ -117,6 +121,37 @@ public sealed class BenchmarkLiveTests : IDisposable
         var crash = Read(null, "critical");
         Assert.Equal(Verdict.Critical, crash.Verdict);
         Assert.Equal(["Live run crashed. BenchA crashed with exit code 5."], crash.Reasons);
+    }
+
+    [Theory]
+    [InlineData(null, 0, null)]
+    [InlineData(1, 0, null)]
+    [InlineData(1, 5, "BenchB crashed with exit code 5")]
+    [InlineData(-1073741819, null, "BenchA crashed with exit code -1073741819")]
+    public void ACrashIsNamedEvenWhenTheOtherPlayerStoppedFirst(int? first, int? second, string? crash) =>
+        Assert.Equal(crash, Participants.Crash(first, second));
+
+    [Fact]
+    public void AWindowWithOtherSettingsMeasuresSomethingElse()
+    {
+        static bool Rendered(ClientStamp? client, int width = 1920, int sync = 0, int limit = 120, string card = "Card X") =>
+            ClientEvidence.Rendered(JsonSerializer.SerializeToElement(new
+            {
+                screenWidth = width,
+                screenHeight = 1080,
+                vSyncCount = sync,
+                targetFrameRate = limit,
+                graphicsDevice = card
+            }), LiveEvidence.FrameLimit, client);
+        var client = new ClientStamp("player", "inputs", "Card X 32.0.1; Card X Ti 32.0.1");
+        Assert.True(Rendered(client));
+        Assert.True(Rendered(client, card: "Card X Ti"));
+        Assert.True(Rendered(null, card: "Card on another host"));
+        Assert.False(Rendered(client, card: "Card"));
+        Assert.False(Rendered(client, width: 1904));
+        Assert.False(Rendered(client, sync: 1));
+        Assert.False(Rendered(client, limit: -1));
+        Assert.False(Rendered(client, limit: 60));
     }
 
     [Fact]
@@ -190,10 +225,10 @@ public sealed class BenchmarkLiveTests : IDisposable
     public void OnlyTheNamedComputerGivesOfficialResults()
     {
         var hardware = suite.Definition.Hardware;
-        var stamp = Stamp() with { Machine = new($"Intel(R) {hardware.Cpu}", 24, 34359738368, "Windows", ".NET 10") };
+        var stamp = Stamp() with { Machine = new(hardware.Cpu! + " ", 24, 34359738368, "Windows", ".NET 10") };
         Assert.True(hardware.Matches(stamp));
         Assert.True(hardware.Matches(stamp with { Client = new("player", "inputs", hardware.Graphics + " 32.0.1") }));
-        Assert.False(hardware.Matches(stamp with { Client = new("player", "inputs", "Other 32.0.1") }));
+        Assert.False(hardware.Matches(stamp with { Client = new("player", "inputs", hardware.Graphics + " Ti 32.0.1") }));
         Assert.False(hardware.Matches(Stamp()));
 
         Execution.Open(PathOf("run"), suite, Stamp() with { SuiteHash = Files.Fingerprint(suite) }, "quick", false);

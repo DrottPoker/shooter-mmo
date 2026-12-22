@@ -19,16 +19,21 @@ internal static class LiveEvidence
         ["remote_starved_percent"] = "percent"
     };
 
+    // Two players without a limit would take what the server and the bots on the same computer need.
+    internal const int FrameLimit = 120;
+
+    // The stack writes this before it stops anything, when a player failed while the load still worked.
+    internal const string PlayerFailed = "player.failed";
+
     // The encounter takes up to half a minute, and the rest must hold enough repetitions.
     internal const int MinimumSeconds = 120;
 
     // What the players repeat until the load ends, with the fewest that prove a full measurement.
     private static readonly Dictionary<string, double> PerMinute = new() { ["turn"] = 10, ["swap"] = 5, ["mend"] = 1 };
 
-    // The first failure of a player after the steady load began, or null.
-    internal static string? Failure(string raw) => Players.Select(player => (player, Path.Combine(raw, player + ".failure")))
-        .Where(f => File.Exists(f.Item2))
-        .Select(f => $"{f.player} did not finish. {File.ReadAllText(f.Item2).Trim()}").FirstOrDefault();
+    // Why a player could not go on after the steady load began, or null.
+    internal static string? Failure(string raw) => Path.Combine(raw, PlayerFailed) is var path && File.Exists(path)
+        ? File.ReadAllText(path).Trim() : null;
 
     internal static Dictionary<string, decimal> Measure(IReadOnlyCollection<Response> responses, Link link, int seconds,
         double starvedPercent, List<Requirement> checks)
@@ -59,6 +64,21 @@ internal static class LiveEvidence
             }
         }
         return values;
+    }
+
+    // Measures fixed responses, so that a frozen suite notices other rules.
+    internal static object Probe()
+    {
+        List<Requirement> checks = [];
+        Response[] responses = [.. PerMinute.Keys.SelectMany((action, i) => Enumerable.Range(1, 90)
+            .Select(n => new Response(Players[n % 2], action, 0, n * n * (i + 1) * TimeSpan.TicksPerMillisecond)))];
+        return new
+        {
+            FrameLimit,
+            measured = new[] { MinimumSeconds - 1, MinimumSeconds, 300 }
+                .Select(seconds => Measure(responses, new(1000, 0), seconds, 1, checks)).ToArray(),
+            checks
+        };
     }
 
     // The nearest measured value, so a percentile is always one that a player had.

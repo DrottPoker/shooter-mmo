@@ -68,6 +68,20 @@ try {
     $null = Get-Failure { Assert-ServicesAlive $folder ([ordered]@{ Worker = $null }) "during recovery" }
     Assert-Equal "the first cause stays" "GameService ended after the load" ([IO.File]::ReadAllText($crash))
 
+    $folder = New-RunFolder "player"
+    $failed = Join-Path $folder "player.failed"
+    Save-PlayerFailure $folder $alive
+    Assert-Equal "players that go on" $false (Test-Path -LiteralPath $failed)
+    Set-Content -LiteralPath (Join-Path $folder "BenchB.failure") -Value "Turn timed out."
+    Save-PlayerFailure $folder $ended
+    Assert-Equal "a dead proxy fails the players" $false (Test-Path -LiteralPath $failed)
+    Set-Content -LiteralPath (Join-Path $folder "generator.done") -Value "1"
+    Save-PlayerFailure $folder $alive
+    Assert-Equal "a dead generator fails the players" $false (Test-Path -LiteralPath $failed)
+    Set-Content -LiteralPath (Join-Path $folder "steady.ended") -Value ""
+    Save-PlayerFailure $folder $null
+    Assert-Equal "a player that failed under load" "BenchB did not finish. Turn timed out." ([IO.File]::ReadAllText($failed))
+
     $script:ran = @()
     $result = Invoke-LoadCleanup @({ $script:ran += 1; "output" }, { throw "second" }, { $script:ran += 3 }, { throw "fourth" })
     Assert-Equal "every step runs" "1 3" $script:ran

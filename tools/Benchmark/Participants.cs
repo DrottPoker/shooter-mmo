@@ -108,6 +108,12 @@ internal sealed class ClockAnswers(string raw, string role)
 
 internal static class Participants
 {
+    // Names a player that ended by itself. A player ends with 1 after a failed check and with 0 at
+    // its end or when someone closes its window. Null is a player that still runs.
+    internal static string? Crash(params int?[] exitCodes) => LiveEvidence.Players.Zip(exitCodes)
+        .Where(p => p.Second is not (null or 0 or 1))
+        .Select(p => FormattableString.Invariant($"{p.First} crashed with exit code {p.Second}")).FirstOrDefault();
+
     internal static async Task Run(string root, string raw, string role, CancellationToken token)
     {
         if (role is not ("generator" or "client"))
@@ -221,24 +227,25 @@ internal static class Participants
             while (jobs.Any(j => !j.HasExited))
             {
                 Pulse();
-                if (role == "client" && jobs.Find(j => j.HasExited && (j.ExitCode != 0 || !File.Exists(FileInRun("finish")))) is { } stopped)
+                if (role == "client" && jobs.Exists(j => j.HasExited && (j.ExitCode != 0 || !File.Exists(FileInRun("finish")))))
                 {
-                    // A player ends with 1 after a failed check and with 0 when someone closes its window.
-                    if (stopped.ExitCode is not (0 or 1))
-                    {
-                        File.WriteAllText(FileInRun("crash"), FormattableString.Invariant(
-                            $"{LiveEvidence.Players[jobs.IndexOf(stopped)]} crashed with exit code {stopped.ExitCode}"));
-                    }
-                    throw new IOException("Client stopped early. Inspect BenchA.log and BenchB.log.");
+                    break;
                 }
                 await Task.Delay(500, token);
             }
-            await Task.WhenAll(logs);
-            if (role == "client" && (jobs.Any(j => j.ExitCode != 0) ||
-                !File.Exists(FileInRun("BenchA.json")) || !File.Exists(FileInRun("BenchB.json"))))
+            if (role == "client")
             {
-                throw new IOException("Client evidence missing.");
+                int?[] codes = [.. jobs.Select(j => j.HasExited ? j.ExitCode : (int?)null)];
+                if (Crash(codes) is { } crash)
+                {
+                    File.WriteAllText(FileInRun("crash"), crash);
+                }
+                if (codes.Any(code => code != 0) || LiveEvidence.Players.Any(name => !File.Exists(FileInRun(name + ".json"))))
+                {
+                    throw new IOException("Client stopped early. Inspect BenchA.log and BenchB.log.");
+                }
             }
+            await Task.WhenAll(logs);
             Files.Write(FileInRun(role + ".done"), jobs[0].ExitCode);
             completed = true;
         }

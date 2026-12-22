@@ -112,7 +112,12 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         string? comparable = null;
         ActionTimeline? timeline = null;
         Dictionary<string, decimal>? metrics = null;
-        if (status != Verdict.Critical && stamp.Engine == LoadRunner.Version && LiveEvidence.Failure(raw) is { } failure)
+        void Flag(Verdict verdict, string issue)
+        {
+            status = verdict > status ? verdict : status;
+            issues.Add(issue);
+        }
+        if (status is not (Verdict.Critical or Verdict.Invalid) && stamp.Engine == LoadRunner.Version && LiveEvidence.Failure(raw) is { } failure)
         {
             // What the stopped stack left behind says nothing more.
             return Finish() with { Status = Verdict.Failed, Issues = [failure], Unfinished = true };
@@ -125,8 +130,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             }
             if (session.Suite != suite.Version || session.Configuration != Integrated.Configuration(root, suite) ||
                 !Guid.TryParseExact(session.Id, "N", out _) || Path.GetFileName(Path.TrimEndingDirectorySeparator(raw)) != "benchmark-" + session.Id ||
-                !File.Exists(PathOf("cleanup-complete")) || !File.Exists(PathOf("social.checked")) ||
-                !File.Exists(PathOf("client.done")) || !File.Exists(PathOf("generator.done")) || File.Exists(PathOf("cancel")))
+                !File.Exists(PathOf("social.checked")) || !File.Exists(PathOf("client.done")) || !File.Exists(PathOf("generator.done")))
             {
                 throw new InvalidDataException("Unfinished stack or incompatible configuration.");
             }
@@ -224,6 +228,10 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 {
                     throw new InvalidDataException($"Missing or incompatible {role} release.");
                 }
+                if (!ClientEvidence.Rendered(data, LiveEvidence.FrameLimit, stamp.Client))
+                {
+                    Flag(Verdict.Invalid, $"{role} did not render 1920x1080 with the planned frame limit on the expected graphics card.");
+                }
                 var began = data.GetProperty("recordingStartUtc").GetDateTime();
                 var ended = data.GetProperty("recordingEndUtc").GetDateTime();
                 if (Math.Abs((began - start).TotalMilliseconds + clientClock.EarliestMs - generatorClock.EarliestMs) > 1500 ||
@@ -305,11 +313,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or KeyNotFoundException
             or InvalidOperationException or FormatException or OverflowException or IndexOutOfRangeException or ArgumentException)
         {
-            if (status < Verdict.Incomplete)
-            {
-                status = Verdict.Incomplete;
-            }
-            issues.Add(ex.Message);
+            Flag(Verdict.Incomplete, ex.Message);
         }
         if (status == Verdict.Passed && checks.Any(c => !c.Met))
         {
@@ -391,7 +395,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     internal static LiveReport Reopen(string root, LiveSuite suite, string path)
     {
         var receipt = Files.Read<Receipt>(Path.Combine(path, "receipt.json"));
-        if (receipt != Receipt.Capture(path, receipt.ExitCode))
+        // Another engine recorded other files, which Read reports.
+        if (Files.Read<LiveSession>(Path.Combine(path, "session.json")).Stamp.Engine == LoadRunner.Version &&
+            receipt != Receipt.Capture(path, receipt.ExitCode))
         {
             throw new InvalidDataException($"Run changed after collection in {path}.");
         }

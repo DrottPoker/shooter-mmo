@@ -179,17 +179,19 @@ namespace Mmorpg.Client.App
             var finish = Path.Combine(folder, "finish");
             var end = Time.realtimeSinceStartup + 2400f;
             var near = false;
+            var destination = Vector3.zero;
             for (var step = 0; !File.Exists(finish); step++)
             {
                 var next = Time.realtimeSinceStartup + 4f;
                 if (step % 4 == 3)
                 {
-                    yield return Mend(step.ToString());
+                    yield return Mend(destination, step.ToString());
                 }
                 else
                 {
                     near = !near;
-                    yield return Turn(new Vector3(x, 0, near ? -34 : -44), step.ToString());
+                    destination = new Vector3(x, 0, near ? -34 : -44);
+                    yield return Turn(destination, step.ToString());
                     if (step % 2 == 0)
                     {
                         yield return ChangeSword("swap", step.ToString());
@@ -216,9 +218,10 @@ namespace Mmorpg.Client.App
             probe.Mark("frame", "turn", key);
         }
 
-        private IEnumerator Mend(string key)
+        private IEnumerator Mend(Vector3 destination, string key)
         {
-            // The worker refuses the cast while it still walks the player.
+            // The worker refuses the cast while it still walks the player. Without new snapshots the
+            // player only seems to stand still, so it must also have arrived.
             var still = Time.realtimeSinceStartup;
             Require(world.LocalPlayer.TryGetAuthoritativePosition(out var last), "Missing authoritative position.");
             yield return Until(() =>
@@ -229,7 +232,7 @@ namespace Mmorpg.Client.App
                     last = p;
                     still = Time.realtimeSinceStartup;
                 }
-                return Time.realtimeSinceStartup - still > 0.5f;
+                return Horizontal(p, destination) < 0.9f && Time.realtimeSinceStartup - still > 0.5f;
             }, "Standing still");
             probe.Mark("input", "mend", key);
             Require(skills.TryUseAbility("ability.mend", 0, out var id, out var error), error);

@@ -2,7 +2,11 @@ namespace Mmorpg.Tools.Benchmark;
 
 // What a client measurement depends on beside the server: the player, the bots and scripts that
 // drive it, and the graphics card with its driver.
-internal sealed record ClientStamp(string Player, string Inputs, string Graphics);
+internal sealed record ClientStamp(string Player, string Inputs, string Graphics)
+{
+    // Each graphics card is stamped with its driver version last.
+    internal string[] Cards => [.. Graphics.Split("; ").Select(card => card[..Math.Max(0, card.LastIndexOf(' '))])];
+}
 
 // The source a saved player was built from and what the build wrote.
 internal sealed record PlayerBuild(string Commit, string Source, string Player);

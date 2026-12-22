@@ -152,7 +152,8 @@ separate from reference measurements.
   with a simulated clock and stack cleanup after a client failure
   was observed locally.
 - [ ] **09b. Validate three physical hosts.** Observe 1,000 players on the
-  worker and verify cleanup after losing a remote host.
+  worker and verify cleanup after losing a remote host. Suite v1 does not
+  depend on this, because its reference is one workstation (16c).
 - [x] **10. Trace player actions.** Correlate input, local prediction,
   server receipt, authoritative result, delivery and the frame that shows
   the result. Test movement, abilities, damage, loot, inventory and login

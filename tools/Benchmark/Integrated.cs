@@ -67,7 +67,7 @@ internal sealed record Receipt(int ExitCode, string Evidence)
     internal static readonly string[] Names = ["session.json", "client.json", "generator.json", "client.clock", "generator.clock",
         "summary.json", "generator-report.json", "worker-performance.jsonl", "network-proxy.json",
         "BenchA.trace", "BenchA.json", "BenchB.trace", "BenchB.json", "worker.trace",
-        "social.checked", "generator.done", "client.done", "BenchA.played", "BenchB.played", "BenchA.failure", "BenchB.failure",
+        "social.checked", "generator.done", "client.done", "BenchA.played", "BenchB.played", LiveEvidence.PlayerFailed,
         "machine-before.json", "background.json", "cleanup-complete", "crash", "cancel"];
 
     internal static Receipt Capture(string raw, int exitCode)
@@ -170,13 +170,13 @@ internal static class Integrated
             Environment.MachineName, Configuration(root, suite))
         { Started = DateTime.UtcNow };
         var (code, report) = await Measure(root, runner, suite, session, attempt, Path.Combine(folder, attempt.Id), token);
-        if (code is not (0 or 1) || report.Status != Verdict.Incomplete)
+        if (code is not (0 or 1) || report.Status is not (Verdict.Incomplete or Verdict.Invalid))
         {
             return code;
         }
-        // The load ran, but nothing shows how the players fared. Measure it again.
+        // The load ran, but nothing shows how the players fared, or an instrument fell behind.
         Console.Error.WriteLine(report.FirstFailure);
-        return 2;
+        return report.Status == Verdict.Invalid ? 4 : 2;
     }
 
     private static async Task<(int Code, LiveReport Report)> Measure(string root, LoadRunner runner, LiveSuite suite,
@@ -184,20 +184,31 @@ internal static class Integrated
     {
         var trial = suite.Cases[session.Case];
         string raw = Path.Combine(root, "artifacts", "load", "benchmark-" + session.Id);
+        LiveReport Judge(int exitCode)
+        {
+            Files.Write(Path.Combine(raw, "receipt.json"), Receipt.Capture(raw, exitCode));
+            var report = LiveReport.Read(root, suite, raw, exitCode);
+            Files.Write(Path.Combine(archive, LiveEvidence.Result), report);
+            return report;
+        }
+
         int code;
         try
         {
             code = await runner.Execute(session.Task(trial), attempt, token, session, trial.Bots);
+        }
+        catch (OperationCanceledException) when (File.Exists(Path.Combine(raw, "summary.json")) || LiveEvidence.Failure(raw) != null)
+        {
+            // What the run showed before it was cancelled stays. Without all evidence it is measured again.
+            Judge(0);
+            throw;
         }
         catch (Exception ex) when (ex is IOException or TimeoutException && File.Exists(Path.Combine(raw, "session.json")))
         {
             Console.Error.WriteLine(ex.Message);
             code = File.Exists(Path.Combine(raw, "crash")) ? 3 : LiveEvidence.Failure(raw) != null ? 1 : 2;
         }
-        Files.Write(Path.Combine(raw, "receipt.json"), Receipt.Capture(raw, code));
-        var report = LiveReport.Read(root, suite, raw, code);
-        Files.Write(Path.Combine(archive, LiveEvidence.Result), report);
-        return (code, report);
+        return (code, Judge(code));
     }
 
     internal static string Configuration(string root, LiveSuite suite) => Files.Fingerprint(new

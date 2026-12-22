@@ -11,7 +11,7 @@
     ],
     "minimumCores": 4,
     "minimumMemoryGiB": 8,
-    "cpu": "Core(TM) Ultra 7 270K Plus",
+    "cpu": "Intel(R) Core(TM) Ultra 7 270K Plus",
     "graphics": "NVIDIA GeForce RTX 5070"
   },
   "areas": {

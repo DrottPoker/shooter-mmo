@@ -286,7 +286,8 @@ namespace Mmorpg.Client.App
         {
             if (type == LogType.Exception || type == LogType.Assert)
             {
-                if (failure != null && !failed)
+                // The first cause wins. A refused request sets the flag before its check throws.
+                if (failure != null && !File.Exists(failure))
                 {
                     File.WriteAllText(failure, message);
                 }

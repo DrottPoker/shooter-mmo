@@ -32,7 +32,9 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
             throw "Load generator stopped before player admission."
         }
         if ($watch.Elapsed.TotalSeconds -gt $Seconds) { throw "Timed out waiting for $Name." }
-        if ($gameService.HasExited -or $worker.HasExited -or $social.HasExited -or ($proxy -and $proxy.HasExited)) {
+        # A dead proxy is a fault of the measurement, not of the game.
+        if ($proxy -and $proxy.HasExited) { throw "The network impairment proxy ended while waiting for $Name." }
+        if ($gameService.HasExited -or $worker.HasExited -or $social.HasExited) {
             Save-LoadCrash $runFolder "A service ended while waiting for $Name"
             throw "Service stopped during $Name."
         }
@@ -56,12 +58,13 @@ function Start-IntegratedPlayers {
 }
 
 # The first cleanup step, while the services still run: what else used the machine during the
-# steady load, and whether a service ended before the players noticed.
+# steady load, whether a service ended before the players noticed, and whether a player failed.
 function Complete-IntegratedEvidence {
     $go = Join-Path $runFolder "go"
     try {
         if (Test-Path -LiteralPath $go) {
             Assert-ServicesAlive $runFolder ([ordered]@{ SimulationWorker = $worker; GameService = $gameService; SocialService = $social }) "during the run"
+            Save-PlayerFailure $runFolder $proxy
             $ended = Join-Path $runFolder "steady.ended"
             $until = if (Test-Path -LiteralPath $ended) { [IO.File]::GetLastWriteTimeUtc($ended) } else { [DateTime]::UtcNow }
             Save-BackgroundLoad $runFolder ([IO.File]::GetLastWriteTimeUtc($go)) $until
@@ -79,6 +82,9 @@ function Complete-IntegratedEvidence {
 function Complete-IntegratedPlayers {
     if (-not (Test-Path -LiteralPath (Join-Path $runFolder "go"))) {
         throw "Generator stopped before reaching steady load."
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $runFolder "steady.ended"))) {
+        throw "Generator stopped before the end of the steady load."
     }
     Set-IntegratedMarker "finish"
     Wait-IntegratedMarker "client.done" 180

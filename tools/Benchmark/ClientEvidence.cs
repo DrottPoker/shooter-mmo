@@ -58,9 +58,7 @@ internal static class ClientEvidence
             {
                 return Stop(Verdict.Invalid, "Client result differs from the planned run.");
             }
-            if (data.GetProperty("screenWidth").GetInt32() != 1920 || data.GetProperty("screenHeight").GetInt32() != 1080 ||
-                data.GetProperty("vSyncCount").GetInt32() != 0 || data.GetProperty("targetFrameRate").GetInt32() > 0 ||
-                stamp.Client?.Graphics.Contains(data.GetProperty("graphicsDevice").GetString()!, StringComparison.Ordinal) != true)
+            if (stamp.Client == null || !Rendered(data, 0, stamp.Client))
             {
                 return Stop(Verdict.Invalid, "The client did not render 1920x1080 without a frame limit on the expected graphics card.");
             }
@@ -77,6 +75,13 @@ internal static class ClientEvidence
             return Stop(Verdict.Incomplete, "Missing or malformed client evidence.");
         }
     }
+
+    // Any other window would measure something else: full HD without VSync, with the planned frame
+    // limit or none, on a graphics card that the host reported. Another host reports none.
+    internal static bool Rendered(JsonElement data, int frameLimit, ClientStamp? client) =>
+        data.GetProperty("screenWidth").GetInt32() == 1920 && data.GetProperty("screenHeight").GetInt32() == 1080 &&
+        data.GetProperty("vSyncCount").GetInt32() == 0 && Math.Max(0, data.GetProperty("targetFrameRate").GetInt32()) == frameLimit &&
+        client?.Cards.Contains(data.GetProperty("graphicsDevice").GetString()) != false;
 
     private static Dictionary<string, decimal> Values(string directory, JsonElement data,
         Dictionary<string, JsonElement> phases, bool route)
