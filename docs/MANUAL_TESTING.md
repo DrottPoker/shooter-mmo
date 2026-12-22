@@ -5902,6 +5902,34 @@ import and both IDs in the rebuilt history. Compare two matching runs with
 `./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
 commits and deltas. A different scenario or host should block comparison.
 
+### Benchmark Dashboard
+
+No services or Unity Editor steps are needed. Use a checkout with a few saved
+runs, or run Quick first.
+
+```powershell
+./tools/Benchmark.ps1 -Dashboard
+Invoke-Item artifacts/benchmarks/dashboard/index.html
+./tools/Benchmark.ps1 -SetBaseline <before-id>
+./tools/Benchmark.ps1 -Compare Baseline
+./tools/Benchmark.ps1 -Client
+./tools/Benchmark.ps1 -Freeze
+```
+
+Expect the page to open without a server or network. V1 shows "Not official"
+and Target-1000 stays "Not verified" until nine reference runs pass. Change a
+filter and select another run in the list. The run, its opportunities and its
+charts should follow. Point at a chart to read its values. Check a narrow
+window and the dark theme of Windows. The baseline comparison should name both
+commits, and single samples should read "unconfirmed". `-Client` should explain
+that v1 has no client tasks, and `-Freeze` should list the missing areas and
+leave no `lock.json`. Run `-Dashboard` twice and expect identical files.
+
+To confirm a known slowdown, run Quick three times, commit a temporary delay
+in the worker's tick on a throwaway branch, run Quick three more times and
+compare. Expect the changed measurements to read "regressed". Compare two
+runs of the same commit and expect no confirmed change.
+
 ### Server Studies
 
 Check all three [study plans](BENCHMARK.md#server-studies) and the two

@@ -195,43 +195,35 @@ tests separate from the population verdict.
 
 ## 4. Dashboard And Optimization
 
-- [ ] **13. Build the local dashboard.** Show score, target, critical
+- [x] **13. Build the local dashboard.** Show score, target, critical
   errors, passed tasks and missing evidence together. Navigate by area,
   scenario, scaling curve, commit, hardware and suite. Export HTML,
   Markdown and JSON. Reimport a run and reproduce the same report offline.
-- [ ] **14. Compare runs.** Show raw values, scores, variation, new passes,
+- [x] **14. Compare runs.** Show raw values, scores, variation, new passes,
   regressions and records. Verify with a known slowdown, a noisy repeat
   and incompatible builds. Prevent comparisons across unlike suites,
   hardware profiles or run modes from appearing as score improvements.
-- [ ] **15. Rank opportunities.** Show the largest recoverable weighted
+- [x] **15. Rank opportunities.** Show the largest recoverable weighted
   point losses, affected tasks, next thresholds and links to profiles.
   Distinguish measured costs from hypotheses. Test that overlapping
   findings never double count a task and that a potential gain is an
   upper bound. Surface correctness issues before optimization suggestions.
-- [ ] **16. Calibrate and freeze v1.** Measure repeatability and elapsed
-  time on reference hardware. Validate a held-back workload, check every
-  mandatory measurement, lock the suite and capture its first official
-  baseline. Rehearse a v2 change and reproduce the original v1 score from
-  archived inputs. Publish verified usage and manual checks in the guides.
+- [x] **16a. Prepare the freeze.** Lock a suite and detect drift before a
+  run. Measure repeatability and elapsed time on the development
+  workstation. Hold back a workload. Rehearse a v2 change and reproduce
+  the original v1 score from archived inputs. Publish verified usage and
+  manual checks in the guides.
+- [ ] **16b. Calibrate and freeze v1.** Add scored client and end-to-end tasks
+  that the runner can schedule. Repeat the calibration on the reference
+  hosts of 09b, check every mandatory measurement, freeze the suite and
+  capture its first official baseline.
 
-### Proposed Commands And Schedule
+### Schedule
 
-See [running a suite](BENCHMARK.md#running-a-suite) for current options.
-The time estimates below need measurement. Focused runs give diagnostic
-results only.
-
-| Selection | Time goal | Use |
-| --- | --- | --- |
-| `-Quick` | 5-10 minutes | Check an edit |
-| `-Standard` | 30-60 minutes | Evaluate an optimization |
-| `-Full` | 4-8 hours | Score a complete reference suite |
-| `-Endurance` | 8-24 hours | Investigate long-term drift |
-
-Support `-Server`, `-Client`, `-EndToEnd`, `-Target 1000`, `-Category Replication`,
-`-Scenario server.simulation.playing-1000`, `-Compare Baseline`, `-Suite v1`
-and `-Dashboard`. In CI, verify the engine, definitions and deterministic
-checks. Run Full regularly on controlled hosts and with Target-1000 before
-release. Include Endurance after major architecture changes.
+Use Quick to check an edit and Standard to evaluate an optimization. Run Full
+regularly on controlled hosts and with Target-1000 before a release. Include
+Endurance after major architecture changes. The
+[selections](BENCHMARK.md#running-a-suite) list measured times.
 
 ## Moving From V1 To V2
 
