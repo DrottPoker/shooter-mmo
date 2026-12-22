@@ -827,8 +827,9 @@ public sealed class SimulationTickLoopTests
     }
 
     // A corpse presence broadcast that changes nothing for any peer sends nothing and allocates
-    // nothing; one in which a corpse changed sends every peer that sees it its presence again, in
-    // corpse id order, each viewer one body per loot group.
+    // nothing, also when a corpse changed without showing it; one in which a corpse shows something
+    // else sends every peer that sees it its presence again, in corpse id order, each viewer one
+    // body per loot group.
     [Fact]
     public void ACorpsePresenceBroadcastThatChangesNothingSendsAndAllocatesNothing()
     {
@@ -841,8 +842,9 @@ public sealed class SimulationTickLoopTests
         var replicator = new CorpsePresenceReplicator(fixture.Config, durable, live, null, views, fixture.Registry, fixture.Sender);
         var near = Guid.NewGuid();
         var far = Guid.NewGuid();
-        SeedDurableCorpse(durable, near, 2d, 1);
-        SeedDurableCorpse(durable, far, 200d, 1);
+        var now = DateTime.UtcNow;
+        SeedDurableCorpse(durable, near, 2d, 1, now);
+        SeedDurableCorpse(durable, far, 200d, 1, now);
         var group = Guid.NewGuid();
         var firstOwned = live.CreateOrGet(LiveCorpse(group, first.Session.CharacterId));
         var secondOwned = live.CreateOrGet(LiveCorpse(group, second.Session.CharacterId));
@@ -876,12 +878,41 @@ public sealed class SimulationTickLoopTests
         Assert.Single(PresentedCorpses(first.Peer));
         Assert.Single(PresentedCorpses(second.Peer));
 
-        SeedDurableCorpse(durable, near, 2d, 2);
+        SeedDurableCorpse(durable, near, 2d, 2, now);
+        replicator.Broadcast();
+
+        Assert.Single(PresentedCorpses(first.Peer));
+        Assert.Single(PresentedCorpses(second.Peer));
+
+        SeedDurableCorpse(durable, near, 2d, 3, now, isEmpty: true);
         replicator.Broadcast();
 
         Assert.Equal(2, PresentedCorpses(first.Peer).Count);
         Assert.Equal(2, PresentedCorpses(second.Peer).Count);
         Assert.Equal(PresentedCorpses(first.Peer)[0], PresentedCorpses(first.Peer)[1]);
+    }
+
+    // The peers take turns: a part of a broadcast serves its peers alone, and all parts together
+    // serve every peer once.
+    [Fact]
+    public void EveryPartOfACorpsePresenceBroadcastServesItsOwnPeers()
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var players = Enumerable.Range(1, 20).Select(peerId => fixture.ConnectPlayer(peerId, $"Turn Taker {peerId}")).ToArray();
+        var durable = new DurableCorpseStore(TimeProvider.System);
+        var live = new LiveMobCorpseStore(TimeProvider.System);
+        var views = new CorpseViewDistributor(fixture.CorpseViewers, fixture.Leases, fixture.Registry, fixture.Sender, durable, live);
+        var replicator = new CorpsePresenceReplicator(fixture.Config, durable, live, null, views, fixture.Registry, fixture.Sender);
+        SeedDurableCorpse(durable, Guid.NewGuid(), 2d, 1, DateTime.UtcNow);
+
+        for (var part = 0; part < 7; part++)
+        {
+            var before = players.Sum(player => PresentedCorpses(player.Peer).Count);
+            replicator.Broadcast(part, 7);
+            Assert.InRange(players.Sum(player => PresentedCorpses(player.Peer).Count) - before, 2, 3);
+        }
+
+        Assert.All(players, player => Assert.Single(PresentedCorpses(player.Peer)));
     }
 
     // A broadcast tests each peer only against the corpses of the cells its discovery radius
@@ -999,9 +1030,14 @@ public sealed class SimulationTickLoopTests
         return presences;
     }
 
-    private static void SeedDurableCorpse(DurableCorpseStore store, Guid corpseId, double positionX, long revision)
+    private static void SeedDurableCorpse(
+        DurableCorpseStore store,
+        Guid corpseId,
+        double positionX,
+        long revision,
+        DateTime now,
+        bool isEmpty = false)
     {
-        var now = DateTime.UtcNow;
         store.Apply(new DurableCorpseResponse(
             corpseId,
             null,
@@ -1018,7 +1054,7 @@ public sealed class SimulationTickLoopTests
             revision,
             now.AddSeconds(-1),
             now.AddMinutes(5),
-            false,
+            isEmpty,
             [
                 new CorpseSectionResponse("general_inventory", Guid.NewGuid(), 0, 1),
                 new CorpseSectionResponse("equipment", Guid.NewGuid(), 0, 0),

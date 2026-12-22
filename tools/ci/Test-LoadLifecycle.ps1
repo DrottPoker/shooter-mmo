@@ -97,9 +97,11 @@ $ErrorActionPreference = "Stop"
 . $Library
 $owner = Open-LoadOwner $Engine
 try {
+    # The file appears with its id, never empty.
+    [IO.File]::WriteAllText((Join-Path $Folder "starting"), "$PID")
+    [IO.File]::Move((Join-Path $Folder "starting"), (Join-Path $Folder "running"))
     while ($true) {
         Write-Host "progress"
-        [IO.File]::WriteAllText((Join-Path $Folder "running"), "$PID")
         Assert-LoadRequested $Folder $owner
         Start-Sleep -Milliseconds 50
     }
@@ -129,7 +131,11 @@ Start-Sleep -Seconds 90
     $owner = Start-Shell $engine @("`"$shell`"", "`"$run`"", "`"$library`"", "`"$folder`"")
     Wait-File (Join-Path $folder "running")
     Start-Sleep -Milliseconds 300
-    $child = [Diagnostics.Process]::GetProcessById([int][IO.File]::ReadAllText((Join-Path $folder "running")))
+    # An empty id would be process 0. Killing that on Linux kills the whole process group, with the CI
+    # runner in it.
+    $childId = [int][IO.File]::ReadAllText((Join-Path $folder "running"))
+    if ($childId -le 0) { throw "The run left no process id." }
+    $child = [Diagnostics.Process]::GetProcessById($childId)
     $started += $child
     $owner.Kill()
     Assert-Equal "the run ends with its engine" "" (Get-Failure { Wait-File (Join-Path $folder "cleaned") })

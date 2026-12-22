@@ -19,7 +19,7 @@ internal static class RealtimeReliableChannels
 
     // The channel that the descriptor of the packet's reliable message type names. Throws for a
     // packet that is no reliable message, which only a worker defect sends.
-    public static byte Of(byte[] packet)
+    public static byte Of(ReadOnlySpan<byte> packet)
     {
         if (!RealtimeProtocol.TryReadMessageType(packet, out var type)
             || !RealtimeProtocol.TryGetDescriptor(type, out var descriptor)

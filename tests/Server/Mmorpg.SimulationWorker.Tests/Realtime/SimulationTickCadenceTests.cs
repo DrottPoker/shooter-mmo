@@ -7,30 +7,30 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 public sealed class SimulationTickCadenceTests
 {
     // At 30 ticks and 15 snapshots per second the snapshots take the even ticks and the interest
-    // refresh the odd ones; corpse presence, twice a second, and the interaction revalidation,
+    // refresh the odd ones; the party updates, twice a second, and the interaction revalidation,
     // five times a second, run on odd ticks that they do not share, each run at most one tick
     // after the tick its period names, and as often as before.
     [Fact]
     public void TheWorkersLanesKeepOffTheSnapshotTicksAndOffEachOther()
     {
         var cadence = new SimulationTickCadence(30, 15);
-        var corpses = cadence.AddLane("corpse presence", 15);
+        var parties = cadence.AddLane("parties", 15);
         var revalidation = cadence.AddLane("interaction revalidation", 6);
 
         for (var tick = 1u; tick <= 600; tick++)
         {
             Assert.Equal(tick % 2 == 0, cadence.IsSnapshotTick(tick));
             Assert.Equal(tick % 2 == 1, cadence.IsBeforeSnapshotTick(tick));
-            Assert.False(corpses.IsDue(tick) && cadence.IsSnapshotTick(tick));
+            Assert.False(parties.IsDue(tick) && cadence.IsSnapshotTick(tick));
             Assert.False(revalidation.IsDue(tick) && cadence.IsSnapshotTick(tick));
-            Assert.False(corpses.IsDue(tick) && revalidation.IsDue(tick));
+            Assert.False(parties.IsDue(tick) && revalidation.IsDue(tick));
         }
 
-        Assert.Equal(40, Runs(corpses, 600).Count);
+        Assert.Equal(40, Runs(parties, 600).Count);
         Assert.Equal(100, Runs(revalidation, 600).Count);
-        AssertWithinOneTickOfItsPeriod(corpses, 600);
+        AssertWithinOneTickOfItsPeriod(parties, 600);
         AssertWithinOneTickOfItsPeriod(revalidation, 600);
-        Assert.Equal([1u, 15u, 31u, 45u], Runs(corpses, 60).Take(4));
+        Assert.Equal([1u, 15u, 31u, 45u], Runs(parties, 60).Take(4));
         Assert.Equal([5u, 11u, 17u, 23u, 29u], Runs(revalidation, 30));
     }
 
@@ -105,7 +105,7 @@ public sealed class SimulationTickCadenceTests
     public void AFreeTickHasNoSnapshotAndNoLaneAndAPassWaitsForOneAtMostASecond()
     {
         var cadence = new SimulationTickCadence(30, 15);
-        cadence.AddLane("corpse presence", 15);
+        cadence.AddLane("parties", 15);
         cadence.AddLane("interaction revalidation", 6);
 
         var free = Enumerable.Range(1, 30).Select(tick => (uint)tick).Where(cadence.IsFree).ToArray();
@@ -124,6 +124,37 @@ public sealed class SimulationTickCadenceTests
         var lane = cadence.AddLane("every tick", 1);
 
         Assert.Equal(30, Runs(lane, 30).Count);
+    }
+
+    // A spread pass works on every tick without a snapshot and serves its parts in turn, each at
+    // least once in its period and never two of them in one tick.
+    [Theory]
+    [InlineData(30, 15, 15, 7)]
+    [InlineData(30, 10, 15, 10)]
+    [InlineData(30, 30, 15, 15)]
+    [InlineData(30, 15, 1, 1)]
+    public void ASpreadPassServesEveryPartInTurnOnTheTicksWithoutASnapshot(int tickRate, int snapshotRate, int period, int parts)
+    {
+        var cadence = new SimulationTickCadence(tickRate, snapshotRate);
+        var spread = cadence.Spread(period);
+        var turns = new List<(uint Tick, int Part)>();
+        for (var tick = 1u; tick <= 600; tick++)
+        {
+            var served = spread.TryGetPart(tick, out var part);
+            Assert.Equal(cadence.SnapshotIntervalTicks == 1 || !cadence.IsSnapshotTick(tick), served);
+            if (served)
+            {
+                turns.Add((tick, part));
+            }
+        }
+
+        Assert.Equal(parts, spread.Parts);
+        for (var index = parts; index < turns.Count; index++)
+        {
+            Assert.Equal(turns[index - parts].Part, turns[index].Part);
+            Assert.Equal((turns[index - 1].Part + 1) % parts, turns[index].Part);
+            Assert.InRange(turns[index].Tick - turns[index - parts].Tick, 1u, (uint)Math.Max(period, cadence.SnapshotIntervalTicks));
+        }
     }
 
     [Fact]

@@ -36,6 +36,23 @@ internal sealed class RealtimePeerSender(
         return Send(peer, packet, channel, DeliveryMethod.ReliableOrdered);
     }
 
+    // Sends a reliable message that a reusable buffer holds; the transport copies it.
+    public void SendControl(IRealtimePeerConnection peer, ReadOnlySpan<byte> packet)
+    {
+        byte channel;
+        try
+        {
+            channel = RealtimeReliableChannels.Of(packet);
+        }
+        catch (ArgumentException exception)
+        {
+            DisconnectAfterFailedSend(peer, exception);
+            return;
+        }
+
+        SendCopy(peer, packet, channel, DeliveryMethod.ReliableOrdered);
+    }
+
     public void SendUnreliable(IRealtimePeerConnection peer, byte[] packet)
     {
         Send(peer, packet, RealtimeProtocol.UnreliableReceiveChannel, DeliveryMethod.Unreliable);
@@ -44,10 +61,15 @@ internal sealed class RealtimePeerSender(
     // Sends a packet that a reusable buffer holds; the transport copies it.
     public void SendUnreliable(IRealtimePeerConnection peer, ReadOnlySpan<byte> packet)
     {
+        SendCopy(peer, packet, RealtimeProtocol.UnreliableReceiveChannel, DeliveryMethod.Unreliable);
+    }
+
+    private void SendCopy(IRealtimePeerConnection peer, ReadOnlySpan<byte> packet, byte channel, DeliveryMethod deliveryMethod)
+    {
         BenchmarkObserver.Current?.Send(peer.Id, packet);
         try
         {
-            peer.Send(packet, DeliveryMethod.Unreliable);
+            peer.Send(packet, channel, deliveryMethod);
         }
         catch (Exception exception)
         {

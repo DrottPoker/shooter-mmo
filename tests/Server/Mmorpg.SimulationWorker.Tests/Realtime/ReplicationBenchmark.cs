@@ -288,10 +288,10 @@ internal sealed class CountingPeerConnection(int id) : IRealtimePeerConnection
 
     public void Send(byte[] data, byte channel, DeliveryMethod deliveryMethod)
     {
-        Send(new ReadOnlySpan<byte>(data), deliveryMethod);
+        Send(new ReadOnlySpan<byte>(data), channel, deliveryMethod);
     }
 
-    public void Send(ReadOnlySpan<byte> data, DeliveryMethod deliveryMethod)
+    public void Send(ReadOnlySpan<byte> data, byte channel, DeliveryMethod deliveryMethod)
     {
         if (deliveryMethod == DeliveryMethod.Unreliable)
         {
