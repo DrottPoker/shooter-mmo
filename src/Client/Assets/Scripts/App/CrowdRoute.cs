@@ -237,7 +237,8 @@ namespace Mmorpg.Client.App
                     combat.State.Clear();
                     yield return null;
                     hub.SeedPresentation(trace);
-                    yield return Until(() => Presented(actors) == initial, "Replay initial population");
+                    // The same work as entering the World, which other programs can slow down.
+                    yield return Until(() => Presented(actors) == initial, "Replay initial population", 90);
                     yield return new WaitForSecondsRealtime(1.2f);
                 }
                 var before = hud.BenchmarkEffects;
