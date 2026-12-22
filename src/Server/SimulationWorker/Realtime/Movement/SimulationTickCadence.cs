@@ -11,6 +11,8 @@ namespace Mmorpg.SimulationWorker.Realtime;
 //   after it, so it moves by one tick at most.
 // - A pass whose due tick moves with its own runs, the character checkpoint, waits for a free
 //   tick, at most one second.
+// - A pass whose work grows with the players spreads it over all ticks without a snapshot and
+//   serves one part of them on each, so no tick carries all of it.
 // With one snapshot per tick every tick is a snapshot tick, and the passes keep their own ticks.
 // Composition fills it; the loop only reads it, without allocating.
 internal sealed class SimulationTickCadence
@@ -76,6 +78,14 @@ internal sealed class SimulationTickCadence
 
         lanes.Add(best!);
         return best!;
+    }
+
+    // Spreads a pass over the ticks without a snapshot, so that each part has its turn at least
+    // every periodTicks ticks where the period holds more than one such tick.
+    public SimulationTickSpread Spread(int periodTicks)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(periodTicks, 1);
+        return new SimulationTickSpread(periodTicks, SnapshotIntervalTicks);
     }
 
     // Whether no other periodic pass takes the tick, for a pass that waits for one: no snapshot
@@ -234,5 +244,39 @@ internal sealed class SimulationTickLane
 
         var previous = unchecked(tick - 1u);
         return previous % period == offset && previous % snapshotInterval == 0;
+    }
+}
+
+// The turns of a pass that spreads its work: every tick without a snapshot serves the next of
+// Parts equal parts. With one snapshot per tick every tick serves one.
+internal sealed class SimulationTickSpread
+{
+    private readonly uint snapshotInterval;
+
+    public SimulationTickSpread(int periodTicks, int snapshotIntervalTicks)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(periodTicks, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(snapshotIntervalTicks, 1);
+        snapshotInterval = (uint)snapshotIntervalTicks;
+        Parts = snapshotIntervalTicks == 1
+            ? periodTicks
+            : Math.Max(1, periodTicks * (snapshotIntervalTicks - 1) / snapshotIntervalTicks);
+    }
+
+    public int Parts { get; }
+
+    // The part whose turn the tick is; false on a snapshot tick.
+    public bool TryGetPart(uint tick, out int part)
+    {
+        if (snapshotInterval > 1 && tick % snapshotInterval == 0)
+        {
+            part = -1;
+            return false;
+        }
+
+        // The ticks without a snapshot before this one.
+        var turn = snapshotInterval == 1 ? tick : tick - (tick / snapshotInterval);
+        part = (int)(turn % (uint)Parts);
+        return true;
     }
 }

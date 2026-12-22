@@ -3074,10 +3074,12 @@ Seen from outside:
 
 - SimulationWorker exposes corpse presence within
   `ItemInteraction:CorpseDiscoveryRadius` of the player, twice per second, and
-  sends a player its presence again only when it changed. Each pass puts the
-  active corpses into cells of the discovery radius, so a player is tested
-  only against the corpses around it, and a changed presence is cut into
-  chunks by the length of each corpse's entry, which it encodes once. One
+  sends a player its presence again only when it shows something else, so
+  loot that nobody sees leave a corpse sends nothing. Each pass serves a part of
+  the players and puts the active corpses into cells of the discovery radius,
+  so a player is tested only against the corpses around it. Every corpse is
+  encoded once for all players with the same right to loot it, and a changed
+  presence copies those entries into its chunks. One
   player can inspect one corpse at a time, within
   `ItemInteraction:CorpseInteractionRadius`, while any number of players may
   inspect the same corpse. The worker revalidates its authoritative

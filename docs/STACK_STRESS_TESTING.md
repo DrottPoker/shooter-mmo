@@ -2194,9 +2194,10 @@ them as where the limits lie and not as baselines.
 * **2,000 players are more than one loop thread can serve.** The loop was busy
   all the time, dropped 4,403 snapshots and resynchronized the tick 116 times.
   No operation failed and every bot stayed connected.
-* **A battle is limited by its dead, not by its fighters.** The loop was busy
+* **A battle was limited by its dead, not by its fighters.** The loop was busy
   a fifth of the time, but single ticks took 100 ms, as entry 16 of
-  [What Limits The Next Tier](#what-limits-the-next-tier) describes.
+  [What Limits The Next Tier](#what-limits-the-next-tier) describes. With that
+  fixed the tick rule holds, and the battle misses only the update rate.
 * **The whole game falls behind earlier.** With two clients, SocialService and
   the normal network on the same machine, the worker was busy all the time
   from about 1,100 players and resynchronized from about 980. Trials with
@@ -2986,17 +2987,32 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     queue was rare, so the integration tests that hold a session are the
     proof. Left to find: why the first transaction was slow.
 
-16. **Corpse presence costs a whole tick in a battle.** Open. In `battle-500`
-    on 2026-12-22 the phase took 16 to 24 ms on average each time it ran,
-    twice a second, with single runs far above, while every other phase of a
-    tick stayed below 4 ms. When one corpse nearby changes, the worker sends
-    every player in range the complete list again, and
-    `CorpseRealtimePacketBuilder` encodes each entry twice per recipient. With
-    500 recipients around the same corpses that is the same work 500 times in
-    one tick, and the garbage it leaves pauses the worker as well. The same
-    phase is the third largest at 2,000 spread players. Sharing the encoded
-    entries between recipients, sending only what changed, and spreading the
-    recipients over several ticks are the ideas to measure.
+16. **Corpse presence cost a whole tick in a battle.** Fixed. In `battle-500`
+    on 2026-12-22 the phase took 18.9 ms on average each time it ran, twice a
+    second, and 56 ms at most, while every other phase of a tick stayed below
+    4 ms. When one corpse nearby changed, the worker sent every player in range
+    the complete list again and encoded each entry twice per recipient, so 500
+    recipients around the same corpses cost the same work 500 times in one
+    tick. The recipients now share the encoded entries, a change that shows
+    nothing new sends nothing, and each tick without a snapshot serves a
+    seventh of the players. In two runs of 60 seconds afterwards a run of the
+    phase took 0.3 and 0.6 ms on average and 6 and 11 ms at most, the worker
+    allocated 30 and 37 MB per second instead of 85, 2 and 1 ticks went over
+    budget instead of 13, and the tick p99 was 16 and 24 ms instead of 100. At
+    1,500 spread players the phase fell from 4.9 to 0.4 ms on average and from
+    41 to 2 ms at most, but the tick p99 stayed at 50 ms: combat, the interest
+    refresh, and the far states fill it.
+    Left: when one corpse changes, the complete list still goes to everyone who
+    sees it, 9 to 21 percent of the bytes that the worker sends in the battle.
+    Sending only what changed needs a new protocol version and a new client.
+17. **A battle shows the others at half the rate the rule asks for.** Open. In
+    `battle-500` the others move 5.2 to 5.6 times per second at the fifth
+    percentile, where the rule asks for 10. Every recipient's byte budget is
+    full: each snapshot carries 142 records in 3 packets, and 73 percent of the
+    updates that were due wait for a later one. The loop is busy a fifth of the
+    time, so the budget and the size of a record decide the rate, not the
+    processor. The longest single phase runs that remain are combat, up to
+    56 ms and 42 ms without its garbage collection pause.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and

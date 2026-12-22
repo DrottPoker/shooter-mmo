@@ -252,7 +252,7 @@ public sealed class CorpseRealtimeStateTests
                 Array.Empty<CorpseSectionState>()))
             .ToArray();
 
-        var chunks = CorpseRealtimePacketBuilder.BuildPresence(3, corpses, Guid.NewGuid());
+        var chunks = Decode(Presence(3, corpses, Guid.NewGuid()));
 
         Assert.Equal(8, chunks.Sum(chunk => chunk.Corpses.Length));
         Assert.All(chunks, chunk => Assert.True(
@@ -290,7 +290,7 @@ public sealed class CorpseRealtimeStateTests
             false,
             Array.Empty<CorpseSectionState>());
 
-        var presence = CorpseRealtimePacketBuilder.BuildPresence(1, [corpse], Guid.NewGuid()).Single().Corpses.Single();
+        var presence = Decode(Presence(1, [corpse], Guid.NewGuid())).Single().Corpses.Single();
 
         Assert.Equal(yawDegrees, presence.YawDegrees, 3);
         Assert.Equal(0f, CorpseFacing.YawDegrees(0, 0, 0, 1));
@@ -331,8 +331,7 @@ public sealed class CorpseRealtimeStateTests
         };
         var mob = player with { CorpseId = Guid.NewGuid(), SourceCharacterId = null, Look = null };
 
-        var presence = CorpseRealtimePacketBuilder
-            .BuildPresence(1, [player, mob], Guid.NewGuid(), ["head", "body", "back"])
+        var presence = Decode(Presence(1, [player, mob], Guid.NewGuid(), "head", "body", "back"))
             .Single()
             .Corpses
             .ToDictionary(corpse => corpse.CorpseId);
@@ -426,9 +425,9 @@ public sealed class CorpseRealtimeStateTests
             Array.Empty<CorpsePresentationSnapshotResponse>());
     }
 
-    // The presence chunks are cut by adding the lengths of their entries. They are the chunks
-    // that encoding every candidate chunk to see whether it fits cut, as the builder did before,
-    // also around the packet limit and with looks too large for any packet.
+    // The presence packets are cut by adding the lengths of their entries and put together from
+    // the entries' bytes. They are the packets that encoding every candidate chunk to see whether
+    // it fits makes, also around the packet limit and with looks too large for any packet.
     [Fact]
     public void PresenceChunksAreTheOnesThatEncodingEveryCandidateChunkCuts()
     {
@@ -443,19 +442,19 @@ public sealed class CorpseRealtimeStateTests
                 .Select(_ => RandomPlayerCorpse(random, viewer))
                 .ToArray();
 
-            var built = CorpseRealtimePacketBuilder.BuildPresence(7, corpses, viewer, visible);
+            var built = Presence(7, corpses, viewer, visible);
 
-            // Each entry as the builder makes it for its corpse alone, with the default body
+            // Each entry as the encoder makes it for its corpse alone, with the default body
             // when its look does not fit a packet.
             var entries = corpses
                 .OrderBy(corpse => corpse.CorpseId)
-                .Select(corpse => CorpseRealtimePacketBuilder.BuildPresence(7, [corpse], viewer, visible).Single().Corpses.Single())
+                .Select(corpse => Decode(Presence(7, [corpse], viewer, visible)).Single().Corpses.Single())
                 .ToArray();
             withoutLook += entries.Count(entry => entry.Appearance is null);
-            multiChunk += built.Count > 1 ? 1 : 0;
+            multiChunk += built.Length > 1 ? 1 : 0;
             Assert.Equal(
                 CutByEncoding(7, entries).Select(chunk => Convert.ToHexString(RealtimeProtocol.EncodeCorpsePresenceSnapshotChunk(chunk))),
-                built.Select(chunk => Convert.ToHexString(RealtimeProtocol.EncodeCorpsePresenceSnapshotChunk(chunk))));
+                built.Select(Convert.ToHexString));
         }
 
         // The rounds covered both edges.
@@ -463,7 +462,56 @@ public sealed class CorpseRealtimeStateTests
         Assert.True(multiChunk > 0);
     }
 
-    // The cut of the builder before it added lengths: every candidate chunk encoded.
+    // Viewers with the same right to loot a corpse share its entry, and a change that shows
+    // nothing new keeps it, so nobody is sent the same presence twice.
+    [Fact]
+    public void ACorpseKeepsItsEntryUntilItShowsSomethingElse()
+    {
+        var viewer = Guid.NewGuid();
+        var corpse = RandomPlayerCorpse(new Random(1), viewer) with { IsEmpty = false };
+        var encoder = new CorpsePresenceEncoder(["head"]);
+        var lootable = encoder.EntryOf(corpse, true);
+        var closed = encoder.EntryOf(corpse, false);
+
+        Assert.NotSame(lootable, closed);
+        Assert.Same(lootable, encoder.EntryOf(corpse, true));
+        Assert.Same(closed, encoder.EntryOf(corpse, false));
+
+        var looted = corpse with { Revision = corpse.Revision + 1 };
+        Assert.Same(lootable, encoder.EntryOf(looted, true));
+        Assert.Same(closed, encoder.EntryOf(looted, false));
+
+        var emptied = looted with { Revision = looted.Revision + 1, IsEmpty = true };
+        Assert.NotEqual(lootable, encoder.EntryOf(emptied, true));
+        Assert.NotEqual(closed, encoder.EntryOf(emptied, false));
+
+        var before = encoder.EntryOf(emptied, true);
+        encoder.KeepOnly(new HashSet<Guid> { emptied.CorpseId });
+        Assert.Same(before, encoder.EntryOf(emptied, true));
+        encoder.KeepOnly(new HashSet<Guid>());
+        Assert.NotSame(before, encoder.EntryOf(emptied, true));
+    }
+
+    // The packets that a viewer is sent for the corpses.
+    private static byte[][] Presence(uint sequence, IEnumerable<ICorpseRuntimePresence> corpses, Guid viewer, params string[] visible)
+    {
+        var encoder = new CorpsePresenceEncoder(visible);
+        var entries = corpses.OrderBy(corpse => corpse.CorpseId)
+            .Select(corpse => encoder.EntryOf(corpse, CorpseLootRights.CanLoot(corpse, viewer)))
+            .ToArray();
+        return [.. Enumerable.Range(0, encoder.Cut(entries)).Select(index => encoder.Packet(sequence, entries, index).ToArray())];
+    }
+
+    private static RealtimeCorpsePresenceSnapshotChunk[] Decode(byte[][] packets)
+    {
+        return [.. packets.Select(packet =>
+        {
+            Assert.True(RealtimeProtocol.TryDecodeCorpsePresenceSnapshotChunk(packet, out var chunk, out var error), error);
+            return chunk;
+        })];
+    }
+
+    // Every candidate chunk encoded to see whether it fits.
     private static RealtimeCorpsePresenceSnapshotChunk[] CutByEncoding(uint sequence, RealtimeCorpsePresence[] entries)
     {
         static bool Fits(uint sequence, IReadOnlyCollection<RealtimeCorpsePresence> chunk)

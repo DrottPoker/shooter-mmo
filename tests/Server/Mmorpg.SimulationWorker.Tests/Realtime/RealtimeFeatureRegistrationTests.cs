@@ -65,8 +65,9 @@ public sealed class RealtimeFeatureRegistrationTests
 
     // Runs every composed phase for two seconds of ticks and records which did their work on which
     // tick. On a snapshot tick only the snapshots and the phases of every tick work, the interest
-    // refresh, the looks, and the far states work on the tick before each snapshot tick, and the
-    // other periodic phases never share a tick. Fails when a phase picks its own ticks onto a snapshot tick.
+    // refresh, the looks, and the far states work on the tick before each snapshot tick, the corpse
+    // presence works on every tick without a snapshot, and the other periodic phases never share a
+    // tick. Fails when a phase picks its own ticks onto a snapshot tick.
     [Fact]
     public async Task NoPeriodicPhaseButTheSnapshotsWorksOnASnapshotTick()
     {
@@ -109,9 +110,10 @@ public sealed class RealtimeFeatureRegistrationTests
         Assert.Equal(worked[InterestRefresher.PhaseName], worked[AppearanceReplicator.PhaseName]);
         Assert.Equal(worked[InterestRefresher.PhaseName], worked[FarStateRefresher.PhaseName]);
         Assert.All(worked[InterestRefresher.PhaseName], tick => Assert.True(cadence.IsSnapshotTick(tick + 1)));
-        Assert.Equal(4, worked[CorpsePresenceReplicator.PhaseName].Count);
+        Assert.Equal(ticks / 2, worked[CorpsePresenceReplicator.PhaseName].Count);
         Assert.Equal(10, worked["interaction revalidation"].Count);
-        Assert.Empty(worked[CorpsePresenceReplicator.PhaseName].Intersect(worked["interaction revalidation"]));
+        Assert.Equal(4, worked["parties"].Count);
+        Assert.Empty(worked["parties"].Intersect(worked["interaction revalidation"]));
     }
 
     [Fact]

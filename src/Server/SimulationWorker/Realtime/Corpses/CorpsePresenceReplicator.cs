@@ -9,10 +9,11 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // of corpses that are no longer active. Corpse stores change on other threads, so the
 // loop polls them here. A broadcast puts the active corpses into cells as wide as the
 // discovery radius, so each peer tests only the corpses around it, builds its lists in
-// reusable buffers, and sends a peer only what differs from what it was sent last, so one
-// that changes nothing allocates nothing. With performance metrics it times its parts:
-// collecting the active corpses, selecting each peer's corpses, and building and sending the
-// presences that changed. Loop-confined.
+// reusable buffers, and sends a peer its presence only when it shows something else than the
+// last one, so a broadcast that changes nothing allocates nothing. The peers share the encoded
+// corpses, and take turns, so a crowd around the same corpses never gets all its presences in
+// one tick. With performance metrics it times its parts: collecting the active corpses, selecting
+// each peer's corpses, and sending the presences that changed. Loop-confined.
 internal sealed class CorpsePresenceReplicator(
     SimulationWorkerConfig config,
     DurableCorpseStore corpseStore,
@@ -42,32 +43,39 @@ internal sealed class CorpsePresenceReplicator(
     private readonly Stack<List<ICorpseRuntimePresence>> freeCorpseCells = new();
     private readonly Dictionary<Guid, ICorpseRuntimePresence> lootGroups = [];
     private readonly List<ICorpseRuntimePresence> nearbyCorpses = [];
+    private readonly List<byte[]> nearbyEntries = [];
+    private readonly CorpsePresenceEncoder encoder = new([]);
     private uint corpsePresenceSequence;
 
     // The equipment slots whose items a player corpse shows.
-    public IReadOnlyList<string> VisibleEquipmentSlots { get; init; } = [];
+    public IReadOnlyList<string> VisibleEquipmentSlots { init => encoder = new CorpsePresenceEncoder(value); }
 
-    // Sends corpse presence twice a second on its lane.
+    // Sends every peer its corpse presence twice a second, a part of the peers on each tick
+    // without a snapshot.
     public void AddTickPhase(SimulationTickPhases phases, SimulationTickCadence cadence)
     {
         ArgumentNullException.ThrowIfNull(cadence);
-        var lane = cadence.AddLane(PhaseName, Math.Max(1, config.MovementSimulation.TickRateHz / 2));
+        var spread = cadence.Spread(Math.Max(1, config.MovementSimulation.TickRateHz / 2));
         phases.AddPeriodic(
             SimulationTickOrder.CorpsePresence,
             PhaseName,
             (in SimulationTick tick) =>
             {
-                if (!lane.IsDue(tick.ServerTick))
+                if (!spread.TryGetPart(tick.ServerTick, out var part))
                 {
                     return false;
                 }
 
-                Broadcast();
+                Broadcast(part, spread.Parts);
                 return true;
             });
     }
 
-    public void Broadcast()
+    // Sends every peer its presence.
+    public void Broadcast() => Broadcast(0, 1);
+
+    // Sends the peers of one part their presence.
+    public void Broadcast(int part, int parts)
     {
         var started = Stopwatch.GetTimestamp();
         activeCorpses.Clear();
@@ -85,6 +93,7 @@ internal sealed class CorpsePresenceReplicator(
             activeCorpseIds.Add(corpse.CorpseId);
         }
 
+        encoder.KeepOnly(activeCorpseIds);
         IndexActiveCorpses();
 
         views.CopyViewedCorpseIdsTo(viewedCorpseIds);
@@ -110,7 +119,8 @@ internal sealed class CorpsePresenceReplicator(
         long sendTicks = 0;
         foreach (var context in peers.Contexts)
         {
-            if (context.Session is null
+            if (context.PeerId % parts != part
+                || context.Session is null
                 || !peers.TryGetBoundPlayer(context, out var entity)
                 || !peers.TryGetCurrentPeer(context, out var peer))
             {
@@ -121,7 +131,13 @@ internal sealed class CorpsePresenceReplicator(
             var characterId = context.Session.CharacterId;
             AddCorpsesInRange(state.PositionX, state.PositionY, state.PositionZ);
             CorpseLootRights.SelectForViewer(corpsesInRange, characterId, lootGroups, nearbyCorpses);
-            var changed = context.CorpsePresence.Remember(nearbyCorpses, characterId);
+            nearbyEntries.Clear();
+            foreach (var corpse in nearbyCorpses)
+            {
+                nearbyEntries.Add(encoder.EntryOf(corpse, CorpseLootRights.CanLoot(corpse, characterId)));
+            }
+
+            var changed = context.CorpsePresence.Remember(nearbyEntries);
             var selected = Stopwatch.GetTimestamp();
             selectionTicks += selected - partStarted;
             partStarted = selected;
@@ -130,15 +146,10 @@ internal sealed class CorpsePresenceReplicator(
                 continue;
             }
 
-            foreach (var chunk in CorpseRealtimePacketBuilder.BuildPresence(
-                         corpsePresenceSequence,
-                         nearbyCorpses,
-                         characterId,
-                         VisibleEquipmentSlots))
+            var packets = encoder.Cut(nearbyEntries);
+            for (var index = 0; index < packets; index++)
             {
-                sender.SendControl(
-                    peer,
-                    RealtimeProtocol.EncodeCorpsePresenceSnapshotChunk(chunk));
+                sender.SendControl(peer, encoder.Packet(corpsePresenceSequence, nearbyEntries, index));
             }
 
             partStarted = Stopwatch.GetTimestamp();
@@ -235,57 +246,43 @@ internal sealed class CorpsePresenceReplicator(
     }
 }
 
-// What one peer was sent last as its corpse presence: per corpse what the presence shows of it.
-// A broadcast sends again only when this changed. Loop-confined.
+// What one peer was sent last as its corpse presence: the encoded entry of every corpse, which
+// CorpsePresenceEncoder keeps as the same array while the corpse shows the same. Loop-confined.
 internal sealed class CorpsePresenceSent
 {
-    private readonly List<Entry> entries = [];
+    private readonly List<byte[]> entries = [];
     private bool sent;
 
     // Takes the presence the peer gets now and returns whether it differs from the last one;
     // the first one always counts as changed, also when it holds no corpse.
-    public bool Remember(IReadOnlyList<ICorpseRuntimePresence> corpses, Guid characterId)
+    public bool Remember(List<byte[]> current)
     {
-        if (sent && Matches(corpses, characterId))
+        if (sent && Matches(current))
         {
             return false;
         }
 
         sent = true;
         entries.Clear();
-        foreach (var corpse in corpses)
-        {
-            entries.Add(Entry.Of(corpse, characterId));
-        }
-
+        entries.AddRange(current);
         return true;
     }
 
-    private bool Matches(IReadOnlyList<ICorpseRuntimePresence> corpses, Guid characterId)
+    private bool Matches(List<byte[]> current)
     {
-        if (corpses.Count != entries.Count)
+        if (current.Count != entries.Count)
         {
             return false;
         }
 
-        for (var index = 0; index < corpses.Count; index++)
+        for (var index = 0; index < current.Count; index++)
         {
-            if (!entries[index].Equals(Entry.Of(corpses[index], characterId)))
+            if (!ReferenceEquals(entries[index], current[index]))
             {
                 return false;
             }
         }
 
         return true;
-    }
-
-    private readonly record struct Entry(Guid CorpseId, long Revision, bool IsEmpty, bool HasLook, bool CanLoot)
-    {
-        public static Entry Of(ICorpseRuntimePresence corpse, Guid characterId) => new(
-            corpse.CorpseId,
-            corpse.Revision,
-            corpse.IsEmpty,
-            corpse.Look is not null,
-            CorpseLootRights.CanLoot(corpse, characterId));
     }
 }

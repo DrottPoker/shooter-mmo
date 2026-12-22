@@ -368,7 +368,8 @@ contract:
   of a second while world interactions run; the gathering pass; the changed
   looks; the interest refresh with its spawns and despawns; the far states,
   the newest states that viewers out of detail missed; the snapshots;
-  corpse presence twice per second; the notice to every joined peer when
+  corpse presence, a part of the players each time and every player twice per
+  second; the notice to every joined peer when
   GameService stops or starts answering, queued chat delivery and the character checkpoint at its
   interval. The loop fills the players of the tick once, in entity id order,
   and hands every phase the server tick, those players, and the player grid.
@@ -384,11 +385,14 @@ contract:
   tick. Every other pass with a fixed period takes a lane at composition: a
   place in its period that keeps it off the ticks of the lanes taken before it
   and, where another tick is free, off the interest tick, a run that would land
-  on a snapshot tick moving to the tick after it. By default corpse presence
-  runs on the ticks 1 and 15 of every 30 and the interaction revalidation on 5,
-  11, 17, 23, and 29. The character checkpoint, whose due tick moves with its
-  own runs, waits for the first tick that no snapshot and no lane takes, at
-  most a second. With one snapshot per tick every tick is a snapshot tick and
+  on a snapshot tick moving to the tick after it. By default the interaction
+  revalidation runs on the ticks 1, 7, 13, 19, and 25 of every 30 and the party
+  updates on 3 and 17. A pass whose work grows with the players around one
+  place spreads it instead: corpse presence runs on every tick without a
+  snapshot, where each serves the next seventh of the players, so a battle
+  never gets all its presences in one tick. The character checkpoint, whose due
+  tick moves with its own runs, waits for the first tick that no snapshot and
+  no lane takes, at most a second. With one snapshot per tick every tick is a snapshot tick and
   the passes keep their own ticks. A test runs the composed phases and fails
   when a periodic phase works on a snapshot tick. Only the tick on which a
   periodic pass and its messages run moves, by one tick; the simulation's

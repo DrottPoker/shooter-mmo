@@ -58,17 +58,17 @@ internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
     }
 
     // LiteNetLib copies the bytes into a pooled packet before it returns.
-    public void Send(ReadOnlySpan<byte> data, DeliveryMethod deliveryMethod)
+    public void Send(ReadOnlySpan<byte> data, byte channel, DeliveryMethod deliveryMethod)
     {
         if (WireVersion == RealtimeProtocol.Version)
         {
-            Peer.Send(data, deliveryMethod);
+            Peer.Send(data, channel, deliveryMethod);
             return;
         }
 
         Span<byte> buffer = stackalloc byte[RealtimeProtocol.MaximumPacketSize];
         var length = RealtimeCompatibility.WritePrevious(data, buffer);
-        Peer.Send(buffer[..length], deliveryMethod);
+        Peer.Send(buffer[..length], channel, deliveryMethod);
     }
 
     // LiteNetLib raises its delivery event with the disconnect as the token once the client

@@ -68,9 +68,9 @@ internal sealed class RecordingPeerConnection(int id, bool isSealed = false) : I
     }
 
     // Keeps a copy, since the sender reuses its buffer.
-    public void Send(ReadOnlySpan<byte> data, DeliveryMethod deliveryMethod)
+    public void Send(ReadOnlySpan<byte> data, byte channel, DeliveryMethod deliveryMethod)
     {
-        Send(data.ToArray(), RealtimeProtocol.UnreliableReceiveChannel, deliveryMethod);
+        Send(data.ToArray(), channel, deliveryMethod);
     }
 
     // Records the reason like any reliable send; AcknowledgeReasons plays the client's
