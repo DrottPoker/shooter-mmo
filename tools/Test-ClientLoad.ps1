@@ -213,6 +213,8 @@ try {
         $exitCode = 0
     }
     elseif (Test-Path -LiteralPath $failedPath) {
+        # The bots report every five seconds.
+        Start-Sleep -Seconds 6
         $lost = (Get-BotStatus $botsLog).SessionFailures - $lostBefore
         if ($lost -gt 0) {
             # The crowd itself came apart, which says nothing about the client.
