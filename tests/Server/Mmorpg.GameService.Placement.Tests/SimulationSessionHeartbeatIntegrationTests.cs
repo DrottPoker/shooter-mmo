@@ -9,8 +9,8 @@ namespace Mmorpg.GameService.Placement.Tests;
 
 // One session heartbeat renews the leases of all the sessions of a worker runtime that it names,
 // with the same statements for any number of sessions. Every session is answered on its own, in
-// the request's order, so a refused session never fails the others, and the sessions are locked in
-// ascending id order, as every statement that locks several sessions locks them.
+// the request's order, so a refused session never fails the others, and a session that something
+// else holds never makes the heartbeat hold the others while it waits.
 public sealed class SimulationSessionHeartbeatIntegrationTests
 {
     private const string WorkerId = "local-simulation-worker-1";
@@ -91,8 +91,6 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
         Assert.Equal("invalid_simulation_session", otherRuntime.Error!.Code);
     }
 
-    // The whole batch costs two statements and no transaction: the update of every lease, which
-    // commits on its own, and then the read of every carry state.
     // The whole batch costs the same statements as one session: a short transaction that locks the
     // sessions and renews them, then the extension of their account sessions and the read of their
     // carry states, which both run after the renewal committed.
@@ -129,7 +127,7 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
         string[] expected =
         [
             "c1 begin",
-            "order by simulation_session.id for no key update of simulation_session",
+            "for no key update of simulation_session skip locked",
             "update character_simulation_sessions set last_heartbeat_at",
             "c1 commit",
             "update account_sessions account_session set expires_at",
@@ -141,10 +139,10 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
             string.Join(Environment.NewLine, trace));
     }
 
-    // The batch takes its session locks in ascending id order: while it waits for the highest
-    // session, it already holds the lower ones.
+    // One slow operation on a session must not stall the players of the others. The heartbeat renews
+    // every free session at once and then waits for the held ones, one at a time.
     [PostgresIntegrationFact]
-    public async Task AHeartbeatLocksItsSessionsInAscendingIdOrder()
+    public async Task AHeartbeatHoldsNoOtherSessionWhileItWaitsForAHeldOne()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var sessions = new[]
@@ -153,31 +151,104 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
             await JoinAsync(context, "second"),
             await JoinAsync(context, "third")
         }.OrderBy(session => session.SimulationSessionId).ToArray();
-        Task<ServiceResult<SimulationSessionHeartbeatResponse>> heartbeat;
-        var releaseInFlight = await HeldSessionLock.TakeAsync(context, sessions[^1].SimulationSessionId);
-        await using (releaseInFlight)
-        {
-            heartbeat = context.SimulationSessionService.HeartbeatAsync(
-                WorkerId,
-                new SimulationSessionHeartbeatRequest(
-                    RuntimeId,
-                    sessions.OrderByDescending(session => session.SimulationSessionId).Select(Entry).ToArray()),
-                CancellationToken.None);
-            var first = await Task.WhenAny(heartbeat, Task.Delay(MustStillWaitAfter));
-            Assert.NotSame(heartbeat, first);
+        var (low, free, high) = (sessions[0].SimulationSessionId, sessions[1].SimulationSessionId, sessions[2].SimulationSessionId);
+        var before = await ExpiriesAsync(context);
+        await using var lowHeld = await HeldRowLock.SessionAsync(context, low);
+        await using var highHeld = await HeldRowLock.SessionAsync(context, high);
 
-            Assert.True(await IsLockedAsync(context, sessions[0].SimulationSessionId));
-            Assert.True(await IsLockedAsync(context, sessions[1].SimulationSessionId));
-            await releaseInFlight.CommitAsync();
-        }
+        var heartbeat = context.SimulationSessionService.HeartbeatAsync(
+            WorkerId,
+            new SimulationSessionHeartbeatRequest(RuntimeId, sessions.Select(Entry).ToArray()),
+            CancellationToken.None);
+        await HeldRowLock.ReachedAsync(async () => (await ExpiriesAsync(context))[free] > before[free]);
+        Assert.False(await HeldRowLock.IsSessionHeldAsync(context, free));
+        Assert.False(heartbeat.IsCompleted);
 
+        // The first held session is renewed and free again while the heartbeat waits for the next.
+        await lowHeld.CommitAsync();
+        await HeldRowLock.ReachedAsync(async () => (await ExpiriesAsync(context))[low] > before[low]);
+        Assert.False(await HeldRowLock.IsSessionHeldAsync(context, low));
+        Assert.False(heartbeat.IsCompleted);
+
+        await highHeld.CommitAsync();
         var renewed = await heartbeat.WaitAsync(MustFinishWithin);
         Assert.True(renewed.Succeeded, renewed.Error?.Message);
-        Assert.All(renewed.Value!.Sessions, result => Assert.NotNull(result.Lease));
+        Assert.Equal(sessions.Select(session => session.SimulationSessionId), renewed.Value!.Sessions.Select(result => result.SimulationSessionId));
+        Assert.All(renewed.Value.Sessions, result => Assert.NotNull(result.Lease));
+        Assert.True((await ExpiriesAsync(context))[high] > before[high]);
     }
 
-    // A worker that goes offline releases its sessions in the same order, so it never deadlocks
-    // with a heartbeat of its own sessions that is still on its way.
+    // A checkpoint of the same worker holds many of the sessions at once. When it is done, the
+    // heartbeat renews the rest together again instead of in one transaction per session.
+    [PostgresIntegrationFact]
+    public async Task AHeartbeatWaitsOnceForAHolderOfManySessions()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var sessions = new List<ConsumedSimulationJoinTicketResponse>();
+        for (var index = 0; index < 5; index++)
+        {
+            sessions.Add(await JoinAsync(context, $"shared{index}"));
+        }
+
+        var recorder = new SqlTraceRecorder();
+        using var loggerFactory = SqlTraceRecorder.CreateLoggerFactory(recorder);
+        await using var tracedDataSource = new NpgsqlDataSourceBuilder(context.ConnectionString)
+            .UseLoggerFactory(loggerFactory)
+            .Build();
+        var service = ActivatorUtilities.CreateInstance<SimulationSessionService>(context.Services, tracedDataSource);
+        await using (await tracedDataSource.OpenConnectionAsync())
+        {
+            // The first connection loads the database types; the trace holds only the heartbeat.
+        }
+
+        await using var checkpoint = await HeldRowLock.SessionAsync(context, sessions[0].SimulationSessionId);
+        await checkpoint.ExecuteAsync("select 1 from character_simulation_sessions for share;");
+        recorder.Start();
+        var heartbeat = service.HeartbeatAsync(
+            WorkerId,
+            new SimulationSessionHeartbeatRequest(RuntimeId, sessions.Select(Entry).ToArray()),
+            CancellationToken.None);
+        await HeldRowLock.ReachedAsync(async () => await context.ExecuteScalarIntAsync(
+            "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock';") == 1);
+        await checkpoint.CommitAsync();
+        var renewed = await heartbeat.WaitAsync(MustFinishWithin);
+        var trace = recorder.Stop();
+
+        Assert.All(renewed.Value!.Sessions, result => Assert.NotNull(result.Lease));
+        // The batch that found nothing free, the session it waited for, and the batch of the rest.
+        Assert.True(
+            trace.Count(line => line.Contains(" begin ", StringComparison.Ordinal)) == 3,
+            string.Join(Environment.NewLine, trace));
+    }
+
+    // A held session is judged by what its holder committed.
+    [PostgresIntegrationFact]
+    public async Task AHeartbeatRefusesAHeldSessionThatItsHolderReleased()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var leaving = await JoinAsync(context, "leaving");
+        var staying = await JoinAsync(context, "staying");
+        var before = await ExpiriesAsync(context);
+        await using var releaseInFlight = await HeldRowLock.SessionAsync(context, leaving.SimulationSessionId);
+        await releaseInFlight.ExecuteAsync(
+            $"update character_simulation_sessions set released_at = now() where id = '{leaving.SimulationSessionId}';");
+
+        var heartbeat = context.SimulationSessionService.HeartbeatAsync(
+            WorkerId,
+            new SimulationSessionHeartbeatRequest(RuntimeId, [Entry(leaving), Entry(staying)]),
+            CancellationToken.None);
+        await HeldRowLock.ReachedAsync(async () =>
+            (await ExpiriesAsync(context))[staying.SimulationSessionId] > before[staying.SimulationSessionId]);
+        await releaseInFlight.CommitAsync();
+
+        var answered = await heartbeat.WaitAsync(MustFinishWithin);
+        Assert.True(answered.Succeeded, answered.Error?.Message);
+        Assert.Equal("invalid_simulation_session", answered.Value!.Sessions[0].Error!.Code);
+        Assert.NotNull(answered.Value.Sessions[1].Lease);
+    }
+
+    // A worker that goes offline waits for its sessions in ascending id order, so it never
+    // deadlocks with another statement that waits for several of them.
     [PostgresIntegrationFact]
     public async Task GoingOfflineLocksTheSessionsInAscendingIdOrder()
     {
@@ -188,7 +259,7 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
             await JoinAsync(context, "second")
         }.OrderBy(session => session.SimulationSessionId).ToArray();
         Task<ServiceResult<SimulationWorkerOfflineResponse>> offline;
-        var heartbeatInFlight = await HeldSessionLock.TakeAsync(context, sessions[^1].SimulationSessionId);
+        var heartbeatInFlight = await HeldRowLock.SessionAsync(context, sessions[^1].SimulationSessionId);
         await using (heartbeatInFlight)
         {
             offline = context.SimulationWorkerRegistryService.MarkOfflineAsync(
@@ -198,7 +269,7 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
             var first = await Task.WhenAny(offline, Task.Delay(MustStillWaitAfter));
             Assert.NotSame(offline, first);
 
-            Assert.True(await IsLockedAsync(context, sessions[0].SimulationSessionId));
+            Assert.True(await HeldRowLock.IsSessionHeldAsync(context, sessions[0].SimulationSessionId));
             await heartbeatInFlight.CommitAsync();
         }
 
@@ -310,62 +381,5 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
         }
 
         return expiries;
-    }
-
-    // Whether another transaction holds a lock on the session that a key update would need.
-    private static async Task<bool> IsLockedAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
-    {
-        await using var connection = await context.DataSource.OpenConnectionAsync();
-        await using var command = new NpgsqlCommand(
-            "select 1 from character_simulation_sessions where id = @Id for no key update nowait;",
-            connection);
-        command.Parameters.AddWithValue("Id", simulationSessionId);
-        try
-        {
-            await command.ExecuteScalarAsync();
-            return false;
-        }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
-        {
-            return true;
-        }
-    }
-
-    // An open transaction that holds one session's row lock, as a release in flight does.
-    private sealed class HeldSessionLock : IAsyncDisposable
-    {
-        private readonly NpgsqlConnection connection;
-        private readonly NpgsqlTransaction transaction;
-
-        private HeldSessionLock(NpgsqlConnection connection, NpgsqlTransaction transaction)
-        {
-            this.connection = connection;
-            this.transaction = transaction;
-        }
-
-        public static async Task<HeldSessionLock> TakeAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
-        {
-            var connection = await context.DataSource.OpenConnectionAsync();
-            var transaction = await connection.BeginTransactionAsync();
-            var held = new HeldSessionLock(connection, transaction);
-            await using var command = new NpgsqlCommand(
-                "select 1 from character_simulation_sessions where id = @Id for no key update;",
-                connection,
-                transaction);
-            command.Parameters.AddWithValue("Id", simulationSessionId);
-            Assert.Equal(1, await command.ExecuteScalarAsync());
-            return held;
-        }
-
-        public Task CommitAsync()
-        {
-            return transaction.CommitAsync();
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await transaction.DisposeAsync();
-            await connection.DisposeAsync();
-        }
     }
 }

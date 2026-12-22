@@ -761,8 +761,8 @@ internal sealed class SimulationWorkerRegistryService(
             cancellationToken: cancellationToken));
     }
 
-    // The sessions are locked in ascending id order, as every statement that locks several
-    // sessions locks them, so a session heartbeat of the runtime never deadlocks with it.
+    // The sessions are locked in ascending id order, so two of these releases never deadlock. A
+    // session heartbeat or a checkpoint never waits for a session while it holds others.
     private static async Task ReleaseWorkerRuntimeAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
