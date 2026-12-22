@@ -33,21 +33,43 @@ public sealed class BenchmarkClientTests : IDisposable
         };
         return new()
         {
-            ["phase"] = name, ["seconds"] = seconds,
-            ["framesMs"] = Series(p95), ["cpuMs"] = Series(p95 - 1), ["gpuMs"] = Series(p95 - 2),
-            ["low1Fps"] = 60, ["stallsOver50Ms"] = stalls, ["collections"] = 1,
-            ["heapBytes"] = 1048576, ["graphicsDriverBytes"] = 2097152
+            ["phase"] = name,
+            ["seconds"] = seconds,
+            ["framesMs"] = Series(p95),
+            ["cpuMs"] = Series(p95 - 1),
+            ["gpuMs"] = Series(p95 - 2),
+            ["low1Fps"] = 60,
+            ["stallsOver50Ms"] = stalls,
+            ["collections"] = 1,
+            ["heapBytes"] = 1048576,
+            ["graphicsDriverBytes"] = 2097152
         };
     }
 
     private static JsonObject Result(int bots, params JsonObject[] phases) => new()
     {
-        ["runtime"] = "IL2CPP", ["developmentBuild"] = false, ["diagnosticOnly"] = false,
-        ["commit"] = "abc", ["treeDirty"] = false, ["scene"] = "DevelopmentWorld1",
-        ["expectedBots"] = bots, ["fewestShownBots"] = bots, ["fewestShownMobs"] = 0,
-        ["screenWidth"] = 1920, ["screenHeight"] = 1080, ["vSyncCount"] = 0, ["targetFrameRate"] = -1,
-        ["graphicsDevice"] = Card, ["worldLoadSeconds"] = 2, ["crowdShownSeconds"] = 3, ["worldReloadSeconds"] = 4,
-        ["renderScale"] = 1, ["msaaSamples"] = 4, ["shadowDistance"] = 50, ["shadowResolution"] = 2048, ["textureLimit"] = 0,
+        ["runtime"] = "IL2CPP",
+        ["developmentBuild"] = false,
+        ["diagnosticOnly"] = false,
+        ["commit"] = "abc",
+        ["treeDirty"] = false,
+        ["scene"] = "DevelopmentWorld1",
+        ["expectedBots"] = bots,
+        ["fewestShownBots"] = bots,
+        ["fewestShownMobs"] = 0,
+        ["screenWidth"] = 1920,
+        ["screenHeight"] = 1080,
+        ["vSyncCount"] = 0,
+        ["targetFrameRate"] = -1,
+        ["graphicsDevice"] = Card,
+        ["worldLoadSeconds"] = 2,
+        ["crowdShownSeconds"] = 3,
+        ["worldReloadSeconds"] = 4,
+        ["renderScale"] = 1,
+        ["msaaSamples"] = 4,
+        ["shadowDistance"] = 50,
+        ["shadowResolution"] = 2048,
+        ["textureLimit"] = 0,
         ["phases"] = new JsonArray([.. phases])
     };
 
