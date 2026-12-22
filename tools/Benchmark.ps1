@@ -2,6 +2,8 @@
 [CmdletBinding(DefaultParameterSetName = 'Plan')]
 param(
     [string]$Suite = 'v1',
+    # Measure at once on a busy computer. Disturbed attempts count, but the run gets a warning.
+    [switch]$NoWait,
     [Parameter(ParameterSetName = 'Plan')][switch]$Plan,
     [Parameter(ParameterSetName = 'LivePlan')][switch]$PlanEndToEnd,
     [Parameter(ParameterSetName = 'Live', Mandatory = $true)][string]$EndToEnd,
@@ -65,6 +67,10 @@ $ErrorActionPreference = 'Stop'
     'ResultSchema' { 'result-schema' }
     'Schema' { 'schema' }
     default { 'plan', $Suite, 'full' }
+}
+if ($NoWait) {
+    if ($arguments[0] -notin 'run', 'resume') { throw '-NoWait applies only to a run of the suite.' }
+    $arguments += 'no-wait'
 }
 
 Push-Location (Split-Path $PSScriptRoot -Parent)

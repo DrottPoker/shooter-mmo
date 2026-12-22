@@ -1,6 +1,4 @@
 # Only dot-sourced by an isolated Test-Load run, whose own functions replace those of the same name.
-. (Join-Path $PSScriptRoot "ClientCrowdCommon.ps1")
-. (Join-Path $PSScriptRoot "LoadMonitor.ps1")
 
 function New-IntegratedSocialEnvironment([string]$Key) {
     $password = [Guid]::NewGuid().ToString("N")
@@ -51,9 +49,7 @@ function Start-IntegratedPlayers {
     }
     Wait-IntegratedMarker "BenchA.ready" 150
     Wait-IntegratedMarker "BenchB.ready" 150
-    # The engine starts the players and the generator, so everything below it belongs to the run.
-    $rootProcessId = if ($OwnerProcessId) { $OwnerProcessId } else { $PID }
-    $script:monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") (Join-Path $repositoryRoot "src\Client") $rootProcessId
+    Start-BackgroundMonitor
     Set-IntegratedMarker "admit"
 }
 

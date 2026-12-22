@@ -1,6 +1,6 @@
-# Samples what other programs use while a client is measured, for tools/Measure-ClientCrowd.ps1,
-# tools/Test-ClientLoad.ps1 and tools/IntegratedStack.ps1. ClientCrowdCommon.ps1 reads the
-# samples. Dot-source it.
+# Samples what other programs use before and during a measurement, for tools/Measure-ClientCrowd.ps1,
+# tools/Test-ClientLoad.ps1, tools/Test-Load.ps1 and tools/Wait-QuietHost.ps1. ClientCrowdCommon.ps1
+# reads the samples. Dot-source it.
 
 # The ids of the processes that are part of the measurement by where they come from: the
 # processes that the script or engine with the process id $RootProcessId started, directly or through
@@ -121,6 +121,46 @@ function Get-ForeignLoadSample([string]$OwnProjectPath, [hashtable]$Previous, [i
         Names = @($byName.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 3 | ForEach-Object { $_.Key })
         GpuPercent = $gpu
         GpuNames = @($gpuByName.GetEnumerator() | Where-Object { $_.Value -ge 1 } | Sort-Object Value -Descending | Select-Object -First 3 | ForEach-Object { $_.Key })
+    }
+}
+
+# Waits until other programs stay below both limits for some samples in a row, one about every
+# three seconds. Once one was above, it takes fifteen, so that a program that pauses does not pass.
+# A sample without the graphics card's use is not quiet. Throws when the time is up.
+function Wait-QuietMachine([string]$OwnProjectPath, [int]$RootProcessId, [double]$Processors, [double]$GpuPercent, [int]$TimeoutMinutes, [int]$Samples = 15) {
+    $previous = @{}
+    $null = Get-ForeignLoadSample $OwnProjectPath $previous $RootProcessId
+    $last = Get-Date
+    $quiet = 0
+    $busy = 0
+    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    while ($quiet -lt $(if ($busy) { 15 } else { $Samples })) {
+        Start-Sleep -Seconds 2
+        $sample = Get-ForeignLoadSample $OwnProjectPath $previous $RootProcessId
+        $now = Get-Date
+        $used = $sample.Seconds / [Math]::Max(0.5, ($now - $last).TotalSeconds)
+        $last = $now
+        if ($used -le $Processors -and $null -ne $sample.GpuPercent -and $sample.GpuPercent -le $GpuPercent) {
+            $quiet++
+        }
+        else {
+            # One line when the wait starts and one about every minute after.
+            if ($busy % 25 -eq 0 -and $null -eq $sample.GpuPercent) {
+                Write-Step ("Waiting: the use of the graphics card cannot be read from the counter 'GPU Engine'; other processes use {0:N1} processors ({1})." -f
+                    $used, ($sample.Names -join ", "))
+            }
+            elseif ($busy % 25 -eq 0) {
+                Write-Step ("Waiting: other processes use {0:N1} processors ({1}) and {2:N0} % of the graphics card ({3})." -f
+                    $used, ($sample.Names -join ", "), $sample.GpuPercent, ($sample.GpuNames -join ", "))
+            }
+
+            $busy++
+            $quiet = 0
+        }
+
+        if ($now -gt $deadline) {
+            throw "Other programs kept the processor or the graphics card busy for $TimeoutMinutes minutes, or the use of the graphics card could not be read."
+        }
     }
 }
 

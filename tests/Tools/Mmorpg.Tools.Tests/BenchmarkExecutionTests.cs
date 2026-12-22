@@ -146,11 +146,10 @@ public sealed class BenchmarkExecutionTests : IDisposable
     public async Task FailedArchiveStillRunsFallbackCleanup()
     {
         var raw = folder.CreateSubdirectory("load");
-        var archive = folder.CreateSubdirectory("archive");
-        File.WriteAllText(Path.Combine(raw.FullName, "machine-before.json"), "{");
+        File.WriteAllText(Path.Combine(raw.FullName, "background.json"), "{}");
         int cleanups = 0;
-        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() =>
-            LoadRunner.ArchiveAndCleanup(raw.FullName, archive.FullName, () => Task.FromResult(++cleanups)));
+        await Assert.ThrowsAnyAsync<IOException>(() =>
+            LoadRunner.ArchiveAndCleanup(raw.FullName, Path.Combine(folder.FullName, "missing"), () => Task.FromResult(++cleanups)));
         Assert.Equal(1, cleanups);
     }
 
@@ -219,6 +218,99 @@ public sealed class BenchmarkExecutionTests : IDisposable
         await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
             TestContext.Current.CancellationToken);
         Assert.Equal(run.Attempts, resumed.Attempts);
+    }
+
+    // Writes what other programs used during an attempt, as the load tool does.
+    private void Background(Attempt attempt, double processors) =>
+        Files.Write(Path.Combine(folder.CreateSubdirectory(attempt.Id).FullName, "background.json"), new { processors, graphicsPercent = 0 });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task ADisturbedAttemptIsMeasuredAgainWhateverItShowed(int code)
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        int waits = 0;
+        await run.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            bool first = run.Attempts.Count == 1;
+            Background(attempt, first ? 1.1 : 0.9);
+            return Task.FromResult(first ? code : 1);
+        }, TestContext.Current.CancellationToken, _ => Task.FromResult(++waits > 0));
+        Assert.Equal(["disturbed", "measured"], run.Attempts.Select(a => a.Status));
+        Assert.Equal(2, waits);
+        var report = Report.FromRun(folder.FullName);
+        Assert.Single(report.Observations);
+        Assert.DoesNotContain(Report.HighLoad, report.Warnings);
+        Assert.Contains("disturbed by other programs", Assert.Single(report.Warnings, w => w.Contains(run.Attempts[0].Id, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ADisturbedAttemptCountsWithAWarningWhenNothingWaits()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        await run.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            Background(attempt, 1.1);
+            return Task.FromResult(0);
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal("measured", Assert.Single(run.Attempts).Status);
+        Assert.Contains(Report.HighLoad, Report.FromRun(folder.FullName).Warnings);
+        // A later wait changes nothing about what counted.
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        Assert.Equal(run.Attempts, resumed.Attempts);
+    }
+
+    [Fact]
+    public async Task ABusyComputerEndsTheRunAndResumeMeasuresTheRest()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        var busy = await Assert.ThrowsAsync<InvalidOperationException>(() => run.Run(folder.FullName, suite.Definition,
+            (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken, _ => Task.FromResult(false)));
+        Assert.Contains("-Resume " + run.Id, busy.Message);
+        Assert.Empty(run.Attempts);
+
+        Task<int> Measure(BenchmarkTask task, Attempt attempt, CancellationToken token)
+        {
+            Background(attempt, 1.1);
+            return Task.FromResult(0);
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.Run(folder.FullName, suite.Definition, Measure,
+            TestContext.Current.CancellationToken, _ => Task.FromResult(true)));
+        Assert.Equal(["disturbed", "disturbed", "disturbed"], run.Attempts.Select(a => a.Status));
+
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0),
+            TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        Assert.Equal(["disturbed", "disturbed", "disturbed", "measured"], resumed.Attempts.Select(a => a.Status));
+    }
+
+    [Theory]
+    [InlineData("summary.json")]
+    [InlineData(LiveEvidence.Result)]
+    public async Task ACriticalErrorCountsAlsoOnABusyComputer(string evidence)
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        await run.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            Background(attempt, 9);
+            string path = Path.Combine(folder.FullName, attempt.Id, evidence);
+            if (evidence == LiveEvidence.Result)
+            {
+                Files.Write(path, new LiveReport(attempt.Id, "five", "normal", "identity", false, Verdict.Critical, [], null, []));
+            }
+            else
+            {
+                File.WriteAllText(path, """
+                    {"verdict":[{"rule":"item_invariant_violations","unit":"count","passed":false,"measured":1,"limit":0}]}
+                    """);
+            }
+            return Task.FromResult(1);
+        }, TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        Assert.Equal("measured", Assert.Single(run.Attempts).Status);
     }
 
     [Fact]

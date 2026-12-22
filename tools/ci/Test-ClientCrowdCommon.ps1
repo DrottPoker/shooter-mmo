@@ -1,12 +1,14 @@
 # Checks the helpers of tools/ClientCrowdCommon.ps1 that decide what tools/Measure-ClientCrowd.ps1
 # measures and reports, without Unity or a stack: the settings of the bots, the Mob variant of a
 # size, the requests of the crowd test, the load samples that prove a recording undisturbed, and
-# the summary tables, whose standing table must stay the baseline's table.
+# the summary tables, whose standing table must stay the baseline's table. Also checks how
+# tools/LoadMonitor.ps1 waits for a quiet machine.
 #
 # Exit codes: 0 every case holds, 1 a case failed.
 $ErrorActionPreference = "Stop"
 . (Join-Path (Split-Path -Parent $PSScriptRoot) "LocalStackCommon.ps1")
 . (Join-Path (Split-Path -Parent $PSScriptRoot) "ClientCrowdCommon.ps1")
+. (Join-Path (Split-Path -Parent $PSScriptRoot) "LoadMonitor.ps1")
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ("client-crowd-common-test-" + [Guid]::NewGuid().ToString("N"))
 $failures = @()
@@ -170,6 +172,33 @@ try {
     Assert-Equal "Ignore a closer sample during shutdown" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(7.9))
     Assert-Equal "No sample before the first reading" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(-1))"
     Assert-Equal "No private memory far from every sample" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(40))"
+
+    # The wait for a quiet machine, with scripted samples of 0.1 s of processor time or 9 s.
+    & {
+        function Write-Step([string]$Message) { }
+        function Start-Sleep { }
+        function Get-ForeignLoadSample {
+            $script:taken++
+            $kind = if ($script:taken -le $script:script.Count) { $script:script[$script:taken - 1] } else { "quiet" }
+            [pscustomobject]@{
+                Seconds = $(if ($kind -eq "busy") { 9 } else { 0.1 }); Names = @("build")
+                GpuPercent = $(if ($kind -eq "gpu") { 50 } elseif ($kind -ne "unknown") { 0 }); GpuNames = @()
+            }
+        }
+        # The first sample only starts the count.
+        foreach ($case in @(@("a quiet machine", 4, @()), @("a busy program", 18, @("quiet", "quiet", "busy")),
+                @("a busy graphics card", 18, @("quiet", "quiet", "gpu")), @("an unknown graphics card", 18, @("quiet", "quiet", "unknown")))) {
+            $script:taken = 0
+            $script:script = $case[2]
+            Wait-QuietMachine $root 1 1 5 1 3
+            Assert-Equal "Samples of the wait for $($case[0])" $case[1] $script:taken
+        }
+        $script:taken = 0
+        $script:script = @("busy") * 1000
+        $refused = $null
+        try { Wait-QuietMachine $root 1 1 5 0 3 } catch { $refused = $_.Exception.Message }
+        Assert-True "The wait ends on a machine that stays busy" ("$refused" -match "kept the processor")
+    }
 
     # The summary of a crowd of 100 with its return, a churn, and Mobs.
     $statistics = '{ "count": 600, "average": 5.0, "p50": 4.5, "p95": 7.2, "p99": 9.6, "maximum": 14.6 }'

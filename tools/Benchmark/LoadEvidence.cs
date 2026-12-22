@@ -8,7 +8,7 @@ internal static class LoadEvidence
     // Cancellation can arrive after the measurement, while the child is judging or cleaning up.
     internal static Attempt Recover(string folder, Attempt attempt)
     {
-        if (attempt.Status is "measured" or "critical" or "invalid")
+        if (attempt.Status is "measured" or "critical" or "invalid" or Execution.Disturbed)
         {
             return attempt;
         }
@@ -62,6 +62,35 @@ internal static class LoadEvidence
             return attempt;
         }
         return attempt;
+    }
+
+    // Whatever else used the computer, a critical error is the game's own and stays measured.
+    internal static bool WasDisturbed(string folder, Attempt attempt)
+    {
+        string directory = Path.Combine(folder, attempt.Id);
+        if (Report.LoadWarning(Path.Combine(directory, "background.json")) != Report.HighLoad)
+        {
+            return false;
+        }
+        string live = Path.Combine(directory, LiveEvidence.Result);
+        if (File.Exists(live))
+        {
+            return Files.Read<LiveReport>(live).Status != Verdict.Critical;
+        }
+        string path = Path.Combine(directory, "summary.json");
+        if (!File.Exists(path))
+        {
+            return true;
+        }
+        try
+        {
+            using var summary = JsonDocument.Parse(File.ReadAllText(path));
+            return Judge(attempt.Sample, summary.RootElement.GetProperty("verdict"), Network(summary.RootElement)).Verdict != Verdict.Critical;
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return true;
+        }
     }
 
     internal static Observation Read(string directory, Attempt attempt, BenchmarkTask task, Workload workload,

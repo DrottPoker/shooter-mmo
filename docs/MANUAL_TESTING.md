@@ -5902,6 +5902,15 @@ import and both IDs in the rebuilt history. Compare two matching runs with
 `./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
 commits and deltas. A different scenario or host should block comparison.
 
+To check the [wait for a quiet computer](BENCHMARK.md#a-quiet-computer), start
+a program that uses several processors, such as a build, and then `-Quick`.
+Expect a line that names the program and no attempt while it runs. The attempt
+starts within a minute after the program ends. Start the program again during
+the load. Expect `Other programs disturbed server.smoke`, a second attempt once
+it is quiet, and the first one as a warning in the saved run. With `-NoWait` the
+same program does not delay the run, which gets the warning
+`High background load.`
+
 ### Client Tasks
 
 Use the prerequisites of the [client tasks](BENCHMARK.md#client-tasks). Close

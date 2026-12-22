@@ -48,6 +48,27 @@ a measured failure or critical error, and 2 means invalid, incomplete,
 cancelled or unable to run. Build or shell failures can exit before the
 engine starts.
 
+### A Quiet Computer
+
+Before each attempt the runner waits until other programs together use at most
+one processor and 5 percent of the graphics card. That takes some ten seconds
+on a quiet computer. After two hours of waiting the run ends with exit code 2,
+and Resume continues it. Every attempt also records what other programs used
+during its load. An attempt above the same limits is `disturbed`: it stays in
+the record, does not count, and is measured again. After three disturbed
+attempts of one sample the run ends in the same way. The load of other
+programs alone decides this, never the result, and a critical error counts
+anyway.
+
+An idle desktop of the reference computer uses 0.3 processors. At 1.3 the load
+generator fell behind twice as far among 1,000 players, and the tick p99 rose
+from 50 to 100 ms. Close games, builds, video and other heavy programs, and
+leave the computer alone during a run. Add `-NoWait` to measure at once, for
+example to check that a changed task runs. Disturbed attempts then count, and
+the run carries a warning and never an official total.
+
+### How A Run Works
+
 Only one live benchmark may run per checkout. The runner builds in Release
 before sampling. For each attempt it runs
 [Test-Load](STACK_STRESS_TESTING.md#run-a-scenario) with an isolated Compose
@@ -145,7 +166,8 @@ values hold both.
 
 A player that cannot finish fails the task without points. A crash of a player
 or a service is critical. A generator or proxy that falls behind makes the
-attempt invalid. When the generator or the proxy ends early, evidence is missing
+attempt invalid, and so does a player that fails while nothing shows that the
+proxy kept up. When the generator or the proxy ends early, evidence is missing
 or the clocks are too imprecise, the attempt is not measured. The run then stops
 and Resume measures it again. Each attempt is judged once, right after it, and
 the archived `integrated.json` is its evidence. The traces of both players stay
@@ -369,13 +391,14 @@ content, the load generator and the network proxy, because changed bots play
 a different load. Changes prevent resume and comparison,
 and a change detected during a sample invalidates it.
 
-Resume retries unmeasured interruptions or setup errors. If cancellation
+Resume retries unmeasured interruptions, setup errors and
+[disturbed attempts](#a-quiet-computer). If cancellation
 arrives during cleanup, the runner checks for a finished judgment, a crash
 or a critical invariant violation before retrying. Measured failures,
 critical errors and invalid trials stay in the record. An invalid sample
 ends its own task and the others still run. A critical error or failed setup
-ends the run. Unmeasured attempts stay as warnings with the path to their
-logs. Use a fresh run to measure again. Rescore reads local evidence with the
+ends the run. Attempts that do not count stay as warnings with the path to their
+logs, which block nothing. Use a fresh run to measure again. Rescore reads local evidence with the
 matching engine and does not start the stack.
 
 A pause of the whole computer counts against the server, for example as a tick
@@ -520,7 +543,7 @@ The hardware of a suite names its reference computer by processor and graphics
 card. Another computer can run the suite, but its results carry a warning and
 never an official total. Moving to another reference computer needs a new suite
 version. A released score requires all three areas, a complete Full run and that
-computer without other heavy programs.
+computer [without other heavy programs](#a-quiet-computer).
 Keep invalid measurements and missing samples visible. A critical failure
 takes precedence over other verdicts. Check the
 [manual procedure](MANUAL_TESTING.md#benchmark-core) after changes.

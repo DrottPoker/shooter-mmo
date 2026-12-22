@@ -79,6 +79,11 @@ $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LoadLifecycle.ps1")
 . (Join-Path $PSScriptRoot "LoadStack.ps1")
 $owner = Open-LoadOwner $OwnerProcessId
+if ($BenchmarkId) {
+    # Before this script's own functions, which replace those of the same name.
+    . (Join-Path $PSScriptRoot "ClientCrowdCommon.ps1")
+    . (Join-Path $PSScriptRoot "LoadMonitor.ps1")
+}
 if ($Integrated) {
     if (-not $BenchmarkId -or $Plan -or $UpdateBaseline) { throw "Expected an isolated live benchmark." }
     . (Join-Path $PSScriptRoot "IntegratedStack.ps1")
@@ -394,6 +399,32 @@ function Measure-OtherPrograms([int]$Seconds) {
     }
 }
 
+# Samples what other programs use while the load runs. Everything below the engine belongs to the
+# run, also the players and the generator of a live run.
+function Start-BackgroundMonitor {
+    $script:monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") (Join-Path $repositoryRoot "src\Client") $(if ($OwnerProcessId) { $OwnerProcessId } else { $PID })
+}
+
+# A cleanup step: background.json with what other programs used during the steady load.
+function Save-SteadyLoad {
+    try {
+        $report = Join-Path $runFolder "generator-report.json"
+        if (Test-Path -LiteralPath $report) {
+            $times = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+            if ($times.steadyStartedAt -and $times.steadyEndedAt) {
+                Save-BackgroundLoad $runFolder (ConvertFrom-UtcText $times.steadyStartedAt) (ConvertFrom-UtcText $times.steadyEndedAt)
+            }
+        }
+    }
+    catch {
+        # The missing file says it to the engine.
+        Write-Step "WARNING: $($_.Exception.Message)"
+    }
+    finally {
+        $null = Stop-LoadMonitor $monitor
+    }
+}
+
 function Write-BaselineDifference($Summary) {
     if (-not (Test-Path -LiteralPath $baselinePath)) {
         Write-Step "No checked-in baseline for $Scenario under the network profile $runNetwork; -UpdateBaseline records this run as one."
@@ -569,6 +600,10 @@ try {
         }
 
         Assert-LoadActive
+        # A live run samples from the moment its players are ready.
+        if ($BenchmarkId -and -not $Integrated) {
+            Start-BackgroundMonitor
+        }
         $workerLog = Join-Path $runFolder "simulation-worker.log"
         $generatorLog = Join-Path $runFolder "generator.log"
         $udpLine = "Realtime transport listening on UDP port $($loadPlan.workerUdpPort)"
@@ -783,7 +818,7 @@ finally {
     # A failed cleanup is not a measured failure. The benchmark engine cleans up what is left when
     # cleanup-complete is missing.
     $cleanupFailures = Invoke-LoadCleanup @(
-        { if ($Integrated) { Complete-IntegratedEvidence } },
+        { if ($Integrated) { Complete-IntegratedEvidence } elseif ($null -ne $monitor) { Save-SteadyLoad } },
         { Stop-StackProcess $generator "StackStressGenerator" },
         { Stop-StackProcess $social "SocialService" },
         { Stop-StackProcess $worker "SimulationWorker" },

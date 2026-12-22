@@ -10,7 +10,7 @@ namespace Mmorpg.Tools.Benchmark;
 internal sealed class LoadRunner(string root, string folder)
 {
     // Raise when judging or scoring changes. Saved runs only open with the engine that judged them.
-    internal const string Version = "1.2";
+    internal const string Version = "1.3";
     private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService"];
     private const string Social = "src/Server/SocialService";
     private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
@@ -214,17 +214,6 @@ internal sealed class LoadRunner(string root, string folder)
                     File.Copy(source, Path.Combine(archive, name));
                 }
             }
-            // A live run measures the other programs while it lasts, as a client run does.
-            string background = Path.Combine(raw, "machine-before.json");
-            if (!live && File.Exists(background))
-            {
-                using var load = JsonDocument.Parse(File.ReadAllText(background));
-                Files.Write(Path.Combine(archive, "background.json"), new
-                {
-                    processors = load.RootElement.GetProperty("processors").GetDouble(),
-                    largest = load.RootElement.GetProperty("largest").GetDouble()
-                });
-            }
         }
         finally
         {
@@ -233,6 +222,30 @@ internal sealed class LoadRunner(string root, string folder)
                 await cleanup();
             }
         }
+    }
+
+    // False when other programs kept this computer busy all the time that the script waits.
+    internal async Task<bool> Quiet(CancellationToken token)
+    {
+        using var process = Start("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Wait-QuietHost.ps1",
+            "-Processors", Report.BusyProcessors.ToString(CultureInfo.InvariantCulture),
+            "-GraphicsPercent", Report.BusyGraphicsPercent.ToString(CultureInfo.InvariantCulture),
+            "-OwnerProcessId", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)]);
+        using var tree = new ProcessTree(endWithOwner: true);
+        tree.Add(process);
+        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        while (await process.StandardOutput.ReadLineAsync(token) is { } line)
+        {
+            Console.WriteLine(line);
+        }
+        await process.WaitForExitAsync(token);
+        string error = await errors;
+        return process.ExitCode switch
+        {
+            0 => true,
+            1 when error.Length == 0 => false,
+            _ => throw new IOException("Could not read what other programs use. " + error.Trim())
+        };
     }
 
     internal Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token) =>

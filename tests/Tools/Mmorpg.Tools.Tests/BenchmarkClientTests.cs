@@ -257,8 +257,8 @@ public sealed class BenchmarkClientTests : IDisposable
 
     [Theory]
     [InlineData(0.2, 1, false)]
-    [InlineData(2.6, 1, true)]
-    [InlineData(0.2, 11, true)]
+    [InlineData(1.1, 1, true)]
+    [InlineData(0.2, 6, true)]
     public void OtherProgramsOnTheGraphicsCardAreBackgroundLoadToo(double processors, double graphicsPercent, bool warns)
     {
         Files.Write(PathOf("background.json"), new { processors, graphicsPercent });

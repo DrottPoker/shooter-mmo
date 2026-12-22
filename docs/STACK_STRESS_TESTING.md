@@ -372,7 +372,8 @@ The script:
    machine and a baseline does: on 2026-11-18 a forgotten search through the
    disk used one processor through three runs and made every phase of the
    tick 25 to 55 percent slower, which failed a soak that passed an hour
-   later without it.
+   later without it. A run of the MMO benchmark also samples other programs
+   during the load and has [stricter limits](BENCHMARK.md#a-quiet-computer).
 4. In full-stack mode, recreates the disposable stack with
    `docker compose -f docker-compose.stack-stress.yml down` and
    `up -d --wait`. Under a network profile it starts the proxy next and waits
