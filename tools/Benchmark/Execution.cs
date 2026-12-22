@@ -122,7 +122,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         {
             Files.Write(path, this);
         }
-        if (Attempts.Any(a => a.Status is "critical" or "invalid"))
+        if (Attempts.Any(a => a.Status == "critical"))
         {
             return;
         }
@@ -130,6 +130,11 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         {
             foreach (var sample in Samples(task))
             {
+                // This host cannot measure this load. The other tasks can still be measured.
+                if (Attempts.Any(a => a.Sample.TaskId == task.Id && a.Status == "invalid"))
+                {
+                    break;
+                }
                 if (Attempts.Any(a => a.Sample == sample && a.Status == "measured"))
                 {
                     continue;
@@ -153,7 +158,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                         _ => "setup-failed"
                     };
                     Attempts[^1] = attempt with { Status = status, ExitCode = code };
-                    if (status != "measured")
+                    if (status is not ("measured" or "invalid"))
                     {
                         return;
                     }

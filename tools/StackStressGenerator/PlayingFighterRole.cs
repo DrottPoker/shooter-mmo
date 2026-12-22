@@ -152,6 +152,8 @@ public sealed class FighterRole : PlayingRoleBase
                 break;
             case PlayingOperations.Mend when outcome.Succeeded:
                 body.Count(PlayingCounter.Mends);
+                // Acceptance starts the cast. Moving before release would interrupt it.
+                PauseUntil = now + TimeSpan.FromSeconds(body.GameData.Abilities[outcome.Operation].CastTimeSeconds);
                 break;
             case PlayingOperations.Teleport:
                 OnTeleportOutcome(outcome);
@@ -161,10 +163,6 @@ public sealed class FighterRole : PlayingRoleBase
                 break;
             case PlayingOperations.Attack when !outcome.Succeeded:
                 Drop(now);
-                break;
-            case PlayingOperations.Mend when outcome.Succeeded:
-                // Acceptance starts the cast. Moving before release would interrupt it.
-                PauseUntil = now + TimeSpan.FromSeconds(body.GameData.Abilities[outcome.Operation].CastTimeSeconds);
                 break;
             case PlayingOperations.LootOpen:
                 corpseOpened = outcome.Succeeded;

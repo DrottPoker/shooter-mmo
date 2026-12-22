@@ -204,13 +204,31 @@ public sealed class BenchmarkExecutionTests : IDisposable
     }
 
     [Fact]
-    public async Task ResumingCannotSkipAStopFromTheMeasuringTools()
+    public async Task AnInvalidSampleEndsItsTaskButNotTheOthersAndIsNeverRetried()
+    {
+        const string overloaded = "server.playing-1000";
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
+        await run.Run(folder.FullName, suite.Definition,
+            (task, _, _) => Task.FromResult(task.Id == overloaded ? 4 : 0), TestContext.Current.CancellationToken);
+        Assert.Equal("invalid", Assert.Single(run.Attempts, a => a.Sample.TaskId == overloaded).Status);
+        foreach (var task in Execution.Select(suite.Definition, "full").Where(t => t.Id != overloaded))
+        {
+            Assert.Equal(Execution.Samples(task).Count(), run.Attempts.Count(a => a.Sample.TaskId == task.Id && a.Status == "measured"));
+        }
+        var resumed = Execution.Open(folder.FullName, suite, run.Environment, "full", true);
+        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => throw new InvalidOperationException("Retried"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(run.Attempts, resumed.Attempts);
+    }
+
+    [Fact]
+    public async Task ACriticalSampleStopsTheWholeRun()
     {
         var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
-        await run.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(4), TestContext.Current.CancellationToken);
+        await run.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(3), TestContext.Current.CancellationToken);
         var resumed = Execution.Open(folder.FullName, suite, run.Environment, "full", true);
         await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0), TestContext.Current.CancellationToken);
-        Assert.Equal("invalid", Assert.Single(resumed.Attempts).Status);
+        Assert.Equal("critical", Assert.Single(resumed.Attempts).Status);
     }
 
     [Fact]
