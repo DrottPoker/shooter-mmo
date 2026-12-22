@@ -2201,7 +2201,11 @@ them as where the limits lie and not as baselines.
   the normal network on the same machine, the worker was busy all the time
   from about 1,100 players and resynchronized from about 980. Trials with
   1,500 and 2,000 turned away 84 and 368 players at the join, while everyone
-  up to 1,300 came in, so the largest live task has 1,250.
+  up to 1,300 came in, so the largest live task has 1,250. Its first complete
+  run was far from the limits: a tick p99 of 250 ms and an acknowledgement p99
+  of 1,010 ms. The generator was late too, 18.9 ms at p99 against 16.67, while
+  other programs used about two processors. That run is therefore invalid, and
+  the task needs a quiet machine.
 * **2,000 accounts logged in again within 30.2 seconds**, half of them within
   15.1. GameService asked 1,208 of them to wait at least once.
 
