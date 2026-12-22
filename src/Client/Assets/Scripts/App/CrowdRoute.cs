@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Mmorpg.Client.Api;
 using Mmorpg.Client.Combat;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Items;
@@ -12,14 +13,13 @@ using Mmorpg.Client.Ui;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.Client.Worlds;
 using UnityEngine;
-using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace Mmorpg.Client.App
 {
     public sealed partial class CrowdBenchmarkRunner
     {
         private readonly List<CrowdFrames.Window> windows = new List<CrowdFrames.Window>();
-        // Everything the player does live, without the World reload and the replays.
+        // The live steps, without entering the World again and the replays.
         private CrowdFrames played;
         private WorldActorPresentationController actors;
         private InventoryClientController inventory;
@@ -103,6 +103,8 @@ namespace Mmorpg.Client.App
             Picture(path + "-crowd");
             inventory.EnsureFullState();
             yield return Until(() => inventory.State.CanMutate, "Loading inventory");
+            // The frame that closed the standing recording is not part of the route.
+            yield return null;
             played = new CrowdFrames();
             var gear = new CrowdFrames(played);
             ui.SetInventoryOpen(true);
@@ -141,14 +143,23 @@ namespace Mmorpg.Client.App
             }
             windows.Add(turns.End("fast-turns"));
             Require(Shown(world) == result.expectedBots, "Town population changed.");
+            // Leave and come back as a player does. A new session also starts the movement inputs over.
+            var session = client.Session;
+            var (character, shard) = (session.SelectedCharacter, session.SelectedShard);
+            yield return Depart();
+            ClientSceneLoader.LoadCharacterSelect();
+            yield return new WaitForSecondsRealtime(2f);
+            session.Select(character, shard);
             var start = Time.realtimeSinceStartup;
-            var old = world;
-            var load = ClientSceneLoader.LoadWorldScene(result.scene);
-            yield return load;
-            Require(load.Status == AsyncOperationStatus.Succeeded, "World reload failed.");
-            yield return Until(() => Ready(result.expectedBots) && world != old, "World reload", 90);
+            using (var api = new ApiClient(15))
+            {
+                yield return Enter(api, character, shard, result.scene);
+            }
+            yield return Until(() => Ready(result.expectedBots), "Entering the World again", 90);
             result.worldReloadSeconds = Time.realtimeSinceStartup - start;
             Picture(path + "-reloaded");
+            // The next step starts after the frame that finished the crowd.
+            yield return null;
         }
 
         private IEnumerator Walk(Vector3 target, string phase)
@@ -214,6 +225,9 @@ namespace Mmorpg.Client.App
                     world.SeedPresentation(trace);
                     actors.SeedPresentation(trace);
                     combat.SeedPresentation(trace);
+                    hub.StartPresentationCapture(trace);
+                    // Building the seed is work of the benchmark, so it stays out of the frames.
+                    yield return null;
                 }
                 else
                 {
@@ -231,7 +245,6 @@ namespace Mmorpg.Client.App
                 var phase = new CrowdFrames(live ? played : null);
                 if (live)
                 {
-                    hub.StartPresentationCapture(trace);
                     Require(combat.TryAttackTarget(wolf.TargetEntityId, out _, out var error), error);
                 }
                 else

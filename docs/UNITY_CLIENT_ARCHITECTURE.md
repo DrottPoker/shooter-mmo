@@ -5033,8 +5033,8 @@ In the [route](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd),
 combat controller, target ring and HUD to the same driver in Editor tests
 and in the local benchmark build. Both use a real character, inventory
 transaction and combat target. The runner navigates through the south
-gate, turns the orbit camera, reloads the World through Addressables,
-and approaches a passive wolf. A disconnect or missing crowd fails the
+gate, turns the orbit camera, leaves for Character Select, enters the World
+again through a new join and approaches a passive wolf. A disconnect or missing crowd fails the
 sequence. Normal player builds exclude the driver, capture and replay.
 Changes to this instrumentation require rebuilding the local benchmark.
 Server workloads, analysis and compatible World variants can change
@@ -5067,10 +5067,10 @@ identical frame times or pixel output. Replay is local to the recorded
 observation. It cannot issue new actions.
 
 The inventory window covers the equipment transaction and 30 frames
-after confirmation. The `route` window holds the frames of every live step
-from the inventory to the live encounter. It leaves out standing, the World
-reload and the replays, and its percentiles cannot be derived from the
-steps. Its duration spans the whole route, so use its frame count and mean
+after confirmation. The `route` window holds the frames of the live steps
+from the inventory to the live encounter. It leaves out standing, the second
+entry into the World, the last meters to the wolf, whose length varies, and
+the replays. Its percentiles cannot be derived from the steps. Its duration spans the whole route, so use its frame count and mean
 for the time played. Frame windows report nearest-rank p95 and p99,
 counts over 50 ms, GC
 collections, managed and allocated memory and graphics driver allocation.

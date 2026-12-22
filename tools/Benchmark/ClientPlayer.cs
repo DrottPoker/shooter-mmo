@@ -11,8 +11,9 @@ internal sealed class ClientPlayer(string root, LoadRunner runner)
 {
     internal const string Bots = "tools/ActiveSimulationBots";
     private const string Scripts = "src/Client/Assets/Scripts/App/";
-    private static readonly string[] Inputs = [Bots, "tools/Test-ClientLoad.ps1", "tools/ClientCrowdCommon.ps1",
-        "tools/LoadStack.ps1", "tools/LoadMonitor.ps1", Scripts + "CrowdBenchmarkRunner.cs", Scripts + "CrowdFrames.cs", Scripts + "CrowdRoute.cs"];
+    private static readonly string[] Inputs = [Bots, "tools/SimulationBotClient", "tools/Test-ClientLoad.ps1",
+        "tools/ClientCrowdCommon.ps1", "tools/LoadStack.ps1", "tools/LoadMonitor.ps1", "tools/LoadLifecycle.ps1",
+        "tools/LocalStackCommon.ps1", Scripts + "CrowdBenchmarkRunner.cs", Scripts + "CrowdFrames.cs", Scripts + "CrowdRoute.cs"];
 
     private readonly string builds = Path.Combine(root, "src", "Client", "Builds");
 

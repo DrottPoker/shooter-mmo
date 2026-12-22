@@ -91,17 +91,19 @@ Three metrics score. Frame p95 may be at most 16.67 ms and frame p99 at most
 below a minute counts as a minute. A missing bot, Mob, combat effect or
 replay fails the task. World load, the time until the crowd shows, memory,
 CPU and GPU times and the single steps of the route are `detail` values
-without a limit or points. The standing part, the World reload and the
-replays of the route do not score either.
+without a limit or points. The standing part, the second entry into the
+World, the last meters to the wolf and the replays of the route do not score
+either.
 
 A client that loses its connection, never shows the whole crowd or cannot
 finish the route fails the task without points. A client that crashes or
-hangs is critical. When the player does not reach the World, or someone
-closes its window, the attempt counts as a failed setup and Resume measures
-it again.
+hangs is critical. When the bots or the player do not reach the World, bots
+lose their connection before the client fails, or someone closes its window,
+the attempt counts as a failed setup and Resume measures it again.
 
-A run is invalid with another resolution, a frame limit, another graphics
-card or a player from another source. The generator and the services share
+A run is invalid with another resolution, a frame limit, a graphics card
+that the host did not report or a player from another source. On a host with
+two graphics cards, give the player the same one in Windows every time. The generator and the services share
 the host with the player, so the result describes this host. The limits hold
 for the fixed [reference hardware](BENCHMARK_PLAN.md#calibration-targets).
 A comparison refuses another graphics card, driver, bot build or

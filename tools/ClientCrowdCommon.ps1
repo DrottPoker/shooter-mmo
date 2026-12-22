@@ -92,18 +92,19 @@ function Get-CrowdBotSettings([string]$Kind, [int]$Count) {
     $settings
 }
 
-# The last status line of a bot process: how many bots joined, and how many logged out cleanly
-# since it started.
+# The last status line of a bot process: how many bots joined, and how many logged out cleanly or
+# lost their connection since it started.
 function Get-BotStatus([string]$LogPath) {
     $statusLines = @((Read-SharedText $LogPath) -split "`n" | Where-Object { $_ -match '^Status: target ' })
     if ($statusLines.Count -eq 0) {
-        return [pscustomobject]@{ Joined = 0; CleanLogouts = 0 }
+        return [pscustomobject]@{ Joined = 0; CleanLogouts = 0; SessionFailures = 0 }
     }
 
     $line = $statusLines[-1]
     [pscustomobject]@{
         Joined = [int]([regex]::Match($line, 'joined (\d+)').Groups[1].Value)
         CleanLogouts = [int]([regex]::Match($line, 'clean logouts (\d+)').Groups[1].Value)
+        SessionFailures = [int]([regex]::Match($line, 'session failures (\d+)').Groups[1].Value)
     }
 }
 

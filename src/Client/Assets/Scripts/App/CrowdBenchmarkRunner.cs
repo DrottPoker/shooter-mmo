@@ -108,11 +108,11 @@ namespace Mmorpg.Client.App
                 Require(WorldSceneCatalog.TryResolveScene(shard.worldId, out var scene, out var error), error);
                 session.SignIn(account);
                 session.Select(character, shard);
-                failure = role == IsolatedRole ? Path.Combine(folder, "crowd.failed") : null;
                 WorldJoinResult join = null;
                 yield return new WorldJoin(session, api, hub.Session).Run(
                     character.id, character.name, shard.id, shard.worldId, ticket => true, value => join = value);
                 Require(join.Status == WorldJoinStatus.Joined, "Failed to join the stress arena.");
+                failure = role == IsolatedRole ? Path.Combine(folder, "crowd.failed") : null;
                 session.EnterWorld(join.Session);
                 var start = Time.realtimeSinceStartup;
                 var load = ClientSceneLoader.LoadWorldScene(scene);

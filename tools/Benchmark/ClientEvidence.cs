@@ -32,6 +32,10 @@ internal static class ClientEvidence
             string cause = File.Exists(crash) ? File.ReadAllText(crash).Trim() : "";
             return Stop(Verdict.Critical, cause.Length == 0 ? "Client run crashed." : $"Client run crashed. {cause}.");
         }
+        if (attempt.Status == "invalid")
+        {
+            return Stop(Verdict.Invalid, "The service configuration changed during the run.");
+        }
         try
         {
             string failure = Path.Combine(directory, Failure);

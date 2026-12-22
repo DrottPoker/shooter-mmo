@@ -107,7 +107,8 @@ internal sealed class LoadRunner(string root, string folder)
             Directory.EnumerateFiles(Path.Combine(root, project, "bin", "Release", "net10.0"), "Mmorpg.*.dll")
                 .Order(StringComparer.Ordinal).Select(Files.Hash)).ToArray());
         // Bot or proxy changes alter the workload, so they separate profiles like the content does.
-        string[] inputs = ["content", "src/Shared/WorldData", "tools/StackStressGenerator", "tools/NetworkImpairmentProxy"];
+        string[] inputs = ["content", "src/Shared/WorldData", "tools/StackStressGenerator", "tools/SimulationBotClient",
+            "tools/NetworkImpairmentProxy"];
         var content = new
         {
             trees = await Git(token, ["rev-parse", .. inputs.Select(path => "HEAD:" + path)]),

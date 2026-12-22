@@ -58,8 +58,8 @@ $playerLog = Join-Path $runFolder "player.log"
 # The player writes crowd-run.json and asks with crowd-run-sword.request.
 $label = "run"
 $resultPath = Join-Path $runFolder "crowd-$label.json"
-# Joining, loading twice and the whole route take less than this beside the recording.
-$playerSeconds = $DurationSeconds + 300
+# A healthy client takes a third of this. The checks of the player end a slow one earlier.
+$playerSeconds = $DurationSeconds + 600
 # The longest time without a sample of what other programs use, as in Measure-ClientCrowd.ps1.
 $sampleGapSeconds = 10.0
 
@@ -158,7 +158,12 @@ try {
     $botArguments = @("--ActiveSimulationBots:AuthorityUrl", $loadPlan.gameServiceUrl, "--ActiveSimulationBots:ShardId", $loadPlan.shardId) +
         @(ConvertTo-BotArguments $botSettings)
     $botProcess = Start-StackProcess "bots" $botsExe $botArguments @{ ACTIVE_SIMULATION_BOTS_SECRET = $botSecret } $runFolder $repositoryRoot
-    Wait-Until { (Get-BotStatus $botsLog).Joined -ge $Bots } "$Bots joined bots" $botProcess $botsLog $ReadyTimeoutSeconds $runFolder
+    $services = [ordered]@{ SimulationWorker = $worker; GameService = $gameService }
+    Wait-Until {
+        Assert-ServicesAlive $runFolder $services "while the bots joined"
+        (Get-BotStatus $botsLog).Joined -ge $Bots
+    } "$Bots joined bots" $botProcess $botsLog $ReadyTimeoutSeconds $runFolder
+    $lostBefore = (Get-BotStatus $botsLog).SessionFailures
 
     Assert-LoadRequested $runFolder $owner
     $loadPath = Join-Path $runFolder "load.csv"
@@ -176,7 +181,6 @@ try {
         MMORPG_CROWD_LABEL = $label
         MMORPG_CROWD_MEMORY_CYCLES = "0"
     }
-    $services = [ordered]@{ SimulationWorker = $worker; GameService = $gameService }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while (-not $player.WaitForExit(500)) {
         Assert-LoadRequested $runFolder $owner
@@ -196,23 +200,31 @@ try {
     }
 
     Assert-ServicesAlive $runFolder $services "during the run"
+    $failedPath = Join-Path $runFolder "crowd.failed"
+    # The player ends with 1 after a failed check. It ends with 0 after a passed run and when someone
+    # closes its window.
+    if ($player.ExitCode -notin 0, 1) {
+        Save-LoadCrash $runFolder "The client crashed with exit code $($player.ExitCode)$(Get-PlayerFailure)"
+        throw "The client crashed."
+    }
     if (Test-Path -LiteralPath (Join-Path $runFolder "crowd.passed")) {
         $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
         Save-BackgroundLoad (ConvertFrom-UtcText $result.recordingStartUtc) ([IO.File]::GetLastWriteTimeUtc($resultPath))
         $exitCode = 0
     }
-    elseif (Test-Path -LiteralPath (Join-Path $runFolder "crowd.failed")) {
+    elseif (Test-Path -LiteralPath $failedPath) {
+        $lost = (Get-BotStatus $botsLog).SessionFailures - $lostBefore
+        if ($lost -gt 0) {
+            # The crowd itself came apart, which says nothing about the client.
+            Move-Item -LiteralPath $failedPath -Destination (Join-Path $runFolder "crowd.discarded")
+            throw "$lost bots lost their connection, so the client could not finish$(Get-PlayerFailure)."
+        }
         Write-Step "The client did not finish$(Get-PlayerFailure)."
         Save-BackgroundLoad $started ([DateTime]::UtcNow)
         $exitCode = 1
     }
-    # The player ends with 1 after a failed check and with 0 when someone closes its window.
-    elseif ($player.ExitCode -in 0, 1) {
-        throw "The client ended before it entered the World$(Get-PlayerFailure)."
-    }
     else {
-        Save-LoadCrash $runFolder "The client crashed with exit code $($player.ExitCode)$(Get-PlayerFailure)"
-        throw "The client crashed."
+        throw "The client ended without a result$(Get-PlayerFailure)."
     }
 }
 catch {

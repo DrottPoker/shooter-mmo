@@ -178,6 +178,18 @@ public sealed class BenchmarkClientTests : IDisposable
         Assert.Equal(Verdict.Critical, Again().Verdict);
     }
 
+    [Theory]
+    [InlineData(ClientEvidence.Completed)]
+    [InlineData(ClientEvidence.Failure)]
+    public void AChangedServiceConfigurationInvalidatesWhateverTheClientWrote(string outcome)
+    {
+        var task = Task("client.crowd-1000");
+        var attempt = new Attempt(new(task.Id, 1337, 1), Guid.NewGuid().ToString("N"), "invalid", 4);
+        var archived = folder.CreateSubdirectory(attempt.Id);
+        File.WriteAllText(Path.Combine(archived.FullName, outcome), "");
+        Assert.Equal(Verdict.Invalid, ClientEvidence.Read(archived.FullName, attempt, task, suite.Workloads[task.Id], Stamp()).Verdict);
+    }
+
     [Fact]
     public void AClientThatTheGameStoppedFailsWithoutPoints()
     {

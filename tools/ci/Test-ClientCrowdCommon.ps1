@@ -78,9 +78,9 @@ try {
     $botLog = Join-Path $root "bots.log"
     [IO.File]::WriteAllText($botLog, "Starting.`n")
     Assert-Equal "Bots before their first status" 0 (Get-BotStatus $botLog).Joined
-    [IO.File]::AppendAllText($botLog, "Status: target 12, joined 3, joining 9, leaving 0; lifetime logins 3, clean logouts 0`nStatus: target 12, joined 11, joining 1, leaving 0; lifetime logins 13, clean logouts 2`n")
+    [IO.File]::AppendAllText($botLog, "Status: target 12, joined 3, joining 9, leaving 0; lifetime logins 3, clean logouts 0`nStatus: target 12, joined 11, joining 1, leaving 0; lifetime logins 13, clean logouts 2, session failures 1, ticket rejections 4; traffic`n")
     $status = Get-BotStatus $botLog
-    Assert-Equal "The last status of the bots" "11 2" "$($status.Joined) $($status.CleanLogouts)"
+    Assert-Equal "The last status of the bots" "11 2 1" "$($status.Joined) $($status.CleanLogouts) $($status.SessionFailures)"
     Assert-Equal "Bot arguments" "--ActiveSimulationBots:MinimumActiveBots 100 --ActiveSimulationBots:MaximumActiveBots 100" (($arguments | Select-Object -First 4) -join " ")
 
     # The Mobs of a size are shared between the variant's areas.
