@@ -227,6 +227,7 @@ public sealed class BenchmarkExecutionTests : IDisposable
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(2)]
     [InlineData(4)]
     public async Task ADisturbedAttemptIsMeasuredAgainWhateverItShowed(int code)
     {
@@ -244,6 +245,41 @@ public sealed class BenchmarkExecutionTests : IDisposable
         Assert.Single(report.Observations);
         Assert.DoesNotContain(Report.HighLoad, report.Warnings);
         Assert.Contains("disturbed by other programs", Assert.Single(report.Warnings, w => w.Contains(run.Attempts[0].Id, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task AnAttemptWithUnknownBackgroundLoadIsMeasuredAgain()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        await run.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            if (run.Attempts.Count == 2)
+            {
+                Background(attempt, 0.9);
+            }
+            return Task.FromResult(0);
+        }, TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        Assert.Equal(["disturbed", "measured"], run.Attempts.Select(a => a.Status));
+        var report = Report.FromRun(folder.FullName);
+        Assert.DoesNotContain(Report.MissingLoad, report.Warnings);
+        Assert.Contains("unknown", Assert.Single(report.Warnings, w => w.Contains(run.Attempts[0].Id, StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.9)]
+    public async Task AFailedSetupOnAQuietComputerEndsTheRun(double? processors)
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "quick", false);
+        await run.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            if (processors is { } used)
+            {
+                Background(attempt, used);
+            }
+            return Task.FromResult(2);
+        }, TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        Assert.Equal("setup-failed", Assert.Single(run.Attempts).Status);
     }
 
     [Fact]
@@ -283,8 +319,11 @@ public sealed class BenchmarkExecutionTests : IDisposable
         Assert.Equal(["disturbed", "disturbed", "disturbed"], run.Attempts.Select(a => a.Status));
 
         var resumed = Execution.Open(folder.FullName, suite, run.Environment, "quick", true);
-        await resumed.Run(folder.FullName, suite.Definition, (_, _, _) => Task.FromResult(0),
-            TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        await resumed.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            Background(attempt, 0.9);
+            return Task.FromResult(0);
+        }, TestContext.Current.CancellationToken, _ => Task.FromResult(true));
         Assert.Equal(["disturbed", "disturbed", "disturbed", "measured"], resumed.Attempts.Select(a => a.Status));
     }
 

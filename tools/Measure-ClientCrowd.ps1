@@ -390,13 +390,13 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
         else {
             Write-Step "Waiting until no other program uses the processor or the graphics card."
-            Wait-QuietMachine $projectPath $PID $DisturbedProcessors $DisturbedGpuPercent $QuietTimeoutMinutes
+            Wait-QuietMachine $projectPath $PID $DisturbedProcessors $DisturbedGpuPercent $QuietTimeoutMinutes -EditorMeasures $true
         }
         $label = if ($mode -eq "crowd") { "player-$Count-$attempt" } else { "player-$mode-$Count-$attempt" }
         $runFolder = Join-Path $logRoot $label
         New-Item -ItemType Directory -Force -Path $runFolder | Out-Null
         $loadPath = Join-Path $runFolder "load.csv"
-        $script:monitor = Start-LoadMonitor $loadPath $projectPath
+        $script:monitor = Start-LoadMonitor $loadPath $projectPath -EditorMeasures $true
         $values = @{
             MMORPG_CROWD_MODE = $mode
             MMORPG_CROWD_ROUTE = $(if ($CheckRoute) { "check" } elseif ($Route) { "1" } else { "0" })

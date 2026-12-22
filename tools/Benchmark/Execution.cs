@@ -111,7 +111,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         return run;
     }
 
-    // Other programs used too much of the computer meanwhile, so the attempt says nothing about the game.
+    // Other programs used too much of the computer meanwhile, or nobody knows, so the attempt proves nothing.
     internal const string Disturbed = "disturbed";
     // Ends the run when a program comes and goes, which the wait before each attempt does not see.
     private const int MostDisturbed = 3;
@@ -124,8 +124,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         Attempt Settle(Attempt attempt)
         {
             var settled = LoadEvidence.Recover(folder, attempt);
-            return quiet != null && settled.Status is "measured" or "invalid" && LoadEvidence.WasDisturbed(folder, settled)
-                ? settled with { Status = Disturbed } : settled;
+            return quiet != null && LoadEvidence.WasDisturbed(folder, settled) ? settled with { Status = Disturbed } : settled;
         }
 
         var path = Path.Combine(folder, "execution.json");
@@ -156,24 +155,27 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                     cancellation.ThrowIfCancellationRequested();
                     if (disturbed == MostDisturbed || quiet != null && !await quiet(cancellation))
                     {
-                        throw new InvalidOperationException($"Other programs kept this computer busy. Continue with -Resume {Id}.");
+                        throw new InvalidOperationException(
+                            $"Other programs kept this computer busy, or their use could not be read. Continue with -Resume {Id}.");
                     }
-                    if (!await Measure(path, task, sample, execute, Settle, cancellation))
-                    {
-                        return;
-                    }
+                    await Measure(path, task, sample, execute, Settle, cancellation);
                     if (Attempts[^1].Status == Disturbed)
                     {
                         disturbed++;
-                        Console.WriteLine($"Other programs disturbed {task.Id}, seed {sample.Seed}, repetition {sample.Repetition}.");
+                        Console.WriteLine($"{task.Id}, seed {sample.Seed}, repetition {sample.Repetition} does not count: " +
+                            $"{LoadEvidence.Disturbance(folder, Attempts[^1])}.");
+                    }
+                    else if (Attempts[^1].Status is not ("measured" or "invalid"))
+                    {
+                        // The game crashed or the attempt could not run.
+                        return;
                     }
                 }
             }
         }
     }
 
-    // False when the run must end, because the game crashed or the attempt could not run.
-    private async Task<bool> Measure(string path, BenchmarkTask task, Sample sample,
+    private async Task Measure(string path, BenchmarkTask task, Sample sample,
         Func<BenchmarkTask, Attempt, CancellationToken, Task<int>> execute, Func<Attempt, Attempt> settle, CancellationToken cancellation)
     {
         var attempt = new Attempt(sample, Guid.NewGuid().ToString("N"), "running", null);
@@ -193,7 +195,6 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                 _ => "setup-failed"
             };
             Attempts[^1] = attempt with { Status = status, ExitCode = code };
-            return status is "measured" or "invalid";
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {

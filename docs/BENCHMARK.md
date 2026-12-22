@@ -3,11 +3,11 @@
 Use the benchmark to measure server and client workloads and compare saved
 runs. The [v1 manifest](../tools/benchmarks/suites/v1/manifest.json) is a
 draft. Its server, [client](#client-tasks) and [live tasks](#live-tasks) run
-against a local stack. Replication and Unity also have dedicated runners. Import their
-reports or earlier SocialService results. The
+against a local stack. Replication and Unity also have dedicated runners.
+Import their reports or earlier SocialService results. The
 [integrated runner](#live-stack) measures two real players alongside the
-simulated population. A diagnostic server score leaves the
-[population goal](PROJECT_ARCHITECTURE.md#scale-target) unverified.
+simulated population. No score verifies the
+[population goal](PROJECT_ARCHITECTURE.md#scale-target).
 
 ## Running A Suite
 
@@ -15,8 +15,8 @@ From the repository root in Windows PowerShell, use the
 [development prerequisites](LOCAL_DEVELOPMENT.md#requirements). Planning,
 import and comparison need the pinned .NET SDK. Live runs also need Docker
 Desktop with Linux containers, the profile's CPU and memory and free
-[load ports](MANUAL_TESTING.md#load-tooling). Client and live tasks also need the
-[client build tools](LOCAL_DEVELOPMENT.md#build-the-client), a signed-in
+[load ports](MANUAL_TESTING.md#load-tooling). Client and live tasks also need
+the [client build tools](LOCAL_DEVELOPMENT.md#build-the-client), a signed-in
 desktop and a closed Unity Editor for this checkout. No manual Unity Editor
 steps apply.
 
@@ -54,11 +54,12 @@ Before each attempt the runner waits until other programs together use at most
 one processor and 5 percent of the graphics card. That takes some ten seconds
 on a quiet computer. After two hours of waiting the run ends with exit code 2,
 and Resume continues it. Every attempt also records what other programs used
-during its load. An attempt above the same limits is `disturbed`: it stays in
-the record, does not count, and is measured again. After three disturbed
-attempts of one sample the run ends in the same way. The load of other
-programs alone decides this, never the result, and a critical error counts
-anyway.
+during its load. An attempt above the same limits, or without that record, is
+`disturbed`: it stays in the run, does not count, and is measured again. So is
+a setup that failed above the limits. After three disturbed attempts of one
+sample the run ends in the same way. The load of other programs alone decides
+this, never the result, and a critical error counts anyway. An open Unity
+Editor counts as another program.
 
 An idle desktop of the reference computer uses 0.3 processors. At 1.3 the load
 generator fell behind twice as far among 1,000 players, and the tick p99 rose
@@ -124,9 +125,10 @@ the attempt counts as a failed setup and Resume measures it again.
 
 A run is invalid with another resolution, a frame limit, a graphics card
 that the host did not report or a player from another source. On a host with
-two graphics cards, give the player the same one in Windows every time. The generator and the services share
-the host with the player, so the result describes this host. The limits hold
-for the fixed [reference hardware](BENCHMARK_PLAN.md#calibration-targets).
+two graphics cards, give the player the same one in Windows every time. The
+generator and the services share the host with the player, so the result
+describes this host. The limits hold for the reference computer of the
+[suite](#suite-contract).
 A comparison refuses another graphics card, driver, bot build or
 measurement script. A changed player is what it compares. The player's log
 and the raw result stay in `artifacts/load/benchmark-<attempt-id>/`.

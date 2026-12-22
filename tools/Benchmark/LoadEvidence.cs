@@ -64,11 +64,22 @@ internal static class LoadEvidence
         return attempt;
     }
 
+    internal static string Disturbance(string folder, Attempt attempt) =>
+        Report.LoadWarning(Path.Combine(folder, attempt.Id, "background.json")) == Report.HighLoad
+            ? "disturbed by other programs" : "what other programs used is unknown";
+
     // Whatever else used the computer, a critical error is the game's own and stays measured.
     internal static bool WasDisturbed(string folder, Attempt attempt)
     {
         string directory = Path.Combine(folder, attempt.Id);
-        if (Report.LoadWarning(Path.Combine(directory, "background.json")) != Report.HighLoad)
+        bool relevant = Report.LoadWarning(Path.Combine(directory, "background.json")) switch
+        {
+            Report.HighLoad => attempt.Status is "measured" or "invalid" or "setup-failed",
+            // A setup that failed early has no samples and nothing to do with other programs.
+            Report.MissingLoad => attempt.Status is "measured" or "invalid",
+            _ => false
+        };
+        if (!relevant)
         {
             return false;
         }

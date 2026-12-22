@@ -45,7 +45,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
             if (attempt.Status is not ("measured" or "invalid" or "critical"))
             {
-                string outcome = attempt.Status == Execution.Disturbed ? "disturbed by other programs" : attempt.Status + ", not measured";
+                string outcome = attempt.Status == Execution.Disturbed ? LoadEvidence.Disturbance(folder, attempt) : attempt.Status + ", not measured";
                 unmeasured.Add($"{attempt.Sample.TaskId} attempt {attempt.Id[..8]}: {outcome}. " +
                     $"See artifacts/load/benchmark-{attempt.Id}/.");
                 continue;

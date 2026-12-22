@@ -49,29 +49,29 @@ function Start-IntegratedPlayers {
     }
     Wait-IntegratedMarker "BenchA.ready" 150
     Wait-IntegratedMarker "BenchB.ready" 150
-    Start-BackgroundMonitor
     Set-IntegratedMarker "admit"
 }
 
-# The first cleanup step, while the services still run: what else used the machine during the
-# steady load, whether a service ended before the players noticed, and whether a player failed.
-function Complete-IntegratedEvidence {
-    $go = Join-Path $runFolder "go"
-    try {
-        if (Test-Path -LiteralPath $go) {
+# The first cleanup step, while the services still run: whether a service ended before the players
+# noticed, and whether a player failed.
+function Save-IntegratedFailure {
+    if (Test-Path -LiteralPath (Join-Path $runFolder "go")) {
+        try {
             Assert-ServicesAlive $runFolder ([ordered]@{ SimulationWorker = $worker; GameService = $gameService; SocialService = $social }) "during the run"
             Save-PlayerFailure $runFolder $proxy
-            $ended = Join-Path $runFolder "steady.ended"
-            $until = if (Test-Path -LiteralPath $ended) { [IO.File]::GetLastWriteTimeUtc($ended) } else { [DateTime]::UtcNow }
-            Save-BackgroundLoad $runFolder ([IO.File]::GetLastWriteTimeUtc($go)) $until
+        }
+        catch {
+            # The crash marker says it to the engine.
+            Write-Step "WARNING: $($_.Exception.Message)"
         }
     }
-    catch {
-        # The crash marker or the missing load says it to the engine.
-        Write-Step "WARNING: $($_.Exception.Message)"
-    }
-    finally {
-        if ($null -ne $script:monitor) { $null = Stop-LoadMonitor $script:monitor }
+}
+
+# When the steady load began and ended, as far as it came.
+function Get-IntegratedTimes {
+    foreach ($name in "go", "steady.ended") {
+        $path = Join-Path $runFolder $name
+        if (Test-Path -LiteralPath $path) { [IO.File]::GetLastWriteTimeUtc($path) }
     }
 }
 

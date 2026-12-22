@@ -399,29 +399,15 @@ function Measure-OtherPrograms([int]$Seconds) {
     }
 }
 
-# Samples what other programs use while the load runs. Everything below the engine belongs to the
-# run, also the players and the generator of a live run.
-function Start-BackgroundMonitor {
-    $script:monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") (Join-Path $repositoryRoot "src\Client") $(if ($OwnerProcessId) { $OwnerProcessId } else { $PID })
-}
-
-# A cleanup step: background.json with what other programs used during the steady load.
-function Save-SteadyLoad {
-    try {
-        $report = Join-Path $runFolder "generator-report.json"
-        if (Test-Path -LiteralPath $report) {
-            $times = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-            if ($times.steadyStartedAt -and $times.steadyEndedAt) {
-                Save-BackgroundLoad $runFolder (ConvertFrom-UtcText $times.steadyStartedAt) (ConvertFrom-UtcText $times.steadyEndedAt)
-            }
+# When the steady load of a server run began and ended, or nothing when it never did.
+function Get-SteadyTimes {
+    $report = Join-Path $runFolder "generator-report.json"
+    if (Test-Path -LiteralPath $report) {
+        $times = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+        if ($times.steadyStartedAt -and $times.steadyEndedAt) {
+            ConvertFrom-UtcText $times.steadyStartedAt
+            ConvertFrom-UtcText $times.steadyEndedAt
         }
-    }
-    catch {
-        # The missing file says it to the engine.
-        Write-Step "WARNING: $($_.Exception.Message)"
-    }
-    finally {
-        $null = Stop-LoadMonitor $monitor
     }
 }
 
@@ -600,9 +586,9 @@ try {
         }
 
         Assert-LoadActive
-        # A live run samples from the moment its players are ready.
-        if ($BenchmarkId -and -not $Integrated) {
-            Start-BackgroundMonitor
+        if ($BenchmarkId) {
+            # Everything below the engine belongs to the run, also the players and the generator of a live run.
+            $monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") (Join-Path $repositoryRoot "src\Client") $(if ($OwnerProcessId) { $OwnerProcessId } else { $PID })
         }
         $workerLog = Join-Path $runFolder "simulation-worker.log"
         $generatorLog = Join-Path $runFolder "generator.log"
@@ -818,7 +804,15 @@ finally {
     # A failed cleanup is not a measured failure. The benchmark engine cleans up what is left when
     # cleanup-complete is missing.
     $cleanupFailures = Invoke-LoadCleanup @(
-        { if ($Integrated) { Complete-IntegratedEvidence } elseif ($null -ne $monitor) { Save-SteadyLoad } },
+        { if ($Integrated) { Save-IntegratedFailure } },
+        {
+            if ($null -ne $monitor) {
+                $steady = @()
+                try { $steady = @(if ($Integrated) { Get-IntegratedTimes } else { Get-SteadyTimes }) }
+                catch { Write-Step "WARNING: the time of the steady load is unknown. $($_.Exception.Message)" }
+                Complete-LoadMonitor $monitor $runFolder $steady[0] $steady[1]
+            }
+        },
         { Stop-StackProcess $generator "StackStressGenerator" },
         { Stop-StackProcess $social "SocialService" },
         { Stop-StackProcess $worker "SimulationWorker" },
