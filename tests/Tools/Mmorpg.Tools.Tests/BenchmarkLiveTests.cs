@@ -111,6 +111,18 @@ public sealed class BenchmarkLiveTests : IDisposable
         Assert.Equal((Verdict.Failed, true), (report.Status, report.Unfinished));
         Assert.Equal(["BenchB did not finish. Turn timed out."], report.Issues);
 
+        // A failure after the load leaves the generator's own summary, which nothing has judged yet.
+        File.Copy(Path.Combine(RepositoryPaths.Root, "tools/load/baselines/smoke.json"), Path.Combine(raw, "summary.json"));
+        Assert.Equal(Verdict.Failed, LiveReport.Read(RepositoryPaths.Root, live, raw, 0).Status);
+        File.Delete(Path.Combine(raw, LiveEvidence.PlayerFailed));
+        Assert.Equal(Verdict.Incomplete, LiveReport.Read(RepositoryPaths.Root, live, raw, 4).Status);
+        File.WriteAllText(Path.Combine(raw, LiveEvidence.PlayerFailed), "BenchB did not finish. Turn timed out.");
+        Files.Write(Path.Combine(raw, "network-proxy.json"), new { clientToServer = new { latenessMs = new { p99 = 1.9 } }, serverToClient = new { } });
+        Assert.Equal(Verdict.Failed, LiveReport.Read(RepositoryPaths.Root, live, raw, 0).Status);
+        Files.Write(Path.Combine(raw, "network-proxy.json"), new { clientToServer = new { }, serverToClient = new { latenessMs = new { p99 = 2.1 } } });
+        var late = LiveReport.Read(RepositoryPaths.Root, live, raw, 0);
+        Assert.Equal((Verdict.Invalid, false), (late.Status, late.Unfinished));
+
         var score = Score(Read(report with { Id = "id" }));
         Assert.Equal((Verdict.Failed, 0m), (score.Verdict, score.Score));
 
@@ -122,6 +134,19 @@ public sealed class BenchmarkLiveTests : IDisposable
         Assert.Equal(Verdict.Critical, crash.Verdict);
         Assert.Equal(["Live run crashed. BenchA crashed with exit code 5."], crash.Reasons);
     }
+
+    [Theory]
+    [InlineData(0, "Passed", 0)]
+    [InlineData(1, "Failed", 1)]
+    [InlineData(1, "Critical", 1)]
+    [InlineData(1, "Invalid", 4)]
+    [InlineData(4, "Invalid", 4)]
+    [InlineData(4, "Incomplete", 2)]
+    [InlineData(0, "Incomplete", 2)]
+    [InlineData(2, "Passed", 2)]
+    [InlineData(3, "Critical", 3)]
+    public void OnlyCompleteEvidenceCountsAndALeftStackEndsTheRun(int code, string status, int outcome) =>
+        Assert.Equal(outcome, Integrated.Outcome(code, Enum.Parse<Verdict>(status)));
 
     [Theory]
     [InlineData(null, 0, null)]

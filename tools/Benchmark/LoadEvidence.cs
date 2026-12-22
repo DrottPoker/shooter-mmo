@@ -137,6 +137,21 @@ internal static class LoadEvidence
         }
     }
 
+    // The generator writes a preliminary summary first. Only the judge that runs once everything has
+    // stopped sees the service logs and the counts of the proxy.
+    internal static bool Judged(string directory)
+    {
+        try
+        {
+            using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "generator-report.json")));
+            return report.RootElement.GetProperty("serviceLogs").ValueKind == JsonValueKind.Object;
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return false;
+        }
+    }
+
     internal static bool Missing(Exception ex) =>
         ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException;
 

@@ -144,10 +144,12 @@ players together. Reasons name the worse player as `player`. The `detail`
 values hold both.
 
 A player that cannot finish fails the task without points. A crash of a player
-or a service is critical. A generator, proxy or clock that falls behind makes
-the attempt invalid. The attempt is judged once, right after it, and the
-archived `integrated.json` is its evidence. The traces of both players stay in
-`artifacts/load/benchmark-<attempt-id>/`.
+or a service is critical. A generator or proxy that falls behind makes the
+attempt invalid. When the generator or the proxy ends early, evidence is missing
+or the clocks are too imprecise, the attempt is not measured. The run then stops
+and Resume measures it again. Each attempt is judged once, right after it, and
+the archived `integrated.json` is its evidence. The traces of both players stay
+in `artifacts/load/benchmark-<attempt-id>/`.
 
 ## Server Studies
 
@@ -497,9 +499,11 @@ nothing does, it writes `lock.json` beside the manifest with fingerprints of
 the resolved tasks, scenarios, networks, limits, live cases, engine version,
 activity floors and scoring. From then on the runner refuses the suite when
 any of them changes. Restore the input or put the change in a new suite
-version. Commit the lock with the manifest and never edit it. A released
-suite cannot load without one. Archived runs keep their resolved suite, so `-Rescore` still
-gives the original score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
+version. Raise the engine version with every change of what the client or live
+players do, because the lock covers only how they are judged. Commit the lock
+with the manifest and never edit it. A released suite cannot load without one.
+Archived runs keep their resolved suite, so `-Rescore` still gives the original
+score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
 
 Tasks refer to earlier dependencies, a load scenario and the activity
 counters it must exercise. Every requested bot must join and complete.

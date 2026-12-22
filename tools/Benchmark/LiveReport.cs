@@ -101,6 +101,10 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         var task = session.Task(trial);
         var attempt = new Attempt(new(task.Id, Integrated.Seed, 1), session.Id, code == 4 ? "invalid" : "measured", code);
         var observation = LoadEvidence.Read(raw, attempt, task, new(trial.Bots, "playing", 0, "", null), stamp);
+        if (observation.Verdict != Verdict.Critical && !LoadEvidence.Judged(raw))
+        {
+            observation = observation with { Verdict = Verdict.Incomplete, Reasons = ["The run ended before its final judgment."] };
+        }
         var checks = new List<Requirement>();
         void Check(string area, string key, double actual, double min, double max, string file) =>
             checks.Add(new(area, key, actual, min, max, file));
@@ -120,7 +124,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         if (status is not (Verdict.Critical or Verdict.Invalid) && stamp.Engine == LoadRunner.Version && LiveEvidence.Failure(raw) is { } failure)
         {
             // What the stopped stack left behind says nothing more.
-            return Finish() with { Status = Verdict.Failed, Issues = [failure], Unfinished = true };
+            return LiveEvidence.ProxyFellBehind(root, raw)
+                ? Finish() with { Status = Verdict.Invalid, Issues = ["The network proxy fell behind. " + failure] }
+                : Finish() with { Status = Verdict.Failed, Issues = [failure], Unfinished = true };
         }
         try
         {

@@ -170,14 +170,22 @@ internal static class Integrated
             Environment.MachineName, Configuration(root, suite))
         { Started = DateTime.UtcNow };
         var (code, report) = await Measure(root, runner, suite, session, attempt, Path.Combine(folder, attempt.Id), token);
-        if (code is not (0 or 1) || report.Status is not (Verdict.Incomplete or Verdict.Invalid))
+        int outcome = Outcome(code, report.Status);
+        if (outcome is 2 or 4)
         {
-            return code;
+            Console.Error.WriteLine(report.FirstFailure);
         }
-        // The load ran, but nothing shows how the players fared, or an instrument fell behind.
-        Console.Error.WriteLine(report.FirstFailure);
-        return report.Status == Verdict.Invalid ? 4 : 2;
+        return outcome;
     }
+
+    // A crash or a stack that could not be removed ends the run whatever the evidence says. Otherwise the
+    // load may have run without anything that shows how the players fared, or an instrument fell behind.
+    internal static int Outcome(int code, Verdict status) => code is 2 or 3 ? code : status switch
+    {
+        Verdict.Incomplete => 2,
+        Verdict.Invalid => 4,
+        _ => code
+    };
 
     private static async Task<(int Code, LiveReport Report)> Measure(string root, LoadRunner runner, LiveSuite suite,
         LiveSession session, Attempt attempt, string archive, CancellationToken token)
@@ -208,7 +216,8 @@ internal static class Integrated
             Console.Error.WriteLine(ex.Message);
             code = File.Exists(Path.Combine(raw, "crash")) ? 3 : LiveEvidence.Failure(raw) != null ? 1 : 2;
         }
-        return (code, Judge(code));
+        // The saved result of the load decides, not the error that ended the command.
+        return (code, Judge(code == 4 ? 4 : 0));
     }
 
     internal static string Configuration(string root, LiveSuite suite) => Files.Fingerprint(new

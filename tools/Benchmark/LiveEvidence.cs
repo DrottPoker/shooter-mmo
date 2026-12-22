@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Mmorpg.Tools.NetworkImpairmentProxy;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -79,6 +80,22 @@ internal static class LiveEvidence
                 .Select(seconds => Measure(responses, new(1000, 0), seconds, 1, checks)).ToArray(),
             checks
         };
+    }
+
+    // The load tool judges the proxy only after a complete load, not when a player stopped it.
+    internal static bool ProxyFellBehind(string root, string raw)
+    {
+        double limit = StressQualityBoundary.Load(Path.Combine(root, StressLoadPlanRequest.DefaultQualityBoundaryPath))
+            .Rules.Single(r => r.Rule == "network_proxy_lateness_p99_ms").Limit;
+        try
+        {
+            var proxy = ProxyCountsReport.Parse(File.ReadAllText(Path.Combine(raw, "network-proxy.json")));
+            return new[] { proxy.ClientToServer, proxy.ServerToClient }.Any(d => d.DroppedOverflow > 0 || d.LatenessMs?.P99 > limit);
+        }
+        catch (Exception ex) when (LoadEvidence.Missing(ex))
+        {
+            return false;
+        }
     }
 
     // The nearest measured value, so a percentile is always one that a player had.
