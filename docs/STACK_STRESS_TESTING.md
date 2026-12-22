@@ -2933,6 +2933,16 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     unchanged. What the client itself still lacks, the frames of a first
     crowd's arrival and memory that comes back, is in
     [Crowd Performance](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance).
+15. **One slow session held up its whole heartbeat batch.** Fixed. In one
+    `playing-500` run on 2026-12-22 a session heartbeat waited 1.3 seconds for
+    one session while it held the others of its batch: 13 operations queued
+    for up to 1.95 seconds, and one ended with a lock timeout. A heartbeat and
+    a checkpoint now wait while they hold nothing, as
+    [Lock Order](GAME_SERVICE_MODULES.md#lock-order) describes. The full
+    benchmark suite afterwards, 18 runs with up to 1,000 players, logged no
+    lock wait, although another program used one core during 12 of them. The
+    queue was rare, so the integration tests that hold a session are the
+    proof. Left to find: why the first transaction was slow.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
