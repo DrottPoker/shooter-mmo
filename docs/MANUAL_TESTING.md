@@ -5920,7 +5920,7 @@ the Unity Editor of this checkout, games and browsers with video. No manual
 Unity Editor steps are required.
 
 ```powershell
-./tools/Benchmark.ps1 -Scenario client.crowd-100
+./tools/Benchmark.ps1 -Scenario client.crowd-250
 ./tools/Benchmark.ps1 -Scenario client.route-1000
 ./tools/Benchmark.ps1 -Dashboard
 ```
@@ -6015,7 +6015,7 @@ the services and the named project to be gone within two minutes.
 For a scored [live task](BENCHMARK.md#live-tasks), run:
 
 ```powershell
-./tools/Benchmark.ps1 -Scenario live.playing-100
+./tools/Benchmark.ps1 -Scenario live.playing-250
 ./tools/Benchmark.ps1 -Dashboard
 ```
 

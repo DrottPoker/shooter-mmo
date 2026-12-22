@@ -20,9 +20,20 @@ public sealed class BenchmarkSuiteTests
         var draft = Draft();
         Assert.False(draft.Definition.Released);
         Assert.Equal(1000, draft.Workloads["server.playing-1000"].Bots);
+        Assert.Equal(ResolvedSuite.MaximumPlayers, draft.Workloads["server.playing-2000"].Bots);
+        Assert.Equal(2000, draft.Workloads["server.login-burst-2000"].BurstAccounts);
         Assert.Equal(400, draft.Workloads["server.login-burst"].BurstAccounts);
         Assert.Equal(500, draft.Workloads["server.logout-burst"].BurstAccounts);
         Assert.Equal(Files.Fingerprint(draft), Files.Fingerprint(Draft()));
+    }
+
+    [Fact]
+    public void TheLargestPopulationIsTheConnectionCeilingOfTheWorker()
+    {
+        using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            RepositoryPaths.Root, "src", "Server", "SimulationWorker", "Config", "appsettings.json")));
+        Assert.Equal(ResolvedSuite.MaximumPlayers,
+            settings.RootElement.GetProperty("SimulationWorker").GetProperty("MaxConnections").GetInt32());
     }
 
     [Fact]
@@ -73,8 +84,17 @@ public sealed class BenchmarkSuiteTests
         Reject(suite with { Metrics = [.. suite.Metrics.Except(frames), .. frames.Select(m => m with { Area = null })] });
         Reject(suite with { Metrics = [.. suite.Metrics.Select(m => m == frames[0] ? m with { Weight = m.Weight - 1 } : m)] });
         Reject(suite with { Hardware = suite.Hardware with { Roles = ["server", "generator"] } });
+        // A category with metrics of its own needs all of their weight and an area that owns it.
+        var burst = suite.Metrics.Where(m => m.Category == "accounts").ToArray();
+        Assert.Equal(["burst_median_seconds", "burst_longest_seconds"], burst.Select(m => m.Name));
+        Reject(suite with { Metrics = [.. suite.Metrics.Except(burst[..1])] });
+        Reject(suite with { Metrics = [.. suite.Metrics.Except(burst), .. burst.Select(m => m with { Category = null })] });
+        Reject(suite with { Metrics = [.. suite.Metrics.Except(burst), .. burst.Select(m => m with { Category = "missing" })] });
+        Reject(suite with { Metrics = [.. suite.Metrics.Except(burst), .. burst.Select(m => m with { Category = "rendering" })] });
         Reject(suite with { Tasks = [suite.Tasks[0] with { Seeds = [] }] });
         Reject(suite with { Metrics = [suite.Metrics[0] with { Curve = [new(0, 0), new(1, 100)] }] });
+        // Meeting a limit is worth half of the points, so a curve cannot hand out more there.
+        Reject(suite with { Metrics = [.. suite.Metrics.Select(m => m == suite.Metrics[0] ? m with { Limit = 24 } : m)] });
         Assert.Throws<InvalidDataException>(() => Files.Id("../outside"));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Point>("""{"value":1,"value":2,"points":0}""", Files.Json));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Point>("""{"value":1,"points":0,"typo":1}""", Files.Json));

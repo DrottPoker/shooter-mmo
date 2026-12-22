@@ -1,0 +1,6 @@
+{
+  "description": "1,250 players on the reference playing workload, the largest population that the whole game with two clients lets in on one workstation.",
+  "scaleFrom": "playing-500",
+  "bots": 1250,
+  "pollThreads": 10
+}

@@ -71,6 +71,10 @@ internal sealed record Metric(string Name, string Unit, int Weight, bool LowerIs
     // The server when missing.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Area { get; init; }
+
+    // Scores only this category. Without one it scores every category of its area that has no metrics of its own.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Category { get; init; }
 }
 internal sealed record Category(string Name, string Area, int Weight);
 internal sealed record BenchmarkTask(string Id, string Category, int Difficulty, int Weight,
@@ -92,9 +96,13 @@ internal sealed record Suite(int Schema, string Version, bool Released, Hardware
 
     internal string AreaOf(BenchmarkTask task) => Categories.Single(c => c.Name == task.Category).Area;
 
-    internal Metric[] MetricsFor(string area) => [.. Metrics.Where(m => (m.Area ?? "server") == area)];
+    internal Metric[] MetricsFor(Category category)
+    {
+        Metric[] own = [.. Metrics.Where(m => m.Category == category.Name)];
+        return own.Length != 0 ? own : [.. Metrics.Where(m => m.Category == null && (m.Area ?? "server") == category.Area)];
+    }
 
-    internal Metric[] MetricsFor(BenchmarkTask task) => MetricsFor(AreaOf(task));
+    internal Metric[] MetricsFor(BenchmarkTask task) => MetricsFor(Categories.Single(c => c.Name == task.Category));
 }
 
 internal sealed record Workload(int Bots, string Profile, int BurstAccounts, string ScenarioHash, string? NetworkHash)
@@ -159,8 +167,11 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         foreach (var metric in suite.Metrics)
         {
             Require(metric != null && metrics.Add(metric.Name) && suite.Areas.ContainsKey(metric.Area ?? "server") &&
+                (metric.Category == null || categories.TryGetValue(metric.Category, out var owner) && owner.Area == (metric.Area ?? "server")) &&
                 (metric.Area == "client" ? ClientEvidence.Metrics.GetValueOrDefault(metric.Name) == metric.Unit && metric.LowerIsBetter
                 : metric.Area == LiveEvidence.Area ? LiveEvidence.Metrics.GetValueOrDefault(metric.Name) == metric.Unit && metric.LowerIsBetter
+                : LoadEvidence.BurstMetrics.TryGetValue(metric.Name, out string? unit)
+                    ? metric.Category != null && unit == metric.Unit && metric.LowerIsBetter
                 : rules.TryGetValue(metric.Name, out var rule) &&
                 metric.Unit == rule.Unit && !StressQualityBoundary.ValidityRules.Contains(metric.Name) &&
                 metric.LowerIsBetter == (StressQualityBoundary.KnownRules[metric.Name].Kind == StressRuleKind.Maximum)),
@@ -171,10 +182,13 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             Require(metric.Curve[^1].Points - metric.Curve[0].Points == direction * 100 &&
                 metric.Curve.Zip(metric.Curve.Skip(1)).All(pair => pair.First.Value < pair.Second.Value &&
                     (pair.Second.Points - pair.First.Points) * direction >= 0), $"Invalid curve for {metric.Name}.");
+            // So a task that passes scores at least this, and one that fails at most this.
+            Require(Scoring.Points(metric, metric.Limit) == Scoring.PassPoints,
+                $"The curve of {metric.Name} must give {Scoring.PassPoints} points at its limit.");
         }
-        foreach (string area in suite.Areas.Keys)
+        foreach (var category in suite.Categories)
         {
-            CheckWeights(suite.MetricsFor(area).Select(m => m.Weight), area + " metrics");
+            CheckWeights(suite.MetricsFor(category).Select(m => m.Weight), category.Name + " metrics");
         }
 
         var live = suite.Areas.ContainsKey(LiveEvidence.Area) ? LiveSuite.Read(root, suite.Version, suiteDirectory) : null;
@@ -200,6 +214,8 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
                 task.TimeoutSeconds > task.WarmupSeconds + task.DurationSeconds + task.RecoverySeconds && task.TimeoutSeconds <= 172800,
                 $"Invalid seeds or timings for {task.Id}.");
             var category = categories[task.Category];
+            Require(suite.MetricsFor(task).All(m => !LoadEvidence.BurstMetrics.ContainsKey(m.Name)) || task.Activity.Contains("burst"),
+                $"{task.Id} has no burst to measure.");
             levels[task.Difficulty - 1] += task.Weight * category.Weight * suite.Areas[category.Area];
             workloads.Add(task.Id, category.Area switch
             {
@@ -225,6 +241,9 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         return new(suite, Files.Hash(boundary), workloads) { Live = live == null ? null : Integrated.Configuration(root, live) };
     }
 
+    // The connection ceiling of the worker's checked-in settings.
+    internal const int MaximumPlayers = 2000;
+
     private static Workload ResolveWorkload(string root, BenchmarkTask task)
     {
         string scenarioPath = Path.Combine(root, "tools", "load", "scenarios", Files.Id(task.Scenario) + ".json");
@@ -233,7 +252,7 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             StressLoadPlanRequest.DefaultQualityBoundaryPath, DurationSeconds: task.DurationSeconds,
             Network: Files.Id(task.Network)), root);
         int bots = scenario.Generator["bots"];
-        Require(bots is >= 1 and <= 1000 && (plan.NeedsGameService ||
+        Require(bots is >= 1 and <= MaximumPlayers && (plan.NeedsGameService ||
             task.Weight == 0 && plan.Workload == "chat" && task.RecoverySeconds == 0 && task.WarmupSeconds == 0),
             "Expected a full-stack load or isolated chat within the connection ceiling.");
         int burst = BurstAccounts(scenario);
@@ -323,10 +342,12 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             StressLoadPlanRequest.DefaultQualityBoundaryPath, DurationSeconds: task.DurationSeconds), root);
         bool route = (scenario.WorldId, scenario.ShardId) == ("development-world-2", "local-shard-1");
         int bots = scenario.Generator["bots"];
-        Require(bots is >= 1 and <= 1000 && scenario.Mode == StressRunMode.FullStack && scenario.Network == null &&
+        // The client itself and the slots that GameService keeps free of these bots.
+        const int Reserved = 9;
+        Require(bots is >= 1 and <= MaximumPlayers - Reserved && scenario.Mode == StressRunMode.FullStack && scenario.Network == null &&
             scenario.Workload == StressWorkloadProfile.Lifecycle &&
             (route || (scenario.WorldId, scenario.ShardId) == ("development-world-1", "local-shard-2")),
-            $"{task.Id} needs the stress arena or the town route and at most 1,000 bots.");
+            $"{task.Id} needs the stress arena or the town route and at most {MaximumPlayers - Reserved} bots.");
         int mobs = scenario.WorldVariant?.Areas.Sum(a => a.Count) ?? 0;
         List<string> required = ["shown"];
         if (mobs > 0)

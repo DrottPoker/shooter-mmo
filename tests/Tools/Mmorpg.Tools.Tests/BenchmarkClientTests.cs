@@ -107,6 +107,7 @@ public sealed class BenchmarkClientTests : IDisposable
     {
         var crowd = suite.Workloads["client.crowd-1000"];
         Assert.Equal((1000, 0, ClientEvidence.Standing), (crowd.Bots, crowd.Mobs, crowd.Profile));
+        Assert.Equal(1500, suite.Workloads["client.crowd-1500"].Bots);
         var mobs = suite.Workloads["client.crowd-mobs-1000"];
         Assert.Equal((1000, 200, ClientEvidence.Standing), (mobs.Bots, mobs.Mobs, mobs.Profile));
         var route = suite.Workloads["client.route-1000"];
@@ -115,10 +116,10 @@ public sealed class BenchmarkClientTests : IDisposable
         void Reject(string id, Func<BenchmarkTask, BenchmarkTask> change) =>
             Assert.Throws<InvalidDataException>(() => ResolvedSuite.Resolve(RepositoryPaths.Root,
                 suite.Definition with { Tasks = [.. suite.Definition.Tasks.Select(t => t.Id == id ? change(t) : t)] }));
-        Reject("client.crowd-100", t => t with { WarmupSeconds = 2 });
-        Reject("client.crowd-100", t => t with { Network = "wifi" });
-        Reject("client.crowd-100", t => t with { Scenario = "smoke" });
-        Reject("client.crowd-100", t => t with { Activity = ["shown", "mobs"] });
+        Reject("client.crowd-250", t => t with { WarmupSeconds = 2 });
+        Reject("client.crowd-250", t => t with { Network = "wifi" });
+        Reject("client.crowd-250", t => t with { Scenario = "smoke" });
+        Reject("client.crowd-250", t => t with { Activity = ["shown", "mobs"] });
         Reject("client.crowd-mobs-1000", t => t with { Activity = ["shown"] });
     }
 

@@ -34,7 +34,7 @@ internal sealed record LiveSuite(string Version, Dictionary<string, int> Roles, 
         {
             Files.Id(name);
             var roles = trial.Roster(root);
-            if (trial.Seconds is < 30 or > 2100 || trial.Bots is < 4 or > 998 ||
+            if (trial.Seconds is < 30 or > 2100 || trial.Bots is < 4 or > ResolvedSuite.MaximumPlayers - 2 ||
                 suite.Target.Contains(name) && !suite.Roles.All(r => roles.GetValueOrDefault(r.Key) == r.Value))
             {
                 throw new InvalidDataException($"Invalid population or duration for {name}.");

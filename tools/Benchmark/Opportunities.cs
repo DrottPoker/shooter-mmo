@@ -27,7 +27,8 @@ internal static class Opportunities
         {
             return Rank(run.Live);
         }
-        if (run.Suite is not { } suite || run.Report.Scores is not { } card)
+        // Another engine lost its points by other rules.
+        if (run.Suite is not { } suite || run.Report.Scores is not { } card || run.Execution?.Environment.Engine is { } engine && engine != LoadRunner.Version)
         {
             return [];
         }
@@ -50,17 +51,17 @@ internal static class Opportunities
         }
         var scored = card.Tasks.Where(t => t.Score.HasValue && !unfinished.Contains(t.Id)).Select(t => (Score: t, Task: tasks[t.Id],
             Share: Share(definition, tasks[t.Id]), Causes: Causes(t, definition.MetricsFor(tasks[t.Id]), run.Report.Observations))).ToArray();
-        foreach (var group in scored.Where(t => t.Causes.Length == 1 && definition.Metrics.All(m => m.Name != t.Causes[0]))
+        foreach (var group in scored.Where(t => t.Causes.Length == 1 && definition.MetricsFor(t.Task).All(m => m.Name != t.Causes[0]))
             .GroupBy(t => t.Causes[0]))
         {
             findings.Add(new(Kind(group.Key), $"Fix {group.Key}",
-                group.Sum(t => t.Share * 0.6m), [.. group.Select(t => t.Score.Id)], ["Passing the task recovers these points."],
+                group.Sum(t => PassLoss(t.Score, t.Share)), [.. group.Select(t => t.Score.Id)], ["Passing the task recovers these points."],
                 [.. group.SelectMany(t => t.Score.Reasons.Select(r => $"{t.Score.Id}: {r}"))], []));
         }
         foreach (var task in scored.Where(t => t.Causes.Length > 1))
         {
             string[] reasons = [.. task.Score.Reasons.Where(r => r != GenericFailure)];
-            findings.Add(new(task.Causes.Min(Kind), $"Pass {task.Score.Id}, which misses several requirements", task.Share * 0.6m,
+            findings.Add(new(task.Causes.Min(Kind), $"Pass {task.Score.Id}, which misses several requirements", PassLoss(task.Score, task.Share),
                 [task.Score.Id], ["All of these must be met before the pass points return."],
                 [.. reasons, .. task.Causes.Where(c => !reasons.Any(r => Cause(r) == c))], []));
         }
@@ -73,7 +74,7 @@ internal static class Opportunities
             List<string> hypotheses = [];
             foreach (var (score, task, share, causes) in scored)
             {
-                // Another area's metric.
+                // The metric of another area or category.
                 if (!score.Metrics.TryGetValue(metric.Name, out var distribution))
                 {
                     continue;
@@ -81,14 +82,14 @@ internal static class Opportunities
                 decimal value = distribution.Median;
                 decimal points = Scoring.Points(metric, value);
                 bool blocks = causes.Length == 1 && causes[0] == metric.Name;
-                decimal loss = share * ((blocks ? 0.6m : 0) + 0.4m * metric.Weight / 100 * (100 - points) / 100);
+                decimal loss = share * metric.Weight / 100 * (100 - points) / 100 + (blocks ? PassLoss(score, share) : 0);
                 if (loss == 0 && !blocks)
                 {
                     continue;
                 }
                 gain += loss;
                 affected.Add(score.Id);
-                next.Add(Next(score.Id, metric, value, points, share, blocks));
+                next.Add(Next(score, metric, value, points, share, blocks));
                 measured.Add($"{score.Id}: {metric.Name} {Number(value)} {metric.Unit}" +
                     (metric.Name == "simulation_tick_p99_ms" ? ", a histogram upper bound" : ""));
                 Explain(score, metric.Name, measured, hypotheses);
@@ -102,9 +103,14 @@ internal static class Opportunities
         return [.. findings.OrderBy(f => f.Kind).ThenByDescending(f => f.Gain ?? decimal.MaxValue).ThenBy(f => f.Title, StringComparer.Ordinal)];
     }
 
+    // The performance points that a failed task holds back until it passes.
+    private static decimal PassLoss(TaskScore task, decimal share) =>
+        task.Verdict == Verdict.Failed ? share * task.Score!.Value * (1 - Scoring.FailedShare) / Scoring.FailedShare / 100 : 0;
+
     // A missed count is lost or wrong work. A missed time or rate is slow work.
     private static FindingKind Kind(string cause) =>
         ClientEvidence.Metrics.ContainsKey(cause) || LiveEvidence.Metrics.ContainsKey(cause) ||
+        LoadEvidence.BurstMetrics.ContainsKey(cause) ||
         // The live checks end in their unit.
         Regex.IsMatch(cause, @"\Aplayer\.\w+(Ms|Percent)\z") ||
         StressQualityBoundary.KnownRules.TryGetValue(cause, out var rule) && rule.Unit != "count"
@@ -163,16 +169,19 @@ internal static class Opportunities
             : reason.StartsWith(first + " count ", StringComparison.Ordinal) ? $"the low {first} count" : reason;
     }
 
-    private static string Next(string id, Metric metric, decimal value, decimal points, decimal share, bool blocks)
+    private static string Next(TaskScore task, Metric metric, decimal value, decimal points, decimal share, bool blocks)
     {
+        string id = task.Id;
+        // A failed task gains only its share until it passes.
+        decimal earned = share * (task.Verdict == Verdict.Failed ? Scoring.FailedShare : 1);
         var knots = metric.LowerIsBetter
             ? metric.Curve.Where(p => p.Value < value && p.Points > points).OrderByDescending(p => p.Value)
             : metric.Curve.Where(p => p.Value > value && p.Points > points).OrderBy(p => p.Value);
         string sign = metric.LowerIsBetter ? "at most" : "at least";
         string text = knots.FirstOrDefault() is { } knot
-            ? $"{id}: {sign} {Number(knot.Value)} {metric.Unit} gives {Gain(share * 0.4m * metric.Weight / 100 * (knot.Points - points) / 100)} points"
+            ? $"{id}: {sign} {Number(knot.Value)} {metric.Unit} gives {Gain(earned * metric.Weight / 100 * (knot.Points - points) / 100)} points"
             : $"{id}: at full performance points";
-        return blocks ? $"{text}, {sign} {Number(metric.Limit)} {metric.Unit} in every sample passes the task and gives {Number(share * 0.6m)} more" : text;
+        return blocks ? $"{text}, {sign} {Number(metric.Limit)} {metric.Unit} in every sample passes the task and gives {Number(PassLoss(task, share))} more" : text;
     }
 
     // The breakdown is measured. That a cheaper phase would move the metric is a guess until tested.

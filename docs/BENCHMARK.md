@@ -35,9 +35,9 @@ manifest order.
 | Selection | Runs | Time on the development workstation |
 | --- | --- | --- |
 | `-Quick` | The smoke task once, to check an edit | 1.5 minutes, 2.5 with a build |
-| `-Standard` | Every weighted task once, to evaluate an optimization | About 45 minutes, calculated from one repetition of each area |
-| `-Full` | Every weighted task with all repetitions | About 130 minutes, the sum of both areas |
-| `-Server`, `-Client` | The weighted tasks of one area with all repetitions | 91 and 40 minutes. The first client run of a commit also builds the player, about 12 minutes. |
+| `-Standard` | Every weighted task once, to evaluate an optimization | A little over 2 hours, calculated from one attempt of each task |
+| `-Full` | Every weighted task with all repetitions | 6.5 to 7 hours, the sum of the three areas |
+| `-Server`, `-Client`, `-Live` | The weighted tasks of one area with all repetitions | About 3 hours, 45 minutes and 3 hours. The first client or live run of a commit also builds the player, about 12 minutes. |
 | `-Category <name>` | The weighted tasks of one category | By its tasks |
 | `-Scenario <id>` | One task with all repetitions | By the task |
 | `-Study <name>`, `-Endurance` | A [diagnostic study](#server-studies) | See `-PlanStudy` |
@@ -88,6 +88,19 @@ diagnostics. The runner archives available evidence before retrying Compose
 cleanup. If that cleanup fails, the command reports the error and the saved
 run still records any crash or completed judgment. Keep service logs private.
 
+## Server Tasks
+
+| Task | Load | What it asks |
+| --- | --- | --- |
+| `server.smoke` | 10 bots that move items | Does the stack work at all |
+| `server.playing-500`, `-1000`, `-1500`, `-2000` | The reference mix spread over the World for 300 seconds | How far one worker is from its limit as its Shard fills to the connection ceiling |
+| `server.battle-500` | 500 fighters and 200 wolves on one field of 40 m | Whether everyone still moves smoothly when everyone sees everyone |
+| `server.login-burst-2000` | A full Shard logs in at the same moment | How long players wait after a restart |
+
+The first three rows score the tick p99, the input acknowledgement and the
+update rate of nearby players. The login burst scores the median and the
+longest wait instead. Never shorten it with a weaker password hash.
+
 ## Client Tasks
 
 Standard, Full and `-Client` include the client tasks of the suite. Quick has
@@ -104,7 +117,7 @@ Leave its window open and do not use the computer meanwhile.
 
 | Task | Player sees | Scored frames |
 | --- | --- | --- |
-| `client.crowd-100` to `-1000` | 100, 250, 500 or 1,000 dressed bots in the stress arena | 60 seconds standing |
+| `client.crowd-250` to `-1500` | 250, 500, 1,000 or 1,500 dressed bots in the stress arena | 60 seconds standing |
 | `client.crowd-mobs-1000` | 1,000 bots and 200 walking Mobs | 60 seconds standing |
 | `client.route-1000` | 1,000 bots and four wolves around the town | The live steps of the [client route](#client-route): inventory, walking, turning and combat |
 
@@ -144,13 +157,15 @@ card and the processor room for the rest. Leave both windows open.
 
 | Task | Players | Load |
 | --- | --- | --- |
-| `live.playing-100`, `-250`, `-500` | 100, 250 or 500 | 120 seconds of normal play |
-| `live.playing-1000` | 1,000 | 300 seconds of normal play |
+| `live.playing-250`, `-500` | 250 or 500 | 120 seconds of normal play |
+| `live.playing-1000`, `-1250` | 1,000 or 1,250 | 300 seconds of normal play |
 | `live.churn-1000` | 900 to 1,000 | 300 seconds while 10 percent of the bots cycle each minute |
 | `live.poor-network-1000` | 1,000 | 300 seconds on the poor network profile |
 
 Both players repeat a turn, a change of sword and a heal from the first
-encounter until the load ends. Three metrics score:
+encounter until the load ends. A player uses an ability that the server
+refused again, as a person would, and the whole wait counts. Three metrics
+score:
 
 * `world_response_p95_percent` is the time from the input until the frame that
   shows the server's answer, for turns and heals.
@@ -160,7 +175,8 @@ encounter until the load ends. Three metrics score:
   for lack of snapshots, for the worse of both players.
 
 The first two are the 95th percentile over both players in percent of the
-response budget of the network profile, so 100 is the limit on every network.
+response budget of the network profile. The budget is the hard limit of a live
+case. A scored task passes at half of it.
 A task also needs every check of [Reading Integrated Evidence](#reading-integrated-evidence)
 and at least 10 turns, 5 changes of sword and one heal per minute from the two
 players together. Reasons name the worse player as `player`. The `detail`
@@ -193,11 +209,12 @@ can also reuse weighted tasks. It never yields an official score.
 ```
 
 * **Scaling** holds the role mix, World variant, seed and 300 steady seconds
-  constant at 100, 250, 500, 750 and 1,000 players. Admission and poll thread
-  counts come from the individual scenarios. Check the observed role counts,
-  completed bots and activity alongside cost per active player. Use the
-  [paired replication layouts](STACK_STRESS_TESTING.md#replication-benchmark)
-  to distinguish population from density.
+  constant at 100, 250, 500, 750, 1,000, 1,500 and 2,000 players. Admission and
+  poll thread counts come from the individual scenarios. Check the observed
+  role counts, completed bots and activity alongside cost per active player.
+  Use the [paired replication
+  layouts](STACK_STRESS_TESTING.md#replication-benchmark) to distinguish
+  population from density.
 * **Extremes** covers synchronized [melee](STACK_STRESS_TESTING.md#playing-scale),
   town trading, mixed item transfers and contested loot, worker-only shard
   chat, login and logout bursts, and the 60-second GameService outage.
@@ -319,11 +336,11 @@ evidence. The separate `artifacts/benchmarks/integrated/<id>` directory
 contains `integrated.json` and `report.html`. Read the first failure and
 its source, then the checks for each area. The chart includes clock
 uncertainty, prediction where observed, worker processing, time from
-delivery to display and the longest gap over one second. Scores are provisional
-percentages of measured checks within each area. A partial set of checks
-can have high percentages. Missing evidence, failed integrity checks
+delivery to display and the longest gap over one second. A single case has no
+score. It tells how many requirements it met in each area, which can be most
+of them in a run that plays badly. Missing evidence, failed integrity checks
 or a single missed requirement still block capacity. Only the
-[live tasks](#live-tasks) of a suite enter its weighted score.
+[live tasks](#live-tasks) of a suite have a score.
 
 * **Server** uses the [load verdict](STACK_STRESS_TESTING.md#quality-boundary)
   with its profile adjustments and the population and activity checks above.
@@ -408,7 +425,9 @@ A pause of the whole computer counts against the server, for example as a tick
 resynchronization or one slow operation. Compare `pollLateness.maximumMs` in
 the sample's `generator-report.json` with `tickLag.maximumMs` in its
 `worker-performance.jsonl`. When both jumped at the same time, the host
-paused. Keep the result and measure again on a quiet host.
+paused. Keep the result and measure again on a quiet host. When only the
+generator was late, look at `collectionPause` beside it: how long garbage
+collections stopped the generator in each second.
 
 Under `artifacts/benchmarks/runs/<id>/`, `manifest.json` holds the resolved
 tasks and input fingerprints, `execution.json` records the environment and
@@ -487,13 +506,14 @@ bounds.
 
 The dashboard ranks where a run lost points, correctness first, then missing
 evidence, then optimizations by points. Points are parts of the suite's 100.
-Each lost point belongs to one finding, so the gains add up to the whole
-loss and each gain is an upper bound. When a task misses several
-requirements, its pass points form a finding of their own, because meeting
-one of them does not recover any. Lost or wrong work outranks slow work. The
-next threshold is the next point on the metric's curve. Measured lines repeat
-saved numbers. Hypotheses name a likely cause to profile and are not evidence.
-A single live case has no weights, so its findings carry no points.
+Each lost point belongs to one finding, so the gains add up to the whole loss
+and each gain is an upper bound. The half that a failed task holds back are its
+pass points. When it misses several requirements, they form a finding of their
+own, because meeting one of them does not recover any. Lost or wrong work
+outranks slow work. The next threshold is the next point on the metric's curve.
+Measured lines repeat saved numbers. Hypotheses name a likely cause to profile
+and are not evidence. A single live case has no weights, so its findings carry
+no points.
 
 ### Importing Earlier Results
 
@@ -545,16 +565,18 @@ the current source:
 | Something the bots or live players use, such as the login, Development World 2, the sword or the heal | Tasks can fail until the bots or players follow the game. Players that must do something else need a new suite version. |
 | Tasks, scenarios, limits or scoring | The runner and CI refuse the suite. Use a new suite version. |
 
-Tasks refer to earlier dependencies, a load scenario and the activity
-counters it must exercise. Every requested bot must join and complete.
-Mixed-role play also requires both abilities, movement, gathering and sales.
-Each activity has a [minimum rate](../tools/Benchmark/ActivityFloor.cs) per
-player and minute, well below every healthy run, so a population that mostly
-stands idle fails. A burst
-must finish all accounts on time. Warmup, steady duration and timeout are in
-seconds. Each metric names its area. Weights total 100 within each category,
-area and metric group.
-The effective shares across the six difficulties must match the manifest.
+Tasks refer to earlier dependencies, a load scenario and the activity counters
+it must exercise. Every requested bot must join and complete. Mixed-role play
+also requires both abilities, movement, gathering and sales. Each activity has
+a [minimum rate](../tools/Benchmark/ActivityFloor.cs) per player and minute,
+well below every healthy run, so a population that mostly stands idle fails.
+The Mobs of the World limit the fights, so the rates of fighters count at most
+250 of them. A burst must finish all accounts on time, and one that leaves an
+account out has no points, because turning players away must never score better
+than serving them slowly. Warmup, steady duration and timeout are in seconds.
+Each metric names its area. Weights total 100 within each category, area and
+metric group. The effective shares across the six difficulties must match the
+manifest.
 
 The hardware of a suite names its reference computer by processor and graphics
 card. Another computer can run the suite, but its results carry a warning and
@@ -582,19 +604,35 @@ independently of any diagnostic score.
 
 ## Scoring
 
-For each task, score a pass as 100 and a failure as 0. Separately map each
-performance metric to 0-100 using fixed, direction-aware piecewise linear
-curves with capped endpoints. For example, a lower tick time earns more
-points even before it meets the budget. Specify the metric weights per task.
+The suite must leave room to improve for a long time. Meeting every limit is
+the halfway mark, and full points describe an ambition, not the game of today.
 
-1. Combine 60% pass score and 40% performance score per task.
+Map each performance metric to 0-100 with a fixed, direction-aware piecewise
+linear curve with capped endpoints. Every curve gives exactly 50 points at the
+metric's limit. Set its 100 points from what a player or the design could at
+best use, never from a measured build:
+
+| Metric | 50 points, the limit | 100 points, the ambition |
+| --- | --- | --- |
+| Tick p99 | 33.34 ms, the whole tick | 2 ms, so the tick has room for many new systems |
+| Input acknowledgement p99 | 150 ms | 40 ms |
+| Remote updates p5 | 10 Hz | 30 Hz, one for every server tick |
+| Median and longest wait in a login burst | 30 and 60 seconds | 2 and 5 seconds |
+| Frame p95 and p99 | 16.67 and 25 ms | 6.94 and 8.33 ms, 144 and 120 frames per second |
+| Frames over 50 ms per minute | 1 | 0 |
+| World and item response p95 | Half the response budget, 300 ms on the normal network | 15 percent of it, close to what the network itself takes |
+| Time that others stand still | 5 percent | 0 percent |
+
+1. The performance score of a task is the weighted sum of its metrics. A
+   passed task keeps all of it, so it scores 50 to 100. A failed task keeps
+   half, so it scores at most 50 and progress still shows.
 2. Weight tasks within each category. Set fixed category weights within
    each area. Check the resulting difficulty shares against the manifest.
    Repetitions and extra samples never add weight.
 3. For a released suite, combine 35% Server, 25% Client and 40% End-to-End.
    Round only for display.
 
-For example, a failed task improving from 45 to 60 performance points
-improves from 18 to 24 combined points. Its pass score stays at zero.
+For example, a failed task improving from 40 to 60 performance points
+improves from 20 to 30. The same 60 points in a passed task count in full.
 The performance score uses each metric's median across repetitions and
 seeds. Every sample must meet its limits for the task to pass.

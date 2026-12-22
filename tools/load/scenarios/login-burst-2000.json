@@ -1,0 +1,20 @@
+{
+  "description": "Everybody back at once: 2,000 accounts that registered before the ramp all log in again 10 seconds into the steady interval, as after a restart of the Shard, while 20 bots move items in their inventories in the stress arena. Every account is expected to end logged in within 60 seconds after it waited out its refusals.",
+  "mode": "full-stack",
+  "workload": "inventory",
+  "shardId": "local-shard-2",
+  "worldId": "development-world-1",
+  "generator": {
+    "bots": 20,
+    "ramp-step": 20,
+    "ramp-interval-seconds": 5,
+    "duration-seconds": 90,
+    "http-concurrency": 32,
+    "inventory-operation-interval-seconds": 3,
+    "report-interval-seconds": 10,
+    "seed": 1337,
+    "login-burst-accounts": 2000,
+    "burst-at-seconds": 10,
+    "burst-deadline-seconds": 60
+  }
+}
