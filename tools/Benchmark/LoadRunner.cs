@@ -107,14 +107,9 @@ internal sealed class LoadRunner(string root, string folder)
         string build = Files.Fingerprint(builds.SelectMany(project =>
             Directory.EnumerateFiles(Path.Combine(root, project, "bin", "Release", "net10.0"), "Mmorpg.*.dll")
                 .Order(StringComparer.Ordinal).Select(Files.Hash)).ToArray());
-        // Bot or proxy changes alter the workload, so they separate profiles like the content does.
-        string[] inputs = ["content", "src/Shared/WorldData", "tools/StackStressGenerator", "tools/SimulationBotClient",
-            "tools/NetworkImpairmentProxy"];
-        var content = new
-        {
-            trees = await Git(token, ["rev-parse", .. inputs.Select(path => "HEAD:" + path)]),
-            changes = await Git(token, ["diff", "--binary", "HEAD", "--", .. inputs])
-        };
+        string content = Files.Fingerprint(await Trees(token, "content", "src/Shared/WorldData"));
+        // Bot or proxy changes alter the workload, so they separate profiles.
+        string[] load = await Trees(token, "tools/StackStressGenerator", "tools/SimulationBotClient", "tools/NetworkImpairmentProxy");
         var player = client ? await new ClientPlayer(root, this).Prepare(commit, source, token) : null;
         if (source != await Source(token) || commit != await Git(token, "rev-parse", "HEAD"))
         {
@@ -122,9 +117,16 @@ internal sealed class LoadRunner(string root, string folder)
         }
         settings = ServiceSettings(root, social);
         return new(commit, (await Git(token, "status", "--porcelain")).Length != 0, source, build,
-            Files.Fingerprint(new { content, settings }), machine, Version, Files.Fingerprint(suite))
-        { Client = player };
+            content, machine, Version, Files.Fingerprint(suite))
+        { Client = player, Load = Files.Fingerprint(new { load, settings }) };
     }
+
+    // The committed folders and what the checkout changes in them.
+    private async Task<string[]> Trees(CancellationToken token, params string[] paths) =>
+    [
+        await Git(token, ["rev-parse", .. paths.Select(path => "HEAD:" + path)]),
+        await Git(token, ["diff", "--binary", "HEAD", "--", .. paths])
+    ];
 
     private async Task<string> Source(CancellationToken token)
     {

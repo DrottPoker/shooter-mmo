@@ -7,6 +7,13 @@ namespace Mmorpg.Tools.Benchmark;
 internal sealed record EnvironmentStamp(string Commit, bool Dirty, string Source, string Build,
     string Content, StressMachine Machine, string Engine, string SuiteHash)
 {
+    // The bots, the network proxy and the service settings. Runs from before it have them in Content.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Load { get; init; }
+
+    // What two runs must share beside suite, host and engine. The game content is part of the game they measure.
+    internal string Workload => Load ?? Content;
+
     // Only runs with client tasks have one.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClientStamp? Client { get; init; }
