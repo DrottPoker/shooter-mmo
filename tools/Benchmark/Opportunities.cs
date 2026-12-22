@@ -52,8 +52,10 @@ internal static class Opportunities
         }
         foreach (var task in scored.Where(t => t.Causes.Length > 1))
         {
+            string[] reasons = [.. task.Score.Reasons.Where(r => r != GenericFailure)];
             findings.Add(new(task.Causes.Min(Kind), $"Pass {task.Score.Id}, which misses several requirements", task.Share * 0.6m,
-                [task.Score.Id], ["All of these must be met before the pass points return."], task.Causes, []));
+                [task.Score.Id], ["All of these must be met before the pass points return."],
+                [.. reasons, .. task.Causes.Where(c => !reasons.Any(r => Cause(r) == c))], []));
         }
         foreach (var metric in definition.Metrics)
         {
@@ -149,7 +151,7 @@ internal static class Opportunities
             : metric.Curve.Where(p => p.Value > value && p.Points > points).OrderBy(p => p.Value);
         string sign = metric.LowerIsBetter ? "at most" : "at least";
         string text = knots.FirstOrDefault() is { } knot
-            ? $"{id}: {sign} {Number(knot.Value)} {metric.Unit} gives {Number(share * 0.4m * metric.Weight / 100 * (knot.Points - points) / 100)} points"
+            ? $"{id}: {sign} {Number(knot.Value)} {metric.Unit} gives {Gain(share * 0.4m * metric.Weight / 100 * (knot.Points - points) / 100)} points"
             : $"{id}: at full performance points";
         return blocks ? $"{text}, {sign} {Number(metric.Limit)} {metric.Unit} in every sample passes the task and gives {Number(share * 0.6m)} more" : text;
     }
@@ -181,6 +183,8 @@ internal static class Opportunities
             hypotheses.Add($"{task.Id}: the snapshot byte budget or density may defer updates. Check the paired replication layouts.");
         }
     }
+
+    private static string Gain(decimal points) => points is > 0 and < 0.005m ? "less than 0.01" : Number(points);
 
     private static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

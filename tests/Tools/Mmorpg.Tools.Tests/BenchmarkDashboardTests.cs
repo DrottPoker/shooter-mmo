@@ -155,7 +155,10 @@ public sealed class BenchmarkDashboardTests : IDisposable
         Assert.Equal(["server.login-burst"], findings[0].Tasks);
         var tick = findings.Single(f => f.Title == "Lower " + Tick);
         Assert.Contains(tick.Next, n => n.Contains("at most 40 ms", StringComparison.Ordinal) && n.Contains("33.34", StringComparison.Ordinal));
-        Assert.Contains(findings, f => f.Title.Contains("server.playing-500", StringComparison.Ordinal) && f.Measured.SequenceEqual([Tick, Input]));
+        var several = findings.Single(f => f.Title.Contains("server.playing-500", StringComparison.Ordinal)).Measured;
+        Assert.Contains(several, m => m.StartsWith(Tick + " 40 misses 33.34", StringComparison.Ordinal));
+        Assert.Contains(several, m => m.StartsWith(Input + " 200 misses 150", StringComparison.Ordinal));
+        Assert.Equal(2, several.Length);
 
         // Perfecting one metric gives exactly its bound, so any smaller improvement stays below it.
         foreach (var (metric, best) in Values())
@@ -332,6 +335,16 @@ public sealed class BenchmarkDashboardTests : IDisposable
         var findings = Opportunities.Rank(run);
         Assert.Equal(FindingKind.Correctness, findings[0].Kind);
         Assert.Contains(task.Id, findings[0].Title);
+        Assert.Contains("bot_failures 3 misses 0 count.", findings[0].Measured);
+    }
+
+    [Fact]
+    public void ATinyGainIsNotShownAsNothing()
+    {
+        var task = suite.Definition.Tasks.Single(t => t.Id == "server.login-burst");
+        var run = Run("a", [.. Enumerable.Range(1, 3).Select(i => Sample(task, i, Values(rate: 14.999m)))], task.Id);
+        var finding = Assert.Single(Opportunities.Rank(run));
+        Assert.Contains("less than 0.01 points", Assert.Single(finding.Next));
     }
 
     [Theory]
