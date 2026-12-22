@@ -54,6 +54,20 @@ internal sealed class CharacterLocks : ICharacterLocks
             cancellationToken: cancellationToken));
     }
 
+    public async Task LockForReferenceAsync(
+        PostgresTransactionScope scope,
+        Guid characterId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        await scope.Connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
+            "select id from characters where id = @CharacterId for key share;",
+            new { CharacterId = characterId },
+            scope.Transaction,
+            cancellationToken: cancellationToken));
+    }
+
     public Task<Guid?> LockActiveForItemMutationAsync(
         PostgresTransactionScope scope,
         Guid characterId,

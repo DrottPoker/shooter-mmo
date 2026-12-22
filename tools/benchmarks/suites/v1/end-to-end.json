@@ -54,6 +54,26 @@
       "bots": 8,
       "seconds": 90
     },
+    "playing-100": {
+      "scenario": "playing-100",
+      "bots": 98,
+      "seconds": 120
+    },
+    "playing-250": {
+      "scenario": "playing-250",
+      "bots": 248,
+      "seconds": 120
+    },
+    "playing-500": {
+      "scenario": "playing-500",
+      "bots": 498,
+      "seconds": 120
+    },
+    "playing-750": {
+      "scenario": "playing-750",
+      "bots": 748,
+      "seconds": 120
+    },
     "five": {
       "scenario": "playing-1000",
       "bots": 998,

@@ -38,6 +38,7 @@ public sealed class BenchmarkSuiteTests
                 string directory = Path.Combine(root.FullName, version);
                 Directory.CreateDirectory(directory);
                 Files.Write(Path.Combine(directory, "manifest.json"), draft with { Version = version });
+                Files.Write(Path.Combine(directory, "end-to-end.json"), LiveSuite.Load(RepositoryPaths.Root, "v1") with { Version = version });
             }
             string original = Files.Fingerprint(Load("v1"));
             var next = Load("v2");
@@ -64,7 +65,8 @@ public sealed class BenchmarkSuiteTests
         Reject(suite with { Metrics = [suite.Metrics[0] with { Unit = "Hz" }] });
         Reject(suite with { Categories = [suite.Categories[0] with { Weight = 99 }] });
         Reject(suite with { DifficultyWeights = [10, 5, 15, 35, 20, 15] });
-        Reject(suite with { Released = true });
+        // A release has fixed areas.
+        Reject(suite with { Released = true, Areas = new() { ["server"] = 40, ["client"] = 20, ["end-to-end"] = 40 } });
         // Every area has its own metrics and its own part of the hardware.
         var frames = suite.Metrics.Where(m => m.Area == "client").ToArray();
         Reject(suite with { Metrics = [.. suite.Metrics.Except(frames)] });

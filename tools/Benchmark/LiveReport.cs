@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -28,6 +29,14 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     public string? Machine { get; init; }
     public string? LoadWarning { get; init; }
 
+    // Missing in reports from before the scored live tasks.
+    public Dictionary<string, decimal>? Metrics { get; init; }
+    public Dictionary<string, int>? Activity { get; init; }
+
+    // A player could not go on after the steady load began, so nothing else was judged.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unfinished { get; init; }
+
     // Equal for runs of different builds on the same hosts, settings, content and case.
     public string? Comparable { get; init; }
 
@@ -50,6 +59,10 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     internal MeasurementRow Row()
     {
         var metrics = Checks.ToDictionary(c => c.Name, c => (decimal)c.Actual);
+        foreach (var (name, value) in Metrics ?? [])
+        {
+            metrics[name] = value;
+        }
         foreach (var (area, score) in Scores)
         {
             metrics["score." + area] = score;
@@ -86,8 +99,14 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         var link = suite.Profiles[session.Profile];
         var stamp = session.Stamp;
         var task = session.Task(trial);
-        var attempt = new Attempt(new(task.Id, 1337, 1), session.Id, code == 4 ? "invalid" : "measured", code);
+        var attempt = new Attempt(new(task.Id, Integrated.Seed, 1), session.Id, code == 4 ? "invalid" : "measured", code);
         var observation = LoadEvidence.Read(raw, attempt, task, new(trial.Bots, "playing", 0, "", null), stamp);
+        if (observation.Verdict != Verdict.Critical && !LoadEvidence.Judged(raw))
+        {
+            observation = LiveEvidence.GeneratorFellBehind(root, observation.Values)
+                ? observation with { Verdict = Verdict.Invalid, Reasons = ["The load generator fell behind."] }
+                : observation with { Verdict = Verdict.Incomplete, Reasons = ["The run ended before its final judgment."] };
+        }
         var checks = new List<Requirement>();
         void Check(string area, string key, double actual, double min, double max, string file) =>
             checks.Add(new(area, key, actual, min, max, file));
@@ -98,6 +117,19 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
         var started = session.Started;
         string? comparable = null;
         ActionTimeline? timeline = null;
+        Dictionary<string, decimal>? metrics = null;
+        void Flag(Verdict verdict, string issue)
+        {
+            status = verdict > status ? verdict : status;
+            issues.Add(issue);
+        }
+        if (status is not (Verdict.Critical or Verdict.Invalid) && stamp.Engine == LoadRunner.Version && LiveEvidence.Failure(raw) is { } failure)
+        {
+            // What the stopped stack left behind says nothing more.
+            return LiveEvidence.ProxyFellBehind(root, raw, session.Profile)
+                ? Finish() with { Status = Verdict.Invalid, Issues = ["Nothing shows that the network proxy kept up. " + failure] }
+                : Finish() with { Status = Verdict.Failed, Issues = [failure], Unfinished = true };
+        }
         try
         {
             if (stamp.Engine != LoadRunner.Version)
@@ -106,8 +138,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             }
             if (session.Suite != suite.Version || session.Configuration != Integrated.Configuration(root, suite) ||
                 !Guid.TryParseExact(session.Id, "N", out _) || Path.GetFileName(Path.TrimEndingDirectorySeparator(raw)) != "benchmark-" + session.Id ||
-                !File.Exists(PathOf("cleanup-complete")) || !File.Exists(PathOf("social.checked")) ||
-                !File.Exists(PathOf("client.done")) || !File.Exists(PathOf("generator.done")) || File.Exists(PathOf("cancel")))
+                !File.Exists(PathOf("social.checked")) || !File.Exists(PathOf("client.done")) || !File.Exists(PathOf("generator.done")))
             {
                 throw new InvalidDataException("Unfinished stack or incompatible configuration.");
             }
@@ -140,7 +171,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             {
                 var proxy = Document("network-proxy.json");
                 if (proxy.GetProperty("profile").GetString() != session.Profile ||
-                    proxy.GetProperty("seed").GetInt32() != 1337)
+                    proxy.GetProperty("seed").GetInt32() != Integrated.Seed)
                 {
                     throw new InvalidDataException("Network proxy profile or seed differs from the plan.");
                 }
@@ -194,7 +225,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 .Single(x => x.GetProperty("profile").GetString() == session.Profile);
             var graphics = new List<object>();
             var windows = new Dictionary<string, (long From, long Until)>();
-            foreach (string role in new[] { "BenchA", "BenchB" })
+            foreach (string role in LiveEvidence.Players)
             {
                 string source = role + ".json";
                 var data = Document(source);
@@ -204,6 +235,10 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                     !File.Exists(PathOf(role + ".played")))
                 {
                     throw new InvalidDataException($"Missing or incompatible {role} release.");
+                }
+                if (!ClientEvidence.Rendered(data, LiveEvidence.FrameLimit, stamp.Client))
+                {
+                    Flag(Verdict.Invalid, $"{role} did not render 1920x1080 with the planned frame limit on the expected graphics card.");
                 }
                 var began = data.GetProperty("recordingStartUtc").GetDateTime();
                 var ended = data.GetProperty("recordingEndUtc").GetDateTime();
@@ -216,26 +251,26 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 graphics.Add(Graphics.Select(k => data.GetProperty(k)).ToArray());
                 var live = data.GetProperty("phases")[0];
                 var frames = live.GetProperty("framesMs");
-                var metrics = data.GetProperty("summary");
+                var played = data.GetProperty("summary");
                 void Limit(string name, double value, double max, double min = 0) =>
                     Check("client", role + "." + name, value, min, max, source);
                 Limit("windowSeconds", live.GetProperty("seconds").GetDouble(), trial.Seconds + 5, trial.Seconds - 1);
                 Limit("p95Ms", frames.GetProperty("p95").GetDouble(), limits.FrameP95, 0.01);
                 Limit("p99Ms", frames.GetProperty("p99").GetDouble(), limits.FrameP99, 0.01);
                 Limit("stallsOver50Ms", live.GetProperty("stallsOver50Ms").GetInt32(), Math.Ceiling(trial.Seconds / 60d));
-                Limit("remoteStarvedPercent", metrics.GetProperty("remoteStarvedPercent").GetDouble(), limits.RemoteStarvedPercent);
-                Limit("snapshots", metrics.GetProperty("ownerSnapshotFrames").GetDouble(), long.MaxValue, 1);
+                Limit("remoteStarvedPercent", played.GetProperty("remoteStarvedPercent").GetDouble(), limits.RemoteStarvedPercent);
+                Limit("snapshots", played.GetProperty("ownerSnapshotFrames").GetDouble(), long.MaxValue, 1);
                 foreach (var key in new[] { "hardSnapsPerMinute", "largestUnexplainedJumpMeters", "correctionP95Meters" })
                 {
-                    var value = key == "correctionP95Meters" ? metrics.GetProperty("correctionMeters").GetProperty("p95")
-                        : metrics.GetProperty(key);
+                    var value = key == "correctionP95Meters" ? played.GetProperty("correctionMeters").GetProperty("p95")
+                        : played.GetProperty(key);
                     Limit(key, value.GetDouble(), bounds.GetProperty(key).GetDouble());
                 }
                 // The client only calls a gap over a second a silence. The snapshot age covers shorter ones.
-                var silence = Math.Max(metrics.GetProperty("longestSilenceSeconds").GetDouble(),
-                    metrics.GetProperty("largestSnapshotAgeSeconds").GetDouble()) * 1000;
+                var silence = Math.Max(played.GetProperty("longestSilenceSeconds").GetDouble(),
+                    played.GetProperty("largestSnapshotAgeSeconds").GetDouble()) * 1000;
                 Check("endToEnd", role + ".silenceMs", silence, 0, link.OutageMs + link.ResponseMs, source);
-                Check("endToEnd", role + ".remoteStallMs", metrics.GetProperty("longestRemoteStarvationSeconds").GetDouble() * 1000,
+                Check("endToEnd", role + ".remoteStallMs", played.GetProperty("longestRemoteStarvationSeconds").GetDouble() * 1000,
                     0, link.OutageMs + link.ResponseMs, source);
             }
             identity = Files.Fingerprint(new { stamp, session.Configuration, session.Server, client, generator, graphics });
@@ -263,7 +298,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             timeline.Clock.RequirePrecision(limits.ClockErrorMs);
             if (link.OutageMs > 0 && trial.Seconds >= 90)
             {
-                foreach (string role in new[] { "BenchA", "BenchB" })
+                foreach (string role in LiveEvidence.Players)
                 {
                     var recovered = timeline.Gaps.Where(g => g.Role == role && g.Expected(link, outageDrops)).ToArray();
                     Check("endToEnd", role + ".recoveredOutages", recovered.Length, 1, int.MaxValue, role + ".trace");
@@ -279,29 +314,32 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 };
                 Check("endToEnd", action.Player + "." + action.Action + "Ms", action.FrameMs, 0, budget, action.Player + ".trace");
             }
+            // An answer after the load ended came from a server without its players.
+            metrics = LiveEvidence.Measure([.. timeline.Responses.Where(r => r.Within(windows[r.Player].From, windows[r.Player].Until))],
+                link, trial.Seconds, LiveEvidence.Players.Max(role => checks.Single(c => c.Name == role + ".remoteStarvedPercent").Actual), checks);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or KeyNotFoundException
-            or InvalidOperationException or FormatException or OverflowException or IndexOutOfRangeException)
+            or InvalidOperationException or FormatException or OverflowException or IndexOutOfRangeException or ArgumentException)
         {
-            if (status < Verdict.Incomplete)
-            {
-                status = Verdict.Incomplete;
-            }
-            issues.Add(ex.Message);
+            Flag(Verdict.Incomplete, ex.Message);
         }
         if (status == Verdict.Passed && checks.Any(c => !c.Met))
         {
             status = Verdict.Failed;
         }
-        return new(session.Id, session.Case, session.Profile, identity, reference, status, checks, timeline, issues.ToArray())
+        return Finish();
+
+        LiveReport Finish() => new(session.Id, session.Case, session.Profile, identity, reference, status, checks, timeline, issues.ToArray())
         {
             Started = started,
             Suite = session.Suite,
             Commit = stamp.Commit,
             Dirty = stamp.Dirty,
             Machine = SavedRun.Describe(stamp.Machine.Cpu, stamp.Machine.LogicalCores, stamp.Machine.MemoryBytes),
-            LoadWarning = Report.LoadWarning(PathOf("machine-before.json")),
-            Comparable = comparable
+            LoadWarning = Report.LoadWarning(PathOf("background.json")),
+            Comparable = comparable,
+            Metrics = metrics,
+            Activity = observation.Activity
         };
     }
 
@@ -365,7 +403,9 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     internal static LiveReport Reopen(string root, LiveSuite suite, string path)
     {
         var receipt = Files.Read<Receipt>(Path.Combine(path, "receipt.json"));
-        if (receipt != Receipt.Capture(path, receipt.ExitCode))
+        // Another engine recorded other files, which Read reports.
+        if (Files.Read<LiveSession>(Path.Combine(path, "session.json")).Stamp.Engine == LoadRunner.Version &&
+            receipt != Receipt.Capture(path, receipt.ExitCode))
         {
             throw new InvalidDataException($"Run changed after collection in {path}.");
         }

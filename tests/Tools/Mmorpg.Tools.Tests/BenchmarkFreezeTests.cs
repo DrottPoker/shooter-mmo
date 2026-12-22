@@ -123,8 +123,9 @@ public sealed class BenchmarkFreezeTests : IDisposable
     public void TheDraftNamesWhatStillBlocksItsRelease()
     {
         var definition = BenchmarkSuiteTests.Draft().Definition;
-        Assert.Equal(2, SuiteLock.Blockers(definition).Length);
-        Assert.Contains(SuiteLock.Blockers(definition), b => b.Contains("end-to-end", StringComparison.Ordinal));
+        Assert.Contains("draft", Assert.Single(SuiteLock.Blockers(definition)));
+        Dictionary<string, int> two = new() { ["server"] = 60, ["client"] = 40 };
+        Assert.Contains(SuiteLock.Blockers(definition with { Areas = two }), b => b.Contains("end-to-end", StringComparison.Ordinal));
         Assert.Contains(SuiteLock.Blockers(definition with { Studies = null }), b => b.Contains("reserved", StringComparison.Ordinal));
         definition.Tasks[0] = definition.Tasks[0] with { Repetitions = 1 };
         Assert.Contains(SuiteLock.Blockers(definition), b => b.Contains("samples", StringComparison.Ordinal));
@@ -142,12 +143,13 @@ public sealed class BenchmarkFreezeTests : IDisposable
         Assert.All(Execution.Select(definition, "full"), t => Assert.Equal(3, Execution.Samples(t).Count()));
         var server = Execution.Select(definition, "area.server");
         var client = Execution.Select(definition, "area.client");
-        Assert.Equal(definition.Tasks, server.Concat(client));
+        var live = Execution.Select(definition, "area.end-to-end");
+        Assert.Equal(definition.Tasks, server.Concat(client).Concat(live));
         Assert.Equal(server, Execution.Select(definition, "category.simulation"));
         Assert.All(client, t => Assert.StartsWith("client.", t.Id));
         // A quick run never needs a player build.
-        Assert.DoesNotContain(client, t => t.Quick);
-        Assert.Contains("end-to-end", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "area.end-to-end")).Message);
+        Assert.DoesNotContain(client.Concat(live), t => t.Quick);
+        Assert.Contains("missing", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "area.missing")).Message);
         Assert.Contains("simulation", Assert.Throws<InvalidDataException>(() => Execution.Select(definition, "category.missing")).Message);
         // Three samples of 40, 300, 300, 300, 90 and 90 seconds with two seconds of warmup.
         Assert.Equal(3 * (1120 + 12), Execution.MeasuredTime(server).TotalSeconds);

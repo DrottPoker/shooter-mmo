@@ -1,12 +1,14 @@
 # Checks the helpers of tools/ClientCrowdCommon.ps1 that decide what tools/Measure-ClientCrowd.ps1
 # measures and reports, without Unity or a stack: the settings of the bots, the Mob variant of a
 # size, the requests of the crowd test, the load samples that prove a recording undisturbed, and
-# the summary tables, whose standing table must stay the baseline's table.
+# the summary tables, whose standing table must stay the baseline's table. Also checks how
+# tools/LoadMonitor.ps1 waits for a quiet machine.
 #
 # Exit codes: 0 every case holds, 1 a case failed.
 $ErrorActionPreference = "Stop"
 . (Join-Path (Split-Path -Parent $PSScriptRoot) "LocalStackCommon.ps1")
 . (Join-Path (Split-Path -Parent $PSScriptRoot) "ClientCrowdCommon.ps1")
+. (Join-Path (Split-Path -Parent $PSScriptRoot) "LoadMonitor.ps1")
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ("client-crowd-common-test-" + [Guid]::NewGuid().ToString("N"))
 $failures = @()
@@ -160,10 +162,77 @@ try {
     Assert-True "A recording without samples proves nothing" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $short }) 10 2.5 10)" -match "do not cover the arrival")
     Assert-True "A busy recording is disturbed" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $quiet }, [pscustomobject]@{ Name = 'return'; Load = $busyLoad }) 10 2.5 10)" -match "disturbed the return")
     Assert-True "No samples cover nothing" (-not (Test-LoadCovered $short 10))
+    Save-BackgroundLoad $root $start.AddSeconds(1) $start.AddSeconds(9)
+    $background = Get-Content -LiteralPath (Join-Path $root "background.json") -Raw | ConvertFrom-Json
+    Assert-Equal "The saved load of a run" "0.50 1.0 1010 chrome" ("{0} {1} {2} {3}" -f (Format-Number $background.processors "0.00"), (Format-Number $background.graphicsPercent "0.0"), $background.playerMiB, $background.top)
+    Remove-Item -LiteralPath (Join-Path $root "background.json")
+    Save-BackgroundLoad $root $start.AddSeconds(30) $start.AddSeconds(40)
+    Assert-True "Uncovered time saves no load" (-not (Test-Path -LiteralPath (Join-Path $root "background.json")))
     Assert-Equal "Private memory near a moment" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(6.4))
     Assert-Equal "Ignore a closer sample during shutdown" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(7.9))
     Assert-Equal "No sample before the first reading" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(-1))"
     Assert-Equal "No private memory far from every sample" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(40))"
+
+    # The wait for a quiet machine, with scripted samples of 0.1 s of processor time or 9 s.
+    & {
+        function Write-Step([string]$Message) { }
+        function Start-Sleep { }
+        function Get-ForeignLoadSample {
+            $script:taken++
+            $kind = if ($script:taken -le $script:script.Count) { $script:script[$script:taken - 1] } else { "quiet" }
+            if ($kind -eq "error") { throw "No answer." }
+            [pscustomobject]@{
+                Seconds = $(if ($kind -eq "busy") { 9 } else { 0.1 }); Names = @("build")
+                GpuPercent = $(if ($kind -eq "gpu") { 50 } elseif ($kind -ne "unknown") { 0 }); GpuNames = @()
+            }
+        }
+        # The first sample only starts the count.
+        foreach ($case in @(@("a quiet machine", 4, @()), @("a busy program", 18, @("quiet", "quiet", "busy")),
+                @("a busy graphics card", 18, @("quiet", "quiet", "gpu")), @("an unknown graphics card", 18, @("quiet", "quiet", "unknown")),
+                @("a sample that fails", 18, @("quiet", "quiet", "error")), @("a first sample that fails", 17, @("error")))) {
+            $script:taken = 0
+            $script:script = $case[2]
+            Wait-QuietMachine $root 1 1 5 1 3
+            Assert-Equal "Samples of the wait for $($case[0])" $case[1] $script:taken
+        }
+        $script:taken = 0
+        $script:script = @("busy") * 1000
+        $refused = $null
+        try { Wait-QuietMachine $root 1 1 5 0 3 } catch { $refused = $_.Exception.Message }
+        Assert-True "The wait ends on a machine that stays busy" ("$refused" -match "kept the processor")
+    }
+
+    # Which processes are the measurement's own: 1 the engine, 2 its service, 3 the open Editor
+    # of the project, 4 another program that got the number of the service's ended parent.
+    & {
+        $begin = [DateTime]::new(2026, 1, 1)
+        function Get-CimInstance([string]$Class, [string[]]$Property, [string]$Filter) {
+            $process = { param($id, $parent, $name, $minute) [pscustomobject]@{
+                    ProcessId = $id; ParentProcessId = $parent; Name = $name; CreationDate = $begin.AddMinutes($minute)
+                    ExecutablePath = ""; CommandLine = "$name -projectPath $root" } }
+            $editor = & $process 3 0 "Unity.exe" 0
+            if ($Filter) { $editor } else { (& $process 1 0 "engine.exe" 1), (& $process 2 1 "service.exe" 2), $editor, (& $process 4 2 "other.exe" 0) }
+        }
+        $own = { param($editor) (Get-MeasurementProcessIds $root 1 $editor).Keys | Sort-Object }
+        Assert-Equal "An open Editor is another program for the benchmark" "1 2" "$(& $own $false)"
+        Assert-Equal "An open Editor that starts the player belongs to the measurement" "1 2 3" "$(& $own $true)"
+    }
+
+    # The end of the monitor, with and without the times of the load.
+    & {
+        $script:said = @()
+        function Write-Step([string]$Message) { $script:said += $Message }
+        function Start-Sleep { }
+        function Stop-LoadMonitor($Job) { "The load monitor had stopped (Failed)." }
+        $saved = Join-Path $root "background.json"
+        $job = [pscustomobject]@{ PSBeginTime = $start.AddSeconds(1).ToLocalTime() }
+        Complete-LoadMonitor $job $root $null $start.AddSeconds(9)
+        Assert-Equal "Without a start the load counts since the monitor began" 0.5 (Get-Content -LiteralPath $saved -Raw | ConvertFrom-Json).processors
+        Assert-Equal "A monitor that stopped by itself is reported" "WARNING: The load monitor had stopped (Failed)." "$script:said"
+        Remove-Item -LiteralPath $saved
+        Complete-LoadMonitor $job $root $start.AddSeconds(30) $null
+        Assert-True "Unknown load leaves no file" (-not (Test-Path -LiteralPath $saved))
+    }
 
     # The summary of a crowd of 100 with its return, a churn, and Mobs.
     $statistics = '{ "count": 600, "average": 5.0, "p50": 4.5, "p95": 7.2, "p99": 9.6, "maximum": 14.6 }'

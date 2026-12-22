@@ -44,6 +44,23 @@ function Save-LoadCrash([string]$RunFolder, [string]$Cause) {
     }
 }
 
+# Keeps why a benchmark player failed, when the load generator and the network proxy still worked.
+# Call it before anything stops, because the cleanup itself ends the players' connections.
+function Save-PlayerFailure([string]$RunFolder, $Proxy) {
+    $generatorStopped = (Test-Path -LiteralPath (Join-Path $RunFolder "generator.failed")) -or
+        ((Test-Path -LiteralPath (Join-Path $RunFolder "generator.done")) -and -not (Test-Path -LiteralPath (Join-Path $RunFolder "steady.ended")))
+    if ($generatorStopped -or ($null -ne $Proxy -and $Proxy.HasExited)) {
+        return
+    }
+    foreach ($role in "BenchA", "BenchB") {
+        $failure = Join-Path $RunFolder "$role.failure"
+        if (Test-Path -LiteralPath $failure) {
+            [IO.File]::WriteAllText((Join-Path $RunFolder "player.failed"), "$role did not finish. $([IO.File]::ReadAllText($failure).Trim())")
+            return
+        }
+    }
+}
+
 # Runs every cleanup step also when an earlier one fails, and returns what failed. Once the
 # engine has ended, its output pipe is closed, so even a progress line can fail.
 function Invoke-LoadCleanup([scriptblock[]]$Steps) {

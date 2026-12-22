@@ -21,6 +21,14 @@ internal sealed class CharacterItemStateLocks(
 
     private readonly ItemOperationsMetrics? operationsMetrics = operationsMetrics;
 
+    public Task LockReferenceAsync(
+        ItemTransactionSession session,
+        Guid characterId,
+        CancellationToken cancellationToken)
+    {
+        return characterLocks.LockForReferenceAsync(session.Scope, characterId, cancellationToken);
+    }
+
     // Locks the active characters through the Characters contract, then their item
     // states, each in ascending id order (S26), and checks offline access (S27).
     public async Task<IReadOnlyDictionary<Guid, LockedCharacterState>> LockAsync(

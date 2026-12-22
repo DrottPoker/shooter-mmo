@@ -17,6 +17,10 @@ namespace Mmorpg.Client.App
 {
     public sealed partial class CrowdBenchmarkRunner
     {
+        // Without a limit the two players take the processors that the server and the bots on the
+        // same workstation need.
+        private const int LiveFrameLimit = 120;
+
         private AbilityClientController skills;
         private CorpseClientController loot;
         private BenchmarkProbe probe;
@@ -30,6 +34,7 @@ namespace Mmorpg.Client.App
         private IEnumerator Integrated(string folder, string role)
         {
             Application.runInBackground = true;
+            Application.targetFrameRate = LiveFrameLimit;
             Require(!Debug.isDebugBuild && Directory.Exists(folder), "Expected a local benchmark release.");
             var fighter = role == "BenchA";
             var path = Path.Combine(folder, role);
@@ -51,11 +56,8 @@ namespace Mmorpg.Client.App
                     character = created;
                 }, request => login = request);
                 yield return api.Logout(url, registration.sessionToken, () => { }, _ => failed = true);
-                if (fighter)
-                {
-                    Signal(path + ".request", Guid.Parse(character.id).ToString("D"));
-                    yield return Until(() => File.Exists(path + ".granted"), "Equipment grant", 90);
-                }
+                Signal(path + ".request", Guid.Parse(character.id).ToString("D"));
+                yield return Until(() => File.Exists(path + ".granted"), "Equipment grant", 90);
                 probe.Mark("input", "login");
                 AuthResponse auth = null;
                 yield return api.Login(url, login, value => auth = value, _ => failed = true);
@@ -72,6 +74,8 @@ namespace Mmorpg.Client.App
                 probe.Mark("frame", "login", probe.Actor.ToString());
                 Signal(path + ".ready", probe.Actor.ToString());
                 yield return Until(() => File.Exists(Path.Combine(folder, "go")), "Admission", 1200);
+                // From here on a failure is one of the game under load.
+                failure = path + ".failure";
                 probe.Fighter = ulong.Parse(File.ReadAllText(Path.Combine(folder, "BenchA.ready")));
                 hud.TrackFighter(probe.Fighter);
                 client.Measurements.StartRecording(role, 5f);
@@ -98,20 +102,7 @@ namespace Mmorpg.Client.App
 
                 Require(integratedFrames != null, "The encounter outlasted the steady load.");
                 Signal(path + ".played", "complete");
-                var end = Time.realtimeSinceStartup + 2400f;
-                var next = 0f;
-                var turn = 0;
-                var finish = Path.Combine(folder, "finish");
-                while (!File.Exists(finish))
-                {
-                    Require(!failed && Time.realtimeSinceStartup < end && hub.Session.IsJoined, "Lost live session.");
-                    if (Time.realtimeSinceStartup >= next)
-                    {
-                        next = Time.realtimeSinceStartup + 4f;
-                        world.LocalPlayer.MoveTo(new Vector3(fighter ? 0 : -2, 0, ++turn % 2 == 0 ? -44 : -34));
-                    }
-                    yield return new WaitForSecondsRealtime(0.1f);
-                }
+                yield return Repeat(folder, fighter ? 0 : -2);
                 yield return Until(() => integratedFrames == null, "End of the steady load");
                 var before = inventory.State.ConfirmedSnapshot.CoherenceSignature();
                 var health = combat.BenchmarkHealth;
@@ -128,6 +119,7 @@ namespace Mmorpg.Client.App
                 yield return Depart();
             }
             Require(!failed, "Client error during the benchmark.");
+            failure = null;
             File.WriteAllLines(path + ".trace", probe.Lines);
             Signal(path + ".json", JsonUtility.ToJson(result, true));
             Application.Quit(0);
@@ -180,28 +172,111 @@ namespace Mmorpg.Client.App
             Require(!failed && !hub.Session.IsJoined && client.Session.LeaveWorld(id), "Graceful exit failed.");
         }
 
+        // Until the server ends the run, repeat one action for each way through the server, so that a
+        // run gives a distribution of response times: movement, items through the database and abilities.
+        private IEnumerator Repeat(string folder, int x)
+        {
+            var finish = Path.Combine(folder, "finish");
+            var end = Time.realtimeSinceStartup + 2400f;
+            var near = false;
+            var destination = Vector3.zero;
+            for (var step = 0; !File.Exists(finish); step++)
+            {
+                var next = Time.realtimeSinceStartup + 4f;
+                if (step % 4 == 3)
+                {
+                    yield return Mend(destination, step.ToString());
+                }
+                else
+                {
+                    near = !near;
+                    destination = new Vector3(x, 0, near ? -34 : -44);
+                    yield return Turn(destination, step.ToString());
+                    if (step % 2 == 0)
+                    {
+                        yield return ChangeSword("swap", step.ToString());
+                    }
+                }
+                while (Time.realtimeSinceStartup < next && !File.Exists(finish))
+                {
+                    Require(!failed && Time.realtimeSinceStartup < end && hub.Session.IsJoined, "Lost live session.");
+                    yield return new WaitForSecondsRealtime(0.1f);
+                }
+            }
+        }
+
+        private IEnumerator Turn(Vector3 destination, string key)
+        {
+            var player = world.LocalPlayer;
+            var previous = player.ConfirmedPathId;
+            Require(player.TryGetAuthoritativePosition(out var start), "Missing authoritative position.");
+            probe.Mark("input", "turn", key);
+            player.MoveTo(destination);
+            yield return Until(() => player.ConfirmedPathId != 0 && player.ConfirmedPathId != previous
+                && player.TryGetAuthoritativePosition(out var p) && Horizontal(p, start) > 0.01f, "Turn");
+            yield return new WaitForEndOfFrame();
+            probe.Mark("frame", "turn", key);
+        }
+
+        private IEnumerator Mend(Vector3 destination, string key)
+        {
+            // The worker refuses the cast while it still walks the player. Without new snapshots the
+            // player only seems to stand still, so it must also have arrived.
+            var still = Time.realtimeSinceStartup;
+            Require(world.LocalPlayer.TryGetAuthoritativePosition(out var last), "Missing authoritative position.");
+            yield return Until(() =>
+            {
+                world.LocalPlayer.TryGetAuthoritativePosition(out var p);
+                if (Horizontal(p, last) > 0.001f)
+                {
+                    last = p;
+                    still = Time.realtimeSinceStartup;
+                }
+                return Horizontal(p, destination) < 0.9f && Time.realtimeSinceStartup - still > 0.5f;
+            }, "Standing still");
+            probe.Mark("input", "mend", key);
+            Require(skills.TryUseAbility("ability.mend", 0, out var id, out var error), error);
+            var request = id.ToString("N");
+            yield return Until(() => probe.Confirmed.Contains(request), "Mend");
+            yield return new WaitForEndOfFrame();
+            probe.Mark("frame", "mend", key);
+        }
+
         private IEnumerator EquipSword()
         {
             ui.SetInventoryOpen(true);
             ui.SetEquipmentOpen(true);
-            var sword = inventory.State.ConfirmedSnapshot.PermanentInventory.Slots
-                .Single(slot => slot.Item?.DefinitionId == "weapon.iron_sword").Item;
-            probe.Mark("input", "inventory");
-            Require(inventory.TryEquip(sword, "main_hand", out var error), error);
-            if (inventory.State.FullSnapshot.Equipment.Any(s => s.Item?.ItemInstanceId == sword.ItemInstanceId))
-            {
-                probe.Mark("prediction", "inventory");
-            }
-            yield return Until(() => probe.Requests.ContainsKey("inventory"), "Inventory request");
-            var key = probe.Requests["inventory"];
-            yield return Until(() => probe.Confirmed.Contains(key) && !inventory.State.HasPendingOperations
-                && inventory.State.ConfirmedSnapshot.Equipment.Any(s => s.Item?.ItemInstanceId == sword.ItemInstanceId),
-                "Equipping sword");
-            yield return new WaitForEndOfFrame();
+            yield return ChangeSword("inventory");
             Require(ui.IsEquipmentOpen && ui.IsInventoryOpen, "Inventory did not open.");
-            probe.Mark("frame", "inventory", key);
             ui.SetInventoryOpen(false);
             ui.SetEquipmentOpen(false);
+        }
+
+        // Equips the sword, or puts an equipped one back. Without a key the frame names the operation.
+        private IEnumerator ChangeSword(string action, string key = null)
+        {
+            var snapshot = inventory.State.ConfirmedSnapshot;
+            var bag = snapshot.PermanentInventory;
+            var held = snapshot.Equipment.FirstOrDefault(slot => slot.SlotId == "main_hand")?.Item;
+            var sword = held ?? bag.Slots.First(slot => slot.Item?.DefinitionId == "weapon.iron_sword").Item;
+            bool Equipped(CharacterInventorySnapshot state) =>
+                state.Equipment.Any(slot => slot.Item?.ItemInstanceId == sword.ItemInstanceId);
+
+            probe.Requests.Remove("inventory");
+            probe.Mark("input", action, key ?? "-");
+            string error;
+            Require(held == null ? inventory.TryEquip(sword, "main_hand", out error)
+                : inventory.TryUnequip(sword, bag.ContainerId, bag.Slots.First(slot => slot.Item == null).SlotIndex, out error), error);
+            if (Equipped(inventory.State.FullSnapshot) == (held == null))
+            {
+                probe.Mark("prediction", action);
+            }
+            yield return Until(() => probe.Requests.ContainsKey("inventory"), "Inventory request");
+            var request = probe.Requests["inventory"];
+            yield return Until(() => probe.Confirmed.Contains(request) && !inventory.State.HasPendingOperations
+                && Equipped(inventory.State.ConfirmedSnapshot) == (held == null), "Changing the sword");
+            yield return new WaitForEndOfFrame();
+            probe.Mark("frame", action, key ?? request);
         }
 
         private IEnumerator FirstMove(int x)

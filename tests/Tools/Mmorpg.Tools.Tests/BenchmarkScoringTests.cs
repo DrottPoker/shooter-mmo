@@ -78,12 +78,10 @@ public sealed class BenchmarkScoringTests
                 Released = true,
                 Areas = new() { ["server"] = 35, ["client"] = 25, ["end-to-end"] = 40 },
                 Categories = names.Select(n => new Category(n, n, 100)).ToArray(),
-                Metrics = [.. suite.Definition.Metrics,
-                    .. suite.Definition.MetricsFor("server").Select(m => m with { Area = "end-to-end" })],
                 Tasks = tasks
             }
         };
-        // The client area is measured by its own metrics.
+        // Every area is measured by its own metrics.
         var samples = tasks.Select(t => Good(t, released.Workloads[t.Id], definition: released)).ToArray();
         samples[2].Activity["completed"] = 0;
         Assert.Equal(76m, Scoring.Evaluate(released, "full", samples, true).OfficialScore);
@@ -111,9 +109,10 @@ public sealed class BenchmarkScoringTests
         Assert.Equal(Verdict.Failed, failed.Verdict);
         Assert.Equal(79m, failed.Areas["server"]);
         Assert.Equal(100m, failed.Areas["client"]);
+        Assert.Equal(100m, failed.Areas["end-to-end"]);
         Assert.Equal(Files.Fingerprint(failed), Files.Fingerprint(Calculate()));
         samples[0].Values.Clear();
-        Assert.Equal(["client"], Calculate().Areas.Keys);
+        Assert.Equal(["client", "end-to-end"], Calculate().Areas.Keys);
         Assert.Equal(Verdict.Incomplete, Calculate().Verdict);
         samples[1] = samples[1] with { Verdict = Verdict.Invalid };
         Assert.Equal(Verdict.Invalid, Calculate().Verdict);

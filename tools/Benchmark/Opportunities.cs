@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -103,7 +104,9 @@ internal static class Opportunities
 
     // A missed count is lost or wrong work. A missed time or rate is slow work.
     private static FindingKind Kind(string cause) =>
-        ClientEvidence.Metrics.ContainsKey(cause) ||
+        ClientEvidence.Metrics.ContainsKey(cause) || LiveEvidence.Metrics.ContainsKey(cause) ||
+        // The live checks end in their unit.
+        Regex.IsMatch(cause, @"\Aplayer\.\w+(Ms|Percent)\z") ||
         StressQualityBoundary.KnownRules.TryGetValue(cause, out var rule) && rule.Unit != "count"
             ? FindingKind.Optimization : FindingKind.Correctness;
 
@@ -151,6 +154,10 @@ internal static class Opportunities
     // Repetitions word the same problem with different numbers.
     private static string Cause(string reason)
     {
+        if (Regex.Match(reason, @"\A(.+?) -?[0-9.]+ misses ") is { Success: true } missed)
+        {
+            return missed.Groups[1].Value;
+        }
         string first = reason.Split(' ')[0];
         return StressQualityBoundary.KnownRules.ContainsKey(first) || ClientEvidence.Metrics.ContainsKey(first) ? first
             : reason.StartsWith(first + " count ", StringComparison.Ordinal) ? $"the low {first} count" : reason;

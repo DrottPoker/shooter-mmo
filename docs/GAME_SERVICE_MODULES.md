@@ -272,11 +272,11 @@ caller keeps its own check order, error codes, and messages.
 
 | Contract | Owner | Used by | Purpose |
 | --- | --- | --- | --- |
-| `IAccountLocks` | Accounts | Characters, Placement | Lock an account `FOR UPDATE` |
+| `IAccountLocks` | Accounts | Characters, Placement | Lock an account `FOR NO KEY UPDATE` |
 | `IAccountSessionLifecycleHandler` | Accounts (SPI) | implemented by Placement | Mark the simulation sessions and consume the join tickets of sessions that are replaced or revoked |
 | `AccountsSql` | Accounts | Placement, Items | The one rule of an active account session, which Accounts' own statements use too, and the revocation reason, existing account id, and username fragments |
 | `IAccountSessionActivity` | Accounts | Placement | Move the ends of the account sessions that live simulation sessions hold, as their activity, at most once an hour |
-| `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch |
+| `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch, and the `FOR KEY SHARE` lock of a character that a row refers to |
 | `ICharacterWallet` | Characters | Items, Quests, Economy | Debit or credit character currency with a `CurrencyChangeSource` and one ledger row, for insurance, vendor trades, the starting balance, quest rewards, and the Development item tool |
 | `ICharacterProgression` | Characters | Items, Quests, Placement | The highest character level from the [progression rules](../content/README.md#progression-rules), which the item and quest catalogs must fit at startup; read a character's progression for the join ticket consume; grant experience for a Mob kill, a quest reward, or the Admin menu; and set a character's level for the Development item tool and the Admin menu, as [Character Progression](#character-progression) describes |
 | `ICharacterAppearances` | Characters | Placement, Items | Read a character's body model, look, and headwear, also of deleted characters for their corpses, lower or raise the headwear, and store a development look, each checked against the appearance content |
@@ -1023,6 +1023,15 @@ accounts -> account_sessions -> characters (ascending id)
   -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
 ```
 
+The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`. Two
+transactions of one account still wait for each other, but a foreign key insert,
+which takes `FOR KEY SHARE`, does not. An item operation holds its character and
+its simulation session when it writes its `item_operations` row, which refers to
+the account. With `FOR UPDATE` it would wait there for a login, a logout or a
+join of the same player, which waits for that character or session: a deadlock.
+`AccountRowLockIntegrationTests` holds the locks of such an operation and checks
+that it never waits for the account.
+
 The Shard row is the one row that every join, session, corpse, and worker
 heartbeat of a Shard touches, so its lock modes are fixed:
 
@@ -1120,6 +1129,11 @@ An item mutation locks all its characters in ascending id order first, through
 transaction that locks item states without characters is a batch of the carry
 recompute, which never waits on a character lock, so this order cannot
 deadlock. Item states of deleted characters are never locked.
+
+A durable Mob corpse refers to its owner but changes nothing of that character.
+It locks the character `FOR KEY SHARE` before the worker lease, because a join
+of the owner locks the character before the worker.
+`MobCorpseLockOrderIntegrationTests` checks that the two never deadlock.
 
 Inside Items, a handler takes its locks in this order: the advisory key (the
 death event or Mob corpse key), then its characters and their item states in ascending id order, then the
@@ -1765,7 +1779,7 @@ the statement ids.
 | S26 | Item mutations lock characters with their item state | Chr L | `ICharacterLocks`, then the item state lock, in `CharacterItemStateLocks` |
 | S27 | Offline item mutations check for an active session | Plc R | `ISimulationPresence.FindActiveCharacterAsync` in `CharacterItemStateLocks` |
 | S28 | Death and corpse loot lock one character with its item state | Chr L | as S26, in `CharacterItemStateLocks` |
-| S29 | Mob corpse creation locks the worker lease and assignment | Plc L | `ISimulationWorkerAuthority.LockLeaseAsync`, then `LockAssignmentAsync`, in `ItemSimulationAuthority` |
+| S29 | Mob corpse creation locks the owner, then the worker lease and assignment | Chr L, Plc L | `ICharacterLocks.LockForReferenceAsync` in `MobCorpseCommandHandler`, then `ISimulationWorkerAuthority.LockLeaseAsync` and `LockAssignmentAsync` in `ItemSimulationAuthority` |
 | S30 | Insurance charges character currency | Chr L, W | `ICharacterWallet.DebitAsync` with an `insurance` ledger row in `ItemPolicyCommandHandler` |
 | S32 | Operation claims reference the actor account and character | Acc R, Chr R | `AccountsSql.ExistingIdOrNull`, `CharactersSql.ExistingIdOrNull` in `ItemOperationLedger` |
 | S33 | Death reads the character name and Shard | Chr R, Plc R | `CharactersSql.ActiveCharacters` and `PlacementSql.ShardExists` in `PlayerDeathCommandHandler` |

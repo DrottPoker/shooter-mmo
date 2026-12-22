@@ -2,6 +2,8 @@
 [CmdletBinding(DefaultParameterSetName = 'Plan')]
 param(
     [string]$Suite = 'v1',
+    # Measure at once on a busy computer. Disturbed attempts count, but the run gets a warning.
+    [switch]$NoWait,
     [Parameter(ParameterSetName = 'Plan')][switch]$Plan,
     [Parameter(ParameterSetName = 'LivePlan')][switch]$PlanEndToEnd,
     [Parameter(ParameterSetName = 'Live', Mandatory = $true)][string]$EndToEnd,
@@ -16,6 +18,7 @@ param(
     [Parameter(ParameterSetName = 'Endurance')][switch]$Endurance,
     [Parameter(ParameterSetName = 'Server')][switch]$Server,
     [Parameter(ParameterSetName = 'Client')][switch]$Client,
+    [Parameter(ParameterSetName = 'LiveArea')][switch]$Live,
     [Parameter(ParameterSetName = 'Category')][string]$Category,
     [Parameter(ParameterSetName = 'Task')][string]$Scenario,
     [Parameter(ParameterSetName = 'Study')][string]$Study,
@@ -46,6 +49,7 @@ $ErrorActionPreference = 'Stop'
     'Endurance' { 'run', $Suite, 'study.endurance' }
     'Server' { 'run', $Suite, 'area.server' }
     'Client' { 'run', $Suite, 'area.client' }
+    'LiveArea' { 'run', $Suite, 'area.end-to-end' }
     'Category' { 'run', $Suite, "category.$Category" }
     'Task' { 'run', $Suite, $Scenario }
     'Study' { 'run', $Suite, "study.$Study" }
@@ -63,6 +67,10 @@ $ErrorActionPreference = 'Stop'
     'ResultSchema' { 'result-schema' }
     'Schema' { 'schema' }
     default { 'plan', $Suite, 'full' }
+}
+if ($NoWait) {
+    if ($arguments[0] -notin 'run', 'resume') { throw '-NoWait applies only to a run of the suite.' }
+    $arguments += 'no-wait'
 }
 
 Push-Location (Split-Path $PSScriptRoot -Parent)

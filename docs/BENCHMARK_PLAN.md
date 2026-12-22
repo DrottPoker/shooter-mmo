@@ -134,7 +134,7 @@ The draft has 120 scored tasks. One run can supply several observations.
 Use the [quality boundary](STACK_STRESS_TESTING.md#quality-boundary) for
 applicable server checks. Define separate remote update expectations for
 dense crowds without weakening owner feedback. Calibrate a client target
-of 60 FPS on fixed reference hardware, frame p95 at most 16.67 ms, p99 at
+of 60 FPS on the reference computer, frame p95 at most 16.67 ms, p99 at
 most 25 ms and no recurring stalls over 50 ms. Define the measurement window
 and stall frequency before scoring. Separate loading from steady play.
 
@@ -152,7 +152,8 @@ separate from reference measurements.
   with a simulated clock and stack cleanup after a client failure
   was observed locally.
 - [ ] **09b. Validate three physical hosts.** Observe 1,000 players on the
-  worker and verify cleanup after losing a remote host.
+  worker and verify cleanup after losing a remote host. Suite v1 does not
+  depend on this, because its reference is one workstation (16c).
 - [x] **10. Trace player actions.** Correlate input, local prediction,
   server receipt, authoritative result, delivery and the frame that shows
   the result. Test movement, abilities, damage, loot, inventory and login
@@ -217,10 +218,14 @@ tests separate from the population verdict.
   that the runner schedules like the server tasks. Draft limits and curves
   come from the [calibration targets](#calibration-targets) and the
   development workstation.
-- [ ] **16c. Calibrate and freeze v1.** Add scored end-to-end tasks that the
-  runner can schedule. Repeat the calibration on the reference
-  hosts of 09b, check every mandatory measurement, freeze the suite and
-  capture its first official baseline.
+- [ ] **16c. Calibrate and freeze v1.** Add scored
+  [end-to-end tasks](BENCHMARK.md#live-tasks) that the runner can schedule.
+  Repeat the calibration on the reference computer, check every mandatory
+  measurement, freeze the suite and capture its first official baseline.
+  The reference is the development workstation that the manifest names, not
+  the three hosts of 09b. Scores are comparable over time on that computer.
+  The services, the bots and the players share it, so a score says nothing
+  about a server on its own host and does not verify Target-1000 (12b).
 
 ### Schedule
 

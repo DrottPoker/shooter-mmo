@@ -124,45 +124,6 @@ $StackStepPrefix = "crowd"
 . (Join-Path $PSScriptRoot "LoadMonitor.ps1")
 . (Join-Path $PSScriptRoot "LoadStack.ps1")
 
-# Waits until other processes stay below both limits for thirty seconds. A sample without the
-# graphics card's use is not quiet.
-function Wait-QuietMachine {
-    $previous = @{}
-    $null = Get-ForeignLoadSample $projectPath $previous $PID
-    $last = Get-Date
-    $quiet = 0
-    $busy = 0
-    $deadline = (Get-Date).AddMinutes($QuietTimeoutMinutes)
-    while ($quiet -lt 15) {
-        Start-Sleep -Seconds 2
-        $sample = Get-ForeignLoadSample $projectPath $previous $PID
-        $now = Get-Date
-        $processors = $sample.Seconds / [Math]::Max(0.5, ($now - $last).TotalSeconds)
-        $last = $now
-        if ($processors -le $DisturbedProcessors -and $null -ne $sample.GpuPercent -and $sample.GpuPercent -le $DisturbedGpuPercent) {
-            $quiet++
-        }
-        else {
-            # One line when the wait starts and one about every minute after.
-            if ($busy % 25 -eq 0 -and $null -eq $sample.GpuPercent) {
-                Write-Step ("Waiting: the use of the graphics card cannot be read from the counter 'GPU Engine'; other processes use {0:N1} processors ({1})." -f
-                    $processors, ($sample.Names -join ", "))
-            }
-            elseif ($busy % 25 -eq 0) {
-                Write-Step ("Waiting: other processes use {0:N1} processors ({1}) and {2:N0} % of the graphics card ({3})." -f
-                    $processors, ($sample.Names -join ", "), $sample.GpuPercent, ($sample.GpuNames -join ", "))
-            }
-
-            $busy++
-            $quiet = 0
-        }
-
-        if ($now -gt $deadline) {
-            throw "Other programs kept the processor or the graphics card busy for $QuietTimeoutMinutes minutes, or the use of the graphics card could not be read."
-        }
-    }
-}
-
 # Starts the bots of a kind, Standing for a crowd that stays or Churn, under a log of their own.
 function Start-Bots([string]$Kind, [int]$Count) {
     Stop-Bots
@@ -429,13 +390,13 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
         else {
             Write-Step "Waiting until no other program uses the processor or the graphics card."
-            Wait-QuietMachine
+            Wait-QuietMachine $projectPath $PID $DisturbedProcessors $DisturbedGpuPercent $QuietTimeoutMinutes -EditorMeasures $true
         }
         $label = if ($mode -eq "crowd") { "player-$Count-$attempt" } else { "player-$mode-$Count-$attempt" }
         $runFolder = Join-Path $logRoot $label
         New-Item -ItemType Directory -Force -Path $runFolder | Out-Null
         $loadPath = Join-Path $runFolder "load.csv"
-        $script:monitor = Start-LoadMonitor $loadPath $projectPath
+        $script:monitor = Start-LoadMonitor $loadPath $projectPath -EditorMeasures $true
         $values = @{
             MMORPG_CROWD_MODE = $mode
             MMORPG_CROWD_ROUTE = $(if ($CheckRoute) { "check" } elseif ($Route) { "1" } else { "0" })

@@ -2,7 +2,11 @@ namespace Mmorpg.Tools.Benchmark;
 
 // What a client measurement depends on beside the server: the player, the bots and scripts that
 // drive it, and the graphics card with its driver.
-internal sealed record ClientStamp(string Player, string Inputs, string Graphics);
+internal sealed record ClientStamp(string Player, string Inputs, string Graphics)
+{
+    // Each graphics card is stamped with its driver version last.
+    internal string[] Cards => [.. Graphics.Split("; ").Select(card => card[..Math.Max(0, card.LastIndexOf(' '))])];
+}
 
 // The source a saved player was built from and what the build wrote.
 internal sealed record PlayerBuild(string Commit, string Source, string Player);
@@ -10,10 +14,12 @@ internal sealed record PlayerBuild(string Commit, string Source, string Player);
 internal sealed class ClientPlayer(string root, LoadRunner runner)
 {
     internal const string Bots = "tools/ActiveSimulationBots";
-    private const string Scripts = "src/Client/Assets/Scripts/App/";
+    private const string Scripts = "src/Client/Assets/Scripts/";
     private static readonly string[] Inputs = [Bots, "tools/SimulationBotClient", "tools/Test-ClientLoad.ps1",
         "tools/ClientCrowdCommon.ps1", "tools/LoadStack.ps1", "tools/LoadMonitor.ps1", "tools/LoadLifecycle.ps1",
-        "tools/LocalStackCommon.ps1", Scripts + "CrowdBenchmarkRunner.cs", Scripts + "CrowdFrames.cs", Scripts + "CrowdRoute.cs"];
+        "tools/LocalStackCommon.ps1", "tools/Test-Load.ps1", "tools/IntegratedStack.ps1", Scripts + "App/CrowdBenchmarkRunner.cs",
+        Scripts + "App/CrowdFrames.cs", Scripts + "App/CrowdRoute.cs", Scripts + "App/IntegratedRoute.cs",
+        Scripts + "Networking/BenchmarkProbe.cs"];
 
     private readonly string builds = Path.Combine(root, "src", "Client", "Builds");
 

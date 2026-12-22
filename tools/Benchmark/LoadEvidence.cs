@@ -8,7 +8,7 @@ internal static class LoadEvidence
     // Cancellation can arrive after the measurement, while the child is judging or cleaning up.
     internal static Attempt Recover(string folder, Attempt attempt)
     {
-        if (attempt.Status is "measured" or "critical" or "invalid")
+        if (attempt.Status is "measured" or "critical" or "invalid" or Execution.Disturbed)
         {
             return attempt;
         }
@@ -16,6 +16,10 @@ internal static class LoadEvidence
         if (File.Exists(Path.Combine(directory, "crash")))
         {
             return attempt with { Status = "critical", ExitCode = 3 };
+        }
+        if (File.Exists(Path.Combine(directory, "session.json")))
+        {
+            return LiveEvidence.Recover(directory, attempt);
         }
         // The client writes its marker last, after every check.
         if (File.Exists(Path.Combine(directory, ClientEvidence.Completed)))
@@ -58,6 +62,46 @@ internal static class LoadEvidence
             return attempt;
         }
         return attempt;
+    }
+
+    internal static string Disturbance(string folder, Attempt attempt) =>
+        Report.LoadWarning(Path.Combine(folder, attempt.Id, "background.json")) == Report.HighLoad
+            ? "disturbed by other programs" : "what other programs used is unknown";
+
+    // Whatever else used the computer, a critical error is the game's own and stays measured.
+    internal static bool WasDisturbed(string folder, Attempt attempt)
+    {
+        string directory = Path.Combine(folder, attempt.Id);
+        bool relevant = Report.LoadWarning(Path.Combine(directory, "background.json")) switch
+        {
+            Report.HighLoad => attempt.Status is "measured" or "invalid" or "setup-failed",
+            // A setup that failed early has no samples and nothing to do with other programs.
+            Report.MissingLoad => attempt.Status is "measured" or "invalid",
+            _ => false
+        };
+        if (!relevant)
+        {
+            return false;
+        }
+        string live = Path.Combine(directory, LiveEvidence.Result);
+        if (File.Exists(live))
+        {
+            return Files.Read<LiveReport>(live).Status != Verdict.Critical;
+        }
+        string path = Path.Combine(directory, "summary.json");
+        if (!File.Exists(path))
+        {
+            return true;
+        }
+        try
+        {
+            using var summary = JsonDocument.Parse(File.ReadAllText(path));
+            return Judge(attempt.Sample, summary.RootElement.GetProperty("verdict"), Network(summary.RootElement)).Verdict != Verdict.Critical;
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return true;
+        }
     }
 
     internal static Observation Read(string directory, Attempt attempt, BenchmarkTask task, Workload workload,
@@ -130,6 +174,21 @@ internal static class LoadEvidence
         catch (Exception ex) when (Missing(ex))
         {
             return new(attempt.Sample, Verdict.Incomplete, [], [], ["Missing or malformed summary."]);
+        }
+    }
+
+    // The generator writes a preliminary summary first. Only the judge that runs once everything has
+    // stopped sees the service logs and the counts of the proxy.
+    internal static bool Judged(string directory)
+    {
+        try
+        {
+            using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "generator-report.json")));
+            return report.RootElement.GetProperty("serviceLogs").ValueKind == JsonValueKind.Object;
+        }
+        catch (Exception ex) when (Missing(ex))
+        {
+            return false;
         }
     }
 

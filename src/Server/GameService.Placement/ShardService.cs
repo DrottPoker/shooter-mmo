@@ -135,7 +135,7 @@ internal sealed class ShardService(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        await accountLocks.LockForUpdateAsync(
+        await accountLocks.LockAsync(
             new PostgresTransactionScope(connection, transaction),
             account.AccountId,
             cancellationToken);
@@ -406,7 +406,7 @@ internal sealed class ShardService(
             return InvalidTicket();
         }
 
-        await accountLocks.LockForUpdateAsync(
+        await accountLocks.LockAsync(
             new PostgresTransactionScope(connection, transaction),
             ticketOwner.AccountId,
             cancellationToken);

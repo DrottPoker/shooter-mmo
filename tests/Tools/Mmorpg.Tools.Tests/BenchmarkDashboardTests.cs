@@ -251,7 +251,7 @@ public sealed class BenchmarkDashboardTests : IDisposable
         summary["treeDirty"] = false;
         summary["verdict"]!.AsArray().Single(r => r!["rule"]!.GetValue<string>() == Tick)!["measured"] = tick;
         Files.Write(Path.Combine(raw, "summary.json"), summary);
-        Files.Write(Path.Combine(raw, "background.json"), new { processors = 0.1, largest = 0.1 });
+        Files.Write(Path.Combine(raw, "background.json"), new { processors = 0.1, graphicsPercent = 0 });
         File.WriteAllText(Path.Combine(raw, "worker-performance.jsonl"), "{}\n");
         Files.Write(Path.Combine(raw, "generator-report.json"), new
         {

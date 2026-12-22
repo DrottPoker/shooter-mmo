@@ -197,13 +197,13 @@ $rules = @(
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the scenarios of the client crowd measurement and the client benchmark, which a tools test loads" },
     @{ Pattern = '^tools/(LoadLifecycle|ci/Test-LoadLifecycle)\.ps1$'
         Checks = @("load-lifecycle"); Reason = "the rules that stop and clean up a load run, and their check" },
-    @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|LoadMonitor|LoadStack|Test-ClientLoad|Test-Load)\.ps1$)'
+    @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|LoadStack|Test-ClientLoad|Test-Load|Wait-QuietHost)\.ps1$)'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions and load entry points" },
     @{ Pattern = '^tools/load/'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "load scenarios, the quality boundary, and baselines, which a tools test loads" },
     @{ Pattern = '^tools/(UnityCommon|ci/Test-UnityCommon)\.ps1$'
         Checks = @("unity", "unity-restore"); Reason = "the helpers that put the working tree back after a Unity run, and their check" },
-    @{ Pattern = '^tools/(Measure-ClientCrowd|ClientCrowdCommon|ci/Test-ClientCrowdCommon)\.ps1$'
+    @{ Pattern = '^tools/(Measure-ClientCrowd|ClientCrowdCommon|LoadMonitor|ci/Test-ClientCrowdCommon)\.ps1$'
         Checks = @("crowd"); Reason = "the client crowd measurement, its helpers, and their check" },
     @{ Pattern = '^tools/Run-Unity(Editor)?Tests\.ps1$'
         Checks = @("unity"); Reason = "a Unity test runner" },

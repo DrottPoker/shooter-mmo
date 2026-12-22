@@ -301,6 +301,12 @@ namespace Mmorpg.Client.Gameplay
             return navigator != null ? navigator.Stop() : 0;
         }
 
+        // The path that the worker last confirmed to walk, or 0.
+        public uint ConfirmedPathId
+        {
+            get { return authoritativeState.PathProgress.PathId; }
+        }
+
         public bool TryGetAuthoritativePosition(out Vector3 position)
         {
             position = new Vector3(

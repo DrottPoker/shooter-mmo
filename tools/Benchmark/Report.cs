@@ -8,6 +8,11 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
 {
     internal const string HighLoad = "High background load.";
     internal const string MissingLoad = "Missing background load.";
+    // An idle desktop of the reference computer uses 0.3 processors. With 1.3 in use, the load generator
+    // fell behind twice as far among 1,000 players and the tick p99 doubled.
+    internal const double BusyProcessors = 1;
+    internal const double BusyGraphicsPercent = 5;
+    internal const string OtherHost = "Not the reference computer of this suite.";
 
     public SortedDictionary<string, string>? Metadata { get; init; }
 
@@ -28,6 +33,10 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         {
             warnings.Add("Uncommitted source changes.");
         }
+        if (!suite.Definition.Hardware.Matches(stamp))
+        {
+            warnings.Add(OtherHost);
+        }
         List<Observation> observations = [];
         var tasks = Execution.Select(suite.Definition, run.Selection).ToDictionary(t => t.Id);
         foreach (var saved in run.Attempts)
@@ -36,7 +45,8 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             string directory = Path.Combine(folder, Guid.ParseExact(attempt.Id, "N").ToString("N"));
             if (attempt.Status is not ("measured" or "invalid" or "critical"))
             {
-                unmeasured.Add($"{attempt.Sample.TaskId} attempt {attempt.Id[..8]}: {attempt.Status}, not measured. " +
+                string outcome = attempt.Status == Execution.Disturbed ? LoadEvidence.Disturbance(folder, attempt) : attempt.Status + ", not measured";
+                unmeasured.Add($"{attempt.Sample.TaskId} attempt {attempt.Id[..8]}: {outcome}. " +
                     $"See artifacts/load/benchmark-{attempt.Id}/.");
                 continue;
             }
@@ -46,9 +56,12 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             }
 
             var task = tasks[attempt.Sample.TaskId];
-            observations.Add(suite.Definition.AreaOf(task) == "client"
-                ? ClientEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp)
-                : LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp));
+            observations.Add(suite.Definition.AreaOf(task) switch
+            {
+                "client" => ClientEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp),
+                LiveEvidence.Area => LiveEvidence.Read(directory, attempt, task, stamp),
+                _ => LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp)
+            });
         }
         var card = Scoring.Evaluate(suite, run.Selection, [.. observations], warnings.Count == 0);
         Dictionary<string, decimal> values = [];
@@ -79,10 +92,8 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             return MissingLoad;
         }
         using var load = JsonDocument.Parse(File.ReadAllText(background));
-        // Server runs look before the load, client runs during the recording and also at the graphics card.
-        bool Above(string name, double limit) => load.RootElement.TryGetProperty(name, out var used) && used.GetDouble() > limit;
-        return load.RootElement.GetProperty("processors").GetDouble() > 2.5 || Above("largest", 0.75) ||
-            Above("graphicsPercent", 10) ? HighLoad : null;
+        return load.RootElement.GetProperty("processors").GetDouble() > BusyProcessors ||
+            load.RootElement.GetProperty("graphicsPercent").GetDouble() > BusyGraphicsPercent ? HighLoad : null;
     }
 
     internal int Save(string folder)

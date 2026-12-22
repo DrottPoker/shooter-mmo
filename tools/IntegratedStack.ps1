@@ -1,4 +1,5 @@
-# Only dot-sourced by an isolated Test-Load run.
+# Only dot-sourced by an isolated Test-Load run, whose own functions replace those of the same name.
+
 function New-IntegratedSocialEnvironment([string]$Key) {
     $password = [Guid]::NewGuid().ToString("N")
     $sql = "CREATE ROLE benchmark_social LOGIN PASSWORD '$password';`nCREATE DATABASE benchmark_social OWNER benchmark_social;"
@@ -29,7 +30,9 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
             throw "Load generator stopped before player admission."
         }
         if ($watch.Elapsed.TotalSeconds -gt $Seconds) { throw "Timed out waiting for $Name." }
-        if ($gameService.HasExited -or $worker.HasExited -or $social.HasExited -or ($proxy -and $proxy.HasExited)) {
+        # A dead proxy is a fault of the measurement, not of the game.
+        if ($proxy -and $proxy.HasExited) { throw "The network impairment proxy ended while waiting for $Name." }
+        if ($gameService.HasExited -or $worker.HasExited -or $social.HasExited) {
             Save-LoadCrash $runFolder "A service ended while waiting for $Name"
             throw "Service stopped during $Name."
         }
@@ -39,17 +42,45 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
 
 function Start-IntegratedPlayers {
     Set-IntegratedMarker "generator.start" "[$($gameService.Id),$($worker.Id)]"
-    Wait-IntegratedMarker "BenchA.request" 480
-    Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText((Join-Path $runFolder "BenchA.request"))) $gameEnvironment $repositoryRoot
-    Set-IntegratedMarker "BenchA.granted"
+    foreach ($role in "BenchA", "BenchB") {
+        Wait-IntegratedMarker "$role.request" 480
+        Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText((Join-Path $runFolder "$role.request"))) $gameEnvironment $repositoryRoot
+        Set-IntegratedMarker "$role.granted"
+    }
     Wait-IntegratedMarker "BenchA.ready" 150
     Wait-IntegratedMarker "BenchB.ready" 150
     Set-IntegratedMarker "admit"
 }
 
+# The first cleanup step, while the services still run: whether a service ended before the players
+# noticed, and whether a player failed.
+function Save-IntegratedFailure {
+    if (Test-Path -LiteralPath (Join-Path $runFolder "go")) {
+        try {
+            Assert-ServicesAlive $runFolder ([ordered]@{ SimulationWorker = $worker; GameService = $gameService; SocialService = $social }) "during the run"
+            Save-PlayerFailure $runFolder $proxy
+        }
+        catch {
+            # The crash marker says it to the engine.
+            Write-Step "WARNING: $($_.Exception.Message)"
+        }
+    }
+}
+
+# When the steady load began and ended, as far as it came.
+function Get-IntegratedTimes {
+    foreach ($name in "go", "steady.ended") {
+        $path = Join-Path $runFolder $name
+        if (Test-Path -LiteralPath $path) { [IO.File]::GetLastWriteTimeUtc($path) }
+    }
+}
+
 function Complete-IntegratedPlayers {
     if (-not (Test-Path -LiteralPath (Join-Path $runFolder "go"))) {
         throw "Generator stopped before reaching steady load."
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $runFolder "steady.ended"))) {
+        throw "Generator stopped before the end of the steady load."
     }
     Set-IntegratedMarker "finish"
     Wait-IntegratedMarker "client.done" 180

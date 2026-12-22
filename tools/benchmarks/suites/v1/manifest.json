@@ -3,18 +3,21 @@
   "version": "v1",
   "released": false,
   "hardware": {
-    "id": "local",
+    "id": "reference-workstation",
     "roles": [
       "server",
       "generator",
       "client"
     ],
     "minimumCores": 4,
-    "minimumMemoryGiB": 8
+    "minimumMemoryGiB": 8,
+    "cpu": "Intel(R) Core(TM) Ultra 7 270K Plus",
+    "graphics": "NVIDIA GeForce RTX 5070"
   },
   "areas": {
-    "server": 58,
-    "client": 42
+    "server": 35,
+    "client": 25,
+    "end-to-end": 40
   },
   "difficultyWeights": [
     5,
@@ -33,6 +36,11 @@
     {
       "name": "rendering",
       "area": "client",
+      "weight": 100
+    },
+    {
+      "name": "live",
+      "area": "end-to-end",
       "weight": 100
     }
   ],
@@ -121,6 +129,51 @@
         { "value": 10, "points": 0 }
       ],
       "area": "client"
+    },
+    {
+      "name": "world_response_p95_percent",
+      "unit": "percent",
+      "weight": 50,
+      "lowerIsBetter": true,
+      "limit": 100,
+      "curve": [
+        { "value": 20, "points": 100 },
+        { "value": 50, "points": 85 },
+        { "value": 100, "points": 70 },
+        { "value": 200, "points": 20 },
+        { "value": 400, "points": 0 }
+      ],
+      "area": "end-to-end"
+    },
+    {
+      "name": "item_response_p95_percent",
+      "unit": "percent",
+      "weight": 30,
+      "lowerIsBetter": true,
+      "limit": 100,
+      "curve": [
+        { "value": 20, "points": 100 },
+        { "value": 50, "points": 85 },
+        { "value": 100, "points": 70 },
+        { "value": 200, "points": 20 },
+        { "value": 400, "points": 0 }
+      ],
+      "area": "end-to-end"
+    },
+    {
+      "name": "remote_starved_percent",
+      "unit": "percent",
+      "weight": 20,
+      "lowerIsBetter": true,
+      "limit": 5,
+      "curve": [
+        { "value": 0, "points": 100 },
+        { "value": 1, "points": 90 },
+        { "value": 5, "points": 70 },
+        { "value": 15, "points": 20 },
+        { "value": 30, "points": 0 }
+      ],
+      "area": "end-to-end"
     }
   ],
   "tasks": [
@@ -315,6 +368,102 @@
       "dependsOn": [],
       "activity": ["shown", "mobs", "effects", "replays"],
       "quick": false
+    },
+    {
+      "id": "live.playing-100",
+      "category": "live",
+      "difficulty": 1,
+      "weight": 5,
+      "scenario": "playing-100",
+      "network": "normal",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 120,
+      "repetitions": 3,
+      "timeoutSeconds": 1620,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "live.playing-250",
+      "category": "live",
+      "difficulty": 2,
+      "weight": 10,
+      "scenario": "playing-250",
+      "network": "normal",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 120,
+      "repetitions": 3,
+      "timeoutSeconds": 1620,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "live.playing-500",
+      "category": "live",
+      "difficulty": 3,
+      "weight": 15,
+      "scenario": "playing-500",
+      "network": "normal",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 120,
+      "repetitions": 3,
+      "timeoutSeconds": 1620,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "live.playing-1000",
+      "category": "live",
+      "difficulty": 4,
+      "weight": 35,
+      "scenario": "five",
+      "network": "normal",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 300,
+      "repetitions": 3,
+      "timeoutSeconds": 1800,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
+    },
+    {
+      "id": "live.churn-1000",
+      "category": "live",
+      "difficulty": 5,
+      "weight": 20,
+      "scenario": "churn",
+      "network": "normal",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 300,
+      "repetitions": 3,
+      "timeoutSeconds": 1800,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales", "leaves", "rejoinsBody", "rejoinsSaved"],
+      "quick": false
+    },
+    {
+      "id": "live.poor-network-1000",
+      "category": "live",
+      "difficulty": 6,
+      "weight": 15,
+      "scenario": "five",
+      "network": "poor",
+      "seeds": [1337],
+      "warmupSeconds": 0,
+      "durationSeconds": 300,
+      "repetitions": 3,
+      "timeoutSeconds": 1800,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+      "quick": false
     }
   ],
   "studies": {
@@ -497,13 +646,29 @@
         "dependsOn": [],
         "activity": ["joined", "completed", "burst"],
         "quick": false
+      },
+      {
+        "id": "live.reserved-playing-750",
+        "category": "live",
+        "difficulty": 4,
+        "weight": 0,
+        "scenario": "playing-750",
+        "network": "normal",
+        "seeds": [1337],
+        "warmupSeconds": 0,
+        "durationSeconds": 120,
+        "repetitions": 1,
+        "timeoutSeconds": 1620,
+        "dependsOn": [],
+        "activity": ["joined", "completed", "strike", "mend", "steps", "yields", "sales"],
+        "quick": false
       }
     ],
     "groups": {
       "scaling": ["server.playing-100", "server.playing-250", "server.playing-500", "server.playing-750", "server.playing-1000"],
       "extremes": ["server.focus-8", "server.hotspot-100", "server.mixed-100", "server.chat-500", "server.login-burst", "server.logout-burst", "server.outage-60s"],
       "endurance": ["server.soak-30min", "server.soak-2h"],
-      "reserved": ["server.reserved-playing-750", "server.reserved-login-burst"]
+      "reserved": ["server.reserved-playing-750", "server.reserved-login-burst", "live.reserved-playing-750"]
     }
   }
 }

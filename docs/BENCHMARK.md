@@ -2,12 +2,12 @@
 
 Use the benchmark to measure server and client workloads and compare saved
 runs. The [v1 manifest](../tools/benchmarks/suites/v1/manifest.json) is a
-draft. Its server and [client tasks](#client-tasks) run against a local
-stack. Replication and Unity also have dedicated runners. Import their
-reports or earlier SocialService results. The
+draft. Its server, [client](#client-tasks) and [live tasks](#live-tasks) run
+against a local stack. Replication and Unity also have dedicated runners.
+Import their reports or earlier SocialService results. The
 [integrated runner](#live-stack) measures two real players alongside the
-simulated population. A diagnostic server score leaves the
-[population goal](PROJECT_ARCHITECTURE.md#scale-target) unverified.
+simulated population. No score verifies the
+[population goal](PROJECT_ARCHITECTURE.md#scale-target).
 
 ## Running A Suite
 
@@ -15,8 +15,8 @@ From the repository root in Windows PowerShell, use the
 [development prerequisites](LOCAL_DEVELOPMENT.md#requirements). Planning,
 import and comparison need the pinned .NET SDK. Live runs also need Docker
 Desktop with Linux containers, the profile's CPU and memory and free
-[load ports](MANUAL_TESTING.md#load-tooling). Client tasks also need the
-[client build tools](LOCAL_DEVELOPMENT.md#build-the-client), a signed-in
+[load ports](MANUAL_TESTING.md#load-tooling). Client and live tasks also need
+the [client build tools](LOCAL_DEVELOPMENT.md#build-the-client), a signed-in
 desktop and a closed Unity Editor for this checkout. No manual Unity Editor
 steps apply.
 
@@ -47,6 +47,28 @@ Each seed and repetition gets a new attempt. Exit 0 means success, 1 means
 a measured failure or critical error, and 2 means invalid, incomplete,
 cancelled or unable to run. Build or shell failures can exit before the
 engine starts.
+
+### A Quiet Computer
+
+Before each attempt the runner waits until other programs together use at most
+one processor and 5 percent of the graphics card. That takes some ten seconds
+on a quiet computer. After two hours of waiting the run ends with exit code 2,
+and Resume continues it. Every attempt also records what other programs used
+during its load. An attempt above the same limits, or without that record, is
+`disturbed`: it stays in the run, does not count, and is measured again. So is
+a setup that failed above the limits. After three disturbed attempts of one
+sample the run ends in the same way. The load of other programs alone decides
+this, never the result, and a critical error counts anyway. An open Unity
+Editor counts as another program.
+
+An idle desktop of the reference computer uses 0.3 processors. At 1.3 the load
+generator fell behind twice as far among 1,000 players, and the tick p99 rose
+from 50 to 100 ms. Close games, builds, video and other heavy programs, and
+leave the computer alone during a run. Add `-NoWait` to measure at once, for
+example to check that a changed task runs. Disturbed attempts then count, and
+the run carries a warning and never an official total.
+
+### How A Run Works
 
 Only one live benchmark may run per checkout. The runner builds in Release
 before sampling. For each attempt it runs
@@ -103,12 +125,55 @@ the attempt counts as a failed setup and Resume measures it again.
 
 A run is invalid with another resolution, a frame limit, a graphics card
 that the host did not report or a player from another source. On a host with
-two graphics cards, give the player the same one in Windows every time. The generator and the services share
-the host with the player, so the result describes this host. The limits hold
-for the fixed [reference hardware](BENCHMARK_PLAN.md#calibration-targets).
+two graphics cards, give the player the same one in Windows every time. The
+generator and the services share the host with the player, so the result
+describes this host. The limits hold for the reference computer of the
+[suite](#suite-contract).
 A comparison refuses another graphics card, driver, bot build or
 measurement script. A changed player is what it compares. The player's log
 and the raw result stay in `artifacts/load/benchmark-<attempt-id>/`.
+
+## Live Tasks
+
+Standard, Full and `-Live` include the end-to-end tasks of the suite. Each
+attempt runs a [live case](#live-stack) on this computer: the whole disposable
+stack with SocialService, the bots through the network proxy, and two release
+players among them. The players use the same build as the client tasks, 1920x1080
+in a window and at most 120 frames per second, so two of them leave the graphics
+card and the processor room for the rest. Leave both windows open.
+
+| Task | Players | Load |
+| --- | --- | --- |
+| `live.playing-100`, `-250`, `-500` | 100, 250 or 500 | 120 seconds of normal play |
+| `live.playing-1000` | 1,000 | 300 seconds of normal play |
+| `live.churn-1000` | 900 to 1,000 | 300 seconds while 10 percent of the bots cycle each minute |
+| `live.poor-network-1000` | 1,000 | 300 seconds on the poor network profile |
+
+Both players repeat a turn, a change of sword and a heal from the first
+encounter until the load ends. Three metrics score:
+
+* `world_response_p95_percent` is the time from the input until the frame that
+  shows the server's answer, for turns and heals.
+* `item_response_p95_percent` is the same for the change of sword, which
+  GameService must save first.
+* `remote_starved_percent` is how much of the time other characters stood still
+  for lack of snapshots, for the worse of both players.
+
+The first two are the 95th percentile over both players in percent of the
+response budget of the network profile, so 100 is the limit on every network.
+A task also needs every check of [Reading Integrated Evidence](#reading-integrated-evidence)
+and at least 10 turns, 5 changes of sword and one heal per minute from the two
+players together. Reasons name the worse player as `player`. The `detail`
+values hold both.
+
+A player that cannot finish fails the task without points. A crash of a player
+or a service is critical. A generator or proxy that falls behind makes the
+attempt invalid, and so does a player that fails while nothing shows that the
+proxy kept up. When the generator or the proxy ends early, evidence is missing
+or the clocks are too imprecise, the attempt is not measured. The run then stops
+and Resume measures it again. Each attempt is judged once, right after it, and
+the archived `integrated.json` is its evidence. The traces of both players stay
+in `artifacts/load/benchmark-<attempt-id>/`.
 
 ## Server Studies
 
@@ -144,7 +209,8 @@ can also reuse weighted tasks. It never yields an official score.
   inventory invariants and reconnect checks with the
   [soak evidence](STACK_STRESS_TESTING.md#soak). Short tests cannot establish
   a leak or predict a sustained growth rate.
-* **Reserved** holds back 750 players and a login burst with another seed.
+* **Reserved** holds back 750 players, with and without live clients, and a
+  login burst with another seed.
   Run it only after an optimization is finished, to check that the gain
   is not limited to the tuned workloads. Never tune against it.
 
@@ -193,8 +259,9 @@ Use `-EndToEnd smoke|interruption|five|thirty|churn` and
 `-Network none|good|normal|poor|terrible`.
 The default is normal. The smoke case uses eight bots and a 45-second steady
 window. The interruption case runs eight bots for 90 seconds to cross the
-first scheduled outage on the terrible profile. The other cases use 998
-bots for 300, 1800 and 300 seconds respectively.
+first scheduled outage on the terrible profile. The five, thirty and churn cases
+use 998 bots for 300, 1800 and 300 seconds. The smaller `playing` cases belong
+to the [live tasks](#live-tasks).
 The Unity fighter and walking observer occupy slots in the
 [target mix](BENCHMARK_PLAN.md#target-1000). Both join before bot admission
 and leave after drain. Each complete steady worker interval must show the
@@ -255,16 +322,17 @@ uncertainty, prediction where observed, worker processing, time from
 delivery to display and the longest gap over one second. Scores are provisional
 percentages of measured checks within each area. A partial set of checks
 can have high percentages. Missing evidence, failed integrity checks
-or a single missed requirement still block capacity. The integrated
-diagnostic does not issue the weighted score of a released suite.
+or a single missed requirement still block capacity. Only the
+[live tasks](#live-tasks) of a suite enter its weighted score.
 
 * **Server** uses the [load verdict](STACK_STRESS_TESTING.md#quality-boundary)
   with its profile adjustments and the population and activity checks above.
 * **Client** uses both release players' live windows. A window starts with
   the steady load and ends when the generator reports its end, before the bots
-  leave. The fighter fights one encounter in it and then walks. The players
-  ignore saved graphics options and use High quality without VSync or a frame
-  limit. Render scale, antialiasing, shadows and texture limit are part of
+  leave. The fighter fights one encounter in it. Then both players repeat turns,
+  sword changes and heals. They ignore saved graphics options and use High
+  quality without VSync and at most 120 frames per second. Render scale,
+  antialiasing, shadows and texture limit are part of
   the identity that the nine runs must share. Check p95 and p99
   frame time, at most one frame over 50 ms per started minute, remote
   starvation, snapshot delivery and the [per-profile movement bounds](../tools/load/network-client-bounds.json).
@@ -325,13 +393,14 @@ content, the load generator and the network proxy, because changed bots play
 a different load. Changes prevent resume and comparison,
 and a change detected during a sample invalidates it.
 
-Resume retries unmeasured interruptions or setup errors. If cancellation
-arrives during cleanup, the runner checks for a finished judgment, a crash
-or a critical invariant violation before retrying. Measured failures,
-critical errors and invalid trials stay in the record. An invalid sample
-ends its own task and the others still run. A critical error or failed setup
-ends the run. Unmeasured attempts stay as warnings with the path to their
-logs. Use a fresh run to measure again. Rescore reads local evidence with the
+Resume retries unmeasured interruptions, setup errors and
+[disturbed attempts](#a-quiet-computer). If cancellation arrives during
+cleanup, the runner checks for a finished judgment, a crash or a critical
+invariant violation before retrying. Measured failures, critical errors and
+invalid trials stay in the record. An invalid sample ends its own task and the
+others still run. A critical error or failed setup ends the run. Attempts that
+do not count stay as warnings with the path to their logs, which block nothing.
+Use a fresh run to measure again. Rescore reads local evidence with the
 matching engine and does not start the stack.
 
 A pause of the whole computer counts against the server, for example as a tick
@@ -419,7 +488,7 @@ requirements, its pass points form a finding of their own, because meeting
 one of them does not recover any. Lost or wrong work outranks slow work. The
 next threshold is the next point on the metric's curve. Measured lines repeat
 saved numbers. Hypotheses name a likely cause to profile and are not evidence.
-Live checks have no weights, so their findings carry no points.
+A single live case has no weights, so its findings carry no points.
 
 ### Importing Earlier Results
 
@@ -455,9 +524,11 @@ nothing does, it writes `lock.json` beside the manifest with fingerprints of
 the resolved tasks, scenarios, networks, limits, live cases, engine version,
 activity floors and scoring. From then on the runner refuses the suite when
 any of them changes. Restore the input or put the change in a new suite
-version. Commit the lock with the manifest and never edit it. A released
-suite cannot load without one. Archived runs keep their resolved suite, so `-Rescore` still
-gives the original score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
+version. Raise the engine version with every change of what the client or live
+players do, because the lock covers only how they are judged. Commit the lock
+with the manifest and never edit it. A released suite cannot load without one.
+Archived runs keep their resolved suite, so `-Rescore` still gives the original
+score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
 
 Tasks refer to earlier dependencies, a load scenario and the activity
 counters it must exercise. Every requested bot must join and complete.
@@ -470,8 +541,11 @@ seconds. Each metric names its area. Weights total 100 within each category,
 area and metric group.
 The effective shares across the six difficulties must match the manifest.
 
-The draft limits execution to local server and client load. A released score
-requires all three areas, a complete Full run and a clean reference environment.
+The hardware of a suite names its reference computer by processor and graphics
+card. Another computer can run the suite, but its results carry a warning and
+never an official total. Moving to another reference computer needs a new suite
+version. A released score requires all three areas, a complete Full run and that
+computer [without other heavy programs](#a-quiet-computer).
 Keep invalid measurements and missing samples visible. A critical failure
 takes precedence over other verdicts. Check the
 [manual procedure](MANUAL_TESTING.md#benchmark-core) after changes.
