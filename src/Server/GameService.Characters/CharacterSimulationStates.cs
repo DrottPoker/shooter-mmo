@@ -57,6 +57,31 @@ internal sealed class CharacterSimulationStates : ICharacterSimulationStates
             cancellationToken: cancellationToken));
     }
 
+    public async Task<IReadOnlySet<Guid>> LockAvailableForSaveAsync(
+        PostgresTransactionScope scope,
+        IReadOnlyCollection<Guid> characterIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(characterIds);
+        if (characterIds.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var locked = await scope.Connection.QueryAsync<Guid>(new CommandDefinition(
+            """
+            select id
+            from characters
+            where id = any(@CharacterIds)
+            for key share skip locked;
+            """,
+            new { CharacterIds = characterIds.Distinct().ToArray() },
+            scope.Transaction,
+            cancellationToken: cancellationToken));
+        return locked.ToHashSet();
+    }
+
     public async Task<IReadOnlySet<Guid>> SaveManyAsync(
         PostgresTransactionScope scope,
         IReadOnlyList<CharacterSimulationStateWrite> writes,

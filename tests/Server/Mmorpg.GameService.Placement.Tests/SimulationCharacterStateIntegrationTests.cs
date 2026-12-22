@@ -109,6 +109,43 @@ public sealed class SimulationCharacterStateIntegrationTests
         Assert.Equal("22 50 40", await StoredAsync(context, stale.CharacterId));
     }
 
+    // One slow operation must not stall the players of the other states. The checkpoint saves every
+    // free character at once and then waits for the held one, whose state is saved too, because the
+    // worker counts every state of an answered checkpoint as saved.
+    [PostgresIntegrationFact]
+    public Task ACheckpointHoldsNoOtherPlayerWhileItWaitsForAHeldSession()
+    {
+        return AssertCheckpointHoldsNoOtherPlayerAsync(holdsTheCharacter: false);
+    }
+
+    [PostgresIntegrationFact]
+    public Task ACheckpointHoldsNoOtherPlayerWhileItWaitsForAHeldCharacter()
+    {
+        return AssertCheckpointHoldsNoOtherPlayerAsync(holdsTheCharacter: true);
+    }
+
+    private static async Task AssertCheckpointHoldsNoOtherPlayerAsync(bool holdsTheCharacter)
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var held = await JoinAsync(context, await context.RegisterPlayerAsync("held@example.com", "held_player", "Held Saver"));
+        var free = await JoinAsync(context, await context.RegisterPlayerAsync("free@example.com", "free_player", "Free Saver"));
+        await using var operation = holdsTheCharacter
+            ? await HeldRowLock.CharacterAsync(context, held.CharacterId)
+            : await HeldRowLock.SessionAsync(context, held.SimulationSessionId);
+
+        var checkpoint = CheckpointAsync(context, Entry(held, 1, 1f), Entry(free, 1, 2f));
+        Assert.NotSame(checkpoint, await Task.WhenAny(checkpoint, Task.Delay(TimeSpan.FromSeconds(1.5))));
+        Assert.False(await HeldRowLock.IsSessionHeldAsync(context, free.SimulationSessionId));
+        Assert.False(await HeldRowLock.IsCharacterHeldAsync(context, free.CharacterId));
+        Assert.Equal("2 50 40", await StoredAsync(context, free.CharacterId));
+
+        await operation.CommitAsync();
+        var saved = await checkpoint.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True(saved.Succeeded, saved.Error?.Message);
+        Assert.Equal((2, 0), (saved.Value!.Accepted, saved.Value.Skipped));
+        Assert.Equal("1 50 40", await StoredAsync(context, held.CharacterId));
+    }
+
     // The operator sees what became of every state: saved, or skipped for the reason that kept it
     // out, from a checkpoint and from a release.
     [PostgresIntegrationFact]

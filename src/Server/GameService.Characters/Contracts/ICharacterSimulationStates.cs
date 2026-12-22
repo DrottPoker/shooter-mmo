@@ -40,6 +40,13 @@ public interface ICharacterSimulationStates
         IReadOnlyCollection<Guid> characterIds,
         CancellationToken cancellationToken);
 
+    // Takes the same lock on those of the characters that nothing else holds, without waiting, and
+    // returns them. A caller that saves many characters never waits for one while it holds others.
+    Task<IReadOnlySet<Guid>> LockAvailableForSaveAsync(
+        PostgresTransactionScope scope,
+        IReadOnlyCollection<Guid> characterIds,
+        CancellationToken cancellationToken);
+
     // Saves every state in one statement, except where the stored state comes from the same
     // simulation session with an equal or higher sequence, and returns the characters whose
     // state it saved. Each character may appear once.

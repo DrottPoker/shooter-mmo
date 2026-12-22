@@ -851,15 +851,19 @@ answers `sessions` in the request's order, one entry per session with its
   renewed session whose character has no item state. The others of the request
   are renewed all the same.
 
-The statements are the same for any number of sessions. A short transaction
-locks the valid sessions in one statement and, in the next, renews their leases,
-marks the sessions whose account session ended, and reads how each ended, so the
-answer names a new login that the lock waited for as `account_session_replaced`.
-After it committed, one statement moves the end of the account sessions of the
+The statements are the same for any number of sessions that nothing else holds.
+A short transaction locks those sessions in one statement and, in the next,
+renews their leases, marks the sessions whose account session ended, and reads
+how each ended, so the answer names a new login that the lock waited for as
+`account_session_replaced`. A session that another operation holds, such as an
+item move, is then renewed in a transaction of its own that waits for it, so
+the heartbeat never holds the other players' sessions meanwhile. After the
+renewals committed, one statement moves the end of the account sessions of the
 renewed sessions, as [Account Session Lifetime](#account-session-lifetime)
 describes, and one more reads the carry states of the renewed characters. The
-sessions of development bots are renewed in memory in the same request. A request is refused with `400` as a whole when it is
-malformed: `invalid_simulation_worker_identity` for a missing runtime id,
+sessions of development bots are renewed in memory in the same request. A
+request is refused with `400` as a whole when it is malformed:
+`invalid_simulation_worker_identity` for a missing runtime id,
 `invalid_simulation_session_heartbeat` for no session, more than 500, or a
 session named twice, `invalid_simulation_session_id` for an entry without a
 session, and `invalid_simulation_session_token` for one without a token.
@@ -946,7 +950,8 @@ Three places of the session API carry it:
 - `POST /api/simulation-workers/{workerId}/checkpoint` takes the worker's
   `runtimeId` and `states`, each with its `simulationSessionId` and the same
   fields as a final state, and answers how many states it saved as `accepted`
-  and how many it skipped as `skipped`. One statement saves the whole batch.
+  and how many it skipped as `skipped`. One statement saves every character that
+  no other operation holds, and each held one is then saved on its own.
 
 GameService takes the World from the session's Shard and the collision revision
 from the worker runtime's registration, never from the request. A state is
