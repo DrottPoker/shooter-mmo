@@ -102,9 +102,46 @@ public sealed class StressPollGroupTests
         Assert.IsType<OperationCanceledException>(group.Failure);
     }
 
+    // A run ends with an unanswered request when it stops waiting before every bot knows that it
+    // may send no more.
+    [Fact]
+    public void AGroupIsDrainedOnlyWhenItsBotsKnowAboutTheDrainAndWaitForNothing()
+    {
+        using var group = new StressPollGroup(4, TimeSpan.FromMilliseconds(3), _ => { }, CancellationToken.None);
+        using var hold = new ManualResetEventSlim();
+        using var held = new ManualResetEventSlim();
+        var bot = new RecordingBot();
+        group.Add(bot);
+        Assert.True(bot.Polled.Wait(Wait, TestContext.Current.CancellationToken));
+
+        // The poll thread is late, so the idle bot has not heard about the drain yet.
+        group.Post(_ =>
+        {
+            held.Set();
+            hold.Wait(Wait);
+        });
+        Assert.True(held.Wait(Wait, TestContext.Current.CancellationToken));
+        group.BeginGameplayDrain();
+        Assert.True(bot.IsGameplayIdle);
+        Assert.False(group.IsGameplayDrained);
+
+        // It sent one last request before it heard.
+        bot.IsGameplayIdle = false;
+        bot.ResetPolls();
+        hold.Set();
+        Assert.True(bot.WaitForPolls(5, Wait));
+        Assert.True(bot.Draining);
+        Assert.False(group.IsGameplayDrained);
+
+        bot.IsGameplayIdle = true;
+        Assert.True(SpinWait.SpinUntil(() => group.IsGameplayDrained, Wait));
+    }
+
     private sealed class RecordingBot : IStressBot
     {
         private int polls;
+        private volatile bool idle = true;
+        private volatile bool draining;
 
         public ManualResetEventSlim Polled { get; } = new();
 
@@ -122,7 +159,13 @@ public sealed class StressPollGroupTests
 
         public StressSessionHolding SessionHolding => StressSessionHolding.Holds;
 
-        public bool IsGameplayIdle => true;
+        public bool IsGameplayIdle
+        {
+            get => idle;
+            set => idle = value;
+        }
+
+        public bool Draining => draining;
 
         public void Start()
         {
@@ -177,6 +220,7 @@ public sealed class StressPollGroupTests
 
         public void BeginGameplayDrain()
         {
+            draining = true;
         }
 
         public void BeginRemoteCadenceWindow(long nowTimestamp)
