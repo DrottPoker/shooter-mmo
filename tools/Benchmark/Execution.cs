@@ -158,16 +158,15 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                         throw new InvalidOperationException(
                             $"Other programs kept this computer busy, or their use could not be read. Continue with -Resume {Id}.");
                     }
-                    await Measure(path, task, sample, execute, Settle, cancellation);
+                    bool ran = await Measure(path, task, sample, execute, Settle, cancellation);
                     if (Attempts[^1].Status == Disturbed)
                     {
                         disturbed++;
                         Console.WriteLine($"{task.Id}, seed {sample.Seed}, repetition {sample.Repetition} does not count: " +
                             $"{LoadEvidence.Disturbance(folder, Attempts[^1])}.");
                     }
-                    else if (Attempts[^1].Status is not ("measured" or "invalid"))
+                    else if (!ran)
                     {
-                        // The game crashed or the attempt could not run.
                         return;
                     }
                 }
@@ -175,7 +174,9 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
         }
     }
 
-    private async Task Measure(string path, BenchmarkTask task, Sample sample,
+    // False when the game crashed, the attempt could not run or its stack could not be removed. The last
+    // one can still leave a finished judgment.
+    private async Task<bool> Measure(string path, BenchmarkTask task, Sample sample,
         Func<BenchmarkTask, Attempt, CancellationToken, Task<int>> execute, Func<Attempt, Attempt> settle, CancellationToken cancellation)
     {
         var attempt = new Attempt(sample, Guid.NewGuid().ToString("N"), "running", null);
@@ -195,6 +196,7 @@ internal sealed record Execution(int Schema, string Id, DateTime StartedUtc, str
                 _ => "setup-failed"
             };
             Attempts[^1] = attempt with { Status = status, ExitCode = code };
+            return status is "measured" or "invalid";
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {

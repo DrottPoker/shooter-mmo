@@ -203,6 +203,22 @@ public sealed class BenchmarkExecutionTests : IDisposable
     }
 
     [Fact]
+    public async Task AStackThatCouldNotBeRemovedEndsTheRunAndKeepsItsJudgment()
+    {
+        var run = Execution.Open(folder.FullName, suite, Stamp(), "full", false);
+        await run.Run(folder.FullName, suite.Definition, (_, attempt, _) =>
+        {
+            Background(attempt, 0.9);
+            var summary = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryPaths.Root, "tools", "load", "baselines", "smoke.json")))!;
+            summary["result"] = "passed";
+            Files.Write(Path.Combine(folder.FullName, attempt.Id, "summary.json"), summary);
+            Files.Write(Path.Combine(folder.FullName, attempt.Id, "generator-report.json"), new { serviceLogs = new { } });
+            return Task.FromResult(2);
+        }, TestContext.Current.CancellationToken, _ => Task.FromResult(true));
+        Assert.Equal("measured", Assert.Single(run.Attempts).Status);
+    }
+
+    [Fact]
     public async Task AnInvalidSampleEndsItsTaskButNotTheOthersAndIsNeverRetried()
     {
         const string overloaded = "server.playing-1000";

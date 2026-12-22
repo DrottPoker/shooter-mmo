@@ -5906,10 +5906,10 @@ To check the [wait for a quiet computer](BENCHMARK.md#a-quiet-computer), start
 a program that uses several processors, such as a build, and then `-Quick`.
 Expect a line that names the program and no attempt while it runs. The attempt
 starts within a minute after the program ends. Start the program again during
-the load. Expect `Other programs disturbed server.smoke`, a second attempt once
-it is quiet, and the first one as a warning in the saved run. With `-NoWait` the
-same program does not delay the run, which gets the warning
-`High background load.`
+the load. Expect that the attempt does not count because it was disturbed by
+other programs, a second attempt once it is quiet, and the first one as a
+warning in the saved run. With `-NoWait` the same program does not delay the
+run, which gets the warning `High background load.`
 
 ### Client Tasks
 

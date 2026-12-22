@@ -394,13 +394,13 @@ a different load. Changes prevent resume and comparison,
 and a change detected during a sample invalidates it.
 
 Resume retries unmeasured interruptions, setup errors and
-[disturbed attempts](#a-quiet-computer). If cancellation
-arrives during cleanup, the runner checks for a finished judgment, a crash
-or a critical invariant violation before retrying. Measured failures,
-critical errors and invalid trials stay in the record. An invalid sample
-ends its own task and the others still run. A critical error or failed setup
-ends the run. Attempts that do not count stay as warnings with the path to their
-logs, which block nothing. Use a fresh run to measure again. Rescore reads local evidence with the
+[disturbed attempts](#a-quiet-computer). If cancellation arrives during
+cleanup, the runner checks for a finished judgment, a crash or a critical
+invariant violation before retrying. Measured failures, critical errors and
+invalid trials stay in the record. An invalid sample ends its own task and the
+others still run. A critical error or failed setup ends the run. Attempts that
+do not count stay as warnings with the path to their logs, which block nothing.
+Use a fresh run to measure again. Rescore reads local evidence with the
 matching engine and does not start the stack.
 
 A pause of the whole computer counts against the server, for example as a tick
