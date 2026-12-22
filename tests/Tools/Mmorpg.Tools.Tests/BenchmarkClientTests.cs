@@ -71,11 +71,13 @@ public sealed class BenchmarkClientTests : IDisposable
         return ClientEvidence.Read(folder.FullName, new(new(id, 1337, 1), "id", status, 0), task, suite.Workloads[id], Stamp());
     }
 
-    private Verdict Judge(Observation observation)
+    private Verdict Judge(Observation observation) => Evaluate(observation).Verdict;
+
+    private ScoreCard Evaluate(Observation observation)
     {
         var task = Task(observation.Sample.TaskId);
         Observation[] samples = [.. Execution.Samples(task).Select(s => observation with { Sample = s })];
-        return Scoring.Evaluate(suite, task.Id, samples, true).Verdict;
+        return Scoring.Evaluate(suite, task.Id, samples, true);
     }
 
     [Fact]
@@ -111,6 +113,9 @@ public sealed class BenchmarkClientTests : IDisposable
         // One stall is the most a minute may have.
         Assert.Equal(Verdict.Passed, Judge(Read("client.crowd-1000", Result(1000, Phase("standing", stalls: 1)))));
         Assert.Equal(Verdict.Failed, Judge(Read("client.crowd-1000", Result(1000, Phase("standing", stalls: 2)))));
+        // A recording never lasts exactly a minute.
+        var uneven = Evaluate(Read("client.crowd-1000", Result(1000, Phase("standing", 60.01, stalls: 3))));
+        Assert.Equal(["frame_stalls_per_minute 2.9995 misses 1 per minute."], Assert.Single(uneven.Tasks).Reasons);
         var fewer = Result(1000, Phase("standing"));
         fewer["fewestShownBots"] = 999;
         Assert.Equal(Verdict.Failed, Judge(Read("client.crowd-1000", fewer)));

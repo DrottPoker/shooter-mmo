@@ -163,7 +163,7 @@ internal static class Scoring
                 }
                 else if (metric.LowerIsBetter ? value > metric.Limit : value < metric.Limit)
                 {
-                    Flag(Verdict.Failed, FormattableString.Invariant($"{metric.Name} {value} misses {metric.Limit} {metric.Unit}."));
+                    Flag(Verdict.Failed, FormattableString.Invariant($"{metric.Name} {value:0.####} misses {metric.Limit} {metric.Unit}."));
                 }
             }
         }

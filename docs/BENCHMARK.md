@@ -35,9 +35,9 @@ manifest order.
 | Selection | Runs | Time on the development workstation |
 | --- | --- | --- |
 | `-Quick` | The smoke task once, to check an edit | 1.5 minutes, 2.5 with a build |
-| `-Standard` | Every weighted task once, to evaluate an optimization | About 31 minutes, calculated from the first repetitions of a Full run |
-| `-Full` | Every weighted task with all repetitions | 91 minutes |
-| `-Server`, `-Client` | The weighted tasks of one area | As Full. V1 has no client tasks yet. |
+| `-Standard` | Every weighted task once, to evaluate an optimization | About 45 minutes, calculated from one repetition of each area |
+| `-Full` | Every weighted task with all repetitions | About 130 minutes, the sum of both areas |
+| `-Server`, `-Client` | The weighted tasks of one area with all repetitions | 91 and 40 minutes. The first client run of a commit also builds the player, about 12 minutes. |
 | `-Category <name>` | The weighted tasks of one category | By its tasks |
 | `-Scenario <id>` | One task with all repetitions | By the task |
 | `-Study <name>`, `-Endurance` | A [diagnostic study](#server-studies) | See `-PlanStudy` |

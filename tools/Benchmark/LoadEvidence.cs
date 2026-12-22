@@ -190,7 +190,7 @@ internal static class LoadEvidence
                 if (!passed || (rule.Kind == StressRuleKind.Maximum ? value > limit : value < limit))
                 {
                     result = Flag(result, validity ? Verdict.Invalid : Verdict.Failed,
-                        FormattableString.Invariant($"{key} {value} misses {limit} {rule.Unit}."));
+                        FormattableString.Invariant($"{key} {value:0.####} misses {limit} {rule.Unit}."));
                 }
             }
             else if (!passed || key == "generator_poll_lateness_p99_ms" || key == "item_invariant_violations" && !workerOnly ||
