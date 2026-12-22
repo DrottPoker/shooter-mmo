@@ -83,12 +83,13 @@ internal sealed class SimulationSessionService(
         return ServiceResult<SimulationSessionHeartbeatResponse>.Ok(new SimulationSessionHeartbeatResponse(answers));
     }
 
-    // Renews the free sessions together and then each session that something else held on its own,
-    // so the heartbeat never holds a session while it waits for another one: a slow operation on
-    // one session would otherwise stall the players of the whole batch. After the renewals
-    // committed, the account sessions of the renewed sessions are extended and the renewed
-    // characters' carry states read. A renewed session whose character has no item state is left
-    // out, so it is refused although its lease renewal committed.
+    // Renews the free sessions together, waits for one that something else holds, and tries the
+    // rest together again, so the heartbeat never holds a session while it waits for another one:
+    // a slow operation on one session would otherwise stall the players of the whole batch. A
+    // checkpoint that holds many of the sessions costs one wait, not one per session. After the
+    // renewals committed, the account sessions of the renewed sessions are extended and the
+    // renewed characters' carry states read. A renewed session whose character has no item state
+    // is left out, so it is refused although its lease renewal committed.
     private async Task<Dictionary<Guid, SimulationSessionLeaseResponse>> RenewAsync(
         string workerId,
         string runtimeId,
@@ -97,20 +98,29 @@ internal sealed class SimulationSessionService(
         Dictionary<Guid, long> revisions,
         CancellationToken cancellationToken)
     {
-        var credentials = simulationSessionIds.Zip(sessionTokenHashes).ToArray();
+        (Guid Id, string TokenHash)[] credentials = simulationSessionIds.Zip(sessionTokenHashes).ToArray();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var refreshed = await RenewLeasesAsync(connection, workerId, runtimeId, credentials, waits: false, cancellationToken);
-        if (refreshed.Count < credentials.Length)
+        var remaining = Except(credentials, refreshed);
+        while (remaining.Length > 0)
         {
-            var renewedIds = refreshed.Select(row => row.SimulationSessionId).ToHashSet();
-            var missing = credentials.Where(entry => !renewedIds.Contains(entry.First)).ToArray();
-            var held = (await connection.QueryAsync<Guid>(new CommandDefinition(
+            var valid = (await connection.QueryAsync<Guid>(new CommandDefinition(
                 RenewableSessionsSql + ";",
-                RenewableSessions(workerId, runtimeId, missing),
+                RenewableSessions(workerId, runtimeId, remaining),
                 cancellationToken: cancellationToken))).ToHashSet();
-            foreach (var entry in missing.Where(entry => held.Contains(entry.First)))
+            var held = remaining.Where(entry => valid.Contains(entry.Id)).ToArray();
+            if (held.Length == 0)
             {
-                refreshed.AddRange(await RenewLeasesAsync(connection, workerId, runtimeId, [entry], waits: true, cancellationToken));
+                break;
+            }
+
+            refreshed.AddRange(await RenewLeasesAsync(connection, workerId, runtimeId, held[..1], waits: true, cancellationToken));
+            remaining = held[1..];
+            if (remaining.Length > 0)
+            {
+                var renewed = await RenewLeasesAsync(connection, workerId, runtimeId, remaining, waits: false, cancellationToken);
+                refreshed.AddRange(renewed);
+                remaining = Except(remaining, renewed);
             }
         }
 
@@ -152,6 +162,14 @@ internal sealed class SimulationSessionService(
         }
 
         return leases;
+    }
+
+    private static (Guid Id, string TokenHash)[] Except(
+        (Guid Id, string TokenHash)[] credentials,
+        IEnumerable<HeartbeatRow> renewed)
+    {
+        var renewedIds = renewed.Select(row => row.SimulationSessionId).ToHashSet();
+        return credentials.Where(entry => !renewedIds.Contains(entry.Id)).ToArray();
     }
 
     private const string RenewableSessionsSql = """
@@ -466,27 +484,40 @@ internal sealed class SimulationSessionService(
         var entriesBySession = entries.ToDictionary(entry => entry.SimulationSessionId);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
 
-        // The characters are locked before their sessions, as the lock order requires, so the
-        // candidates are read without a lock first and read again under the session locks.
-        var candidates = (await connection.QueryAsync<ActiveSessionRow>(new CommandDefinition(
-            CheckpointSessionsSql + ";",
-            CheckpointSessions(trimmedWorkerId, runtimeId, sessionIds),
-            cancellationToken: cancellationToken))).ToArray();
-
-        // The free players are saved together and each player that something else held on its own,
-        // so the checkpoint never holds a player while it waits for another one. Every state is
-        // tried, because the worker counts the states of an answered checkpoint as confirmed.
-        var (tried, saved) = await SaveCheckpointAsync(connection, trimmedWorkerId, runtimeId, candidates, entriesBySession, waits: false, cancellationToken);
-        var written = tried.Count;
-        foreach (var candidate in candidates.Where(candidate => !tried.Contains(candidate.SimulationSessionId)))
+        // The free players are saved together. Then the checkpoint waits for one that something
+        // else holds and tries the rest together again, so it never holds a player while it waits
+        // for another one. Every state is tried, because the worker counts the states of an
+        // answered checkpoint as confirmed. The characters are locked before their sessions, as
+        // the lock order requires, so the sessions are read without a lock first.
+        var remaining = sessionIds;
+        var written = 0;
+        var saved = 0;
+        while (remaining.Count > 0)
         {
-            var (triedAlone, savedAlone) = await SaveCheckpointAsync(connection, trimmedWorkerId, runtimeId, [candidate], entriesBySession, waits: true, cancellationToken);
-            written += triedAlone.Count;
-            saved += savedAlone;
+            var active = (await connection.QueryAsync<ActiveSessionRow>(new CommandDefinition(
+                CheckpointSessionsSql + ";",
+                CheckpointSessions(trimmedWorkerId, runtimeId, remaining),
+                cancellationToken: cancellationToken))).ToArray();
+            if (active.Length == 0)
+            {
+                break;
+            }
+
+            var free = await SaveCheckpointAsync(connection, trimmedWorkerId, runtimeId, active, entriesBySession, waits: false, cancellationToken);
+            written += free.Written.Count;
+            saved += free.Saved;
+            var held = active.Where(session => !free.Written.Contains(session.SimulationSessionId)).ToArray();
+            if (held.Length == 0)
+            {
+                break;
+            }
+
+            var waited = await SaveCheckpointAsync(connection, trimmedWorkerId, runtimeId, held[..1], entriesBySession, waits: true, cancellationToken);
+            written += waited.Written.Count;
+            saved += waited.Saved;
+            remaining = held[1..].Select(session => session.SimulationSessionId).ToHashSet();
         }
 
-        metrics.RecordCharacterStates(PlacementMetrics.CheckpointSource, PlacementMetrics.SavedOutcome, saved);
-        metrics.RecordCharacterStates(PlacementMetrics.CheckpointSource, PlacementMetrics.NotNewerOutcome, written - saved);
         metrics.RecordCharacterStates(
             PlacementMetrics.CheckpointSource,
             PlacementMetrics.SessionNotActiveOutcome,
@@ -524,10 +555,11 @@ internal sealed class SimulationSessionService(
         };
     }
 
-    // Saves the states of the candidates in one transaction, and returns the sessions it locked
-    // and how many of their states were newer. Without waits it leaves out every candidate whose
-    // character or session something else holds. With waits it takes one candidate.
-    private async Task<(HashSet<Guid> Tried, int Saved)> SaveCheckpointAsync(
+    // Saves the states of the candidates in one transaction and counts them once it committed.
+    // Returns the sessions it locked and how many of their states were newer. Without waits it
+    // leaves out every candidate whose character or session something else holds. With waits it
+    // takes one candidate.
+    private async Task<(HashSet<Guid> Written, int Saved)> SaveCheckpointAsync(
         NpgsqlConnection connection,
         string workerId,
         string runtimeId,
@@ -536,11 +568,6 @@ internal sealed class SimulationSessionService(
         bool waits,
         CancellationToken cancellationToken)
     {
-        if (candidates.Count == 0)
-        {
-            return ([], 0);
-        }
-
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var scope = new PostgresTransactionScope(connection, transaction);
         var characterIds = candidates.Select(candidate => candidate.CharacterId).ToArray();
@@ -567,6 +594,11 @@ internal sealed class SimulationSessionService(
                 .ToArray(),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        metrics.RecordCharacterStates(PlacementMetrics.CheckpointSource, PlacementMetrics.SavedOutcome, saved.Count);
+        metrics.RecordCharacterStates(
+            PlacementMetrics.CheckpointSource,
+            PlacementMetrics.NotNewerOutcome,
+            activeSessions.Length - saved.Count);
         return (activeSessions.Select(session => session.SimulationSessionId).ToHashSet(), saved.Count);
     }
 

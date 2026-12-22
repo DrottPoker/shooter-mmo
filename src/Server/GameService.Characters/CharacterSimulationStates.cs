@@ -100,6 +100,9 @@ internal sealed class CharacterSimulationStates : ICharacterSimulationStates
             throw new ArgumentException("Each character may appear once in a save.", nameof(writes));
         }
 
+        // One row order for every save, so two saves of overlapping characters never deadlock.
+        writes = writes.OrderBy(write => write.CharacterId).ToArray();
+
         // A state replaces the stored one unless that one comes from the same session with an
         // equal or higher sequence, so a late or repeated state never overwrites a newer one.
         var saved = await scope.Connection.QueryAsync<Guid>(new CommandDefinition(

@@ -951,7 +951,7 @@ Three places of the session API carry it:
   `runtimeId` and `states`, each with its `simulationSessionId` and the same
   fields as a final state, and answers how many states it saved as `accepted`
   and how many it skipped as `skipped`. One statement saves every character that
-  no other operation holds, and each held one is then saved on its own.
+  no other operation holds, and the held ones are then waited for one at a time.
 
 GameService takes the World from the session's Shard and the collision revision
 from the worker runtime's registration, never from the request. A state is

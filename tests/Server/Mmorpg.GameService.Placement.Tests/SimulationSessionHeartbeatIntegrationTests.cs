@@ -160,15 +160,15 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
             WorkerId,
             new SimulationSessionHeartbeatRequest(RuntimeId, sessions.Select(Entry).ToArray()),
             CancellationToken.None);
-        Assert.NotSame(heartbeat, await Task.WhenAny(heartbeat, Task.Delay(MustStillWaitAfter)));
+        await HeldRowLock.ReachedAsync(async () => (await ExpiriesAsync(context))[free] > before[free]);
         Assert.False(await HeldRowLock.IsSessionHeldAsync(context, free));
-        Assert.True((await ExpiriesAsync(context))[free] > before[free]);
+        Assert.False(heartbeat.IsCompleted);
 
         // The first held session is renewed and free again while the heartbeat waits for the next.
         await lowHeld.CommitAsync();
-        Assert.NotSame(heartbeat, await Task.WhenAny(heartbeat, Task.Delay(MustStillWaitAfter)));
+        await HeldRowLock.ReachedAsync(async () => (await ExpiriesAsync(context))[low] > before[low]);
         Assert.False(await HeldRowLock.IsSessionHeldAsync(context, low));
-        Assert.True((await ExpiriesAsync(context))[low] > before[low]);
+        Assert.False(heartbeat.IsCompleted);
 
         await highHeld.CommitAsync();
         var renewed = await heartbeat.WaitAsync(MustFinishWithin);
@@ -178,6 +178,49 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
         Assert.True((await ExpiriesAsync(context))[high] > before[high]);
     }
 
+    // A checkpoint of the same worker holds many of the sessions at once. When it is done, the
+    // heartbeat renews the rest together again instead of in one transaction per session.
+    [PostgresIntegrationFact]
+    public async Task AHeartbeatWaitsOnceForAHolderOfManySessions()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var sessions = new List<ConsumedSimulationJoinTicketResponse>();
+        for (var index = 0; index < 5; index++)
+        {
+            sessions.Add(await JoinAsync(context, $"shared{index}"));
+        }
+
+        var recorder = new SqlTraceRecorder();
+        using var loggerFactory = SqlTraceRecorder.CreateLoggerFactory(recorder);
+        await using var tracedDataSource = new NpgsqlDataSourceBuilder(context.ConnectionString)
+            .UseLoggerFactory(loggerFactory)
+            .Build();
+        var service = ActivatorUtilities.CreateInstance<SimulationSessionService>(context.Services, tracedDataSource);
+        await using (await tracedDataSource.OpenConnectionAsync())
+        {
+            // The first connection loads the database types; the trace holds only the heartbeat.
+        }
+
+        await using var checkpoint = await HeldRowLock.SessionAsync(context, sessions[0].SimulationSessionId);
+        await checkpoint.ExecuteAsync("select 1 from character_simulation_sessions for share;");
+        recorder.Start();
+        var heartbeat = service.HeartbeatAsync(
+            WorkerId,
+            new SimulationSessionHeartbeatRequest(RuntimeId, sessions.Select(Entry).ToArray()),
+            CancellationToken.None);
+        await HeldRowLock.ReachedAsync(async () => await context.ExecuteScalarIntAsync(
+            "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock';") == 1);
+        await checkpoint.CommitAsync();
+        var renewed = await heartbeat.WaitAsync(MustFinishWithin);
+        var trace = recorder.Stop();
+
+        Assert.All(renewed.Value!.Sessions, result => Assert.NotNull(result.Lease));
+        // The batch that found nothing free, the session it waited for, and the batch of the rest.
+        Assert.True(
+            trace.Count(line => line.Contains(" begin ", StringComparison.Ordinal)) == 3,
+            string.Join(Environment.NewLine, trace));
+    }
+
     // A held session is judged by what its holder committed.
     [PostgresIntegrationFact]
     public async Task AHeartbeatRefusesAHeldSessionThatItsHolderReleased()
@@ -185,6 +228,7 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var leaving = await JoinAsync(context, "leaving");
         var staying = await JoinAsync(context, "staying");
+        var before = await ExpiriesAsync(context);
         await using var releaseInFlight = await HeldRowLock.SessionAsync(context, leaving.SimulationSessionId);
         await releaseInFlight.ExecuteAsync(
             $"update character_simulation_sessions set released_at = now() where id = '{leaving.SimulationSessionId}';");
@@ -193,7 +237,8 @@ public sealed class SimulationSessionHeartbeatIntegrationTests
             WorkerId,
             new SimulationSessionHeartbeatRequest(RuntimeId, [Entry(leaving), Entry(staying)]),
             CancellationToken.None);
-        Assert.NotSame(heartbeat, await Task.WhenAny(heartbeat, Task.Delay(MustStillWaitAfter)));
+        await HeldRowLock.ReachedAsync(async () =>
+            (await ExpiriesAsync(context))[staying.SimulationSessionId] > before[staying.SimulationSessionId]);
         await releaseInFlight.CommitAsync();
 
         var answered = await heartbeat.WaitAsync(MustFinishWithin);

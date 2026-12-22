@@ -282,7 +282,7 @@ caller keeps its own check order, error codes, and messages.
 | `ICharacterAppearances` | Characters | Placement, Items | Read a character's body model, look, and headwear, also of deleted characters for their corpses, lower or raise the headwear, and store a development look, each checked against the appearance content |
 | `ICharacterAbilityBars` | Characters | Placement | Read a character's stored ability bar for the join ticket consume, and store a whole bar of exactly ten slots, each empty or a definition id; whether each ability exists is the SimulationWorker's check |
 | `ICharacterActionBars` | Characters | Placement | Read a character's stored action bar for the join ticket consume, and store a whole bar of exactly ten slots, each empty or a definition id; whether each item is a consumable is the SimulationWorker's check |
-| `ICharacterSimulationStates` | Characters | Placement | Read a character's saved place and vitals, lock characters `FOR KEY SHARE` in ascending id order before a save, and save many states in one statement, as [Character Simulation States](#character-simulation-states) describes |
+| `ICharacterSimulationStates` | Characters | Placement | Read a character's saved place and vitals, lock characters `FOR KEY SHARE` before a save, waiting for them in ascending id order or taking only the free ones, and save many states in one statement, as [Character Simulation States](#character-simulation-states) describes |
 | `ICharacterLifecycleHandler` | Characters (SPI) | implemented by Items | Create item state and credit the starting balance for a new character |
 | `ICharacterPreviewEquipment` | Characters (SPI) | implemented by Items | Read worn slot and definition ids for all characters of the signed-in account in one query, within the roster's repeatable-read transaction |
 | `CharactersSql` | Characters | Placement, Items | The active character derived table, the existing character id fragment, the character level fragment, the currency balance fragment, and the derived table of the ledger rows that name an item operation |
@@ -1068,9 +1068,13 @@ Regular traffic never waits for one simulation session while it holds others,
 so one slow operation stalls only its own player. The session heartbeat, which
 locks the sessions it renews `FOR NO KEY UPDATE`, and a checkpoint, which locks
 its characters `FOR KEY SHARE` and its sessions `FOR SHARE`, first take what is
-free with `SKIP LOCKED` in one short transaction. Then they take each session
-that something else held in a transaction of its own, which waits. Every
-session of the request is still renewed or saved before the answer. On
+free with `SKIP LOCKED` in one short transaction. Then they wait for one session
+that something else held, in a transaction of its own, and try the rest
+together again until none is left. So a heartbeat and a checkpoint that meet
+cost each other one wait, not one per session, and every session of the request
+is still renewed or saved before the answer. Each transaction commits on its
+own, so a request that fails halfway keeps what it did, and the worker sends it
+again. On
 2026-12-22 a heartbeat that waited for one session while it held a batch
 queued 13 other operations for up to 1.9 seconds at 500 players.
 
@@ -1803,7 +1807,7 @@ the statement ids.
 | S68 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
 | S69 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
 | S68 | A session release with a final state locks the character and saves the state in the release's transaction | Chr L, W | `ICharacterSimulationStates.LockForSaveAsync` and `SaveManyAsync` in `SimulationSessionService` |
-| S69 | A checkpoint locks the free characters of the worker runtime's active sessions and saves their states in one statement, then those of each held character on its own | Chr L, W | `ICharacterSimulationStates.LockAvailableForSaveAsync`, `LockForSaveAsync`, and `SaveManyAsync` in `SimulationSessionService` |
+| S69 | A checkpoint locks the free characters of the worker runtime's active sessions and saves their states in one statement, and waits for the held ones one at a time | Chr L, W | `ICharacterSimulationStates.LockAvailableForSaveAsync`, `LockForSaveAsync`, and `SaveManyAsync` in `SimulationSessionService` |
 | S70 | The retention of account sessions keeps every account session that a simulation session or join ticket names | Plc R | `IAccountSessionReferences.IsUnreferenced`, the condition that Placement's `SimulationAccountSessionReferences` gives, in Accounts' `AccountSessionRetentionTask`, because Accounts lies below Placement and cannot reference `PlacementSql` |
 | S71 | The rule of an active account session reads whether a live simulation session holds it, in the token resolve and the extension of Accounts and in every Placement statement of S13 | Plc R | `IAccountSessionReferences.IsHeld`, given to `AccountsSql.IsActiveSession` |
 | S72 | The session heartbeat extends the account sessions of the renewed sessions after its renewal committed | Acc L, W | `IAccountSessionActivity.ExtendAsync` in `SimulationSessionService` |

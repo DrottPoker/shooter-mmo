@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mmorpg.GameService.Testing;
 using Npgsql;
 
@@ -37,6 +38,17 @@ internal sealed class HeldRowLock : IAsyncDisposable
     public static async Task<bool> IsCharacterHeldAsync(PostgresIntegrationTestContext context, Guid characterId)
     {
         return await IsHeldAsync(context, $"select 1 from characters where id = '{characterId}' for update nowait;");
+    }
+
+    // Waits until the statement under test got as far as the condition says.
+    public static async Task ReachedAsync(Func<Task<bool>> condition)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (!await condition())
+        {
+            Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "The expected progress never came.");
+            await Task.Delay(20);
+        }
     }
 
     public async Task ExecuteAsync(string sql)
