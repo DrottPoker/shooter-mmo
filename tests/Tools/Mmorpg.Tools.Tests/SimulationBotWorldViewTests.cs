@@ -295,7 +295,6 @@ public sealed class SimulationBotWorldViewTests
                 bake.Manifest.Revision,
                 bake.Manifest.ChunkSize,
                 bake.Chunks.Select(chunk => CollisionChunkCodec.Decode(chunk.Data))),
-            1,
             timing =>
             {
                 lock (timings)

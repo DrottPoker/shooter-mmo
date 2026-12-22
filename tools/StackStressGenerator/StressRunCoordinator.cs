@@ -32,6 +32,7 @@ public sealed class StressRunCoordinator(
         new(unchecked(options.Seed + 1));
     private readonly StressLatencyAccumulator pollLateness = new(unchecked(options.Seed + 2));
     private readonly StressLatencyAccumulator samplingSteps = new(unchecked(options.Seed + 3));
+    private readonly StressLatencyAccumulator collectionPauses = new(unchecked(options.Seed + 4));
     private readonly StressGameplayMetrics gameplayMetrics = new(options.Seed);
     private readonly SemaphoreSlim samplingGate = new(1, 1);
     private readonly Dictionary<int, (PlayingStressBot Bot, StressPollGroup Group)> playingBots = [];
@@ -298,7 +299,8 @@ public sealed class StressRunCoordinator(
                     playing is not null)
                 {
                     PollThreads = options.PollThreads,
-                    SamplingStep = samplingSteps.CaptureSummary()
+                    SamplingStep = samplingSteps.CaptureSummary(),
+                    CollectionPause = collectionPauses.CaptureSummary()
                 }
             };
         }
@@ -333,6 +335,7 @@ public sealed class StressRunCoordinator(
         StressProcessSampler generatorSampler,
         CancellationToken cancellationToken)
     {
+        var paused = GC.GetTotalPauseDuration();
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -354,6 +357,9 @@ public sealed class StressRunCoordinator(
                 lock (timingGate)
                 {
                     samplingSteps.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    var total = GC.GetTotalPauseDuration();
+                    collectionPauses.Record((total - paused).TotalMilliseconds);
+                    paused = total;
                 }
 
                 // The drift checks run once a report interval, apart from the step that the

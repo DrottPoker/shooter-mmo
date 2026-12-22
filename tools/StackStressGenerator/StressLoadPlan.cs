@@ -486,9 +486,12 @@ public sealed record StressLoadPlan(
             gameServiceEnvironment["Database__RunMigrationsOnStartup"] = "true";
             gameServiceEnvironment["SIMULATION_WORKER_SERVICE_SECRET"] = FullStackWorkerSecret;
             gameServiceEnvironment["DevelopmentSimulationBots__Enabled"] = "false";
-            // Covers the registration and login of every bot within one minute.
+            // Covers the registration and login of 1,000 bots within one minute, the highest limit that
+            // GameService takes. All accounts share this address, so the logins of a burst count per
+            // second. Players with addresses of their own would not meet the limit.
             gameServiceEnvironment["RateLimiting__Authentication__PermitLimit"] = "1000";
-            gameServiceEnvironment["RateLimiting__Authentication__WindowSeconds"] = "60";
+            gameServiceEnvironment["RateLimiting__Authentication__WindowSeconds"] =
+                generator.GetValueOrDefault("login-burst-accounts") > 0 ? "1" : "60";
             // Every bot reads the Shard list from the same address at its admission and at
             // each rejoin, far more than one player's address does.
             gameServiceEnvironment["RateLimiting__Public__PermitLimit"] = "100000";

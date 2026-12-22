@@ -151,6 +151,10 @@ public sealed record StressGeneratorTimingSummary(
     // How long one step of the process and PostgreSQL samplers took; they run apart from the
     // poll threads.
     public StressLatencySummary? SamplingStep { get; init; }
+
+    // How long garbage collections stopped the generator between two of those samples, about a
+    // second apart. Such a pause makes every poll thread late at once.
+    public StressLatencySummary? CollectionPause { get; init; }
 }
 
 public sealed record StressRunConfiguration(

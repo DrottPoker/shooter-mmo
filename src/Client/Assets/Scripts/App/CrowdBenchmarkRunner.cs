@@ -57,7 +57,7 @@ namespace Mmorpg.Client.App
             if ((!Application.isEditor && Debug.isDebugBuild) || !Directory.Exists(folder) || string.IsNullOrEmpty(label)
                 || label != Path.GetFileName(label)
                 || !int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_BOTS"), out var count)
-                || count < 1 || count > 1000
+                || count < 1 || count > 2000
                 || !int.TryParse(Environment.GetEnvironmentVariable("MMORPG_CROWD_SECONDS"), out var seconds)
                 || seconds < 1)
             {

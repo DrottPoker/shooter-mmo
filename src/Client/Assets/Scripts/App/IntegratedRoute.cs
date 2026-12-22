@@ -235,11 +235,35 @@ namespace Mmorpg.Client.App
                 return Horizontal(p, destination) < 0.9f && Time.realtimeSinceStartup - still > 0.5f;
             }, "Standing still");
             probe.Mark("input", "mend", key);
-            Require(skills.TryUseAbility("ability.mend", 0, out var id, out var error), error);
-            var request = id.ToString("N");
-            yield return Until(() => probe.Confirmed.Contains(request), "Mend");
+            yield return Use("ability.mend", 0, "Mend", null, _ => { });
             yield return new WaitForEndOfFrame();
             probe.Mark("frame", "mend", key);
+        }
+
+        // Uses the ability until the worker accepts it, as a player presses again. An overloaded worker
+        // runs late, so it refuses what looks ready here. The caller marked the input, so the whole
+        // wait counts.
+        private IEnumerator Use(string ability, ulong target, string step, Func<IEnumerator> prepare, Action<string> accepted)
+        {
+            var end = Time.realtimeSinceStartup + 30f;
+            while (true)
+            {
+                Require(skills.TryUseAbility(ability, target, out var id, out var error), error);
+                var key = id.ToString("N");
+                string refusal = null;
+                yield return Until(() => probe.Confirmed.Contains(key) || probe.Refused.TryGetValue(key, out refusal), step);
+                if (refusal == null)
+                {
+                    accepted(key);
+                    yield break;
+                }
+                Require(Time.realtimeSinceStartup < end, $"{step} was refused for 30 seconds, last with {refusal}.");
+                yield return new WaitForSecondsRealtime(0.2f);
+                if (prepare != null)
+                {
+                    yield return prepare();
+                }
+            }
         }
 
         private IEnumerator EquipSword()
@@ -302,21 +326,24 @@ namespace Mmorpg.Client.App
             var wolf = actors.Views.OfType<MobView>().Where(m => m.ActorDefinitionId == "mob.grey_wolf")
                 .OrderBy(m => Horizontal(m.TargetPosition, player.transform.position)).First();
             var target = wolf.TargetEntityId;
-            player.Approach(wolf.TargetPosition, 1f);
-            yield return Until(() => Horizontal(wolf.TargetPosition, player.transform.position) < 1.6f, "Wolf approach");
-            player.StopMoving();
+            IEnumerator Approach()
+            {
+                player.Approach(wolf.TargetPosition, 1f);
+                yield return Until(() => Horizontal(wolf.TargetPosition, player.transform.position) < 1.6f, "Wolf approach");
+                player.StopMoving();
+            }
+            yield return Approach();
             var look = wolf.TargetPosition - player.transform.position;
             var camera = player.PlayerCamera;
             camera.RotateYaw(Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg - camera.Yaw);
             yield return new WaitForSecondsRealtime(0.8f);
             var damage = StartCoroutine(VisibleDamage());
             probe.Mark("input", "ability", target.ToString());
-            Require(skills.TryUseAbility("ability.heavy_strike", target, out var id, out var error), error);
-            var key = id.ToString("N");
-            yield return Until(() => probe.Confirmed.Contains(key), "Heavy Strike");
+            string key = null;
+            yield return Use("ability.heavy_strike", target, "Heavy Strike", Approach, value => key = value);
             yield return damage;
             probe.Mark("frame", "ability", key);
-            Require(combat.TryAttackTarget(target, out _, out error), error);
+            Require(combat.TryAttackTarget(target, out _, out var error), error);
             yield return Until(() => loot.State.NearbyCorpses.Any(c => c.IsLootable && !c.IsEmpty), "Lootable wolf");
             var corpse = loot.State.NearbyCorpses.First(c => c.IsLootable && !c.IsEmpty);
             Require(loot.TryOpen(corpse.CorpseId, out error), error);

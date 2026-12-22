@@ -74,6 +74,19 @@ public sealed class StressLoadPlanTests
     }
 
     [Theory]
+    [InlineData("login-burst-2000", "1")]
+    [InlineData("login-burst", "1")]
+    [InlineData("logout-burst", "60")]
+    [InlineData("playing-2000", "60")]
+    public void OnlyALoginBurstCountsTheLoginsOfItsSharedAddressPerSecond(string name, string seconds)
+    {
+        var environment = Plan(LoadShipped(name)).GameServiceEnvironment;
+        // The highest limit that GameService accepts.
+        Assert.Equal("1000", environment["RateLimiting__Authentication__PermitLimit"]);
+        Assert.Equal(seconds, environment["RateLimiting__Authentication__WindowSeconds"]);
+    }
+
+    [Theory]
     [InlineData(200)]
     [InlineData(250)]
     [InlineData(400)]
@@ -81,6 +94,8 @@ public sealed class StressLoadPlanTests
     [InlineData(600)]
     [InlineData(750)]
     [InlineData(1000)]
+    [InlineData(1500)]
+    [InlineData(2000)]
     public void PlayingScaleKeepsTheWorkloadAndSizesTheGeneratorForItsPopulation(int bots)
     {
         var name = $"playing-{bots}";
@@ -91,7 +106,7 @@ public sealed class StressLoadPlanTests
         Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
         Assert.Equal(300, scenario.Generator["duration-seconds"]);
         Assert.Equal(bots, scenario.Generator["bots"]);
-        Assert.Equal(bots switch { 1000 => 8, 750 => 6, _ => 4 }, scenario.Generator["poll-threads"]);
+        Assert.Equal(bots switch { 2000 => 16, 1500 => 12, 1000 => 8, 750 => 6, _ => 4 }, scenario.Generator["poll-threads"]);
         Assert.Equal(
             reference.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")),
             scenario.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")));
@@ -233,10 +248,10 @@ public sealed class StressLoadPlanTests
     }
 
     // Every kit a playing scenario hands out is one the GameService kit fixture grants, and the
-    // node fields hold at least one node for every gatherer.
+    // node fields hold at least one node for every gatherer, or for every two in the largest tiers.
     [Theory]
     [MemberData(nameof(Scenarios))]
-    public void EveryPlayingScenarioHandsOutGrantedKitsAndANodePerGatherer(string name)
+    public void EveryPlayingScenarioHandsOutGrantedKitsAndEnoughNodes(string name)
     {
         var scenario = StressLoadScenario.Load(Path.Combine(LoadDirectory, "scenarios", name + ".json"));
         if (scenario.Playing is not { } playing)
@@ -264,7 +279,9 @@ public sealed class StressLoadPlanTests
             assignment => Assert.Contains(assignment.Kit!, kits));
         var gatherers = assignments.Count(assignment => assignment.Role == PlayingRole.Gatherer);
         var nodes = scenario.WorldVariant?.Groups.Sum(group => group.Rows * group.Columns) ?? 0;
-        Assert.True(nodes >= gatherers, $"{nodes} nodes for {gatherers} gatherers");
+        // They keep the World of the smaller tiers, so only the population differs.
+        var share = scenario.Generator["bots"] > 1000 ? 2 : 1;
+        Assert.True(nodes * share >= gatherers, $"{nodes} nodes for {gatherers} gatherers");
     }
 
     [Theory]
