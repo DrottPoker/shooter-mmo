@@ -139,6 +139,7 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
             {
                 task = t with { Weight = 0, Difficulty = 1, Category = "", Quick = false, DependsOn = [] },
                 workload = run.Suite.Workloads[t.Id],
+                live = run.Suite.Definition.AreaOf(t) == LiveEvidence.Area ? run.Suite.Live : null,
                 run.Suite.BoundaryHash
             }));
         var old = Measurements(before);

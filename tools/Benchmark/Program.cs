@@ -149,11 +149,15 @@ internal static class Program
         using var lease = new FileStream(Path.Combine(runs, ".live"), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         var runner = new LoadRunner(root, folder);
-        var stamp = await runner.Prepare(suite, token, client: tasks.Any(t => definition.AreaOf(t) == "client"));
+        var cases = tasks.Any(t => definition.AreaOf(t) == LiveEvidence.Area) ? LiveSuite.Load(root, definition.Version) : null;
+        var stamp = await runner.Prepare(suite, token, integrated: cases != null,
+            client: cases != null || tasks.Any(t => definition.AreaOf(t) == "client"));
         var execution = Execution.Open(folder, suite, stamp, selection, resume);
         try
         {
-            await execution.Run(folder, definition, runner.Execute, token);
+            await execution.Run(folder, definition, (task, attempt, limit) => definition.AreaOf(task) == LiveEvidence.Area
+                ? Integrated.Measure(root, runner, folder, cases!, stamp, task, attempt, limit)
+                : runner.Execute(task, attempt, limit), token);
         }
         catch
         {

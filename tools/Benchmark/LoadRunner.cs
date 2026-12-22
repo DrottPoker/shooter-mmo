@@ -10,7 +10,7 @@ namespace Mmorpg.Tools.Benchmark;
 internal sealed class LoadRunner(string root, string folder)
 {
     // Raise when judging or scoring changes. Saved runs only open with the engine that judged them.
-    internal const string Version = "1.1";
+    internal const string Version = "1.2";
     private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService"];
     private const string Social = "src/Server/SocialService";
     private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
@@ -202,8 +202,10 @@ internal sealed class LoadRunner(string root, string folder)
         try
         {
             // Save definitive evidence first, even if Docker is no longer available.
-            foreach (string name in new[] { "crash", "summary.json", "generator-report.json", "worker-performance.jsonl", "recovery.json", "outage-window.json",
-                "background.json", "load.csv", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure })
+            bool live = File.Exists(Path.Combine(raw, "session.json"));
+            string[] names = ["crash", "summary.json", "generator-report.json", "worker-performance.jsonl", "recovery.json", "outage-window.json",
+                "background.json", "load.csv", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure];
+            foreach (string name in live ? names.Union(Receipt.Names) : names)
             {
                 string source = Path.Combine(raw, name);
                 if (File.Exists(source))
@@ -211,8 +213,9 @@ internal sealed class LoadRunner(string root, string folder)
                     File.Copy(source, Path.Combine(archive, name));
                 }
             }
+            // A live run measures the other programs while it lasts, as a client run does.
             string background = Path.Combine(raw, "machine-before.json");
-            if (File.Exists(background))
+            if (!live && File.Exists(background))
             {
                 using var load = JsonDocument.Parse(File.ReadAllText(background));
                 Files.Write(Path.Combine(archive, "background.json"), new

@@ -16,6 +16,7 @@ param(
     [Parameter(ParameterSetName = 'Endurance')][switch]$Endurance,
     [Parameter(ParameterSetName = 'Server')][switch]$Server,
     [Parameter(ParameterSetName = 'Client')][switch]$Client,
+    [Parameter(ParameterSetName = 'LiveArea')][switch]$Live,
     [Parameter(ParameterSetName = 'Category')][string]$Category,
     [Parameter(ParameterSetName = 'Task')][string]$Scenario,
     [Parameter(ParameterSetName = 'Study')][string]$Study,
@@ -46,6 +47,7 @@ $ErrorActionPreference = 'Stop'
     'Endurance' { 'run', $Suite, 'study.endurance' }
     'Server' { 'run', $Suite, 'area.server' }
     'Client' { 'run', $Suite, 'area.client' }
+    'LiveArea' { 'run', $Suite, 'area.end-to-end' }
     'Category' { 'run', $Suite, "category.$Category" }
     'Task' { 'run', $Suite, $Scenario }
     'Study' { 'run', $Suite, "study.$Study" }

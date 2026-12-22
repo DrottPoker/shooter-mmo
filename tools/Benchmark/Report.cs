@@ -8,6 +8,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
 {
     internal const string HighLoad = "High background load.";
     internal const string MissingLoad = "Missing background load.";
+    internal const string OtherHost = "Not the reference computer of this suite.";
 
     public SortedDictionary<string, string>? Metadata { get; init; }
 
@@ -28,6 +29,10 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
         {
             warnings.Add("Uncommitted source changes.");
         }
+        if (!suite.Definition.Hardware.Matches(stamp))
+        {
+            warnings.Add(OtherHost);
+        }
         List<Observation> observations = [];
         var tasks = Execution.Select(suite.Definition, run.Selection).ToDictionary(t => t.Id);
         foreach (var saved in run.Attempts)
@@ -46,9 +51,12 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
             }
 
             var task = tasks[attempt.Sample.TaskId];
-            observations.Add(suite.Definition.AreaOf(task) == "client"
-                ? ClientEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp)
-                : LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp));
+            observations.Add(suite.Definition.AreaOf(task) switch
+            {
+                "client" => ClientEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp),
+                LiveEvidence.Area => LiveEvidence.Read(directory, attempt, task, stamp),
+                _ => LoadEvidence.Read(directory, attempt, task, suite.Workloads[task.Id], stamp)
+            });
         }
         var card = Scoring.Evaluate(suite, run.Selection, [.. observations], warnings.Count == 0);
         Dictionary<string, decimal> values = [];

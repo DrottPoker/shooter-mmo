@@ -160,6 +160,12 @@ try {
     Assert-True "A recording without samples proves nothing" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $short }) 10 2.5 10)" -match "do not cover the arrival")
     Assert-True "A busy recording is disturbed" ("$(Get-LoadProblem @([pscustomobject]@{ Name = 'arrival'; Load = $quiet }, [pscustomobject]@{ Name = 'return'; Load = $busyLoad }) 10 2.5 10)" -match "disturbed the return")
     Assert-True "No samples cover nothing" (-not (Test-LoadCovered $short 10))
+    Save-BackgroundLoad $root $start.AddSeconds(1) $start.AddSeconds(9)
+    $background = Get-Content -LiteralPath (Join-Path $root "background.json") -Raw | ConvertFrom-Json
+    Assert-Equal "The saved load of a run" "0.50 1.0 1010 chrome" ("{0} {1} {2} {3}" -f (Format-Number $background.processors "0.00"), (Format-Number $background.graphicsPercent "0.0"), $background.playerMiB, $background.top)
+    Remove-Item -LiteralPath (Join-Path $root "background.json")
+    Save-BackgroundLoad $root $start.AddSeconds(30) $start.AddSeconds(40)
+    Assert-True "Uncovered time saves no load" (-not (Test-Path -LiteralPath (Join-Path $root "background.json")))
     Assert-Equal "Private memory near a moment" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(6.4))
     Assert-Equal "Ignore a closer sample during shutdown" 1006 (Get-PrivateMemoryNear $loadPath $start.AddSeconds(7.9))
     Assert-Equal "No sample before the first reading" "" "$(Get-PrivateMemoryNear $loadPath $start.AddSeconds(-1))"

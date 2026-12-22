@@ -326,6 +326,22 @@ function Test-LoadCovered($Load, [double]$GapSeconds) {
     $Load.Samples -gt 0 -and $Load.LargestGapSeconds -le $GapSeconds -and $Load.UncoveredSeconds * 2 -le $Load.Seconds
 }
 
+# Writes what other programs used meanwhile to background.json, from the samples in load.csv, or
+# nothing when those do not cover the time.
+function Save-BackgroundLoad([string]$RunFolder, [DateTime]$From, [DateTime]$To, [double]$GapSeconds = 10.0) {
+    # The sample that covers the last seconds comes after them.
+    Start-Sleep -Seconds 4
+    $load = Measure-Load (Join-Path $RunFolder "load.csv") $From $To $GapSeconds
+    if (Test-LoadCovered $load $GapSeconds) {
+        [ordered]@{
+            processors = [Math]::Round($load.ForeignProcessors, 2)
+            graphicsPercent = [Math]::Round($load.ForeignGpuPercent, 1)
+            playerMiB = $load.PlayerPrivateMegabytes
+            top = $load.ForeignNames -join ", "
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $RunFolder "background.json") -Encoding utf8
+    }
+}
+
 # Why the loads of an attempt's recordings prove nothing, or null when every recording has
 # samples that cover it and other programs stayed below both limits in each.
 function Get-LoadProblem($Windows, [double]$GapSeconds, [double]$Processors, [double]$GpuPercent) {

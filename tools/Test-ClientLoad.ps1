@@ -60,8 +60,6 @@ $label = "run"
 $resultPath = Join-Path $runFolder "crowd-$label.json"
 # A healthy client takes a third of this. The checks of the player end a slow one earlier.
 $playerSeconds = $DurationSeconds + 600
-# The longest time without a sample of what other programs use, as in Measure-ClientCrowd.ps1.
-$sampleGapSeconds = 10.0
 
 function Start-Player([hashtable]$Environment) {
     $info = [Diagnostics.ProcessStartInfo]::new($playerExe,
@@ -70,21 +68,6 @@ function Start-Player([hashtable]$Environment) {
     $info.UseShellExecute = $false
     foreach ($key in $Environment.Keys) { $info.EnvironmentVariables[$key] = $Environment[$key] }
     [Diagnostics.Process]::Start($info)
-}
-
-# What other programs used, or nothing when the samples do not cover the time.
-function Save-BackgroundLoad([DateTime]$From, [DateTime]$To) {
-    # The sample that covers the last seconds comes after them.
-    Start-Sleep -Seconds 4
-    $load = Measure-Load $loadPath $From $To $sampleGapSeconds
-    if (Test-LoadCovered $load $sampleGapSeconds) {
-        [ordered]@{
-            processors = [Math]::Round($load.ForeignProcessors, 2)
-            graphicsPercent = [Math]::Round($load.ForeignGpuPercent, 1)
-            playerMiB = $load.PlayerPrivateMegabytes
-            top = $load.ForeignNames -join ", "
-        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runFolder "background.json") -Encoding utf8
-    }
 }
 
 # The check that failed first. Unity logs the type and message of an exception on a line of its own.
@@ -166,8 +149,7 @@ try {
     $lostBefore = (Get-BotStatus $botsLog).SessionFailures
 
     Assert-LoadRequested $runFolder $owner
-    $loadPath = Join-Path $runFolder "load.csv"
-    $monitor = Start-LoadMonitor $loadPath $projectPath
+    $monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") $projectPath
     Write-Step "The client joins $Bots bots$(if ($Mobs) { " and $Mobs Mobs" }) and records $DurationSeconds s$(if ($route) { ' and the route' })."
     $started = [DateTime]::UtcNow
     $player = Start-Player @{
@@ -209,7 +191,7 @@ try {
     }
     if (Test-Path -LiteralPath (Join-Path $runFolder "crowd.passed")) {
         $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
-        Save-BackgroundLoad (ConvertFrom-UtcText $result.recordingStartUtc) ([IO.File]::GetLastWriteTimeUtc($resultPath))
+        Save-BackgroundLoad $runFolder (ConvertFrom-UtcText $result.recordingStartUtc) ([IO.File]::GetLastWriteTimeUtc($resultPath))
         $exitCode = 0
     }
     elseif (Test-Path -LiteralPath $failedPath) {
@@ -222,7 +204,7 @@ try {
             throw "$lost bots lost their connection, so the client could not finish$(Get-PlayerFailure)."
         }
         Write-Step "The client did not finish$(Get-PlayerFailure)."
-        Save-BackgroundLoad $started ([DateTime]::UtcNow)
+        Save-BackgroundLoad $runFolder $started ([DateTime]::UtcNow)
         $exitCode = 1
     }
     else {

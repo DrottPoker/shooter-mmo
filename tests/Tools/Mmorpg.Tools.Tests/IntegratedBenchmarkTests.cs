@@ -97,7 +97,7 @@ public sealed class IntegratedBenchmarkTests
         Assert.Contains("999", LiveReport.Blocker(suite, reports));
     }
 
-    private static List<Mark> Evidence()
+    internal static List<Mark> Evidence()
     {
         var evidence = new List<Mark>();
         void Add(string player, string stage, string action, string key, long time) =>

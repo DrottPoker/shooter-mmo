@@ -1,4 +1,7 @@
-# Only dot-sourced by an isolated Test-Load run.
+# Only dot-sourced by an isolated Test-Load run, whose own functions replace those of the same name.
+. (Join-Path $PSScriptRoot "ClientCrowdCommon.ps1")
+. (Join-Path $PSScriptRoot "LoadMonitor.ps1")
+
 function New-IntegratedSocialEnvironment([string]$Key) {
     $password = [Guid]::NewGuid().ToString("N")
     $sql = "CREATE ROLE benchmark_social LOGIN PASSWORD '$password';`nCREATE DATABASE benchmark_social OWNER benchmark_social;"
@@ -39,12 +42,38 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
 
 function Start-IntegratedPlayers {
     Set-IntegratedMarker "generator.start" "[$($gameService.Id),$($worker.Id)]"
-    Wait-IntegratedMarker "BenchA.request" 480
-    Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText((Join-Path $runFolder "BenchA.request"))) $gameEnvironment $repositoryRoot
-    Set-IntegratedMarker "BenchA.granted"
+    foreach ($role in "BenchA", "BenchB") {
+        Wait-IntegratedMarker "$role.request" 480
+        Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText((Join-Path $runFolder "$role.request"))) $gameEnvironment $repositoryRoot
+        Set-IntegratedMarker "$role.granted"
+    }
     Wait-IntegratedMarker "BenchA.ready" 150
     Wait-IntegratedMarker "BenchB.ready" 150
+    # The engine starts the players and the generator, so everything below it belongs to the run.
+    $rootProcessId = if ($OwnerProcessId) { $OwnerProcessId } else { $PID }
+    $script:monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") (Join-Path $repositoryRoot "src\Client") $rootProcessId
     Set-IntegratedMarker "admit"
+}
+
+# The first cleanup step, while the services still run: what else used the machine during the
+# steady load, and whether a service ended before the players noticed.
+function Complete-IntegratedEvidence {
+    $go = Join-Path $runFolder "go"
+    try {
+        if (Test-Path -LiteralPath $go) {
+            Assert-ServicesAlive $runFolder ([ordered]@{ SimulationWorker = $worker; GameService = $gameService; SocialService = $social }) "during the run"
+            $ended = Join-Path $runFolder "steady.ended"
+            $until = if (Test-Path -LiteralPath $ended) { [IO.File]::GetLastWriteTimeUtc($ended) } else { [DateTime]::UtcNow }
+            Save-BackgroundLoad $runFolder ([IO.File]::GetLastWriteTimeUtc($go)) $until
+        }
+    }
+    catch {
+        # The crash marker or the missing load says it to the engine.
+        Write-Step "WARNING: $($_.Exception.Message)"
+    }
+    finally {
+        if ($null -ne $script:monitor) { $null = Stop-LoadMonitor $script:monitor }
+    }
 }
 
 function Complete-IntegratedPlayers {

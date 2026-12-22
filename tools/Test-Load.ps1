@@ -443,6 +443,7 @@ $gameService = $null
 $worker = $null
 $generator = $null
 $social = $null
+$monitor = $null
 $proxy = $null
 # The plan names the profile; until it ran, the one -Network asked for.
 $runNetwork = if ($Network) { $Network } else { "none" }
@@ -782,6 +783,7 @@ finally {
     # A failed cleanup is not a measured failure. The benchmark engine cleans up what is left when
     # cleanup-complete is missing.
     $cleanupFailures = Invoke-LoadCleanup @(
+        { if ($Integrated) { Complete-IntegratedEvidence } },
         { Stop-StackProcess $generator "StackStressGenerator" },
         { Stop-StackProcess $social "SocialService" },
         { Stop-StackProcess $worker "SimulationWorker" },

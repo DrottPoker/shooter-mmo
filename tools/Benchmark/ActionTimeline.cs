@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Mmorpg.Tools.Benchmark;
 
@@ -44,8 +45,20 @@ internal sealed record SnapshotGap(string Role, long From, long Until)
         Milliseconds <= link.OutageMs + link.ResponseMs;
 }
 
+// One of the actions that both players repeat until the load ends, timed by the player's own clock.
+internal sealed record Response(string Player, string Action, long From, long Until)
+{
+    internal double Milliseconds => (Until - From) / 10000d;
+
+    internal bool Within(long from, long until) => From >= from && Until <= until;
+}
+
 internal sealed record ActionTimeline(ClockWindow Clock, List<ActionTime> Actions, List<SnapshotGap> Gaps)
 {
+    // Hundreds per run. The report keeps their percentiles and the archived traces the rest.
+    [JsonIgnore]
+    public Response[] Responses { get; init; } = [];
+
     private static double Ms(long delta) => delta / (double)TimeSpan.TicksPerMillisecond;
 
     internal static ActionTimeline Read(IEnumerable<Mark> evidence)
@@ -139,6 +152,23 @@ internal sealed record ActionTimeline(ClockWindow Clock, List<ActionTime> Action
         }
         var gaps = marks.Where(m => m.Stage == "resumed" && m.Action == "snapshots")
             .Select(m => new SnapshotGap(m.Role, long.Parse(m.Key, CultureInfo.InvariantCulture), m.Ticks)).ToList();
-        return new(new(earliest, latest), times, gaps);
+        return new(new(earliest, latest), times, gaps) { Responses = Repeated(marks) };
+    }
+
+    // An action that the end of the run cut off has no frame and does not count.
+    private static Response[] Repeated(Mark[] marks)
+    {
+        var repeated = marks.Where(m => m.Action is "turn" or "swap" or "mend" && m.Stage is "input" or "frame").ToArray();
+        var frames = repeated.Where(m => m.Stage == "frame").ToDictionary(m => (m.Role, m.Action, m.Key), m => m.Ticks);
+        List<Response> responses = [];
+        foreach (var input in repeated.Where(m => m.Stage == "input"))
+        {
+            if (frames.Remove((input.Role, input.Action, input.Key), out long shown))
+            {
+                responses.Add(shown >= input.Ticks ? new(input.Role, input.Action, input.Ticks, shown)
+                    : throw new InvalidDataException($"Impossible order for {input.Role} {input.Action} {input.Key}."));
+            }
+        }
+        return frames.Count == 0 ? [.. responses] : throw new InvalidDataException("A repeated action has no input.");
     }
 }

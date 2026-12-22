@@ -1,8 +1,9 @@
-# Samples what other programs use while a client is measured, for tools/Measure-ClientCrowd.ps1 and
-# tools/Test-ClientLoad.ps1. ClientCrowdCommon.ps1 reads the samples. Dot-source it.
+# Samples what other programs use while a client is measured, for tools/Measure-ClientCrowd.ps1,
+# tools/Test-ClientLoad.ps1 and tools/IntegratedStack.ps1. ClientCrowdCommon.ps1 reads the
+# samples. Dot-source it.
 
 # The ids of the processes that are part of the measurement by where they come from: the
-# processes that the script with the process id $RootProcessId started, directly or through
+# processes that the script or engine with the process id $RootProcessId started, directly or through
 # another one (the services, the bots, the Unity Editor that builds and starts the test player,
 # the player, and the load monitor), a test player below the project, and this project's Unity
 # Editor with its import workers. Command lines are only compared, never printed: an Editor's
@@ -125,9 +126,9 @@ function Get-ForeignLoadSample([string]$OwnProjectPath, [hashtable]$Previous, [i
 
 # Samples the load of other processes, the whole processor, and the test player's memory into a
 # file about every two seconds while a run lasts.
-function Start-LoadMonitor([string]$Path, [string]$ProjectPath) {
+function Start-LoadMonitor([string]$Path, [string]$ProjectPath, [int]$RootProcessId = $PID) {
     $definitions = "function Get-MeasurementProcessIds { ${function:Get-MeasurementProcessIds} }`nfunction Get-ForeignLoadSample { ${function:Get-ForeignLoadSample} }"
-    Start-Job -ArgumentList $ProjectPath, $Path, $definitions, $PID -ScriptBlock {
+    Start-Job -ArgumentList $ProjectPath, $Path, $definitions, $RootProcessId -ScriptBlock {
         param($OwnProjectPath, $OutputPath, $Definitions, $RootProcessId)
         . ([scriptblock]::Create($Definitions))
         # The invariant culture, so no decimal comma splits a column.

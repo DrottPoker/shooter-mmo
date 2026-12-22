@@ -13,7 +13,15 @@ internal sealed record LiveSuite(string Version, Dictionary<string, int> Roles, 
 {
     internal static LiveSuite Load(string root, string version)
     {
-        var suite = Files.Read<LiveSuite>(Path.Combine(root, "tools", "benchmarks", "suites",
+        var suite = Read(root, version);
+        SuiteLock.Verify(root, suite);
+        return suite;
+    }
+
+    // Without the lock, for the manifest that names these cases and for the freeze that writes the lock.
+    internal static LiveSuite Read(string root, string version, string? suites = null)
+    {
+        var suite = Files.Read<LiveSuite>(Path.Combine(suites ?? Path.Combine(root, "tools", "benchmarks", "suites"),
             Files.Id(version), "end-to-end.json"));
         if (suite.Version != version || suite.Repetitions < 1 || suite.Target.Length == 0 ||
             suite.Target.Distinct().Count() != suite.Target.Length ||
@@ -49,21 +57,22 @@ internal sealed record LiveSuite(string Version, Dictionary<string, int> Roles, 
                 throw new InvalidDataException($"Outage budget differs from {name}.");
             }
         }
-        SuiteLock.Verify(root, suite);
         return suite;
     }
 }
 
 internal sealed record Receipt(int ExitCode, string Evidence)
 {
+    // Everything the judge reads.
+    internal static readonly string[] Names = ["session.json", "client.json", "generator.json", "client.clock", "generator.clock",
+        "summary.json", "generator-report.json", "worker-performance.jsonl", "network-proxy.json",
+        "BenchA.trace", "BenchA.json", "BenchB.trace", "BenchB.json", "worker.trace",
+        "social.checked", "generator.done", "client.done", "BenchA.played", "BenchB.played", "BenchA.failure", "BenchB.failure",
+        "machine-before.json", "background.json", "cleanup-complete", "crash", "cancel"];
+
     internal static Receipt Capture(string raw, int exitCode)
     {
-        string[] names = ["session.json", "client.json", "generator.json", "client.clock", "generator.clock",
-            "summary.json", "generator-report.json", "worker-performance.jsonl", "network-proxy.json",
-            "BenchA.trace", "BenchA.json", "BenchB.trace", "BenchB.json", "worker.trace",
-            "social.checked", "generator.done", "client.done", "BenchA.played", "BenchB.played",
-            "machine-before.json", "cleanup-complete", "crash", "cancel"];
-        var files = names.ToDictionary(n => n, n =>
+        var files = Names.ToDictionary(n => n, n =>
         {
             string path = Path.Combine(raw, n);
             return File.Exists(path) ? Files.Hash(path) : "missing";
@@ -84,11 +93,14 @@ internal sealed record LiveSession(string Id, string Suite, string Case, string 
     public DateTime? Started { get; init; }
 
     internal BenchmarkTask Task(LiveCase trial) => new(Case, "integrated", 1, 1, trial.Scenario, Profile,
-        [1337], 0, trial.Seconds, 1, trial.Seconds + 1500, [], [], false);
+        [Integrated.Seed], 0, trial.Seconds, 1, trial.Seconds + 1500, [], [], false);
 }
 
 internal static class Integrated
 {
+    // The bots, the network and both players of every live run.
+    internal const int Seed = 1337;
+
     internal static Dictionary<string, int> Roster(this LiveCase trial, string root)
     {
         var scenario = StressLoadScenario.Load(Path.Combine(root, "tools", "load", "scenarios", Files.Id(trial.Scenario) + ".json"));
@@ -130,10 +142,10 @@ internal static class Integrated
         _ = suite.Profiles[profile];
         var id = Guid.NewGuid().ToString("N");
         string folder = Path.Combine(root, "artifacts", "benchmarks", "integrated");
-        string raw = Path.Combine(root, "artifacts", "load", "benchmark-" + id);
         var runner = new LoadRunner(root, folder);
-        var stamp = await runner.Prepare(ResolvedSuite.Load(root, suite.Version), token, integrated: true);
         bool distributed = args[4] == "distributed";
+        // The client host of a distributed run brings its own player.
+        var stamp = await runner.Prepare(ResolvedSuite.Load(root, suite.Version), token, integrated: true, client: !distributed);
         if (distributed && stamp.Dirty)
         {
             throw new InvalidOperationException("Distributed measurements require a clean build.");
@@ -141,26 +153,51 @@ internal static class Integrated
         var session = new LiveSession(id, suite.Version, args[2], profile, distributed, stamp, Environment.MachineName,
             Configuration(root, suite))
         { Started = DateTime.UtcNow };
-        var task = session.Task(trial);
-        var attempt = new Attempt(new(task.Id, 1337, 1), id, "running", null);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(task.TimeoutSeconds));
+        limit.CancelAfter(TimeSpan.FromSeconds(session.Task(trial).TimeoutSeconds));
+        var (code, report) = await Measure(root, runner, suite, session, new(new(args[2], Seed, 1), id, "running", null),
+            Path.Combine(folder, id), limit.Token);
+        StudyReport.Write(Path.Combine(folder, id), "Live stack - provisional", [report.Row()]);
+        Console.WriteLine(report.Description());
+        return code is 2 or 4 ? 2 : report.ExitCode;
+    }
+
+    // One attempt of a scored task. Its scenario names a live case. Returns the exit codes of the load runner.
+    internal static async Task<int> Measure(string root, LoadRunner runner, string folder, LiveSuite suite,
+        EnvironmentStamp stamp, BenchmarkTask task, Attempt attempt, CancellationToken token)
+    {
+        var session = new LiveSession(attempt.Id, suite.Version, task.Scenario, task.Network, false, stamp,
+            Environment.MachineName, Configuration(root, suite))
+        { Started = DateTime.UtcNow };
+        var (code, report) = await Measure(root, runner, suite, session, attempt, Path.Combine(folder, attempt.Id), token);
+        if (code is not (0 or 1) || report.Status != Verdict.Incomplete)
+        {
+            return code;
+        }
+        // The load ran, but nothing shows how the players fared. Measure it again.
+        Console.Error.WriteLine(report.FirstFailure);
+        return 2;
+    }
+
+    private static async Task<(int Code, LiveReport Report)> Measure(string root, LoadRunner runner, LiveSuite suite,
+        LiveSession session, Attempt attempt, string archive, CancellationToken token)
+    {
+        var trial = suite.Cases[session.Case];
+        string raw = Path.Combine(root, "artifacts", "load", "benchmark-" + session.Id);
         int code;
         try
         {
-            code = await runner.Execute(task, attempt, limit.Token, session, trial.Bots);
+            code = await runner.Execute(session.Task(trial), attempt, token, session, trial.Bots);
         }
         catch (Exception ex) when (ex is IOException or TimeoutException && File.Exists(Path.Combine(raw, "session.json")))
         {
             Console.Error.WriteLine(ex.Message);
-            code = 2;
+            code = File.Exists(Path.Combine(raw, "crash")) ? 3 : LiveEvidence.Failure(raw) != null ? 1 : 2;
         }
         Files.Write(Path.Combine(raw, "receipt.json"), Receipt.Capture(raw, code));
         var report = LiveReport.Read(root, suite, raw, code);
-        Files.Write(Path.Combine(folder, id, "integrated.json"), report);
-        StudyReport.Write(Path.Combine(folder, id), "Live stack - provisional", [report.Row()]);
-        Console.WriteLine(report.Description());
-        return code is 2 or 4 ? 2 : report.ExitCode;
+        Files.Write(Path.Combine(archive, LiveEvidence.Result), report);
+        return (code, report);
     }
 
     internal static string Configuration(string root, LiveSuite suite) => Files.Fingerprint(new

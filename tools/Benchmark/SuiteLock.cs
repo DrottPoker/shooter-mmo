@@ -122,7 +122,7 @@ internal sealed record SuiteLock(int Schema, string Version, string Engine, stri
             Console.WriteLine($"Suite {version} stays a draft.");
             return 2;
         }
-        Files.Write(path, Create(root, ResolvedSuite.Resolve(root, definition), LiveSuite.Load(root, version)));
+        Files.Write(path, Create(root, ResolvedSuite.Resolve(root, definition), LiveSuite.Read(root, version)));
         Console.WriteLine($"Froze suite {version} in {path}. Commit the lock with the manifest.");
         return 0;
     }

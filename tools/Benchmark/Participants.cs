@@ -188,7 +188,7 @@ internal static class Participants
             var logs = new List<Task>();
             if (role == "client")
             {
-                foreach (var name in new[] { "BenchA", "BenchB" })
+                foreach (var name in LiveEvidence.Players)
                 {
                     var player = Start(["-screen-fullscreen", "0", "-screen-width", "1920", "-screen-height", "1080",
                         "-logFile", FileInRun(name + ".log")], new Dictionary<string, string>
@@ -204,7 +204,7 @@ internal static class Participants
             {
                 var scenario = StressLoadScenario.Load(Path.Combine(root, "tools/load/scenarios", trial.Scenario + ".json"));
                 var plan = StressLoadPlan.Create(scenario, new(raw, StressLoadPlanRequest.DefaultQualityBoundaryPath,
-                    trial.Bots, trial.Seconds, session.Stamp.Commit, session.Stamp.Dirty, session.Profile, 1337), root);
+                    trial.Bots, trial.Seconds, session.Stamp.Commit, session.Stamp.Dirty, session.Profile, Integrated.Seed), root);
                 var arguments = plan.GeneratorArguments.ToList();
                 if (!session.Distributed)
                 {
@@ -221,8 +221,14 @@ internal static class Participants
             while (jobs.Any(j => !j.HasExited))
             {
                 Pulse();
-                if (role == "client" && jobs.Any(j => j.HasExited && (j.ExitCode != 0 || !File.Exists(FileInRun("finish")))))
+                if (role == "client" && jobs.Find(j => j.HasExited && (j.ExitCode != 0 || !File.Exists(FileInRun("finish")))) is { } stopped)
                 {
+                    // A player ends with 1 after a failed check and with 0 when someone closes its window.
+                    if (stopped.ExitCode is not (0 or 1))
+                    {
+                        File.WriteAllText(FileInRun("crash"), FormattableString.Invariant(
+                            $"{LiveEvidence.Players[jobs.IndexOf(stopped)]} crashed with exit code {stopped.ExitCode}"));
+                    }
                     throw new IOException("Client stopped early. Inspect BenchA.log and BenchB.log.");
                 }
                 await Task.Delay(500, token);

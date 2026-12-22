@@ -17,6 +17,10 @@ internal static class LoadEvidence
         {
             return attempt with { Status = "critical", ExitCode = 3 };
         }
+        if (File.Exists(Path.Combine(directory, "session.json")))
+        {
+            return LiveEvidence.Recover(directory, attempt);
+        }
         // The client writes its marker last, after every check.
         if (File.Exists(Path.Combine(directory, ClientEvidence.Completed)))
         {

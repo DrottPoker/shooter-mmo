@@ -10,10 +10,12 @@ internal sealed record PlayerBuild(string Commit, string Source, string Player);
 internal sealed class ClientPlayer(string root, LoadRunner runner)
 {
     internal const string Bots = "tools/ActiveSimulationBots";
-    private const string Scripts = "src/Client/Assets/Scripts/App/";
+    private const string Scripts = "src/Client/Assets/Scripts/";
     private static readonly string[] Inputs = [Bots, "tools/SimulationBotClient", "tools/Test-ClientLoad.ps1",
         "tools/ClientCrowdCommon.ps1", "tools/LoadStack.ps1", "tools/LoadMonitor.ps1", "tools/LoadLifecycle.ps1",
-        "tools/LocalStackCommon.ps1", Scripts + "CrowdBenchmarkRunner.cs", Scripts + "CrowdFrames.cs", Scripts + "CrowdRoute.cs"];
+        "tools/LocalStackCommon.ps1", "tools/Test-Load.ps1", "tools/IntegratedStack.ps1", Scripts + "App/CrowdBenchmarkRunner.cs",
+        Scripts + "App/CrowdFrames.cs", Scripts + "App/CrowdRoute.cs", Scripts + "App/IntegratedRoute.cs",
+        Scripts + "Networking/BenchmarkProbe.cs"];
 
     private readonly string builds = Path.Combine(root, "src", "Client", "Builds");
 
