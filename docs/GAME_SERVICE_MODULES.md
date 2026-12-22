@@ -1074,9 +1074,7 @@ together again until none is left. So a heartbeat and a checkpoint that meet
 cost each other one wait, not one per session, and every session of the request
 is still renewed or saved before the answer. Each transaction commits on its
 own, so a request that fails halfway keeps what it did, and the worker sends it
-again. On
-2026-12-22 a heartbeat that waited for one session while it held a batch
-queued 13 other operations for up to 1.9 seconds at 500 players.
+again.
 
 Only the release of a worker runtime's sessions, when the runtime goes offline
 or a new runtime replaces it, waits while it holds several sessions. It locks
