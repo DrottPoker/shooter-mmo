@@ -32,12 +32,12 @@ public sealed class BenchmarkDashboardTests : IDisposable
         stamp = (stamp ?? Stamp()) with { Commit = commit, SuiteHash = Files.Fingerprint(definition) };
         var card = Scoring.Evaluate(definition, selection, observations, warnings.Length == 0);
         var report = new Report(1, id, new DateTime(2026, 12, 21, 0, minutes++, 0, DateTimeKind.Utc), "benchmark", selection, commit, stamp.Dirty,
-            Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Content }), warnings, [], observations, card);
+            Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Workload }), warnings, [], observations, card);
         return new(report, definition, new Execution(1, id, report.Date, selection, stamp, []));
     }
 
     private static EnvironmentStamp Stamp() =>
-        new("commit", false, "clean", "build", "content", new("cpu", 8, 17179869184, "Windows", ".NET 10"), LoadRunner.Version, "");
+        new("commit", false, "clean", "build", "content", new("cpu", 8, 17179869184, "Windows", ".NET 10"), LoadRunner.Version, "") { Load = "load" };
 
     private SavedRun Smoke(string commit, params decimal[] ticks) => Run(commit,
         [.. Enumerable.Range(1, 3).Select(i => Sample(suite.Definition.Tasks[0], i, Values(ticks[(i - 1) % ticks.Length])))]);
@@ -128,7 +128,9 @@ public sealed class BenchmarkDashboardTests : IDisposable
             Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => Comparison.Create(before, other, [before, other])).Message);
         Refuse(Run("b", samples, stamp: Stamp() with { Machine = Stamp().Machine with { Cpu = "other" } }), "hosts");
         Refuse(Run("b", samples, stamp: Stamp() with { Engine = "2.0" }), "engines");
-        Refuse(Run("b", samples, stamp: Stamp() with { Content = "other" }), "content");
+        Refuse(Run("b", samples, stamp: Stamp() with { Load = "other" }), "load tools");
+        // An older run kept its load tools in the content, so nothing shows that they are the same.
+        Refuse(Run("b", samples, stamp: Stamp() with { Load = null }), "load tools");
         Refuse(Run("b", [samples[0]], "quick"), "selections");
         // Another player is the change to compare. Another graphics driver or measurement is not.
         SavedRun Client(string id, ClientStamp client) => Run(id, samples, stamp: Stamp() with { Client = client });
@@ -153,6 +155,27 @@ public sealed class BenchmarkDashboardTests : IDisposable
         Assert.DoesNotContain(generation.Values, v => v.Name.StartsWith("server.playing-250.", StringComparison.Ordinal));
         Assert.DoesNotContain(generation.Values, v => v.Name.EndsWith(".points", StringComparison.Ordinal));
         Assert.Contains("not comparable", generation.Notes[0]);
+    }
+
+    [Fact]
+    public void ChangedGameContentIsComparedWithANote()
+    {
+        var before = Smoke("a", 10, 11, 12);
+        SavedRun Next(string commit, string content) => Run(commit, [.. Enumerable.Range(1, 3).Select(i =>
+            Sample(suite.Definition.Tasks[0], i, Values(44 + i)))], stamp: Stamp() with { Content = content });
+        var same = Next("b", "content");
+        var grown = Next("c", "more Mobs");
+        Assert.Equal(before.Report.Profile, grown.Report.Profile);
+        Assert.Null(Comparison.Create(before, same, []).ContentNote);
+        var comparison = Comparison.Create(before, grown, []);
+        Assert.Equal(Change.Regressed, ChangeOf(comparison, Tick));
+        Assert.True(comparison.Scored);
+        Assert.Contains("Note: " + comparison.ContentNote, comparison.Lines());
+
+        LiveReport Live(string content) => new(Guid.NewGuid().ToString("N"), "smoke", "normal", "", false, Verdict.Passed,
+            [new("server", "worker.tick", 10, 0, 50, "worker")], null, [])
+        { Commit = content, Comparable = "same", Content = content };
+        Assert.NotNull(Comparison.Create(SavedRun.From(Live("a")), SavedRun.From(Live("b")), []).ContentNote);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ internal sealed record DashboardTask(string Id, string Area, string Category, in
 internal sealed record CurvePoint(string Series, int Players, Dictionary<string, decimal> Values);
 
 internal sealed record DashboardRun(string Id, DateTime Date, TargetState Target, string Kind, string Selection, string[] Areas, string? Suite,
-    string? Engine, string? Commit, bool? Dirty, string Hardware, string Profile, Verdict? Verdict, decimal? OfficialScore,
+    string? Engine, string? Commit, bool? Dirty, string Hardware, string Profile, string? Content, Verdict? Verdict, decimal? OfficialScore,
     Dictionary<string, decimal> AreaScores, string[] Unofficial, DashboardTask[] Tasks, string[] Critical, string[] Missing,
     string[] Warnings, Dictionary<string, decimal> Values, CurvePoint[] Curve, Finding[] Findings, Comparison? Previous,
     Comparison? Baseline, bool IsBaseline, double? Seconds, Dictionary<string, string> Links);
@@ -118,7 +118,7 @@ internal sealed record DashboardData(int Schema, string? Selected, DashboardRun[
         double seconds = run.Execution?.Attempts.Sum(a => a.Seconds ?? 0) ?? 0;
         return new(report.Id, report.Date, Target(targets, report), report.Kind, report.Selection, [.. tasks.Select(t => t.Area).Distinct().DefaultIfEmpty(Area(report.Kind))],
             run.Suite?.Definition.Version ?? run.Live?.Suite, run.Execution?.Environment.Engine, report.Commit, report.Dirty, run.Hardware,
-            report.Profile, run.Live?.Status ?? report.Scores?.Verdict, report.Scores?.OfficialScore, report.Scores?.Areas ?? run.Live?.Scores ?? [],
+            report.Profile, run.Content, run.Live?.Status ?? report.Scores?.Verdict, report.Scores?.OfficialScore, report.Scores?.Areas ?? run.Live?.Scores ?? [],
             Unofficial(run), tasks, Critical(run), Missing(run), report.Warnings, report.Kind == "benchmark" ? [] : report.Values, Curve(run),
             Opportunities.Rank(run), previous == null ? null : Comparison.Create(previous, run, all),
             baseline == null ? null : Comparison.Create(baseline, run, all), baselines.Contains(report.Id), seconds > 0 ? Math.Round(seconds) : null, links);

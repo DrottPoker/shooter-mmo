@@ -5900,7 +5900,9 @@ Substitute that ID for `<id>` in the following commands.
 Expect no second measured attempt, identical scores, a partial historical
 import and both IDs in the rebuilt history. Compare two matching runs with
 `./tools/Benchmark.ps1 -Compare <before-id>,<after-id>`. Expect the two
-commits and deltas. A different scenario or host should block comparison.
+commits and deltas. A different scenario or host should block comparison. After
+a change in `content`, expect the comparison and a first note that the game
+content differs.
 
 To check the [wait for a quiet computer](BENCHMARK.md#a-quiet-computer), start
 a program that uses several processors, such as a build, and then `-Quick`.

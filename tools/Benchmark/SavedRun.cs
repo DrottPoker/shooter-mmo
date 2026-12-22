@@ -38,6 +38,9 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
         ? run.Environment.Commit + run.Environment.Source
         : Report is { Commit: not null, Dirty: false } ? Report.Commit : null;
 
+    // The game content of the measured build, when the run kept it apart from its load tools.
+    internal string? Content => Execution is { } run ? run.Environment.Load == null ? null : run.Environment.Content : Live?.Content;
+
     internal static string Describe(string cpu, int cores, long memory) =>
         FormattableString.Invariant($"{cpu.Trim()}, {cores} threads, {Math.Round(memory / 1073741824d)} GiB");
 

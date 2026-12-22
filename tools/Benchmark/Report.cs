@@ -76,7 +76,7 @@ internal sealed record Report(int Schema, string Id, DateTime Date, string Kind,
                 values[task.Id + "." + name] = distribution.Median;
             }
         }
-        string profile = Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Content });
+        string profile = Files.Fingerprint(new { stamp.Machine, stamp.Engine, stamp.SuiteHash, stamp.Workload });
         if (stamp.Client is { } client)
         {
             profile = Files.Fingerprint(new { profile, client.Inputs, client.Graphics });

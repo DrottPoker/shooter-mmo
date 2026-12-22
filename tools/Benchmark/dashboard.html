@@ -274,13 +274,14 @@ function trend(run) {
   const points = group.flatMap(r => r.tasks.filter(t => t.id === trendTask && t.score !== null).map(t => ({ r, t })));
   if (points.length < 2) return null;
   const at = Object.fromEntries(points.map((p, i) => [p.r.id, i]));
-  const series = [{ name: trendTask, color: 'var(--series-1)', points: points.map(({ r, t }) => ({ x: r.id, y: t.score, label: `${short(r.commit)}${r.dirty ? ' + local changes' : ''}, ${when(r.date)}` })) }];
+  const other = i => i > 0 && points[i - 1].r.content && points[i].r.content && points[i - 1].r.content !== points[i].r.content;
+  const series = [{ name: trendTask, color: 'var(--series-1)', points: points.map(({ r, t }) => ({ x: r.id, y: t.score, label: `${short(r.commit)}${r.dirty ? ' + local changes' : ''}, ${when(r.date)}${other(at[r.id]) ? ', other game content' : ''}` })) }];
   const every = Math.ceil(points.length / 7);
-  return el('section', {}, el('h2', {}, 'Score history'), el('p', { class: 'muted' }, 'Runs with the same suite, selection, content and host. 60 points come from passing.'),
+  return el('section', {}, el('h2', {}, 'Score history'), el('p', { class: 'muted' }, 'Runs with the same suite, selection, load tools and host. The game content can differ. 60 points come from passing.'),
     picker('Task', ids, trendTask, v => { trendTask = v; render(); }),
     lineChart(series, { title: `Score history of ${trendTask}`, position: x => at[x] / (points.length - 1), xTicks: points.filter((p, i) => i % every === 0).map(p => ({ x: p.r.id, label: short(p.r.commit) })) }),
-    el('details', {}, el('summary', {}, 'Table'), table(el('table'), [{ name: 'Date' }, { name: 'Commit' }, { name: 'Verdict' }, { name: 'Score', number: true }],
-      points.map(({ r, t }) => el('tr', {}, el('td', {}, when(r.date)), el('td', {}, short(r.commit)), el('td', {}, status(t.verdict)), el('td', { class: 'number' }, number(t.score)))))));
+    el('details', {}, el('summary', {}, 'Table'), table(el('table'), [{ name: 'Date' }, { name: 'Commit' }, { name: 'Game content' }, { name: 'Verdict' }, { name: 'Score', number: true }],
+      points.map(({ r, t }, i) => el('tr', {}, el('td', {}, when(r.date)), el('td', {}, short(r.commit)), el('td', {}, other(i) ? 'other than before' : ''), el('td', {}, status(t.verdict)), el('td', { class: 'number' }, number(t.score)))))));
 }
 const changes = { Same: 'same', WithinVariation: 'within variation', Unconfirmed: 'unconfirmed', Improved: 'improved', Regressed: 'regressed', Changed: 'changed' };
 function range(d, n) { return n > 1 ? `${number(d.median)} [${number(d.minimum)} to ${number(d.maximum)}], n=${n}` : number(d.median); }
@@ -293,6 +294,7 @@ function comparison(title, c) {
   fill('');
   return el('section', {}, el('h2', {}, title),
     el('p', { class: 'muted' }, `${short(c.beforeCommit)} (${c.before.slice(0, 8)}) to ${short(c.afterCommit)} (${c.after.slice(0, 8)}). A change is confirmed only with three samples on each side that stand clearly apart.`),
+    c.contentNote ? el('p', {}, c.contentNote) : null,
     c.notes.length ? el('details', {}, el('summary', {}, `${c.notes.length} notes`), el('ul', {}, c.notes.map(n => el('li', {}, n)))) : null,
     c.tasks.length ? el('div', { class: 'scroll' }, table(el('table'), [{ name: 'Task' }, { name: 'Before' }, { name: 'After' }, { name: 'Points before', number: true }, { name: 'Points after', number: true }, { name: 'Outcome' }],
       c.tasks.map(t => el('tr', {}, el('td', { class: 'nowrap' }, t.id), el('td', {}, status(t.before)), el('td', {}, status(t.after)),

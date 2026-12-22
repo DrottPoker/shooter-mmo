@@ -388,10 +388,11 @@ Resume verifies the game commit, working tree fingerprint, Release binaries,
 host, runtime, engine and resolved suite. The load process inherits Windows
 host paths and Docker settings. Service overrides come from the load plan.
 The runner fingerprints the services' local `.env` and Release settings
-files without saving their contents. The fingerprint also covers the game
-content, the load generator and the network proxy, because changed bots play
-a different load. Changes prevent resume and comparison,
-and a change detected during a sample invalidates it.
+files without saving their contents, together with the load generator and the
+network proxy, because changed bots play a different load. A change of these
+prevents resume and comparison, and a change detected during a sample
+invalidates it. The game content has a fingerprint of its own. Changed content
+prevents resume, but [not comparison](#comparing-runs).
 
 Resume retries unmeasured interruptions, setup errors and
 [disturbed attempts](#a-quiet-computer). If cancellation arrives during
@@ -471,9 +472,13 @@ tasks of the same run still count. High background load confirms nothing, and
 neither does a live run or import with partial evidence. Records count only
 runs without those warnings.
 
-Compare refuses different run kinds, selections, hosts, engines, game
-content and service settings. When only the suite differs, it shows the
-measurements of unchanged tasks and no scores. Imported reports compare the
+Compare refuses different run kinds, selections, hosts, engines, load tools
+and service settings. Game content, such as items, Mobs, quests and the World,
+is part of the game that a run measures, so it can differ. The comparison then
+starts with a note, because the change can come from the content as well as from
+the code. To tell them apart, measure the old content with the new code. When
+only the suite differs, it shows the measurements of unchanged tasks and no
+scores. Imported reports compare the
 network conditions, generator settings, graphics API, hardware and display
 settings that they recorded. Tick p99 values are histogram bucket upper
 bounds.
@@ -529,6 +534,16 @@ players do, because the lock covers only how they are judged. Commit the lock
 with the manifest and never edit it. A released suite cannot load without one.
 Archived runs keep their resolved suite, so `-Rescore` still gives the original
 score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
+
+A frozen suite fixes the test and never the game. Every run builds the game from
+the current source:
+
+| Change | Effect on a frozen suite |
+| --- | --- |
+| Game code, art, UI or game content | The suite runs as before and scores the new game. |
+| The bots, the network proxy, service settings, the .NET runtime or the graphics driver | The suite runs, but compare refuses older runs. Measure again and set a new [baseline](#comparing-runs). |
+| Something the bots or live players use, such as the login, Development World 2, the sword or the heal | Tasks can fail until the bots or players follow the game. Players that must do something else need a new suite version. |
+| Tasks, scenarios, limits or scoring | The runner and CI refuse the suite. Use a new suite version. |
 
 Tasks refer to earlier dependencies, a load scenario and the activity
 counters it must exercise. Every requested bot must join and complete.

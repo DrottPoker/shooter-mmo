@@ -37,8 +37,12 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Unfinished { get; init; }
 
-    // Equal for runs of different builds on the same hosts, settings, content and case.
+    // Equal for runs of different builds on the same hosts, settings, load tools and case.
     public string? Comparable { get; init; }
+
+    // Missing in reports from before it left Comparable.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Content { get; init; }
 
     public bool Passed => Status == Verdict.Passed && Checks.Count != 0 && Checks.All(c => c.Met);
     internal int ExitCode => Passed ? 0 : Status == Verdict.Passed ? 2 : Scoring.ExitCode(Status);
@@ -284,7 +288,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
                 hardware,
                 graphics,
                 stamp.Machine,
-                stamp.Content,
+                stamp.Workload,
                 stamp.Engine
             });
             timeline = ActionTimeline.Read(new[] { "worker.trace", "BenchA.trace", "BenchB.trace" }
@@ -338,6 +342,7 @@ internal sealed record LiveReport(string Id, string Case, string Profile, string
             Machine = SavedRun.Describe(stamp.Machine.Cpu, stamp.Machine.LogicalCores, stamp.Machine.MemoryBytes),
             LoadWarning = Report.LoadWarning(PathOf("background.json")),
             Comparable = comparable,
+            Content = stamp.Load == null ? null : stamp.Content,
             Metrics = metrics,
             Activity = observation.Activity
         };

@@ -46,11 +46,11 @@ public sealed class BenchmarkExecutionTests : IDisposable
         string config = folder.CreateSubdirectory("src/Server/SimulationWorker/bin/Release/net10.0/Config").FullName;
         File.WriteAllText(Path.Combine(config, "appsettings.Development.json"), "{}");
         Assert.NotEqual(initial, Settings());
-        var stamp = Stamp() with { Content = Settings() };
+        var stamp = Stamp() with { Load = Settings() };
         Execution.Open(run.FullName, suite, stamp, "quick", false);
         File.WriteAllText(Path.Combine(folder.FullName, ".env"), "SimulationWorker__MaxConnections=10");
-        var changed = stamp with { Content = Settings() };
-        Assert.NotEqual(stamp.Content, changed.Content);
+        var changed = stamp with { Load = Settings() };
+        Assert.NotEqual(stamp.Load, changed.Load);
         Assert.Throws<InvalidDataException>(() => Execution.Open(run.FullName, suite, changed, "quick", true));
         Execution.Open(other.FullName, suite, changed, "quick", false);
         Assert.DoesNotContain("MaxConnections", File.ReadAllText(Path.Combine(other.FullName, "execution.json")));

@@ -20,6 +20,9 @@ internal sealed record TaskChange(string Id, Verdict Before, Verdict After, Delt
 internal sealed record Comparison(string Before, string After, string BeforeCommit, string AfterCommit, bool Scored,
     decimal? BeforeScore, decimal? AfterScore, string[] Notes, TaskChange[] Tasks, Delta[] Values)
 {
+    // Set when both runs measured different game content.
+    public string? ContentNote { get; init; }
+
     // Three samples a side, apart by half the wider spread. Pure noise passes in about 2 of 100 comparisons.
     internal const int ConfirmingSamples = 3;
 
@@ -41,7 +44,7 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
         {
             Differ(a.Machine != b.Machine, "hosts or runtimes");
             Differ(a.Engine != b.Engine, "engines");
-            Differ(a.Content != b.Content, "game content, load tools or service settings");
+            Differ(a.Workload != b.Workload, "load tools or service settings");
             Differ(a.Client != null && b.Client != null && (a.Client.Inputs != b.Client.Inputs || a.Client.Graphics != b.Client.Graphics),
                 "client measurements or graphics drivers");
             onlySuite = unlike.Count == 0 && a.SuiteHash != b.SuiteHash;
@@ -61,6 +64,8 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
         {
             throw new InvalidDataException(refusal);
         }
+        string? content = before.Content is { } first && after.Content is { } second && first != second
+            ? "The game content differs, so a change can come from the content as well as from the code." : null;
         List<string> notes = [];
         bool noisy = before.Noisy || after.Noisy;
         if (noisy)
@@ -94,7 +99,8 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
         var cards = (Before: before.Report.Scores, After: after.Report.Scores);
         if (tasks != null || cards.Before == null || cards.After == null)
         {
-            return new(before.Report.Id, after.Report.Id, Commit(before), Commit(after), false, null, null, [.. notes], [], [.. values]);
+            return new(before.Report.Id, after.Report.Id, Commit(before), Commit(after), false, null, null, [.. notes], [], [.. values])
+            { ContentNote = content };
         }
 
         var earlier = history.Where(r => r.Report.Id != after.Report.Id && r.Report.Date < after.Report.Date &&
@@ -112,7 +118,8 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
             notes.Insert(0, "Diagnostic runs. No official score comparison.");
         }
         return new(before.Report.Id, after.Report.Id, Commit(before), Commit(after), true,
-            official ? cards.Before.OfficialScore : null, official ? cards.After.OfficialScore : null, [.. notes], changes, [.. values]);
+            official ? cards.Before.OfficialScore : null, official ? cards.After.OfficialScore : null, [.. notes], changes, [.. values])
+        { ContentNote = content };
     }
 
     internal static (decimal Score, SavedRun Run)? Best(IEnumerable<SavedRun> runs, string task)
@@ -260,6 +267,10 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
         static string Range(Distribution d, int samples) => samples == 1 ? Number(d.Median)
             : $"{Number(d.Median)} [{Number(d.Minimum)} to {Number(d.Maximum)}, n={samples}]";
         yield return $"{Before[..8]} {BeforeCommit} -> {After[..8]} {AfterCommit}";
+        if (ContentNote != null)
+        {
+            yield return "Note: " + ContentNote;
+        }
         foreach (string note in Notes)
         {
             yield return "Note: " + note;
