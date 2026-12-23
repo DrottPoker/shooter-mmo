@@ -374,9 +374,12 @@ over in the other region.
   wins is unpacked again. For a character that never moved, that is its birth
   record. A move that is open is finished when its package exists, and cancelled
   otherwise.
-- **Items:** every item counts its moves between groups. The highest count in any
-  rows or package wins, and a copy with a lower count is set aside, wherever it
-  lies, also in a corpse. With the same count, the rows win here too.
+- **Items:** every item counts its moves between groups. An item that ends, because
+  it was used up, sold, merged or destroyed, leaves an end record with its count.
+  The highest count in any rows, end record or package wins, and a copy with a
+  lower count is set aside, wherever it lies, also in a corpse. With the same
+  count, rows and end records win over a package, so an item that was destroyed
+  after a move does not come back from the package of that move.
 - **Gold and stacks that were split or merged** cannot be followed that way. The
   audit across groups reports what does not add up.
 - **Logins:** a directory that was behind ends every login except those that a
@@ -385,7 +388,10 @@ over in the other region.
 - What only the lost seconds held is lost. A new account registers again, and
   its characters wait in their group for support to connect them.
 
-Packages are kept at least as long as backups reach back.
+Packages are kept at least as long as backups reach back, and the end records of
+items at least as long as the packages. Today `item_destructions` holds such
+records without a move count, and [step 4](#delivery-steps) makes them complete
+for every way an item can end.
 
 ### Managed Databases
 
