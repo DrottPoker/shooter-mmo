@@ -27,7 +27,7 @@ public sealed class GameServiceClientTests
             simulationSessionId,
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = 1,
             itemStateRevision = 12,
             carriedWeight = 210,
             carryCapacity = 200,
@@ -78,7 +78,7 @@ public sealed class GameServiceClientTests
             simulationSessionId = Guid.NewGuid(),
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = 1,
             itemStateRevision = 1,
             carriedWeight = 0,
             carryCapacity = 200,
@@ -93,32 +93,86 @@ public sealed class GameServiceClientTests
         Assert.Equal(502, result.StatusCode);
     }
 
+    // A player's session lives on the worker runtime's session lease, so its join must say which one;
+    // a development bot lives on a lease of its own, so an epoch for it is a contradiction.
+    [Theory]
+    [InlineData(false, 7L, true)]
+    [InlineData(false, null, false)]
+    [InlineData(false, 0L, false)]
+    [InlineData(true, null, true)]
+    [InlineData(true, 1L, false)]
+    public async Task OnlyADevelopmentBotJoinsWithoutASessionLeaseEpoch(
+        bool isSyntheticBot,
+        long? sessionLeaseEpoch,
+        bool accepted)
+    {
+        var handler = new RecordingHttpMessageHandler(_ => CreateJsonResponse(new
+        {
+            accountId = Guid.NewGuid(),
+            characterId = Guid.NewGuid(),
+            characterName = "Hero One",
+            shardId = "local-shard-1",
+            worldId = "development-world-1",
+            workerId = "local-simulation-worker-1",
+            workerRuntimeId = "runtime-1",
+            simulationSessionId = Guid.NewGuid(),
+            simulationSessionToken = "simulation-session-token",
+            sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
+            sessionLeaseEpoch,
+            itemStateRevision = 1,
+            carriedWeight = 0,
+            carryCapacity = 200,
+            isReconnect = false,
+            isSyntheticBot,
+            appearance = isSyntheticBot ? null : Look(),
+            transportKey = TransportKey
+        }));
+
+        var result = await ConsumeAsync(CreateClient(handler));
+
+        Assert.Equal(accepted, result.Succeeded);
+        if (accepted)
+        {
+            Assert.Equal(sessionLeaseEpoch, result.Value!.SessionLeaseEpoch);
+        }
+        else
+        {
+            Assert.Equal("invalid_auth_response", result.Error!.Code);
+        }
+    }
+
     [Fact]
     public async Task SimulationSessionLifecycleUsesRuntimeBoundRoutes()
     {
         var simulationSessionId = Guid.NewGuid();
         var characterId = Guid.NewGuid();
         var refusedSessionId = Guid.NewGuid();
+        var mutedUntil = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
         var handler = new RecordingHttpMessageHandler(request =>
-            request.RequestUri!.AbsolutePath.EndsWith("/session-heartbeat", StringComparison.Ordinal)
+            request.RequestUri!.AbsolutePath.EndsWith("/session-comparison", StringComparison.Ordinal)
                 ? CreateJsonResponse(new
                 {
-                    sessions = new object[]
+                    differences = new object[]
                     {
-                        new { simulationSessionId, lease = Lease(simulationSessionId, characterId, released: false), error = (object?)null },
-                        new { simulationSessionId = refusedSessionId, lease = (object?)null, error = new { code = "invalid_simulation_session", message = "Gone." } }
+                        new { simulationSessionId = refusedSessionId, error = new { code = "invalid_simulation_session", message = "Gone." } }
                     }
                 })
-                : CreateJsonResponse(Lease(simulationSessionId, characterId, released: true)));
+                : CreateJsonResponse(Lease(simulationSessionId, characterId)));
         var client = CreateClient(handler);
 
-        var heartbeat = await client.HeartbeatSimulationSessionsAsync(
+        var comparison = await client.CompareSimulationSessionsAsync(
             "local-simulation-worker-1",
-            new SimulationSessionHeartbeatRequest(
+            new SimulationSessionComparisonRequest(
                 "runtime-1",
                 [
-                    new SimulationSessionHeartbeatEntry(simulationSessionId, "simulation-session-token"),
-                    new SimulationSessionHeartbeatEntry(refusedSessionId, "refused-token")
+                    new SimulationSessionComparisonEntry(simulationSessionId, "simulation-session-token")
+                    {
+                        ItemStateRevision = 12,
+                        BlockRevision = 3,
+                        ChatMutedUntil = mutedUntil,
+                        AccountSessionEnded = true
+                    },
+                    new SimulationSessionComparisonEntry(refusedSessionId, "refused-token")
                 ]),
             CancellationToken.None);
         var release = await client.ReleaseSimulationSessionAsync(
@@ -127,78 +181,123 @@ public sealed class GameServiceClientTests
             "simulation-session-token",
             CancellationToken.None);
 
-        Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
-        Assert.False(heartbeat.Value!.Sessions[0].Lease!.Released);
-        Assert.Equal("invalid_simulation_session", heartbeat.Value.Sessions[1].Error!.Code);
+        Assert.True(comparison.Succeeded, comparison.Error?.Message);
+        var difference = Assert.Single(comparison.Value!.Differences);
+        Assert.Equal(refusedSessionId, difference.SimulationSessionId);
+        Assert.Equal("invalid_simulation_session", difference.Error!.Code);
         Assert.True(release.Succeeded, release.Error?.Message);
         Assert.True(release.Value!.Released);
         Assert.Collection(
             handler.Requests,
             request =>
             {
-                Assert.Equal("/api/simulation-workers/local-simulation-worker-1/session-heartbeat", request.Path);
+                Assert.Equal("/api/simulation-workers/local-simulation-worker-1/session-comparison", request.Path);
                 using var body = JsonDocument.Parse(request.Body);
                 Assert.Equal("runtime-1", body.RootElement.GetProperty("runtimeId").GetString());
+                var sessions = body.RootElement.GetProperty("sessions");
                 Assert.Equal(
                     [simulationSessionId.ToString(), refusedSessionId.ToString()],
-                    body.RootElement.GetProperty("sessions").EnumerateArray().Select(session => session.GetProperty("simulationSessionId").GetString()));
-                Assert.Equal(
-                    "simulation-session-token",
-                    body.RootElement.GetProperty("sessions")[0].GetProperty("sessionToken").GetString());
+                    sessions.EnumerateArray().Select(session => session.GetProperty("simulationSessionId").GetString()));
+                Assert.Equal("simulation-session-token", sessions[0].GetProperty("sessionToken").GetString());
+                Assert.Equal(12, sessions[0].GetProperty("itemStateRevision").GetInt64());
+                Assert.Equal(3, sessions[0].GetProperty("blockRevision").GetInt64());
+                Assert.Equal(mutedUntil, sessions[0].GetProperty("chatMutedUntil").GetDateTime());
+                Assert.True(sessions[0].GetProperty("accountSessionEnded").GetBoolean());
             },
             request => Assert.Equal(
                 $"/api/simulation-sessions/{simulationSessionId}/release",
                 request.Path));
     }
 
-    // GameService must answer every session of a heartbeat in its order, each with exactly a lease
-    // of that session on this worker runtime or a refusal; anything else is an invalid response.
+    // Each difference must name one session of the list, once, with either a refusal or what
+    // differs. An answer that says anything else is invalid as a whole, so nothing of it is applied.
     [Theory]
-    [InlineData("missing")]
-    [InlineData("swapped")]
-    [InlineData("both")]
-    [InlineData("neither")]
-    [InlineData("other_runtime")]
-    [InlineData("released")]
-    [InlineData("empty_code")]
-    public async Task ASessionHeartbeatAnswerThatDoesNotMatchTheRequestIsInvalid(string variant)
+    [InlineData("none", true)]
+    [InlineData("each_kind", true)]
+    [InlineData("missing_list", false)]
+    [InlineData("unknown_session", false)]
+    [InlineData("named_twice", false)]
+    [InlineData("more_than_listed", false)]
+    [InlineData("empty_entry", false)]
+    [InlineData("nothing_differs", false)]
+    [InlineData("refused_with_facts", false)]
+    [InlineData("refused_with_item_state", false)]
+    [InlineData("empty_code", false)]
+    [InlineData("negative_block_revision", false)]
+    [InlineData("unknown_account_session_end", false)]
+    [InlineData("negative_weight", false)]
+    [InlineData("invalid_equipment", false)]
+    public async Task AComparisonAnswerIsValidOnlyWhenItFitsTheList(string variant, bool accepted)
     {
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
-        var characterId = Guid.NewGuid();
-        var refusal = new { code = variant == "empty_code" ? " " : "invalid_simulation_session", message = "Gone." };
-        object Renewed(Guid id) => new
+        var refusal = new { code = "invalid_simulation_session", message = "Gone." };
+        var itemState = ItemState();
+        object?[]? differences = variant switch
         {
-            simulationSessionId = id,
-            lease = variant switch
-            {
-                "other_runtime" => Lease(id, characterId, released: false, runtimeId: "runtime-2"),
-                "released" => Lease(id, characterId, released: true),
-                _ => Lease(id, characterId, released: false)
-            },
-            error = variant == "both" ? refusal : null
+            "none" => [],
+            "each_kind" =>
+            [
+                new { simulationSessionId = second, facts = Facts("account_session_ended", 4), itemState },
+                new { simulationSessionId = first, error = refusal }
+            ],
+            "missing_list" => null,
+            "unknown_session" => [new { simulationSessionId = Guid.NewGuid(), error = refusal }],
+            "named_twice" =>
+            [
+                new { simulationSessionId = first, error = refusal },
+                new { simulationSessionId = first, itemState }
+            ],
+            "more_than_listed" =>
+            [
+                new { simulationSessionId = first, itemState },
+                new { simulationSessionId = second, itemState },
+                new { simulationSessionId = Guid.NewGuid(), itemState }
+            ],
+            "empty_entry" => [null],
+            "nothing_differs" => [new { simulationSessionId = first }],
+            "refused_with_facts" => [new { simulationSessionId = first, error = refusal, facts = Facts() }],
+            "refused_with_item_state" => [new { simulationSessionId = first, error = refusal, itemState }],
+            "empty_code" => [new { simulationSessionId = first, error = new { code = " ", message = "Gone." } }],
+            "negative_block_revision" => [new { simulationSessionId = first, facts = Facts(blockRevision: -1) }],
+            "unknown_account_session_end" => [new { simulationSessionId = first, facts = Facts("logged_out") }],
+            "negative_weight" => [new { simulationSessionId = first, itemState = ItemState(carriedWeight: -1) }],
+            "invalid_equipment" => [new { simulationSessionId = first, itemState = ItemState(itemDefinitionId: "Bronze Arrow") }],
+            _ => throw new ArgumentOutOfRangeException(nameof(variant), variant, null)
         };
-        object Refused(Guid id) => new { simulationSessionId = id, lease = (object?)null, error = variant == "neither" ? null : refusal };
-        var sessions = variant switch
-        {
-            "missing" => new[] { Renewed(first) },
-            "swapped" => [Refused(second), Renewed(first)],
-            _ => [Renewed(first), Refused(second)]
-        };
-        var client = CreateClient(new RecordingHttpMessageHandler(_ => CreateJsonResponse(new { sessions })));
+        var client = CreateClient(new RecordingHttpMessageHandler(_ => CreateJsonResponse(new { differences })));
 
-        var heartbeat = await client.HeartbeatSimulationSessionsAsync(
+        var comparison = await client.CompareSimulationSessionsAsync(
             "local-simulation-worker-1",
-            new SimulationSessionHeartbeatRequest(
+            new SimulationSessionComparisonRequest(
                 "runtime-1",
-                [new SimulationSessionHeartbeatEntry(first, "first-token"), new SimulationSessionHeartbeatEntry(second, "second-token")]),
+                [new SimulationSessionComparisonEntry(first, "first-token"), new SimulationSessionComparisonEntry(second, "second-token")]),
             CancellationToken.None);
 
-        Assert.False(heartbeat.Succeeded);
-        Assert.Equal("invalid_auth_response", heartbeat.Error!.Code);
+        Assert.Equal(accepted, comparison.Succeeded);
+        if (!accepted)
+        {
+            Assert.Equal("invalid_auth_response", comparison.Error!.Code);
+        }
     }
 
-    private static object Lease(Guid simulationSessionId, Guid characterId, bool released, string runtimeId = "runtime-1")
+    private static object Facts(string? accountSessionEnded = null, long blockRevision = 0)
+    {
+        return new { accountSessionEnded, blockRevision };
+    }
+
+    private static object ItemState(long carriedWeight = 10, string itemDefinitionId = "weapon.bronze_sword")
+    {
+        return new
+        {
+            itemStateRevision = 5,
+            carriedWeight,
+            carryCapacity = 200,
+            equipment = new[] { new SimulationEquippedItem("main_hand", Guid.NewGuid(), itemDefinitionId, 1, 0) }
+        };
+    }
+
+    private static object Lease(Guid simulationSessionId, Guid characterId)
     {
         return new
         {
@@ -206,13 +305,12 @@ public sealed class GameServiceClientTests
             characterId,
             shardId = "local-shard-1",
             workerId = "local-simulation-worker-1",
-            workerRuntimeId = runtimeId,
+            workerRuntimeId = "runtime-1",
             expiresAt = DateTime.UtcNow.AddMinutes(1),
-            leaseDurationMilliseconds = released ? 0 : 30_000,
             itemStateRevision = 12,
             carriedWeight = 210,
             carryCapacity = 200,
-            released
+            released = true
         };
     }
 
@@ -253,7 +351,7 @@ public sealed class GameServiceClientTests
             simulationSessionId = Guid.NewGuid(),
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = variant == "bot" ? (long?)null : 1,
             itemStateRevision = 12,
             carriedWeight = 0,
             carryCapacity = 200,
@@ -556,7 +654,7 @@ public sealed class GameServiceClientTests
             simulationSessionId = Guid.NewGuid(),
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = 1,
             itemStateRevision = 12,
             carriedWeight = 210,
             carryCapacity = 200,
@@ -1085,7 +1183,8 @@ public sealed class GameServiceClientTests
             abilityCatalogRevision = requestBody.AbilityCatalogRevision,
             lastHeartbeatAt = DateTime.UtcNow,
             onlineUntil = DateTime.UtcNow.AddSeconds(30),
-            sessionLeaseSeconds = 150
+            sessionLeaseSeconds = 150,
+            sessionLeaseEpoch = 1
         }));
         var client = CreateClient(handler);
 
@@ -1145,7 +1244,8 @@ public sealed class GameServiceClientTests
             questCatalogRevision = requestBody.QuestCatalogRevision,
             abilityCatalogRevision = requestBody.AbilityCatalogRevision,
             lastHeartbeatAt = DateTime.UtcNow,
-            onlineUntil = DateTime.UtcNow.AddSeconds(30)
+            onlineUntil = DateTime.UtcNow.AddSeconds(30),
+            sessionLeaseEpoch = 1
         })));
 
         var result = await client.HeartbeatSimulationWorkerAsync(
@@ -1154,6 +1254,97 @@ public sealed class GameServiceClientTests
             CancellationToken.None);
 
         Assert.Equal("invalid_auth_response", result.Error!.Code);
+    }
+
+    // The epoch decides which sessions are over, and each change must name one generation of a session
+    // and a revision to confirm, or the worker would apply it to the wrong player or be told it for
+    // ever. An answer that breaks one of these is invalid as a whole.
+    [Theory]
+    [InlineData("valid", true)]
+    [InlineData("without_changes", true)]
+    [InlineData("without_epoch", false)]
+    [InlineData("epoch_zero", false)]
+    [InlineData("null_changes", false)]
+    [InlineData("null_change", false)]
+    [InlineData("no_session", false)]
+    [InlineData("no_revision", false)]
+    [InlineData("no_generation", false)]
+    [InlineData("no_facts", false)]
+    [InlineData("negative_block_revision", false)]
+    [InlineData("unknown_account_session_end", false)]
+    public async Task AHeartbeatAnswerNamesAnEpochAndOnlyCompleteSessionChanges(string variant, bool accepted)
+    {
+        var sessionId = Guid.NewGuid();
+        object Change(Guid? id = null, long revision = 8, long sessionGeneration = 2, object? facts = null)
+        {
+            return new { simulationSessionId = id ?? sessionId, revision, sessionGeneration, facts = facts ?? Facts("account_session_replaced", 4) };
+        }
+
+        object?[]? sessionChanges = variant switch
+        {
+            "without_changes" => [],
+            "null_changes" => null,
+            "null_change" => [null],
+            "no_session" => [Change(id: Guid.Empty)],
+            "no_revision" => [Change(revision: 0)],
+            "no_generation" => [Change(sessionGeneration: 0)],
+            "no_facts" => [new { simulationSessionId = sessionId, revision = 8, sessionGeneration = 2 }],
+            "negative_block_revision" => [Change(facts: Facts(blockRevision: -1))],
+            "unknown_account_session_end" => [Change(facts: Facts("logged_out"))],
+            _ => [Change()]
+        };
+        var requestBody = CreateHeartbeatRequest() with
+        {
+            ConfirmedSessionChanges = [new SimulationSessionChangeConfirmation(sessionId, 7)]
+        };
+        var handler = new RecordingHttpMessageHandler(_ => CreateJsonResponse(new
+        {
+            workerId = "local-simulation-worker-1",
+            runtimeId = requestBody.RuntimeId,
+            fleetId = requestBody.FleetId,
+            nodeId = requestBody.NodeId,
+            shardId = requestBody.ShardId,
+            worldId = "development-world-1",
+            ruleSet = "mvp-open-risk",
+            host = requestBody.Host,
+            udpPort = requestBody.UdpPort,
+            maxConnections = requestBody.MaxConnections,
+            activeConnections = requestBody.ActiveConnections,
+            protocolVersion = requestBody.ProtocolVersion,
+            simulationRevision = requestBody.SimulationRevision,
+            collisionRevision = requestBody.CollisionRevision,
+            itemCatalogRevision = requestBody.ItemCatalogRevision,
+            questCatalogRevision = requestBody.QuestCatalogRevision,
+            abilityCatalogRevision = requestBody.AbilityCatalogRevision,
+            lastHeartbeatAt = DateTime.UtcNow,
+            onlineUntil = DateTime.UtcNow.AddSeconds(30),
+            sessionLeaseSeconds = 150,
+            sessionLeaseEpoch = variant switch { "without_epoch" => (long?)null, "epoch_zero" => 0, _ => 3 },
+            sessionChanges
+        }));
+
+        var result = await CreateClient(handler).HeartbeatSimulationWorkerAsync(
+            "local-simulation-worker-1",
+            requestBody,
+            CancellationToken.None);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        var confirmed = Assert.Single(body.RootElement.GetProperty("confirmedSessionChanges").EnumerateArray());
+        Assert.Equal((sessionId, 7), (confirmed.GetProperty("simulationSessionId").GetGuid(), confirmed.GetProperty("revision").GetInt64()));
+        Assert.Equal(accepted, result.Succeeded);
+        if (!accepted)
+        {
+            Assert.Equal("invalid_auth_response", result.Error!.Code);
+            return;
+        }
+
+        Assert.Equal(3, result.Value!.SessionLeaseEpoch);
+        if (variant == "valid")
+        {
+            var change = Assert.Single(result.Value.SessionChanges);
+            Assert.Equal((sessionId, 8, 2), (change.SimulationSessionId, change.Revision, change.SessionGeneration));
+            Assert.Equal(("account_session_replaced", 4), (change.Facts.AccountSessionEnded, change.Facts.BlockRevision));
+        }
     }
 
     [Fact]
@@ -1181,7 +1372,8 @@ public sealed class GameServiceClientTests
             abilityCatalogRevision = requestBody.AbilityCatalogRevision,
             lastHeartbeatAt = DateTime.UtcNow,
             onlineUntil = DateTime.UtcNow.AddSeconds(30),
-            sessionLeaseSeconds = 150
+            sessionLeaseSeconds = 150,
+            sessionLeaseEpoch = 1
         }));
         var client = CreateClient(handler);
 
@@ -1219,7 +1411,8 @@ public sealed class GameServiceClientTests
             abilityCatalogRevision = "ability-catalog-revision-2",
             lastHeartbeatAt = DateTime.UtcNow,
             onlineUntil = DateTime.UtcNow.AddSeconds(30),
-            sessionLeaseSeconds = 150
+            sessionLeaseSeconds = 150,
+            sessionLeaseEpoch = 1
         }));
         var client = CreateClient(handler);
 
@@ -1732,7 +1925,7 @@ public sealed class GameServiceClientTests
             simulationSessionId = Guid.NewGuid(),
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = 1,
             itemStateRevision = 1,
             carriedWeight = 348,
             carryCapacity = 200,
@@ -1764,7 +1957,7 @@ public sealed class GameServiceClientTests
             simulationSessionId = Guid.NewGuid(),
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = isSyntheticBot ? (long?)null : 1,
             itemStateRevision = 1,
             carriedWeight = 0,
             carryCapacity = 200,
@@ -1822,7 +2015,7 @@ public sealed class GameServiceClientTests
             simulationSessionId = Guid.NewGuid(),
             simulationSessionToken = "simulation-session-token",
             sessionExpiresAt = DateTime.UtcNow.AddMinutes(1),
-            sessionLeaseDurationMilliseconds = 30_000,
+            sessionLeaseEpoch = 1,
             itemStateRevision = 1,
             carriedWeight = -1,
             carryCapacity = 200,

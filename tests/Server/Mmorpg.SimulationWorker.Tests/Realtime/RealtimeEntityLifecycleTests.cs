@@ -424,7 +424,7 @@ public sealed class RealtimeEntityLifecycleTests
                     200,
                     false)
                 {
-                    SessionLeaseDurationMilliseconds = 150_000,
+                    SessionLeaseEpoch = 1,
                     Appearance = CharacterStateTestData.Appearance,
                     TransportKey = RealtimeTestTickets.TransportKeyOf(session.Ticket)
                 });
@@ -444,10 +444,7 @@ public sealed class RealtimeEntityLifecycleTests
                     0,
                     0,
                     200,
-                    true)
-                {
-                    LeaseDurationMilliseconds = 30_000
-                });
+                    true));
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);

@@ -133,7 +133,11 @@ internal sealed record RealtimeTestCharacter(string Ticket, string Name)
 
     public long CarryCapacity { get; init; } = 200;
 
-    public long SessionLeaseDurationMilliseconds { get; init; } = 150_000;
+    // The epoch of the worker's session lease that the ticket names; a development bot has none.
+    public long SessionLeaseEpoch { get; init; } = 1;
+
+    // Which of its session's tokens the ticket gives, or 0 for a session that no change names.
+    public long SessionGeneration { get; init; }
 
     public IReadOnlyList<SimulationEquippedItem> Equipment { get; init; } = [];
 
@@ -760,79 +764,30 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
             Problem(HttpStatusCode.NotFound, "quest_not_found", "The quest catalog holds no such quest."));
         OnQuestDrops = (_, request, _) => Task.FromResult(Json(new SimulationQuestDropResponse(request.Drops)));
         OnCheckpoint = (request, _) => Task.FromResult(Json(new SimulationCharacterCheckpointResponse(request.States.Count, 0)));
-        OnSessionHeartbeat = DefaultSessionHeartbeat;
+        OnSessionComparison = (_, _) => Task.FromResult(Json(new SimulationSessionComparisonResponse([])));
     }
 
-    // Answers a whole session heartbeat request before its sessions, such as with a failure;
-    // null lets every session of the request answer through OnSessionHeartbeat.
-    public Func<SimulationSessionHeartbeatRequest, CancellationToken, Task<HttpResponseMessage?>>?
-        OnSessionHeartbeatRequest
+    // What every registry heartbeat answer says changed for the worker's sessions.
+    public IReadOnlyList<SimulationSessionChange> SessionChanges { get; set; } = [];
+
+    // Answers a session comparison; by default GameService agrees with the whole list.
+    public Func<SimulationSessionComparisonRequest, CancellationToken, Task<HttpResponseMessage>>
+        OnSessionComparison
     { get; set; }
 
-    // Answers one session of a session heartbeat; by default GameService renews the lease of a
-    // registered character with the carry state its ticket named.
-    public Func<Guid, SimulationSessionHeartbeatResult> OnSessionHeartbeat { get; set; }
-
-    // Every session heartbeat request in arrival order.
-    public List<SimulationSessionHeartbeatRequest> SessionHeartbeats
+    // Every registry heartbeat in arrival order.
+    public List<SimulationWorkerHeartbeatRequest> Heartbeats
     {
         get
         {
             lock (sync)
             {
-                return [.. sessionHeartbeats];
+                return [.. heartbeats];
             }
         }
     }
 
-    private readonly List<SimulationSessionHeartbeatRequest> sessionHeartbeats = [];
-
-    public SimulationSessionHeartbeatResult DefaultSessionHeartbeat(Guid simulationSessionId)
-    {
-        return DefaultSessionHeartbeat(simulationSessionId, null);
-    }
-
-    public SimulationSessionHeartbeatResult DefaultSessionHeartbeat(Guid simulationSessionId, string? accountSessionEnded)
-    {
-        RealtimeTestCharacter? character;
-        lock (sync)
-        {
-            charactersBySession.TryGetValue(simulationSessionId, out character);
-        }
-
-        if (character is null)
-        {
-            return RefusedSessionHeartbeat(simulationSessionId);
-        }
-
-        return new SimulationSessionHeartbeatResult(
-            simulationSessionId,
-            new SimulationSessionLeaseResponse(
-                simulationSessionId,
-                character.CharacterId,
-                RealtimeServerHarness.ShardId,
-                RealtimeServerHarness.WorkerId,
-                RealtimeServerHarness.RuntimeId,
-                DateTime.UtcNow.AddMilliseconds(character.SessionLeaseDurationMilliseconds),
-                character.ItemStateRevision,
-                character.CarriedWeight,
-                character.CarryCapacity,
-                false)
-            {
-                LeaseDurationMilliseconds = character.SessionLeaseDurationMilliseconds,
-                Equipment = character.Equipment,
-                AccountSessionEnded = accountSessionEnded
-            },
-            null);
-    }
-
-    public static SimulationSessionHeartbeatResult RefusedSessionHeartbeat(Guid simulationSessionId)
-    {
-        return new SimulationSessionHeartbeatResult(
-            simulationSessionId,
-            null,
-            new SimulationWorkerErrorResponse("invalid_simulation_session", "The session is not active."));
-    }
+    private readonly List<SimulationWorkerHeartbeatRequest> heartbeats = [];
 
     // Answers a checkpoint; by default GameService saves every state.
     public Func<SimulationCharacterCheckpointRequest, CancellationToken, Task<HttpResponseMessage>>
@@ -1110,10 +1065,8 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
     // The rule set that a worker heartbeat assigns to the Shard.
     public string WorkerRuleSet { get; set; } = "test";
 
-    // The session lease that every registry heartbeat answer reports: two hours, which outlasts the
-    // longest session heartbeat interval that a harness host configures, so the worker's check of
-    // the lease against its own timing never ends a test.
-    public const int SessionLeaseSeconds = 7_200;
+    // The session lease that every registry heartbeat answer grants, as GameService's settings do.
+    public const int SessionLeaseSeconds = 150;
 
     public int ConsumeCount => Volatile.Read(ref consumeCount);
 
@@ -1170,13 +1123,14 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
             RealtimeServerHarness.RuntimeId,
             character.SimulationSessionId,
             character.SimulationSessionToken,
-            DateTime.UtcNow.AddMilliseconds(character.SessionLeaseDurationMilliseconds),
+            DateTime.UtcNow.AddSeconds(SessionLeaseSeconds),
             character.ItemStateRevision,
             character.CarriedWeight,
             character.CarryCapacity,
             false)
         {
-            SessionLeaseDurationMilliseconds = character.SessionLeaseDurationMilliseconds,
+            SessionLeaseEpoch = character.IsSyntheticBot ? null : character.SessionLeaseEpoch,
+            SessionGeneration = character.SessionGeneration,
             IsSyntheticBot = character.IsSyntheticBot,
             Equipment = character.Equipment,
             Appearance = character.IsSyntheticBot ? null : character.Appearance,
@@ -1206,10 +1160,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
             character?.ItemStateRevision ?? 0,
             character?.CarriedWeight ?? 0,
             character?.CarryCapacity ?? 200,
-            true)
-        {
-            LeaseDurationMilliseconds = 30_000
-        });
+            true));
     }
 
     public static HttpResponseMessage CommittedItemOperation(
@@ -1550,7 +1501,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
     }
 
     // Registers the worker for 30 seconds, marks it offline, restores no durable corpse, and
-    // answers checkpoints and session heartbeats.
+    // answers checkpoints and session comparisons.
     private async Task<HttpResponseMessage> AnswerWorkerAsync(
         HttpRequestMessage request,
         string workerId,
@@ -1563,6 +1514,11 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
             case "heartbeat":
                 var heartbeat = await request.Content!
                     .ReadFromJsonAsync<SimulationWorkerHeartbeatRequest>(cancellationToken);
+                lock (sync)
+                {
+                    heartbeats.Add(heartbeat!);
+                }
+
                 return Json(new SimulationWorkerHeartbeatResponse(
                     workerId,
                     heartbeat!.RuntimeId,
@@ -1583,7 +1539,11 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                     heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(30),
-                    SessionLeaseSeconds));
+                    SessionLeaseSeconds,
+                    1)
+                {
+                    SessionChanges = SessionChanges
+                });
             case "offline":
                 var offline = await request.Content!
                     .ReadFromJsonAsync<SimulationWorkerOfflineRequest>(cancellationToken);
@@ -1599,23 +1559,10 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                 }
 
                 return await OnCheckpoint(checkpoint!, cancellationToken);
-            case "session-heartbeat":
-                var sessionHeartbeat = await request.Content!
-                    .ReadFromJsonAsync<SimulationSessionHeartbeatRequest>(cancellationToken);
-                lock (sync)
-                {
-                    sessionHeartbeats.Add(sessionHeartbeat!);
-                }
-
-                if (OnSessionHeartbeatRequest is { } onRequest
-                    && await onRequest(sessionHeartbeat!, cancellationToken) is { } answered)
-                {
-                    return answered;
-                }
-
-                return Json(new SimulationSessionHeartbeatResponse(sessionHeartbeat!.Sessions
-                    .Select(session => OnSessionHeartbeat(session.SimulationSessionId))
-                    .ToArray()));
+            case "session-comparison":
+                var comparison = await request.Content!
+                    .ReadFromJsonAsync<SimulationSessionComparisonRequest>(cancellationToken);
+                return await OnSessionComparison(comparison!, cancellationToken);
             default:
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
         }

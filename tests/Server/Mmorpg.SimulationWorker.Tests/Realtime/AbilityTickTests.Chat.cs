@@ -1,5 +1,7 @@
 using Mmorpg.GameProtocol;
+using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Realtime;
+using Mmorpg.SimulationWorker.Sessions;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 using Channel = Mmorpg.GameProtocol.RealtimeChatChannel;
 using Outcome = Mmorpg.GameProtocol.RealtimeChatOutcome;
@@ -72,11 +74,8 @@ public sealed partial class AbilityTickTests
     {
         using var fixture = Fixture();
         var (sender, listener) = Pair(fixture);
-        var session = listener.Entity.Session;
-        void Apply(long revision, Guid[] blocked) => Assert.True(fixture.SessionStore.Refresh(
-            session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken,
-            fixture.SessionStore.GetTimestamp(), TimeSpan.FromMinutes(5),
-            blockRevision: revision, blockedAccounts: blocked));
+        void Apply(long revision, Guid[] blocked) =>
+            ApplyFacts(fixture, listener.Entity.Session, new SimulationSessionFacts(null, null, null, revision, blocked));
 
         Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Shard));
         Apply(2, [sender.Entity.Session.AccountId]);
@@ -98,23 +97,30 @@ public sealed partial class AbilityTickTests
         Assert.Single(Chat(listener));
     }
 
+    // Applies the facts as a change that a registry heartbeat answer names.
+    private static void ApplyFacts(CombatTickFixture fixture, ActiveSimulationSession session, SimulationSessionFacts facts)
+    {
+        fixture.SessionStore.ApplyChanges([new SimulationSessionChange(session.SimulationSessionId, 1, session.Generation, facts)]);
+        Assert.Contains(
+            fixture.SessionStore.ListChangeConfirmations(1_000),
+            confirmation => confirmation.SimulationSessionId == session.SimulationSessionId);
+    }
+
     [Fact]
-    public void ChatHeartbeatMuteOnlyStopsWriting()
+    public void ChatMuteOnlyStopsWriting()
     {
         using var fixture = Fixture();
         var (sender, listener) = Pair(fixture);
-        var session = sender.Entity.Session;
         var end = DateTime.UtcNow.AddMinutes(2);
-        void Refresh(DateTime? until) => Assert.True(fixture.SessionStore.Refresh(
-            session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken,
-            fixture.SessionStore.GetTimestamp(), TimeSpan.FromMinutes(5), until, until == null ? null : "spam"));
-        Refresh(end);
+        void Mute(DateTime? until) => ApplyFacts(
+            fixture, sender.Entity.Session, new SimulationSessionFacts(null, until, until == null ? null : "spam", 0, null));
+        Mute(end);
         Assert.Equal(Outcome.Muted, Say(fixture, sender, Channel.Say));
         Assert.Equal(new DateTimeOffset(end).ToUnixTimeSeconds(), Result(sender).MutedUntil);
         Assert.Equal(Outcome.Muted, Say(fixture, sender, Channel.Shard));
         Assert.Equal(Outcome.Sent, Say(fixture, listener, Channel.Say));
         Assert.Single(Chat(sender));
-        Refresh(null);
+        Mute(null);
         Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Shard));
     }
 

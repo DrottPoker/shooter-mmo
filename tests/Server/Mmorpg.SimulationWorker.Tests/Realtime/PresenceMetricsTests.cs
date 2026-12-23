@@ -42,7 +42,7 @@ public sealed class PresenceMetricsTests
                 "simulation_worker.presence.lingering_bodies",
                 "simulation_worker.presence.reconnects",
                 "simulation_worker.presence.releases",
-                "simulation_worker.presence.session_heartbeat_rounds",
+                "simulation_worker.presence.session_comparisons",
                 "simulation_worker.presence.sessions_ended_locally"
             ],
             published);
@@ -177,10 +177,8 @@ public sealed class PresenceMetricsTests
         using var counts = new PresenceMetricsListener();
         var time = new SteppedTimeProvider(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
         var store = new ActiveSimulationSessionStore(time, metrics);
-        var session = RealtimeTestSessions.Create("Expiring Hero") with
-        {
-            Lease = new SessionLease(time.GetTimestamp(), TimeSpan.FromSeconds(30))
-        };
+        store.RenewLease(1, store.GetTimestamp(), TimeSpan.FromSeconds(30));
+        var session = RealtimeTestSessions.Create("Expiring Hero") with { LeaseEpoch = 1 };
         store.Register(session);
 
         time.Advance(TimeSpan.FromSeconds(31));

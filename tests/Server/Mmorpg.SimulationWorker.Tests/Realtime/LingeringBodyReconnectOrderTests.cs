@@ -385,7 +385,7 @@ public sealed class LingeringBodyReconnectOrderTests
             200,
             true)
         {
-            SessionLeaseDurationMilliseconds = 150_000,
+            SessionLeaseEpoch = 1,
             Appearance = CharacterStateTestData.Appearance,
             SessionGeneration = generation,
             TransportKey = RealtimeTestTickets.TransportKeyOf(ticket),

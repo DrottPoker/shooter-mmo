@@ -164,11 +164,12 @@ public sealed class BenchmarkEvidenceTests : IDisposable
     {
         var passed = ReadShards();
         Assert.Equal((Verdict.Passed, false), (passed.Verdict, passed.Unfinished));
-        Assert.Equal((120m, 250m, 40m),
-            (passed.Values["item_move_p95_ms"], passed.Values["item_move_p99_ms"], passed.Values["session_check_p99_ms"]));
+        Assert.Equal((120m, 250m, 10m),
+            (passed.Values["item_move_p95_ms"], passed.Values["item_move_p99_ms"], passed.Values["registry_heartbeat_p95_ms"]));
         Assert.Equal(2.5m, passed.Values["detail.gameService.cpuCores"]);
         Assert.Equal(54, passed.Values["detail.db.maximumIdleInTransactionConnections"]);
         Assert.Equal(1_000_000, passed.Activity["itemMoves"]);
+        Assert.Equal(1_000_000, passed.Activity["leaseRenewals"]);
         Assert.Equal(Verdict.Passed, ScoreShards(passed).Verdict);
 
         // Lost work fails, and the answers still show how far away the goal is.
@@ -256,7 +257,7 @@ public sealed class BenchmarkEvidenceTests : IDisposable
             shards = new
             {
                 joinedPlayers = workload.Bots - missing,
-                calls = new { item_move = Call(120, 250), session_check = Call(10, 40), checkpoint = new { calls = 0, steadyCalls = 0, failures = 0, latency = (object?)null } }
+                calls = new { item_move = Call(120, 250), registry_heartbeat = Call(10, 40), checkpoint = new { calls = 0, steadyCalls = 0, failures = 0, latency = (object?)null } }
             }
         });
         var attempt = new Attempt(new(task.Id, 1337, 1), "id", "measured", failures == 0 ? 0 : 1);
