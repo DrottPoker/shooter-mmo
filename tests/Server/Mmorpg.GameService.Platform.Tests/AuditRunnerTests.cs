@@ -157,7 +157,7 @@ public sealed class AuditRunnerTests
         var logger = new RecordingLogger();
         using var metrics = new AuditMetrics();
         var ahead = new DatabaseAheadState();
-        ahead.Record(["209912315959_from_a_newer_release"]);
+        ahead.Record([], ["209912315959_from_a_newer_release"]);
         var service = new AuditHostedService(
             dataSource,
             [new SqlCheck("reader", "select 1")],

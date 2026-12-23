@@ -86,7 +86,9 @@ var unknownMigrations = await databaseInitializer.PrepareForStartAsync(
     configuration.Platform.RunMigrationsOnStartup,
     app.Logger,
     CancellationToken.None);
-app.Services.GetRequiredService<DatabaseAheadState>().Record(unknownMigrations);
+app.Services.GetRequiredService<DatabaseAheadState>().Record(
+    [.. app.Services.GetRequiredService<GameServiceSchema>().Migrations.Select(migration => migration.Id)],
+    unknownMigrations);
 
 var commandExitCode = await ChatCommandLine.TryRunAsync(app.Services, args)
     ?? await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);
@@ -94,6 +96,12 @@ if (commandExitCode is not null)
 {
     Environment.ExitCode = commandExitCode.Value;
     return;
+}
+
+if (await app.Services.GetRequiredService<GameServicePeers>().FindConnectionShortageAsync(CancellationToken.None)
+    is { } shortage)
+{
+    app.Logger.LogWarning("{DatabaseConnectionShortage}", shortage);
 }
 
 app.MapGameService(configuration);

@@ -55,7 +55,7 @@ public sealed class GameServiceAuthenticationHandlerTests
                 -14f,
                 14f),
             new MovementSpawnConfig(0f, 0f, -1f, 0f),
-            new Uri("http://localhost:5000"),
+            [new Uri("http://localhost:5000")],
             TimeSpan.FromSeconds(5),
             "test-service-secret",
             TimeSpan.FromSeconds(10),

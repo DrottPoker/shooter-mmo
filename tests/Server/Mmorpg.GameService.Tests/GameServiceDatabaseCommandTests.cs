@@ -429,7 +429,8 @@ public sealed class GameServiceDatabaseCommandTests
         return new GameServiceDatabaseInitializer(
             schema,
             context.Services.GetRequiredService<DatabaseMigrationRunner>(),
-            context.Services.GetServices<IDatabaseSeeder>());
+            context.Services.GetServices<IDatabaseSeeder>(),
+            context.Services.GetRequiredService<GameServicePeers>());
     }
 
     private sealed class RecordingLogger : ILogger

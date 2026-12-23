@@ -28,6 +28,8 @@ internal sealed class QuestCatalogSeeder(
     private const string MigrationAdvice =
         "Apply an explicit data migration, or reset a local development database.";
 
+    public bool ReplacesRunningCatalog => true;
+
     public async Task<IReadOnlyList<string>> PlanAsync(CancellationToken cancellationToken)
     {
         EnsureLevelsWithinMaximum();

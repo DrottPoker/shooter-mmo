@@ -4,6 +4,8 @@ using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.StackStress;
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Database;
+using Mmorpg.Server.Common.Contracts;
 using Mmorpg.Server.Common.Items;
 using Mmorpg.Testing;
 using Npgsql;
@@ -157,7 +159,9 @@ public sealed class GameServiceConfigurationValidationTests
         var postgres = new NpgsqlConnectionStringBuilder(config.Platform.PostgresConnectionString);
         Assert.Equal(64, postgres.MaxPoolSize);
         Assert.Equal(PlatformOptions.DefaultMaximumPreparedStatements, postgres.MaxAutoPrepare);
-        Assert.Equal("Mmorpg.GameService", postgres.ApplicationName);
+        Assert.Equal(ServiceContract.Version, GameServicePeers.Parse(postgres.ApplicationName!)?.ContractVersion);
+        Assert.Contains("idle_in_transaction_session_timeout=10000", postgres.Options, StringComparison.Ordinal);
+        Assert.Contains("tcp_user_timeout=30000", postgres.Options, StringComparison.Ordinal);
     }
 
     [Fact]

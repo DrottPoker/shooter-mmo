@@ -7,6 +7,7 @@ using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Identity;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Corpses;
 using Mmorpg.SimulationWorker.Telemetry;
@@ -52,7 +53,9 @@ public sealed class GameServiceClient(
     {
         try
         {
-            using var response = await httpClient.GetAsync("/health/ready", cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/health/ready");
+            request.SetRepeatRule(RepeatRule.Read);
+            using var response = await httpClient.SendAsync(request, cancellationToken);
             return new DependencyHealth(
                 "game-service",
                 new Uri(httpClient.BaseAddress!, "/health/ready").ToString(),
@@ -89,6 +92,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationWorkerHeartbeatRequest, SimulationWorkerHeartbeatResponse>(
             HeartbeatOperation,
+            RepeatRule.Idempotent,
             $"/api/simulation-workers/{Uri.EscapeDataString(workerId)}/heartbeat",
             request,
             response => string.Equals(response.WorkerId, workerId, StringComparison.Ordinal)
@@ -141,6 +145,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationWorkerOfflineRequest, SimulationWorkerOfflineResponse>(
             "GameService.MarkSimulationWorkerOffline",
+            RepeatRule.Idempotent,
             $"/api/simulation-workers/{Uri.EscapeDataString(workerId)}/offline",
             new SimulationWorkerOfflineRequest(runtimeId),
             response => string.Equals(response.WorkerId, workerId, StringComparison.Ordinal)
@@ -160,6 +165,7 @@ public sealed class GameServiceClient(
             + $"&shardId={Uri.EscapeDataString(shardId)}";
         return GetAsync<CorpseRestoreResponse>(
             "GameService.RestoreDurableCorpses",
+            RepeatRule.Read,
             path,
             response => IsValidCorpseRestore(response, shardId),
             cancellationToken);
@@ -172,6 +178,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<CreatePersistentMobCorpseRequest, PersistentMobCorpseResponse>(
             "GameService.CreatePersistentMobCorpse",
+            RepeatRule.OperationId,
             $"/api/simulation-workers/{Uri.EscapeDataString(request.WorkerId)}/mob-corpses/durable",
             request,
             response => response.OperationId == request.OperationId
@@ -197,6 +204,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationMobLootGrantRequest, SimulationItemTransactionResponse>(
             "GameService.GrantLiveMobLoot",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/mob-loot-grants",
             request,
             response => IsValidLiveMobLootGrant(response, request),
@@ -210,6 +218,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationMobLootAllRequest, SimulationMobLootAllResponse>(
             "GameService.GrantLiveMobLootAll",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/mob-loot-grants/loot-all",
             request,
             response => IsValidLiveMobLootAll(response, request),
@@ -225,6 +234,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationQuestDropRequest, SimulationQuestDropResponse>(
             "GameService.ResolveQuestDrops",
+            RepeatRule.Read,
             $"/api/simulation-sessions/{simulationSessionId}/quest-drops",
             request,
             response => IsValidQuestDrops(response, request),
@@ -239,6 +249,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationCorpseOpenRequest, CorpseViewSnapshotResponse>(
             "GameService.OpenCorpse",
+            RepeatRule.Read,
             $"/api/simulation-sessions/{simulationSessionId}/corpses/{corpseId}/open",
             request,
             response => IsValidCorpseView(response, corpseId, request.ShardId),
@@ -253,6 +264,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationCorpseMutationRequest, CorpseMutationResponse>(
             "GameService.MutateCorpse",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/corpses/{corpseId}/item-operations",
             request,
             response => IsValidCorpseMutation(response, request, corpseId),
@@ -271,6 +283,7 @@ public sealed class GameServiceClient(
         ArgumentNullException.ThrowIfNull(joinRequest);
         return PostAsync<ConsumeSimulationJoinTicketRequest, ConsumedSimulationJoinTicketResponse>(
             "GameService.ConsumeJoinTicket",
+            RepeatRule.Never,
             "/api/simulation-join-tickets/consume",
             new ConsumeSimulationJoinTicketRequest(
                 joinRequest.TicketId,
@@ -291,6 +304,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationPlayerDeathRequest, PlayerDeathPartitionResponse>(
             "GameService.ProcessPlayerDeath",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/player-deaths",
             request,
             response => IsValidPlayerDeathPartition(response, request),
@@ -307,6 +321,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationSessionComparisonRequest, SimulationSessionComparisonResponse>(
             "GameService.CompareSimulationSessions",
+            RepeatRule.Idempotent,
             $"/api/simulation-workers/{Uri.EscapeDataString(workerId)}/session-comparison",
             request,
             response => IsValidSessionComparison(response, request),
@@ -321,6 +336,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationAppearanceChangeRequest, SimulationAppearance>(
             "GameService.ChangeAppearance",
+            RepeatRule.Idempotent,
             $"/api/simulation-sessions/{simulationSessionId}/appearance",
             request,
             IsValidAppearance,
@@ -335,6 +351,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationAbilityBarChangeRequest, SimulationAbilityBar>(
             "GameService.ChangeAbilityBar",
+            RepeatRule.Idempotent,
             $"/api/simulation-sessions/{simulationSessionId}/ability-bar",
             request,
             IsValidAbilityBar,
@@ -349,6 +366,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationActionBarChangeRequest, SimulationActionBar>(
             "GameService.ChangeActionBar",
+            RepeatRule.Idempotent,
             $"/api/simulation-sessions/{simulationSessionId}/action-bar",
             request,
             IsValidActionBar,
@@ -379,6 +397,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationSessionReleaseRequest, SimulationSessionLeaseResponse>(
             "GameService.ReleaseSimulationSession",
+            RepeatRule.Idempotent,
             $"/api/simulation-sessions/{simulationSessionId}/release",
             new SimulationSessionReleaseRequest(workerRuntimeId, sessionToken, finalState),
             response => IsValidSimulationSessionLease(response)
@@ -394,6 +413,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationCharacterCheckpointRequest, SimulationCharacterCheckpointResponse>(
             "GameService.CheckpointCharacterStates",
+            RepeatRule.Idempotent,
             $"/api/simulation-workers/{Uri.EscapeDataString(workerId)}/checkpoint",
             request,
             response => response.Accepted >= 0
@@ -409,6 +429,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationAmmunitionConsumptionRequest, SimulationItemTransactionResponse>(
             "GameService.ConsumeAmmunition",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/ammunition-consumptions",
             request,
             response => IsValidAmmunitionConsumption(response, request),
@@ -423,6 +444,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationItemOperationRequest, SimulationItemTransactionResponse>(
             "GameService.MutateSimulationItems",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/item-operations",
             request,
             response => IsValidSimulationItemTransaction(response, request),
@@ -438,6 +460,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationQuestOperationRequest, SimulationItemTransactionResponse>(
             "GameService.MutateSimulationQuests",
+            RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/quest-operations",
             request,
             response => IsValidSimulationQuestTransaction(response, request),
@@ -452,6 +475,7 @@ public sealed class GameServiceClient(
     {
         return PostAsync<SimulationQuestLogRequest, SimulationQuestLogResponse>(
             "GameService.ReadSimulationQuestLog",
+            RepeatRule.Read,
             $"/api/simulation-sessions/{simulationSessionId}/quest-log",
             request,
             response => IsValidQuestLog(response, request.CharacterId),
@@ -459,9 +483,12 @@ public sealed class GameServiceClient(
     }
 
     // Each call is one span named after its operation. A failure code lands on that
-    // span, and the HTTP client span and the GameService request nest below it.
+    // span, and the HTTP client span and the GameService request nest below it. The rule says
+    // whether ServiceEndpointHandler may send the call once more to another GameService process
+    // when the first one was cut off, and docs/SERVICE_FEATURES.md says why it holds for each call.
     private async Task<GameServiceResult<TResponse>> PostAsync<TRequest, TResponse>(
         string operation,
+        RepeatRule rule,
         string path,
         TRequest requestBody,
         Func<TResponse, bool> responseValidator,
@@ -471,11 +498,12 @@ public sealed class GameServiceClient(
         return RecordOutcome(
             operation,
             activity,
-            await SendPostAsync(path, requestBody, responseValidator, cancellationToken));
+            await SendPostAsync(rule, path, requestBody, responseValidator, cancellationToken));
     }
 
     private async Task<GameServiceResult<TResponse>> GetAsync<TResponse>(
         string operation,
+        RepeatRule rule,
         string path,
         Func<TResponse, bool> responseValidator,
         CancellationToken cancellationToken)
@@ -484,7 +512,7 @@ public sealed class GameServiceClient(
         return RecordOutcome(
             operation,
             activity,
-            await SendGetAsync(path, responseValidator, cancellationToken));
+            await SendGetAsync(rule, path, responseValidator, cancellationToken));
     }
 
     private GameServiceResult<T> RecordOutcome<T>(
@@ -512,6 +540,7 @@ public sealed class GameServiceClient(
     }
 
     private async Task<GameServiceResult<TResponse>> SendPostAsync<TRequest, TResponse>(
+        RepeatRule rule,
         string path,
         TRequest requestBody,
         Func<TResponse, bool> responseValidator,
@@ -523,6 +552,7 @@ public sealed class GameServiceClient(
             {
                 Content = JsonContent.Create(requestBody)
             };
+            request.SetRepeatRule(rule);
             request.Headers.TryAddWithoutValidation(
                 "X-Correlation-ID",
                 CreateCorrelationId());
@@ -573,6 +603,7 @@ public sealed class GameServiceClient(
     }
 
     private async Task<GameServiceResult<TResponse>> SendGetAsync<TResponse>(
+        RepeatRule rule,
         string path,
         Func<TResponse, bool> responseValidator,
         CancellationToken cancellationToken)
@@ -580,6 +611,7 @@ public sealed class GameServiceClient(
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.SetRepeatRule(rule);
             request.Headers.TryAddWithoutValidation(
                 "X-Correlation-ID",
                 CreateCorrelationId());

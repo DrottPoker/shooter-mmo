@@ -1,4 +1,6 @@
+using System.Globalization;
 using Mmorpg.GameService.Platform.Audit;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Retention;
 using Npgsql;
@@ -21,8 +23,23 @@ public sealed record PlatformOptions(
     public const string MaximumPreparedStatementsKey = "Database:MaximumPreparedStatements";
     public const int DefaultMaximumPreparedStatements = 256;
 
-    // PostgreSQL sees every GameService connection under this application name.
+    // PostgreSQL sees every GameService connection under this name, followed by the service contract
+    // version and an id of the process, as GameServicePeers writes and reads it.
     public const string PostgresApplicationName = "Mmorpg.GameService";
+
+    // How long PostgreSQL keeps a transaction whose GameService process says nothing more. A killed
+    // process closes its connections, which ends its transactions at once, but a machine that went
+    // away closes nothing, and its locks would keep the characters it was working on from every
+    // other process. 0 sends PostgreSQL no limits, which a connection proxy that refuses startup
+    // options needs.
+    public const string AbandonedTransactionSecondsKey = "Database:AbandonedTransactionSeconds";
+    public const int DefaultAbandonedTransactionSeconds = 10;
+
+    // How PostgreSQL finds out that the machine of an idle connection is gone, instead of keeping
+    // the connection for hours: it asks after 10 seconds without traffic, every 5 seconds, and gives
+    // the connection up when nothing was answered for 30.
+    private const string LostConnectionOptions =
+        "-c tcp_keepalives_idle=10 -c tcp_keepalives_interval=5 -c tcp_user_timeout=30000";
 
     public const string MigrationLockTimeoutKey = "Database:MigrationLockTimeoutMilliseconds";
     public const int DefaultMigrationLockTimeoutMilliseconds = 5_000;
@@ -112,6 +129,15 @@ public sealed record PlatformOptions(
                 5_000,
                 errors);
 
+        var abandonedTransactionSeconds = configuration[AbandonedTransactionSecondsKey] is null
+            ? DefaultAbandonedTransactionSeconds
+            : ConfigurationValidation.ValidateIntRange(
+                configuration,
+                AbandonedTransactionSecondsKey,
+                0,
+                3_600,
+                errors);
+
         var healthTimeoutMilliseconds = ConfigurationValidation.ValidatePositiveInt(
             configuration,
             "HealthChecks:TimeoutMilliseconds",
@@ -137,7 +163,11 @@ public sealed record PlatformOptions(
         return new PlatformOptions(
             postgres is null || errors.Count > previousErrorCount
                 ? postgres ?? string.Empty
-                : ConfigurePostgresConnectionString(postgres, postgresMaximumPoolSize, maximumPreparedStatements),
+                : ConfigurePostgresConnectionString(
+                    postgres,
+                    postgresMaximumPoolSize,
+                    maximumPreparedStatements,
+                    abandonedTransactionSeconds),
             redis ?? string.Empty,
             TimeSpan.FromMilliseconds(healthTimeoutMilliseconds),
             runMigrationsOnStartup)
@@ -198,14 +228,23 @@ public sealed record PlatformOptions(
     private static string ConfigurePostgresConnectionString(
         string connectionString,
         int maximumPoolSize,
-        int maximumPreparedStatements)
+        int maximumPreparedStatements,
+        int abandonedTransactionSeconds)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString)
         {
-            ApplicationName = PostgresApplicationName,
+            ApplicationName = GameServicePeers.CreateApplicationName(),
             MaxPoolSize = maximumPoolSize,
             MaxAutoPrepare = maximumPreparedStatements
         };
+        if (abandonedTransactionSeconds > 0)
+        {
+            var limits = string.Create(
+                CultureInfo.InvariantCulture,
+                $"-c idle_in_transaction_session_timeout={abandonedTransactionSeconds * 1_000} {LostConnectionOptions}");
+            builder.Options = string.IsNullOrWhiteSpace(builder.Options) ? limits : $"{limits} {builder.Options}";
+        }
+
         return builder.ConnectionString;
     }
 

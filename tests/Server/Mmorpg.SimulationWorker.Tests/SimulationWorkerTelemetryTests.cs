@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.Server.Telemetry;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
@@ -40,7 +41,11 @@ public sealed class SimulationWorkerTelemetryTests
             Assert.Contains((string)meterName!.GetRawConstantValue()!, SimulationWorkerTelemetry.MeterNames);
         }
 
-        Assert.Equal(meterOwners.Length, SimulationWorkerTelemetry.MeterNames.Count);
+        // The endpoint pool is shared with SocialService, so its meter is not of this assembly.
+        Assert.Equal(
+            meterOwners.Length,
+            SimulationWorkerTelemetry.MeterNames.Count(name => name != ServiceEndpointPool.MeterName));
+        Assert.Contains(ServiceEndpointPool.MeterName, SimulationWorkerTelemetry.MeterNames);
     }
 
     [Fact]
