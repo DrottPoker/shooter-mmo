@@ -682,7 +682,7 @@ endpoints.
 | --- | --- | --- |
 | Request timeout | 10 s | Every HTTP request |
 | Realtime timeout | 10 s | Realtime join and leave deadlines and the UDP disconnect timeout |
-| Session validation interval | 5 s, clamped to 2 to 60 s | The periodic account-session check |
+| Session validation interval | 30 s, clamped to 2 to 60 s | The account-session check while no connection is alive, as [Unauthorized Recovery](#unauthorized-recovery) describes |
 | Reconnect window | 60 s, clamped to 1 to 120 s | Time from the last World packet to CharacterSelect, including the 10 s realtime timeout. See [Restoring A Lost Connection](#restoring-a-lost-connection). |
 | Item gameplay catalog | `core.item-catalog.json` of the local WorldData package | The bundled item catalog of the [content set](#content-resolution-at-start) |
 | Quest catalog | `core.quest-catalog.json` of the local WorldData package | The bundled quest catalog of the content set |
@@ -2003,7 +2003,11 @@ join, leave, or authentication requests.
 
 `ClientSessionRecovery` owns the forced sign-out. The bootstrap creates one and
 passes it to every component that reads GameService: the inventory and quest
-controllers, `CharacterSelectPanel`, and its own account-session check. On HTTP
+controllers, `CharacterSelectPanel`, the social client's ticket request, and its
+own account-session check. The worker ends the World connection and
+SocialService the social one when the account session ends, so the check,
+`AccountSessionCheck`, asks GameService only after neither has been alive for a
+whole session validation interval, and once per interval after that. On HTTP
 401 it:
 
 1. Aborts the realtime connection.
@@ -6158,8 +6162,10 @@ every stop.
 ## Social Client
 
 `ClientBootstrap` owns `SocialClient` across scenes. Sign-in starts
-a separate ticket and WebSocket loop. Sign-out cancels it and drops
-all rows. Character selection and World transitions ask for an early
+a separate ticket and WebSocket loop. A ticket that GameService refuses
+because the account session ended signs the client out, as
+[Unauthorized Recovery](#unauthorized-recovery) describes. Sign-out cancels
+the loop and drops all rows. Character selection and World transitions ask for an early
 session check. The client never sends a proposed location. A snapshot
 replaces the graph on reconnect, so an offline friend's old location
 cannot survive the transition.

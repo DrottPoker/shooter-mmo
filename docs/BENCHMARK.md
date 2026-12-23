@@ -628,7 +628,7 @@ best use, never from a measured build:
 | Remote updates p5 | 10 Hz | 30 Hz, one for every server tick |
 | Median and longest wait in a login burst | 30 and 60 seconds | 2 and 5 seconds |
 | GameService's answer to an item move, p95 and p99 | 150 and 300 ms, so the network and the worker keep the rest of the response budget | 16.67 and 33.34 ms, half a server tick and a whole one |
-| GameService's answer to a session check, p99 | 250 ms | 10 ms |
+| GameService's answer to a worker's registry heartbeat, p95 | 250 ms | 10 ms |
 | Frame p95 and p99 | 16.67 and 25 ms | 6.94 and 8.33 ms, 144 and 120 frames per second |
 | Frames over 50 ms per minute | 1 | 0 |
 | World and item response p95 | Half the response budget, 300 ms on the normal network | 15 percent of it, close to what the network itself takes |

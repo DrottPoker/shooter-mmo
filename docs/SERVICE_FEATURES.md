@@ -49,13 +49,14 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/social/tickets` | Account session, rate limited | Issue a [social connection ticket](#social-api) |
 | `POST /internal/social/consume` | SocialService | Consume a ticket |
 | `POST /internal/social/sessions` | SocialService | Validate account sessions and return current locations and mutes |
+| `POST /internal/social/changes` | SocialService | Take the confirmed account changes, and return the remaining ones and the online Shards |
 | `POST /internal/social/lookup` | SocialService | Look up a character by name |
 | `POST /internal/social/filters` | SocialService | Project account filters to Shards |
 | `GET /api/shards` | Public, rate limited | List logical shards, status, players, and capacity |
 | `POST /api/shards/{shardId}/join` | Account session, rate limited | Place an owned character and issue a ticket: its public id and its transport key. The request names the client's protocol version, simulation revision and content revision, and a client that does not fit the Shard's worker gets `409`, as [Shard Discovery And Placement](#shard-discovery-and-placement) describes |
-| `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and return the lease and the Shard's rule set |
+| `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and the one lease of its simulation sessions, take the session changes that the worker confirms, and return the leases, the Shard's rule set, and what changed for its sessions |
 | `POST /api/simulation-workers/{workerId}/offline` | Worker service policy | Release the exact worker runtime's authority |
-| `POST /api/simulation-workers/{workerId}/session-heartbeat` | Worker service policy | Renew the exact simulation leases of the worker runtime's sessions in one batch, and answer each session on its own: its lease with the end of its account session and its carry state, or its refusal |
+| `POST /api/simulation-workers/{workerId}/session-comparison` | Worker service policy | Compare the complete list of the worker runtime's sessions with the database, answer only the sessions that differ, and release the ones that two lists in a row miss |
 | `POST /api/simulation-workers/{workerId}/checkpoint` | Worker service policy | Save the place and vitals of the worker runtime's characters whose state changed, in one batch |
 | `POST /api/simulation-join-tickets/consume` | Worker service policy | Consume an exact-runtime join ticket that the client's proof proves, and return the session, the ticket's transport key, the character's saved place and vitals, and its progression |
 | `POST /api/simulation-sessions/{id}/release` | Worker service policy | Release an exact simulation lease, with the character's final place and vitals when the worker has them |
@@ -334,15 +335,16 @@ holds that end and `created_at` the login:
   [session cache](#redis-account-session-acceleration) has no entry for it,
   about once a minute for a client in use. And a live simulation session bound
   to the account session, through the
-  [session heartbeat](#session-heartbeat), because a player in the World makes no
+  [session comparison](#session-comparison), because a player in the World makes no
   requests of its own.
 - Activity moves the end to the idle lifetime from now, never past the maximum
   lifetime, and writes it only when that moves it by more than an hour. The
   condition is part of the statement that writes, so a session in use costs at
   most one write an hour, and a check that moves nothing writes nothing.
 - A session is active while it is not revoked and either its end has not passed
-  or a live simulation session holds it: one that is neither released nor past
-  its lease, also while the character's body stays after a leave. The clock
+  or a live simulation session holds it: one that is not released, on a worker
+  whose [session lease](#the-session-lease-of-a-worker) still runs, also while
+  the character's body stays after a leave. The clock
   therefore never ends the session of a player in the World. Once the player's
   simulation session is released, a session past its end ended at once, and the
   next request answers `401` `invalid_session_token`, as for any expired session.
@@ -472,8 +474,9 @@ Each SimulationWorker has:
 
 GameService validates identifiers, topology consistency, endpoint metadata,
 capacity, revisions, and service identity. A heartbeat of the runtime that
-already owns the Shard, with the World the Shard is bound to, only renews the
-lease and waits for no player operation, join, or corpse; the locks of both
+already owns the Shard, with the World the Shard is bound to and a session lease
+that still runs, only renews its
+leases and waits for no player operation, join, or corpse; the locks of both
 paths are in [Lock Order](GAME_SERVICE_MODULES.md#lock-order). Every other
 heartbeat is a registration, which locks the target shard and applies the rules
 in
@@ -524,7 +527,8 @@ an update is in [Deployment](DEPLOYMENT.md#update-a-deployment).
 
 The first answer also tells what GameService grants, which the worker cannot
 know before: the registry lease, from `lastHeartbeatAt` to `onlineUntil`, and
-`sessionLeaseSeconds`, the lease of every simulation session. The worker stops
+`sessionLeaseSeconds`, the
+[one lease of its simulation sessions](#the-session-lease-of-a-worker). The worker stops
 before it plays anyone, with one critical message that names the settings of both
 sides, when either lease cannot work with its own timing:
 
@@ -548,8 +552,8 @@ count the silence, so the worker never stops itself for a hung loop; a restart i
 the operator's, as [Deployment](DEPLOYMENT.md#after-a-crash) describes. A loop that
 ticks again gets the next heartbeat at once: GameService renews the same runtime
 however long it was gone, as long as no other runtime replaced it, and the
-sessions that the worker holds are untouched, except those whose own lease ran out
-meanwhile, which the session heartbeat then ends like any refused session. A loop
+sessions that the worker holds are untouched, unless their
+[lease](#the-session-lease-of-a-worker) ran out meanwhile, which ends them all. A loop
 that never ticks is counted from the moment the transport listened.
 
 ## GameService Outage
@@ -591,10 +595,9 @@ replication go on; everything durable is paused.
 - The work that must complete waits without spending a timeout and goes as soon
   as GameService answers again, with the operation id it had: a player death,
   a Mob kill credit, an arrow batch, the creation of a Mob corpse that needs
-  GameService, a durable one or a live one with quest drops, the release of a
-  session, and the session heartbeat, whose rounds pause and one of which goes
-  right after the outage when one waited for it. The checkpoint pauses too, and
-  one goes right after the outage. A dead player stays dead and a dead Mob in
+  GameService, a durable one or a live one with quest drops, and the release of
+  a session. The session comparison and the checkpoint pause too, and one of
+  each goes right after the outage. A dead player stays dead and a dead Mob in
   view until its death committed or its corpse exists.
 - A session whose body went while its spent arrows or kill credits had not
   committed is released by the combat work once they did. The orphan sweep,
@@ -631,20 +634,16 @@ replication go on; everything durable is paused.
   stop and a lost authority tell the peers `server_shutdown` instead. The
   former outage code signs the player out, while a worker stop leaves the
   account signed in at CharacterSelect.
-- The session leases outlast the tolerance: `Simulation:SessionLeaseLifetimeSeconds`
+- The session lease outlasts the tolerance: `Simulation:SessionLeaseLifetimeSeconds`
   must be at least the sum of everything that passes between the outage and the
-  renewal that follows it, so GameService still holds every session when the
+  heartbeat that renews it, so GameService still holds every session when the
   worker comes back within the tolerance: `GameServiceOutageToleranceSeconds`,
   the one second poll of the outage monitor, `RegistryHeartbeatRetryMilliseconds`
-  for the heartbeat that notices the return, `GameServiceTimeoutSeconds` for its
-  call, `SimulationSessionHeartbeatSeconds` for the round that renews the
-  leases, and `SimulationSessionHeartbeatRetryMilliseconds` for a request of it
-  that fails once. GameService does not know these settings, so the worker
+  for the heartbeat that notices the return, and `GameServiceTimeoutSeconds` for
+  its call. GameService does not know these settings, so the worker
   checks the lease that GameService reports in its first registry answer and
   stops before it plays anyone when it is shorter, as the registry paragraph above
-  says, and checks it again when a join grants a lease: a shorter lease is refused
-  with `join_failed` and one error line that names both settings, and the session
-  is released.
+  says.
 
 ## Shard Discovery And Placement
 
@@ -791,101 +790,137 @@ describes, and its `progression`: `level`, `experience` inside the level,
 them. A development bot's consume names no progression. The worker refuses a
 ticket whose progression the realtime protocol cannot carry, a level outside 1
 to 65,535 or a negative experience, with `invalid_auth_response`, and sends the
-player its progression after the join, as [Quests](#quests) describes. The
-session heartbeat updates the
-leases and then reads the current
-committed carry tuple and equipment, so a worker can advance active movement and
-combat state monotonically. Reconnect reads the tuple again under the admission
-lock.
+player its progression after the join, as [Quests](#quests) describes. Reconnect
+reads the carry tuple and equipment again under the admission lock.
 
 Simulation session properties:
 
 - Global account and character uniqueness.
 - Exact shard, worker, and worker runtime ownership.
 - Opaque token with only a stored hash.
-- Database-generated expiry after `Simulation:SessionLeaseLifetimeSeconds`.
-- One session heartbeat per worker every
-  `SimulationWorker:SimulationSessionHeartbeatSeconds`, as
-  [Session Heartbeat](#session-heartbeat) describes, so the requests do not grow
-  with the players.
+- No lease of its own: it lives on the
+  [session lease of its worker](#the-session-lease-of-a-worker).
 - Idempotent exact-generation release.
 - Reconnect token rotation.
 - Safe stale-token rejection after reconnect.
 - A session stays active while its character's body stays in the world after
   the connection ended, as [Lingering Bodies](#lingering-bodies) describes: the
-  worker keeps renewing its lease and releases it only when the body goes. The
+  worker releases it only when the body goes. The
   end of its account session does not end it either, as
   [Account Session End](#account-session-end) describes.
 
-The worker also enforces cached lease expiry locally so a GameService outage
-cannot leave a connected player or a body active forever. The local deadline is the
-request send time plus the lease duration that GameService returns, so it does
-not depend on the database clock. It is kept as the monotonic timestamp of the
-send and the duration, never as a wall clock time: a step of the host's wall
-clock neither drops every session at once nor extends a lease beyond the one
-GameService keeps. The time that the join answer tells the client as
-`SessionExpiresAt` only reports it. The lease outlasts the worker's outage
-tolerance, as [GameService Outage](#gameservice-outage) describes.
+A consume that finds its worker runtime without a live session lease is refused
+with `409` `simulation_worker_lease_expired`, and the ticket stays unused. The
+expiry that the consume answers, and that the join answer tells the client as
+`SessionExpiresAt`, is the end of the worker's lease at that moment. It only
+reports: the lease moves on with every heartbeat.
 
 SimulationWorker keeps each character's item state by exact simulation-session
 identity and applies only increasing item-state revisions. A same-revision
-conflict invalidates the local lease instead of accepting contradictory weight,
+conflict invalidates the session instead of accepting contradictory weight,
 capacity, or equipment. The worker updates the item state only from committed
-GameService results and heartbeats, and sends a newer carry tuple reliably
+GameService results and comparisons, and sends a newer carry tuple reliably
 before it affects movement.
 
-### Session Heartbeat
+### The Session Lease Of A Worker
 
-`POST /api/simulation-workers/{workerId}/session-heartbeat` renews the leases
-of one worker runtime's sessions. It takes the worker's `runtimeId` and
-`sessions`, each with its `simulationSessionId` and its `sessionToken`, and
-answers `sessions` in the request's order, one entry per session with its
-`simulationSessionId` and either `lease` or `error`:
+All simulation sessions of a worker runtime live on one lease, so keeping them
+alive costs one row per Shard however many players it holds.
 
-- `lease` is the renewed lease as a release answers it: the session, character,
-  Shard, worker, and runtime, the new expiry and `leaseDurationMilliseconds`, the
-  carry tuple and equipment read after the renewal, and `accountSessionEnded`,
-  as [Account Session End](#account-session-end) describes.
-- `error` is `invalid_simulation_session` for a session that is released,
-  expired, not the worker runtime's, or proved by another token, and for a
-  renewed session whose character has no item state. The others of the request
-  are renewed all the same.
+- `simulation_workers` holds the lease: `session_lease_epoch` and
+  `session_lease_expires_at`. A session holds the epoch it was created or
+  reconnected on. It is live while it is unreleased, its epoch is its worker's,
+  and that lease has not expired. `SimulationSessionLeaseSql` is the one place
+  that says so.
+- Every [registry heartbeat](#worker-registration-and-assignment) moves the end
+  to `Simulation:SessionLeaseLifetimeSeconds` from now, 150 by default. That is
+  longer than the 30 seconds after which another runtime may take the
+  worker id over, because the two answer different questions: who may own the
+  Shard, and how long a silent worker keeps its players.
+- An expired lease never comes back. Whoever finds it expired releases the
+  sessions in the same transaction: a join does it for the session of its
+  account, and the late worker's own heartbeat, which registers again and gets
+  the next epoch, for all of them. A replacement of the runtime and a worker
+  that goes offline end the lease and release the sessions too.
+- The heartbeat's answer names the epoch and `sessionLeaseSeconds`. The worker
+  counts the lease from the moment it sent the request, on the monotonic clock,
+  so neither the database's clock nor a step of the host's wall clock moves it.
+  When it runs out locally, every session ends with `session_expired`, so an
+  outage cannot leave a player or a body active forever. An epoch that grew says
+  that GameService released the sessions of the one before, so those end at once,
+  whatever the worker's own clock says.
+- A join whose answer names an older epoch than the worker holds is refused
+  with `simulation_worker_lease_expired`: its session is already released.
 
-The statements are the same for any number of sessions that nothing else holds.
-A short transaction locks those sessions in one statement and, in the next,
-renews their leases, marks the sessions whose account session ended, and reads
-how each ended, so the answer names a new login that the lock waited for as
-`account_session_replaced`. A session that another operation holds, such as an
-item move, is then renewed in a transaction of its own that waits for it, so
-the heartbeat never holds the other players' sessions meanwhile. After the
-renewals committed, one statement moves the end of the account sessions of the
-renewed sessions, as [Account Session Lifetime](#account-session-lifetime)
-describes, and one more reads the carry states of the renewed characters. The
-sessions of development bots are renewed in memory in the same request. A
-request is refused with `400` as a whole when it is malformed:
+A lost answer changes nothing. The next heartbeat names the same epoch, also
+when the lost answer was the one that granted it.
+
+### Session Changes
+
+GameService tells the worker about an ended account session, a chat mute, and a
+[block filter](SOCIAL_SYSTEM_DESIGN.md#blocking) with the answer to its next
+registry heartbeat, so within `RegistryHeartbeatSeconds`, 10 by default.
+
+- The transaction that makes the change notes the session in
+  `simulation_session_notes`. The note names no content, only a revision that
+  rises with every change.
+- The answer lists the noted sessions as `sessionChanges`, the oldest first and
+  at most 500: `simulationSessionId`, `revision`, `sessionGeneration`, and
+  `facts`, which are read when the answer is made: `accountSessionEnded`,
+  `chatMutedUntil`, `chatMuteReason`, `blockRevision`, and `blockedAccounts`.
+- The worker applies the facts and confirms the revisions in
+  `confirmedSessionChanges` of its next heartbeat. GameService repeats a change
+  until then, so a lost answer or a lost confirmation costs one more heartbeat.
+  A confirmation of an older revision leaves a newer note in place.
+- A change holds for one generation of the session. The worker neither applies
+  nor confirms one for a generation that it does not hold, such as that of a
+  join in flight, and it comes again.
+- More than 1,000 confirmations, or one without a session or revision, refuse
+  the heartbeat with `400` `invalid_session_change_confirmation`.
+
+The first heartbeat after a session was released forgets its note. Item states
+need no note: every change of them is an answer to the worker's own request.
+
+### Session Comparison
+
+`POST /api/simulation-workers/{workerId}/session-comparison` repairs what a lost
+message left behind on either side. The worker sends the complete list of its
+sessions every `SimulationWorker:SessionComparisonSeconds`, 60 by default, and
+again after `RegistryHeartbeatSeconds` when the request failed for a passing
+reason. While GameService does not answer the registry heartbeat, no list goes.
+
+- The request takes `runtimeId` and `sessions`, 0 to 10,000 of them, each with
+  its `simulationSessionId`, `sessionToken`, and what the worker knows about it:
+  `itemStateRevision`, `blockRevision`, `chatMutedUntil`, and
+  `accountSessionEnded`.
+- The answer lists only the sessions that differ, as `differences`. `error` is
+  `invalid_simulation_session` for a session that is not live, not the
+  runtime's, or proved by another token, and for a character without an item
+  state. Otherwise `facts` holds the facts of
+  [Session Changes](#session-changes) and `itemState` the carry tuple and
+  equipment, each only when it differs.
+- The worker ends a session that was refused, as an expired lease does. While a
+  join is in flight the refusal first waits for it, as
+  [Reconnect Token Rotation](#reconnect-token-rotation) describes. A request
+  that failed ends no session.
+- A session that the database holds for the runtime and the list does not name
+  gets `missing_since`. A list that names it clears that, and a list at least 30
+  seconds later that misses it too releases it. So a join whose answer is still
+  on its way is left alone, and a character whose join answer or release was
+  lost is free after two lists.
+- The comparison marks a session whose account session ended without a
+  transaction that said so, and it is the
+  [activity](#account-session-lifetime) of the account sessions in the World.
+- The sessions of development bots live in memory and the comparison renews
+  them, so their lease is at least 130 seconds.
+
+The reads take no locks, and only a difference writes, so a list of any length
+costs the same few statements. A malformed request is refused with `400`:
 `invalid_simulation_worker_identity` for a missing runtime id,
-`invalid_simulation_session_heartbeat` for no session, more than 500, or a
-session named twice, `invalid_simulation_session_id` for an entry without a
-session, and `invalid_simulation_session_token` for one without a token.
-
-SimulationWorker sends every active session once per
-`SimulationWorker:SimulationSessionHeartbeatSeconds`, in requests of at most
-`SimulationSessionHeartbeatBatchSize` sessions,
-`SimulationSessionHeartbeatMaxConcurrency` requests at a time. It applies every
-entry on its own: a lease moves the session's local deadline to the request's
-send timestamp plus the lease duration and carries the account session end and the
-carry state, and an error ends the session as an expired lease does; while a
-join is in flight, the error first waits for it, as
-[Reconnect Token Rotation](#reconnect-token-rotation) describes. A request
-that times out, cannot reach GameService, or gets a server error goes again
-after `SimulationSessionHeartbeatRetryMilliseconds` with those of its sessions
-that are still active, as long as the retry starts within the heartbeat
-interval and GameService still answers the registry heartbeat. Any other failed
-request goes no more in that round. Neither ends a session: a lease that is not
-renewed ends by the session's local deadline. While GameService does not answer
-the registry heartbeat, no round goes, and a round that came due meanwhile goes
-as soon as it answers again, as [GameService Outage](#gameservice-outage)
-describes.
+`invalid_simulation_session_comparison` for a missing list, more than 10,000
+sessions, or a session named twice, `invalid_simulation_session_id` for an entry
+without a session, and `invalid_simulation_session_token` for one without a
+token.
 
 ### Account Session End
 
@@ -898,25 +933,23 @@ session, as [Account Session Lifetime](#account-session-lifetime) describes:
 - A logout, a revoke, and a new login mark the account's unreleased simulation
   sessions with `account_session_ended_at` in their own transaction instead of
   releasing them, and consume the account's pending join tickets as before.
-  The session heartbeat marks a session whose account session ended without
-  such a transaction, and every check counts such an end at once, also before
-  the heartbeat marked it.
-- The session heartbeat keeps renewing a marked session's lease and answers
-  `accountSessionEnded` in the session's lease: `account_session_replaced` when
-  a new login replaced the account session, `account_session_ended` for any
-  other end, and `null` while it lasts. A session's heartbeat is refused only
-  when the session is released, expired, or not the worker runtime's, with
-  `invalid_simulation_session`.
+  The [session comparison](#session-comparison) marks a session whose account
+  session ended without such a transaction, and every check counts such an end
+  at once, also before the comparison marked it.
+- The marked session stays live, and its worker hears of the end as a
+  [session change](#session-changes) with `accountSessionEnded`:
+  `account_session_replaced` when a new login replaced the account session,
+  `account_session_ended` for any other end, and `null` while it lasts.
 - On a marked session GameService runs only the body's own work: player
   deaths, spent arrows, the kill credit of a quest, the quest log and quest drop
-  reads that these need, checkpoints, the release, and the heartbeat. An item
+  reads that these need, checkpoints, and the release. An item
   command runs only when its registration allows it, as
   [Operation Kinds](GAME_SERVICE_MODULES.md#operation-kinds) describes, so every
   other command, also one added later, is refused. Every operation that a
   client asks for, items, vendors, gathering, live Mob loot, corpse views and
   loot, quest actions, and look changes, is refused with `401` and the code of
   the end, `account_session_replaced` or `account_session_ended`.
-- SimulationWorker treats a heartbeat that names the end, and such a refusal,
+- SimulationWorker treats a change that names the end, and such a refusal,
   alike: it ends the connection of a peer that still plays the session with
   the disconnect it sent before for that case, `account_session_replaced` after
   a new login and `session_revoked` otherwise, and the entity stays as a
@@ -931,8 +964,8 @@ session, as [Account Session Lifetime](#account-session-lifetime) describes:
   character of the account is refused with `account_character_already_active`
   until the session is released or its lease expired.
 - The worker releases a marked session when its body goes, with its final
-  state, as any session. When the worker died, nothing renews the lease, and it
-  expires as any lease does.
+  state, as any session. When the worker died, nothing renews its lease, and the
+  session ends with it.
 
 ### Character Place And Vitals
 
@@ -1080,7 +1113,7 @@ valid, the character's entity stays in the world as a lingering body for
   the state that the session captured when the body went: for a body that died,
   the World spawn with full health and mana, and otherwise where the body
   stood, with its vitals. This holds also when GameService refused the body's
-  release, its death, or its heartbeat because the reconnect had rotated the
+  release, its death, or its comparison because the reconnect had rotated the
   session's token, as
   [Reconnect Token Rotation](#reconnect-token-rotation) describes. A ticket for
   another character of the account is refused with
@@ -1097,7 +1130,7 @@ valid, the character's entity stays in the world as a lingering body for
 GameService rotates a session's token when it consumes the ticket of a
 reconnect, before the reconnect's join reaches the worker and registers the new
 token there. Until then GameService refuses what the worker sends with the old
-token: the heartbeat with `invalid_simulation_session`, the release with `401`,
+token: the comparison with `invalid_simulation_session`, the release with `401`,
 and an item transaction, such as a body's death, its spent arrows, or a kill
 credit, with `simulation_session_invalid`. Only a join of the worker that holds
 the session consumes such a ticket, so the worker tells a rotated token from an
@@ -1105,7 +1138,7 @@ ended session by its own joins:
 
 - A join counts as in flight from before it consumes its ticket until it
   registered its session or failed. A refusal of a session's credentials by
-  the heartbeat, by an operation of the player or of its lingering body, or by
+  the comparison, by an operation of the player or of its lingering body, or by
   the session's combat work that comes while a join is in flight waits until
   every join that was in flight then has ended. When one of them registered a
   newer generation of the session, the session goes on and the refusal ends
@@ -1137,7 +1170,7 @@ ended session by its own joins:
   worker in the other, since the work after the consumption differs. The
   session store refuses the registration of a generation that GameService
   issued before the one it holds and leaves the held one untouched, so the
-  worker never ends up with the older token, whose next heartbeat GameService
+  worker never ends up with the older token, whose next comparison GameService
   would refuse. The join that lost is told `simulation_session_changed`, which
   the client's reconnect rules give up on: the session belongs to the join that
   consumed last, and a retry would only take it over again. Nothing is released
@@ -1165,14 +1198,14 @@ ended session by its own joins:
   over, and the next checkpoint saves it. A join that cannot go on after it
   consumed its ticket releases the session with that state, so GameService
   keeps it instead of an older one. A kept state whose reconnect never
-  completes, such as one whose consume answer was lost, stays as long as the
-  session's lease can last without this worker renewing it, the outage
-  tolerance plus one session heartbeat interval, and the next release after
-  that forgets it.
+  completes, such as one whose consume answer was lost, stays as long as
+  GameService may hold the session although the worker does not: the shortest
+  allowed session lease and the two comparisons that release it. The next
+  release after that forgets it.
 
 So a reconnect ends in one of the outcomes that
 [Lingering Bodies](#lingering-bodies) names, whatever the order of the killing
-hit, the death's commit, the body's end, the release, the heartbeat, and the
+hit, the death's commit, the body's end, the release, the comparison, and the
 reconnect's join, and of a body's end against the registration of the join's
 generation: the join resumes the body's entity; or the body died and went,
 and the join gives a new entity at the World spawn with full health and mana
@@ -1936,7 +1969,17 @@ character name, and `filters` accepts a newer account filter or an
 identical retry. An older or conflicting copy returns 409. Session results
 include active names and matching character ids in the same order, a mute
 deadline and a location (character name, Shard display name and `shardId`)
-only for an unexpired lease with a live worker runtime. No client chooses that location.
+only for a live simulation session. No client chooses that location.
+
+`changes` takes the changes that SocialService handled, `confirmed`, and
+answers the accounts that still have one, the oldest first and at most 1,000,
+as `accountId` and `revision`, and `onlineShards`, the ids of the Shards whose
+worker answers. A login, a logout, a revoke, a chat mute, a join, and the
+release of a simulation session note their account in `social_account_changes`
+in their own transaction. The note says that something changed and not what, so
+SocialService then asks `sessions`. A note stays until its revision is
+confirmed, so a lost answer or a restart of either service loses none. One
+instance of SocialService reads them; a second one would need notes of its own.
 
 SocialService reads `Social:ServiceKey` (shared only with GameService,
 at least 32 characters), `Social:GameServiceBaseUrl` (default
@@ -1965,8 +2008,8 @@ GameService acknowledges the current revision, then `confirmed`.
   in-flight frame of at most 256 KiB. Private replies have a separate
   limit of 16 frames and 256 KiB in total. Overload closes the socket.
   A write times out after five seconds.
-  Heartbeats have four concurrent slots and a four-second HTTP timeout.
-  [Heartbeat rules](SOCIAL_SYSTEM_DESIGN.md#the-social-heartbeat) govern
+  Session checks have four concurrent slots and a four-second HTTP timeout.
+  [Its rules](SOCIAL_SYSTEM_DESIGN.md#keeping-up-with-gameservice) govern
   outages and expiry.
 - Expired requests disappear from reads immediately. Cleanup removes up
   to 500 each minute. Every two seconds SocialService retries up to 64
@@ -2000,7 +2043,7 @@ separate send limits, retention and privacy rules.
   (an exact name) or `id` (friend or conversation). The server checks
   ownership, current character and account mute. Strangers require fresh
   GameService confirmation for both sessions. Friends can use their last
-  verified identity during the heartbeat grace period. A `sent` response
+  verified identity during the 45 second grace period. A `sent` response
   returns the same send id and either conversation and message ids or an
   error. A retry matches the original address, author and normalized body.
 - `inbox` returns the owner's summaries, unread and unmuted totals and
@@ -2029,8 +2072,8 @@ a 16 MiB budget for text, metadata and recipient lists.
 The [limits](SOCIAL_SYSTEM_DESIGN.md#limits) use elapsed worker time for
 refill and a rolling second for the whole Shard. GameService supplies the
 account creation time and mute on ticket consumption. A missing creation
-time gets the young-account limit except on synthetic sessions. Each
-successful session heartbeat refreshes the mute. The last known deadline
+time gets the young-account limit except on synthetic sessions. A later mute
+arrives as a [session change](#session-changes). The last known deadline
 still applies during a GameService outage.
 
 Operators can run these commands against the configured GameService database.
@@ -3499,9 +3542,9 @@ variable, and codes composed at run time are not seen by it.
 | Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable` |
 | Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
-| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `wrong_simulation_assignment` |
-| Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch` |
-| Simulation sessions, looks, ability bars, and action bars | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_heartbeat`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled`, `invalid_ability_bar`, `invalid_action_bar` |
+| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `simulation_worker_lease_expired`, `wrong_simulation_assignment` |
+| Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch`, `invalid_session_change_confirmation` |
+| Simulation sessions, looks, ability bars, and action bars | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_comparison`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled`, `invalid_ability_bar`, `invalid_action_bar` |
 | Content files | `content_not_found` |
 | Item reads and requests | `character_inventory_not_found`, `character_bank_not_found`, `character_recovery_not_found`, `item_operation_id_required` |
 | Quest reads | `character_quests_not_found` |
@@ -3685,7 +3728,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Characters:AppearancePath` | `WorldData/Characters/appearance.json` in the output | The character appearance content |
 | `Characters:ProgressionRulesPath` | `WorldData/Progression/progression-rules.json` in the output | The [progression rules](../content/README.md#progression-rules), loaded strictly at startup |
 | `Simulation:JoinTicketLifetimeSeconds` | `30` | Join ticket lifetime |
-| `Simulation:SessionLeaseLifetimeSeconds` | `150` | Simulation session lease that each heartbeat renews, which every registry answer reports to the worker. It must be at least the sum of every worker's `GameServiceOutageToleranceSeconds`, the one second poll of its outage monitor, its `RegistryHeartbeatRetryMilliseconds`, `GameServiceTimeoutSeconds`, `SimulationSessionHeartbeatSeconds`, and `SimulationSessionHeartbeatRetryMilliseconds`, 140 seconds with the defaults, so a worker that comes back within its tolerance still holds its sessions; a worker refuses to start with a shorter lease and refuses a join whose lease is shorter, as [GameService Outage](#gameservice-outage) describes |
+| `Simulation:SessionLeaseLifetimeSeconds` | `150` | The [lease of a worker's simulation sessions](#the-session-lease-of-a-worker), which each registry heartbeat renews and reports. It must be at least the sum of every worker's `GameServiceOutageToleranceSeconds`, the one second poll of its outage monitor, its `RegistryHeartbeatRetryMilliseconds`, and `GameServiceTimeoutSeconds`, 128 seconds with the defaults, so a worker that comes back within its tolerance still holds its sessions; a worker refuses to start with a shorter lease, as [GameService Outage](#gameservice-outage) describes |
 | `Simulation:WorkerHeartbeatTimeoutSeconds` | `30` | Time after the last heartbeat until a worker counts as gone and another runtime may take its worker id over |
 | `Simulation:MetricsIntervalSeconds` | `15` | Refresh interval of the Shard gauges, 1 to 3,600 seconds |
 | `Simulation:Topology` | `local-fleet`, `local-node-1`, `local-shard-1`, `local-shard-2` | Fleets, Nodes, and Shards, as [Topology Bootstrap](#topology-bootstrap) describes |
@@ -3705,7 +3748,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Items:Operations:CleanupBatchSize` | `64` | Recovery deliveries that one Recovery expiry run expires at most, 1 to 1,000 |
 | `Items:NpcLifecycle:InsurancePrice` | `100` | Server-owned insurance price |
 | `Items:Development:ItemPackagesPath` | `Content/Development/item-packages.json` in the output | The Development item packages |
-| `DevelopmentSimulationBots:*` and `ACTIVE_SIMULATION_BOTS_SECRET` | off | Development only: `Enabled`, a ticket lifetime of `30` seconds and a session lease of `150` seconds, which must outlast the worker's outage tolerance as `Simulation:SessionLeaseLifetimeSeconds` does, the `CharacterNamePrefix` `Active Bot`, and `ReservedPlayerConnections` `8` |
+| `DevelopmentSimulationBots:*` and `ACTIVE_SIMULATION_BOTS_SECRET` | off | Development only: `Enabled`, a ticket lifetime of `30` seconds and a session lease of `150` seconds, 130 to 300, which the [session comparison](#session-comparison) renews, the `CharacterNamePrefix` `Active Bot`, and `ReservedPlayerConnections` `8` |
 | `StackStressFixtures:*` and `STACK_STRESS_FIXTURE_SECRET` | off | Development only: `Enabled`, the inventory and loot definitions that the fixtures grant, and the `Kits` of the playing load bots |
 
 ### SimulationWorker
@@ -3726,13 +3769,12 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `GracefulDisconnectMaximumMilliseconds` | `2000` | Longest wait for the client to acknowledge the message that says why the worker ends its connection, before the disconnect, from 1 to the `JoinHandshakeTimeoutSeconds` that is also LiteNetLib's disconnect timeout, as [Realtime UDP Transport](#realtime-udp-transport) describes |
 | `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5000`, `5` | GameService address and HTTP timeout |
 | `GameServiceSecret` | from `SIMULATION_WORKER_SERVICE_SECRET` | Worker service secret, at least 32 characters; outside Development the secret that GameService holds for this worker id in `ServiceAuthentication:SimulationWorkers:<workerId>`, never a placeholder or a published one |
-| `SimulationSessionHeartbeatSeconds`, `SimulationSessionHeartbeatMaxConcurrency` | `10`, `8` | Session heartbeat interval, and the session heartbeat requests, and the releases at shutdown, that run at once, at most 128 |
-| `SimulationSessionHeartbeatBatchSize` | `250` | Sessions that one session heartbeat request names at most, 1 to 500 |
-| `SimulationSessionHeartbeatRetryMilliseconds` | `2000` | How long a session heartbeat request that timed out, could not reach GameService, or got a server error waits before it goes again, shorter than the heartbeat interval, as [Session Heartbeat](#session-heartbeat) describes |
+| `SessionComparisonSeconds` | `60` | How often the worker sends the list of its sessions, 10 to 60 seconds, as [Session Comparison](#session-comparison) describes |
+| `SessionReleaseMaxConcurrency` | `8` | Session releases at shutdown that run at once, at most 128 |
 | `RegistryHeartbeatSeconds` | `10` | Worker heartbeat interval |
 | `RegistryHeartbeatRetryMilliseconds` | `2000` | How soon a worker heartbeat that timed out, could not reach GameService, or got a server error goes again, until one succeeds; shorter than the heartbeat interval |
 | `RegistryAcquireTimeoutSeconds` | `120` | How long a new runtime waits for a previous runtime's lease, longer than the heartbeat interval and at most 3,600 seconds |
-| `GameServiceOutageToleranceSeconds` | `120` | How long the worker plays on after its last successful worker heartbeat before it stops in order, 10 to 600 seconds. GameService's `Simulation:SessionLeaseLifetimeSeconds` must be at least this plus the call timeout, the heartbeat intervals, and the retries around it, as [GameService Outage](#gameservice-outage) describes |
+| `GameServiceOutageToleranceSeconds` | `120` | How long the worker plays on after its last successful worker heartbeat before it stops in order, 10 to 600 seconds. GameService's `Simulation:SessionLeaseLifetimeSeconds` must be at least this plus the call timeout, the monitor's poll, and one heartbeat retry, as [GameService Outage](#gameservice-outage) describes |
 | `ShutdownTimeoutSeconds` | `40` | The host's shutdown timeout, which the whole orderly stop shares, at least 6 times `GameServiceTimeoutSeconds` plus 3 seconds and at most 600: the steps that call GameService, in-flight operations, the combat flush with its arrow batch and Mob kill credits, the last checkpoint, going offline, and the session releases, may each spend a call timeout. A container's stop grace period must stay longer, as [Deployment](DEPLOYMENT.md#settings-that-must-be-set) says |
 | `UncertainOperationRetryHorizonSeconds` | `600` | How long a death, a Mob kill credit, or a Mob corpse whose outcome stays uncertain is retried, counted only while GameService answers, at least `GameServiceOutageToleranceSeconds` plus 60 and at most 3,600 seconds. GameService's `Retention:ItemHistory` must stay far above it |
 | `NetworkMetricsLogSeconds` | `30` | Interval of the network, status, and performance logs |

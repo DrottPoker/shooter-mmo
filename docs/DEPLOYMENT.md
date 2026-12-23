@@ -215,7 +215,7 @@ sides when it does not: GameService's `Simulation:WorkerHeartbeatTimeoutSeconds`
 worker's `RegistryHeartbeatSeconds` plus `GameServiceTimeoutSeconds` plus one second, and
 `Simulation:SessionLeaseLifetimeSeconds`, 150, must be at least the sum that
 [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) gives: the outage tolerance, 120, and
-the call timeout, the heartbeat intervals, and the retries around it, 140 seconds with the defaults.
+the call timeout, one poll of the outage monitor, and one heartbeat retry, 128 seconds with the defaults.
 Raise a tolerance or a timeout on the worker only together with the lease.
 
 The worker also refuses, outside Development, the shared secret variable, a secret that is a
@@ -285,7 +285,7 @@ proxy, and no TLS in front of it.
 
 ## The Call Between Worker And GameService
 
-The worker calls GameService for everything durable: its registration, its session heartbeats, its
+The worker calls GameService for everything durable: its registry heartbeats, its session comparisons, its
 checkpoints, the join tickets it consumes, and every item, vendor, quest, and death operation.
 Each call carries the worker's id and secret in the headers `X-Simulation-Worker-ID` and
 `X-Simulation-Worker-Secret`, and the secret is the only thing that stands between a caller and
@@ -638,7 +638,7 @@ checks and what they cannot answer are in
 
 What a crash leaves behind, what repairs itself and after how long, what to check, and what is
 lost. The leases are the clocks: the registry lease, `Simulation:WorkerHeartbeatTimeoutSeconds`, 30
-seconds; the session lease, `Simulation:SessionLeaseLifetimeSeconds`, 150 seconds; the join ticket,
+seconds; the one session lease of a worker, `Simulation:SessionLeaseLifetimeSeconds`, 150 seconds; the join ticket,
 `Simulation:JoinTicketLifetimeSeconds`, 30 seconds; the checkpoint interval,
 `SimulationWorker:CharacterCheckpointSeconds`, 30 seconds; the outage tolerance,
 `SimulationWorker:GameServiceOutageToleranceSeconds`, 120 seconds; and the retry horizon of a durable
@@ -649,8 +649,8 @@ sees.
 
 | Crash of | What it leaves | What repairs itself | What to check | What is lost |
 | --- | --- | --- | --- | --- |
-| The worker | Its players' connections time out. At GameService the Shard stays assigned to the dead runtime, and its sessions stay held, so a character cannot join again and the account cannot start another character | The Shard shows offline once the registry lease ended, within 30 seconds. A restarted worker keeps retrying while the previous runtime's lease is live and takes the Shard over then, which releases the old runtime's sessions and tickets at once; without a restart the sessions end when their leases do, within 150 seconds. Players join again once the worker is back | The alerts `SimulationWorkerDown` and `ShardOffline`; `docker compose ps` and the worker's log; `GET /api/shards` after the restart | Place and vitals since the last checkpoint, at most 30 seconds, and the durable work that only the dead process held: arrow shots and quest credits that had not committed. An item action in flight at GameService either committed or did not, and the player sees which after joining |
-| GameService | Every route answers 503 from the proxy. Players cannot log in or join; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with durable actions paused and a message only on a refused action, then goes on as before when GameService answers, since the session leases outlast the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
+| The worker | Its players' connections time out. At GameService the Shard stays assigned to the dead runtime, and its sessions stay held, so a character cannot join again and the account cannot start another character | The Shard shows offline once the registry lease ended, within 30 seconds. A restarted worker keeps retrying while the previous runtime's lease is live and takes the Shard over then, which releases the old runtime's sessions and tickets at once; without a restart the sessions end when their worker's lease does, within 150 seconds. Players join again once the worker is back | The alerts `SimulationWorkerDown` and `ShardOffline`; `docker compose ps` and the worker's log; `GET /api/shards` after the restart | Place and vitals since the last checkpoint, at most 30 seconds, and the durable work that only the dead process held: arrow shots and quest credits that had not committed. An item action in flight at GameService either committed or did not, and the player sees which after joining |
+| GameService | Every route answers 503 from the proxy. Players cannot log in or join; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with durable actions paused and a message only on a refused action, then goes on as before when GameService answers, since the session lease outlasts the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
 | PostgreSQL | GameService answers `database_unavailable` or 503 for everything that needs the database, and its readiness is 503, so the proxy takes it out of rotation. The workers see server errors, which count as an outage | Connections come back by themselves when the database answers. A transaction that was open rolled back, and an item operation that is repeated with its operation id returns the committed result. Within the outage tolerance the workers go on as after a GameService restart | The database's own log and health; `docker compose run --rm migrate migrate --plan` shows nothing pending; the alerts `GameServiceErrorRate` and `DatabasePoolSaturated`; then `audit` | What the database did not acknowledge; its durability is its configuration, not the service's, and backups are in [Back Up PostgreSQL](#back-up-postgresql) |
 | Redis | The session cache and the distributed rate limits are gone and nothing durable, since Redis never decides item custody, simulation authority, or durable session truth. GameService validates sessions in PostgreSQL and limits per instance. A login or logout writes revocation tombstones to Redis before it commits, so while Redis refuses connections it is answered `session_cache_invalidation_unavailable`, and while Redis stalls only a bounded number at once may wait for it and the rest are answered `auth_busy`. Readiness lists Redis, so it is 503 | The cache refills within its lifetime, 60 seconds, once Redis answers again, and a restarted Redis holds no stale entry that a tombstone would have to guard. The worker does not use Redis | `docker compose ps`; the alerts `RedisFailures` and `LoginsRefusedAsBusy`. With `RedisAcceleration:Enabled=false` GameService never contacts Redis, readiness ignores it, and a deployment loses the session cache, so every authenticated request reads PostgreSQL, and the limits that span instances, which become per instance | Nothing durable |
 
@@ -692,8 +692,8 @@ two moments:
   [Worker Registration And Assignment](SERVICE_FEATURES.md#worker-registration-and-assignment) and
   [Character Place And Vitals](SERVICE_FEATURES.md#character-place-and-vitals)
   describe.
-- The session's lease runs out, `Simulation:SessionLeaseLifetimeSeconds`, 150
-  seconds after its last renewal. The next join of the account then releases the
+- The worker's session lease runs out, `Simulation:SessionLeaseLifetimeSeconds`, 150
+  seconds after its last heartbeat. The next join of the account then releases the
   expired session and places the player on a worker of the Shard that answers,
   or refuses it with `shard_unavailable` while none does.
 

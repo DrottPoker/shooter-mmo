@@ -1523,7 +1523,7 @@ answer says how long the body stays.
 - Logging the account out, logging in again, or letting the account session
   expire does not shorten the body: it stays its full time whatever the player
   does. A new login or a logout from elsewhere throws a client that still plays
-  the character out within the session heartbeat interval, or at once when it
+  the character out within about 10 seconds, or at once when it
   asks for an item, corpse, quest, or look change, and the character stays as a
   body. The new login may enter the same character and resume the body; another
   character waits until the body is gone.
