@@ -7,6 +7,16 @@ namespace Mmorpg.SocialService;
 // The registry lock protects only local state, never a database or network wait.
 internal sealed partial class SocialHub(SocialStore store, GameGateway game)
 {
+    // How long a connection is trusted after GameService last vouched for it, and its place shown.
+    internal const long TrustedFor = 45_000;
+    internal const long PlacedFor = 15_000;
+
+    // The regular check only finds what no change named, such as an account session that ran out.
+    // Rounded up to whole slots, so many connections share one request.
+    internal const long RegularCheck = 600_000;
+    private const long CheckSlot = 10_000;
+    private const long RetryCheck = 2_000;
+
     private readonly Lock sync = new();
     private readonly Dictionary<Guid, SocialPeer> peers = [];
     private readonly Dictionary<Guid, Budget> limits = [];
@@ -22,6 +32,13 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         public Queue<(Guid Friend, long At)> Invitations { get; } = new();
         public int Lookups { get; set; }
     }
+
+    // When the last exchange of changes that left none behind was sent. It vouches for every
+    // connection without a change that waits for its check.
+    private long exchanged = Environment.TickCount64;
+    private bool lost;
+    private HashSet<string>? onlineShards;
+    private readonly Dictionary<Guid, long> confirmations = [];
 
     private static int Stripe(Guid id) => id.GetHashCode() & 255;
 
@@ -68,7 +85,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
                     limits.Add(id, budget = new Budget(verified));
                 }
 
-                if (account.Generation <= budget.LastTicket || Environment.TickCount64 - verified >= 45_000)
+                if (account.Generation <= budget.LastTicket || Environment.TickCount64 - verified >= TrustedFor)
                 {
                     return;
                 }
@@ -80,6 +97,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
                 }
 
                 peer = new SocialPeer(account, profile, verified, lifetime, version);
+                peer.Place(account, onlineShards);
                 peers[id] = peer;
                 peer.Wake();
                 Broadcast(peer);
@@ -353,22 +371,102 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         }
     }
 
+    // The changes to confirm with the next exchange.
+    public SocialAccountChange[] Confirmations()
+    {
+        lock (sync)
+        {
+            return confirmations.Take(SocialChanges.MaximumChanges)
+                .Select(change => new SocialAccountChange(change.Key, change.Value)).ToArray();
+        }
+    }
+
+    // Applies an exchange that was sent at the given time. A change is only a reason to check the
+    // account's connection at once: the check answers what is true now, and confirms the change.
+    // Returns whether the next exchange should go at once, since this one had no room for all.
+    public bool Learn(SocialChanges answer, SocialAccountChange[] confirmed, long sent)
+    {
+        lock (sync)
+        {
+            foreach (var change in confirmed)
+            {
+                if (confirmations.GetValueOrDefault(change.AccountId) == change.Revision)
+                {
+                    confirmations.Remove(change.AccountId);
+                }
+            }
+
+            foreach (var change in answer.Changes)
+            {
+                if (!peers.TryGetValue(change.AccountId, out var peer))
+                {
+                    // A connection that registers from now on makes a check of its own.
+                    confirmations[change.AccountId] = change.Revision;
+                }
+                else if (peer.Change != change.Revision)
+                {
+                    peer.Verified = VerifiedAt(peer);
+                    peer.Change = change.Revision;
+                    peer.NextCheck = sent;
+                }
+            }
+
+            var complete = answer.Changes.Length < SocialChanges.MaximumChanges;
+            if (complete)
+            {
+                exchanged = Math.Max(exchanged, sent);
+            }
+
+            var online = answer.OnlineShards.ToHashSet(StringComparer.Ordinal);
+            var shardsChanged = onlineShards?.SetEquals(online) != true;
+            onlineShards = online;
+            foreach (var peer in shardsChanged || (lost && complete) ? peers.Values.ToArray() : [])
+            {
+                var known = peer.Known || (complete && peer.Change == 0);
+                if (peer.Place(peer.Answered, online) | (known != peer.Known))
+                {
+                    peer.Known = known;
+                    peer.Wake();
+                    Broadcast(peer);
+                }
+            }
+
+            lost &= !complete;
+            return !complete && confirmations.Count > 0;
+        }
+    }
+
+    // When GameService last vouched for the connection.
+    private long VerifiedAt(SocialPeer peer) => peer.Change == 0 ? Math.Max(peer.Verified, exchanged) : peer.Verified;
+
     public SocialPeer[] Due(long now, int count)
     {
         lock (sync)
         {
             var due = new List<SocialPeer>(count);
+            lost |= now - exchanged >= PlacedFor;
             foreach (var peer in peers.Values)
             {
                 peer.PruneOffers(peers, now);
-                if (now - peer.Verified >= 45_000)
+                var age = now - VerifiedAt(peer);
+                if (age >= TrustedFor)
                 {
                     peer.Close();
+                    continue;
                 }
-                else if (due.Count < count && !peer.Closed && !peer.Checking && peer.NextCheck <= now)
+
+                if (age >= PlacedFor && peer.Known)
+                {
+                    peer.Known = false;
+                    peer.Wake();
+                    Broadcast(peer);
+                }
+
+                if (due.Count < count && !peer.Closed && !peer.Checking && peer.NextCheck <= now)
                 {
                     peer.Checking = true;
-                    peer.NextCheck = now + 15_000;
+                    peer.CheckedChange = peer.Change;
+                    peer.NextCheck = (((now + RegularCheck) / CheckSlot) + 1) * CheckSlot;
                     due.Add(peer);
                 }
             }
@@ -392,38 +490,48 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         {
             foreach (var peer in batch)
             {
-                if (!Current(peer) || peer.Closed || sent < peer.Verified)
+                peer.Checking = false;
+                if (!Current(peer) || peer.Closed)
                 {
                     continue;
                 }
 
-                peer.Checking = false;
-                var before = peer.Account;
-                var current = bySession?.GetValueOrDefault(before.SessionId);
-                if (Environment.TickCount64 - peer.Verified >= 45_000 ||
-                    (bySession is not null && current?.AccountId != peer.Id))
+                // A failed check leaves the change waiting. The place turns unknown once it is too
+                // old, as for every connection that nobody vouches for.
+                if (bySession is null)
+                {
+                    peer.NextCheck = Math.Min(peer.NextCheck, sent + RetryCheck);
+                    continue;
+                }
+
+                var before = peer.Answered;
+                var current = bySession.GetValueOrDefault(before.SessionId);
+                if (Environment.TickCount64 - VerifiedAt(peer) >= TrustedFor || current?.AccountId != peer.Id)
                 {
                     peer.Close();
                     continue;
                 }
 
-                var changed = peer.Known != (current is not null) || before.Character != current?.Character
-                    || before.Shard != current?.Shard || before.ShardId != current?.ShardId;
-                peer.Known = current is not null;
-                if (current is not null)
+                peer.Verified = Math.Max(peer.Verified, sent);
+                if (peer.CheckedChange != 0)
                 {
-                    peer.Verified = sent;
-                    peer.Account = current;
-                    if (peer.SupportsMail && (before.ChatMutedUntil != current.ChatMutedUntil
-                        || before.Character != current.Character || !before.Names.SequenceEqual(current.Names)))
+                    confirmations[peer.Id] = peer.CheckedChange;
+                    if (peer.Change == peer.CheckedChange)
                     {
-                        peer.Wake();
+                        peer.Change = 0;
                     }
+                }
+
+                var changed = peer.Place(current, onlineShards) | !peer.Known;
+                peer.Known = true;
+                if (changed || (peer.SupportsMail && (before.ChatMutedUntil != current.ChatMutedUntil
+                    || !before.Names.SequenceEqual(current.Names))))
+                {
+                    peer.Wake();
                 }
 
                 if (changed)
                 {
-                    peer.Wake();
                     Broadcast(peer);
                 }
             }

@@ -126,7 +126,10 @@ public sealed class GameServiceClient(
                     StringComparison.Ordinal)
                 && response.LastHeartbeatAt != default
                 && response.OnlineUntil > response.LastHeartbeatAt
-                && response.SessionLeaseSeconds > 0,
+                && response.SessionLeaseSeconds > 0
+                && response.SessionLeaseEpoch > 0
+                && response.SessionChanges is not null
+                && response.SessionChanges.All(IsValidSessionChange),
             cancellationToken);
     }
 
@@ -294,19 +297,19 @@ public sealed class GameServiceClient(
             cancellationToken);
     }
 
-    // Renews the leases of one worker runtime's sessions in one request. GameService answers every
-    // session on its own, in the request's order: its renewed lease or its refusal.
-    public Task<GameServiceResult<SimulationSessionHeartbeatResponse>>
-        HeartbeatSimulationSessionsAsync(
+    // Compares the complete list of one worker runtime's sessions with what GameService holds. The
+    // answer names only the sessions that differ.
+    public Task<GameServiceResult<SimulationSessionComparisonResponse>>
+        CompareSimulationSessionsAsync(
             string workerId,
-            SimulationSessionHeartbeatRequest request,
+            SimulationSessionComparisonRequest request,
             CancellationToken cancellationToken)
     {
-        return PostAsync<SimulationSessionHeartbeatRequest, SimulationSessionHeartbeatResponse>(
-            "GameService.HeartbeatSimulationSessions",
-            $"/api/simulation-workers/{Uri.EscapeDataString(workerId)}/session-heartbeat",
+        return PostAsync<SimulationSessionComparisonRequest, SimulationSessionComparisonResponse>(
+            "GameService.CompareSimulationSessions",
+            $"/api/simulation-workers/{Uri.EscapeDataString(workerId)}/session-comparison",
             request,
-            response => IsValidSessionHeartbeat(response, workerId, request),
+            response => IsValidSessionComparison(response, request),
             cancellationToken);
     }
 
@@ -763,7 +766,8 @@ public sealed class GameServiceClient(
             && !string.IsNullOrWhiteSpace(response.SimulationSessionToken)
             && response.TransportKey is { Length: RealtimeTransportKeys.TransportKeySize }
             && response.SessionExpiresAt != default
-            && response.SessionLeaseDurationMilliseconds > 0
+            // Only a development bot lives outside the runtime's session lease.
+            && (response.IsSyntheticBot ? response.SessionLeaseEpoch is null : response.SessionLeaseEpoch > 0)
             && IsValidCarryState(
                 response.ItemStateRevision,
                 response.CarriedWeight,
@@ -865,45 +869,39 @@ public sealed class GameServiceClient(
                 && !string.IsNullOrWhiteSpace(choice.Option));
     }
 
-    // One answer per requested session in its order, each either a renewed lease of that session
-    // on this worker runtime or a refusal with a code.
-    private static bool IsValidSessionHeartbeat(
-        SimulationSessionHeartbeatResponse response,
-        string workerId,
-        SimulationSessionHeartbeatRequest request)
+    // At most one difference per listed session, each either a refusal with a code or facts or an
+    // item state that differ.
+    private static bool IsValidSessionComparison(
+        SimulationSessionComparisonResponse response,
+        SimulationSessionComparisonRequest request)
     {
-        if (response.Sessions is null || response.Sessions.Count != request.Sessions.Count)
+        if (response.Differences is null || response.Differences.Count > request.Sessions.Count)
         {
             return false;
         }
 
-        for (var index = 0; index < request.Sessions.Count; index++)
-        {
-            var result = response.Sessions[index];
-            if (result is null
-                || result.SimulationSessionId != request.Sessions[index].SimulationSessionId
-                || (result.Lease is null) == (result.Error is null))
-            {
-                return false;
-            }
+        var unnamed = request.Sessions.Select(session => session.SimulationSessionId).ToHashSet();
+        return response.Differences.All(difference => difference is not null
+            && unnamed.Remove(difference.SimulationSessionId)
+            && (difference.Error is null) == (difference.Facts is not null || difference.ItemState is not null)
+            && (difference.Error is null || !string.IsNullOrWhiteSpace(difference.Error.Code))
+            && (difference.Facts is null || AreValidSessionFacts(difference.Facts))
+            && (difference.ItemState is not { } itemState
+                || (IsValidCarryState(itemState.ItemStateRevision, itemState.CarriedWeight, itemState.CarryCapacity)
+                    && IsValidEquipment(itemState.Equipment))));
+    }
 
-            if (result.Error is not null && string.IsNullOrWhiteSpace(result.Error.Code))
-            {
-                return false;
-            }
+    private static bool IsValidSessionChange(SimulationSessionChange change)
+    {
+        return change is { Facts: not null, Revision: > 0, SessionGeneration: > 0 }
+            && change.SimulationSessionId != Guid.Empty
+            && AreValidSessionFacts(change.Facts);
+    }
 
-            if (result.Lease is { } lease
-                && (lease.SimulationSessionId != result.SimulationSessionId
-                    || lease.Released
-                    || !string.Equals(lease.WorkerId, workerId, StringComparison.Ordinal)
-                    || !string.Equals(lease.WorkerRuntimeId, request.RuntimeId, StringComparison.Ordinal)
-                    || !IsValidSimulationSessionLease(lease)))
-            {
-                return false;
-            }
-        }
-
-        return true;
+    private static bool AreValidSessionFacts(SimulationSessionFacts facts)
+    {
+        return facts.BlockRevision >= 0
+            && (facts.AccountSessionEnded is null || GameServiceOutcome.EndsAccountSession(facts.AccountSessionEnded));
     }
 
     private static bool IsValidSimulationSessionLease(
@@ -915,8 +913,6 @@ public sealed class GameServiceClient(
             && !string.IsNullOrWhiteSpace(response.WorkerId)
             && !string.IsNullOrWhiteSpace(response.WorkerRuntimeId)
             && response.ExpiresAt != default
-            && (response.Released || response.LeaseDurationMilliseconds > 0)
-            && (response.AccountSessionEnded is null || GameServiceOutcome.EndsAccountSession(response.AccountSessionEnded))
             && IsValidCarryState(
                 response.ItemStateRevision,
                 response.CarriedWeight,

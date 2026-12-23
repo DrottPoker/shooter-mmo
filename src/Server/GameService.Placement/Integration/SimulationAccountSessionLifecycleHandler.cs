@@ -6,9 +6,10 @@ namespace Mmorpg.GameService.Placement.Integration;
 
 // Ends simulation access in the same transaction that ends the account session. A pending join
 // ticket of the ended session is consumed. A simulation session is not released but marked: the
-// character's body stays in the world its full time on the worker, which renews the lease and
-// releases it when the body goes, while everything a client asks for on the session is refused
-// and the worker ends the connection at the next session heartbeat, or at the first refusal.
+// character's body stays in the world its full time on the worker, which releases the session when
+// the body goes, while everything a client asks for on the session is refused. The worker ends the
+// connection when its next registry heartbeat names the change, or at the first refusal, and
+// SocialService hears of the account too.
 internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSessionLifecycleHandler
 {
     public async Task OnSessionsReplacedAsync(
@@ -19,11 +20,15 @@ internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSession
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(sessionsReplaced);
 
-        const string markSimulationSessionsSql = """
-            update character_simulation_sessions
-            set account_session_ended_at = coalesce(account_session_ended_at, now())
-            where account_id = @AccountId
-              and released_at is null;
+        var markSimulationSessionsSql = $"""
+            with marked_session as (
+                update character_simulation_sessions
+                set account_session_ended_at = coalesce(account_session_ended_at, now())
+                where account_id = @AccountId
+                  and released_at is null
+                returning id
+            )
+            {SimulationSessionNotes.NoteSql("select id from marked_session")};
             """;
 
         await scope.Connection.ExecuteAsync(new CommandDefinition(
@@ -45,6 +50,7 @@ internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSession
             new { sessionsReplaced.AccountId },
             scope.Transaction,
             cancellationToken: cancellationToken));
+        await SocialAccountChanges.NoteAsync(scope, sessionsReplaced.AccountId, cancellationToken);
     }
 
     public async Task OnSessionRevokedAsync(
@@ -55,10 +61,14 @@ internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSession
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(sessionRevoked);
 
-        const string markSimulationSessionsSql = """
-            update character_simulation_sessions
-            set account_session_ended_at = coalesce(account_session_ended_at, now())
-            where account_session_id = @SessionId and released_at is null;
+        var markSimulationSessionsSql = $"""
+            with marked_session as (
+                update character_simulation_sessions
+                set account_session_ended_at = coalesce(account_session_ended_at, now())
+                where account_session_id = @SessionId and released_at is null
+                returning id
+            )
+            {SimulationSessionNotes.NoteSql("select id from marked_session")};
             """;
 
         await scope.Connection.ExecuteAsync(new CommandDefinition(
@@ -79,5 +89,6 @@ internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSession
             new { SessionId = sessionRevoked.AccountSessionId },
             scope.Transaction,
             cancellationToken: cancellationToken));
+        await SocialAccountChanges.NoteAsync(scope, sessionRevoked.AccountId, cancellationToken);
     }
 }

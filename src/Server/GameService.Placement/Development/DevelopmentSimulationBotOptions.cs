@@ -53,9 +53,10 @@ public sealed record DevelopmentSimulationBotOptions(
             errors.Add($"{SectionName}:JoinTicketLifetimeSeconds must be between 5 and 300.");
         }
 
-        if (sessionLeaseLifetimeSeconds is < 10 or > 300)
+        // The worker names its bots about once a minute, so one lost comparison never ends them.
+        if (sessionLeaseLifetimeSeconds is < 130 or > 300)
         {
-            errors.Add($"{SectionName}:SessionLeaseLifetimeSeconds must be between 10 and 300.");
+            errors.Add($"{SectionName}:SessionLeaseLifetimeSeconds must be between 130 and 300.");
         }
 
         if (reservedPlayerConnections is < 0 or > 1_000)

@@ -11,7 +11,7 @@ namespace Mmorpg.Client.Core
     {
         [SerializeField] private int requestTimeoutSeconds = 10;
         [SerializeField] private int realtimeTimeoutSeconds = 10;
-        [SerializeField] private int sessionValidationIntervalSeconds = 5;
+        [SerializeField] private int sessionValidationIntervalSeconds = 30;
 
         // From the last World packet to character select, independent of the worker's body timer.
         [SerializeField] private int reconnectWindowSeconds = ClientSettings.DefaultReconnectWindowSeconds;

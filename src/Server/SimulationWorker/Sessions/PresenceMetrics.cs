@@ -30,6 +30,11 @@ public sealed class PresenceMetrics : IDisposable
     public const string CheckpointSkipped = "skipped";
     public const string CheckpointFailed = "failed";
 
+    // What a comparison of the worker's sessions with GameService found.
+    public const string ComparisonAgreed = "agreed";
+    public const string ComparisonRepaired = "repaired";
+    public const string ComparisonFailed = "failed";
+
     // How a session ended on the worker without GameService's release.
     public const string SessionLeaseExpired = "lease_expired";
     public const string SessionInvalidated = "invalidated";
@@ -43,7 +48,7 @@ public sealed class PresenceMetrics : IDisposable
     private readonly Counter<long> bodiesEnded;
     private readonly Counter<long> reconnects;
     private readonly Counter<long> checkpointStates;
-    private readonly Counter<long> heartbeatRounds;
+    private readonly Counter<long> sessionComparisons;
     private readonly Counter<long> sessionsEnded;
     private readonly Counter<long> releases;
     private readonly Counter<long> joinsRefused;
@@ -62,7 +67,7 @@ public sealed class PresenceMetrics : IDisposable
         bodiesEnded = meter.CreateCounter<long>("simulation_worker.presence.bodies_ended");
         reconnects = meter.CreateCounter<long>("simulation_worker.presence.reconnects");
         checkpointStates = meter.CreateCounter<long>("simulation_worker.presence.checkpoint_states");
-        heartbeatRounds = meter.CreateCounter<long>("simulation_worker.presence.session_heartbeat_rounds");
+        sessionComparisons = meter.CreateCounter<long>("simulation_worker.presence.session_comparisons");
         sessionsEnded = meter.CreateCounter<long>("simulation_worker.presence.sessions_ended_locally");
         releases = meter.CreateCounter<long>("simulation_worker.presence.releases");
         joinsRefused = meter.CreateCounter<long>("simulation_worker.presence.joins_refused");
@@ -104,10 +109,9 @@ public sealed class PresenceMetrics : IDisposable
         Volatile.Write(ref oldestUnsavedTimestamp, timestamp ?? 0);
     }
 
-    // A heartbeat round that had sessions to renew, and whether every request of it went through.
-    public void RecordHeartbeatRound(bool renewed)
+    public void RecordSessionComparison(string outcome)
     {
-        heartbeatRounds.Add(1, new KeyValuePair<string, object?>("outcome", renewed ? "renewed" : "failed"));
+        sessionComparisons.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
     }
 
     // A session that the worker ended locally: its lease ran out, or it was invalidated.

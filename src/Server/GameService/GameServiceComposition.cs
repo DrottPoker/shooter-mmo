@@ -30,6 +30,7 @@ internal static class GameServiceComposition
     [
         typeof(IAccountSessionLifecycleHandler),
         typeof(IAccountSessionReferences),
+        typeof(IChatMuteHandler),
         typeof(ICharacterLifecycleHandler),
         typeof(ICharacterPreviewEquipment),
         typeof(ISimulationCharacterStateProvider),

@@ -16,13 +16,12 @@ internal sealed class SimulationPresence : ISimulationPresence
 
         return scope.Connection.QuerySingleOrDefaultAsync<Guid?>(
             new CommandDefinition(
-                """
-                select character_id
-                from character_simulation_sessions
-                where character_id = any(@CharacterIds)
-                  and released_at is null
-                  and expires_at > now()
-                order by character_id
+                $"""
+                select simulation_session.character_id
+                from character_simulation_sessions simulation_session
+                where simulation_session.character_id = any(@CharacterIds)
+                  and {SimulationSessionLeaseSql.IsLive("simulation_session")}
+                order by simulation_session.character_id
                 limit 1;
                 """,
                 new { CharacterIds = characterIds.ToArray() },

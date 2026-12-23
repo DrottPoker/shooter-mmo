@@ -4,10 +4,11 @@ using Mmorpg.GameService.Platform.Retention;
 
 namespace Mmorpg.GameService.Placement.Retention;
 
-// Simulation sessions that ended: released, or unreleased with an expired lease, counted from the
-// release or the expiry. A live session never ends before now, so it is never due. A session that a
-// join ticket still names waits for the ticket, whose key would refuse the delete. A due row cannot
-// change into a live one, and a join that releases an expired session first is seen by the lock's
+// Simulation sessions that ended: released, or unreleased and no longer live, counted from the
+// release or from the lease end that the session started with. That lease end passes while a player
+// stays in the World, so an unreleased session is due only when it is not live. A session that a
+// join ticket still names waits for the ticket, whose key would refuse the delete. A session that
+// is not live never comes alive again, and a join that releases it first is seen by the lock's
 // recheck of the row, so one statement may lock and decide.
 internal sealed class SimulationSessionRetentionTask : IRetentionTask
 {
@@ -21,13 +22,14 @@ internal sealed class SimulationSessionRetentionTask : IRetentionTask
         CancellationToken cancellationToken)
     {
         var row = await scope.Connection.QuerySingleAsync<RetentionBatchRow>(new CommandDefinition(
-            """
+            $"""
             with due as (
                 select simulation_session.id,
                        coalesce(simulation_session.released_at, simulation_session.expires_at) as ended_at
                 from character_simulation_sessions simulation_session
                 where coalesce(simulation_session.released_at, simulation_session.expires_at)
                       < now() - make_interval(secs => @WindowSeconds)
+                  and not {SimulationSessionLeaseSql.IsLive("simulation_session")}
                   and not exists (
                       select 1
                       from simulation_join_tickets ticket

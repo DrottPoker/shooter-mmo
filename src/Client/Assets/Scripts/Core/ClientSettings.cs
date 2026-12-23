@@ -4,8 +4,9 @@ namespace Mmorpg.Client.Core
 {
     // The client settings that the bootstrap reads once at start: the environment and the build
     // stamp of this client, where GameService is, the request and realtime timeouts from the
-    // configuration, how often the account session is checked, and how long the client tries to
-    // restore a lost connection. They never change afterwards.
+    // configuration, how often the client checks the account session while it has no connection
+    // that would end with it, and how long the client tries to restore a lost connection. They
+    // never change afterwards.
     public sealed class ClientSettings
     {
         // Includes the initial silence before the first retry.

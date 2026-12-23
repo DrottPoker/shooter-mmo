@@ -6,9 +6,36 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
     ILogger<SocialMaintenance> log) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(HeartbeatsAsync(stoppingToken), FiltersAsync(stoppingToken), RetentionAsync(stoppingToken));
+        Task.WhenAll(ChangesAsync(stoppingToken), ChecksAsync(stoppingToken), FiltersAsync(stoppingToken),
+            RetentionAsync(stoppingToken));
 
-    private async Task HeartbeatsAsync(CancellationToken ct)
+    // One request for all connections. GameService names a change until it is confirmed, so the
+    // exchange after a missed one, or after a restart of either service, brings it all.
+    private async Task ChangesAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        do
+        {
+            try
+            {
+                bool more;
+                do
+                {
+                    var confirmed = hub.Confirmations();
+                    var sent = Environment.TickCount64;
+                    more = hub.Learn(await game.ChangesAsync(confirmed, ct), confirmed, sent);
+                }
+                while (more);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning("Social changes missed ({Failure})", error.GetType().Name);
+            }
+        }
+        while (await timer.WaitForNextTickAsync(ct));
+    }
+
+    private async Task ChecksAsync(CancellationToken ct)
     {
         var pending = new List<Task>();
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
@@ -39,7 +66,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
         }
         catch (Exception error)
         {
-            log.LogWarning("Social heartbeat missed ({Failure})", error.GetType().Name);
+            log.LogWarning("Social session check missed ({Failure})", error.GetType().Name);
         }
 
         hub.Apply(batch, result, sent);

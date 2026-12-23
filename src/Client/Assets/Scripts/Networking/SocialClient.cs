@@ -79,6 +79,10 @@ namespace Mmorpg.Client.Networking
         private ShardVisit visit;
         public event Action Changed;
         public event Action<string> ShardAccepted;
+
+        // GameService refused a ticket because the account session ended. SocialService closes the
+        // connection when that happens, so the ticket for the next one is what finds out.
+        public event Action<ApiError> AccountSessionRefused;
         public string CurrentShardId => session?.ActiveSimulationSession?.shardId;
         public string CurrentCharacterId => session?.ActiveSimulationSession?.characterId ?? session?.SelectedCharacter?.id;
         public string CurrentWorldSession => session?.ActiveSimulationSession?.simulationSessionId;
@@ -182,7 +186,14 @@ namespace Mmorpg.Client.Networking
             while (session.IsAuthenticated)
             {
                 string ticket = null;
-                yield return api.CreateSocialTicket(url, session.SessionToken, result => ticket = result.ticket, _ => { });
+                ApiError refusal = null;
+                yield return api.CreateSocialTicket(url, session.SessionToken, result => ticket = result.ticket, error => refusal = error);
+                if (refusal != null && refusal.IsUnauthorized)
+                {
+                    AccountSessionRefused?.Invoke(refusal);
+                    yield break;
+                }
+
                 if (!string.IsNullOrEmpty(ticket))
                 {
                     lifetime = new CancellationTokenSource();

@@ -15,7 +15,7 @@ public static class PlacementSql
             """;
     }
 
-    // True while the character has an unreleased, unexpired simulation session lease.
+    // True while the character has a live simulation session.
     public static string HasActiveSimulationSession(string characterIdExpression)
     {
         return $"""
@@ -23,8 +23,7 @@ public static class PlacementSql
                 select 1
                 from character_simulation_sessions placement_sql_session
                 where placement_sql_session.character_id = {characterIdExpression}
-                  and placement_sql_session.released_at is null
-                  and placement_sql_session.expires_at > now())
+                  and {SimulationSessionLeaseSql.IsLive("placement_sql_session")})
             """;
     }
 }

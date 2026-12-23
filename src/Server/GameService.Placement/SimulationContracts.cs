@@ -44,7 +44,11 @@ internal sealed record SimulationWorkerHeartbeatRequest(
     string? AbilityCatalogRevision = null,
     // ServiceContract.Version of the worker; a heartbeat of another version, or of none, is refused.
     int? ServiceContractVersion = null,
-    int? CompatibleProtocolVersion = null);
+    int? CompatibleProtocolVersion = null)
+{
+    // The session changes of earlier answers that the worker has applied, by their revision.
+    public SimulationSessionChangeConfirmation[]? ConfirmedSessionChanges { get; init; }
+}
 
 internal sealed record SimulationWorkerHeartbeatResponse(
     string WorkerId,
@@ -66,9 +70,40 @@ internal sealed record SimulationWorkerHeartbeatResponse(
     string AbilityCatalogRevision,
     DateTime LastHeartbeatAt,
     DateTime OnlineUntil,
-    // The lease of every simulation session of this Shard, which the worker checks against its
-    // own timing settings.
-    int SessionLeaseSeconds);
+    // The lease that every simulation session of this worker runtime lives on, counted from when
+    // the worker sent the heartbeat, which the worker checks against its own timing settings.
+    int SessionLeaseSeconds,
+    // Which lease of this worker it is. It grows when a new lease begins, after the one before ran
+    // out or was taken over, and then GameService has released every session of an earlier epoch.
+    long SessionLeaseEpoch)
+{
+    // What changed for the worker's sessions and it has not confirmed, the oldest first. An answer
+    // names at most SimulationSessionChangeFeed.MaximumChanges; the next ones carry the rest.
+    public SimulationSessionChange[] SessionChanges { get; init; } = [];
+}
+
+internal sealed record SimulationSessionChangeConfirmation(Guid SimulationSessionId, long Revision);
+
+// The current facts of a session that changed, and the generation of the session they are true for:
+// a reconnect starts a new generation with an account session of its own. The worker confirms the
+// revision once it applied the facts to that generation, and gets them again until then.
+internal sealed record SimulationSessionChange(
+    Guid SimulationSessionId,
+    long Revision,
+    long SessionGeneration,
+    SimulationSessionFacts Facts);
+
+// What a worker must know about a session and cannot see itself.
+internal sealed record SimulationSessionFacts(
+    // How the session's account session ended, account_session_replaced or account_session_ended,
+    // or null while it is valid. The session goes on: the worker ends the connection and keeps the
+    // character's body.
+    string? AccountSessionEnded,
+    DateTime? ChatMutedUntil,
+    string? ChatMuteReason,
+    long BlockRevision,
+    // Null when the worker already has this revision.
+    Guid[]? BlockedAccounts);
 
 internal sealed record SimulationWorkerOfflineRequest(string? RuntimeId);
 
@@ -141,9 +176,9 @@ internal sealed record ConsumedSimulationJoinTicketResponse(
 
     public string? ChatMuteReason { get; init; }
 
-    // The lease duration lets the worker set a deadline on its own clock, so clock
-    // differences between the worker and the database never move the deadline.
-    public long SessionLeaseDurationMilliseconds { get; init; }
+    // The lease of the worker that the session lives on; null for a development bot, whose session
+    // GameService keeps in memory while the session comparison names it.
+    public long? SessionLeaseEpoch { get; init; }
 
     // How many times GameService issued the session's token: it grows with every reconnect's
     // consumption of a ticket, which rotates the token, so of two joins of one session the one with
@@ -318,37 +353,44 @@ internal sealed record SimulationSessionCredentialRequest(
     string? WorkerRuntimeId,
     string? SessionToken);
 
-// The heartbeat of a worker runtime's simulation sessions: each session with the token that
-// proves it, as the release proves it.
-internal sealed record SimulationSessionHeartbeatRequest(
+// The complete list of the simulation sessions that a worker runtime holds, with what it knows
+// about each.
+internal sealed record SimulationSessionComparisonRequest(
     string? RuntimeId,
-    SimulationSessionHeartbeatEntry[]? Sessions);
+    SimulationSessionComparisonEntry[]? Sessions);
 
-internal sealed record SimulationSessionHeartbeatEntry(Guid SimulationSessionId, string? SessionToken)
+// A session with the token that proves it, as the release proves it.
+internal sealed record SimulationSessionComparisonEntry(Guid SimulationSessionId, string? SessionToken)
 {
+    public long ItemStateRevision { get; init; }
+
     public long BlockRevision { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public bool AccountSessionEnded { get; init; }
 }
 
-// One answer per session of a heartbeat, in the request's order.
-internal sealed record SimulationSessionHeartbeatResponse(SimulationSessionHeartbeatResult[] Sessions);
+// The sessions of the list that the worker must change. It names no session that agrees.
+internal sealed record SimulationSessionComparisonResponse(SimulationSessionDifference[] Differences);
 
-// The renewed lease of one session, or why it was not renewed: invalid_simulation_session for a
-// session that is released, expired, not the worker runtime's, or proved by another token.
-internal sealed record SimulationSessionHeartbeatResult(
-    Guid SimulationSessionId,
-    SimulationSessionLeaseResponse? Lease,
-    ErrorResponse? Error)
+// Error is invalid_simulation_session for a session that is released, not live, not the worker
+// runtime's, or proved by another token. Otherwise Facts and ItemState hold what differs.
+internal sealed record SimulationSessionDifference(Guid SimulationSessionId)
 {
-    public static SimulationSessionHeartbeatResult Renewed(SimulationSessionLeaseResponse lease)
-    {
-        return new SimulationSessionHeartbeatResult(lease.SimulationSessionId, lease, null);
-    }
+    public ErrorResponse? Error { get; init; }
 
-    public static SimulationSessionHeartbeatResult Refused(Guid simulationSessionId, ErrorResponse error)
-    {
-        return new SimulationSessionHeartbeatResult(simulationSessionId, null, error);
-    }
+    public SimulationSessionFacts? Facts { get; init; }
+
+    public SimulationSessionItemState? ItemState { get; init; }
 }
+
+// The carry state of a session's character and what it has equipped at that revision.
+internal sealed record SimulationSessionItemState(
+    long ItemStateRevision,
+    long CarriedWeight,
+    long CarryCapacity,
+    IReadOnlyList<SimulationEquippedItem> Equipment);
 
 internal sealed record SimulationSessionLeaseResponse(
     Guid SimulationSessionId,
@@ -362,26 +404,9 @@ internal sealed record SimulationSessionLeaseResponse(
     long CarryCapacity,
     bool Released)
 {
-    // The lease duration lets the worker set a deadline on its own clock, so clock
-    // differences between the worker and the database never move the deadline.
-    public long LeaseDurationMilliseconds { get; init; }
-
     // What the character has equipped at ItemStateRevision.
     public IReadOnlyList<SimulationEquippedItem> Equipment { get; init; } = [];
 
     // Whether a release stored the final state it carried.
     public bool FinalStateSaved { get; init; }
-
-    // A heartbeat's code for how the session's account session ended, account_session_replaced or
-    // account_session_ended, or null while it is valid. The session goes on: the worker ends the
-    // connection and keeps the character's body.
-    public string? AccountSessionEnded { get; init; }
-
-    public long BlockRevision { get; init; }
-
-    public Guid[]? BlockedAccounts { get; init; }
-
-    public DateTime? ChatMutedUntil { get; init; }
-
-    public string? ChatMuteReason { get; init; }
 }

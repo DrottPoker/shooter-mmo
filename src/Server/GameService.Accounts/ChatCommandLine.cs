@@ -1,4 +1,6 @@
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Platform.Database;
 using Npgsql;
 
 namespace Mmorpg.GameService.Accounts;
@@ -32,12 +34,21 @@ public static class ChatCommandLine
             where id = @AccountId;
             """;
         await using var connection = await services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync();
-        if (await connection.ExecuteAsync(sql, new { AccountId = accountId, Minutes = minutes, Reason = mute ? args[3] : null }) != 1)
+        await using var transaction = await connection.BeginTransactionAsync();
+        if (await connection.ExecuteAsync(
+            sql,
+            new { AccountId = accountId, Minutes = minutes, Reason = mute ? args[3] : null },
+            transaction) != 1)
         {
             await Console.Error.WriteLineAsync("Account not found.");
             return 1;
         }
 
+        await services.GetRequiredService<IChatMuteHandler>().OnChatMuteChangedAsync(
+            new PostgresTransactionScope(connection, transaction),
+            accountId,
+            CancellationToken.None);
+        await transaction.CommitAsync();
         await Console.Out.WriteLineAsync(mute ? "Chat mute set." : "Chat mute lifted.");
         return 0;
     }

@@ -3,16 +3,6 @@ using Mmorpg.SimulationWorker.GameServiceApi;
 
 namespace Mmorpg.SimulationWorker.Sessions;
 
-// How long a session's lease lasts and when it started, on the monotonic clock of the store that
-// holds the session. The worker ends a lease by the time that passed since the request was sent,
-// so a step of the host's wall clock neither drops every session at once nor extends a lease
-// beyond the one GameService keeps.
-public readonly record struct SessionLease(long StartedTimestamp, TimeSpan Duration)
-{
-    // A lease without a length was never granted.
-    public bool IsSet => Duration > TimeSpan.Zero;
-}
-
 public sealed record ActiveSimulationSession(
     Guid SimulationSessionId,
     string SimulationSessionToken,
@@ -54,20 +44,14 @@ public sealed record ActiveSimulationSession(
     // 0 when GameService gives none, as for a development bot, and then nothing is ordered.
     public long Generation { get; init; }
 
-    // The lease that decides whether the session is still current. SessionExpiresAt is only what
-    // the client is told. A session that arrives without a lease gets one from SessionExpiresAt
-    // when the store registers it, the only place where a wall clock time becomes a lease.
-    public SessionLease Lease { get; init; }
+    // The epoch of the worker runtime's session lease that the session lives on. The store that
+    // holds the session keeps that lease, which decides whether the session is current;
+    // SessionExpiresAt is only what the client is told. Null for a development bot, whose lease
+    // GameService keeps apart.
+    public long? LeaseEpoch { get; init; }
 
-    // requestedAt and requestedTimestamp are when the consume request was sent, on the worker's wall
-    // clock and on the clock of the store that will hold the session, so the local deadline counts
-    // from the send time and never outlives the database lease.
-    public static ActiveSimulationSession FromJoinTicket(
-        ConsumedSimulationJoinTicketResponse ticket,
-        DateTime requestedAt,
-        long? requestedTimestamp = null)
+    public static ActiveSimulationSession FromJoinTicket(ConsumedSimulationJoinTicketResponse ticket)
     {
-        var duration = TimeSpan.FromMilliseconds(ticket.SessionLeaseDurationMilliseconds);
         return new ActiveSimulationSession(
             ticket.SimulationSessionId,
             ticket.SimulationSessionToken,
@@ -79,7 +63,7 @@ public sealed record ActiveSimulationSession(
             ticket.WorkerId,
             ticket.WorkerRuntimeId,
             DateTime.UtcNow,
-            requestedAt + duration,
+            ticket.SessionExpiresAt,
             new PlayerCarryState(
                 ticket.ItemStateRevision,
                 ticket.CarriedWeight,
@@ -96,7 +80,7 @@ public sealed record ActiveSimulationSession(
             SavedState = ticket.SavedState,
             Progression = ticket.Progression,
             Generation = ticket.SessionGeneration,
-            Lease = new SessionLease(requestedTimestamp ?? TimeProvider.System.GetTimestamp(), duration)
+            LeaseEpoch = ticket.SessionLeaseEpoch
         };
     }
 }

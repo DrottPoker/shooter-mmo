@@ -222,6 +222,7 @@ namespace Mmorpg.Client.App
             simulationClient.Initialize(clientSession.Settings);
             notices = new ClientNotices(() => Time.realtimeSinceStartup);
             sessionRecovery = new ClientSessionRecovery(clientSession, simulationClient.Session, notices);
+            socialClient.AccountSessionRefused += error => sessionRecovery.ReturnToLoginIfUnauthorized(error);
             worldExit = new WorldExit(clientSession, simulationClient.Session, sessionRecovery, notices);
             reconnect = new WorldReconnect(
                 clientSession,
@@ -787,14 +788,17 @@ namespace Mmorpg.Client.App
 
         private IEnumerator MonitorAccountSessionRoutine()
         {
-            var wait = new WaitForSecondsRealtime(
-                clientSession.Settings.SessionValidationIntervalSeconds);
+            var check = new AccountSessionCheck(clientSession.Settings.SessionValidationIntervalSeconds);
+            var wait = new WaitForSecondsRealtime(1f);
             while (true)
             {
                 yield return wait;
 
                 var token = clientSession.SessionToken;
-                if (string.IsNullOrWhiteSpace(token))
+                if (!check.IsDue(
+                    Time.realtimeSinceStartup,
+                    !string.IsNullOrWhiteSpace(token),
+                    simulationClient.Session.IsJoined || socialClient.Connected))
                 {
                     continue;
                 }

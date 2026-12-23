@@ -44,7 +44,7 @@ internal sealed class DevelopmentSimulationBotPlacementService(
                 where simulation_session.simulation_worker_id = worker.id
                   and simulation_session.worker_runtime_id = worker.runtime_id
                   and simulation_session.released_at is null
-                  and simulation_session.expires_at > now()
+                  and worker.session_lease_expires_at > now()
             ) session_usage
             cross join lateral (
                 select count(*)::integer as pending_tickets

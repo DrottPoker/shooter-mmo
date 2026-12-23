@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Http;
@@ -93,12 +94,12 @@ internal static class SimulationEndpoints
             return result.ToHttpResult();
         }).RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy);
 
-        // The leases of a worker runtime's sessions, in one batch, each session answered on its own.
-        workerGroup.MapPost("/{workerId}/session-heartbeat", async (
+        // The complete list of a worker runtime's sessions, in one request.
+        workerGroup.MapPost("/{workerId}/session-comparison", async (
             string workerId,
-            SimulationSessionHeartbeatRequest request,
+            SimulationSessionComparisonRequest request,
             ClaimsPrincipal principal,
-            SimulationSessionService simulationSessionService,
+            SimulationSessionComparisonService comparisonService,
             CancellationToken cancellationToken) =>
         {
             if (!string.Equals(
@@ -106,18 +107,19 @@ internal static class SimulationEndpoints
                     principal.GetSimulationWorkerId(),
                     StringComparison.Ordinal))
             {
-                return ServiceResult<SimulationSessionHeartbeatResponse>.Forbidden(
+                return ServiceResult<SimulationSessionComparisonResponse>.Forbidden(
                     "service_worker_mismatch",
-                    "The authenticated simulation worker cannot heartbeat the sessions of another worker identity.")
+                    "The authenticated simulation worker cannot compare the sessions of another worker identity.")
                     .ToHttpResult();
             }
 
-            var result = await simulationSessionService.HeartbeatAsync(
+            var result = await comparisonService.CompareAsync(
                 workerId,
                 request,
                 cancellationToken);
             return result.ToHttpResult();
-        }).RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy);
+        }).RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy)
+            .WithMetadata(new RequestSizeLimitAttribute(SimulationSessionComparisonService.MaximumRequestBytes));
 
         // The changed character states of a worker runtime's sessions, in one batch.
         workerGroup.MapPost("/{workerId}/checkpoint", async (
