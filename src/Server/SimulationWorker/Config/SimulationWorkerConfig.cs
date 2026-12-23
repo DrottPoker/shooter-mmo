@@ -29,7 +29,8 @@ public sealed record SimulationWorkerConfig(
     int SnapshotRateHz,
     MovementSimulationSettings MovementSimulation,
     MovementSpawnConfig MovementSpawn,
-    Uri GameServiceBaseUrl,
+    // Every GameService process that the worker may call, one or several.
+    IReadOnlyList<Uri> GameServiceAddresses,
     TimeSpan GameServiceTimeout,
     string GameServiceSecret,
     // How often the worker compares its complete session list with GameService.
@@ -901,7 +902,19 @@ public sealed record SimulationWorkerConfig(
             errors.Add("The selected World manifest spawn must be inside its movement bounds.");
         }
 
-        var parsedGameServiceUrl = ParseHttpUri(gameServiceUrl, "SimulationWorker:GameServiceBaseUrl", errors);
+        IReadOnlyList<Uri>? gameServiceAddresses = null;
+        if (gameServiceUrl is not null
+            && !ServiceAddresses.TryParse(gameServiceUrl, out gameServiceAddresses, out var addressProblem))
+        {
+            errors.Add($"SimulationWorker:GameServiceBaseUrl {addressProblem}");
+        }
+
+        if (gameServiceAddresses is { Count: > 1 }
+            && TimeSpan.FromSeconds(authTimeoutSeconds) <= ServiceEndpointPool.ConnectTimeout)
+        {
+            errors.Add(
+                $"SimulationWorker:GameServiceTimeoutSeconds must be more than {ServiceEndpointPool.ConnectTimeout.TotalSeconds:0} with several addresses in SimulationWorker:GameServiceBaseUrl, so a call that finds no connection to one process still reaches another.");
+        }
 
         if (gameServiceSecret is not null && gameServiceSecret.Length < 32)
         {
@@ -937,7 +950,7 @@ public sealed record SimulationWorkerConfig(
             snapshotRateHz,
             movementSimulation!,
             new MovementSpawnConfig(spawnX, spawnY, spawnZ, spawnYaw),
-            parsedGameServiceUrl!,
+            gameServiceAddresses!,
             TimeSpan.FromSeconds(authTimeoutSeconds),
             gameServiceSecret!,
             TimeSpan.FromSeconds(sessionComparisonSeconds),
@@ -1032,9 +1045,9 @@ public sealed record SimulationWorkerConfig(
                 "SimulationWorker:AdvertisedHost is a wildcard address, which no client can connect to; outside the Development environment it must be the address or name that clients reach this worker at.");
         }
 
-        if (GameServiceBaseUrl.Scheme == Uri.UriSchemeHttp
-            && IPAddress.TryParse(GameServiceBaseUrl.IdnHost, out var address)
-            && !IsPrivateAddress(address))
+        if (GameServiceAddresses.Any(url => url.Scheme == Uri.UriSchemeHttp
+            && IPAddress.TryParse(url.IdnHost, out var address)
+            && !IsPrivateAddress(address)))
         {
             errors.Add(
                 "SimulationWorker:GameServiceBaseUrl is plain HTTP to a public address, which would send the worker secret in the clear; use HTTPS, or an address on a private network.");
@@ -1177,24 +1190,6 @@ public sealed record SimulationWorkerConfig(
         }
 
         return parsed;
-    }
-
-    private static Uri? ParseHttpUri(string? value, string key, ICollection<string> errors)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-            || string.IsNullOrWhiteSpace(uri.Host))
-        {
-            errors.Add($"{key} must be an absolute HTTP or HTTPS URL.");
-            return null;
-        }
-
-        return uri;
     }
 }
 

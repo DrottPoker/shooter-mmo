@@ -10,8 +10,9 @@ that it scales too. How many players one Shard holds is another question, in
 
 The design is decided and built in the order of
 [Delivery Steps](#delivery-steps). Step 1, [Less Repeated
-Traffic](#less-repeated-traffic), is implemented; nothing after it is. The [rules
-for new systems](#rules-for-new-systems) already apply.
+Traffic](#less-repeated-traffic), and step 2, [Several GameService
+Processes](#several-gameservice-processes), are implemented; nothing after them
+is. The [rules for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
 [managed database service](#managed-databases). Nothing is built for them now,
@@ -346,6 +347,30 @@ decide how many players a group can hold.
 - **Checkpoints** stay. They are saved in batches of up to 500 players, and they
   bound what a crash can cost.
 
+## Several GameService Processes
+
+**Implemented**, as [Service
+Features](SERVICE_FEATURES.md#several-gameservice-processes) describes in detail.
+A group runs two or more processes on its database, so that one can stop, crash
+or be replaced while everyone plays on. It is not a way to more players: the
+database is shared, and it is what fills up.
+
+- **The callers choose.** Workers and SocialService hold the address of every
+  process and pick one per call. There is no internal load balancer, which would
+  be one more part that can stop, and which cannot know whether a call that was
+  cut off may be sent again. Only the caller knows that.
+- **Each call says whether it may be repeated**, and why that is safe: it reads,
+  it has an operation id, or it sets a state. The two calls that consume a ticket
+  are never repeated.
+- **Nothing in memory that another process needs.** The processes find each
+  other only through the database, which refuses a new process that the running
+  ones cannot live beside.
+- **A release that the running processes and workers can live beside** replaces
+  them one at a time. A new service contract or new item and quest catalogs still
+  stop the whole group, as [Deployment](DEPLOYMENT.md#update-a-deployment) says.
+- **For later steps:** the package of a move, the notes and the plays are calls
+  between services of the same kind. Each needs an id of its own and a repeat rule.
+
 ## Backups And Restores
 
 A database that goes back in time is the one thing that can double items. If X
@@ -431,7 +456,7 @@ machines only for GameService and the workers.
 | Down | Effect |
 | --- | --- |
 | One worker | Its Shard, as today |
-| One GameService process of a group | Nothing, once a group runs two or more |
+| One GameService process of a group | Nothing while another one runs. A crash can fail a [join or login](SERVICE_FEATURES.md#what-a-stop-costs) that was under way in it |
 | A group's database | A few seconds until its second copy takes over. If both are gone, the Shards of that group stop after the [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and characters that live there cannot play until it is back. The account's other characters can after 150 seconds |
 | DirectoryService | It runs as several processes with a second copy of its database. If all of it is gone, whoever is in a World plays on. Nobody can log in, join, change Shard, come back after a lost connection, or open the bank at character select |
 | SocialService | No friends and private messages, as today |
@@ -457,6 +482,9 @@ guilds, trading and mail from depending on one database.
 7. Something for an offline character goes to its current home, which the
    directory names. The home refuses it with `character_moved` when it is out of
    date, and the sender looks up the home again.
+8. A call between services says whether it may be repeated after it was cut off,
+   and a call that changes something carries an id that makes a repeat safe. No
+   process keeps in memory what another process of the same service must know.
 
 ## Security
 
@@ -494,7 +522,7 @@ requests of its own.
 | Step | Result | Proven by |
 | --- | --- | --- |
 | 1. **Done.** Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
-| 2. Several GameService processes on one database | A process can stop without stopping players | A load run with two processes in which one is stopped |
+| 2. **Done.** Several GameService processes on one database | A process can stop without stopping players | Load runs with two processes in which one is [stopped or killed](STACK_STRESS_TESTING.md#one-and-two-gameservice-processes) and returns |
 | 3. The directory as a module inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that reads accounts or logins together with game data gets a replacement | The seam exists, with one process and one database | Guard tests for table ownership, and unchanged gameplay tests |
 | 4. Plays, notes, the package and the move between two test databases, and the opening check | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
 | 5. DirectoryService as a process with a database | The split is real, still with one group | The whole game and the smoke test on the new stack |
@@ -513,7 +541,7 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
   to DirectoryService and the client uses the addresses it is given. Adding a
   group or a region later needs no client.
 - **Services.** GameService changes in steps 1 to 6, SimulationWorker and
-  SocialService in steps 1 and 5. Workers keep talking only to the GameService
+  SocialService in steps 1, 2 and 5. Workers keep talking only to the GameService
   of their group.
 - **Data.** Step 3 adds tables and fills them in short batches. Step 5 copies
   the directory's tables to their own database while the game is stopped.

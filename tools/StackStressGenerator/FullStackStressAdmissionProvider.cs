@@ -9,7 +9,8 @@ namespace Mmorpg.Tools.StackStressGenerator;
 public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
 {
     private readonly StressGeneratorOptions options;
-    private readonly HttpClient httpClient;
+    private readonly StressGameServiceStopTracker? stop;
+    private readonly StressPlayersClient players;
     private readonly FullStackStressMetrics metrics;
     private readonly FullStackStressClient client;
     private readonly StressPostgresSampler postgresSampler;
@@ -47,7 +48,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     private long lootHotspotQuantity;
     private StressFixtureDefinitions? fixtureDefinitions;
 
-    public FullStackStressAdmissionProvider(StressGeneratorOptions options)
+    public FullStackStressAdmissionProvider(StressGeneratorOptions options, StressGameServiceStopTracker? stop = null)
     {
         if (options.Mode != StressRunMode.FullStack)
         {
@@ -57,14 +58,11 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         }
 
         this.options = options;
-        metrics = new FullStackStressMetrics(options.Seed);
-        httpClient = new HttpClient
-        {
-            BaseAddress = options.AuthorityUrl,
-            Timeout = options.HttpTimeout
-        };
+        this.stop = stop;
+        metrics = new FullStackStressMetrics(options.Seed) { Stop = stop };
+        players = new StressPlayersClient(options);
         collisionRevision = SimulationBotNavigation.ReadCollisionRevision(options.WorldDataPath, options.WorldId);
-        client = new FullStackStressClient(httpClient, metrics);
+        client = new FullStackStressClient(players.Http, metrics);
         postgresSampler = StressPostgresSampler.Create(
             options.PostgresConnectionString!,
             options.ConfirmedDisposableDatabase!,
@@ -154,12 +152,11 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             livePlayers = 2;
             await postgresSampler.VerifyAccountCountAsync(livePlayers, cancellationToken);
         }
-        gameServiceProcessSampler = options.GameServiceProcessId switch
-        {
-            int id => StressProcessSampler.AttachById(id, StressProcessSampler.GameServiceProcessName),
-            null when livePlayers > 0 => null,
-            _ => StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName)
-        };
+        gameServiceProcessSampler = options.GameServiceProcessIds.Count > 0
+            ? StressProcessSampler.AttachByIds(options.GameServiceProcessIds, StressProcessSampler.GameServiceProcessName)
+            : livePlayers > 0
+                ? null
+                : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
         gameServiceProcessSampler?.Sample();
 
         Console.WriteLine(
@@ -377,6 +374,11 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
 
     public async Task SampleAsync(CancellationToken cancellationToken)
     {
+        if (stop?.TakeRestartedProcess() is { } restarted)
+        {
+            gameServiceProcessSampler?.AddById(restarted, StressProcessSampler.GameServiceProcessName);
+        }
+
         gameServiceProcessSampler?.Sample();
         await postgresSampler.SampleAsync(cancellationToken);
     }
@@ -668,6 +670,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
                     steadyPlayers)
                 : null,
             Drift = postgresSampler.CaptureDrift(),
+            GameServiceStop = stop?.Capture(players.CallsNotConnected, players.CallsRepeated),
             Retention = CreateRetentionSummary()
         };
     }
@@ -699,7 +702,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     {
         gameServiceProcessSampler?.Dispose();
         concurrency.Dispose();
-        httpClient.Dispose();
+        players.Dispose();
         await postgresSampler.DisposeAsync();
     }
 

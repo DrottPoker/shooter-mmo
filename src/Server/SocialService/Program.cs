@@ -4,6 +4,7 @@ using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.Server.Common.Configuration;
 using Mmorpg.Server.Common.Health;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.SocialService;
 using Npgsql;
 
@@ -35,20 +36,25 @@ if (string.IsNullOrWhiteSpace(db.Database) || string.IsNullOrWhiteSpace(db.Usern
     throw new InvalidOperationException("SocialService requires a dedicated database and login.");
 }
 
-var address = new Uri(config["Social:GameServiceBaseUrl"] ?? "http://localhost:5000");
+if (!ServiceAddresses.TryParse(
+        config["Social:GameServiceBaseUrl"] ?? "http://localhost:5000", out var gameServices, out var problem))
+{
+    throw new InvalidOperationException($"Social:GameServiceBaseUrl {problem}");
+}
+
 builder.Services.AddSingleton(new PlatformOptions(db.ConnectionString, string.Empty, TimeSpan.FromSeconds(2), true));
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(db.ConnectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddSingleton<PostgresHealthProbe>();
-builder.Services.AddSingleton(_ =>
+builder.Services.AddSingleton(services => new ServiceEndpointPool(
+    "GameService", gameServices, services.GetRequiredService<ILogger<ServiceEndpointPool>>()));
+builder.Services.AddSingleton(services =>
 {
-    var http = new HttpClient(new SocketsHttpHandler
+    // The endpoint handler replaces the origin when there are several.
+    var pool = services.GetRequiredService<ServiceEndpointPool>();
+    var http = new HttpClient(new ServiceEndpointHandler(pool) { InnerHandler = pool.CreatePrimaryHandler() })
     {
-        AllowAutoRedirect = false,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
-    })
-    {
-        BaseAddress = new Uri(address, "/internal/social/"),
+        BaseAddress = new Uri(gameServices[0], "/internal/social/"),
         Timeout = TimeSpan.FromSeconds(4)
     };
     http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Social", key);

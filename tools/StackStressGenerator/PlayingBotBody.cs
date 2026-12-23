@@ -557,7 +557,7 @@ public sealed class PlayingBotBody : IPlayingBotBody
         nowTimestamp = now;
         if (pending is not null && Stopwatch.GetElapsedTime(pending.SentTimestamp, now) >= operationTimeout)
         {
-            operations.RecordTimeout(pending.Operation);
+            operations.RecordTimeout(pending.Operation, operationTimeout);
             outcome = new PlayingIntentOutcome(pending.Operation, false, "operation_timeout", false);
             pending = null;
             reloadRequested = true;

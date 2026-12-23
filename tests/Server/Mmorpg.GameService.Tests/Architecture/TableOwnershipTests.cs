@@ -170,6 +170,7 @@ public sealed partial class TableOwnershipTests
         "missing_session",
         "noted_account",
         "pg_index",
+        "pg_stat_activity",
         "recalculated",
         "refreshed_session",
         "released_session",

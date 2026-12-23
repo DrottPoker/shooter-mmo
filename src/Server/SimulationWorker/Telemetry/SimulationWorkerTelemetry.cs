@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.Server.Telemetry;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
@@ -33,6 +34,7 @@ public static class SimulationWorkerTelemetry
         CombatMetrics.MeterName,
         GameServiceAvailabilityMetrics.MeterName,
         GameServiceCallMetrics.MeterName,
+        ServiceEndpointPool.MeterName,
         PresenceMetrics.MeterName
     ];
 

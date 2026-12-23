@@ -35,17 +35,21 @@ public sealed record StressProcessSummary(
 {
     // The working set, and for the generator its own managed heap, over the steady interval.
     public StressMemoryTrend? Memory { get; init; }
+
+    // How many processes the numbers are the sum of, one that ended or joined on the way included.
+    // ProcessId is the first of them.
+    public int Processes { get; init; } = 1;
 }
 
-// Samples one process once a second. It keeps sums, extremes, and the steady interval's trend
-// accumulators instead of the samples, so a long run does not grow the generator's memory with
-// its own measurements. The steady windows are the first and the last fifth of the planned
-// steady interval.
+// Samples one process, or the sum of several processes of one service, once a second. It keeps
+// sums, extremes, and the steady interval's trend accumulators instead of the samples, so a long
+// run does not grow the generator's memory with its own measurements. The steady windows are the
+// first and the last fifth of the planned steady interval.
 public sealed class StressProcessSampler : IDisposable
 {
     private const double Mebibyte = 1024d * 1024d;
 
-    private readonly Process process;
+    private readonly List<MeasuredProcess> processes = [];
     private readonly bool current;
     private readonly string label;
 
@@ -53,9 +57,6 @@ public sealed class StressProcessSampler : IDisposable
     // answers them, and its summary still names it.
     private readonly int processId;
     private readonly string processName;
-    private TimeSpan previousProcessorTime;
-    private long previousTimestamp;
-    private bool hasBaseline;
     private int samples;
     private double singleCoreCpuSum;
     private double singleCoreCpuMaximum;
@@ -82,7 +83,7 @@ public sealed class StressProcessSampler : IDisposable
 
     private StressProcessSampler(Process process, bool current, string label)
     {
-        this.process = process;
+        processes.Add(new MeasuredProcess(process));
         this.current = current;
         this.label = label;
         processId = process.Id;
@@ -105,6 +106,38 @@ public sealed class StressProcessSampler : IDisposable
     // Attaches to exactly the process with this id, which must run under the expected name. It
     // never falls back to a search by name, so a run always measures the process it was given.
     public static StressProcessSampler AttachById(int processId, string expectedName)
+    {
+        return new StressProcessSampler(OpenById(processId, expectedName), false, Label(expectedName));
+    }
+
+    // The same for several processes, which are measured as one.
+    public static StressProcessSampler AttachByIds(IReadOnlyList<int> processIds, string expectedName)
+    {
+        ArgumentNullException.ThrowIfNull(processIds);
+        var sampler = AttachById(processIds[0], expectedName);
+        try
+        {
+            foreach (var processId in processIds.Skip(1))
+            {
+                sampler.AddById(processId, expectedName);
+            }
+
+            return sampler;
+        }
+        catch
+        {
+            sampler.Dispose();
+            throw;
+        }
+    }
+
+    // Measures one more process from now on, such as the one that takes the place of an ended one.
+    public void AddById(int processId, string expectedName)
+    {
+        processes.Add(new MeasuredProcess(OpenById(processId, expectedName)));
+    }
+
+    private static Process OpenById(int processId, string expectedName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedName);
         Process process;
@@ -145,7 +178,7 @@ public sealed class StressProcessSampler : IDisposable
         }
 
         Console.WriteLine($"Monitoring {expectedName} process {processId}, the process id the generator was given.");
-        return new StressProcessSampler(process, false, Label(expectedName));
+        return process;
     }
 
     public static StressProcessSampler? TryAttach(
@@ -217,47 +250,24 @@ public sealed class StressProcessSampler : IDisposable
         }
     }
 
+    // One sample is the sum of the processes that run. One that ended adds nothing more, and one
+    // that joined adds from its second sample on, once it has processor time to compare with.
     public void Sample()
     {
-        try
+        var measured = processes.Select(process => process.Read()).OfType<ProcessReading>().ToArray();
+        if (measured.Length == 0)
         {
-            process.Refresh();
-            if (process.HasExited)
-            {
-                return;
-            }
-
-            var now = Stopwatch.GetTimestamp();
-            var processorTime = process.TotalProcessorTime;
-            if (hasBaseline)
-            {
-                var elapsedSeconds = (now - previousTimestamp) / (double)Stopwatch.Frequency;
-                var processorSeconds = (processorTime - previousProcessorTime).TotalSeconds;
-                var machineCpuPercent = elapsedSeconds <= 0d
-                    ? 0d
-                    : Math.Max(
-                        0d,
-                        processorSeconds / elapsedSeconds / Environment.ProcessorCount * 100d);
-                var singleCoreCpuPercent = elapsedSeconds <= 0d
-                    ? 0d
-                    : Math.Max(0d, processorSeconds / elapsedSeconds * 100d);
-                Add(
-                    now,
-                    singleCoreCpuPercent,
-                    machineCpuPercent,
-                    process.WorkingSet64,
-                    process.PrivateMemorySize64,
-                    process.Threads.Count,
-                    current ? GC.GetGCMemoryInfo().HeapSizeBytes : null);
-            }
-
-            previousTimestamp = now;
-            previousProcessorTime = processorTime;
-            hasBaseline = true;
+            return;
         }
-        catch (InvalidOperationException)
-        {
-        }
+
+        Add(
+            measured[^1].Timestamp,
+            measured.Sum(reading => reading.SingleCoreCpuPercent),
+            measured.Sum(reading => reading.MachineCpuPercent),
+            measured.Sum(reading => reading.WorkingSet),
+            measured.Sum(reading => reading.PrivateMemory),
+            measured.Sum(reading => reading.Threads),
+            current ? GC.GetGCMemoryInfo().HeapSizeBytes : null);
     }
 
     // The steady interval starts; its windows are fifths of the planned duration.
@@ -329,6 +339,7 @@ public sealed class StressProcessSampler : IDisposable
             (window?.PrivateMemory.SlopePerHour() ?? 0d) / 60d,
             maximumThreads)
         {
+            Processes = processes.Count,
             Memory = window is null
                 ? null
                 : new StressMemoryTrend(
@@ -354,7 +365,10 @@ public sealed class StressProcessSampler : IDisposable
 
     public void Dispose()
     {
-        process.Dispose();
+        foreach (var process in processes)
+        {
+            process.Dispose();
+        }
     }
 
     private void Add(
@@ -388,6 +402,64 @@ public sealed class StressProcessSampler : IDisposable
         {
             steady.Add(timestamp, workingSet, privateMemory, managedHeap);
         }
+    }
+
+    private sealed record ProcessReading(
+        long Timestamp,
+        double SingleCoreCpuPercent,
+        double MachineCpuPercent,
+        long WorkingSet,
+        long PrivateMemory,
+        int Threads);
+
+    // One process with the processor time of its previous sample.
+    private sealed class MeasuredProcess(Process process) : IDisposable
+    {
+        private TimeSpan previousProcessorTime;
+        private long previousTimestamp;
+        private bool hasBaseline;
+
+        // Null for the first reading, which only sets what the next one compares with, and for a
+        // process that ended.
+        public ProcessReading? Read()
+        {
+            try
+            {
+                process.Refresh();
+                if (process.HasExited)
+                {
+                    return null;
+                }
+
+                var now = Stopwatch.GetTimestamp();
+                var processorTime = process.TotalProcessorTime;
+                ProcessReading? reading = null;
+                if (hasBaseline)
+                {
+                    var elapsedSeconds = (now - previousTimestamp) / (double)Stopwatch.Frequency;
+                    var processorSeconds = (processorTime - previousProcessorTime).TotalSeconds;
+                    var singleCore = elapsedSeconds <= 0d ? 0d : Math.Max(0d, processorSeconds / elapsedSeconds * 100d);
+                    reading = new ProcessReading(
+                        now,
+                        singleCore,
+                        singleCore / Environment.ProcessorCount,
+                        process.WorkingSet64,
+                        process.PrivateMemorySize64,
+                        process.Threads.Count);
+                }
+
+                previousTimestamp = now;
+                previousProcessorTime = processorTime;
+                hasBaseline = true;
+                return reading;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        public void Dispose() => process.Dispose();
     }
 
     private sealed class SteadyWindow(long startTimestamp, TimeSpan plannedDuration)

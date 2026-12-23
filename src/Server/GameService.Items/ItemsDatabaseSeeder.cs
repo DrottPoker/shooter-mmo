@@ -24,6 +24,8 @@ internal sealed class ItemsDatabaseSeeder(
 {
     private const int ReportedDefinitions = 5;
 
+    public bool ReplacesRunningCatalog => true;
+
     public async Task<IReadOnlyList<string>> PlanAsync(CancellationToken cancellationToken)
     {
         // The canonical form verifies the revision, as a seed does.

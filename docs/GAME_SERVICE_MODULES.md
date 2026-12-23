@@ -179,7 +179,7 @@ inside the modules.
 
 | Owner | Tables and objects |
 | --- | --- |
-| Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed) |
+| Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
 | Accounts | `accounts`, `account_sessions` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`, `social_tickets`, `social_block_filters`, `social_account_changes` |
@@ -1352,12 +1352,19 @@ A migrate-and-seed, which the `migrate` command and a start with
 `Database:RunMigrationsOnStartup` run, first takes a second advisory lock,
 `7104202611180900`, as a session lock on a connection of its own outside the
 pool, so a pool of one connection still has its connection for the work, and
-holds it until its last seed is written. So two processes never migrate and seed at the
+holds it until its last seed is written. A process that finds it taken asks again
+every 250 ms and logs once that it waits. It never waits inside one statement,
+because that statement would hold a snapshot, and a concurrent index build of
+the other process waits for every older snapshot. So two processes never migrate and seed at the
 same time, and a build that waited for a newer release reads that release's
 ids when its turn comes and refuses, as
 [Rolling Back A Release](#rolling-back-a-release) describes, instead of seeding
-from a read it made before. `migrate --plan` and a start without migrations only
-read and do not take it.
+from a read it made before. A start without migrations holds the same lock while
+it checks the database: otherwise a `migrate` that found no other process
+running could replace a catalog right after an older build had passed its
+checks, and that build would serve with the catalog it has. So a start waits for
+as long as a `migrate` runs, also when that builds an index concurrently.
+`migrate --plan` only reads and does not take the lock.
 
 The runner then reads the recorded ids, so a database without a pending
 migration sees one read. Each pending migration runs in its own transaction: it
@@ -1395,6 +1402,40 @@ run first drops an invalid index of that name with `drop index concurrently`
 and builds it again, and keeps a valid one that a run built before it stopped.
 `MigrationHistoryTests` pins a migration outside a transaction with its index
 name.
+
+### Beside A Running Process
+
+`migrate` and a start may happen while [other GameService
+processes](SERVICE_FEATURES.md#several-gameservice-processes) serve the same
+database, of the same release or of the one that this one replaces. PostgreSQL
+says which ones: every connection carries the name
+`Mmorpg.GameService/<service contract version>/<process id>`, so a process that
+stopped or crashed is gone from the list at once. `GameServicePeers` reads it and
+refuses, before anything is applied or seeded:
+
+- a running process of another service contract version, since each would refuse
+  the workers of the other,
+- any running process when a seeder that sets `ReplacesRunningCatalog` would
+  change something, which are the item and quest catalogs: the running processes
+  and the workers go on with the catalogs they started with,
+- any running process when an `IRunningCatalogCheck` finds a live worker with
+  other content than this build that no seeder mirrors, which is the ability
+  catalog: every join to that worker would be refused,
+- any running process when `DevelopmentSimulationBots:Enabled` is true, because
+  the [development bots](ACTIVE_SIMULATION_BOTS.md) live in the memory of one.
+
+The message names the processes and the reason. A new seeder sets
+`ReplacesRunningCatalog` when a process or a worker reads at start what it
+writes, and content that no seeder mirrors gets a check. A running `audit`
+counts as a process, so a refused `migrate` is run again after it. The check protects against a mistake and not against a race: nobody may
+start an old build while a new one migrates.
+
+Two processes that start together take turns: one migrates and seeds, and the
+other finds nothing to do. A process that only waits its turn uses the name
+`Mmorpg.GameService.Startup` and is not taken for one that serves.
+
+A process that runs while a newer release migrates the database finds out before
+its next economy audit, and pauses the audit as a start on such a database does.
 
 ### Rolling Back A Release
 

@@ -44,6 +44,16 @@ internal sealed class AuditHostedService(
 
     internal async Task<AuditReport?> RunOnceAsync(CancellationToken cancellationToken)
     {
+        try
+        {
+            await aheadState.RefreshAsync(dataSource, cancellationToken);
+        }
+        catch (NpgsqlException exception)
+        {
+            // The audit itself meets the same database and reports it.
+            logger.LogDebug(exception, "Could not check whether a newer release migrated the database.");
+        }
+
         if (aheadState.IsAhead)
         {
             logger.LogWarning(

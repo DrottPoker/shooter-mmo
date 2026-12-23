@@ -170,6 +170,18 @@ groups:
   # docs/DEPLOYMENT.md under After A Crash.
   - name: mmorpg-resilience
     rules:
+      # Each worker asks every process that it knows, so the lowest count is the truth of the one
+      # that sees the least.
+      - alert: GameServiceProcessMissing
+        expr: |
+          min by (service) (service_endpoints_ready{job="mmorpg/simulation-worker"})
+            < max by (service) (service_endpoints_configured{job="mmorpg/simulation-worker"})
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Only {{ $value }} of the {{ $labels.service }} processes that the workers know is ready, so nothing is left to take over when it stops too.
+
       - alert: WorkerLostGameService
         expr: |
           max by (instance) (simulation_worker_game_service_available) == 0

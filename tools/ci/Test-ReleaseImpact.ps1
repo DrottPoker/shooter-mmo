@@ -77,8 +77,10 @@ function Test-ImageVersions {
         [pscustomobject]@{ ExitCode = 0; Output = @($lines | Where-Object { $_ }) }
     }
     $versions = @(Get-DeployVersions 'sample')
-    if ($versions[0].Version -cne ('b' * 40) -or $versions[1].Version -ne 'unknown' -or
-        $versions[2].Version -ne 'offline') { throw 'Image, ambiguous service or stopped container misidentified.' }
+    if ($versions[0].Version -cne ('b' * 40) -or $versions[1].Version -ne 'offline' -or
+        $versions[2].Version -ne 'unknown') { throw 'Image, ambiguous service or stopped container misidentified.' }
+    if (($versions.Name -join ' ') -cne 'GameService GameService-2 SocialService SimulationWorker' -or
+        $versions[1].Component -cne 'GameService') { throw 'Each GameService process needs a row of its own.' }
 }
 
 Test-ImageVersions
@@ -139,6 +141,17 @@ try {
     $assets = Get-ReleaseImpact 'HEAD^' HEAD
     if ($assets.Decision -ne 'PUBLISH ASSETS AND UPDATE SERVER' -or $assets.Client -or !$assets.Server) {
         throw 'A compatible asset should ship separately.'
+    }
+    Write-Fixture 'src/Server/GameService/Maintenance.cs' 'code'
+    Save-Fixture
+    if (!((Format-ReleaseImpact (Get-ReleaseImpact 'HEAD^' HEAD)) -match 'one at a time')) {
+        throw 'GameService code alone can be replaced one process at a time.'
+    }
+    Write-Fixture 'src/Server/Common/Items/Rules.cs' 'shared'
+    Save-Fixture
+    $together = Format-ReleaseImpact (Get-ReleaseImpact 'HEAD~2' HEAD)
+    if (($together -match 'one at a time') -or !($together -match 'Stop the workers and every GameService')) {
+        throw 'A change that the workers share needs everything stopped.'
     }
     Write-Fixture 'src/Client/Assets/Scripts/UI.cs' 'player'
     Save-Fixture

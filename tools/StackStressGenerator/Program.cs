@@ -50,14 +50,15 @@ public static class Program
             shutdown.Cancel();
         };
 
+        var stop = options.GameServiceStop is { } stopOptions ? new StressGameServiceStopTracker(stopOptions) : null;
         try
         {
             if (options.Mode == StressRunMode.GameService)
             {
                 Console.WriteLine(
-                    $"Game-service mode targets {options.AuthorityUrl} and disposable database '{options.ConfirmedDisposableDatabase}'.");
+                    $"Game-service mode targets {string.Join(", ", options.GameServiceAddresses)} and disposable database '{options.ConfirmedDisposableDatabase}'.");
                 return await FinishAsync(
-                    await new ShardsRunCoordinator(options).RunAsync(shutdown.Token),
+                    await new ShardsRunCoordinator(options, stop).RunAsync(shutdown.Token),
                     options,
                     boundary,
                     shutdown.Token);
@@ -70,7 +71,7 @@ public static class Program
                     report => FinishAsync(report, options, boundary, shutdown.Token),
                     shutdown.Token)
                 : await FinishAsync(
-                    await RunFullStackAsync(options, shutdown.Token),
+                    await RunFullStackAsync(options, stop, shutdown.Token),
                     options,
                     boundary,
                     shutdown.Token);
@@ -312,6 +313,8 @@ public static class Program
                 Date = summary.Date
             }).WriteAsync(summaryPath, CancellationToken.None);
             WriteServiceLogs(report.ServiceLogs!);
+            // Again, because only now the worker's calls are in it.
+            report.GameServiceStop?.Write(Console.Out);
             if (report.Network is { } network)
             {
                 if (network.Proxy is { } proxy)
@@ -411,12 +414,13 @@ public static class Program
 
     private static async Task<StressRunReport> RunFullStackAsync(
         StressGeneratorOptions options,
+        StressGameServiceStopTracker? stop,
         CancellationToken cancellationToken)
     {
         Console.WriteLine(
-            $"Full-stack mode targets {options.AuthorityUrl} and disposable database '{options.ConfirmedDisposableDatabase}'.");
-        await using var provider = new FullStackStressAdmissionProvider(options);
-        var coordinator = new StressRunCoordinator(options, provider);
+            $"Full-stack mode targets {string.Join(", ", options.GameServiceAddresses)} and disposable database '{options.ConfirmedDisposableDatabase}'.");
+        await using var provider = new FullStackStressAdmissionProvider(options, stop);
+        var coordinator = new StressRunCoordinator(options, provider, stop);
         return await coordinator.RunAsync(cancellationToken);
     }
 
@@ -432,7 +436,9 @@ public static class Program
         }
 
         WriteProcessSummary("Worker", report.WorkerProcess);
-        WriteProcessSummary("GameService", report.GameServiceProcess);
+        WriteProcessSummary(
+            report.GameServiceProcess is { Processes: > 1 and var processes } ? $"GameService (sum of {processes})" : "GameService",
+            report.GameServiceProcess);
         WriteProcessSummary("Generator", report.GeneratorProcess);
         if (report.WorkerPerformance is { } workerPerformance)
         {
@@ -482,6 +488,7 @@ public static class Program
             }
         }
 
+        report.GameServiceStop?.Write(Console.Out);
         WriteSoakSummary(report);
 
         if (report.Bots.RemoteCadence is { } cadence)

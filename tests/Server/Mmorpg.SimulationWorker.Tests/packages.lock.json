@@ -506,6 +506,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Configuration": "[10.0.13, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.13, )",
           "Mmorpg.WorldData": "[1.0.0, )"
         }
       },

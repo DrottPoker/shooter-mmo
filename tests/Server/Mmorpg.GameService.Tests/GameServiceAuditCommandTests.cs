@@ -102,7 +102,9 @@ public sealed class GameServiceAuditCommandTests
         var initializer = new GameServiceDatabaseInitializer(
             schema,
             context.Services.GetRequiredService<DatabaseMigrationRunner>(),
-            context.Services.GetServices<IDatabaseSeeder>());
+            context.Services.GetServices<IDatabaseSeeder>(),
+            context.Services.GetServices<IRunningCatalogCheck>(),
+            context.Services.GetRequiredService<GameServicePeers>());
         var output = new StringWriter();
         var error = new StringWriter();
 

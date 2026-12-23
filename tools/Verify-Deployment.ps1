@@ -8,6 +8,8 @@
 #   - every image tag is pinned to a version, so Dependabot has something to update;
 #   - no secret has a default: the Compose file does not render without each of the three;
 #   - PostgreSQL and Redis publish no port, and every published port binds a chosen address;
+#   - the GameService processes have the same settings, every caller knows all of them, and
+#     PostgreSQL has room for their full connection pools;
 #   - every service has a health check and a restart policy, a read-only root file system, GameService
 #     and the worker a grace period at least 5 seconds longer than their shutdown timeout, which is
 #     30 seconds for GameService and 40 for the worker unless the Compose file sets it, and the
@@ -104,7 +106,8 @@ else {
     }
 
     $names = @($config.services.PSObject.Properties | ForEach-Object { $_.Name })
-    foreach ($service in @("postgres", "redis", "migrate", "game-service", "social-init", "social-service", "simulation-worker", "proxy")) {
+    $gameServices = @($names | Where-Object { $_ -match '^game-service(-\d+)?$' } | Sort-Object)
+    foreach ($service in @("postgres", "redis", "migrate", "game-service", "game-service-2", "social-init", "social-service", "simulation-worker", "proxy")) {
         if ($names -notcontains $service) { Add-Problem "The Compose file has no service $service." }
     }
 
@@ -112,7 +115,7 @@ else {
         $service = $config.services.$name
         $longRunning = $name -notin @("migrate", "social-init")
         $ports = @($service.ports | Where-Object { $_ })
-        if ($name -in @("postgres", "redis", "migrate", "game-service", "social-init", "social-service") -and $ports.Count -gt 0) {
+        if ($name -in (@("postgres", "redis", "migrate", "social-init", "social-service") + $gameServices) -and $ports.Count -gt 0) {
             Add-Problem "$name publishes a port; it is reachable inside the stack only."
         }
 
@@ -134,7 +137,7 @@ else {
         }
 
         if ($service.read_only -ne $true) { Add-Problem "$name has a writable root file system." }
-        if ($name -in @("game-service", "social-service", "simulation-worker", "migrate", "proxy") -and ($service.cap_drop -notcontains "ALL")) {
+        if ($name -in (@("social-service", "simulation-worker", "migrate", "proxy") + $gameServices) -and ($service.cap_drop -notcontains "ALL")) {
             Add-Problem "$name does not drop its capabilities."
         }
 
@@ -145,14 +148,15 @@ else {
             "game-service"      = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
             "simulation-worker" = @{ Key = "SimulationWorker__ShutdownTimeoutSeconds"; Default = 40 }
         }
-        if ($shutdowns.ContainsKey($name)) {
+        $kind = $name -replace '^game-service-\d+$', 'game-service'
+        if ($shutdowns.ContainsKey($kind)) {
             $grace = [string]$service.stop_grace_period
             # Compose renders a duration as 45s, 1m0s, or 2m30s.
             $seconds = if ($grace -match '^(?:(\d+)m)?(?:(\d+)s)?$' -and $grace) {
                 (60 * [int]"0$($Matches[1])") + [int]"0$($Matches[2])"
             } else { 0 }
-            $timeout = $shutdowns[$name].Default
-            $configured = $service.environment.PSObject.Properties[$shutdowns[$name].Key]
+            $timeout = $shutdowns[$kind].Default
+            $configured = $service.environment.PSObject.Properties[$shutdowns[$kind].Key]
             if ($configured -and "$($configured.Value)" -match '^\d+$') { $timeout = [int]"$($configured.Value)" }
             if ($seconds -lt $timeout + 5) {
                 Add-Problem "$name waits $grace for its stop; the host's shutdown timeout is $timeout s, so the grace period must be at least 5 s longer."
@@ -161,7 +165,7 @@ else {
     }
 
     # What GameService and its job need outside Development, from the rendered environment.
-    foreach ($name in @("game-service", "migrate")) {
+    foreach ($name in ($gameServices + "migrate")) {
         $environmentOfService = $config.services.$name.environment
         if ($environmentOfService.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "$name does not run in the Production environment." }
         foreach ($required in @("AllowedHosts", "Http__TrustedProxies", "ConnectionStrings__Postgres", "ConnectionStrings__Redis")) {
@@ -173,6 +177,41 @@ else {
         if ("$($environmentOfService.ConnectionStrings__Redis)" -notlike "*password=$($dummy.REDIS_PASSWORD)") { Add-Problem "$name's Redis password does not come from REDIS_PASSWORD." }
         if ($environmentOfService.PSObject.Properties.Name -contains "SIMULATION_WORKER_SERVICE_SECRET") { Add-Problem "$name sets the shared worker secret, which only Development accepts." }
     }
+
+    # Any process answers any call, so they share every setting: Redis and its key prefix, the
+    # secrets, the time limits. Only the name that telemetry tells them apart by may differ.
+    $settings = @($gameServices | ForEach-Object {
+            $values = $config.services.$_.environment
+            ($values.PSObject.Properties | Where-Object { $_.Name -ne "Telemetry__ServiceInstanceId" } | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
+        } | Select-Object -Unique)
+    if ($settings.Count -ne 1) { Add-Problem "The GameService processes do not have the same settings." }
+
+    # The names that a caller holds are all of them, and each is a host that GameService accepts.
+    $expectedAddresses = ($gameServices | ForEach-Object { "http://${_}:8080" }) -join ";"
+    $callers = @{
+        "simulation-worker" = "SimulationWorker__GameServiceBaseUrl"
+        "social-service"    = "Social__GameServiceBaseUrl"
+    }
+    foreach ($caller in $callers.Keys) {
+        $addresses = "$($config.services.$caller.environment.($callers[$caller]))"
+        if ($addresses -ne $expectedAddresses) { Add-Problem "$caller calls '$addresses', not every GameService process ($expectedAddresses)." }
+    }
+
+    $allowed = "$($config.services.'game-service'.environment.AllowedHosts)" -split ";"
+    $upstreams = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $repositoryRoot "deploy/Caddyfile") -Raw), '(?m)^\s*reverse_proxy\s+(game-service[^{\r\n]*)') |
+            ForEach-Object { $_.Groups[1].Value.Trim() })
+    if (($upstreams -join "|") -ne (($gameServices | ForEach-Object { "${_}:8080" }) -join " ")) { Add-Problem "The proxy forwards to '$($upstreams -join '|')', not to every GameService process." }
+    foreach ($name in $gameServices) {
+        if ($allowed -notcontains $name) { Add-Problem "AllowedHosts does not hold $name, so GameService refuses the calls that name it." }
+    }
+
+    # Every process may fill its pool. The rest is the 24 of SocialService's pool, and 10 for
+    # migrate, audit, and the connections that PostgreSQL keeps for its superuser.
+    $poolSetting = $config.services.'game-service'.environment.PSObject.Properties["Database__MaximumPoolSize"]
+    $pool = if ($poolSetting) { [int]"$($poolSetting.Value)" } else { 64 }
+    $needed = ($gameServices.Count * $pool) + 24 + 10
+    $maximum = if (($config.services.postgres.command -join " ") -match 'max_connections=(\d+)') { [int]$Matches[1] } else { 100 }
+    if ($maximum -lt $needed) { Add-Problem "PostgreSQL allows $maximum connections, and $($gameServices.Count) GameService processes, SocialService, and an operator may need $needed." }
 
     $social = $config.services.'social-service'.environment
     if ($social.Social__ServiceKey -ne $dummy.SOCIAL_SERVICE_KEY -or
@@ -191,12 +230,13 @@ else {
     if (-not $worker.SimulationWorker__HealthFilePath) { Add-Problem "The worker has no health file for its health check." }
     if ($worker.SimulationWorker__AdvertisedHost -in @("0.0.0.0", "::", "")) { Add-Problem "The worker advertises a wildcard address." }
 
-    # The trusted proxies are exactly the edge network, which only the proxy and GameService join.
+    # The trusted proxies are exactly the edge network, which only the proxy and the GameService
+    # processes join.
     $edge = $config.networks.edge
     $trusted = $config.services.'game-service'.environment.Http__TrustedProxies
     if ($edge.ipam.config[0].subnet -ne $trusted) { Add-Problem "Http:TrustedProxies is '$trusted', not the edge network $($edge.ipam.config[0].subnet)." }
     $edgeMembers = @($names | Where-Object { $config.services.$_.networks.PSObject.Properties.Name -contains "edge" })
-    if (($edgeMembers | Sort-Object) -join "," -ne "game-service,proxy") { Add-Problem "The edge network holds $($edgeMembers -join ', '), not only the proxy and GameService." }
+    if ((($edgeMembers | Sort-Object) -join ",") -ne ((($gameServices + "proxy") | Sort-Object) -join ",")) { Add-Problem "The edge network holds $($edgeMembers -join ', '), not only the proxy and GameService." }
     if ($edge.internal -ne $true -or $config.networks.backend.internal -ne $true) { Add-Problem "The edge and backend networks must be internal." }
 }
 

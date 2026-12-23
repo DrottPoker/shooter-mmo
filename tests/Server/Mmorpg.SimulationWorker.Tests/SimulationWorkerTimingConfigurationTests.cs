@@ -96,6 +96,24 @@ public sealed class SimulationWorkerTimingConfigurationTests
         Assert.Contains("stop grace period", error.Message, StringComparison.Ordinal);
     }
 
+    // A call may spend 3 seconds on a machine that went away before it goes to another process.
+    [Theory]
+    [InlineData("http://game-1.test:8080;http://game-2.test:8080", "3", false)]
+    [InlineData("http://game-1.test:8080;http://game-2.test:8080", "4", true)]
+    [InlineData("http://game-1.test:8080", "3", true)]
+    public void TheCallTimeoutLeavesTimeForAnotherProcess(string addresses, string callTimeout, bool valid)
+    {
+        var failure = Record.Exception(() => Load(
+            ("SimulationWorker:GameServiceBaseUrl", addresses),
+            ("SimulationWorker:GameServiceTimeoutSeconds", callTimeout)));
+
+        Assert.Equal(valid, failure is null);
+        if (!valid)
+        {
+            Assert.Contains("GameServiceTimeoutSeconds must be more than 3 with several addresses", failure!.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void TheHostStopsWithinTheConfiguredTimeoutNotItsOwnDefault()
     {

@@ -446,9 +446,10 @@ GameService caps its Npgsql pool at `Database:MaximumPoolSize`, 64 in the
 checked-in configuration. Do not raise it merely to make a stress tier pass.
 Without the cap, one GameService process can open as many connections as
 PostgreSQL allows and fail requests with `too many clients already`. The
-combined pool limits of all GameService replicas plus worker, health,
+combined pool limits of all GameService processes plus worker, health,
 monitoring, and administrative clients must stay below PostgreSQL's
-non-reserved connection capacity, so pool saturation queues bounded work. A
+non-reserved connection capacity, so pool saturation queues bounded work. The
+stress container allows 300 connections, enough for four processes. A
 transient database connection failure returns `503 database_unavailable`.
 
 ## Run A Scenario
@@ -468,7 +469,8 @@ The script:
    quality boundary file and returns every setting below.
 2. Refuses to start when another process uses a port the run needs: TCP 5500
    and UDP 27025 in full-stack mode, only TCP 5500 in
-   [game-service mode](#game-service-mode), TCP 5099 and UDP 27016 in
+   [game-service mode](#game-service-mode), one TCP port more for each further
+   [GameService process](#several-gameservice-processes), TCP 5099 and UDP 27016 in
    worker-only mode, and under a [network profile](#load-runs-under-a-network-profile) the
    proxy's UDP 27035 or 27026, so it never meets a stack it did not start.
 3. Builds SimulationWorker, GameService in full-stack mode, and the network
@@ -489,7 +491,8 @@ The script:
    `docker compose -f docker-compose.stack-stress.yml down` and
    `up -d --wait`. Under a network profile it starts the proxy next and waits
    until it listens. In full-stack mode it starts GameService and waits for
-   `/health/ready`, then starts the worker and waits until it listens on UDP
+   `/health/ready`, then the other GameService processes when the run has
+   several, then starts the worker and waits until it listens on UDP
    and its Shard is online.
    In game-service mode it starts GameService alone.
    In worker-only mode it starts the generator first, because the generator is
@@ -551,6 +554,8 @@ says for a run without it.
 | `-Bots <count>` | Overrides the scenario's bot count; the ramp step shrinks to it when it is larger |
 | `-DurationSeconds <seconds>` | Overrides the scenario's steady interval |
 | `-Network <profile>` | Runs the scenario through the network impairment proxy with a profile of `tools/load/network-profiles`, or with `none` directly; overrides the scenario's `network` |
+| `-GameServices <count>` | How many [GameService processes](#several-gameservice-processes) serve the run on one database, 1 to 4, 1 by default |
+| `-StopGameService <kind>` | Stops the first of several processes in the steady interval and starts it again: `orderly`, `kill`, or `none`, the default |
 | `-UpdateBaseline` | Copies the run's `summary.json` to `tools/load/baselines/<scenario>.json`, or `<scenario>.<profile>.json` under a network profile |
 | `-Plan` | Prints the services, their settings, and the generator arguments, and runs nothing |
 | `-ReadyTimeoutSeconds <seconds>` | How long the services may take to become ready, 180 by default |
@@ -578,6 +583,7 @@ ignores:
 | `build-*.log`, `docker-compose-*.log` | The build and container output |
 | `world-variant/`, `world-variant.log` | The scenario's [World Variant](#world-variant) and the output of the content compilers that wrote it |
 | `outage-request.json`, `outage-window.json`, `game-service-2.log` | A [GameService outage](#gameservice-outage-scenario): the generator's request, the times the script measured, and the output of the restarted GameService, with its `.err.log` |
+| `game-service-process-<n>.log`, `game-service-restarted.log`, `game-service-stop-request.json`, `game-service-stop-window.json` | [Several GameService processes](#several-gameservice-processes): the output of the second to the fourth process and of the one that came back, each with its `.err.log`, the generator's request for the stop, and the times the script measured |
 
 Run `smoke` and `playing-smoke` after changing the load tooling, and the tiers
 when [Purpose](#purpose) says. What each of the two shows when it works is the
@@ -589,6 +595,50 @@ need an idle machine, and their numbers depend on it.
 Do not run a scenario under the debugger. The generator, the services, and
 anything else on the machine share its processors, so record what else ran
 with every baseline.
+
+### Several GameService Processes
+
+A game-service or full-stack scenario can run against several GameService
+processes on one database, and one of them can go away in the middle of it. That
+is how the promise of [Several GameService
+Processes](SERVICE_FEATURES.md#several-gameservice-processes) is tested under
+load:
+
+```powershell
+./tools/Test-Load.ps1 -Scenario shards-5x2000 -GameServices 2 -StopGameService kill -DurationSeconds 90
+```
+
+- Process `n` listens on port 5500 + n - 1. All have the same settings and
+  database. The first starts alone and migrates, then the others start.
+- The worker, or each synthetic Shard, knows every address and picks a process
+  for each call with the same code as in production. The players' own calls are
+  spread as the proxy spreads them, and like the proxy the generator sends only a
+  cut off `GET` again.
+- With `-StopGameService` the generator asks for the stop 20 s into the steady
+  interval. The script then stops the first process, `orderly` with `Ctrl+C` or
+  `kill` at once, and starts it again 20 s later with the same settings. The
+  steady interval must last 70 s or more, so that the return is measured too. An
+  orderly stop waits out the [drain](SERVICE_FEATURES.md#orderly-shutdown) of a
+  deployment, which development leaves out, so the process is really away for
+  about 10 s of the 20.
+- The numbers of GameService's processor time, memory and threads are the sum of
+  its processes. A stop makes them dip and climb, which can fail
+  `process_memory_growth` in a run of ten minutes or more.
+
+The end of the run says how many calls found no connection and went to another
+process, how many were cut off and sent once more, and what the operations that
+met the stop had to take: every one that was under way at the stop, or due from
+then until 5 s after the process was ready again, timed from when it was due.
+`summary.json` keeps this as `gameServiceStop`, by kind of operation, and the
+number of processes as `gameServiceProcesses`. The rule
+`game_service_stop_longest_ms` judges the longest of these operations. A failed
+one fails the rules that count failures in every run.
+
+A run with several processes or a stop is never compared with a baseline or
+saved as one. Refused are a worker-only scenario, a scenario with an
+[outage](#gameservice-outage-scenario), `-Integrated`, `-BenchmarkId`,
+`-UpdateBaseline`, and a stop with one process. What the runs showed is in [One
+And Two GameService Processes](#one-and-two-gameservice-processes).
 
 ### Playing Scale
 
@@ -1765,7 +1815,10 @@ also name warning lines, and `worker_heartbeat_failures` and
 `auth_service_timeouts` leave the warning lines it allows out and name them in
 their notes. In any other run, and for the same lines outside the window, the
 entry allows nothing. A run with an outage also reads `game-service-2.log` and
-its `.err.log`, the restarted GameService's output.
+its `.err.log`, the restarted GameService's output, and a run with [several
+GameService processes](#several-gameservice-processes) the logs of all of them.
+A stop of one of them allows no line: its loss must not reach the logs as an
+error.
 
 A session comparison that was already on its way can race with a body's end: the
 worker lists the session, the body's release commits meanwhile, and the answer
@@ -1846,7 +1899,7 @@ Full-stack reports additionally contain:
   latency summaries.
 - GameService process CPU, memory, and thread summaries of the process that
   `--game-service-process-id` in the [Command Reference](#command-reference)
-  selects.
+  selects, or of the sum of several.
 - PostgreSQL connection, active wait, idle-in-transaction, transaction, row,
   temporary-file, I/O timing, and deadlock statistics.
 - Maximum active and expired unreleased simulation sessions, minimum observed
@@ -2062,6 +2115,7 @@ worker-only mode, passes and says so. A
 | `outage_kill_corpses_missing` | 0 kills while saving was paused whose corpse the killer did not see within 10 s; not applicable without an outage | Fighting goes on during an outage, corpses included |
 | `outage_return_seconds` | At most 5 s from GameService's readiness to the worker's line that it answers again; not applicable without an outage | The worker retries its heartbeat every 2 s, so a return takes it about one retry |
 | `outage_durable_recovery_seconds` | At most 15 s from GameService's readiness to the first durable action that commits; not applicable without an outage | What was paused must work again soon after the return |
+| `game_service_stop_longest_ms` | At most 5,000 ms for every operation that met the [stop of one of several GameService processes](#several-gameservice-processes). Only the verdict of a run with such a stop names it, in full-stack and game-service mode | A worker waits 5 s for an answer, so a player must not wait longer because one process went away |
 
 ### Validity
 
@@ -2823,6 +2877,68 @@ What the profiles show:
   machine, measured 3,015 ms with 1,507 route plans, no failed walk, and 117
   kills.
 
+## One And Two GameService Processes
+
+What [several GameService processes](SERVICE_FEATURES.md#several-gameservice-processes)
+change under load, measured on 2026-12-23 with
+[Several GameService Processes](#several-gameservice-processes) on the
+development computer (Core Ultra 7 270K Plus, 24 logical processors). Everything
+shares that computer: the generator, both processes, PostgreSQL and Redis in
+Docker Desktop, and other programs, whose use is in the last column.
+
+**The same load on one and on two processes.** `shards-5x2000`, 10,000 players for
+60 seconds, everyone joined, no failed call, a clean economy audit:
+
+| Processes | Calls per second | Item move p50 | p95 | p99 | GameService, of one processor | Other programs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 582 | 9.2 ms | 17 ms | 26 ms | 130 % | 1.4 processors |
+| 2 | 582 | 9.5 ms | 17 ms | 26 ms | 158 % | 2.6 processors |
+| 2 | 582 | 9.1 ms | 16 ms | 21 ms | 142 % | 1.5 processors |
+| 1 | 582 | 8.3 ms | 14 ms | 21 ms | 127 % | 1.4 processors |
+
+Two processes are not faster than one. They cost 10 to 25 percent more processor
+time, and they may open twice the connections to a database that does the same
+work. With 20,000 players in 10 Shards the database, reached through Docker
+Desktop's port, is the edge with one process and with two: no call failed in
+either, and the p95 of an item move was 57, 2,178 and 2,473 ms in three runs with
+one process and 3,531 ms in the one with two, during which other programs filled
+the computer. What two processes give is the next table.
+
+**One of two processes stops under load,** 20 s into the steady interval, and is
+back about 22 s later. The operations are those that were under way at the stop or
+due until 5 s after the return:
+
+| Scenario | Stop | Operations | Failed | Moved, nothing sent | Sent once more | Longest |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `shards-5x2000` | orderly | 15,769 | 0 | 0 | 0 | 356 ms |
+| `shards-5x2000` | killed | 15,547 | 0 | 8 | 7 | 2,087 ms |
+| `playing-200` | orderly | 937 | 0 | 0 | 0 | 204 ms |
+| `playing-200` | killed | 854 | 0 | 0 | 2 | 801 ms |
+
+In `playing-200` the players are bots with a real worker. All 200 played to the
+end of both runs, as in the run with one process beside them. Every economy audit
+was clean, so nothing was lost or doubled, and every returned process served calls
+again.
+
+- An orderly stop costs nothing that a player can see. The drain of ten seconds
+  is longer than the callers need to notice.
+- After a kill the longest call is one that asked the dead process for a
+  connection. Windows takes two seconds to report that nobody listens there. Linux
+  says so at once.
+
+**A computer that is full.** A process that is slow must not be taken for one that
+is gone, or its calls flee to the other one, open new connections and do the same
+work twice. The first version did that: a call gave up a connection after one
+second and shunned the process. In a run with 20,000 players, while builds of other
+projects used the processors, 22,893 calls failed with two processes. With the
+rules of [Which Process A Call Goes To](SERVICE_FEATURES.md#which-process-a-call-goes-to)
+none failed in a run with 20,000 players and as full a computer. When every
+GameService process had to share one processor, and the database two, for 15
+seconds at 10,000 players, about 3,000 to 4,200 calls timed out with one process
+and 5,700 to 6,400 with two. So two processes on one computer that is too small
+are worse than one: the second one belongs on a computer with room for it, or on
+another one.
+
 ## What Limits The Next Tier
 
 Each entry is a measured limit or defect with its evidence. None of them is
@@ -3254,7 +3370,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--mode` | `worker-only` | `worker-only`, `full-stack`, or `game-service` |
 | `--workload` | `lifecycle` | `lifecycle`, `chat`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`. Only `lifecycle` and `chat` support `worker-only`. `shards` goes with `game-service` and with no other mode |
 | `--authority-url` | `http://127.0.0.1:5099` | Loopback URL of the worker-only in-memory authority |
-| `--game-service-url` | `http://127.0.0.1:5000` | Loopback URL of the full-stack GameService |
+| `--game-service-url` | `http://127.0.0.1:5000` | Loopback URL of the full-stack GameService, or of each of several processes on one database, separated by `;` |
 | `--postgres-connection-string` | `STACK_STRESS_POSTGRES` | Full-stack metrics and safety connection; prefer the variable |
 | `--confirm-disposable-database` | none | The exact disposable database name, required in every mode with a database |
 | `--run-id` | random | 1 to 12 ASCII letters or digits in the names of the full-stack accounts and characters |
@@ -3268,7 +3384,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--shard-id` | `local-shard-2` | The Shard the bots join |
 | `--world-id` | `development-world-1` | The World that Shard must run |
 | `--worker-secret` | random | Worker-only: the ephemeral worker secret, at least 32 characters. Game-service mode reads its secret from `SIMULATION_WORKER_SERVICE_SECRET` alone |
-| `--game-service-process-id` | none | Full-stack: the id of the `Mmorpg.GameService` process to measure; the run fails when no process with that name runs under the id. Without it, the generator measures the one GameService process it finds by name, and none when several run |
+| `--game-service-process-id` | none | Full-stack: the id of the `Mmorpg.GameService` process to measure; the run fails when no process with that name runs under the id. Several ids, separated by `;`, are measured as their sum. Without it, the generator measures the one GameService process it finds by name, and none when several run |
 | `--worker-process-id` | none | The id of the `Mmorpg.SimulationWorker` process to measure; the run fails when no process with that name runs under the id. Without it, the generator picks in worker-only mode the worker process whose start lies closest to the start the worker reported to its authority, within two minutes, and in full-stack mode the one worker process it finds by name, and none when several run |
 | `--bots` | `100` | Total bots, 1 to 10,000 |
 | `--bot-start-index` | `1` | Index of the first bot; the same seed and indices repeat the same movement |
@@ -3304,6 +3420,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--burst-at-seconds` | `10` | How far into the steady interval the burst starts |
 | `--burst-deadline-seconds` | `60` | How long every burst account has to end logged in or out; the burst and its deadline fit the steady interval |
 | `--outage-at-seconds`, `--outage-seconds`, `--outage-folder` | none | Full-stack `playing` without churn: when in the steady interval the generator asks `tools/Test-Load.ps1` for a [GameService outage](#gameservice-outage-scenario), how long it lasts, 10 to 100 seconds, and the folder of the request and the script's window; all three or none |
+| `--game-service-stop-at-seconds`, `--game-service-stop-seconds`, `--game-service-stop-kind` | none | With several addresses in `--game-service-url`: when in the steady interval the generator asks `tools/Test-Load.ps1` to stop [one of the processes](#several-gameservice-processes), how long it stays away, and `orderly` or `kill`; all three or none. 30 s of the steady interval must be left after it. The request and the script's window lie beside `--output` |
 
 `STACK_STRESS_FIXTURE_SECRET` supplies the fixture secret of the gameplay
 workloads; it is intentionally not accepted as a command-line argument. The

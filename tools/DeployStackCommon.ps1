@@ -13,7 +13,7 @@ $script:DeployEnvFile = Join-Path $script:DeployRoot "deploy/stack.env"
 $script:DeployPostgresVolume = "$($script:DeployProject)_postgres_data"
 
 # The services that run until they are stopped, and the setup jobs they depend on.
-$script:DeployLongRunningServices = @("postgres", "redis", "game-service", "social-service", "simulation-worker", "proxy")
+$script:DeployLongRunningServices = @("postgres", "redis", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
 
 function Write-DeployStep([string]$Message) {
     Write-Host "[deploy] $Message"

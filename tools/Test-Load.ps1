@@ -32,6 +32,13 @@
 # outage's seconds passed, logging to game-service-2.log, and writes the times it measured to
 # outage-window.json, which the generator and the judge read.
 #
+# With -GameServices the run has several GameService processes on one database: the first logs to
+# game-service.log, the others to game-service-process-<n>.log, and the worker and the generator
+# know the addresses of all of them. With -StopGameService the script stops the first of them when
+# the generator asks for it in the steady interval, in order or at once, starts it again, logging
+# to game-service-restarted.log, and writes the times to game-service-stop-window.json. The report
+# says what that cost. Such a run is never compared with a baseline.
+#
 # Exit codes: 0 the run passed the quality boundary, 1 it ran and failed the boundary or the
 # generator's own checks, 2 it could not run, including a run that could not measure because the
 # generator or the network proxy itself fell behind.
@@ -72,7 +79,14 @@ param(
     [int]$WarmupSeconds = 0,
     # Observe the idle services after the generator exits, outside the steady interval.
     [ValidateRange(0, 600)]
-    [int]$RecoverySeconds = 0
+    [int]$RecoverySeconds = 0,
+    # How many GameService processes serve the run on one database.
+    [ValidateRange(1, 4)]
+    [int]$GameServices = 1,
+    # Stops one of them in the steady interval, in order as a deployment does or at once as a
+    # machine that goes away, and starts it again.
+    [ValidateSet("none", "orderly", "kill")]
+    [string]$StopGameService = "none"
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,6 +95,15 @@ $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "LoadLifecycle.ps1")
 . (Join-Path $PSScriptRoot "LoadStack.ps1")
+$severalGameServices = $GameServices -gt 1 -or $StopGameService -ne "none"
+if ($severalGameServices -and ($Integrated -or $BenchmarkId)) {
+    Write-Step "-GameServices and -StopGameService are for a direct run: a benchmark (-Integrated or -BenchmarkId) measures one GameService."
+    exit 2
+}
+if ($severalGameServices -and $UpdateBaseline) {
+    Write-Step "-UpdateBaseline records a run of one GameService that nothing stopped, so it takes neither -GameServices nor -StopGameService."
+    exit 2
+}
 $owner = Open-LoadOwner $OwnerProcessId
 if ($BenchmarkId) {
     # Before this script's own functions, which replace those of the same name.
@@ -130,7 +153,8 @@ function Format-Number($Value) {
     ([double]$Value).ToString("0.##", [Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Writes what the script measured of the outage, whole, so the generator never reads half of it.
+# Writes what the script measured of the outage or the stop of a process, whole, so the generator
+# never reads half of it.
 function Save-OutageWindow([string]$Path, $Window) {
     $temporary = "$Path.tmp"
     [IO.File]::WriteAllText($temporary, ($Window | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
@@ -178,6 +202,15 @@ function Write-Plan($LoadPlan) {
         Write-Host "  GameService outage: $($LoadPlan.outage.atSeconds) s into the steady interval the generator writes $($LoadPlan.outage.requestPath); the script then stops GameService with Ctrl+C, starts it again $($LoadPlan.outage.seconds) s after the stop with the settings below, logging to game-service-2.log, and writes the stop, exit, start, and ready times to $($LoadPlan.outage.windowPath). Both services write the UTC time of every log entry, so the judge can tell the outage's own lines."
     }
 
+    if (@($LoadPlan.gameServices).Count -gt 1) {
+        Write-Host "  GameService runs as $(@($LoadPlan.gameServices).Count) processes on one database: $(@($LoadPlan.gameServices | ForEach-Object { "$($_.name) at $($_.url)" }) -join ', '). Each gets the settings below with its own address in ASPNETCORE_URLS."
+    }
+
+    if ($LoadPlan.gameServiceStop) {
+        $stop = $LoadPlan.gameServiceStop
+        Write-Host "  Stop of one GameService process ($($stop.kind)): $($stop.atSeconds) s into the steady interval the generator writes $($stop.requestPath); the script then $(if ($stop.kind -eq 'kill') { 'ends the first process at once' } else { 'stops the first process with Ctrl+C' }), starts it again $($stop.seconds) s after the stop with the same settings, logging to $($stop.restartedName).log, and writes the times to $($stop.windowPath)."
+    }
+
     if ($LoadPlan.needsGameService) {
         Write-PlanSection "GameService ($gameServiceExe) at $($LoadPlan.gameServiceUrl):" $LoadPlan.gameServiceEnvironment $LoadPlan.sensitive
     }
@@ -195,7 +228,10 @@ function Write-Plan($LoadPlan) {
     }
 
     Write-Host "    arguments: $($arguments -join ' ')"
-    if (-not $LoadPlan.needsWorker) {
+    if (@($LoadPlan.gameServices).Count -gt 1) {
+        Write-Host "    and --game-service-process-id with the ids of the GameService processes$(if ($LoadPlan.needsWorker) { ' and --worker-process-id with the id of the worker' }) that the script starts."
+    }
+    elseif (-not $LoadPlan.needsWorker) {
         Write-Host "    and --game-service-process-id with the id of the GameService that the script starts."
     }
     elseif ($LoadPlan.needsGameService) {
@@ -472,6 +508,8 @@ $machineWarning = $null
 $generatorExit = $null
 $couldNotMeasure = $false
 $gameService = $null
+# The GameService processes beside the first one, by the name of their logs.
+$otherGameServices = [ordered]@{}
 $worker = $null
 $generator = $null
 $social = $null
@@ -521,6 +559,14 @@ try {
 
     if ($Network) {
         $planArguments += @("--network", $Network)
+    }
+
+    if ($GameServices -gt 1) {
+        $planArguments += @("--game-services", "$GameServices")
+    }
+
+    if ($StopGameService -ne "none") {
+        $planArguments += @("--stop-game-service", $StopGameService.ToLowerInvariant())
     }
 
     $planResult = Invoke-Captured $generatorExe $planArguments
@@ -636,6 +682,18 @@ try {
             $gameService = Start-StackProcess "game-service" $gameServiceExe @() $gameEnvironment $runFolder $repositoryRoot
             Wait-Until { Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready" } "GameService readiness" $gameService (Join-Path $runFolder "game-service.log") $ReadyTimeoutSeconds $runFolder
 
+            # The first one migrated the database, so the others find it ready.
+            $otherPlans = @($loadPlan.gameServices | Select-Object -Skip 1)
+            foreach ($other in $otherPlans) {
+                Write-Step "Starting $($other.name) at $($other.url)."
+                $otherEnvironment = $gameEnvironment.Clone()
+                $otherEnvironment["ASPNETCORE_URLS"] = $other.url
+                $otherGameServices[$other.name] = Start-StackProcess $other.name $gameServiceExe @() $otherEnvironment $runFolder $repositoryRoot
+            }
+            foreach ($other in $otherPlans) {
+                Wait-Until { Test-HttpReady "$($other.url)/health/ready" } "The readiness of $($other.name)" $otherGameServices[$other.name] (Join-Path $runFolder "$($other.name).log") $ReadyTimeoutSeconds $runFolder
+            }
+
             if ($loadPlan.needsWorker) {
                 Write-Step "Starting SimulationWorker."
                 if ($Integrated) {
@@ -657,7 +715,8 @@ try {
             Assert-LoadActive
             # The ids make the generator measure the processes of this run, also next to a
             # running local stack.
-            $generatorArguments = @($loadPlan.generatorArguments) + @("--game-service-process-id", "$($gameService.Id)")
+            $generatorArguments = @($loadPlan.generatorArguments) + @(
+                "--game-service-process-id", (@($gameService.Id) + @($otherGameServices.Values | ForEach-Object { $_.Id }) -join ";"))
             if ($loadPlan.needsWorker) {
                 $generatorArguments += @("--worker-process-id", "$($worker.Id)")
             }
@@ -692,8 +751,11 @@ try {
         }
         $workerStopped = $false
         $gameServiceLog = Join-Path $runFolder "game-service.log"
-        # The GameService outage moves through waiting, stopped, starting, and ready.
-        $outage = $loadPlan.outage
+        # The first GameService goes away once, by the scenario's outage or by -StopGameService, and
+        # moves through waiting, stopped, starting, and ready.
+        $stop = $loadPlan.gameServiceStop
+        $outage = if ($stop) { $stop } else { $loadPlan.outage }
+        $restartedName = if ($stop) { $stop.restartedName } else { "game-service-2" }
         $outageState = "waiting"
         $outageWindow = [ordered]@{ requestedAt = $null; stoppedAt = $null; exitedAt = $null; restartedAt = $null; readyAt = $null }
         $outageStopped = $null
@@ -707,11 +769,19 @@ try {
             $offset = Write-NewOutput $generatorLog $offset
             if ($outage -and $outageState -eq "waiting" -and (Test-Path -LiteralPath $outage.requestPath)) {
                 $outageWindow.requestedAt = (Get-Content -LiteralPath $outage.requestPath -Raw | ConvertFrom-Json).requestedAt
-                Write-Step "The generator asked for the GameService outage: stopping GameService for $($outage.seconds) s."
+                Write-Step $(if ($stop) { "The generator asked for the stop of one GameService process: $(if ($stop.kind -eq 'kill') { 'killing' } else { 'stopping' }) the first one for $($stop.seconds) s." } else { "The generator asked for the GameService outage: stopping GameService for $($outage.seconds) s." })
                 $outageStopped = [Diagnostics.Stopwatch]::StartNew()
                 $outageWindow.stoppedAt = Get-UtcStamp
                 Save-OutageWindow $outage.windowPath $outageWindow
-                Stop-StackProcess $gameService "GameService"
+                if ($stop -and $stop.kind -eq "kill") {
+                    Stop-Process -Id $gameService.Id -Force
+                    if (-not $gameService.WaitForExit(10000)) {
+                        throw "The killed GameService process did not end within 10 s."
+                    }
+                }
+                else {
+                    Stop-StackProcess $gameService "GameService"
+                }
                 $gameService = $null
                 $outageWindow.exitedAt = Get-UtcStamp
                 Save-OutageWindow $outage.windowPath $outageWindow
@@ -719,10 +789,14 @@ try {
             }
             elseif ($outage -and $outageState -eq "stopped" -and $outageStopped.Elapsed.TotalSeconds -ge $outage.seconds) {
                 Write-Step "Starting GameService again $($outage.seconds) s after the stop, with the same settings."
-                $gameServiceLog = Join-Path $runFolder "game-service-2.log"
-                $gameService = Start-StackProcess "game-service-2" $gameServiceExe @() (ConvertTo-Hashtable $loadPlan.gameServiceEnvironment) $runFolder $repositoryRoot
+                $gameServiceLog = Join-Path $runFolder "$restartedName.log"
+                $gameService = Start-StackProcess $restartedName $gameServiceExe @() (ConvertTo-Hashtable $loadPlan.gameServiceEnvironment) $runFolder $repositoryRoot
                 $outageRestarted = [Diagnostics.Stopwatch]::StartNew()
                 $outageWindow.restartedAt = Get-UtcStamp
+                if ($stop) {
+                    # The generator measures the new process from now on.
+                    $outageWindow.processId = $gameService.Id
+                }
                 Save-OutageWindow $outage.windowPath $outageWindow
                 $outageState = "starting"
             }
@@ -735,7 +809,7 @@ try {
                 }
                 elseif ($outageRestarted.Elapsed.TotalSeconds -gt $ReadyTimeoutSeconds) {
                     Save-LoadCrash $runFolder "GameService did not become ready again within $ReadyTimeoutSeconds s of its restart"
-                    throw "GameService did not become ready again within $ReadyTimeoutSeconds s of its restart; its log is game-service-2.log in '$runFolder'."
+                    throw "GameService did not become ready again within $ReadyTimeoutSeconds s of its restart; its log is $restartedName.log in '$runFolder'."
                 }
             }
 
@@ -758,6 +832,14 @@ try {
                 Save-LoadCrash $runFolder "GameService ended during the run"
                 Write-LogTail $gameServiceLog
                 throw "GameService ended during the run; its log is in '$runFolder'."
+            }
+
+            foreach ($name in $otherGameServices.Keys) {
+                if ($otherGameServices[$name].HasExited) {
+                    Save-LoadCrash $runFolder "$name ended during the run"
+                    Write-LogTail (Join-Path $runFolder "$name.log")
+                    throw "$name ended during the run; its log is in '$runFolder'."
+                }
             }
             if ($null -ne $serverMemory -and $sampleTimer.ElapsedMilliseconds -ge 1000) {
                 $gameService.Refresh()
@@ -796,6 +878,9 @@ try {
                 $services["SimulationWorker"] = $worker
             }
             $services["GameService"] = $gameService
+            foreach ($name in $otherGameServices.Keys) {
+                $services[$name] = $otherGameServices[$name]
+            }
         }
         if ($Integrated) {
             $services["SocialService"] = $social
@@ -808,13 +893,14 @@ try {
                 Assert-LoadActive
                 Assert-ServicesAlive $runFolder $services "during recovery"
                 $worker.Refresh()
-                $gameService.Refresh()
+                $allGameServices = @($gameService) + @($otherGameServices.Values)
+                $allGameServices | ForEach-Object { $_.Refresh() }
                 $samples += [ordered]@{
                     utc = Get-UtcStamp
                     requestedSeconds = $RecoverySeconds
                     seconds = $recovery.Elapsed.TotalSeconds
                     workerBytes = $worker.WorkingSet64
-                    gameServiceBytes = $gameService.WorkingSet64
+                    gameServiceBytes = ($allGameServices | Measure-Object WorkingSet64 -Sum).Sum
                     ready = Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready"
                     online = Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId
                 }
@@ -848,6 +934,7 @@ finally {
         { Stop-StackProcess $social "SocialService" },
         { Stop-StackProcess $worker "SimulationWorker" },
         { Stop-StackProcess $gameService "GameService" },
+        { foreach ($name in $otherGameServices.Keys) { Stop-StackProcess $otherGameServices[$name] $name } },
         # The proxy stops last, so the worker's last packets still pass, and writes its counts.
         { Stop-StackProcess $proxy "NetworkImpairmentProxy" },
         # The containers' logs go with them, so they are kept first: a deadlock's other statement
@@ -908,7 +995,12 @@ if ($summaryPath -and (Test-Path -LiteralPath $summaryPath)) {
     Write-WorkerWorstInterval $summary
     Write-Step "Quality boundary of $Scenario under the network profile $runNetwork ($($summary.bots) bots, $($summary.steadySeconds) s steady):"
     Write-Verdict $summary
-    Write-BaselineDifference $summary
+    if ($severalGameServices) {
+        Write-Step "No difference to a baseline is shown: the baselines are of one GameService that nothing stopped."
+    }
+    else {
+        Write-BaselineDifference $summary
+    }
     if ($UpdateBaseline) {
         Copy-Item -LiteralPath $summaryPath -Destination $baselinePath -Force
         Write-Step "Recorded this run as the baseline $baselinePath."

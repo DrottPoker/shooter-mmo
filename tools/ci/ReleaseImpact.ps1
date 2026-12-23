@@ -151,6 +151,16 @@ function Format-ReleaseImpact($Report) {
         'With compatible contracts, leave GameService and workers running.'
         'For local maintenance run ./tools/LocalStack.ps1 Stop Social then ./tools/LocalStack.ps1 Start Social'
     }
+    if ('GameService' -in $Report.Services) {
+        # Players notice nothing when the processes are replaced in turn, but only code that agrees
+        # with the running workers can share the database with the version before it.
+        if ($Report.Decision -eq 'SERVER ONLY' -and 'SimulationWorker' -notin $Report.Services) {
+            'Replace the GameService processes one at a time, so that players keep playing.'
+        }
+        elseif ('SimulationWorker' -in $Report.Services) {
+            'Stop the workers and every GameService process, then migrate and start them again.'
+        }
+    }
     if ($Report.Review) { 'Resolve all Review items before deciding what to publish.' }
     'Assumes compatible data and API behavior. Verify older clients before rollout.'
     foreach ($group in ($Report.Reasons | Group-Object Reason, { $_.Services -join ' ' })) {

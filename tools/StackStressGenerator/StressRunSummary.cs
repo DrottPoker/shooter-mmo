@@ -85,6 +85,12 @@ public sealed record StressRunSummary(
     // The GameService outage of the run, or null for none.
     public StressOutageSummary? Outage { get; init; }
 
+    // How many GameService processes served the run; 0 without a GameService.
+    public int GameServiceProcesses { get; init; }
+
+    // The stop of one of them and what it cost, or null for none.
+    public StressGameServiceStopSummary? GameServiceStop { get; init; }
+
     // The worker's steady interval with the worst tick and its three costliest tick phases, or
     // null without the worker's performance file.
     public StressWorkerWorstInterval? WorkerWorstInterval { get; init; }
@@ -241,6 +247,8 @@ public sealed record StressRunSummary(
             Network = report.Network,
             Burst = report.FullStack?.Burst,
             Outage = report.Outage,
+            GameServiceProcesses = report.GameServiceProcesses,
+            GameServiceStop = report.GameServiceStop,
             Shards = report.Shards,
             WorkerWorstInterval = report.WorkerPerformance?.WorstInterval,
             WorkerSentByMessage = report.WorkerPerformance?.SentByMessage,

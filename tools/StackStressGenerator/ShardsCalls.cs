@@ -48,10 +48,13 @@ public sealed class ShardsCalls
     public ShardsCalls(int seed)
     {
         kinds = ShardsCallKind.All
-            .Select((name, index) => (name, kind: new Kind(unchecked(seed + index + 1))))
+            .Select((name, index) => (name, kind: new Kind(name, unchecked(seed + index + 1))))
             .ToDictionary(entry => entry.name, entry => entry.kind, StringComparer.Ordinal);
         lateness = new StressLatencyAccumulator(seed);
     }
+
+    // Counts the calls around the stop of a GameService process, or null for a run without one.
+    public StressGameServiceStopTracker? Stop { get; init; }
 
     public int Open => open.Count;
 
@@ -102,6 +105,7 @@ public sealed class ShardsCalls
             if (call.IsSent)
             {
                 call.Kind.Unanswered(SteadyMilliseconds(call, now, failed: true));
+                Stop?.Record(call.Kind.Name, Stopwatch.GetElapsedTime(call.Due, now).TotalMilliseconds, UnansweredCode);
                 continue;
             }
 
@@ -173,6 +177,7 @@ public sealed class ShardsCalls
         }
 
         call.Kind.Answered(code, SteadyMilliseconds(call, answered, failed: code is not null));
+        Stop?.Record(call.Kind.Name, Stopwatch.GetElapsedTime(call.Due, answered).TotalMilliseconds, code);
         return code is null;
     }
 
@@ -205,8 +210,10 @@ public sealed class ShardsCalls
         }
     }
 
-    private sealed class Kind(int seed)
+    private sealed class Kind(string name, int seed)
     {
+        public string Name => name;
+
         private readonly object gate = new();
         private readonly StressLatencyAccumulator latencies = new(seed);
         private readonly Dictionary<string, long> failureCodes = new(StringComparer.Ordinal);

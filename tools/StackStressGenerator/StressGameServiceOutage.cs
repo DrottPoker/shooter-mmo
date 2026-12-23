@@ -35,15 +35,24 @@ public sealed record StressOutageWindow(
     DateTime? RestartedAt,
     DateTime? ReadyAt)
 {
+    // The restarted process, which the script names only for a stop of one of several processes.
+    public int? ProcessId { get; init; }
+
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     // The window, or null with the reason when the script reported none or a broken one.
     public static StressOutageWindow? TryRead(string path, out string? problem)
     {
+        return TryRead(path, "outage", out problem);
+    }
+
+    // The same for the window of something else than an outage, which the reason names.
+    public static StressOutageWindow? TryRead(string path, string what, out string? problem)
+    {
         problem = null;
         if (!File.Exists(path))
         {
-            problem = $"tools/Test-Load.ps1 reported no outage window in {path}.";
+            problem = $"tools/Test-Load.ps1 reported no {what} window in {path}.";
             return null;
         }
 
@@ -52,7 +61,7 @@ public sealed record StressOutageWindow(
             var window = JsonSerializer.Deserialize<StressOutageWindow>(File.ReadAllText(path), SerializerOptions);
             if (window?.StoppedAt is null || window.ReadyAt is null || window.ReadyAt < window.StoppedAt)
             {
-                problem = $"The outage window in {path} lacks the stop or the ready time.";
+                problem = $"The {what} window in {path} lacks the stop or the ready time.";
                 return null;
             }
 
@@ -67,7 +76,7 @@ public sealed record StressOutageWindow(
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
-            problem = $"The outage window in {path} cannot be read: {exception.Message}";
+            problem = $"The {what} window in {path} cannot be read: {exception.Message}";
             return null;
         }
     }
@@ -81,6 +90,21 @@ public sealed record StressOutageWindow(
     private static DateTime? Utc(DateTime? value)
     {
         return value?.ToUniversalTime();
+    }
+}
+
+// The file with which the generator asks tools/Test-Load.ps1 to act. It appears whole, so the script
+// never reads half of it.
+public static class StressScriptRequest
+{
+    public static void Write(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + ".tmp";
+        File.WriteAllText(
+            temporary,
+            JsonSerializer.Serialize(new { requestedAt = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) }));
+        File.Move(temporary, path, overwrite: true);
     }
 }
 
@@ -355,7 +379,6 @@ public sealed class StressOutageTracker(StressOutageOptions options)
     }
 
     // Asks the script to stop GameService once the outage's time in the steady interval came.
-    // The file appears whole, so the script never reads half of it.
     public bool RequestIfDue(TimeSpan intoSteady)
     {
         if (requested || intoSteady < Options.At)
@@ -364,12 +387,7 @@ public sealed class StressOutageTracker(StressOutageOptions options)
         }
 
         requested = true;
-        Directory.CreateDirectory(Options.Folder);
-        var temporary = Options.RequestPath + ".tmp";
-        File.WriteAllText(
-            temporary,
-            JsonSerializer.Serialize(new { requestedAt = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) }));
-        File.Move(temporary, Options.RequestPath, overwrite: true);
+        StressScriptRequest.Write(Options.RequestPath);
         Console.WriteLine(
             $"Asked tools/Test-Load.ps1 to stop GameService for {Options.Duration.TotalSeconds:0} s, {intoSteady.TotalSeconds:0} s into the steady interval.");
         return true;

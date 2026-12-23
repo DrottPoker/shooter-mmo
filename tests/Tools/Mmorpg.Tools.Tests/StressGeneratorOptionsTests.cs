@@ -155,7 +155,7 @@ public sealed class StressGeneratorOptionsTests
             ],
             Directory.GetCurrentDirectory());
 
-        Assert.Equal(4242, options.GameServiceProcessId);
+        Assert.Equal([4242], options.GameServiceProcessIds);
         Assert.Equal(4343, options.WorkerProcessId);
     }
 
@@ -164,7 +164,7 @@ public sealed class StressGeneratorOptionsTests
     {
         var options = StressGeneratorOptions.Parse([], Directory.GetCurrentDirectory());
 
-        Assert.Null(options.GameServiceProcessId);
+        Assert.Empty(options.GameServiceProcessIds);
         Assert.Null(options.WorkerProcessId);
     }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Mmorpg.Tools.StackStressGenerator;
@@ -43,6 +44,14 @@ public sealed record StressServiceLogSummary(
     public DateTime? WorkerOutageNoticedAt { get; init; }
 
     public DateTime? WorkerReturnNoticedAt { get; init; }
+
+    // The worker's calls that found no connection to a GameService process and went to another one,
+    // and the ones that were cut off and sent once more; the report's stop of a process keeps them.
+    [JsonIgnore]
+    public long WorkerCallsNotConnected { get; init; }
+
+    [JsonIgnore]
+    public long WorkerCallsRepeated { get; init; }
 }
 
 // A message class that the rule service_log_errors accepts, with the reason it is expected in
@@ -87,6 +96,17 @@ public static class StressServiceLogs
     public const string WorkerOutageMessage = "GameService does not answer the registry heartbeat";
     public const string WorkerReturnMessage = "GameService answers the registry heartbeat again";
 
+    // The information lines of the worker's ServiceEndpointPool about the calls that it sent to
+    // another GameService process. The first two name one call each. The third one counts every call
+    // on its way to a process that was gone, those of the first line included and those of the
+    // second line not.
+    public const string EndpointPoolCategory = "Mmorpg.Server.Common.Networking.ServiceEndpointPool";
+    public const string RepeatedCallMessage = "was cut off and is sent once more";
+    public const string SlowConnectionMessage = "A call found no connection to";
+    private static readonly Regex MovedCalls = new(
+        @"is ready again and gets calls\. (\d+) calls on their way to it went to another process\.",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     // A header line, with the UTC time in front that a run with an outage asks the console
     // logger for.
     private static readonly Regex Header = new(
@@ -129,6 +149,9 @@ public static class StressServiceLogs
         long authServiceTimeoutsDuringOutage = 0;
         DateTime? outageNoticedAt = null;
         DateTime? returnNoticedAt = null;
+        long repeatedCalls = 0;
+        long movedCalls = 0;
+        long slowConnections = 0;
         foreach (var (service, path, standardError) in files)
         {
             if (!File.Exists(path))
@@ -154,6 +177,22 @@ public static class StressServiceLogs
                         && entry.Message.StartsWith(WorkerReturnMessage, StringComparison.Ordinal))
                     {
                         returnNoticedAt = time;
+                    }
+                }
+
+                if (service == WorkerService && entry.Category == EndpointPoolCategory)
+                {
+                    if (entry.Message.Contains(RepeatedCallMessage, StringComparison.Ordinal))
+                    {
+                        repeatedCalls++;
+                    }
+                    else if (entry.Message.StartsWith(SlowConnectionMessage, StringComparison.Ordinal))
+                    {
+                        slowConnections++;
+                    }
+                    else if (MovedCalls.Match(entry.Message) is { Success: true } moved)
+                    {
+                        movedCalls += long.Parse(moved.Groups[1].Value, CultureInfo.InvariantCulture);
                     }
                 }
 
@@ -233,7 +272,9 @@ public static class StressServiceLogs
             WorkerHeartbeatFailuresDuringOutage = heartbeatFailuresDuringOutage,
             AuthServiceTimeoutsDuringOutage = authServiceTimeoutsDuringOutage,
             WorkerOutageNoticedAt = outageNoticedAt,
-            WorkerReturnNoticedAt = returnNoticedAt
+            WorkerReturnNoticedAt = returnNoticedAt,
+            WorkerCallsRepeated = repeatedCalls,
+            WorkerCallsNotConnected = Math.Max(0, movedCalls - repeatedCalls) + slowConnections
         };
     }
 
@@ -340,6 +381,15 @@ public static class StressRunJudge
         // A run with a GameService outage starts GameService a second time, with logs of its own.
         ("game-service", "game-service-2.log", false),
         ("game-service", "game-service-2.err.log", true),
+        // A run with several GameService processes, and the one that comes back after a stop.
+        ("game-service", "game-service-process-2.log", false),
+        ("game-service", "game-service-process-2.err.log", true),
+        ("game-service", "game-service-process-3.log", false),
+        ("game-service", "game-service-process-3.err.log", true),
+        ("game-service", "game-service-process-4.log", false),
+        ("game-service", "game-service-process-4.err.log", true),
+        ("game-service", "game-service-restarted.log", false),
+        ("game-service", "game-service-restarted.err.log", true),
         ("simulation-worker", "simulation-worker.log", false),
         ("simulation-worker", "simulation-worker.err.log", true),
         // Only a live stack benchmark starts SocialService.
@@ -369,7 +419,11 @@ public static class StressRunJudge
         {
             ServiceLogs = logs,
             PostgresLog = File.Exists(postgresLog) ? ReadPostgresLog(postgresLog) : null,
-            Outage = report.Outage is { } outage ? AddWorkerNotices(outage, logs) : null
+            Outage = report.Outage is { } outage ? AddWorkerNotices(outage, logs) : null,
+            // A run without a worker has no log of its calls.
+            GameServiceStop = report.GameServiceStop is { } stop && logs.Files.Any(file => file.Service == StressServiceLogs.WorkerService)
+                ? stop with { WorkerCallsNotConnected = logs.WorkerCallsNotConnected, WorkerCallsRepeated = logs.WorkerCallsRepeated }
+                : report.GameServiceStop
         };
     }
 

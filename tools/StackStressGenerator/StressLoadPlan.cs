@@ -388,6 +388,13 @@ public sealed record StressLoadPlan(
     // generator, or null for none.
     public StressOutagePlan? Outage { get; init; }
 
+    // Every GameService process of the run, the one at GameServiceUrl first. Each gets
+    // GameServiceEnvironment with its own address in ASPNETCORE_URLS.
+    public IReadOnlyList<StressGameServiceProcess> GameServices { get; init; } = [];
+
+    // The stop of the first of them that tools/Test-Load.ps1 makes, or null for none.
+    public StressGameServiceStopPlan? GameServiceStop { get; init; }
+
     // False when the generator takes the worker's place, so tools/Test-Load.ps1 starts none.
     public bool NeedsWorker { get; init; } = true;
 
@@ -476,6 +483,8 @@ public sealed record StressLoadPlan(
             generator["ramp-step"] = generator["bots"];
         }
 
+        StressGameServicePlan.Require(request, scenario, generator["duration-seconds"]);
+        var gameServiceAddresses = StressGameServicePlan.Addresses(request.GameServices);
         var runFolder = Path.GetFullPath(request.RunFolder, workingDirectory);
         var reportPath = Path.Combine(runFolder, "generator-report.json");
         var summaryPath = Path.Combine(runFolder, "summary.json");
@@ -524,7 +533,7 @@ public sealed record StressLoadPlan(
                 gameServiceEnvironment[StressGeneratorOptions.FixtureSecretEnvironmentVariable] = FixtureSecret;
             }
 
-            workerEnvironment["GAME_SERVICE_BASE_URL"] = FullStackGameServiceUrl;
+            workerEnvironment["GAME_SERVICE_BASE_URL"] = gameServiceAddresses;
             workerEnvironment["SIMULATION_WORKER_SERVICE_SECRET"] = FullStackWorkerSecret;
             workerEnvironment["SIMULATION_WORKER_ID"] = WorkerId;
             workerEnvironment["SIMULATION_SHARD_ID"] = scenario.ShardId;
@@ -544,7 +553,7 @@ public sealed record StressLoadPlan(
             [
                 "--mode", "full-stack",
                 "--workload", StressGeneratorOptions.FormatWorkload(scenario.Workload),
-                "--game-service-url", FullStackGameServiceUrl,
+                "--game-service-url", gameServiceAddresses,
                 "--confirm-disposable-database", Database
             ]);
             if (scenario.Workload == StressWorkloadProfile.Playing)
@@ -560,12 +569,13 @@ public sealed record StressLoadPlan(
             }
 
             // The soak reads Redis and compares the drift checks and the retention rules with
-            // GameService's own limits.
+            // GameService's own limits. Every process has a pool of its own, and the drift checks
+            // see the connections of all of them.
             var limits = GameServiceLimits(scenario, workingDirectory);
             arguments.AddRange(
             [
                 "--redis-endpoint", RedisConnection,
-                "--database-pool-size", limits.PoolSize.ToString(CultureInfo.InvariantCulture),
+                "--database-pool-size", (limits.PoolSize * request.GameServices).ToString(CultureInfo.InvariantCulture),
                 "--worker-heartbeat-timeout-seconds", limits.HeartbeatTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
                 "--retention-item-history-seconds", limits.ItemHistorySeconds.ToString(CultureInfo.InvariantCulture),
                 "--retention-interval-seconds", limits.RetentionIntervalSeconds.ToString(CultureInfo.InvariantCulture)
@@ -635,6 +645,7 @@ public sealed record StressLoadPlan(
             ]);
         }
 
+        var stop = StressGameServicePlan.AddStop(request, runFolder, workingDirectory, arguments, gameServiceEnvironment);
         Merge(workerEnvironment, scenario.WorkerSettings, "workerSettings", scenario.Name);
         RequireSteadyWorkerIntervals(
             scenario.Name,
@@ -710,7 +721,9 @@ public sealed record StressLoadPlan(
             fullStack ? FullStackGameServiceUrl : WorkerOnlyAuthorityUrl,
             scenario.ShardId,
             udpPort,
-            fullStack ? [FullStackGameServicePort] : [WorkerOnlyAuthorityPort],
+            fullStack
+                ? [.. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)]
+                : [WorkerOnlyAuthorityPort],
             fullStack ? [PostgresPort, RedisPort] : [],
             proxy is null ? [udpPort] : [udpPort, proxy.UdpPort],
             gameServiceEnvironment,
@@ -727,7 +740,9 @@ public sealed record StressLoadPlan(
             Network = networkProfile?.Name ?? NetworkProfile.None,
             NetworkProfilePath = networkProfilePath,
             Proxy = proxy,
-            Outage = outagePlan
+            Outage = outagePlan,
+            GameServices = fullStack ? StressGameServicePlan.Processes(request.GameServices) : [],
+            GameServiceStop = stop
         };
     }
 
@@ -764,14 +779,7 @@ public sealed record StressLoadPlan(
         StressLoadScenario scenario,
         string workingDirectory)
     {
-        var path = Path.Combine(
-            Mmorpg.WorldData.Content.ContentLayout.FindRepositoryRoot(workingDirectory),
-            "src",
-            "Server",
-            "GameService",
-            "Config",
-            "appsettings.json");
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        using var document = GameServiceSettings(workingDirectory);
         var root = document.RootElement;
         var pool = Setting(scenario, "Database__MaximumPoolSize")
             ?? root.GetProperty("Database").GetProperty("MaximumPoolSize").GetInt32();
@@ -788,6 +796,18 @@ public sealed record StressLoadPlan(
         var interval = Setting(scenario, "Retention__IntervalSeconds")
             ?? root.GetProperty("Retention").GetProperty("IntervalSeconds").GetInt32();
         return (pool, timeout, (int)Math.Ceiling(window.TotalSeconds), interval);
+    }
+
+    // The settings that GameService runs with outside development.
+    internal static JsonDocument GameServiceSettings(string workingDirectory)
+    {
+        return JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            Mmorpg.WorldData.Content.ContentLayout.FindRepositoryRoot(workingDirectory),
+            "src",
+            "Server",
+            "GameService",
+            "Config",
+            "appsettings.json")));
     }
 
     private static int? Setting(StressLoadScenario scenario, string name)
@@ -888,13 +908,16 @@ public sealed record StressLoadPlanRequest(
     string? SourceCommit = null,
     bool? SourceTreeDirty = null,
     string? Network = null,
-    int? Seed = null)
+    int? Seed = null,
+    int GameServices = 1,
+    StressGameServiceStopKind? StopGameService = null)
 {
     public const string DefaultQualityBoundaryPath = "tools/load/quality-boundary.json";
 
     // StackStressGenerator plan --scenario <file> --run-folder <dir> [--bots <n>]
     // [--duration-seconds <n>] [--quality-boundary <file>] [--source-commit <sha>]
     // [--source-tree-dirty true|false] [--network <profile|none>] [--seed <positive integer>]
+    // [--game-services <1..4>] [--stop-game-service none|orderly|kill]
     public static (string ScenarioPath, StressLoadPlanRequest Request) Parse(IReadOnlyList<string> args)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -907,7 +930,8 @@ public sealed record StressLoadPlanRequest(
             }
 
             if (key is not ("--scenario" or "--run-folder" or "--bots" or "--duration-seconds"
-                or "--quality-boundary" or "--source-commit" or "--source-tree-dirty" or "--network" or "--seed"))
+                or "--quality-boundary" or "--source-commit" or "--source-tree-dirty" or "--network" or "--seed"
+                or "--game-services" or "--stop-game-service"))
             {
                 throw new StressGeneratorOptionException($"The plan argument '{key}' is unknown.");
             }
@@ -935,7 +959,12 @@ public sealed record StressLoadPlanRequest(
                     : throw new StressGeneratorOptionException("--source-tree-dirty must be true or false.")
                 : null,
             values.GetValueOrDefault("--network"),
-            OptionalInt(values, "--seed")));
+            OptionalInt(values, "--seed"),
+            OptionalInt(values, "--game-services") ?? 1,
+            values.TryGetValue("--stop-game-service", out var stop) && stop != "none"
+                ? StressGameServiceStopOptions.ParseKind(stop)
+                    ?? throw new StressGeneratorOptionException("--stop-game-service must be none, orderly, or kill.")
+                : null));
     }
 
     private static int? OptionalInt(Dictionary<string, string> values, string key)

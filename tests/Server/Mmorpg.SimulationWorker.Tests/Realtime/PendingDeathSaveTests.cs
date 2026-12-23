@@ -1,5 +1,6 @@
 using System.Net;
 using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using static Mmorpg.SimulationWorker.Tests.Realtime.LingeringBodyReconnectOrderTests;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
@@ -109,6 +110,36 @@ public sealed class PendingDeathSaveTests
         var respawned = SavedStates(fixture, session)[^1];
         Assert.Equal(2, SavedStates(fixture, session).Count);
         Assert.Equal((0f, -1f, 100, 100), (respawned.PositionX, respawned.PositionZ, respawned.Health, respawned.Mana));
+    }
+
+    // GameService committed the death and its answer was lost, and the worker learned of a newer
+    // character state before it asked again. The retry says word for word what the first attempt
+    // said, so it gets the committed result: any other request under the same id is refused.
+    [Fact]
+    public async Task ADeathWhoseAnswerWasLostIsAskedAgainWithTheSameRequest()
+    {
+        using var fixture = Create(out var killer, out var victim);
+        var session = victim.Context.Session!;
+        var attempts = 0;
+        fixture.GameService.OnPlayerDeath = (_, request, _) => Interlocked.Increment(ref attempts) == 1
+            ? Task.FromException<HttpResponseMessage>(new HttpRequestException("The answer was lost."))
+            : Task.FromResult(ScriptedGameServiceHandler.DefaultPlayerDeath(request));
+        fixture.SendCombatIntent(killer, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), victim.EntityId));
+        RunUntil(fixture, () => !fixture.CombatantOf(victim).IsAlive, "the bolt to kill the victim");
+        fixture.RunTick();
+        await fixture.WaitForOperationsAsync();
+        fixture.ProcessCompletions();
+        var first = Assert.Single(fixture.GameService.PlayerDeaths);
+        Assert.True(fixture.ItemStates.TryGet(session.CharacterId, session.SimulationSessionId, out var carry));
+        fixture.ItemStates.ApplyCommitted(
+            session.CharacterId,
+            session.SimulationSessionId,
+            CharacterStateTestData.ItemState(new PlayerCarryState(carry!.ItemStateRevision + 1, 0, 200)),
+            out _);
+
+        await RunUntilAsync(fixture, () => fixture.GameService.PlayerDeaths.Count == 2, "the second attempt");
+
+        Assert.Equal(first, fixture.GameService.PlayerDeaths[1]);
     }
 
     // The stop's attempt fails too: GameService answers, but the death does not commit. Nothing

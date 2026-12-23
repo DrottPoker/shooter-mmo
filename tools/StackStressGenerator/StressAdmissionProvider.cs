@@ -54,6 +54,9 @@ public sealed record StressProviderReport(
 
     public StressDriftSummary? Drift { get; init; }
 
+    // The stop of one GameService process, or null for a run without one.
+    public StressGameServiceStopSummary? GameServiceStop { get; init; }
+
     // Whether retention kept up, when the run's plan held a retention sample.
     public StressRetentionSummary? Retention { get; init; }
 }

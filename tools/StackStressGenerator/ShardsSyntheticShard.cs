@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Server.Common.Contracts;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Registry;
@@ -33,6 +35,7 @@ internal sealed class ShardsSyntheticShard : IDisposable
     private readonly ShardsCalls calls;
     private readonly SimulationWorkerIdentity identity = SimulationWorkerIdentity.Create();
     private readonly HttpClient httpClient;
+    private readonly ServiceEndpointPool gameServices;
     private readonly SemaphoreSlim checkpointGate = new(1, 1);
     private readonly ConcurrentDictionary<Guid, ShardsSession> sessions = new();
     private readonly ConcurrentDictionary<Guid, byte> refusedLeases = new();
@@ -45,13 +48,22 @@ internal sealed class ShardsSyntheticShard : IDisposable
         this.config = config;
         this.revisions = revisions;
         this.calls = calls;
-        httpClient = new HttpClient(new GameServiceAuthenticationHandler(config) { InnerHandler = new SocketsHttpHandler() })
+        // As the worker is wired: the pool chooses the process below everything that adds headers.
+        gameServices = new ServiceEndpointPool("GameService", config.GameServiceAddresses, NullLogger<ServiceEndpointPool>.Instance);
+        httpClient = new HttpClient(new GameServiceAuthenticationHandler(config)
         {
-            BaseAddress = config.GameServiceBaseUrl,
+            InnerHandler = new ServiceEndpointHandler(gameServices) { InnerHandler = gameServices.CreatePrimaryHandler() }
+        })
+        {
+            BaseAddress = config.GameServiceAddresses[0],
             Timeout = config.GameServiceTimeout
         };
         Client = new GameServiceClient(httpClient);
     }
+
+    public long CallsNotConnected => gameServices.CallsNotConnected;
+
+    public long CallsRepeated => gameServices.CallsRepeated;
 
     public int Number { get; }
 
@@ -173,6 +185,7 @@ internal sealed class ShardsSyntheticShard : IDisposable
     public void Dispose()
     {
         httpClient.Dispose();
+        gameServices.Dispose();
         checkpointGate.Dispose();
     }
 

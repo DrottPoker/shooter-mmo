@@ -16,10 +16,16 @@ namespace Mmorpg.GameService.Database;
 // that release. A migrate-and-seed holds the runner's operation lock from its read of the
 // recorded ids to its last seed, so a build that found the database not ahead cannot seed after
 // a newer release migrated meanwhile: it waits for that release and then sees its ids.
+//
+// Other GameService processes may be running meanwhile, of this release or of the one before that
+// this one replaces a process at a time. What they cannot go on with is refused before anything is
+// applied, as GameServicePeers decides.
 public sealed class GameServiceDatabaseInitializer(
     GameServiceSchema schema,
     DatabaseMigrationRunner migrationRunner,
-    IEnumerable<IDatabaseSeeder> seeders)
+    IEnumerable<IDatabaseSeeder> seeders,
+    IEnumerable<IRunningCatalogCheck> runningCatalogChecks,
+    GameServicePeers peers)
 {
     // What a start with migrations runs. A database that is ahead of this build is migrated and
     // seeded all the same; the changes name its unknown ids.
@@ -54,12 +60,16 @@ public sealed class GameServiceDatabaseInitializer(
     // nothing else pending passes: the ids that it records beyond this build are returned for the
     // caller to log. When such a database also has something pending, the refusal says that the
     // database is newer than this build and does not advise the migrate command, which refuses it.
+    // It holds the operation lock like a migrate-and-seed: one that found no other process running
+    // could otherwise replace a catalog right after this start had passed its checks.
     public async Task<IReadOnlyList<string>> EnsureCurrentAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<string> unknown = [];
         GameServiceDatabaseChanges plan;
         try
         {
+            await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
+            await peers.EnsureMayRunBesideAsync(FindWorkerDifferencesAsync, cancellationToken);
             var migrationPlan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
             unknown = migrationPlan.Unknown;
             plan = await PlanSeedersAsync(migrationPlan, cancellationToken);
@@ -134,6 +144,7 @@ public sealed class GameServiceDatabaseInitializer(
         CancellationToken cancellationToken)
     {
         await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
+        await peers.EnsureMayRunBesideAsync(PlanCatalogChangesAsync, cancellationToken);
         var run = refuseWhenAhead
             ? await migrationRunner.ApplyUnlessAheadAsync(schema.Migrations, cancellationToken)
             : await migrationRunner.ApplyAsync(schema.Migrations, cancellationToken);
@@ -144,6 +155,29 @@ public sealed class GameServiceDatabaseInitializer(
         }
 
         return new GameServiceDatabaseChanges(run.Applied, seedChanges) { UnknownMigrations = run.Unknown };
+    }
+
+    private async Task<IReadOnlyList<string>> PlanCatalogChangesAsync(CancellationToken cancellationToken)
+    {
+        var changes = new List<string>();
+        foreach (var seeder in seeders.Where(seeder => seeder.ReplacesRunningCatalog))
+        {
+            changes.AddRange(await seeder.PlanAsync(cancellationToken));
+        }
+
+        changes.AddRange(await FindWorkerDifferencesAsync(cancellationToken));
+        return changes;
+    }
+
+    private async Task<IReadOnlyList<string>> FindWorkerDifferencesAsync(CancellationToken cancellationToken)
+    {
+        var differences = new List<string>();
+        foreach (var check in runningCatalogChecks)
+        {
+            differences.AddRange(await check.FindDifferencesAsync(cancellationToken));
+        }
+
+        return differences;
     }
 
     private async Task<GameServiceDatabaseChanges> PlanAsync(bool refuseWhenAhead, CancellationToken cancellationToken)

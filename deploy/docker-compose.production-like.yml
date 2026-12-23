@@ -1,9 +1,9 @@
 name: shooter-mmo-deploy
 
-# The production-like stack: GameService and one SimulationWorker in the Production environment
-# behind a TLS proxy, with PostgreSQL and Redis that have passwords and no published ports. It
-# runs on one machine and is not a deployment: nothing here assumes a real host. Start, smoke
-# test, and stop it with tools/Start-DeployStack.ps1, tools/Test-DeployStack.ps1, and
+# The production-like stack: two GameService processes and one SimulationWorker in the Production
+# environment behind a TLS proxy, with PostgreSQL and Redis that have passwords and no published
+# ports. It runs on one machine and is not a deployment: nothing here assumes a real host. Start,
+# smoke test, and stop it with tools/Start-DeployStack.ps1, tools/Test-DeployStack.ps1, and
 # tools/Stop-DeployStack.ps1. docs/DEPLOYMENT.md describes every setting.
 #
 # The three secrets come from deploy/stack.env, which tools/New-DeploySecrets.ps1 makes with
@@ -28,6 +28,9 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
 
+# Both GameService processes, for whoever calls them: a call goes to one that answers.
+x-game-service-addresses: &game-service-addresses http://game-service:8080;http://game-service-2:8080
+
 # The service image builds, which the migration job shares with GameService.
 x-game-service-build: &game-service-build
   context: ..
@@ -42,8 +45,9 @@ x-game-service-environment: &game-service-environment
   Content__AssetReleaseUrl: "${CONTENT_ASSET_RELEASE_URL:-}"
   ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=shooter_mmo;Username=shooter_mmo;Password=${POSTGRES_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env};GSS Encryption Mode=Disable
   ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
-  # The public name that the proxy passes on, and the name that the worker and the health check use.
-  AllowedHosts: localhost;game-service
+  # The public name that the proxy passes on, which the health check uses too, and the names that
+  # the worker and SocialService use.
+  AllowedHosts: localhost;game-service;game-service-2
   # The edge network holds the proxy and GameService only, so trusting it trusts the proxy.
   Http__TrustedProxies: ${EDGE_SUBNET:-10.213.77.0/28}
   Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
@@ -52,6 +56,9 @@ x-game-service-environment: &game-service-environment
 services:
   postgres:
     image: postgres:16.16-alpine
+    # Room for the full pools of both GameService processes, 64 each, of SocialService, and of an
+    # operator's commands. tools/Verify-Deployment.ps1 holds the sum to it.
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_DB: shooter_mmo
       POSTGRES_USER: shooter_mmo
@@ -136,7 +143,7 @@ services:
     image: shooter-mmo/social-service:local
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      Social__GameServiceBaseUrl: http://game-service:8080
+      Social__GameServiceBaseUrl: *game-service-addresses
       Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
       ConnectionStrings__Social: Host=postgres;Database=shooter_social;Username=shooter_social;Password=${SOCIAL_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1};GSS Encryption Mode=Disable
     depends_on:
@@ -156,7 +163,9 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  game-service:
+  # Two processes share the database and Redis, so one can stop or be replaced while the other
+  # serves. Both have the same settings: which of them answers a call makes no difference.
+  game-service: &game-service
     build: *game-service-build
     image: shooter-mmo/game-service:local
     environment: *game-service-environment
@@ -185,6 +194,9 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  game-service-2:
+    <<: *game-service
+
   simulation-worker:
     build:
       context: ..
@@ -194,7 +206,7 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Production
       SimulationWorker__SimulationWorkerId: deploy-worker-1
-      SimulationWorker__GameServiceBaseUrl: http://game-service:8080
+      SimulationWorker__GameServiceBaseUrl: *game-service-addresses
       SimulationWorker__GameServiceSecret: ${WORKER_1_SECRET:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
       # The address that clients reach this worker at: the published port on this machine.
       SimulationWorker__AdvertisedHost: ${WORKER_ADVERTISED_HOST:-127.0.0.1}
@@ -203,6 +215,8 @@ services:
       SimulationWorker__HealthFilePath: /tmp/worker-ready
     depends_on:
       game-service:
+        condition: service_healthy
+      game-service-2:
         condition: service_healthy
     ports:
       - "${STACK_BIND_ADDRESS:-127.0.0.1}:${WORKER_UDP_PORT:-28015}:27015/udp"
@@ -238,6 +252,8 @@ services:
       - "${STACK_BIND_ADDRESS:-127.0.0.1}:${PROXY_HTTPS_PORT:-8443}:8443"
     depends_on:
       game-service:
+        condition: service_healthy
+      game-service-2:
         condition: service_healthy
     networks:
       - public

@@ -12,7 +12,8 @@ namespace Mmorpg.Tools.StackStressGenerator;
 // a poll round late.
 public sealed class StressRunCoordinator(
     StressGeneratorOptions options,
-    IStressAdmissionProvider admissionProvider)
+    IStressAdmissionProvider admissionProvider,
+    StressGameServiceStopTracker? stop = null)
 {
     // Bots poll and send due inputs this often, about the frame time of a 300 FPS client.
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(3);
@@ -33,7 +34,7 @@ public sealed class StressRunCoordinator(
     private readonly StressLatencyAccumulator pollLateness = new(unchecked(options.Seed + 2));
     private readonly StressLatencyAccumulator samplingSteps = new(unchecked(options.Seed + 3));
     private readonly StressLatencyAccumulator collectionPauses = new(unchecked(options.Seed + 4));
-    private readonly StressGameplayMetrics gameplayMetrics = new(options.Seed);
+    private readonly StressGameplayMetrics gameplayMetrics = new(options.Seed) { Stop = stop };
     private readonly SemaphoreSlim samplingGate = new(1, 1);
     private readonly Dictionary<int, (PlayingStressBot Bot, StressPollGroup Group)> playingBots = [];
     private PlayingRunContext? playing;
@@ -178,6 +179,7 @@ public sealed class StressRunCoordinator(
                     DispatchChurn(now, steadyStartedTimestamp);
                     StartBurst(now, steadyStartedTimestamp, cancellationToken);
                     outage?.RequestIfDue(Stopwatch.GetElapsedTime(steadyStartedTimestamp, now));
+                    stop?.RequestIfDue(Stopwatch.GetElapsedTime(steadyStartedTimestamp, now));
 
                     // Once GameService's retention window passed in the steady interval, the
                     // operation tables are counted for the retention rules.

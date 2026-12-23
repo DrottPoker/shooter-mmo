@@ -3,6 +3,7 @@ using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
+using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.Server.Common.Configuration;
@@ -86,7 +87,9 @@ var unknownMigrations = await databaseInitializer.PrepareForStartAsync(
     configuration.Platform.RunMigrationsOnStartup,
     app.Logger,
     CancellationToken.None);
-app.Services.GetRequiredService<DatabaseAheadState>().Record(unknownMigrations);
+app.Services.GetRequiredService<DatabaseAheadState>().Record(
+    [.. app.Services.GetRequiredService<GameServiceSchema>().Migrations.Select(migration => migration.Id)],
+    unknownMigrations);
 
 var commandExitCode = await ChatCommandLine.TryRunAsync(app.Services, args)
     ?? await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);
@@ -94,6 +97,19 @@ if (commandExitCode is not null)
 {
     Environment.ExitCode = commandExitCode.Value;
     return;
+}
+
+var peers = app.Services.GetRequiredService<GameServicePeers>();
+if (app.Services.GetRequiredService<DevelopmentSimulationBotOptions>().Enabled)
+{
+    await peers.EnsureAloneAsync(
+        "DevelopmentSimulationBots:Enabled is true, and the tickets and sessions of the development bots live in the memory of one process",
+        CancellationToken.None);
+}
+
+if (await peers.FindConnectionShortageAsync(CancellationToken.None) is { } shortage)
+{
+    app.Logger.LogWarning("{DatabaseConnectionShortage}", shortage);
 }
 
 app.MapGameService(configuration);

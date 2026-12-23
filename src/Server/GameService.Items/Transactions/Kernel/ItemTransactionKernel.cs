@@ -164,11 +164,13 @@ internal sealed class ItemTransactionKernel(
                     operationKind,
                     requestHash,
                     cancellationToken);
-                return committedReplay ?? ItemTransactionOutcomes.CreateRejected(
-                    request.OperationId,
-                    operationKind,
-                    exception.Code,
-                    exception.Message);
+                return committedReplay is not null
+                    ? committedReplay with { IsReplay = true }
+                    : ItemTransactionOutcomes.CreateRejected(
+                        request.OperationId,
+                        operationKind,
+                        exception.Code,
+                        exception.Message);
             }
 
             var claimStarted = Stopwatch.GetTimestamp();
@@ -195,7 +197,7 @@ internal sealed class ItemTransactionKernel(
             if (replay is not null)
             {
                 await lifetime.CommitAsync(cancellationToken);
-                return replay;
+                return replay with { IsReplay = true };
             }
 
             try

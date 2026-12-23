@@ -97,7 +97,7 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
             && Stopwatch.GetElapsedTime(pendingGameplay.StartedTimestamp, nowTimestamp)
                 >= options.GameplayOperationTimeout)
         {
-            gameplayMetrics.RecordTimeout(pendingGameplay.OperationName);
+            gameplayMetrics.RecordTimeout(pendingGameplay.OperationName, options.GameplayOperationTimeout);
             pendingGameplay = null;
             inventoryRefreshRequested = true;
             corpseRefreshRequested = corpseViewOpen;
@@ -246,7 +246,7 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
     {
         if (chatStarted != 0 && Stopwatch.GetElapsedTime(chatStarted, now) >= options.GameplayOperationTimeout)
         {
-            gameplayMetrics.RecordTimeout("shard_chat");
+            gameplayMetrics.RecordTimeout("shard_chat", options.GameplayOperationTimeout);
             chatStarted = 0;
         }
 

@@ -1338,7 +1338,7 @@
     {
       "type": "timeseries",
       "title": "Calls to GameService",
-      "description": "Worker HTTP calls to GameService: p95 latency in seconds and failures per minute.",
+      "description": "Worker HTTP calls to GameService: p95 latency in seconds, failures per minute, and the calls that went to another GameService process when one was away.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1384,6 +1384,15 @@
           "refId": "B",
           "expr": "sum(increase(http_client_request_duration_seconds_count{job=\"mmorpg/simulation-worker\", instance=~\"$worker\", error_type!=\"\"}[1m])) or vector(0)",
           "legendFormat": "transport failures/min",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (reason) (increase(service_endpoints_moved_calls_total{job=\"mmorpg/simulation-worker\", instance=~\"$worker\"}[1m]))",
+          "legendFormat": "moved to another process/min, {{reason}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

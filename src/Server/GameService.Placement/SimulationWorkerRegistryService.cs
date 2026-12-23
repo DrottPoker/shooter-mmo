@@ -266,7 +266,7 @@ internal sealed class SimulationWorkerRegistryService(
             await transaction.RollbackAsync(cancellationToken);
             return ServiceResult<SimulationWorkerHeartbeatResponse>.Conflict(
                 "worker_runtime_changed",
-                "Another live runtime currently owns this simulation worker identity.");
+                "This runtime went offline, or another live runtime owns the simulation worker identity.");
         }
 
         await EndSupersededTicketsAsync(
@@ -450,13 +450,16 @@ internal sealed class SimulationWorkerRegistryService(
                 session_lease_expires_at = excluded.session_lease_expires_at,
                 updated_at = now()
             -- A runtime that is offline or no longer heartbeating can always be replaced.
-            -- Reported start times only order two live runtimes, because host clocks differ.
+            -- Reported start times only order two live runtimes, because host clocks differ. A
+            -- runtime that went offline is over: its own last heartbeat may arrive after it, in
+            -- another GameService process, and would take the Shard for a worker that is gone.
             where simulation_workers.runtime_id is null
-               or simulation_workers.runtime_id = excluded.runtime_id
-               or simulation_workers.is_online = false
-               or simulation_workers.last_heartbeat_at
-                    + make_interval(secs => @HeartbeatTimeoutSeconds) <= now()
-               or simulation_workers.started_at < excluded.started_at
+               or (simulation_workers.runtime_id = excluded.runtime_id and simulation_workers.is_online)
+               or (simulation_workers.runtime_id <> excluded.runtime_id and (
+                   simulation_workers.is_online = false
+                   or simulation_workers.last_heartbeat_at
+                        + make_interval(secs => @HeartbeatTimeoutSeconds) <= now()
+                   or simulation_workers.started_at < excluded.started_at))
             """ + WorkerHeartbeatReturningSql;
 
         return await connection.QuerySingleOrDefaultAsync<SimulationWorkerHeartbeatResponse>(

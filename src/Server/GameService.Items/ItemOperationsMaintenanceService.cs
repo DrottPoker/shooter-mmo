@@ -60,7 +60,8 @@ internal sealed class ItemOperationsMaintenanceService(
                 cancellationToken);
             if (result.Succeeded)
             {
-                expiredCount++;
+                // Every GameService process looks for due deliveries, and one of them expires each.
+                expiredCount += result.IsReplay ? 0 : 1;
                 continue;
             }
 

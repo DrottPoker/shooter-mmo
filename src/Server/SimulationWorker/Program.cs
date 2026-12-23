@@ -9,6 +9,7 @@ using Mmorpg.Server.Common.Characters;
 using Mmorpg.Server.Common.Configuration;
 using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Items;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.Server.Common.Quests;
 using Mmorpg.Server.Telemetry;
 using Mmorpg.SimulationWorker;
@@ -198,11 +199,21 @@ builder.Services.AddSingleton(_ => new RealtimePerformanceMetrics(
     new GcPauseMonitor(), captureTickSamples: !string.IsNullOrEmpty(config.PerformanceReportPath)));
 builder.Services.AddSingleton(workerIdentity);
 builder.Services.AddTransient<GameServiceAuthenticationHandler>();
+builder.Services.AddSingleton(provider => new ServiceEndpointPool(
+    "GameService",
+    config.GameServiceAddresses,
+    provider.GetRequiredService<ILogger<ServiceEndpointPool>>()));
+builder.Services.AddTransient<ServiceEndpointHandler>();
 builder.Services.AddHttpClient<GameServiceClient>(httpClient =>
-{
-    httpClient.BaseAddress = config.GameServiceBaseUrl;
-    httpClient.Timeout = config.GameServiceTimeout;
-}).AddHttpMessageHandler<GameServiceAuthenticationHandler>();
+    {
+        // The endpoint handler replaces the origin when there are several.
+        httpClient.BaseAddress = config.GameServiceAddresses[0];
+        httpClient.Timeout = config.GameServiceTimeout;
+    })
+    .ConfigurePrimaryHttpMessageHandler(services =>
+        services.GetRequiredService<ServiceEndpointPool>().CreatePrimaryHandler())
+    .AddHttpMessageHandler<GameServiceAuthenticationHandler>()
+    .AddHttpMessageHandler<ServiceEndpointHandler>();
 builder.Services.AddSingleton<SimulationJoinService>();
 builder.Services.AddSingleton<SimulationSessionReleaseService>();
 builder.Services.AddSingleton<SimulationWorkerHealthService>();

@@ -24,26 +24,42 @@ public sealed class DatabaseMigrationRunner(
     // The lock of one whole migrate-and-seed. The migration lock above serializes single
     // migrations; this one serializes the complete operation of a process, from its read of the
     // recorded ids to its last seed, so what one process decided about the database still holds
-    // when it seeds. It is a session lock on a connection of its own, so the migrations and the
+    // when it seeds. A start without migrations holds it while it checks the database. It is a session lock on a connection of its own, so the migrations and the
     // seeders, which use other connections, never wait for it.
     public const long OperationLockId = 7_104_202_611_180_900;
+
+    private static readonly TimeSpan OperationLockPollInterval = TimeSpan.FromMilliseconds(250);
 
     // Waits for the operation lock, as long as another process holds it, and holds it until the
     // result is disposed. The connection that holds it is outside the pool: it stays open for the
     // whole operation, and with Database:MaximumPoolSize at 1 a pooled one would leave the
-    // migrations and the seeders none.
+    // migrations and the seeders none. It asks again and again instead of waiting inside one
+    // statement, because a waiting statement holds a snapshot, and a concurrent index build of the
+    // process that holds the lock waits for every older snapshot: both would wait forever, and
+    // PostgreSQL sees no deadlock in it. The connection has a name of its own, so a process that only
+    // waits its turn is not taken for one that already serves (GameServicePeers).
     public async Task<IAsyncDisposable> HoldOperationLockAsync(CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(
-            new NpgsqlConnectionStringBuilder(options.PostgresConnectionString) { Pooling = false }.ConnectionString);
+            new NpgsqlConnectionStringBuilder(options.PostgresConnectionString)
+            {
+                Pooling = false,
+                ApplicationName = PlatformOptions.PostgresApplicationName + ".Startup"
+            }.ConnectionString);
         try
         {
             await connection.OpenAsync(cancellationToken);
-            await connection.ExecuteAsync(new CommandDefinition(
-                "select pg_advisory_lock(@OperationLockId);",
-                new { OperationLockId },
-                commandTimeout: NoCommandTimeout,
-                cancellationToken: cancellationToken));
+            for (var asked = 0; !await TryLockOperationAsync(connection, cancellationToken); asked++)
+            {
+                if (asked == 0)
+                {
+                    logger.LogInformation(
+                        "Another GameService process prepares or checks the database; this one waits until it is done.");
+                }
+
+                await Task.Delay(OperationLockPollInterval, cancellationToken);
+            }
+
             return new OperationLock(connection);
         }
         catch
@@ -51,6 +67,14 @@ public sealed class DatabaseMigrationRunner(
             await connection.DisposeAsync();
             throw;
         }
+    }
+
+    private static Task<bool> TryLockOperationAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        return connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "select pg_try_advisory_lock(@OperationLockId);",
+            new { OperationLockId },
+            cancellationToken: cancellationToken));
     }
 
     private sealed class OperationLock(NpgsqlConnection connection) : IAsyncDisposable

@@ -915,7 +915,7 @@ public sealed class WorldActorRuntimeTests
             15,
             CreateMovementSettings(),
             new MovementSpawnConfig(0f, 0f, -1f, 0f),
-            new Uri("http://game-service.test"),
+            [new Uri("http://game-service.test")],
             TimeSpan.FromSeconds(2),
             "test-simulation-worker-secret-at-least-32-characters",
             TimeSpan.FromSeconds(10),

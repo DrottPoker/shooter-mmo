@@ -13,12 +13,14 @@ public sealed record SmokeOptions(
     int Accounts,
     TimeSpan Walk,
     TimeSpan Timeout,
-    string RunId)
+    string RunId,
+    string? StopFile)
 {
     public const string Usage =
-        "Usage: DeploySmokeTest <play|hold|watch-ready> --url https://localhost:8443 --ca <root.crt>"
+        "Usage: DeploySmokeTest <play|hold|steady|watch-ready> --url https://localhost:8443 --ca <root.crt>"
         + " [--shard local-shard-1] [--worker-id deploy-worker-1] [--expected-endpoint 127.0.0.1:28015]"
-        + " [--accounts 3] [--walk-seconds 30] [--timeout-seconds 600] [--run-id <letters and digits>]";
+        + " [--accounts 3] [--walk-seconds 30] [--timeout-seconds 600] [--run-id <letters and digits>]"
+        + " [--stop-file <path>]";
 
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -56,7 +58,8 @@ public sealed record SmokeOptions(
             Integer(values, "accounts", 3, 1, 4),
             TimeSpan.FromSeconds(Integer(values, "walk-seconds", 30, 1, 600)),
             TimeSpan.FromSeconds(Integer(values, "timeout-seconds", 600, 1, 3600)),
-            runId.ToLowerInvariant());
+            runId.ToLowerInvariant(),
+            values.GetValueOrDefault("stop-file"));
     }
 
     private static string Required(Dictionary<string, string> values, string name)

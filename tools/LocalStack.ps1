@@ -4,8 +4,12 @@
 param(
     [ValidateSet("Start", "Stop", "Status", "Versions")]
     [string]$Action = "Start",
-    [ValidateSet("All", "Social")]
-    [string]$Target = "All"
+    [ValidateSet("All", "Social", "GameService", "GameService-2")]
+    [string]$Target = "All",
+    # Two starts a second GameService on the same database, which the workers and SocialService
+    # know, so either of them can stop while the World plays on. The client knows the first only.
+    [ValidateRange(1, 2)]
+    [int]$GameServices = 1
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,15 +20,26 @@ $StackStepPrefix = "local"
 $root = Split-Path $PSScriptRoot -Parent
 $run = Join-Path $root "artifacts/local-stack"
 $gameUrl = "http://localhost:5000"
+$secondGameUrl = "http://localhost:5001"
 $socialUrl = "http://localhost:5010"
 $services = @(
     @{ Name = "GameService"; Project = "GameService"; Port = 5000; Url = $gameUrl }
+    @{ Name = "GameService-2"; Project = "GameService"; Port = 5001; Url = $secondGameUrl }
     @{ Name = "SimulationWorker"; Project = "SimulationWorker"; Port = 27015; Shard = "local-shard-1" }
     @{ Name = "StressArena"; Project = "SimulationWorker"; Port = 27016; Shard = "local-shard-2" }
     @{ Name = "SocialService"; Project = "SocialService"; Port = 5010; Url = $socialUrl }
 )
+# The second GameService belongs to the stack when it is asked for, and from then until it is stopped.
+if ($GameServices -lt 2 -and $Target -ne "GameService-2" -and
+    -not (Test-Path -LiteralPath (Join-Path $run "GameService-2.json"))) {
+    $services = @($services | Where-Object { $_.Name -ne "GameService-2" })
+}
+$gameUrls = @($services | Where-Object { $_.Project -eq "GameService" } | ForEach-Object { $_.Url })
 if ($Target -eq "Social") {
     $services = @($services | Where-Object { $_.Project -eq "SocialService" })
+}
+elseif ($Target -ne "All") {
+    $services = @($services | Where-Object { $_.Name -eq $Target })
 }
 
 function Initialize-LocalEnvironment {
@@ -59,7 +74,10 @@ function Get-LocalListener($Service) {
 }
 
 function Test-LocalReady($Service) {
-    if ($Service.Shard) { return Test-ShardOnline $gameUrl $Service.Shard }
+    if ($Service.Shard) {
+        # Any GameService that answers knows the Shard.
+        return [bool]($gameUrls | Where-Object { Test-ShardOnline $_ $Service.Shard } | Select-Object -First 1)
+    }
     Test-HttpReady "$($Service.Url)/health/ready"
 }
 
@@ -83,6 +101,14 @@ function Start-LocalService($Service) {
 
         $environment = @{ DOTNET_ENVIRONMENT = "Development"; ASPNETCORE_ENVIRONMENT = "Development" }
         if ($Service.Url) { $environment.ASPNETCORE_URLS = $Service.Url }
+        if ($gameUrls.Count -gt 1) {
+            $environment.SimulationWorker__GameServiceBaseUrl = $gameUrls -join ";"
+            $environment.Social__GameServiceBaseUrl = $gameUrls -join ";"
+            # The development bots live in the memory of one process, so GameService refuses them.
+            $environment.DevelopmentSimulationBots__Enabled = "false"
+            # As in a deployment, a stopping process still answers until the callers have noticed.
+            $environment.Http__ShutdownDrainSeconds = "5"
+        }
         if ($name -eq "StressArena") {
             $profiles = Get-Content "$project/Properties/launchSettings.json" -Raw | ConvertFrom-Json
             foreach ($setting in $profiles.profiles.StressArena.environmentVariables.PSObject.Properties) {
@@ -92,7 +118,7 @@ function Start-LocalService($Service) {
 
         $process = Start-StackProcess $name $Service.Exe @() $environment $run $root
         try {
-            @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc(); Revision = $revision } |
+            @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc(); Revision = $revision; GameServices = $gameUrls.Count } |
                 ConvertTo-Json | Set-Content -LiteralPath $Service.Record
             Wait-Until {
                 (Get-LocalListener $Service).OwningProcess -eq $process.Id -and (Test-LocalReady $Service)
@@ -111,6 +137,10 @@ function Start-LocalService($Service) {
     }
     elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReady $Service)) {
         throw "$name is running but not ready. See $run."
+    }
+    elseif ($name -ne "GameService-2" -and $gameUrls.Count -gt 1 -and
+        (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).GameServices -ne $gameUrls.Count) {
+        throw "$name was started for one GameService. Stop the stack, then start it with -GameServices 2."
     }
     elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
         throw "The running SocialService cannot authenticate with GameService. Check the shared key and $run."

@@ -50,6 +50,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton<DevelopmentSimulationBotAuthority>();
         services.AddSingleton<SimulationTopologySeeder>();
         services.AddSingleton<IDatabaseSeeder>(provider => provider.GetRequiredService<SimulationTopologySeeder>());
+        services.AddSingleton<IRunningCatalogCheck, WorkerAbilityCatalogCheck>();
         services.AddSingleton<PlacementMetrics>();
         services.AddScoped<ShardService>();
         services.AddScoped<SimulationSessionService>();
