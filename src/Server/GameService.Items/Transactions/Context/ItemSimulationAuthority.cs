@@ -29,10 +29,10 @@ internal sealed class ItemSimulationAuthority(
     // failure that ends the session wins over it.
     //
     // The checks keep their order, and statements share a round trip only where no check decides
-    // between them: the character lock travels with the timeouts in the kernel's prelude, the
-    // session lock runs alone because the character check decides whether it may run, and the
-    // worker read travels with the assignment lock. A non-worker actor leaves the prelude to the
-    // kernel.
+    // whether they may run: the character lock travels with the timeouts in the kernel's prelude,
+    // and the character check decides whether the session may be locked. The session lock, the
+    // worker read, and the assignment lock travel together, because the last two touch only the
+    // acting worker's own rows. A non-worker actor leaves the prelude to the kernel.
     public async Task ValidateLiveSessionAsync(
         ItemTransactionSession transactionSession,
         PostgresBatch prelude,
@@ -65,10 +65,51 @@ internal sealed class ItemSimulationAuthority(
                 "The simulation account does not own the requested character.");
         }
 
-        var session = await simulationSessions.LockForItemMutationAsync(
-            transactionSession.Scope,
-            simulation.SimulationSessionId,
-            cancellationToken);
+        var authority = new PostgresBatch(transactionSession.Scope);
+        var lockedSession = simulationSessions.AddLockForItemMutation(authority, simulation.SimulationSessionId);
+        var worker = simulationWorkers.AddGetRuntime(authority, simulation.WorkerId);
+        var ownsAssignment = simulationWorkers.AddLockAssignmentForShare(
+            authority,
+            simulation.WorkerId,
+            simulation.ShardId);
+        try
+        {
+            await authority.ExecuteAsync(cancellationToken);
+        }
+        catch (PostgresException) when (lockedSession.HasValue)
+        {
+            // A failed check still wins over the error of a statement after it.
+            EnsureSession(lockedSession.Value, transactionSession.Actor);
+            if (worker.HasValue)
+            {
+                EnsureWorkerRuntime(worker.Value, simulation);
+            }
+
+            throw;
+        }
+
+        var session = EnsureSession(lockedSession.Value, transactionSession.Actor);
+        EnsureWorkerRuntime(worker.Value, simulation);
+        if (!ownsAssignment.Value)
+        {
+            Reject(
+                ItemTransactionErrorCodes.WrongSimulationWorker,
+                "The simulation worker no longer owns the requested Shard assignment.");
+        }
+
+        if (session.AccountSessionEnd is { } end && !mayRunAfterAccountSessionEnd)
+        {
+            Reject(
+                SimulationAccountSessionEndCodes.Of(end),
+                SimulationAccountSessionEndCodes.MessageOf(end));
+        }
+    }
+
+    private static LiveSimulationSession EnsureSession(
+        LiveSimulationSession? session,
+        ItemTransactionActor actor)
+    {
+        var simulation = actor.Simulation!;
         if (session is null || !session.IsLive)
         {
             Reject(
@@ -76,7 +117,7 @@ internal sealed class ItemSimulationAuthority(
                 "The simulation session is invalid, released, or expired.");
         }
 
-        if (session.AccountId != transactionSession.Actor.AccountId
+        if (session.AccountId != actor.AccountId
             || session.CharacterId != simulation.CharacterId)
         {
             Reject(
@@ -109,38 +150,7 @@ internal sealed class ItemSimulationAuthority(
                 "The simulation session credentials or Shard binding are invalid.");
         }
 
-        // The worker read only reads, and the assignment is the acting worker's own, so the lock
-        // shares the round trip; a failed worker check still wins over the lock's result or error.
-        var workerBatch = new PostgresBatch(transactionSession.Scope);
-        var worker = simulationWorkers.AddGetRuntime(workerBatch, simulation.WorkerId);
-        var ownsAssignment = simulationWorkers.AddLockAssignmentForShare(
-            workerBatch,
-            simulation.WorkerId,
-            simulation.ShardId);
-        try
-        {
-            await workerBatch.ExecuteAsync(cancellationToken);
-        }
-        catch (PostgresException) when (worker.HasValue)
-        {
-            EnsureWorkerRuntime(worker.Value, simulation);
-            throw;
-        }
-
-        EnsureWorkerRuntime(worker.Value, simulation);
-        if (!ownsAssignment.Value)
-        {
-            Reject(
-                ItemTransactionErrorCodes.WrongSimulationWorker,
-                "The simulation worker no longer owns the requested Shard assignment.");
-        }
-
-        if (session.AccountSessionEnd is { } end && !mayRunAfterAccountSessionEnd)
-        {
-            Reject(
-                SimulationAccountSessionEndCodes.Of(end),
-                SimulationAccountSessionEndCodes.MessageOf(end));
-        }
+        return session;
     }
 
     private static void EnsureWorkerRuntime(

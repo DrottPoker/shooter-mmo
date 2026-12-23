@@ -3,6 +3,7 @@ using Dapper;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
+using Mmorpg.GameService.Platform.Database;
 using static Mmorpg.GameService.Items.ItemTransactionRejection;
 
 namespace Mmorpg.GameService.Items.Transactions;
@@ -30,12 +31,15 @@ internal sealed class CharacterItemStateLocks(
     }
 
     // Locks the active characters through the Characters contract, then their item
-    // states, each in ascending id order (S26), and checks offline access (S27).
+    // states, each in ascending id order (S26), and checks offline access (S27). The reads that
+    // addReads adds follow the locks in the same round trip; the caller uses their results only
+    // when no check rejected.
     public async Task<IReadOnlyDictionary<Guid, LockedCharacterState>> LockAsync(
         ItemTransactionSession session,
         ItemActorAuthority authority,
         IEnumerable<CharacterLockRequest> requests,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<PostgresBatch>? addReads = null)
     {
         var requested = requests
             .GroupBy(request => request.CharacterId)
@@ -62,6 +66,11 @@ internal sealed class CharacterItemStateLocks(
 
         if (requested.Length == 0)
         {
+            if (addReads is not null)
+            {
+                throw new ArgumentException("Reads follow a character lock.", nameof(addReads));
+            }
+
             return new Dictionary<Guid, LockedCharacterState>();
         }
 
@@ -77,13 +86,13 @@ internal sealed class CharacterItemStateLocks(
         try
         {
             // Characters are locked first and item states second, each in ascending
-            // character order, so every multi-character mutation locks in one order.
-            var accountIds = await characterLocks.LockActiveForItemMutationAsync(
-                session.Scope,
-                requested.Select(request => request.CharacterId).ToArray(),
-                cancellationToken);
-            rows = (await session.Connection.QueryAsync<LockedCharacterState>(new CommandDefinition(
-                """
+            // character order, so every multi-character mutation locks in one order. The second
+            // statement leaves out a deleted character, whose item state is never locked.
+            var characterIds = requested.Select(request => request.CharacterId).ToArray();
+            var locks = new PostgresBatch(session.Scope);
+            var lockedCharacters = characterLocks.AddLockActiveForItemMutation(locks, characterIds);
+            var lockedStates = locks.Query<LockedCharacterState>(
+                $"""
                 select
                     state.character_id as "CharacterId",
                     state.revision as "Revision",
@@ -94,19 +103,16 @@ internal sealed class CharacterItemStateLocks(
                     state.bank_container_id as "BankContainerId",
                     state.recovery_storage_container_id as "RecoveryStorageContainerId"
                 from character_item_states state
+                join {CharactersSql.ActiveCharacters} character on character.id = state.character_id
                 where state.character_id = any(@CharacterIds)
                 order by state.character_id
                 for update of state;
                 """,
-                new
-                {
-                    CharacterIds = requested
-                        .Select(request => request.CharacterId)
-                        .Where(accountIds.ContainsKey)
-                        .ToArray()
-                },
-                session.Transaction,
-                cancellationToken: cancellationToken))).ToArray();
+                new { CharacterIds = characterIds });
+            addReads?.Invoke(locks);
+            await locks.ExecuteAsync(cancellationToken);
+            var accountIds = lockedCharacters.Value;
+            rows = lockedStates.Value.Where(row => accountIds.ContainsKey(row.CharacterId)).ToArray();
             foreach (var row in rows)
             {
                 row.AccountId = accountIds[row.CharacterId];

@@ -164,7 +164,11 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         string connectionString,
         PostgresTestDatabaseLease? lease)
     {
-        var dataSource = NpgsqlDataSource.Create(connectionString);
+        // Prepares frequent statements, as GameService's pool does.
+        var dataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements
+        });
         try
         {
             var configuration = new ConfigurationBuilder()

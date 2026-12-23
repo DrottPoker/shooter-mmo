@@ -260,7 +260,8 @@ A contract method can also contribute its statement to the caller's
 with the caller's own: it takes the batch, adds its own SQL with its parameters,
 and returns a `PostgresBatchResult<T>` that the caller reads once the batch ran.
 The SQL stays with the owner, so R1 to R3 hold for a batched statement as for any
-other. `ICharacterLocks.AddLockActiveForItemMutation` and
+other. `ICharacterLocks.AddLockActiveForItemMutation`,
+`ISimulationSessionAuthority.AddLockForItemMutation`, and
 `ISimulationWorkerAuthority.AddGetRuntime` and `AddLockAssignmentForShare` are
 such methods, as [Round Trips](#round-trips) describes.
 
@@ -630,36 +631,74 @@ of the batch and `ExecuteAsync` throws that statement's error, so a lock timeout
 a deadlock, or a constraint inside a batch ends the transaction as it did when
 the statement travelled alone, and the rows read before it keep their results.
 
-The statements of an operation and their order never change; only how many
-travel together does. A run of statements shares a round trip when no
-statement's text or parameters depend on an earlier result of the run. A check
-between two statements moves after the batch only when that changes nothing
-observable: the same rejection with the same message wins in the same order, and
-a rejected transaction rolls back, which releases a lock that a later statement
-of the batch took too. A run ends before a statement that must not run after a
-check failed: one that writes, one that could lock rows of another owner, one
-whose parameters come from an earlier result, and one that a golden trace shows
-not running after that check. One command of several statements, such as the
-definition load, keeps its own round trip, because it is one command in the
-goldens.
+Locks, reads, checks, and writes keep one order, whatever travels together. A
+run of statements shares a round trip when no statement's text or parameters
+depend on an earlier result of the run. A check between two statements moves
+after the batch only when that changes nothing observable: the same rejection
+with the same message wins in the same order, and a rejected transaction rolls
+back, which releases a lock that a later statement of the batch took too. A run
+ends before a statement that must not run after a check failed: one that writes,
+one that could lock rows of another owner, and one whose parameters come from an
+earlier result.
 
 | Run | Statements in one round trip | Where it ends and why |
 | --- | --- | --- |
-| Prelude of a worker actor | The timeouts and the character lock (S22); the session lock (S23) alone; the worker read (S24) and the assignment share lock (S25) | The session lock waits for the character check, because the session of a character that another account owns must not be locked; the worker read waits for the session checks, which the `kernel.live_authority_rejected_*` goldens show ending the transaction before it. A failed worker check still decides over the assignment lock's result or error, as it did when the lock never ran |
-| Prelude of any other actor | The timeouts and the operation claim | |
-| Claim and savepoint | Not shared | The savepoint does not run when the claim finds a stored result, which the `kernel.claim_*` goldens show |
-| Mutation scope | The container, item, and policy locks; the Bag children's read joins the container lock and the item and policy locks wait for it, because it names what they lock | The discovery reads and the Bag root lock with its check stay alone |
+| Prelude of a worker actor | The transaction's settings and the character lock (S22); the session lock (S23), the worker read (S24), and the assignment share lock (S25) | The session lock waits for the character check, because the session of a character that another account owns must not be locked. The other two touch only the acting worker's own rows. A failed session or worker check decides over the result or error of a statement after it, as it did when that statement never ran |
+| Claim | The operation claim and the savepoint of its mutation, for an actor that is no worker with the settings | A claim that finds a stored result leaves the savepoint unused |
+| Character locks | The characters and then the item states of those that are active | The checks of both follow, so a missing character is found after the locks of the others |
+| Mutation scope | The discovery reads; the container, item, and policy locks. The Bag children's read joins the container lock and the item and policy locks wait for it, because it names what they lock | The Bag root lock with its check stays alone |
+| Relocation, container swap, and live Mob loot grant | `LockCharacterStatesAndScopeAsync` sends the discovery with the character locks, and the handler's first reads with the last locks: the items and their definitions, and for a relocation and a grant the container and its slots. A definition id comes from the discovery or the command, because an item never changes its definition | The handler's checks, in the order of the reads. A read that one of those results names, such as the target item of a grant, follows in a round trip of its own |
 | Audit states | The item row and its policies, also when the item is gone | |
-| Writes with their audit states | A write of one statement with the reads of the audit states before and after it: relocation and container swaps, corpse moves and equips, live Mob loot grants and top-ups, durable Mob corpse loot, carried acquisition, quantity consumption, and new items with their default policies; the policy copies of a split with the states after it | A write of several statements in one command and a new Bag's contents container keep their own round trips |
-| Finalizer and completion | The container revision update and read; the audit rows and the operation's completion; the rollback to the savepoint and the stored rejection | Carry state, the hard cap check, and each character's update stay apart, because the update writes after the check |
+| Writes with their audit states | A write of one statement with the reads of the audit states before and after it, for every handler that changes one item at a time | A write of several statements in one command and a new Bag's contents container keep their own round trips |
+| Finalizer | The handler's pending `Writes`, the container revisions, and the new carry state of every touched character; then the character revisions, the item changes, and the result items | The hard cap check, because the character's update writes after it |
+| Completion | The audit rows and the operation's completion; the rollback to the savepoint and the stored rejection | The commit stays alone, because a constraint that fails there must be told apart |
+
+`ItemTransactionContext.Writes` holds a handler's last writes unsent, and
+`ItemChangeJournal.AddPendingItemAudit` records their audit changes, whose
+states are known once the finalizer ran the batch. A handler that reads or
+writes after a pending write runs `Writes` itself first, as Loot all does
+between its steps; until then the session's `Connection` and `Scope` throw.
 
 The goldens pin the round trips of every operation, and
 `ItemTransactionRoundTripTests` states a budget for the most frequent one: a
-worker's relocation between two inventory slots takes at most 23 round trips,
-33 before the batches. The same tests check that a lock timeout inside a batch
-answers `item_transaction_timeout` and releases the claim, and that a failed
+worker's relocation between two inventory slots takes at most 9 round trips, 33
+when every statement travelled alone. An operation holds one connection of the
+pool from its first round trip to its last, so their number decides how many
+operations a pool serves. The same tests check that a relocation rejects in the
+order of its checks, that a lock timeout inside a batch answers
+`item_transaction_timeout` and releases the claim, and that a failed session or
 worker check wins over a lock timeout of the assignment share lock in its round
 trip.
+
+### Prepared Statements
+
+GameService's pool prepares a statement on a connection once that connection
+sent it five times, up to `Database:MaximumPreparedStatements` per connection,
+so PostgreSQL parses it once instead of on every call. By default PostgreSQL
+still plans a prepared statement again for each call when it estimates that the
+call's own values give a cheaper plan, as it does for every `= any(@Ids)`. The
+kernel's settings therefore include `plan_cache_mode = force_generic_plan` for
+the item transaction: its statements find their rows by id, so one plan fits
+every value. A handler statement whose best plan depends on its values, such as
+a search over a time range, does not belong in an item transaction.
+
+One plan for every value only works when an index leads to the rows. A statement
+that finds them through an `or` with a subquery, or by comparing an expression
+over joined tables, reads every item in the game, whatever the values are, and
+costs more with every new player. Write such a condition as a `union` of indexed
+lookups instead, as the finalizer's changed items and `ItemOwnershipSql.IsOwnedBy`
+do. The golden tests ask PostgreSQL for the plan of every statement they pin, in a
+database with thousands of characters, and fail for one that reads a table of
+players' rows without an index condition. They do not judge how many rows that
+condition leaves. Write the type of a parameter that PostgreSQL cannot infer,
+such as `@CharacterId::uuid` as the result of a `case`, so that check can prepare
+the statement.
+
+A connection plans such a statement again when the table's statistics or
+definition change. A migration that changes the type of a column that a running
+GameService reads fails that statement with `cached plan must not change result
+type`, which is one more reason for the expand and contract rule of
+[Compatible Migrations](#compatible-migrations).
 
 ### Operation Kinds
 
@@ -1773,7 +1812,7 @@ the statement ids.
 | S20 | Corpse restoration checks the worker lease | Plc R | `ISimulationWorkerAuthority.GetShardLeaseAsync` |
 | S21 | Corpse view checks session, worker, and assignment | Plc R, Acc R | `ISimulationSessionAuthority.GetReadAuthorityAsync` |
 | S22 | Live item authority locks the character | Chr L | `ICharacterLocks.AddLockActiveForItemMutation` in `ItemSimulationAuthority`, in the batch of the transaction's timeouts |
-| S23 | Live item authority locks the simulation session | Plc L, Acc R | `ISimulationSessionAuthority.LockForItemMutationAsync` in `ItemSimulationAuthority` |
+| S23 | Live item authority locks the simulation session | Plc L, Acc R | `ISimulationSessionAuthority.AddLockForItemMutation` in `ItemSimulationAuthority` |
 | S24 | Live item authority reads the worker runtime | Plc R | `ISimulationWorkerAuthority.AddGetRuntime` in `ItemSimulationAuthority`, in one batch with S25 |
 | S25 | Live item authority shares the assignment | Plc L | `ISimulationWorkerAuthority.AddLockAssignmentForShare` in `ItemSimulationAuthority` |
 | S26 | Item mutations lock characters with their item state | Chr L | `ICharacterLocks`, then the item state lock, in `CharacterItemStateLocks` |
@@ -1892,4 +1931,6 @@ operation, and its audit journal, and
 the same for the quest commands they cover and for the vendor and gathering
 commands. Any change to item
 transaction SQL, its order, or its journal therefore shows up as a reviewed
-golden diff, as [Golden Files](../tests/README.md#golden-files) describes.
+golden diff, as [Golden Files](../tests/README.md#golden-files) describes. The
+same three test classes check the plans of those statements, as
+[Prepared Statements](#prepared-statements) describes.

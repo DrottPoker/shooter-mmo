@@ -13,18 +13,26 @@ internal sealed class ItemRelocationCommandHandler
         RelocateItemCommand command,
         CancellationToken cancellationToken)
     {
-        await context.Locks.LockCharacterStatesAsync(
+        // The most frequent item operation, so its reads travel with the locks and its write with
+        // the finalizer. The checks keep the order of the reads.
+        var loaded = await context.Locks.LockCharacterStatesAndScopeAsync(
             [new CharacterLockRequest(command.CharacterId, command.ExpectedCharacterRevision)],
-            cancellationToken);
-        await context.Locks.LockMutationScopeAsync(
             [command.ItemInstanceId],
             [command.DestinationContainerId],
+            (batch, scope) => (
+                Item: context.State.AddLoadItem(batch, command.ItemInstanceId),
+                Destination: context.State.AddLoadContainer(batch, command.DestinationContainerId),
+                Definition: context.State.AddLoadDefinition(batch, scope.DefinitionIdOf(command.ItemInstanceId)),
+                Slots: context.Placement.AddLoadSlots(
+                    batch,
+                    command.DestinationContainerId,
+                    command.DestinationSlotIndex)),
             cancellationToken);
-        var item = await context.State.LoadOwnedItemAsync(
+        var item = context.State.EnsureOwnedItem(
+            loaded.Item.Value,
             command.ItemInstanceId,
             command.CharacterId,
-            command.ExpectedItemRevision,
-            cancellationToken);
+            command.ExpectedItemRevision);
         if (item.ContainerId is null)
         {
             ItemTransactionContext.Reject(
@@ -39,24 +47,18 @@ internal sealed class ItemRelocationCommandHandler
                 "Recovery Storage items must be withdrawn through a delivery claim.");
         }
 
-        var destination = await context.State.LoadOwnedContainerAsync(
-            command.DestinationContainerId,
-            command.CharacterId,
-            cancellationToken);
-        var definition = await context.State.LoadDefinitionAsync(item.DefinitionId, cancellationToken);
+        var destination = context.State.EnsureOwnedContainer(loaded.Destination.Value, command.CharacterId);
+        var definition = loaded.Definition.Value();
         var bagHasContents = await context.State.BagHasContentsAsync(item, cancellationToken);
-        var slotIndex = await context.Placement.SelectDestinationSlotAsync(
+        var slotIndex = ItemSlotPlacement.SelectDestinationSlot(
             destination,
+            loaded.Slots.Value,
             definition,
             item.Quantity,
             command.DestinationSlotIndex,
             bagHasContents,
-            item.IsBag ? item.ItemInstanceId : null,
-            false,
-            cancellationToken);
-        // Nothing decides between the reads of the audit states and the move, so they share a
-        // round trip; each read sees the statements before it.
-        var move = new PostgresBatch(context.Scope);
+            item.IsBag ? item.ItemInstanceId : null);
+        var move = context.Writes;
         var beforeState = context.Journal.CaptureItemStateJson(move, item.ItemInstanceId);
         move.Execute(
             """
@@ -76,12 +78,7 @@ internal sealed class ItemRelocationCommandHandler
                 item.ItemInstanceId
             });
         var afterState = context.Journal.CaptureItemStateJson(move, item.ItemInstanceId);
-        await move.ExecuteAsync(cancellationToken);
-        context.Journal.AddItemAudit(
-            "item_relocated",
-            item.ItemInstanceId,
-            beforeState.Value,
-            afterState.Value);
+        context.Journal.AddPendingItemAudit("item_relocated", item.ItemInstanceId, beforeState, afterState);
         context.Journal.TouchContainer(item.ContainerId);
         context.Journal.TouchContainer(destination.ContainerId);
         context.Journal.TouchCharacter(command.CharacterId);
@@ -100,23 +97,30 @@ internal sealed class ItemRelocationCommandHandler
                 "An item cannot swap its container slot with itself.");
         }
 
-        await context.Locks.LockCharacterStatesAsync(
+        var loaded = await context.Locks.LockCharacterStatesAndScopeAsync(
             [new CharacterLockRequest(command.CharacterId, command.ExpectedCharacterRevision)],
-            cancellationToken);
-        await context.Locks.LockMutationScopeAsync(
             [command.FirstItemInstanceId, command.SecondItemInstanceId],
             [],
+            (batch, scope) => (
+                FirstItem: context.State.AddLoadItem(batch, command.FirstItemInstanceId),
+                SecondItem: context.State.AddLoadItem(batch, command.SecondItemInstanceId),
+                FirstDefinition: context.State.AddLoadDefinition(
+                    batch,
+                    scope.DefinitionIdOf(command.FirstItemInstanceId)),
+                SecondDefinition: context.State.AddLoadDefinition(
+                    batch,
+                    scope.DefinitionIdOf(command.SecondItemInstanceId))),
             cancellationToken);
-        var firstItem = await context.State.LoadOwnedItemAsync(
+        var firstItem = context.State.EnsureOwnedItem(
+            loaded.FirstItem.Value,
             command.FirstItemInstanceId,
             command.CharacterId,
-            command.ExpectedFirstItemRevision,
-            cancellationToken);
-        var secondItem = await context.State.LoadOwnedItemAsync(
+            command.ExpectedFirstItemRevision);
+        var secondItem = context.State.EnsureOwnedItem(
+            loaded.SecondItem.Value,
             command.SecondItemInstanceId,
             command.CharacterId,
-            command.ExpectedSecondItemRevision,
-            cancellationToken);
+            command.ExpectedSecondItemRevision);
         if (firstItem.ContainerId is null
             || firstItem.ContainerSlotIndex is null
             || secondItem.ContainerId is null
@@ -141,20 +145,22 @@ internal sealed class ItemRelocationCommandHandler
                 "Recovery Storage items must be withdrawn through a delivery claim.");
         }
 
-        var firstContainer = await context.State.LoadOwnedContainerAsync(
+        var places = new PostgresBatch(context.Scope);
+        var firstPlace = context.State.AddLoadContainer(places, firstItem.ContainerId.Value);
+        var secondPlace = context.State.AddLoadContainer(places, secondItem.ContainerId.Value);
+        var firstSlot = context.Placement.AddLoadSlots(
+            places,
             firstItem.ContainerId.Value,
-            command.CharacterId,
-            cancellationToken);
-        var secondContainer = await context.State.LoadOwnedContainerAsync(
+            firstItem.ContainerSlotIndex.Value);
+        var secondSlot = context.Placement.AddLoadSlots(
+            places,
             secondItem.ContainerId.Value,
-            command.CharacterId,
-            cancellationToken);
-        var firstDefinition = await context.State.LoadDefinitionAsync(
-            firstItem.DefinitionId,
-            cancellationToken);
-        var secondDefinition = await context.State.LoadDefinitionAsync(
-            secondItem.DefinitionId,
-            cancellationToken);
+            secondItem.ContainerSlotIndex.Value);
+        await places.ExecuteAsync(cancellationToken);
+        var firstContainer = context.State.EnsureOwnedContainer(firstPlace.Value, command.CharacterId);
+        var secondContainer = context.State.EnsureOwnedContainer(secondPlace.Value, command.CharacterId);
+        var firstDefinition = loaded.FirstDefinition.Value();
+        var secondDefinition = loaded.SecondDefinition.Value();
         var firstBagHasContents = await context.State.BagHasContentsAsync(
             firstItem,
             cancellationToken);
@@ -162,28 +168,26 @@ internal sealed class ItemRelocationCommandHandler
             secondItem,
             cancellationToken);
 
-        await context.Placement.SelectDestinationSlotAsync(
+        ItemSlotPlacement.SelectDestinationSlot(
             secondContainer,
+            secondSlot.Value,
             firstDefinition,
             firstItem.Quantity,
             secondItem.ContainerSlotIndex.Value,
             firstBagHasContents,
             firstItem.IsBag ? firstItem.ItemInstanceId : null,
-            false,
-            cancellationToken,
             secondItem.ItemInstanceId);
-        await context.Placement.SelectDestinationSlotAsync(
+        ItemSlotPlacement.SelectDestinationSlot(
             firstContainer,
+            firstSlot.Value,
             secondDefinition,
             secondItem.Quantity,
             firstItem.ContainerSlotIndex.Value,
             secondBagHasContents,
             secondItem.IsBag ? secondItem.ItemInstanceId : null,
-            false,
-            cancellationToken,
             firstItem.ItemInstanceId);
 
-        var swap = new PostgresBatch(context.Scope);
+        var swap = context.Writes;
         var firstBeforeState = context.Journal.CaptureItemStateJson(swap, firstItem.ItemInstanceId);
         var secondBeforeState = context.Journal.CaptureItemStateJson(swap, secondItem.ItemInstanceId);
         swap.Execute("set constraints ux_item_instances_container_slot deferred;");
@@ -191,12 +195,12 @@ internal sealed class ItemRelocationCommandHandler
             """
             update item_instances
             set container_id = case
-                    when id = @FirstItemInstanceId then @SecondContainerId
-                    else @FirstContainerId
+                    when id = @FirstItemInstanceId then @SecondContainerId::uuid
+                    else @FirstContainerId::uuid
                 end,
                 container_slot_index = case
-                    when id = @FirstItemInstanceId then @SecondContainerSlotIndex
-                    else @FirstContainerSlotIndex
+                    when id = @FirstItemInstanceId then @SecondContainerSlotIndex::integer
+                    else @FirstContainerSlotIndex::integer
                 end,
                 revision = revision + 1,
                 updated_at = now()
@@ -218,17 +222,16 @@ internal sealed class ItemRelocationCommandHandler
             });
         var firstAfterState = context.Journal.CaptureItemStateJson(swap, firstItem.ItemInstanceId);
         var secondAfterState = context.Journal.CaptureItemStateJson(swap, secondItem.ItemInstanceId);
-        await swap.ExecuteAsync(cancellationToken);
-        context.Journal.AddItemAudit(
+        context.Journal.AddPendingItemAudit(
             "container_items_swapped",
             firstItem.ItemInstanceId,
-            firstBeforeState.Value,
-            firstAfterState.Value);
-        context.Journal.AddItemAudit(
+            firstBeforeState,
+            firstAfterState);
+        context.Journal.AddPendingItemAudit(
             "container_items_swapped",
             secondItem.ItemInstanceId,
-            secondBeforeState.Value,
-            secondAfterState.Value);
+            secondBeforeState,
+            secondAfterState);
         context.Journal.TouchContainer(firstContainer.ContainerId);
         context.Journal.TouchContainer(secondContainer.ContainerId);
         context.Journal.TouchCharacter(command.CharacterId);

@@ -92,17 +92,16 @@ internal sealed class CharacterLocks : ICharacterLocks
             new { CharacterId = characterId });
     }
 
-    public async Task<IReadOnlyDictionary<Guid, Guid>> LockActiveForItemMutationAsync(
-        PostgresTransactionScope scope,
-        IReadOnlyCollection<Guid> characterIds,
-        CancellationToken cancellationToken)
+    public PostgresBatchResult<IReadOnlyDictionary<Guid, Guid>> AddLockActiveForItemMutation(
+        PostgresBatch batch,
+        IReadOnlyCollection<Guid> characterIds)
     {
-        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(characterIds);
 
         // Ascending id order, so concurrent multi-character mutations never deadlock.
-        var rows = await scope.Connection.QueryAsync<LockedCharacterRow>(
-            new CommandDefinition(
+        return batch
+            .Query<LockedCharacterRow>(
                 """
                 select
                     id as "CharacterId",
@@ -113,11 +112,9 @@ internal sealed class CharacterLocks : ICharacterLocks
                 order by id
                 for no key update;
                 """,
-                new { CharacterIds = characterIds.ToArray() },
-                scope.Transaction,
-                cancellationToken: cancellationToken));
-
-        return rows.ToDictionary(row => row.CharacterId, row => row.AccountId);
+                new { CharacterIds = characterIds.ToArray() })
+            .Select(rows => (IReadOnlyDictionary<Guid, Guid>)rows
+                .ToDictionary(row => row.CharacterId, row => row.AccountId));
     }
 
     private sealed record LockedCharacterRow(Guid CharacterId, Guid AccountId);

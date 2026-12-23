@@ -47,18 +47,26 @@ internal sealed class MobLootGrantCommandHandler(CorpseQuestDrops questDrops)
                 "The live Mob loot grant is incomplete or invalid.");
         }
 
-        await context.Locks.LockCharacterStatesAsync(
+        // A container destination and its slot are known, so their reads travel with the locks.
+        var loaded = await context.Locks.LockCharacterStatesAndScopeAsync(
             [new CharacterLockRequest(
                 command.CharacterId,
                 command.ExpectedCharacterRevision)],
-            cancellationToken);
-        await context.Locks.LockMutationScopeAsync(
             command.TargetItemInstanceId is Guid targetId ? [targetId] : [],
             toEquipment ? [] : [command.DestinationContainerId],
+            (batch, _) => (
+                Definition: context.State.AddLoadDefinition(batch, command.DefinitionId),
+                Destination: toEquipment
+                    ? null
+                    : context.State.AddLoadContainer(batch, command.DestinationContainerId),
+                Slots: toEquipment
+                    ? null
+                    : context.Placement.AddLoadSlots(
+                        batch,
+                        command.DestinationContainerId,
+                        command.DestinationSlotIndex)),
             cancellationToken);
-        var definition = await context.State.LoadDefinitionAsync(
-            command.DefinitionId,
-            cancellationToken);
+        var definition = loaded.Definition.Value();
         var quantity = command.Quantity;
         if (command.QuestId is null)
         {
@@ -80,13 +88,21 @@ internal sealed class MobLootGrantCommandHandler(CorpseQuestDrops questDrops)
             command.SourceCorpseId,
             command.SourceActorDefinitionId,
             command.CharacterId);
-        var destination = toEquipment
+        var destination = loaded.Destination is null
             ? null
-            : await LoadDestinationAsync(context, command, cancellationToken);
+            : EnsureDestination(context, command, loaded.Destination.Value);
 
         if (command.TargetItemInstanceId is not null)
         {
-            await TopUpAsync(context, command, grant, definition, destination, quantity, cancellationToken);
+            await TopUpAsync(
+                context,
+                command,
+                grant,
+                definition,
+                destination,
+                loaded.Slots?.Value ?? [],
+                quantity,
+                cancellationToken);
             return;
         }
 
@@ -99,35 +115,27 @@ internal sealed class MobLootGrantCommandHandler(CorpseQuestDrops questDrops)
                 quantity,
                 false,
                 cancellationToken);
-            await MobLootWrites.CreateEquippedAsync(
-                context,
-                grant,
-                definition,
-                quantity,
-                command.EquipmentSlotId!,
-                cancellationToken);
+            MobLootWrites.CreateEquipped(context, grant, definition, quantity, command.EquipmentSlotId!);
             return;
         }
 
-        var slotIndex = await context.Placement.SelectDestinationSlotAsync(
+        var slotIndex = ItemSlotPlacement.SelectDestinationSlot(
             destination,
+            loaded.Slots!.Value,
             definition,
             quantity,
             command.DestinationSlotIndex,
             false,
-            null,
-            false,
-            cancellationToken);
+            null);
         if (command.QuestId is null)
         {
-            await MobLootWrites.CreateInContainerAsync(
+            MobLootWrites.CreateInContainer(
                 context,
                 grant,
                 definition,
                 quantity,
                 destination.ContainerId,
-                slotIndex,
-                cancellationToken);
+                slotIndex);
         }
         else
         {
@@ -178,15 +186,12 @@ internal sealed class MobLootGrantCommandHandler(CorpseQuestDrops questDrops)
         return needed;
     }
 
-    private static async Task<LockedContainer> LoadDestinationAsync(
+    private static LockedContainer EnsureDestination(
         ItemTransactionContext context,
         GrantMobLootCommand command,
-        CancellationToken cancellationToken)
+        LockedContainer? loaded)
     {
-        var destination = await context.State.LoadOwnedContainerAsync(
-            command.DestinationContainerId,
-            command.CharacterId,
-            cancellationToken);
+        var destination = context.State.EnsureOwnedContainer(loaded, command.CharacterId);
         if (destination.Revision != command.ExpectedDestinationContainerRevision)
         {
             ItemTransactionContext.Reject(
@@ -206,6 +211,7 @@ internal sealed class MobLootGrantCommandHandler(CorpseQuestDrops questDrops)
         MobLootGrantSource grant,
         ResolvedItemDefinition definition,
         LockedContainer? destination,
+        IReadOnlyList<ItemSlotPlacement.ContainerSlotQueryRow> slots,
         int quantity,
         CancellationToken cancellationToken)
     {
@@ -278,19 +284,18 @@ internal sealed class MobLootGrantCommandHandler(CorpseQuestDrops questDrops)
         }
         else
         {
-            await context.Placement.SelectDestinationSlotAsync(
+            ItemSlotPlacement.SelectDestinationSlot(
                 destination,
+                slots,
                 definition,
                 target.Quantity + quantity,
                 command.DestinationSlotIndex,
                 false,
                 null,
-                false,
-                cancellationToken,
                 target.ItemInstanceId);
         }
 
-        await MobLootWrites.TopUpAsync(context, grant, target.ItemInstanceId, quantity, cancellationToken);
+        MobLootWrites.TopUp(context, grant, target.ItemInstanceId, quantity);
         if (destination is not null)
         {
             context.Journal.TouchContainer(destination.ContainerId);

@@ -1,4 +1,5 @@
 using Mmorpg.GameService.Items.Transactions;
+using Mmorpg.GameService.Platform.Database;
 
 namespace Mmorpg.GameService.Items.Contracts;
 
@@ -41,6 +42,31 @@ public sealed class ItemTransactionLocks
     public Task LockCharacterReferenceAsync(Guid characterId, CancellationToken cancellationToken)
     {
         return characterStates.LockReferenceAsync(session, characterId, cancellationToken);
+    }
+
+    // Locks the characters and then the mutation scope, as the two calls after each other do, in
+    // two round trips for a scope without a Bag. addReads adds the handler's reads of the locked
+    // state to the last one; it also learns what the discovery found, and its results are the
+    // method's. A statement may not write here, because the handler's checks come after it.
+    internal async Task<TReads> LockCharacterStatesAndScopeAsync<TReads>(
+        IEnumerable<CharacterLockRequest> requests,
+        IEnumerable<Guid> itemIds,
+        IEnumerable<Guid> containerIds,
+        Func<PostgresBatch, ItemMutationScope, TReads> addReads,
+        CancellationToken cancellationToken)
+    {
+        ItemMutationScope? scope = null;
+        await characterStates.LockAsync(
+            session,
+            authority,
+            requests,
+            cancellationToken,
+            batch => scope = mutationScope.AddDiscovery(batch, itemIds, containerIds));
+        return await mutationScope.LockAsync(
+            new PostgresBatch(session.Scope),
+            scope!,
+            addReads,
+            cancellationToken);
     }
 
     public Task LockMutationScopeAsync(

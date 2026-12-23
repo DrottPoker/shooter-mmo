@@ -23,7 +23,7 @@ public sealed class ItemChangeJournal
     private readonly HashSet<Guid> touchedContainerIds = [];
     private readonly HashSet<Guid> resultItemIds = [];
     private readonly HashSet<Guid> changedItemIds = [];
-    private readonly List<ItemAuditChange> auditChanges = [];
+    private readonly List<Func<ItemAuditChange>> auditChanges = [];
     private readonly List<Guid> recoveryDeliveryIds = [];
     private readonly Dictionary<string, PendingSection> sections = new(StringComparer.Ordinal);
     private readonly ItemTransactionSession session;
@@ -48,11 +48,17 @@ public sealed class ItemChangeJournal
     // Every item an audit change recorded, so the result can report each item's final state.
     internal IReadOnlyCollection<Guid> ChangedItemIds => changedItemIds;
 
-    internal IReadOnlyList<ItemAuditChange> AuditChanges => auditChanges;
+    internal bool HasAuditChanges => auditChanges.Count > 0;
 
     internal IReadOnlyList<Guid> RecoveryDeliveryIds => recoveryDeliveryIds;
 
     internal bool AllowsInvoluntaryHardCapOverflow => allowInvoluntaryHardCapOverflow;
+
+    // The audit changes in the order they were recorded, readable once the pending writes ran.
+    internal IReadOnlyList<ItemAuditChange> BuildAuditChanges()
+    {
+        return auditChanges.Select(change => change()).ToArray();
+    }
 
     internal async Task<string?> CaptureItemStateJsonAsync(
         Guid itemInstanceId,
@@ -105,19 +111,43 @@ public sealed class ItemChangeJournal
         string? beforeState,
         string? afterState)
     {
+        var change = CreateItemAudit(changeKind, itemInstanceId, beforeState, afterState);
+        AddItemAudit(itemInstanceId, () => change);
+    }
+
+    // The audit change of a write that the transaction's pending writes still hold, with the
+    // states that the same batch reads around it.
+    internal void AddPendingItemAudit(
+        string changeKind,
+        Guid itemInstanceId,
+        PostgresBatchResult<string?>? beforeState,
+        PostgresBatchResult<string?> afterState)
+    {
+        AddItemAudit(
+            itemInstanceId,
+            () => CreateItemAudit(changeKind, itemInstanceId, beforeState?.Value, afterState.Value));
+    }
+
+    private void AddItemAudit(Guid itemInstanceId, Func<ItemAuditChange> change)
+    {
+        // The row names its item also when the change removed it: the journal's item id has no
+        // foreign key, so it outlives the item.
+        changedItemIds.Add(itemInstanceId);
+        auditChanges.Add(change);
+    }
+
+    private static ItemAuditChange CreateItemAudit(
+        string changeKind,
+        Guid itemInstanceId,
+        string? beforeState,
+        string? afterState)
+    {
         if (beforeState is null && afterState is null)
         {
             throw new InvalidOperationException("An item audit change requires before or after state.");
         }
 
-        // The row names its item also when the change removed it: the journal's item id has no
-        // foreign key, so it outlives the item.
-        changedItemIds.Add(itemInstanceId);
-        auditChanges.Add(new ItemAuditChange(
-            changeKind,
-            itemInstanceId,
-            beforeState,
-            afterState));
+        return new ItemAuditChange(changeKind, itemInstanceId, beforeState, afterState);
     }
 
     public void AddMetadataAudit(
@@ -130,11 +160,12 @@ public sealed class ItemChangeJournal
             throw new InvalidOperationException("A metadata audit change requires before or after state.");
         }
 
-        auditChanges.Add(new ItemAuditChange(
+        var change = new ItemAuditChange(
             changeKind,
             null,
             beforeState is null ? null : JsonSerializer.Serialize(beforeState, ItemOperationJson.Options),
-            afterState is null ? null : JsonSerializer.Serialize(afterState, ItemOperationJson.Options)));
+            afterState is null ? null : JsonSerializer.Serialize(afterState, ItemOperationJson.Options));
+        auditChanges.Add(() => change);
     }
 
     public void TouchCharacter(Guid characterId)

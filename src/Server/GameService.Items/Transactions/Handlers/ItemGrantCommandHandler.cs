@@ -79,12 +79,11 @@ internal sealed class ItemGrantCommandHandler
                     $"""
                     select item.id
                     from item_instances item
-                    {ItemOwnershipSql.Joins}
                     join item_instance_policies policy
                       on policy.item_instance_id = item.id
                      and policy.policy_kind = @PolicyKind
                      and policy.status = @ActiveStatus
-                    where {ItemOwnershipSql.OwningCharacterId} = @CharacterId
+                    where {ItemOwnershipSql.IsOwnedBy("@CharacterId")}
                       and item.definition_id = @DefinitionId
                       and policy.source_kind = @SourceKind
                       and policy.source_id = @SourceId

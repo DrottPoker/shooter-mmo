@@ -6,7 +6,8 @@ namespace Mmorpg.GameService.Items.Transactions.Domain;
 
 // The item writes of a live Mob loot grant: a new item under the id derived from its grant id,
 // in a container slot or an equipment slot, or a top-up of an existing stack, each with its
-// audit rows. A quest drop is created with its quest's lineage.
+// audit rows. A quest drop is created with its quest's lineage. The writes stay in the
+// transaction's pending writes, so a caller that reads or writes after one runs them first.
 internal static class MobLootWrites
 {
     public static Guid ItemInstanceId(Guid grantId)
@@ -14,18 +15,16 @@ internal static class MobLootWrites
         return ScopedGuid.Create("mob-loot-item", grantId);
     }
 
-    public static async Task CreateInContainerAsync(
+    public static void CreateInContainer(
         ItemTransactionContext context,
         MobLootGrantSource grant,
         ResolvedItemDefinition definition,
         int quantity,
         Guid containerId,
-        int slotIndex,
-        CancellationToken cancellationToken)
+        int slotIndex)
     {
         var itemInstanceId = ItemInstanceId(grant.GrantId);
-        var create = new PostgresBatch(context.Scope);
-        create.Execute(
+        context.Writes.Execute(
             """
             insert into item_instances (
                 id,
@@ -48,7 +47,7 @@ internal static class MobLootWrites
                 ContainerId = containerId,
                 SlotIndex = slotIndex
             });
-        await JournalAsync(context, create, grant, itemInstanceId, "live_mob_loot_granted", null, cancellationToken);
+        Journal(context, grant, itemInstanceId, "live_mob_loot_granted", null);
         context.Journal.TouchContainer(containerId);
     }
 
@@ -63,10 +62,9 @@ internal static class MobLootWrites
         CancellationToken cancellationToken)
     {
         var itemInstanceId = ItemInstanceId(grant.GrantId);
-        var create = new PostgresBatch(context.Scope);
         await NewItemInstances.CreateAsync(
             context,
-            create,
+            context.Writes,
             itemInstanceId,
             definition,
             quantity,
@@ -75,21 +73,19 @@ internal static class MobLootWrites
             ItemPolicySourceKinds.QuestGrant,
             questId,
             cancellationToken);
-        await JournalAsync(context, create, grant, itemInstanceId, "live_mob_quest_drop_granted", null, cancellationToken);
+        Journal(context, grant, itemInstanceId, "live_mob_quest_drop_granted", null);
         context.Journal.TouchContainer(containerId);
     }
 
-    public static async Task CreateEquippedAsync(
+    public static void CreateEquipped(
         ItemTransactionContext context,
         MobLootGrantSource grant,
         ResolvedItemDefinition definition,
         int quantity,
-        string equipmentSlotId,
-        CancellationToken cancellationToken)
+        string equipmentSlotId)
     {
         var itemInstanceId = ItemInstanceId(grant.GrantId);
-        var create = new PostgresBatch(context.Scope);
-        create.Execute(
+        context.Writes.Execute(
             """
             insert into item_instances (
                 id,
@@ -112,19 +108,17 @@ internal static class MobLootWrites
                 grant.CharacterId,
                 EquipmentSlotId = equipmentSlotId
             });
-        await JournalAsync(context, create, grant, itemInstanceId, "live_mob_loot_granted", null, cancellationToken);
+        Journal(context, grant, itemInstanceId, "live_mob_loot_granted", null);
     }
 
-    public static async Task TopUpAsync(
+    public static void TopUp(
         ItemTransactionContext context,
         MobLootGrantSource grant,
         Guid targetItemInstanceId,
-        int quantity,
-        CancellationToken cancellationToken)
+        int quantity)
     {
-        var topUp = new PostgresBatch(context.Scope);
-        var beforeState = context.Journal.CaptureItemStateJson(topUp, targetItemInstanceId);
-        topUp.Execute(
+        var beforeState = context.Journal.CaptureItemStateJson(context.Writes, targetItemInstanceId);
+        context.Writes.Execute(
             """
             update item_instances
             set quantity = quantity + @Quantity,
@@ -133,33 +127,19 @@ internal static class MobLootWrites
             where id = @ItemInstanceId;
             """,
             new { Quantity = quantity, ItemInstanceId = targetItemInstanceId });
-        await JournalAsync(
-            context,
-            topUp,
-            grant,
-            targetItemInstanceId,
-            "live_mob_loot_merged",
-            beforeState,
-            cancellationToken);
+        Journal(context, grant, targetItemInstanceId, "live_mob_loot_merged", beforeState);
     }
 
-    // The write in the batch, the item's state after it, and the audit rows, in one round trip.
-    private static async Task JournalAsync(
+    // The item's state after the pending write, and the audit rows.
+    private static void Journal(
         ItemTransactionContext context,
-        PostgresBatch write,
         MobLootGrantSource grant,
         Guid itemInstanceId,
         string auditKind,
-        PostgresBatchResult<string?>? beforeState,
-        CancellationToken cancellationToken)
+        PostgresBatchResult<string?>? beforeState)
     {
-        var afterState = context.Journal.CaptureItemStateJson(write, itemInstanceId);
-        await write.ExecuteAsync(cancellationToken);
-        context.Journal.AddItemAudit(
-            auditKind,
-            itemInstanceId,
-            beforeState?.Value,
-            afterState.Value);
+        var afterState = context.Journal.CaptureItemStateJson(context.Writes, itemInstanceId);
+        context.Journal.AddPendingItemAudit(auditKind, itemInstanceId, beforeState, afterState);
         context.Journal.AddMetadataAudit(
             "live_mob_loot_grant_committed",
             null,

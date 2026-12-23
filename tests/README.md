@@ -596,7 +596,17 @@ lines below it up to the next one: a command, a batch, a commit, or a rollback. 
 begin travels with the round trip after it. `round trips: N` after the trace
 pins the count. A change that only lets statements travel together changes only
 the round trip lines and the count; a diff that changes, adds, removes, or moves
-a statement line changes what the transaction does.
+a statement line changes what the transaction does. The lines leave out SQL
+comments, so every statement line runs as it stands.
+
+`StatementPlans` in the kit prepares those statements in a database that it
+fills with the rows of 4,000 characters, and fails for a plan that reads a table
+of players' rows without an index condition. A new table with such rows gets a
+fill there, and a table of content, which does not grow with the players, goes
+into its `SmallTables`. Each golden test class of item transactions has one such
+test, so a new statement is checked once a golden pins it. After a change of the
+statements, update the goldens first and then run the test again: it reads the
+files.
 
 ### Realtime Protocol Goldens
 

@@ -76,8 +76,8 @@ internal sealed class BagAggregateCommandHandler
 
             update item_instances
             set equipped_character_id = case id
-                    when @FirstBagItemInstanceId then @SecondCharacterId
-                    when @SecondBagItemInstanceId then @FirstCharacterId
+                    when @FirstBagItemInstanceId then @SecondCharacterId::uuid
+                    when @SecondBagItemInstanceId then @FirstCharacterId::uuid
                 end,
                 revision = revision + 1,
                 updated_at = now()

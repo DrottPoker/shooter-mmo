@@ -1,29 +1,44 @@
-using Dapper;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Items;
-using Npgsql;
 using static Mmorpg.GameService.Items.ItemTransactionRejection;
 
 namespace Mmorpg.GameService.Items.Transactions;
 
-// Kernel-owned finalization of a successful handler: container revisions, carry
-// weight and the hard cap, character revisions, result item revisions, and audit rows,
-// in this order, and the result with the journal's sections. It fails a transaction whose
-// handler recorded no audit change. Statements that no check separates share a round trip.
+// Kernel-owned finalization of a successful handler: the handler's pending writes, container
+// revisions, carry weight and the hard cap, character revisions, result item revisions, and
+// audit rows, in this order, and the result with the journal's sections. It fails a transaction
+// whose handler recorded no audit change. The hard cap check, which needs the new weight and
+// comes before the character revisions, separates its two round trips.
 internal sealed class ItemTransactionFinalizer(
     ItemTransactionSession session,
     ItemChangeJournal journal)
 {
+    // The changed items and the contents of a changed Bag in the Bag slot. Each branch is an
+    // indexed lookup; an OR with a subquery scans every item.
+    private const string ReportedItemsSql =
+        """
+        with reported as (
+            select id
+            from item_instances
+            where id = any(@ItemIds)
+            union
+            select contents.id
+            from item_instances bag
+            join item_containers container
+              on container.bound_bag_item_instance_id = bag.id
+             and container.container_type = 'bag_contents'
+            join item_instances contents on contents.container_id = container.id
+            where bag.id = any(@ItemIds)
+              and bag.equipment_slot_id = @BagSlot
+        )
+        """;
+
     // Bounds the stored result; no realtime change message carries more items anyway.
     private const int MaximumReportedItemChanges = 32;
 
-    private readonly CarryStateCalculator carryStates = new(session);
-
-    private NpgsqlConnection Connection => session.Connection;
-
-    private NpgsqlTransaction Transaction => session.Transaction;
+    private PostgresBatch Writes => session.Writes;
 
     private Guid OperationId => session.OperationId;
 
@@ -35,122 +50,36 @@ internal sealed class ItemTransactionFinalizer(
         PostgresBatch completion,
         CancellationToken cancellationToken)
     {
-        if (journal.AuditChanges.Count == 0)
+        if (!journal.HasAuditChanges)
         {
             throw new InvalidOperationException(
                 $"Item operation '{OperationKind}' produced no audit changes.");
         }
 
-        var containerIds = journal.TouchedContainerIds.Order().ToArray();
-        IReadOnlyList<ItemTransactionContainerRevision> containerResults = [];
-        if (containerIds.Length > 0)
-        {
-            // The read follows the update in the same round trip and sees the new revisions.
-            var containers = new PostgresBatch(session.Scope);
-            containers.Execute(
-                """
-                update item_containers
-                set revision = revision + 1,
-                    updated_at = now()
-                where id = any(@ContainerIds);
-                """,
-                new { ContainerIds = containerIds });
-            var revisions = containers.Query<ItemTransactionContainerRevision>(
-                """
-                select
-                    id as "ContainerId",
-                    revision as "Revision"
-                from item_containers
-                where id = any(@ContainerIds)
-                order by id;
-                """,
-                new { ContainerIds = containerIds });
-            await containers.ExecuteAsync(cancellationToken);
-            containerResults = revisions.Value;
-        }
-
-        var characterResults = new List<ItemTransactionCharacterRevision>();
-        foreach (var characterId in journal.TouchedCharacterIds.Order())
-        {
-            var carry = await carryStates.CalculateCarryStateAsync(characterId, cancellationToken);
-            var previousCarry = await Connection.QuerySingleAsync<CharacterCarryResult>(
-                new CommandDefinition(
-                    """
-                    select
-                        revision as "Revision",
-                        carried_weight as "CarriedWeight",
-                        carry_capacity as "CarryCapacity"
-                    from character_item_states
-                    where character_id = @CharacterId;
-                    """,
-                    new { CharacterId = characterId },
-                    Transaction,
-                    cancellationToken: cancellationToken));
-            if (!journal.AllowsInvoluntaryHardCapOverflow
-                && !EncumbranceRules.IsAllowedVoluntaryTransition(
-                    previousCarry.CarriedWeight,
-                    previousCarry.CarryCapacity,
-                    carry.CarriedWeight,
-                    carry.CarryCapacity))
-            {
-                Reject(
-                    ItemTransactionErrorCodes.CarryWeightLimitExceeded,
-                    "The operation would exceed the character carry-weight hard cap.");
-            }
-
-            var state = await Connection.QuerySingleAsync<CharacterCarryResult>(
-                new CommandDefinition(
-                    $"""
-                    update character_item_states
-                    set revision = revision + 1,
-                        carried_weight = @CarriedWeight,
-                        carry_capacity = @CarryCapacity,
-                        updated_at = now()
-                    where character_id = @CharacterId
-                    returning
-                        revision as "Revision",
-                        carried_weight as "CarriedWeight",
-                        carry_capacity as "CarryCapacity",
-                        {CharactersSql.CurrencyOf("character_item_states.character_id")} as "Currency";
-                    """,
-                    new
-                    {
-                        CharacterId = characterId,
-                        carry.CarriedWeight,
-                        carry.CarryCapacity
-                    },
-                    Transaction,
-                    cancellationToken: cancellationToken));
-            characterResults.Add(new ItemTransactionCharacterRevision(
-                characterId,
-                state.Revision,
-                state.CarriedWeight,
-                state.CarryCapacity,
-                state.Currency));
-        }
-
-        var itemChanges = characterResults.Count == 0
+        var containerRevisions = AddContainerRevisions();
+        var characterIds = journal.TouchedCharacterIds.Order().ToArray();
+        var calculated = characterIds.Length == 0
             ? null
-            : await LoadItemChangesAsync(cancellationToken);
+            : CarryStateCalculator.AddCalculate(Writes, characterIds);
+        await Writes.ExecuteAsync(cancellationToken);
+        var carryStates = calculated is null ? null : EnsureAllowed(characterIds, calculated);
 
-        var resultItems = journal.ResultItemIds.Count == 0
-            ? []
-            : (await Connection.QueryAsync<ItemTransactionItemRevision>(new CommandDefinition(
-                """
-                select
-                    id as "ItemInstanceId",
-                    revision as "Revision"
-                from item_instances
-                where id = any(@ItemIds)
-                order by id;
-                """,
-                new { ItemIds = journal.ResultItemIds.Order().ToArray() },
-                Transaction,
-                cancellationToken: cancellationToken))).ToArray();
+        var results = new PostgresBatch(session.Scope);
+        var characterRevisions = characterIds
+            .Select(characterId => AddCharacterRevision(results, characterId, carryStates![characterId]))
+            .ToArray();
+        // The changes patch a character's inventory, so an operation without a character reports none.
+        var changedItemCount = characterIds.Length == 0 ? null : (int?)journal.ChangedItemIds.Count;
+        var itemChanges = changedItemCount is > 0 and <= MaximumReportedItemChanges
+            ? AddItemChanges(results)
+            : null;
+        var itemRevisions = AddResultItemRevisions(results);
+        await results.ExecuteAsync(cancellationToken);
 
-        for (var index = 0; index < journal.AuditChanges.Count; index++)
+        var auditChanges = journal.BuildAuditChanges();
+        for (var index = 0; index < auditChanges.Count; index++)
         {
-            var change = journal.AuditChanges[index];
+            var change = auditChanges[index];
             completion.Execute(
                 """
                 insert into item_operation_changes (
@@ -184,50 +113,146 @@ internal sealed class ItemTransactionFinalizer(
             OperationKind,
             true,
             null,
-            characterResults,
-            containerResults,
-            resultItems,
+            characterRevisions.Select(revision => revision.Value).ToArray(),
+            containerRevisions?.Value ?? [],
+            itemRevisions?.Value ?? [],
             journal.RecoveryDeliveryIds.Order().ToArray(),
-            itemChanges)
+            changedItemCount == 0 ? [] : itemChanges?.Value)
         {
             Sections = journal.BuildSections()
         };
+    }
+
+    // The read follows the update in the same round trip and sees the new revisions.
+    private PostgresBatchResult<IReadOnlyList<ItemTransactionContainerRevision>>? AddContainerRevisions()
+    {
+        var containerIds = journal.TouchedContainerIds.Order().ToArray();
+        if (containerIds.Length == 0)
+        {
+            return null;
+        }
+
+        Writes.Execute(
+            """
+            update item_containers
+            set revision = revision + 1,
+                updated_at = now()
+            where id = any(@ContainerIds);
+            """,
+            new { ContainerIds = containerIds });
+        return Writes.Query<ItemTransactionContainerRevision>(
+            """
+            select
+                id as "ContainerId",
+                revision as "Revision"
+            from item_containers
+            where id = any(@ContainerIds)
+            order by id;
+            """,
+            new { ContainerIds = containerIds });
+    }
+
+    // The new carry state of every touched character, when the hard cap allows each of them.
+    private IReadOnlyDictionary<Guid, CalculatedCarryState> EnsureAllowed(
+        IReadOnlyList<Guid> characterIds,
+        PostgresBatchResult<IReadOnlyDictionary<Guid, CalculatedCarryState>> calculated)
+    {
+        IReadOnlyDictionary<Guid, CalculatedCarryState> states;
+        try
+        {
+            states = calculated.Value;
+        }
+        catch (OverflowException)
+        {
+            Reject(
+                ItemTransactionErrorCodes.CarryWeightLimitExceeded,
+                "The operation would overflow authoritative carry-weight arithmetic.");
+            throw;
+        }
+
+        foreach (var characterId in characterIds)
+        {
+            var carry = states[characterId];
+            if (!journal.AllowsInvoluntaryHardCapOverflow
+                && !EncumbranceRules.IsAllowedVoluntaryTransition(
+                    carry.PreviousCarriedWeight,
+                    carry.PreviousCarryCapacity,
+                    carry.CarriedWeight,
+                    carry.CarryCapacity))
+            {
+                Reject(
+                    ItemTransactionErrorCodes.CarryWeightLimitExceeded,
+                    "The operation would exceed the character carry-weight hard cap.");
+            }
+        }
+
+        return states;
+    }
+
+    private static PostgresBatchResult<ItemTransactionCharacterRevision> AddCharacterRevision(
+        PostgresBatch batch,
+        Guid characterId,
+        CalculatedCarryState carry)
+    {
+        return batch
+            .QuerySingleOrDefault<CharacterCarryResult>(
+                $"""
+                update character_item_states
+                set revision = revision + 1,
+                    carried_weight = @CarriedWeight,
+                    carry_capacity = @CarryCapacity,
+                    updated_at = now()
+                where character_id = @CharacterId
+                returning
+                    revision as "Revision",
+                    carried_weight as "CarriedWeight",
+                    carry_capacity as "CarryCapacity",
+                    {CharactersSql.CurrencyOf("character_item_states.character_id")} as "Currency";
+                """,
+                new
+                {
+                    CharacterId = characterId,
+                    carry.CarriedWeight,
+                    carry.CarryCapacity
+                })
+            .Select(state => state is null
+                ? throw new InvalidOperationException($"Character '{characterId}' has no item state.")
+                : new ItemTransactionCharacterRevision(
+                    characterId,
+                    state.Revision,
+                    state.CarriedWeight,
+                    state.CarryCapacity,
+                    state.Currency));
+    }
+
+    private PostgresBatchResult<IReadOnlyList<ItemTransactionItemRevision>>? AddResultItemRevisions(
+        PostgresBatch batch)
+    {
+        return journal.ResultItemIds.Count == 0
+            ? null
+            : batch.Query<ItemTransactionItemRevision>(
+                """
+                select
+                    id as "ItemInstanceId",
+                    revision as "Revision"
+                from item_instances
+                where id = any(@ItemIds)
+                order by id;
+                """,
+                new { ItemIds = journal.ResultItemIds.Order().ToArray() });
     }
 
     // The final state of every changed item, so the simulation client can patch its
     // inventory, and of every item inside a changed Bag that sits in the Bag slot, whose
     // contents the client only sees once the Bag is equipped. A transaction above the limit
     // reports none, and the client refreshes.
-    private async Task<IReadOnlyList<ItemTransactionItemChange>?> LoadItemChangesAsync(
-        CancellationToken cancellationToken)
+    private PostgresBatchResult<IReadOnlyList<ItemTransactionItemChange>?> AddItemChanges(PostgresBatch batch)
     {
-        if (journal.ChangedItemIds.Count > MaximumReportedItemChanges)
-        {
-            return null;
-        }
-
         var changedIds = journal.ChangedItemIds.Order().ToArray();
-        if (changedIds.Length == 0)
-        {
-            return [];
-        }
-
-        using var grid = await Connection.QueryMultipleAsync(new CommandDefinition(
-            """
-            with reported as (
-                select id
-                from item_instances
-                where id = any(@ItemIds)
-                union
-                select contents.id
-                from item_instances bag
-                join item_containers container
-                  on container.bound_bag_item_instance_id = bag.id
-                 and container.container_type = 'bag_contents'
-                join item_instances contents on contents.container_id = container.id
-                where bag.id = any(@ItemIds)
-                  and bag.equipment_slot_id = @BagSlot
-            )
+        var parameters = new { ItemIds = changedIds, BagSlot = ItemEquipmentSlotIds.Bag };
+        var items = batch.Query<ChangedItemRow>(
+            $"""
+            {ReportedItemsSql}
             select
                 item.id as "ItemInstanceId",
                 item.definition_id as "DefinitionId",
@@ -245,31 +270,35 @@ internal sealed class ItemTransactionFinalizer(
               on contents.bound_bag_item_instance_id = item.id
              and contents.container_type = 'bag_contents'
              and item.equipment_slot_id = @BagSlot;
-
+            """,
+            parameters);
+        var policies = batch.Query<ChangedItemPolicyRow>(
+            $"""
+            {ReportedItemsSql}
             select
                 policy.item_instance_id as "ItemInstanceId",
                 policy.policy_kind as "PolicyKind",
                 policy.status as "Status",
                 policy.source_kind as "SourceKind"
             from item_instance_policies policy
-            join item_instances item on item.id = policy.item_instance_id
+            join reported on reported.id = policy.item_instance_id
             where policy.status = 'active'
-              and (item.id = any(@ItemIds)
-                or item.container_id in (
-                    select container.id
-                    from item_instances bag
-                    join item_containers container
-                      on container.bound_bag_item_instance_id = bag.id
-                     and container.container_type = 'bag_contents'
-                    where bag.id = any(@ItemIds)
-                      and bag.equipment_slot_id = @BagSlot))
             order by policy.item_instance_id, policy.policy_kind;
             """,
-            new { ItemIds = changedIds, BagSlot = ItemEquipmentSlotIds.Bag },
-            Transaction,
-            cancellationToken: cancellationToken));
-        var items = (await grid.ReadAsync<ChangedItemRow>()).ToDictionary(row => row.ItemInstanceId);
-        var policies = (await grid.ReadAsync<ChangedItemPolicyRow>()).ToLookup(row => row.ItemInstanceId);
+            parameters);
+        return PostgresBatchResult.Combine(
+            items,
+            policies,
+            (itemRows, policyRows) => BuildItemChanges(changedIds, itemRows, policyRows));
+    }
+
+    private static IReadOnlyList<ItemTransactionItemChange>? BuildItemChanges(
+        Guid[] changedIds,
+        IReadOnlyList<ChangedItemRow> itemRows,
+        IReadOnlyList<ChangedItemPolicyRow> policyRows)
+    {
+        var items = itemRows.ToDictionary(row => row.ItemInstanceId);
+        var policies = policyRows.ToLookup(row => row.ItemInstanceId);
         var itemIds = changedIds.Union(items.Keys).Order().ToArray();
         if (itemIds.Length > MaximumReportedItemChanges)
         {
@@ -299,6 +328,7 @@ internal sealed class ItemTransactionFinalizer(
                 : new ItemTransactionItemChange(itemId, true, null, 0, 0, null, null, null, null, []))
             .ToArray();
     }
+
     private sealed class CharacterCarryResult
     {
         public long Revision { get; set; }

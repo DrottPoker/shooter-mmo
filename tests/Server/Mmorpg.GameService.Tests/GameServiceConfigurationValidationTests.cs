@@ -3,6 +3,7 @@ using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.StackStress;
+using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.Server.Common.Items;
 using Mmorpg.Testing;
 using Npgsql;
@@ -155,6 +156,7 @@ public sealed class GameServiceConfigurationValidationTests
         Assert.Equal(TimeSpan.FromSeconds(30), config.Placement.WorkerHeartbeatTimeout);
         var postgres = new NpgsqlConnectionStringBuilder(config.Platform.PostgresConnectionString);
         Assert.Equal(64, postgres.MaxPoolSize);
+        Assert.Equal(PlatformOptions.DefaultMaximumPreparedStatements, postgres.MaxAutoPrepare);
         Assert.Equal("Mmorpg.GameService", postgres.ApplicationName);
     }
 
@@ -193,6 +195,34 @@ public sealed class GameServiceConfigurationValidationTests
             () => GameServiceCoreConfiguration.FromConfiguration(configuration));
 
         Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // 0 turns prepared statements off, for a proxy that shares server connections.
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("64", 64)]
+    [InlineData("-1", null)]
+    [InlineData("5001", null)]
+    public void PreparedStatementsAreBoundedAndCanBeTurnedOff(string value, int? expected)
+    {
+        var settings = AuthSettings(includeSecrets: true);
+        settings[PlatformOptions.MaximumPreparedStatementsKey] = value;
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(settings)
+            .Build();
+
+        if (expected is null)
+        {
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => GameServiceCoreConfiguration.FromConfiguration(configuration));
+            Assert.Contains("Database:MaximumPreparedStatements must be an integer from 0 to 5000", exception.Message);
+            return;
+        }
+
+        var config = GameServiceCoreConfiguration.FromConfiguration(configuration);
+        Assert.Equal(
+            expected,
+            new NpgsqlConnectionStringBuilder(config.Platform.PostgresConnectionString).MaxAutoPrepare);
     }
 
     [Theory]

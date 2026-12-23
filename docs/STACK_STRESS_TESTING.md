@@ -3134,25 +3134,35 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     time, so the budget and the size of a record decide the rate, not the
     processor. The longest single phase runs that remain are combat, up to
     56 ms and 42 ms without its garbage collection pause.
-18. **GameService stops serving between 10,000 and 20,000 players.** Open.
-    With 10,000 players in 5 Shards on 2026-12-23 nothing failed, but the
-    slowest item moves waited: p95 505 and 1,776 ms and p99 837 and 2,095 ms
-    in two runs of 60 seconds, against p95 36 and 81 ms and p99 48 and 177 ms
-    with 5,000 players. That is the edge on this computer: of four runs of 180
-    seconds, while other programs used 1.3 to 3 processors on average, one lost
-    nothing, with p95 1,167 ms, and the others lost 1,213, 78,794 and 94,624
-    calls. Joining towards 20,000, the queue grew without end from
-    about 9,000 players and the first calls failed near 13,000. 15,734 joined,
-    73,184 calls failed, and 6,196 sessions were not renewed, because session
-    heartbeats wait for the same connections. No item was lost or duplicated.
-    An item move runs its statements one after the other, about twenty
-    different ones in samples of what PostgreSQL was working on, and holds
-    one of GameService's 64 database connections all that time: up to 60 of
-    them sat inside a transaction between two statements. No statement is
-    prepared, so PostgreSQL plans each one every time. At 10,000 players it
-    used about 11 processors and the whole computer 20 of 24, so more
-    connections alone would not help. Whether planning or the statements
-    themselves cost the most is not measured.
+18. **An item operation held its database connection too long.** Fixed; the edge
+    is now beyond 20,000 players on this computer. GameService stopped serving
+    between 10,000 and 20,000 players: item moves queued for its 64 database
+    connections, and each one held its connection through 23 round trips. No
+    statement was prepared, so PostgreSQL planned each one every time, 12.2 s of
+    planning in 35 s at 2,000 players. The finalizer of every item operation
+    also read the policies through a condition that no index fits, 14 to 20 ms
+    with 260,000 items in the database, and more with every item. A move now
+    takes 9 round trips, frequent statements keep one plan, and every statement
+    finds its rows through an index, as
+    [Round Trips](GAME_SERVICE_MODULES.md#round-trips) and
+    [Prepared Statements](GAME_SERVICE_MODULES.md#prepared-statements) describe.
+    Measured on 2026-12-23, in turns, with 10,000 players in 5 Shards for 60
+    seconds and no failed call:
+
+    | Code | Item move p50 | p95 | p99 | Other programs before the run |
+    | --- | ---: | ---: | ---: | ---: |
+    | Before | 489 ms | 1,680 ms | 2,157 ms | 3.6 processors |
+    | Before | 1,066 ms | 4,419 ms | 7,047 ms | 0.3 processors |
+    | After | 10.9 ms | 36 ms | 74 ms | 3.7 processors |
+    | After | 9.6 ms | 16 ms | 24 ms | 3.9 processors |
+
+    Over 180 seconds on a quiet computer the p95 was 11.4 ms and the p99 17.8
+    ms. With 20,000 players in 10 Shards for 60 seconds everyone joined and none
+    of 949,364 calls failed, where 15,734 joined and 73,184 calls failed before.
+    Left: at 20,000 players a move takes 15.8 ms at the median, but p95 3,133 ms,
+    because calls stall together for seconds. PostgreSQL then starts a checkpoint
+    every 20 to 30 seconds, since its default `max_wal_size` fills that fast;
+    whether that causes the stalls is not measured.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and

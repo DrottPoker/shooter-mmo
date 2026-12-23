@@ -17,6 +17,12 @@ public sealed class EconomyTransactionTraceGoldenTests
     private const string Vendor = "vendor.fixture_store";
 
     [PostgresIntegrationFact]
+    public Task NoGoldenStatementReadsAWholeTableOfPlayersRows()
+    {
+        return StatementPlans.AssertGoldensReadNoWholeTableAsync(typeof(EconomyTransactionTraceGoldenTests).Assembly);
+    }
+
+    [PostgresIntegrationFact]
     public async Task VendorAndGatheringCommandsMatchTheirGoldenTraces()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();

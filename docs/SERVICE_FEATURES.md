@@ -3651,6 +3651,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Database:MigrationLockTimeoutMilliseconds` | `5000` | How long a statement of a migration in a transaction waits for a table lock that other sessions hold before the migration fails and applies nothing, 100 to 600,000. It does not apply to the wait for the migration lock, which never times out, nor to a statement that has its lock |
 | `Database:MigrationCommandTimeoutSeconds` | `300` | How long the SQL of a migration in a transaction may run before it is cancelled and the migration applies nothing, 1 to 86,400. The connection's own command timeout, 30 seconds by default, does not apply to a migration |
 | `Database:MaximumPoolSize` | `64` | Npgsql pool size of one process, at most 1,000 |
+| `Database:MaximumPreparedStatements` | `256` | How many frequent statements each connection keeps prepared, 0 to 5,000, as [Prepared Statements](GAME_SERVICE_MODULES.md#prepared-statements) describes. 0 turns it off, which a proxy that shares server connections between transactions needs |
 | `HealthChecks:TimeoutMilliseconds` | `1000` | Timeout of each readiness probe |
 | `Redis:CommandTimeoutMilliseconds` | `2000` | How long the Redis client waits for a connection or a command's answer, 100 to 60,000 |
 | `Retention:IntervalSeconds` | `60` | How often the retention host runs a pass, 1 to 3,600 seconds |

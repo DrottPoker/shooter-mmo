@@ -39,10 +39,9 @@ public interface ICharacterLocks
     // batch ran, so the lock can share a round trip with the caller's statements.
     PostgresBatchResult<Guid?> AddLockActiveForItemMutation(PostgresBatch batch, Guid characterId);
 
-    // Locks the active characters among the ids FOR NO KEY UPDATE in ascending id order
-    // and returns each locked character's account id.
-    Task<IReadOnlyDictionary<Guid, Guid>> LockActiveForItemMutationAsync(
-        PostgresTransactionScope scope,
-        IReadOnlyCollection<Guid> characterIds,
-        CancellationToken cancellationToken);
+    // Adds the lock of the active characters among the ids, FOR NO KEY UPDATE in ascending id
+    // order, to the caller's batch, whose result is each locked character's account id.
+    PostgresBatchResult<IReadOnlyDictionary<Guid, Guid>> AddLockActiveForItemMutation(
+        PostgresBatch batch,
+        IReadOnlyCollection<Guid> characterIds);
 }

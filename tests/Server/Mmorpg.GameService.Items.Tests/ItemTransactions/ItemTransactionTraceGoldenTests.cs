@@ -22,6 +22,12 @@ public sealed class ItemTransactionTraceGoldenTests
     private const string QuestGrantId = "golden_quest";
 
     [PostgresIntegrationFact]
+    public Task NoGoldenStatementReadsAWholeTableOfPlayersRows()
+    {
+        return StatementPlans.AssertGoldensReadNoWholeTableAsync(typeof(ItemTransactionTraceGoldenTests).Assembly);
+    }
+
+    [PostgresIntegrationFact]
     public async Task InventoryCommandsMatchTheirGoldenTraces()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();

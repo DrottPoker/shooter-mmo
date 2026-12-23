@@ -1,6 +1,7 @@
 using Dapper;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Transactions;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Items;
 using Npgsql;
 using static Mmorpg.GameService.Items.ItemTransactionRejection;
@@ -11,6 +12,43 @@ namespace Mmorpg.GameService.Items.Contracts;
 // an item, including Bag nesting, Recovery Storage, and the level requirement of equipment.
 public sealed class ItemSlotPlacement
 {
+    private const string LoadSlotsSql =
+        """
+        select
+            slot.slot_index as "SlotIndex",
+            slot.slot_kind as "SlotKind",
+            equipment_slot.id as "EquipmentSlotId",
+            equipment_slot.maximum_quantity as "EquipmentSlotMaximumQuantity",
+            tag.tag_id as "TagId",
+            occupant.id as "OccupantItemInstanceId"
+        from item_container_slots slot
+        join item_containers container on container.id = slot.container_id
+        left join equipment_slots equipment_slot
+          on container.container_type = 'corpse_equipment'
+         and equipment_slot.id = slot.equipment_slot_id
+        left join item_container_slot_tags tag
+          on tag.container_id = slot.container_id
+         and tag.slot_index = slot.slot_index
+        left join item_instances occupant
+          on occupant.container_id = slot.container_id
+         and occupant.container_slot_index = slot.slot_index
+        where slot.container_id = @ContainerId
+        """;
+
+    // Every slot of the container, for a placement that chooses the slot itself.
+    private const string LoadAllSlotsSql =
+        $"""
+        {LoadSlotsSql}
+        order by slot.slot_index, tag.tag_id;
+        """;
+
+    private const string LoadRequestedSlotSql =
+        $"""
+        {LoadSlotsSql}
+          and slot.slot_index = @SlotIndex
+        order by tag.tag_id;
+        """;
+
     private readonly ItemTransactionSession session;
 
     internal ItemSlotPlacement(ItemTransactionSession session)
@@ -35,6 +73,37 @@ public sealed class ItemSlotPlacement
         CancellationToken cancellationToken,
         Guid? permittedOccupantItemInstanceId = null)
     {
+        EnsureOrdinaryContainer(container, allowRecoveryStorage);
+        var slots = new PostgresBatch(session.Scope);
+        var loaded = AddLoadSlots(slots, container.ContainerId, requestedSlotIndex);
+        await slots.ExecuteAsync(cancellationToken);
+        return SelectDestinationSlot(
+            container,
+            loaded.Value,
+            definition,
+            quantity,
+            requestedSlotIndex,
+            bagHasContents,
+            movingBagItemId,
+            permittedOccupantItemInstanceId);
+    }
+
+    // Adds the read of the slots that SelectDestinationSlot chooses from: the requested slot, or
+    // every slot of the container.
+    internal PostgresBatchResult<IReadOnlyList<ContainerSlotQueryRow>> AddLoadSlots(
+        PostgresBatch batch,
+        Guid containerId,
+        int? requestedSlotIndex)
+    {
+        return requestedSlotIndex is int slotIndex
+            ? batch.Query<ContainerSlotQueryRow>(
+                LoadRequestedSlotSql,
+                new { ContainerId = containerId, SlotIndex = slotIndex })
+            : batch.Query<ContainerSlotQueryRow>(LoadAllSlotsSql, new { ContainerId = containerId });
+    }
+
+    private static void EnsureOrdinaryContainer(LockedContainer container, bool allowRecoveryStorage)
+    {
         if (string.Equals(container.ContainerType, ItemContainerTypeIds.RecoveryStorage, StringComparison.Ordinal))
         {
             if (!allowRecoveryStorage)
@@ -48,33 +117,21 @@ public sealed class ItemSlotPlacement
                 ItemTransactionErrorCodes.ItemSlotIncompatible,
                 "Recovery Storage delivery slots are allocated by the transaction kernel.");
         }
+    }
 
-        var rows = (await Connection.QueryAsync<ContainerSlotQueryRow>(new CommandDefinition(
-            """
-            select
-                slot.slot_index as "SlotIndex",
-                slot.slot_kind as "SlotKind",
-                equipment_slot.id as "EquipmentSlotId",
-                equipment_slot.maximum_quantity as "EquipmentSlotMaximumQuantity",
-                tag.tag_id as "TagId",
-                occupant.id as "OccupantItemInstanceId"
-            from item_container_slots slot
-            left join equipment_slots equipment_slot
-              on @ContainerType = 'corpse_equipment'
-             and equipment_slot.id = slot.equipment_slot_id
-            left join item_container_slot_tags tag
-              on tag.container_id = slot.container_id
-             and tag.slot_index = slot.slot_index
-            left join item_instances occupant
-              on occupant.container_id = slot.container_id
-             and occupant.container_slot_index = slot.slot_index
-            where slot.container_id = @ContainerId
-            order by slot.slot_index, tag.tag_id;
-            """,
-            new { container.ContainerId, container.ContainerType },
-            Transaction,
-            cancellationToken: cancellationToken))).ToArray();
-
+    // The placement rules of SelectDestinationSlotAsync for slots that AddLoadSlots loaded with
+    // the same container and requested slot.
+    internal static int SelectDestinationSlot(
+        LockedContainer container,
+        IReadOnlyList<ContainerSlotQueryRow> rows,
+        ResolvedItemDefinition definition,
+        int quantity,
+        int? requestedSlotIndex,
+        bool bagHasContents,
+        Guid? movingBagItemId,
+        Guid? permittedOccupantItemInstanceId = null)
+    {
+        EnsureOrdinaryContainer(container, false);
         var slots = rows
             .GroupBy(row => new
             {
@@ -421,7 +478,7 @@ public sealed class ItemSlotPlacement
         }
     }
 
-    private sealed class ContainerSlotQueryRow
+    internal sealed class ContainerSlotQueryRow
     {
         public int SlotIndex { get; set; }
 
