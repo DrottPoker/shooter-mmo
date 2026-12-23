@@ -312,7 +312,7 @@ login that is gone from the table reads as ended, too.
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
 | Accounts | `accounts`, `account_sessions`, `account_characters`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes` |
+| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |

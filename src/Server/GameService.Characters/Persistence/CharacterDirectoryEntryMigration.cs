@@ -7,9 +7,8 @@ internal static class CharacterDirectoryEntryMigration
     // The account of a character is the directory's, so characters refers to it by its id alone.
     // GameService from before the directory writes no entry there, so while such a process runs
     // beside this release, or after a rollback to it, the trigger writes the entry for it. This
-    // release writes the entry first, which the trigger leaves as it is. The trigger is the one
-    // statement that crosses the directory seam in the database, so a later release that cannot be
-    // rolled back past this one drops it.
+    // release writes the entry first, which the trigger leaves as it is. The trigger crosses the
+    // directory seam, so a later release that cannot be rolled back past this one drops it.
     public const string Sql = """
         alter table characters drop constraint characters_account_id_fkey;
 

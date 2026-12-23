@@ -145,7 +145,7 @@ public sealed class DatabaseMigrationRunnerTests
     }
 
     // The migration holds one table and waits for the other, and a session of the game the other way
-    // round. PostgreSQL ends the one that waited first, which is the migration here.
+    // round. PostgreSQL ends the one that looks for a deadlock first, so the session looks late.
     [PostgresIntegrationFact]
     public async Task AMigrationInADeadlockWithTrafficSaysThatItCanRunAgain()
     {
@@ -164,10 +164,12 @@ public sealed class DatabaseMigrationRunnerTests
             """);
         await using var traffic = await dataSource.OpenConnectionAsync(Token);
         await using var trafficTransaction = await traffic.BeginTransactionAsync(Token);
-        await traffic.ExecuteAsync("select count(*) from second_table;", transaction: trafficTransaction);
+        await traffic.ExecuteAsync(
+            "set local deadlock_timeout = '15s'; select count(*) from second_table;",
+            transaction: trafficTransaction);
 
         var apply = runner.ApplyAsync([createTables, alter], Token);
-        await Task.Delay(TimeSpan.FromMilliseconds(400), Token);
+        await WaitForTableLockRequestAsync(dataSource, "second_table");
         await traffic.ExecuteAsync("select count(*) from first_table;", transaction: trafficTransaction);
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => apply);
         await trafficTransaction.RollbackAsync(Token);
@@ -468,6 +470,25 @@ public sealed class DatabaseMigrationRunnerTests
     {
         await using var command = dataSource.CreateCommand(sql);
         await command.ExecuteNonQueryAsync(Token);
+    }
+
+    // Waits until a session has asked for a lock on the table and not got it.
+    private static async Task WaitForTableLockRequestAsync(NpgsqlDataSource dataSource, string table)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(Token);
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (await connection.ExecuteScalarAsync<bool>(
+                    "select exists (select 1 from pg_locks where relation = @table::regclass and not granted);",
+                    new { table }))
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Token);
+        }
+
+        Assert.Fail($"No session waited for a lock on {table}.");
     }
 
     private static async Task<bool?> IndexIsValidAsync(NpgsqlDataSource dataSource)

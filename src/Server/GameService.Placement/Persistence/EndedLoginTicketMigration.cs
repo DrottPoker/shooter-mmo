@@ -12,26 +12,9 @@ internal static class EndedLoginTicketMigration
     // the rule for it. A ticket of an ended login is stored as used up, and the end of a login uses
     // up its tickets first. A login of this release does both itself. A later release that cannot
     // be rolled back past this one drops the triggers, which cross the directory seam.
+    //
+    // The logins are locked before the tickets, as a login that runs meanwhile locks them.
     public const string Sql = """
-        create function use_up_ticket_of_ended_login() returns trigger
-        language plpgsql
-        as $$
-        begin
-            if exists (
-                select 1 from account_sessions
-                where id = new.account_session_id and revoked_at is not null)
-            then
-                new.consumed_at := now();
-                new.transport_key := null;
-            end if;
-            return new;
-        end;
-        $$;
-
-        create trigger use_up_ticket_of_ended_login
-        before insert on simulation_join_tickets
-        for each row execute function use_up_ticket_of_ended_login();
-
         create function use_up_tickets_with_login() returns trigger
         language plpgsql
         as $$
@@ -50,5 +33,24 @@ internal static class EndedLoginTicketMigration
         for each row
         when (old.revoked_at is null and new.revoked_at is not null)
         execute function use_up_tickets_with_login();
+
+        create function use_up_ticket_of_ended_login() returns trigger
+        language plpgsql
+        as $$
+        begin
+            if exists (
+                select 1 from account_sessions
+                where id = new.account_session_id and revoked_at is not null)
+            then
+                new.consumed_at := now();
+                new.transport_key := null;
+            end if;
+            return new;
+        end;
+        $$;
+
+        create trigger use_up_ticket_of_ended_login
+        before insert on simulation_join_tickets
+        for each row execute function use_up_ticket_of_ended_login();
         """;
 }
