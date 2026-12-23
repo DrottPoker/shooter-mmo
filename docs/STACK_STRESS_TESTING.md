@@ -2911,7 +2911,7 @@ due until 5 s after the return:
 | Scenario | Stop | Operations | Failed | Moved, nothing sent | Sent once more | Longest |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `shards-5x2000` | orderly | 15,769 | 0 | 0 | 0 | 356 ms |
-| `shards-5x2000` | killed | 15,629 | 0 | 2 | 10 | 2,114 ms |
+| `shards-5x2000` | killed | 15,547 | 0 | 8 | 7 | 2,087 ms |
 | `playing-200` | orderly | 937 | 0 | 0 | 0 | 204 ms |
 | `playing-200` | killed | 854 | 0 | 0 | 2 | 801 ms |
 
