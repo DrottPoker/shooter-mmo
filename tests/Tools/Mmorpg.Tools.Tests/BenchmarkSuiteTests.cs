@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
+using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Tests;
 
@@ -24,6 +25,9 @@ public sealed class BenchmarkSuiteTests
         Assert.Equal(2000, draft.Workloads["server.login-burst-2000"].BurstAccounts);
         Assert.Equal(400, draft.Workloads["server.login-burst"].BurstAccounts);
         Assert.Equal(500, draft.Workloads["server.logout-burst"].BurstAccounts);
+        Assert.Equal((10, 20_000), (draft.Workloads["server.shards-10x2000"].Shards, draft.Workloads["server.shards-10x2000"].Bots));
+        Assert.NotNull(draft.ShardsBoundaryHash);
+        Assert.NotEqual(draft.BoundaryHash, draft.ShardsBoundaryHash);
         Assert.Equal(Files.Fingerprint(draft), Files.Fingerprint(Draft()));
     }
 
@@ -65,6 +69,14 @@ public sealed class BenchmarkSuiteTests
     }
 
     [Fact]
+    public void ACallThatFailsEarnsNoPoints()
+    {
+        var metrics = Draft().Definition.Metrics.Where(m => m.Category == "shards").ToArray();
+        Assert.Equal(ShardsEvidence.Metrics.Keys, metrics.Select(m => m.Name));
+        Assert.All(metrics, m => Assert.Equal(0, Scoring.Points(m, (decimal)ShardsCalls.FailedCallMilliseconds)));
+    }
+
+    [Fact]
     public void RejectsUnknownInputsAndInvalidWeights()
     {
         var suite = Draft().Definition;
@@ -91,6 +103,11 @@ public sealed class BenchmarkSuiteTests
         Reject(suite with { Metrics = [.. suite.Metrics.Except(burst), .. burst.Select(m => m with { Category = null })] });
         Reject(suite with { Metrics = [.. suite.Metrics.Except(burst), .. burst.Select(m => m with { Category = "missing" })] });
         Reject(suite with { Metrics = [.. suite.Metrics.Except(burst), .. burst.Select(m => m with { Category = "rendering" })] });
+        // Synthetic Shards run no worker, and only they time the calls to GameService.
+        BenchmarkTask[] Move(string id, string category) => [.. suite.Tasks.Select(t => t.Id == id ? t with { Category = category } : t)];
+        Reject(suite with { Tasks = Move("server.shards-5x2000", "simulation") });
+        Reject(suite with { Tasks = Move("server.playing-1500", "shards") });
+        Reject(suite with { Tasks = [.. suite.Tasks.Select(t => t.Category == "shards" ? t with { RecoverySeconds = 30 } : t)] });
         Reject(suite with { Tasks = [suite.Tasks[0] with { Seeds = [] }] });
         Reject(suite with { Metrics = [suite.Metrics[0] with { Curve = [new(0, 0), new(1, 100)] }] });
         // Meeting a limit is worth half of the points, so a curve cannot hand out more there.

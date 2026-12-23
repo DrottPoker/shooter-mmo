@@ -33,6 +33,7 @@ public static class Program
             if (options.QualityBoundaryPath is not null)
             {
                 boundary = StressQualityBoundary.Load(options.QualityBoundaryPath);
+                boundary.RequireMode(options.Mode);
             }
         }
         catch (StressGeneratorOptionException exception)
@@ -51,6 +52,17 @@ public static class Program
 
         try
         {
+            if (options.Mode == StressRunMode.GameService)
+            {
+                Console.WriteLine(
+                    $"Game-service mode targets {options.AuthorityUrl} and disposable database '{options.ConfirmedDisposableDatabase}'.");
+                return await FinishAsync(
+                    await new ShardsRunCoordinator(options).RunAsync(shutdown.Token),
+                    options,
+                    boundary,
+                    shutdown.Token);
+            }
+
             return options.Mode == StressRunMode.WorkerOnly
                 ? await RunWorkerOnlyAsync(
                     options,
@@ -410,20 +422,13 @@ public static class Program
 
     private static void WriteFinalSummary(StressRunReport report, string outputPath)
     {
-        var ack = report.Bots.InputAcknowledgementLatency;
-        Console.WriteLine(
-            $"Stack stress run complete: {report.Bots.JoinedBots}/{report.Bots.RequestedBots} joined, {report.Bots.CompletedBots} left cleanly, {report.Bots.FailedBots} failed.");
-        if (report.Network is { } network)
+        if (report.Shards is { } shards)
         {
-            Console.WriteLine(
-                $"Network profile {network.Profile} (seed {network.Seed}) between the bots and the worker: {network.Description}");
+            shards.Write(Console.Out);
         }
-        Console.WriteLine(
-            $"Traffic: {report.Bots.PacketsSent} packets and {report.Bots.BytesSent} bytes sent, {report.Bots.PacketsReceived} packets and {report.Bots.BytesReceived} bytes received.");
-        if (ack is not null)
+        else
         {
-            Console.WriteLine(
-                $"Input acknowledgement latency: p50 {ack.P50Ms:0.0} ms, p95 {ack.P95Ms:0.0} ms, p99 {ack.P99Ms:0.0} ms, max {ack.MaximumMs:0.0} ms.");
+            WriteBotSummary(report);
         }
 
         WriteProcessSummary("Worker", report.WorkerProcess);
@@ -499,6 +504,25 @@ public static class Program
         }
 
         Console.WriteLine($"JSON report: {outputPath}");
+    }
+
+    private static void WriteBotSummary(StressRunReport report)
+    {
+        var ack = report.Bots.InputAcknowledgementLatency;
+        Console.WriteLine(
+            $"Stack stress run complete: {report.Bots.JoinedBots}/{report.Bots.RequestedBots} joined, {report.Bots.CompletedBots} left cleanly, {report.Bots.FailedBots} failed.");
+        if (report.Network is { } network)
+        {
+            Console.WriteLine(
+                $"Network profile {network.Profile} (seed {network.Seed}) between the bots and the worker: {network.Description}");
+        }
+        Console.WriteLine(
+            $"Traffic: {report.Bots.PacketsSent} packets and {report.Bots.BytesSent} bytes sent, {report.Bots.PacketsReceived} packets and {report.Bots.BytesReceived} bytes received.");
+        if (ack is not null)
+        {
+            Console.WriteLine(
+                $"Input acknowledgement latency: p50 {ack.P50Ms:0.0} ms, p95 {ack.P95Ms:0.0} ms, p99 {ack.P99Ms:0.0} ms, max {ack.MaximumMs:0.0} ms.");
+        }
     }
 
     private static void WriteSoakSummary(StressRunReport report)

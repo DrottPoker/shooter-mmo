@@ -7,6 +7,9 @@
 # with its three costliest tick phases and the verdict with the difference to the checked-in
 # baseline of the scenario.
 #
+# A scenario of the game-service mode has no worker and no UDP port: the generator makes the calls
+# of its synthetic Shards, and the verdict uses the boundary file that the plan names.
+#
 # Everything of a run goes into artifacts/load/<yyyyMMdd-HHmmss>-<scenario>/: the generator
 # report, the service and generator logs, the worker performance file, the PostgreSQL and Redis
 # container logs, and summary.json. It always stops what it started, the processes with Ctrl+C
@@ -148,12 +151,18 @@ function Write-PlanSection([string]$Title, $Environment, $Sensitive) {
 
 function Write-Plan($LoadPlan) {
     Write-Step "Scenario $($LoadPlan.scenario): $($LoadPlan.description)"
-    Write-Host "  Mode $($LoadPlan.mode), workload $($LoadPlan.workload), shard $($LoadPlan.shardId), worker UDP $($LoadPlan.workerUdpPort)."
+    if (-not $LoadPlan.needsWorker) {
+        Write-Host "  Mode $($LoadPlan.mode), workload $($LoadPlan.workload): the generator is every Shard and every player, so no worker runs and no UDP port is used."
+    }
+    else {
+        Write-Host "  Mode $($LoadPlan.mode), workload $($LoadPlan.workload), shard $($LoadPlan.shardId), worker UDP $($LoadPlan.workerUdpPort)."
+    }
+
     if ($LoadPlan.proxy) {
         Write-Host "  Network profile $($LoadPlan.network): the bots join through the network impairment proxy ($proxyExe) on UDP $($LoadPlan.proxy.udpPort), which forwards to the worker on UDP $($LoadPlan.proxy.forwardUdpPort)."
         Write-Host "    arguments: $($LoadPlan.proxy.arguments -join ' ')"
     }
-    else {
+    elseif ($LoadPlan.needsWorker) {
         Write-Host "  Network profile none: the bots reach the worker directly."
     }
 
@@ -173,7 +182,10 @@ function Write-Plan($LoadPlan) {
         Write-PlanSection "GameService ($gameServiceExe) at $($LoadPlan.gameServiceUrl):" $LoadPlan.gameServiceEnvironment $LoadPlan.sensitive
     }
 
-    Write-PlanSection "SimulationWorker ($workerExe):" $LoadPlan.workerEnvironment $LoadPlan.sensitive
+    if ($LoadPlan.needsWorker) {
+        Write-PlanSection "SimulationWorker ($workerExe):" $LoadPlan.workerEnvironment $LoadPlan.sensitive
+    }
+
     Write-PlanSection "StackStressGenerator ($generatorExe):" $LoadPlan.generatorEnvironment $LoadPlan.sensitive
     $arguments = @()
     $mask = $false
@@ -183,7 +195,10 @@ function Write-Plan($LoadPlan) {
     }
 
     Write-Host "    arguments: $($arguments -join ' ')"
-    if ($LoadPlan.needsGameService) {
+    if (-not $LoadPlan.needsWorker) {
+        Write-Host "    and --game-service-process-id with the id of the GameService that the script starts."
+    }
+    elseif ($LoadPlan.needsGameService) {
         Write-Host "    and --game-service-process-id and --worker-process-id with the ids of the GameService and worker that the script starts."
     }
 
@@ -514,8 +529,11 @@ try {
     }
 
     $loadPlan = $planResult.Output | ConvertFrom-Json
-    if ($RecoverySeconds -and (-not $loadPlan.needsGameService -or $RecoverySeconds -lt 30)) {
+    if ($RecoverySeconds -and (-not $loadPlan.needsGameService -or -not $loadPlan.needsWorker -or $RecoverySeconds -lt 30)) {
         throw "Recovery needs a full stack and at least 30 seconds."
+    }
+    if ($Integrated -and -not $loadPlan.needsWorker) {
+        throw "A live benchmark needs a scenario with a worker."
     }
     # A baseline belongs to its scenario and network profile, so a run under a profile never
     # replaces or compares with the direct one.
@@ -545,8 +563,14 @@ try {
             }
         }
 
-        Write-Step "Building SimulationWorker$(if ($loadPlan.needsGameService) { ' and GameService' })$(if ($loadPlan.proxy) { ' and the network impairment proxy' }) in Release."
-        Build-Project $projects.worker (Join-Path $runFolder "build-worker.log")
+        if ($loadPlan.needsWorker) {
+            Write-Step "Building SimulationWorker$(if ($loadPlan.needsGameService) { ' and GameService' })$(if ($loadPlan.proxy) { ' and the network impairment proxy' }) in Release."
+            Build-Project $projects.worker (Join-Path $runFolder "build-worker.log")
+        }
+        else {
+            Write-Step "Building GameService in Release."
+        }
+
         if ($loadPlan.needsGameService) {
             Build-Project $projects.gameService (Join-Path $runFolder "build-game-service.log")
         }
@@ -612,16 +636,18 @@ try {
             $gameService = Start-StackProcess "game-service" $gameServiceExe @() $gameEnvironment $runFolder $repositoryRoot
             Wait-Until { Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready" } "GameService readiness" $gameService (Join-Path $runFolder "game-service.log") $ReadyTimeoutSeconds $runFolder
 
-            Write-Step "Starting SimulationWorker."
-            if ($Integrated) {
-                $socialExe = Join-Path $repositoryRoot "src/Server/SocialService/bin/Release/net10.0/Mmorpg.SocialService.exe"
-                $socialEnvironment = New-IntegratedSocialEnvironment $gameEnvironment["Social__ServiceKey"]
-                $social = Start-StackProcess "social-service" $socialExe @() $socialEnvironment $runFolder $repositoryRoot
-                Wait-Until { Test-HttpReady "http://127.0.0.1:5510/health/game" } "SocialService" $social (Join-Path $runFolder "social-service.log") $ReadyTimeoutSeconds $runFolder
+            if ($loadPlan.needsWorker) {
+                Write-Step "Starting SimulationWorker."
+                if ($Integrated) {
+                    $socialExe = Join-Path $repositoryRoot "src/Server/SocialService/bin/Release/net10.0/Mmorpg.SocialService.exe"
+                    $socialEnvironment = New-IntegratedSocialEnvironment $gameEnvironment["Social__ServiceKey"]
+                    $social = Start-StackProcess "social-service" $socialExe @() $socialEnvironment $runFolder $repositoryRoot
+                    Wait-Until { Test-HttpReady "http://127.0.0.1:5510/health/game" } "SocialService" $social (Join-Path $runFolder "social-service.log") $ReadyTimeoutSeconds $runFolder
+                }
+                $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
+                Wait-Until { (Read-SharedText $workerLog) -match $udpLine } "The worker's UDP listener" $worker $workerLog $ReadyTimeoutSeconds $runFolder
+                Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
             }
-            $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
-            Wait-Until { (Read-SharedText $workerLog) -match $udpLine } "The worker's UDP listener" $worker $workerLog $ReadyTimeoutSeconds $runFolder
-            Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
 
             Write-Step "Starting StackStressGenerator."
             for ($remaining = $WarmupSeconds; $remaining -gt 0; $remaining--) {
@@ -631,7 +657,10 @@ try {
             Assert-LoadActive
             # The ids make the generator measure the processes of this run, also next to a
             # running local stack.
-            $generatorArguments = @($loadPlan.generatorArguments) + @("--game-service-process-id", "$($gameService.Id)", "--worker-process-id", "$($worker.Id)")
+            $generatorArguments = @($loadPlan.generatorArguments) + @("--game-service-process-id", "$($gameService.Id)")
+            if ($loadPlan.needsWorker) {
+                $generatorArguments += @("--worker-process-id", "$($worker.Id)")
+            }
             if ($Integrated) {
                 Start-IntegratedPlayers
             }
@@ -719,7 +748,7 @@ try {
                 continue
             }
 
-            if ($worker.HasExited -and -not $workerStopped) {
+            if ($null -ne $worker -and $worker.HasExited -and -not $workerStopped) {
                 Save-LoadCrash $runFolder "SimulationWorker ended during the run"
                 Write-LogTail $workerLog
                 throw "SimulationWorker ended during the run; its log is in '$runFolder'."
@@ -763,7 +792,9 @@ try {
         # Worker-only mode stops its worker on purpose.
         $services = [ordered]@{}
         if ($loadPlan.needsGameService) {
-            $services["SimulationWorker"] = $worker
+            if ($loadPlan.needsWorker) {
+                $services["SimulationWorker"] = $worker
+            }
             $services["GameService"] = $gameService
         }
         if ($Integrated) {
@@ -847,7 +878,7 @@ if ($null -ne $generatorExit -and $generatorExit -in @(0, 1, 3, 4) -and (Test-Pa
     # Every process stopped, so the service logs are complete: they are judged now, and the
     # judgement decides the result.
     Write-Step "Judging the service logs."
-    $judge = Invoke-Captured $generatorExe @("judge", "--run-folder", $runFolder, "--quality-boundary", (Join-Path $repositoryRoot "tools\load\quality-boundary.json"))
+    $judge = Invoke-Captured $generatorExe @("judge", "--run-folder", $runFolder, "--quality-boundary", $loadPlan.qualityBoundaryPath)
     foreach ($line in (($judge.Output + $judge.Error) -split "`r?`n")) {
         if ($line) {
             Write-Host "  | $line"

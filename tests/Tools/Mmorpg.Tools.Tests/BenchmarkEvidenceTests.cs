@@ -158,4 +158,99 @@ public sealed class BenchmarkEvidenceTests : IDisposable
         Assert.True(LoadEvidence.Burst(JsonSerializer.SerializeToElement(new { }), values));
         Assert.Empty(values);
     }
+
+    [Fact]
+    public void SyntheticShardsAreScoredByHowLongGameServiceTookToAnswer()
+    {
+        var passed = ReadShards();
+        Assert.Equal((Verdict.Passed, false), (passed.Verdict, passed.Unfinished));
+        Assert.Equal((120m, 250m, 40m),
+            (passed.Values["item_move_p95_ms"], passed.Values["item_move_p99_ms"], passed.Values["session_check_p99_ms"]));
+        Assert.Equal(2.5m, passed.Values["detail.gameService.cpuCores"]);
+        Assert.Equal(54, passed.Values["detail.db.maximumIdleInTransactionConnections"]);
+        Assert.Equal(1_000_000, passed.Activity["itemMoves"]);
+        Assert.Equal(Verdict.Passed, ScoreShards(passed).Verdict);
+
+        // Lost work fails, and the answers still show how far away the goal is.
+        var lost = ReadShards(measured: new() { [ShardsQualityRules.UnexpectedCallFailures] = 3 }, failures: 3);
+        Assert.Equal((Verdict.Failed, false), (lost.Verdict, lost.Unfinished));
+        Assert.InRange(ScoreShards(lost).Score!.Value, 1, 50);
+    }
+
+    [Fact]
+    public void PlayersThatNeverJoinedLeaveNoScore()
+    {
+        var fewer = ReadShards(measured: new() { [ShardsQualityRules.UnexpectedCallFailures] = 1 }, failures: 1, missing: 1);
+        Assert.Equal((Verdict.Failed, true), (fewer.Verdict, fewer.Unfinished));
+        Assert.DoesNotContain("item_move_p95_ms", fewer.Values.Keys);
+        Assert.Equal(0, ScoreShards(fewer).Score);
+    }
+
+    [Theory]
+    [InlineData(ShardsQualityRules.SendLateness, "Invalid")]
+    [InlineData(ShardsQualityRules.LostSessionLeases, "Failed")]
+    [InlineData("item_invariant_violations", "Critical")]
+    public void TheRulesOfSyntheticShardsKeepTheirMeaning(string rule, string expected)
+    {
+        Assert.Equal(expected, ReadShards(measured: new() { [rule] = 100 }, failures: 1).Verdict.ToString());
+    }
+
+    private BenchmarkTask ShardsTask => suite.Definition.Tasks.Single(t => t.Id == "server.shards-5x2000") with { Repetitions = 1 };
+
+    private TaskScore ScoreShards(Observation observation)
+    {
+        var one = suite with { Definition = suite.Definition with { Tasks = [ShardsTask] } };
+        return Scoring.Evaluate(one, ShardsTask.Id, [observation], true).Tasks.Single();
+    }
+
+    // Reads the files that a run of the task leaves. The rules that are not named measured 0.
+    private Observation ReadShards(Dictionary<string, double>? measured = null, int failures = 0, int missing = 0)
+    {
+        var task = ShardsTask;
+        var workload = suite.Workloads[task.Id];
+        double Value(string rule) => measured?.GetValueOrDefault(rule) ?? 0;
+        double Limit(string rule) => rule == ShardsQualityRules.SendLateness ? 16.67 : 0;
+        object Call(double p95, double p99) => new
+        {
+            calls = 1_000_000 + failures,
+            steadyCalls = 900_000,
+            failures,
+            latency = new { p95Ms = p95, p99Ms = p99 }
+        };
+        Files.Write(Path.Combine(folder.FullName, "summary.json"), new
+        {
+            scenario = task.Scenario,
+            workload = workload.Profile,
+            mode = ShardsScenario.Mode,
+            bots = workload.Bots,
+            steadySeconds = task.DurationSeconds,
+            commit = stamp.Commit,
+            treeDirty = stamp.Dirty,
+            result = failures == 0 ? "passed" : "failed",
+            verdict = ShardsQualityRules.KnownRules.Select(r => new
+            {
+                rule = r.Key,
+                unit = r.Value.Unit,
+                limit = Limit(r.Key),
+                measured = Value(r.Key),
+                passed = Value(r.Key) <= Limit(r.Key)
+            })
+        });
+        Files.Write(Path.Combine(folder.FullName, "generator-report.json"), new
+        {
+            serviceLogs = new { },
+            configuration = new { seed = 1337, workload = workload.Profile, steadyDurationSeconds = (double)task.DurationSeconds },
+            bots = new { requestedBots = workload.Bots, joinedBots = workload.Bots - missing, completedBots = workload.Bots - missing },
+            gameplay = new { operations = new { } },
+            gameServiceProcess = new { averageSingleCoreCpuPercent = 250 },
+            postgres = new { committedTransactions = 1, maximumIdleInTransactionConnections = 54 },
+            shards = new
+            {
+                joinedPlayers = workload.Bots - missing,
+                calls = new { item_move = Call(120, 250), session_check = Call(10, 40), checkpoint = new { calls = 0, steadyCalls = 0, failures = 0, latency = (object?)null } }
+            }
+        });
+        var attempt = new Attempt(new(task.Id, 1337, 1), "id", "measured", failures == 0 ? 0 : 1);
+        return LoadEvidence.Read(folder.FullName, attempt, task, workload, stamp);
+    }
 }

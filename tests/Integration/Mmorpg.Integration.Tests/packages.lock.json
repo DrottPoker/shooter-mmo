@@ -401,6 +401,7 @@
           "Mmorpg.GameService.Items": "[1.0.0, )",
           "Mmorpg.GameSimulation": "[1.0.0, )",
           "Mmorpg.Server.Common": "[1.0.0, )",
+          "Mmorpg.SimulationWorker": "[1.0.0, )",
           "Mmorpg.Tools.ContentPipeline": "[1.0.0, )",
           "Mmorpg.Tools.NetworkImpairmentProxy": "[1.0.0, )",
           "Mmorpg.Tools.SimulationBotClient": "[1.0.0, )",

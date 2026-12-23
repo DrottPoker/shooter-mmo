@@ -1,0 +1,170 @@
+using System.Globalization;
+using System.Text.Json;
+using Mmorpg.Tools.NetworkImpairmentProxy;
+
+namespace Mmorpg.Tools.StackStressGenerator;
+
+// The plan of a game-service scenario: the containers and GameService with one more topology
+// entry per synthetic Shard, and the generator, which is every worker and every player. Nothing
+// here raises a limit of GameService.
+public static class ShardsLoadPlan
+{
+    public const string QualityBoundaryPath = "tools/load/shards-quality-boundary.json";
+
+    private const string FleetId = "local-fleet";
+    private const string NodeId = "local-node-1";
+    private const string RuleSet = "mvp-open-risk";
+
+    internal static StressLoadPlan Create(StressLoadScenario scenario, StressLoadPlanRequest request, string workingDirectory)
+    {
+        var shards = scenario.Shards!;
+        if (request.Bots is not null)
+        {
+            throw new StressGeneratorOptionException(
+                $"The scenario '{scenario.Name}' sets its players with 'shards' and 'playersPerShard', so the bot count cannot be overridden.");
+        }
+
+        if (request.Network is not (null or NetworkProfile.None))
+        {
+            throw new StressGeneratorOptionException(
+                $"The scenario '{scenario.Name}' has no UDP traffic, so it runs under no network profile.");
+        }
+
+        var repositoryRoot = Mmorpg.WorldData.Content.ContentLayout.FindRepositoryRoot(workingDirectory);
+        ShardsWorkerSettings.RequirePlayersFit(
+            shards,
+            ShardsWorkerSettings.ReadMaximumPlayers(ShardsWorkerSettings.RepositoryPath(repositoryRoot)));
+
+        var generator = new Dictionary<string, int>(scenario.Generator, StringComparer.Ordinal);
+        if (request.DurationSeconds is { } duration)
+        {
+            generator["duration-seconds"] = duration;
+        }
+
+        if (request.Seed is { } seed)
+        {
+            generator["seed"] = seed;
+        }
+
+        var gameServiceEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
+        StressLoadPlan.AddDisposableGameService(gameServiceEnvironment);
+        gameServiceEnvironment["ASPNETCORE_URLS"] = StressLoadPlan.FullStackGameServiceUrl;
+        gameServiceEnvironment["StackStressFixtures__Enabled"] = "true";
+        gameServiceEnvironment[StressGeneratorOptions.FixtureSecretEnvironmentVariable] = StressLoadPlan.FixtureSecret;
+        AddTopology(gameServiceEnvironment, shards.Shards, repositoryRoot);
+
+        var generatorEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [StressGeneratorOptions.PostgresConnectionEnvironmentVariable] = StressLoadPlan.PostgresConnection,
+            [StressGeneratorOptions.FixtureSecretEnvironmentVariable] = StressLoadPlan.FixtureSecret,
+            [StressGeneratorOptions.WorkerSecretEnvironmentVariable] = StressLoadPlan.FullStackWorkerSecret
+        };
+
+        var runFolder = Path.GetFullPath(request.RunFolder, workingDirectory);
+        var reportPath = Path.Combine(runFolder, "generator-report.json");
+        var summaryPath = Path.Combine(runFolder, "summary.json");
+        // The default file judges the other modes, so asking for it means this mode's own file.
+        var boundaryPath = Path.GetFullPath(request.QualityBoundaryPath, workingDirectory);
+        if (boundaryPath == Path.GetFullPath(StressLoadPlanRequest.DefaultQualityBoundaryPath, workingDirectory))
+        {
+            boundaryPath = Path.GetFullPath(QualityBoundaryPath, workingDirectory);
+        }
+
+        var limits = StressLoadPlan.GameServiceLimits(scenario, workingDirectory);
+        var arguments = new List<string>
+        {
+            "--mode", ShardsScenario.Mode,
+            "--workload", ShardsScenario.Workload,
+            "--game-service-url", StressLoadPlan.FullStackGameServiceUrl,
+            "--confirm-disposable-database", StressLoadPlan.Database,
+            "--scenario-file", scenario.SourcePath
+                ?? throw new StressGeneratorOptionException(
+                    $"The {ShardsScenario.Workload} scenario '{scenario.Name}' must be loaded from a file."),
+            "--redis-endpoint", StressLoadPlan.RedisConnection,
+            "--database-pool-size", limits.PoolSize.ToString(CultureInfo.InvariantCulture),
+            "--worker-heartbeat-timeout-seconds", limits.HeartbeatTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+            "--fleet-id", FleetId,
+            "--node-id", NodeId,
+            "--worker-id", ShardsScenario.WorkerId(1),
+            "--shard-id", scenario.ShardId,
+            "--world-id", scenario.WorldId
+        };
+        foreach (var option in generator.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            arguments.Add("--" + option.Key);
+            arguments.Add(option.Value.ToString(CultureInfo.InvariantCulture));
+        }
+
+        arguments.AddRange(
+        [
+            "--output", reportPath,
+            "--quality-boundary", boundaryPath,
+            "--summary-output", summaryPath,
+            "--scenario-name", scenario.Name
+        ]);
+        if (!string.IsNullOrWhiteSpace(request.SourceCommit))
+        {
+            arguments.AddRange(["--source-commit", request.SourceCommit]);
+        }
+
+        if (request.SourceTreeDirty is { } dirty)
+        {
+            arguments.AddRange(["--source-tree-dirty", dirty ? "true" : "false"]);
+        }
+
+        // As for every other scenario, the generator validates what it will be started with.
+        StressGeneratorOptions.Parse(
+            arguments.ToArray(),
+            workingDirectory,
+            name => generatorEnvironment.GetValueOrDefault(name));
+        StressQualityBoundary.Load(boundaryPath).RequireMode(StressRunMode.GameService);
+
+        return new StressLoadPlan(
+            scenario.Name,
+            scenario.Description,
+            ShardsScenario.Mode,
+            ShardsScenario.Workload,
+            NeedsContainers: true,
+            NeedsGameService: true,
+            StressLoadPlan.FullStackGameServiceUrl,
+            StressLoadPlan.FullStackGameServiceUrl,
+            scenario.ShardId,
+            WorkerUdpPort: 0,
+            TcpPorts: [StressLoadPlan.FullStackGameServicePort],
+            ContainerTcpPorts: [StressLoadPlan.PostgresPort, StressLoadPlan.RedisPort],
+            UdpPorts: [],
+            gameServiceEnvironment,
+            WorkerEnvironment: new Dictionary<string, string>(),
+            generatorEnvironment,
+            arguments,
+            StressLoadPlan.SensitiveNames,
+            reportPath,
+            summaryPath,
+            WorkerPerformancePath: string.Empty)
+        {
+            NeedsWorker = false,
+            QualityBoundaryPath = boundaryPath
+        };
+    }
+
+    // Adds the synthetic Shards after the Shards of GameService's settings file; its fleet and
+    // node stay the ones they belong to.
+    private static void AddTopology(Dictionary<string, string> environment, int shards, string repositoryRoot)
+    {
+        using var settings = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(repositoryRoot, "src", "Server", "GameService", "Config", "appsettings.json")));
+        var existing = settings.RootElement
+            .GetProperty("Simulation")
+            .GetProperty("Topology")
+            .GetProperty("Shards")
+            .GetArrayLength();
+        for (var number = 1; number <= shards; number++)
+        {
+            var entry = string.Create(CultureInfo.InvariantCulture, $"Simulation__Topology__Shards__{existing + number - 1}__");
+            environment[entry + "Id"] = ShardsScenario.ShardId(number);
+            environment[entry + "FleetId"] = FleetId;
+            environment[entry + "DisplayName"] = $"Stress Shard {number}";
+            environment[entry + "RuleSet"] = RuleSet;
+        }
+    }
+}

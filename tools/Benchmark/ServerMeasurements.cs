@@ -5,6 +5,27 @@ namespace Mmorpg.Tools.Benchmark;
 
 internal static class ServerMeasurements
 {
+    internal static void Copy(Dictionary<string, decimal> values, JsonElement element, string prefix, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            if (element.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Number)
+            {
+                values["detail." + prefix + name] = (decimal)item.GetDouble();
+            }
+        }
+    }
+
+    // Database counters cover the whole run, including ramp and drain.
+    internal static void CopyDatabase(Dictionary<string, decimal> values, JsonElement report)
+    {
+        if (report.TryGetProperty("postgres", out var database) && database.ValueKind == JsonValueKind.Object)
+        {
+            Copy(values, database, "db.", "committedTransactions", "rolledBackTransactions", "maximumWaitingConnections",
+                "rowsInserted", "rowsUpdated", "rowsDeleted", "deadlocks");
+        }
+    }
+
     internal static (Verdict Status, string Reason)? Collect(string directory, JsonElement report,
         Dictionary<string, decimal> values, int recoverySeconds)
     {
@@ -26,16 +47,7 @@ internal static class ServerMeasurements
         }
 
         void Add(string name, double value) => values["detail." + name] = (decimal)value;
-        void Copy(JsonElement element, string prefix, params string[] names)
-        {
-            foreach (string name in names)
-            {
-                if (element.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Number)
-                {
-                    Add(prefix + name, item.GetDouble());
-                }
-            }
-        }
+        void Copy(JsonElement element, string prefix, params string[] names) => ServerMeasurements.Copy(values, element, prefix, names);
 
         Add("players", playerSeconds / seconds);
         Add("syntheticBots", rows.Sum(r => r.Bots * r.IntervalSeconds) / seconds);
@@ -60,12 +72,7 @@ internal static class ServerMeasurements
         {
             Add("phaseMsPerSecond." + phase.Key, phase.Sum(p => p.Value.AverageMs * p.Value.Samples) / seconds);
         }
-        if (report.TryGetProperty("postgres", out var database) && database.ValueKind == JsonValueKind.Object)
-        {
-            // Database counters cover the whole run, including ramp and drain.
-            Copy(database, "db.", "committedTransactions", "rolledBackTransactions", "maximumWaitingConnections",
-                "rowsInserted", "rowsUpdated", "rowsDeleted", "deadlocks");
-        }
+        CopyDatabase(values, report);
         if (report.TryGetProperty("outage", out var outage) && outage.ValueKind == JsonValueKind.Object)
         {
             Copy(outage, "outage.", "firstDurableSuccessAfterReadySeconds", "measuredSeconds", "botsWithOneNoticeEach");

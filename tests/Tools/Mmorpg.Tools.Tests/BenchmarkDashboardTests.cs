@@ -192,6 +192,8 @@ public sealed class BenchmarkDashboardTests : IDisposable
             "server.playing-1000" => Values(tick: 50, input: 100),
             "server.playing-500" => Values(tick: 40, input: 200),
             "server.login-burst-2000" => new() { ["burst_median_seconds"] = 10, ["burst_longest_seconds"] = 20 },
+            "server.shards-5x2000" or "server.shards-10x2000" =>
+                new() { ["item_move_p95_ms"] = 100, ["item_move_p99_ms"] = 200, ["session_check_p99_ms"] = 20 },
             _ => Values(tick: 16, input: 70, rate: 12)
         };
         var observations = Observe(Measured);
@@ -230,7 +232,7 @@ public sealed class BenchmarkDashboardTests : IDisposable
         var tasks = Execution.Select(suite.Definition, "area.server");
         Observation[] observations = [.. tasks.Skip(1).SelectMany(t => Execution.Samples(t).Select(s => t.Id == "server.playing-500"
             ? new Observation(s, Verdict.Critical, [], [], ["Service crashed."])
-            : Sample(t, s.Repetition, t.Category == "accounts" ? BenchmarkSuiteTests.Best(suite, t) : Values(tick: 50))))];
+            : Sample(t, s.Repetition, t.Category is "accounts" or "shards" ? BenchmarkSuiteTests.Best(suite, t) : Values(tick: 50))))];
         var findings = Opportunities.Rank(Run("a", observations, "area.server"));
         Assert.Equal([FindingKind.Correctness, FindingKind.MissingEvidence, FindingKind.Optimization], findings.Select(f => f.Kind).Distinct());
         Assert.Equal(["server.playing-500"], findings[0].Tasks);

@@ -23,7 +23,9 @@ internal static class ActivityFloor
         ["deposits"] = (null, 0.3),
         ["loot"] = (null, 0.3),
         ["chat"] = (null, 0.5),
-        ["deliveries"] = (null, 100)
+        ["deliveries"] = (null, 100),
+        ["itemMoves"] = (null, 1.5),
+        ["sessionChecks"] = (null, 6)
     };
 
     internal static int For(string name, int bots, IReadOnlyDictionary<string, int> activity, int seconds)

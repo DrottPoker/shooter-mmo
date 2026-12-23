@@ -204,6 +204,11 @@ public sealed record StressRunReport(
     // The generator's own checks, which decide exit code 1 as before the quality boundary.
     public bool PassedOwnChecks()
     {
+        if (Shards is not null)
+        {
+            return Shards.Passed && Postgres?.ItemInvariants is { Hold: true };
+        }
+
         var bots = Configuration.BotCount;
         return Bots.FailedBots == 0
             && Bots.JoinedBots == bots
@@ -262,6 +267,46 @@ public sealed record StressRunReport(
 
     // The GameService outage of the run, or null for a run without one.
     public StressOutageSummary? Outage { get; init; }
+
+    // The calls of the synthetic Shards of a game-service run, or null for another mode.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShardsRunSummary? Shards { get; init; }
+
+    // A game-service run has no worker and no UDP traffic, so what only they fill stays null or
+    // zero and its players' calls are in Shards.
+    public static StressRunReport CreateShards(
+        DateTime startedAt,
+        DateTime endedAt,
+        StressGeneratorOptions options,
+        StressProcessSummary? gameServiceProcess,
+        StressProcessSummary? generatorProcess,
+        StressPostgresSummary? postgres,
+        ShardsRunSummary shards)
+    {
+        var report = Create(
+            startedAt,
+            endedAt,
+            options,
+            new StressRunTarget(options.ShardId, options.WorldId, shards.PlayersPerShard, null),
+            new StressProviderReport(null, null, null, gameServiceProcess, postgres),
+            null,
+            generatorProcess,
+            [],
+            null,
+            new StressGameplaySummary(ShardsScenario.Workload, null, 0, new Dictionary<string, StressGameplayOperationSummary>()));
+        return report with
+        {
+            Configuration = report.Configuration with { WorkerUdpPort = 0 },
+            Bots = report.Bots with
+            {
+                JoinedBots = shards.JoinedPlayers,
+                CompletedBots = shards.ReleasedPlayers,
+                FailedBots = options.BotCount - shards.ReleasedPlayers,
+                OtherBots = 0
+            },
+            Shards = shards
+        };
+    }
 
     public static StressRunReport Create(
         DateTime startedAt,

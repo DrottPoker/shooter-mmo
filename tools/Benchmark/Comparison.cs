@@ -147,7 +147,7 @@ internal sealed record Comparison(string Before, string After, string BeforeComm
                 task = t with { Weight = 0, Difficulty = 1, Category = "", Quick = false, DependsOn = [] },
                 workload = run.Suite.Workloads[t.Id],
                 live = run.Suite.Definition.AreaOf(t) == LiveEvidence.Area ? run.Suite.Live : null,
-                run.Suite.BoundaryHash
+                BoundaryHash = run.Suite.Workloads[t.Id].Shards > 0 ? run.Suite.ShardsBoundaryHash : run.Suite.BoundaryHash
             }));
         var old = Measurements(before);
         return Measurements(after).Where(t => old.GetValueOrDefault(t.Key) == t.Value).Select(t => t.Key).ToHashSet();

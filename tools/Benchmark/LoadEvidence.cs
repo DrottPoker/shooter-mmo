@@ -39,7 +39,7 @@ internal static class LoadEvidence
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(path));
             var data = summary.RootElement;
-            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), Network(data));
+            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), Network(data), shards: ShardsEvidence.Is(data));
             if (evidence.Verdict == Verdict.Critical)
             {
                 return attempt with { Status = "measured", ExitCode = 1 };
@@ -96,7 +96,8 @@ internal static class LoadEvidence
         try
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(path));
-            return Judge(attempt.Sample, summary.RootElement.GetProperty("verdict"), Network(summary.RootElement)).Verdict != Verdict.Critical;
+            return Judge(attempt.Sample, summary.RootElement.GetProperty("verdict"), Network(summary.RootElement),
+                shards: ShardsEvidence.Is(summary.RootElement)).Verdict != Verdict.Critical;
         }
         catch (Exception ex) when (Missing(ex))
         {
@@ -117,12 +118,13 @@ internal static class LoadEvidence
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "summary.json")));
             var data = summary.RootElement;
-            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), task.Network, workload.WorkerOnly);
+            bool shards = workload.Shards > 0;
+            var evidence = Judge(attempt.Sample, data.GetProperty("verdict"), task.Network, workload.WorkerOnly, shards);
             try
             {
                 if (data.GetProperty("scenario").GetString() != task.Scenario ||
                     data.GetProperty("workload").GetString() != workload.Profile ||
-                    data.GetProperty("mode").GetString() != (workload.WorkerOnly ? "worker-only" : "full-stack") ||
+                    data.GetProperty("mode").GetString() != (shards ? ShardsScenario.Mode : workload.WorkerOnly ? "worker-only" : "full-stack") ||
                     data.GetProperty("bots").GetInt32() != workload.Bots ||
                     data.GetProperty("steadySeconds").GetDouble() != task.DurationSeconds ||
                     data.GetProperty("commit").GetString() != stamp.Commit ||
@@ -139,13 +141,17 @@ internal static class LoadEvidence
                     config.GetProperty("workload").GetString() != workload.Profile ||
                     config.GetProperty("steadyDurationSeconds").GetDouble() != task.DurationSeconds ||
                     report.GetProperty("bots").GetProperty("requestedBots").GetInt32() != workload.Bots ||
-                    new FileInfo(Path.Combine(directory, "worker-performance.jsonl")).Length == 0)
+                    !shards && new FileInfo(Path.Combine(directory, "worker-performance.jsonl")).Length == 0)
                 {
                     return Flag(evidence, Verdict.Incomplete, "Missing final judgment or mismatched workload.");
                 }
                 Activity(report, data, evidence.Activity);
                 bool finished = Burst(data, evidence.Values);
-                if (report.TryGetProperty("steadyStartedAt", out var start) && start.ValueKind == JsonValueKind.String)
+                if (shards)
+                {
+                    finished = ShardsEvidence.Collect(report, workload, evidence.Values, evidence.Activity);
+                }
+                else if (report.TryGetProperty("steadyStartedAt", out var start) && start.ValueKind == JsonValueKind.String)
                 {
                     var issue = ServerMeasurements.Collect(directory, report, evidence.Values, task.RecoverySeconds);
                     if (issue != null)
@@ -231,10 +237,11 @@ internal static class LoadEvidence
             Reasons = [.. evidence.Reasons, reason]
         };
 
-    internal static Observation Judge(Sample sample, JsonElement entries, string network, bool workerOnly = false)
+    internal static Observation Judge(Sample sample, JsonElement entries, string network, bool workerOnly = false, bool shards = false)
     {
         var result = new Observation(sample, Verdict.Passed, [], [], []);
         HashSet<string> seen = [];
+        var rules = shards ? ShardsQualityRules.KnownRules : StressQualityBoundary.KnownRules;
         foreach (var entry in entries.EnumerateArray())
         {
             try
@@ -246,13 +253,13 @@ internal static class LoadEvidence
                 result = Flag(result, Verdict.Incomplete, "Malformed quality measurement.");
             }
         }
-        return seen.Count == StressQualityBoundary.KnownRules.Count
+        return seen.Count == rules.Count
             ? result : Flag(result, Verdict.Incomplete, "Incomplete quality boundary.");
 
         void JudgeEntry(JsonElement entry)
         {
             string key = entry.GetProperty("rule").GetString() ?? "";
-            if (!StressQualityBoundary.KnownRules.TryGetValue(key, out var rule) || !seen.Add(key) ||
+            if (!rules.TryGetValue(key, out var rule) || !seen.Add(key) ||
                 entry.GetProperty("unit").GetString() != rule.Unit)
             {
                 result = Flag(result, Verdict.Invalid, "Duplicate or unknown rule or invalid unit.");
@@ -260,7 +267,7 @@ internal static class LoadEvidence
             }
 
             var measured = entry.GetProperty("measured");
-            bool validity = StressQualityBoundary.ValidityRules.Contains(key);
+            bool validity = StressQualityBoundary.ValidityRules.Contains(key) || key == ShardsQualityRules.SendLateness;
             bool passed = entry.GetProperty("passed").GetBoolean();
             if (measured.ValueKind == JsonValueKind.Number)
             {

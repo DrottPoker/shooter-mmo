@@ -95,6 +95,10 @@ public sealed record StressRunSummary(
 
     public IReadOnlyList<StressWorkerMessageKind>? WorkerReceivedByMessage { get; init; }
 
+    // The calls of the synthetic Shards of a game-service run, or null for another mode.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShardsRunSummary? Shards { get; init; }
+
     public const int TopTables = 10;
 
     public static StressRunSummary Create(
@@ -116,7 +120,7 @@ public sealed record StressRunSummary(
         StressMachine machine)
     {
         ArgumentNullException.ThrowIfNull(report);
-        var numbers = new SortedDictionary<string, double?>(StringComparer.Ordinal)
+        var numbers = report.Shards?.KeyNumbers(report) ?? new SortedDictionary<string, double?>(StringComparer.Ordinal)
         {
             ["joinP95Ms"] = report.Bots.JoinLatency?.P95Ms,
             ["inputAckP50Ms"] = report.Bots.InputAcknowledgementLatency?.P50Ms,
@@ -133,7 +137,11 @@ public sealed record StressRunSummary(
             numbers[$"operationP95Ms.{operation.Key}"] = operation.Value.Latency?.P95Ms;
         }
 
-        numbers["generatorPollLatenessP99Ms"] = report.GeneratorTiming?.PollLateness?.P99Ms;
+        if (report.Shards is null)
+        {
+            numbers["generatorPollLatenessP99Ms"] = report.GeneratorTiming?.PollLateness?.P99Ms;
+        }
+
         if (report.Playing is { } playing)
         {
             numbers["attackFirstHitP95Ms"] = playing.Timings.GetValueOrDefault(PlayingMetrics.AttackFirstHit)?.P95Ms;
@@ -233,6 +241,7 @@ public sealed record StressRunSummary(
             Network = report.Network,
             Burst = report.FullStack?.Burst,
             Outage = report.Outage,
+            Shards = report.Shards,
             WorkerWorstInterval = report.WorkerPerformance?.WorstInterval,
             WorkerSentByMessage = report.WorkerPerformance?.SentByMessage,
             WorkerReceivedByMessage = report.WorkerPerformance?.ReceivedByMessage

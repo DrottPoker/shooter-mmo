@@ -96,10 +96,18 @@ run still records any crash or completed judgment. Keep service logs private.
 | `server.playing-500`, `-1000`, `-1500`, `-2000` | The reference mix spread over the World for 300 seconds | How far one worker is from its limit as its Shard fills to the connection ceiling |
 | `server.battle-500` | 500 fighters and 200 wolves on one field of 40 m | Whether everyone still moves smoothly when everyone sees everyone |
 | `server.login-burst-2000` | A full Shard logs in at the same moment | How long players wait after a restart |
+| `server.shards-5x2000`, `-10x2000` | The calls of 5 and 10 full Shards, 10,000 and 20,000 players, for 180 seconds | How many Shards one GameService and its database can serve |
 
 The first three rows score the tick p99, the input acknowledgement and the
 update rate of nearby players. The login burst scores the median and the
 longest wait instead. Never shorten it with a weaker password hash.
+
+The last row runs no worker and no World. Synthetic Shards send
+[what full workers and their players would send](STACK_STRESS_TESTING.md#game-service-mode),
+on schedule also when answers are late, and the task scores how long
+GameService takes to answer. A failed call or a session that loses its lease
+fails the task. The load, PostgreSQL and GameService share the computer, so the
+result compares builds and is not a capacity promise for a server host.
 
 ## Client Tasks
 
@@ -573,7 +581,8 @@ well below every healthy run, so a population that mostly stands idle fails.
 The Mobs of the World limit the fights, so the rates of fighters count at most
 250 of them. A burst must finish all accounts on time, and one that leaves an
 account out has no points, because turning players away must never score better
-than serving them slowly. Warmup, steady duration and timeout are in seconds.
+than serving them slowly. The same holds for synthetic Shards that a player
+never joined. Warmup, steady duration and timeout are in seconds.
 Each metric names its area. Weights total 100 within each category, area and
 metric group. The effective shares across the six difficulties must match the
 manifest.
@@ -618,6 +627,8 @@ best use, never from a measured build:
 | Input acknowledgement p99 | 150 ms | 40 ms |
 | Remote updates p5 | 10 Hz | 30 Hz, one for every server tick |
 | Median and longest wait in a login burst | 30 and 60 seconds | 2 and 5 seconds |
+| GameService's answer to an item move, p95 and p99 | 150 and 300 ms, so the network and the worker keep the rest of the response budget | 16.67 and 33.34 ms, half a server tick and a whole one |
+| GameService's answer to a session check, p99 | 250 ms | 10 ms |
 | Frame p95 and p99 | 16.67 and 25 ms | 6.94 and 8.33 ms, 144 and 120 frames per second |
 | Frames over 50 ms per minute | 1 | 0 |
 | World and item response p95 | Half the response budget, 300 ms on the normal network | 15 percent of it, close to what the network itself takes |

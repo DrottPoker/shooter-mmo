@@ -10,8 +10,8 @@ public sealed class BenchmarkScoringTests
     private readonly ResolvedSuite suite = BenchmarkSuiteTests.Draft();
     private BenchmarkTask Smoke => suite.Definition.Tasks[0];
 
-    private Observation Good(BenchmarkTask task, Workload workload, int repeat = 1, ResolvedSuite? definition = null) =>
-        new(new(task.Id, 1337, repeat), Verdict.Passed, BenchmarkSuiteTests.Best(definition ?? suite, task), task.Activity.ToDictionary(a => a, _ => Math.Max(Math.Max(workload.Bots, workload.BurstAccounts), 500)), []);
+    private Observation Good(BenchmarkTask task, int repeat = 1, ResolvedSuite? definition = null) =>
+        new(new(task.Id, 1337, repeat), Verdict.Passed, BenchmarkSuiteTests.Best(definition ?? suite, task), task.Activity.ToDictionary(a => a, _ => 1_000_000), []);
 
     [Fact]
     public void CurvesClampAtBothEndsAndInterpolateInBothDirections()
@@ -39,7 +39,7 @@ public sealed class BenchmarkScoringTests
     {
         var metric = suite.Definition.Metrics[0] with { Weight = 100 };
         var spec = suite with { Definition = suite.Definition with { Metrics = [metric] } };
-        var observation = Good(Smoke, suite.Workloads[Smoke.Id]);
+        var observation = Good(Smoke);
         observation.Values[metric.Name] = tick;
         var card = Scoring.Evaluate(spec, "quick", [observation], true);
         Assert.Equal(Verdict.Failed, card.Verdict);
@@ -51,7 +51,7 @@ public sealed class BenchmarkScoringTests
     [Fact]
     public void MedianNeverHidesAFailureAndCriticalOutranksMissing()
     {
-        var samples = Enumerable.Range(1, 3).Select(i => Good(Smoke, suite.Workloads[Smoke.Id], i)).ToArray();
+        var samples = Enumerable.Range(1, 3).Select(i => Good(Smoke, i)).ToArray();
         samples[0].Values["simulation_tick_p99_ms"] = 50;
         var card = Scoring.Evaluate(suite, Smoke.Id, samples, true);
         Assert.Equal(Verdict.Failed, card.Verdict);
@@ -82,7 +82,7 @@ public sealed class BenchmarkScoringTests
             }
         };
         // Every area is measured by its own metrics.
-        var samples = tasks.Select(t => Good(t, released.Workloads[t.Id], definition: released)).ToArray();
+        var samples = tasks.Select(t => Good(t, definition: released)).ToArray();
         samples[2].Activity["completed"] = 0;
         Assert.Equal(80m, Scoring.Evaluate(released, "full", samples, true).OfficialScore);
         Assert.Null(Scoring.Evaluate(released, "full", samples, false).OfficialScore);
@@ -99,7 +99,7 @@ public sealed class BenchmarkScoringTests
         {
             tasks[i] = tasks[i] with { Repetitions = 1 };
         }
-        var samples = tasks.Select(t => Good(t, suite.Workloads[t.Id])).ToArray();
+        var samples = tasks.Select(t => Good(t)).ToArray();
         ScoreCard Calculate() => Scoring.Evaluate(suite, "full", samples, true);
         Assert.Null(Calculate().OfficialScore);
         Assert.Equal(100m, Calculate().Areas["server"]);
@@ -107,7 +107,7 @@ public sealed class BenchmarkScoringTests
         samples[3].Activity["steps"] = 0;
         var failed = Calculate();
         Assert.Equal(Verdict.Failed, failed.Verdict);
-        Assert.Equal(88m, failed.Areas["server"]);
+        Assert.Equal(95.5m, failed.Areas["server"]);
         Assert.Equal(100m, failed.Areas["client"]);
         Assert.Equal(100m, failed.Areas["end-to-end"]);
         Assert.Equal(Files.Fingerprint(failed), Files.Fingerprint(Calculate()));

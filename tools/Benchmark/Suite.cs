@@ -110,6 +110,10 @@ internal sealed record Workload(int Bots, string Profile, int BurstAccounts, str
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool WorkerOnly { get; init; }
 
+    // The synthetic Shards that share the players, when no worker runs.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Shards { get; init; }
+
     // The Mobs a client must show.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Mobs { get; init; }
@@ -119,6 +123,10 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
     // The cases, budgets and limits of the live tasks, when the suite has any.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Live { get; init; }
+
+    // The limits of the tasks with synthetic Shards, when the suite has any.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ShardsBoundaryHash { get; init; }
 
     internal static ResolvedSuite Load(string root, string version, string? suiteDirectory = null)
     {
@@ -171,6 +179,7 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
                 (metric.Area == "client" ? ClientEvidence.Metrics.GetValueOrDefault(metric.Name) == metric.Unit && metric.LowerIsBetter
                 : metric.Area == LiveEvidence.Area ? LiveEvidence.Metrics.GetValueOrDefault(metric.Name) == metric.Unit && metric.LowerIsBetter
                 : LoadEvidence.BurstMetrics.TryGetValue(metric.Name, out string? unit)
+                    || ShardsEvidence.Metrics.TryGetValue(metric.Name, out unit)
                     ? metric.Category != null && unit == metric.Unit && metric.LowerIsBetter
                 : rules.TryGetValue(metric.Name, out var rule) &&
                 metric.Unit == rule.Unit && !StressQualityBoundary.ValidityRules.Contains(metric.Name) &&
@@ -223,6 +232,9 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
                 LiveEvidence.Area => ResolveLive(root, live!, task),
                 _ => ResolveWorkload(root, task)
             });
+            // Synthetic Shards have no worker to measure, and nothing else measures their calls.
+            Require(suite.MetricsFor(task).All(m => ShardsEvidence.Metrics.ContainsKey(m.Name) == workloads[task.Id].Shards > 0),
+                $"{task.Id} does not measure the metrics of its category.");
         }
         if (suite.Studies is { } studies)
         {
@@ -238,7 +250,11 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             CheckWeights(suite.Tasks.Where(t => t.Category == category).Select(t => t.Weight), category);
         }
         Require(levels.SequenceEqual(suite.DifficultyWeights.Select(w => w * 10000L)), "Difficulty shares do not match.");
-        return new(suite, Files.Hash(boundary), workloads) { Live = live == null ? null : Integrated.Configuration(root, live) };
+        return new(suite, Files.Hash(boundary), workloads)
+        {
+            Live = live == null ? null : Integrated.Configuration(root, live),
+            ShardsBoundaryHash = workloads.Values.Any(w => w.Shards > 0) ? Files.Hash(Path.Combine(root, ShardsLoadPlan.QualityBoundaryPath)) : null
+        };
     }
 
     // The connection ceiling of the worker's checked-in settings.
@@ -252,7 +268,9 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
             StressLoadPlanRequest.DefaultQualityBoundaryPath, DurationSeconds: task.DurationSeconds,
             Network: Files.Id(task.Network)), root);
         int bots = scenario.Generator["bots"];
-        Require(bots is >= 1 and <= MaximumPlayers && (plan.NeedsGameService ||
+        int shards = scenario.Shards?.Shards ?? 0;
+        Require(shards == 0 || task.RecoverySeconds == 0, $"{task.Id} has no worker that could recover.");
+        Require(bots >= 1 && bots <= MaximumPlayers * Math.Max(1, shards) && (plan.NeedsGameService ||
             task.Weight == 0 && plan.Workload == "chat" && task.RecoverySeconds == 0 && task.WarmupSeconds == 0),
             "Expected a full-stack load or isolated chat within the connection ceiling.");
         int burst = BurstAccounts(scenario);
@@ -260,14 +278,18 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         // The resolved scenario includes the inherited generator, playing fields and World variant.
         return new(bots, plan.Workload, burst, Files.Fingerprint(scenario with { SourcePath = null }),
             plan.NetworkProfilePath == null ? null : Files.Hash(plan.NetworkProfilePath))
-        { WorkerOnly = !plan.NeedsGameService };
+        { WorkerOnly = !plan.NeedsGameService, Shards = shards };
     }
 
     // The work that a delivered load must show.
     private static List<string> RequiredActivity(StressLoadScenario scenario, StressLoadPlan plan, int weight)
     {
         List<string> required = ["joined", "completed"];
-        if (scenario.Playing is { } playing)
+        if (scenario.Shards != null)
+        {
+            required.AddRange(["itemMoves", "sessionChecks"]);
+        }
+        else if (scenario.Playing is { } playing)
         {
             if (playing.FocusFire)
             {
