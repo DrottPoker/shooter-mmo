@@ -56,6 +56,23 @@ public sealed class AccountSessionRetentionIntegrationTests
             (await context.SessionService.ResolveTokenAsync(replacedToken, CancellationToken.None)).ErrorCode);
     }
 
+    // The group answers which logins it still names on a connection of its own, so the batch must
+    // not hold one yet.
+    [PostgresIntegrationFact]
+    public async Task ADueSessionIsDeletedWithAPoolOfOneConnection()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        await context.RegisterPlayerAsync();
+        await context.ExecuteAsync(
+            "update account_sessions set created_at = now() - interval '21 days', expires_at = now() - interval '2 days';");
+        await using var process = context.WithOneConnection();
+
+        var pass = (await RetentionPasses.RunAsync(process, Day, Day)).Task("account_sessions");
+
+        Assert.False(pass.Failed);
+        Assert.Equal(1, pass.Deleted);
+    }
+
     [PostgresIntegrationFact]
     public async Task AnActiveSessionIsNeverDue()
     {

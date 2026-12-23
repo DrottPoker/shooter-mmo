@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
@@ -75,6 +76,11 @@ public sealed class SimulationAccountIntegrationTests
 
         Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
         Assert.Equal("spam", (await context.CompareSessionAsync(consumed.Value!))!.Facts!.ChatMuteReason);
+        await context.ExecuteAsync("update account_sessions set expires_at = now() - interval '1 minute';");
+        Assert.Single(await ValidateAsync(context, player.Registration.SessionId));
+        Assert.NotNull(await context.SessionService.AuthenticateTokenAsync(
+            player.Registration.SessionToken,
+            CancellationToken.None));
         var login = await context.AccountService.LoginAsync(
             new LoginAccountRequest("single_player", "TestPass123!"),
             CancellationToken.None);
@@ -83,6 +89,25 @@ public sealed class SimulationAccountIntegrationTests
         Assert.Equal(
             SimulationAccountSessionEndCodes.Replaced,
             (await context.CompareSessionAsync(consumed.Value!))!.Facts!.AccountSessionEnded);
+        var logout = await context.SessionService.RevokeAsync(
+            account,
+            login.Value!.SessionId,
+            AccountSessionRevocationReason.Logout,
+            CancellationToken.None);
+        Assert.True(logout.Succeeded, logout.Error?.Message);
+    }
+
+    // What SocialService asks about the login, which has the place of its character from the group.
+    private static async Task<IReadOnlyList<SocialAccount>> ValidateAsync(
+        PostgresIntegrationTestContext context,
+        Guid sessionId)
+    {
+        var result = await SocialEndpoints.Validate(
+            new SocialSessions([sessionId]),
+            context.DataSource,
+            context.Services.GetRequiredService<IGroupPlaces>(),
+            CancellationToken.None);
+        return Assert.IsType<Ok<IReadOnlyList<SocialAccount>>>(result).Value!;
     }
 
     // GameService from before the directory changes a mute and a filter without a word to the group,

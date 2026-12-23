@@ -284,7 +284,8 @@ Everything else asks in a transaction of its own:
 Whoever asks holds no connection meanwhile, because the other side opens its
 own. With one held, a pool whose calls all ask at the same time waits for
 itself. `APlayerPlaysOnAPoolOfOneConnection` takes a player through these calls
-with `Database:MaximumPoolSize` at 1.
+with `Database:MaximumPoolSize` at 1, and the data step, retention and the
+development item tool have a test like it.
 
 ### When A Process Stops Between The Two Sides
 
@@ -1832,9 +1833,9 @@ so an account session goes in the pass after the one that deleted the last
 simulation session or join ticket naming it. The directory cannot read the
 group's tables, so its task asks through `IGroupPlaces.FindNamedLoginsAsync`
 which of the due logins the group still names, and reads on past those until it
-has a batch. The answer comes from a transaction of the group's own, which is
-enough: no new row can name an ended login, so one that nothing names stays
-unnamed. Without it, an ended login could not be looked up as long as its
+has a batch. It asks in `FindCandidatesAsync`, before the batch opens its
+connection, which is enough: no new row can name an ended login, so one that
+nothing names stays unnamed. Without it, an ended login could not be looked up as long as its
 simulation session. An account
 session counts from the stored end of its token, `expires_at`, so a replaced
 token answers `account_session_replaced` for its whole lifetime and the window

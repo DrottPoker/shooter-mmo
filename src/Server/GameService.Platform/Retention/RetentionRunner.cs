@@ -148,6 +148,8 @@ internal sealed class RetentionRunner
         var window = options.WindowOf(state.Task.Class);
         try
         {
+            var batch = new RetentionBatch(window, options.BatchSize);
+            batch = batch with { Candidates = await state.Task.FindCandidatesAsync(batch, cancellationToken) };
             await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted,
@@ -167,7 +169,7 @@ internal sealed class RetentionRunner
                 cancellationToken: cancellationToken));
             var result = await state.Task.DeleteDueAsync(
                 new PostgresTransactionScope(connection, transaction),
-                new RetentionBatch(window, options.BatchSize),
+                batch,
                 cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             var full = result.Deleted >= options.BatchSize;

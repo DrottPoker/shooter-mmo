@@ -18,6 +18,14 @@ public interface IRetentionTask
 
     RetentionClass Class { get; }
 
+    // For a task that must ask outside its own tables which rows may go: finds the rows of the next
+    // batch, which then come to DeleteDueAsync as its Candidates. No connection is held meanwhile.
+    // Null when the task needs no answer from outside.
+    Task<IReadOnlyCollection<Guid>?> FindCandidatesAsync(RetentionBatch batch, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyCollection<Guid>?>(null);
+    }
+
     // Deletes up to the batch's size of the rows that ended before the batch's window, oldest
     // first, in the scope's transaction. It locks only the rows it deletes, with skip locked, so it
     // never waits for play, and never deletes a row that something still needs.
@@ -27,8 +35,9 @@ public interface IRetentionTask
         CancellationToken cancellationToken);
 }
 
-// Rows are due once they ended longer ago than the window.
-public sealed record RetentionBatch(TimeSpan Window, int Size);
+// Rows are due once they ended longer ago than the window. The candidates are what the task's own
+// FindCandidatesAsync answered.
+public sealed record RetentionBatch(TimeSpan Window, int Size, IReadOnlyCollection<Guid>? Candidates = null);
 
 // How many rows a batch deleted and the age of the oldest of them that tells the lag: the time
 // since that row ended, which the host turns into the lag. Null when the batch deleted none, or

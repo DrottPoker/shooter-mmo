@@ -2,6 +2,7 @@ using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Retention;
+using Npgsql;
 
 namespace Mmorpg.GameService.Accounts.Retention;
 
@@ -11,21 +12,52 @@ namespace Mmorpg.GameService.Accounts.Retention;
 // session never moves again. A session that a character in the World holds past its stored end
 // ends when that character leaves, but a session that the group still names waits until the
 // group's own retention deleted what names it, so it stays a window after its real end too. The
-// group answers in a transaction of its own, which is enough: no new row can name an ended
-// session, so one that nothing names stays unnamed until the delete.
-internal sealed class AccountSessionRetentionTask(IGroupPlaces places) : IRetentionTask
+// group answers before the batch begins, which is enough: no new row can name an ended session, so
+// one that nothing names stays unnamed until the delete.
+internal sealed class AccountSessionRetentionTask(NpgsqlDataSource dataSource, IGroupPlaces places) : IRetentionTask
 {
     public string Name => "account_sessions";
 
     public RetentionClass Class => RetentionClass.SessionHistory;
+
+    // The oldest due sessions that the group no longer names, up to a batch of them. It reads on
+    // past the ones that wait for the group, so they never hide the due sessions behind them.
+    public async Task<IReadOnlyCollection<Guid>?> FindCandidatesAsync(
+        RetentionBatch batch,
+        CancellationToken cancellationToken)
+    {
+        var unnamed = new List<Guid>();
+        var after = new DueSession(Guid.Empty, DateTime.MinValue);
+        while (unnamed.Count < batch.Size)
+        {
+            var due = await ReadDueAsync(batch, after, cancellationToken);
+            if (due.Count == 0)
+            {
+                break;
+            }
+
+            var named = await places.FindNamedLoginsAsync(due.Select(session => session.Id).ToArray(), cancellationToken);
+            unnamed.AddRange(due
+                .Select(session => session.Id)
+                .Where(id => !named.Contains(id))
+                .Take(batch.Size - unnamed.Count));
+            if (due.Count < batch.Size)
+            {
+                break;
+            }
+
+            after = due[^1];
+        }
+
+        return unnamed;
+    }
 
     public async Task<RetentionBatchResult> DeleteDueAsync(
         PostgresTransactionScope scope,
         RetentionBatch batch,
         CancellationToken cancellationToken)
     {
-        var unnamed = await FindUnnamedAsync(scope, batch, cancellationToken);
-        if (unnamed.Count == 0)
+        if (batch.Candidates is not { Count: > 0 } unnamed)
         {
             return RetentionBatchResult.None;
         }
@@ -56,54 +88,29 @@ internal sealed class AccountSessionRetentionTask(IGroupPlaces places) : IRetent
         return row.ToResult();
     }
 
-    // The oldest due sessions that the group no longer names, up to a batch of them. It reads on
-    // past the ones that wait for the group, so they never hide the due sessions behind them.
-    private async Task<IReadOnlyCollection<Guid>> FindUnnamedAsync(
-        PostgresTransactionScope scope,
+    private async Task<IReadOnlyList<DueSession>> ReadDueAsync(
         RetentionBatch batch,
+        DueSession after,
         CancellationToken cancellationToken)
     {
-        var unnamed = new List<Guid>();
-        var after = new DueSession(Guid.Empty, DateTime.MinValue);
-        while (unnamed.Count < batch.Size)
-        {
-            var due = (await scope.Connection.QueryAsync<DueSession>(new CommandDefinition(
-                """
-                select id as "Id", expires_at as "ExpiresAt"
-                from account_sessions
-                where expires_at < now() - make_interval(secs => @WindowSeconds)
-                  and (expires_at, id) > (@AfterExpiresAt::timestamptz, @AfterId)
-                order by expires_at, id
-                limit @BatchSize;
-                """,
-                new
-                {
-                    WindowSeconds = batch.Window.TotalSeconds,
-                    AfterExpiresAt = DateTime.SpecifyKind(after.ExpiresAt, DateTimeKind.Utc),
-                    AfterId = after.Id,
-                    BatchSize = batch.Size
-                },
-                scope.Transaction,
-                cancellationToken: cancellationToken))).AsList();
-            if (due.Count == 0)
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<DueSession>(new CommandDefinition(
+            """
+            select id as "Id", expires_at as "ExpiresAt"
+            from account_sessions
+            where expires_at < now() - make_interval(secs => @WindowSeconds)
+              and (expires_at, id) > (@AfterExpiresAt::timestamptz, @AfterId)
+            order by expires_at, id
+            limit @BatchSize;
+            """,
+            new
             {
-                break;
-            }
-
-            var named = await places.FindNamedLoginsAsync(due.Select(session => session.Id).ToArray(), cancellationToken);
-            unnamed.AddRange(due
-                .Select(session => session.Id)
-                .Where(id => !named.Contains(id))
-                .Take(batch.Size - unnamed.Count));
-            if (due.Count < batch.Size)
-            {
-                break;
-            }
-
-            after = due[^1];
-        }
-
-        return unnamed;
+                WindowSeconds = batch.Window.TotalSeconds,
+                AfterExpiresAt = DateTime.SpecifyKind(after.ExpiresAt, DateTimeKind.Utc),
+                AfterId = after.Id,
+                BatchSize = batch.Size
+            },
+            cancellationToken: cancellationToken))).AsList();
     }
 
     private sealed record DueSession(Guid Id, DateTime ExpiresAt);
