@@ -359,6 +359,42 @@ public sealed class RealtimeCombatTests
         Assert.Single(harness.GameService.PlayerDeaths);
     }
 
+    // GameService rolled the batch back because other work held its rows for too long. Nothing was
+    // spent, so the same batch goes again instead of its arrows staying in the quiver.
+    [Fact]
+    public async Task ABatchThatWasRolledBackIsSentAgain()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            ItemCatalog = TestCatalog(minimumDamage: 1, maximumDamage: 1),
+            CombatRules = TestRules(batchIntervalSeconds: 0.5f),
+            PlayerVersusPlayer = true,
+            CombatRandom = new LowestRoll()
+        });
+        var archer = harness.AddCharacter("Patient Archer") with { Equipment = ArcherEquipment(50) };
+        harness.GameService.AddCharacter(archer);
+        var target = harness.AddCharacter("Patient Target");
+        var attempts = 0;
+        harness.GameService.OnAmmunitionConsumption = (_, request, _) => Task.FromResult(
+            Interlocked.Increment(ref attempts) == 1
+                ? ScriptedGameServiceHandler.Problem(HttpStatusCode.Conflict, "item_transaction_timeout", "Retry it.")
+                : harness.GameService.DefaultAmmunitionConsumption(request));
+        await harness.StartAsync();
+        var archerClient = await harness.JoinAsync(archer);
+        var targetClient = await harness.JoinAsync(target);
+        var targetEntityId = targetClient.JoinAccepted!.ControlledEntityId;
+        await harness.PollUntilAsync(
+            () => States(archerClient).Any(value => value.EntityId == targetEntityId),
+            "the target to appear");
+
+        archerClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), targetEntityId));
+
+        await harness.PollUntilAsync(() => harness.GameService.AmmunitionConsumptions.Count >= 2, "the batch to go again");
+        var batches = harness.GameService.AmmunitionConsumptions;
+        Assert.Equal(batches[0].OperationId, batches[1].OperationId);
+        Assert.Equal(batches[0].Quantity, batches[1].Quantity);
+    }
+
     // The arrows that the archer shot before it left commit at once, without waiting for its body
     // to go; the session is released only after the body went.
     [Fact]

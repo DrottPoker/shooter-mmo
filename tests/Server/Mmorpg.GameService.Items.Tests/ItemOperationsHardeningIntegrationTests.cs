@@ -264,9 +264,13 @@ public sealed class ItemOperationsHardeningIntegrationTests
             where id = @CorpseId;
             """,
             new { CorpseId = corpseId });
-        Assert.Equal(
-            1,
-            await context.CorpseService.ExpireDueCorpsesAsync(8, CancellationToken.None));
+        // Two GameService processes find the same due corpse, and one of them counts it.
+        var expired = await Task.WhenAll(
+            context.CorpseService.ExpireDueCorpsesAsync(8, CancellationToken.None),
+            context.CorpseService.ExpireDueCorpsesAsync(8, CancellationToken.None));
+        Assert.Equal(1, expired.Sum());
+        var again = await context.CorpseService.ExpireCorpseAsync(corpseId, CancellationToken.None);
+        Assert.True(again.Value!.IsReplay);
         var expiryOperationId = await connection.ExecuteScalarAsync<Guid>(
             "select expiry_operation_id from corpses where id = @CorpseId;",
             new { CorpseId = corpseId });

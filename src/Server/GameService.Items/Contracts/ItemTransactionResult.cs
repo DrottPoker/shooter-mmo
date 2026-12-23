@@ -21,6 +21,11 @@ public sealed record ItemTransactionResult(
     [JsonExtensionData]
     public IDictionary<string, JsonElement>? Sections { get; init; }
 
+    // The operation had been committed before, by this process or another one, and only its stored
+    // result came back. Whatever counts what was done leaves such a result out.
+    [JsonIgnore]
+    public bool IsReplay { get; init; }
+
     // A section, or null when the result has none of that name. A stored null counts as none.
     public JsonElement? Section(string name)
     {

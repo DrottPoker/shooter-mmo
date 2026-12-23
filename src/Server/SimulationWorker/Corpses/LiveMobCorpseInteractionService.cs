@@ -11,6 +11,7 @@ public sealed class LiveMobCorpseInteractionService(
     CharacterItemStateStore itemStateStore)
 {
     private const string ItemAlreadyLootedCode = "item_already_looted";
+    private const string OperationConflictCode = "item_operation_conflict";
 
     public Task<SimulationCorpseInteractionResult> OpenAsync(
         ActiveSimulationSession session,
@@ -179,9 +180,10 @@ public sealed class LiveMobCorpseInteractionService(
             cancellationToken);
         if (!response.Succeeded)
         {
-            // A Loot all already granted the entry after an uncertain outcome, so it only has to
-            // leave the corpse.
-            if (response.Error!.Code == ItemAlreadyLootedCode)
+            // The entry was already granted by an operation whose answer never came, so it only has
+            // to leave the corpse: by a Loot all, or by a claim like this one. GameService keeps no
+            // claim that it refused, so another request under the grant's id is one it committed.
+            if (response.Error!.Code is ItemAlreadyLootedCode or OperationConflictCode)
             {
                 corpseStore.CompleteClaim(corpse.CorpseId, lootEntry.LootEntryId, lootEntry.GrantId);
             }

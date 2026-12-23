@@ -195,7 +195,7 @@ internal sealed class ItemTransactionKernel(
             if (replay is not null)
             {
                 await lifetime.CommitAsync(cancellationToken);
-                return replay;
+                return replay with { IsReplay = true };
             }
 
             try

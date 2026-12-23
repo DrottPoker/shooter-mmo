@@ -215,10 +215,14 @@ public sealed class LiveMobCorpseInteractionServiceTests
         Assert.True(result.RequiresCorpseRefresh);
     }
 
-    [Fact]
-    public async Task ASingleLootThatLootAllAlreadyGrantedLeavesTheCorpse()
+    // Granted by a Loot all, or by a claim of the same entry whose answer was lost: the character
+    // has the item, so the entry must not stay on the corpse and be refused forever.
+    [Theory]
+    [InlineData("item_already_looted")]
+    [InlineData("item_operation_conflict")]
+    public async Task ASingleLootThatWasAlreadyGrantedLeavesTheCorpse(string code)
     {
-        using var httpClient = new HttpClient(new ProblemHandler("item_already_looted"))
+        using var httpClient = new HttpClient(new ProblemHandler(code))
         {
             BaseAddress = new Uri("http://game-service.test")
         };
@@ -252,7 +256,7 @@ public sealed class LiveMobCorpseInteractionServiceTests
                 0),
             CancellationToken.None);
 
-        Assert.Equal("item_already_looted", result.Error!.Code);
+        Assert.Equal(code, result.Error!.Code);
         Assert.True(result.RequiresCorpseRefresh);
         Assert.True(corpseStore.IsEmptied(corpse.CorpseId));
     }

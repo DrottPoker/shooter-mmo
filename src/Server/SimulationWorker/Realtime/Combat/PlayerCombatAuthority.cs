@@ -1022,7 +1022,7 @@ internal sealed class PlayerCombatAuthority(
 
         var error = result.Error!;
         if (batch.Attempts < MaximumBatchAttempts
-            && (GameServiceOutcome.IsUncertain(error.Code)
+            && (GameServiceOutcome.IsRetryable(error.Code, result.StatusCode)
                 || WaitsForReconnect(batch.SentWith, error.Code, error.Message)))
         {
             metrics?.RecordAmmunitionBatch("retried");
@@ -1092,6 +1092,11 @@ internal sealed class PlayerCombatAuthority(
         PlayerDeathAttempt death)
     {
         var session = combatSession.Session;
+        if (death.Unanswered is { } unanswered)
+        {
+            return unanswered with { SessionToken = session.SimulationSessionToken };
+        }
+
         var state = ResolveItemState(combatSession);
         SimulationDeathAmmunitionRequest? ammunition = null;
         var stack = state?.FindEquipped(ItemEquipmentSlotIds.Ammunition);
@@ -1178,6 +1183,16 @@ internal sealed class PlayerCombatAuthority(
 
         var error = result.Error!;
         var waitsForReconnect = WaitsForReconnect(death.SentWith, error.Code, error.Message);
+        if (GameServiceOutcome.MayHaveCommitted(error.Code, result.StatusCode))
+        {
+            death.Unanswered = completed.Request;
+        }
+        else if (!waitsForReconnect && !GameServiceOutcome.IsRolledBack(error.Code))
+        {
+            // GameService knows the request and refused it, so nothing of it was committed.
+            death.Unanswered = null;
+        }
+
         if (GameServiceOutcome.EndsSession(error.Code) && !waitsForReconnect)
         {
             metrics?.RecordDeathPartition("session_ended");
@@ -1202,7 +1217,7 @@ internal sealed class PlayerCombatAuthority(
         }
 
         metrics?.RecordDeathPartition(
-            GameServiceOutcome.IsUncertain(error.Code) || waitsForReconnect ? "retried" : "rejected");
+            GameServiceOutcome.IsRetryable(error.Code, result.StatusCode) || waitsForReconnect ? "retried" : "rejected");
         logger.LogWarning(
             "[SIMULATION] The death of simulation session {SimulationSessionId} did not commit on attempt {Attempt} with {Code}: {Message}",
             combatSession.Session.SimulationSessionId,

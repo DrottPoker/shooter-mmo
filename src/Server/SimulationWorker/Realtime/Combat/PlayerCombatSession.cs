@@ -69,6 +69,11 @@ internal sealed class PlayerDeathAttempt(
     // The session generation whose token the last attempt carried.
     public ActiveSimulationSession? SentWith { get; set; }
 
+    // The request of an attempt that GameService may have committed although its answer never came.
+    // The next attempt says exactly the same, so it gets the committed result back: a request made
+    // again from a newer character state would be refused as another one under the same id.
+    public SimulationPlayerDeathRequest? Unanswered { get; set; }
+
     // While set, the death waits for a retry, or for GameService.
     public uint? RetryAtTick { get; set; }
 

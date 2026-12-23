@@ -428,7 +428,8 @@ internal sealed partial class CorpseService(
             var result = await ExpireCorpseAsync(corpseId, cancellationToken);
             if (result.Succeeded)
             {
-                expiredCount++;
+                // Every GameService process looks for due corpses, and one of them expires each.
+                expiredCount += result.Value!.IsReplay ? 0 : 1;
                 continue;
             }
 
