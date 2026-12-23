@@ -3321,7 +3321,9 @@ Seen from outside:
 - Every live Mob grant, single or Loot all, records its grant id in
   `live_mob_loot_grants`, so a grant committed once is never committed again. A
   single loot of a recorded grant is rejected as `item_already_looted`, and the
-  worker then takes the entry out of the corpse.
+  worker then takes the entry out of the corpse. It does the same, with the same
+  code to the player, for an `item_operation_conflict`: another request under the
+  grant's id was committed earlier and its answer was lost.
 - The worker broadcasts each committed targeted delta or replacement to every
   current viewer. An open or refresh always gives its requester a complete
   snapshot, while the other viewers receive the delta from the newer revision.

@@ -256,7 +256,8 @@ public sealed class LiveMobCorpseInteractionServiceTests
                 0),
             CancellationToken.None);
 
-        Assert.Equal(code, result.Error!.Code);
+        // Both mean the same to the player, and only this code has a text.
+        Assert.Equal("item_already_looted", result.Error!.Code);
         Assert.True(result.RequiresCorpseRefresh);
         Assert.True(corpseStore.IsEmptied(corpse.CorpseId));
     }
