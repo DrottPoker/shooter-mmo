@@ -97,10 +97,12 @@ public static class StressServiceLogs
     public const string WorkerReturnMessage = "GameService answers the registry heartbeat again";
 
     // The information lines of the worker's ServiceEndpointPool about the calls that it sent to
-    // another GameService process. The second one counts every call on its way to a process that
-    // was gone, those of the first line included.
+    // another GameService process. The first two name one call each. The third one counts every call
+    // on its way to a process that was gone, those of the first line included and those of the
+    // second line not.
     public const string EndpointPoolCategory = "Mmorpg.Server.Common.Networking.ServiceEndpointPool";
     public const string RepeatedCallMessage = "was cut off and is sent once more";
+    public const string SlowConnectionMessage = "A call found no connection to";
     private static readonly Regex MovedCalls = new(
         @"is ready again and gets calls\. (\d+) calls on their way to it went to another process\.",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -149,6 +151,7 @@ public static class StressServiceLogs
         DateTime? returnNoticedAt = null;
         long repeatedCalls = 0;
         long movedCalls = 0;
+        long slowConnections = 0;
         foreach (var (service, path, standardError) in files)
         {
             if (!File.Exists(path))
@@ -182,6 +185,10 @@ public static class StressServiceLogs
                     if (entry.Message.Contains(RepeatedCallMessage, StringComparison.Ordinal))
                     {
                         repeatedCalls++;
+                    }
+                    else if (entry.Message.StartsWith(SlowConnectionMessage, StringComparison.Ordinal))
+                    {
+                        slowConnections++;
                     }
                     else if (MovedCalls.Match(entry.Message) is { Success: true } moved)
                     {
@@ -267,7 +274,7 @@ public static class StressServiceLogs
             WorkerOutageNoticedAt = outageNoticedAt,
             WorkerReturnNoticedAt = returnNoticedAt,
             WorkerCallsRepeated = repeatedCalls,
-            WorkerCallsNotConnected = Math.Max(0, movedCalls - repeatedCalls)
+            WorkerCallsNotConnected = Math.Max(0, movedCalls - repeatedCalls) + slowConnections
         };
     }
 

@@ -34,13 +34,13 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
         {
             tried.Add(endpoint);
             request.RequestUri = new Uri(endpoint.Address, path);
-            Loss loss;
+            CallLoss loss;
             Exception failure;
             endpoint.BeginCall();
             try
             {
                 var response = await SendToAsync(request, endpoint, MayBeRepeated(request, rule), cancellationToken);
-                endpoint.Answered();
+                pool.Answered(endpoint);
                 return response;
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested && LostTheCall(exception, out loss))
@@ -59,9 +59,9 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                 pool.LostConnection(endpoint);
             }
 
-            var wasSent = loss == Loss.CutOff;
+            var wasSent = loss == CallLoss.CutOff;
             // A round that starts over took at least one connect timeout, so it never spins.
-            oneWasSlow |= loss == Loss.SlowConnection;
+            oneWasSlow |= loss == CallLoss.SlowConnection;
             var mayGoOn = !wasSent || MayBeRepeated(request, rule);
             var next = mayGoOn ? pool.Choose(tried) : null;
             if (next is null && mayGoOn && oneWasSlow)
@@ -85,7 +85,7 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                 request.MarkRepeated();
             }
 
-            pool.RecordMove(endpoint, next, wasSent, rule);
+            pool.RecordMove(endpoint, next, loss, rule);
             endpoint = next;
         }
     }
@@ -121,34 +121,21 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
         }
     }
 
-    // How a process lost a call.
-    private enum Loss
-    {
-        // It refused the connection, or its name or certificate did not hold.
-        NoConnection,
-
-        // No connection within ServiceEndpointPool.ConnectTimeout.
-        SlowConnection,
-
-        // The call had been sent.
-        CutOff
-    }
-
     // Whether the exception means that this process lost the call, and how.
-    private static bool LostTheCall(Exception exception, out Loss loss)
+    private static bool LostTheCall(Exception exception, out CallLoss loss)
     {
-        loss = Loss.CutOff;
+        loss = CallLoss.CutOff;
         switch (exception)
         {
             case HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError }:
-                loss = Loss.NoConnection;
+                loss = CallLoss.NoConnection;
                 return true;
             case HttpRequestException or IOException:
                 return true;
             // The caller did not cancel, so either the connection took too long, which carries a
             // TimeoutException, or the process went silent.
             case OperationCanceledException { InnerException: TimeoutException }:
-                loss = Loss.SlowConnection;
+                loss = CallLoss.SlowConnection;
                 return true;
             case OperationCanceledException:
                 return true;
@@ -156,4 +143,17 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                 return false;
         }
     }
+}
+
+// How a process lost a call.
+internal enum CallLoss
+{
+    // It refused the connection, or its name or certificate did not hold.
+    NoConnection,
+
+    // No connection within ServiceEndpointPool.ConnectTimeout.
+    SlowConnection,
+
+    // The call had been sent.
+    CutOff
 }

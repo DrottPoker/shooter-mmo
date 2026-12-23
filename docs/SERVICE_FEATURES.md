@@ -691,19 +691,19 @@ by `;`. `ServiceEndpointPool` and `ServiceEndpointHandler` in
 - Every second each process is asked for `/health/ready`, with 2 seconds to
   answer. One that is `stopping`, not ready, unreachable or silent gets no call
   while another does better, and gets calls again as soon as it is ready. One
-  that misses the question and answers a call meanwhile is busy, not silent, and
-  keeps its calls.
-- A process that refuses a connection or breaks one gets no call until it
+  that misses the question but answered a call within the last second is busy,
+  not silent: it keeps its calls and is asked again at once.
+- A process that refuses a connection or breaks one is unreachable until it
   answers a readiness check again.
-- A call that is refused, or finds no connection within 3 seconds, goes on to
-  the next process. Nothing had been sent, so this is safe for every call. When
+- A call that is refused, or finds no connection within about 3 seconds, goes on
+  to the next process. Nothing had been sent, so this is safe for every call. When
   all of them were asked and one was only slow to connect, it starts over until
   its caller gives up, so a pause that hits every process at once fails no call
   that a single process would have answered. When all of them refuse, it fails at
   once. A slow connection says nothing about the process: a busy one is slow
   too, and calls that all fled from it would only make the other one busy.
-- A call that was cut off after it was sent may have been done. It goes on to
-  another process once, and only when its rule below allows it.
+- A call that was cut off after it was sent may have been done. It is sent once
+  more, and only when its rule below allows it.
 - An answer is an answer: an error status or the caller's own timeout is never
   repeated here. The caller's own retries go through the same choice.
 
@@ -751,9 +751,11 @@ operation id and the request it had, whichever process answers.
     by the proxy, and the client says that the service did not answer. Whether
     it was done shows when the player tries again.
 - **A machine that goes away without closing anything.** The calls under way
-  wait until the process has missed a readiness check, about 3 seconds. Those that
-  may be repeated then go on, and the others fail at the caller's timeout, 5
-  seconds for a worker. PostgreSQL ends the transactions of that machine after
+  wait until the process has missed a readiness check, at most 3 seconds. Those
+  that may be repeated then go on, once another process has answered meanwhile,
+  so a pause that hits all of them moves nothing. Those that still waited for a
+  connection go on too, whatever their rule. The others fail at the caller's
+  timeout, 5 seconds for a worker. PostgreSQL ends the transactions of that machine after
   `Database:AbandonedTransactionSeconds`, 10, and its idle connections after 30
   seconds, so a row lock that it held is free again after at most 10 seconds.
 - **A process that freezes and goes on.** It may finish a call that the caller
@@ -3919,7 +3921,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `JoinHandshakeTimeoutSeconds` | `10` | Time for a new peer to send its join request; also LiteNetLib's disconnect timeout. It covers the wait for the join request only: a join that started is bounded by its own GameService calls, each with its call timeout, and ends in an acceptance or a rejection |
 | `NetworkPollIntervalMilliseconds` | `15` | Longest wait between transport polls, at most 1,000 |
 | `GracefulDisconnectMaximumMilliseconds` | `2000` | Longest wait for the client to acknowledge the message that says why the worker ends its connection, before the disconnect, from 1 to the `JoinHandshakeTimeoutSeconds` that is also LiteNetLib's disconnect timeout, as [Realtime UDP Transport](#realtime-udp-transport) describes |
-| `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5000`, `5` | The address of GameService, or of [all its processes](#which-process-a-call-goes-to) separated by `;`, and the HTTP timeout |
+| `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5000`, `5` | The address of GameService, or of [all its processes](#which-process-a-call-goes-to) separated by `;`, and the HTTP timeout, which must be more than 3 seconds with several addresses |
 | `GameServiceSecret` | from `SIMULATION_WORKER_SERVICE_SECRET` | Worker service secret, at least 32 characters; outside Development the secret that GameService holds for this worker id in `ServiceAuthentication:SimulationWorkers:<workerId>`, never a placeholder or a published one |
 | `SessionComparisonSeconds` | `60` | How often the worker sends the list of its sessions, 10 to 60 seconds, as [Session Comparison](#session-comparison) describes |
 | `SessionReleaseMaxConcurrency` | `8` | Session releases at shutdown that run at once, at most 128 |

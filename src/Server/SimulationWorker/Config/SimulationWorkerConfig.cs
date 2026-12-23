@@ -909,6 +909,13 @@ public sealed record SimulationWorkerConfig(
             errors.Add($"SimulationWorker:GameServiceBaseUrl {addressProblem}");
         }
 
+        if (gameServiceAddresses is { Count: > 1 }
+            && TimeSpan.FromSeconds(authTimeoutSeconds) <= ServiceEndpointPool.ConnectTimeout)
+        {
+            errors.Add(
+                $"SimulationWorker:GameServiceTimeoutSeconds must be more than {ServiceEndpointPool.ConnectTimeout.TotalSeconds:0} with several addresses in SimulationWorker:GameServiceBaseUrl, so a call that finds no connection to one process still reaches another.");
+        }
+
         if (gameServiceSecret is not null && gameServiceSecret.Length < 32)
         {
             errors.Add("SimulationWorker:GameServiceSecret must be at least 32 characters.");

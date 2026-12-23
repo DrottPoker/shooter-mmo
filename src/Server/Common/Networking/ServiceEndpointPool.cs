@@ -172,10 +172,16 @@ public sealed class ServiceEndpointPool : IDisposable
         ChangeState(endpoint, EndpointState.Unreachable);
     }
 
-    internal void RecordMove(PooledEndpoint from, PooledEndpoint to, bool wasSent, RepeatRule rule)
+    // An answer, whatever it says, shows that the process is alive.
+    internal void Answered(PooledEndpoint endpoint)
     {
+        endpoint.AnsweredAt(timeProvider.GetTimestamp());
+    }
+
+    internal void RecordMove(PooledEndpoint from, PooledEndpoint to, CallLoss loss, RepeatRule rule)
+    {
+        var wasSent = loss == CallLoss.CutOff;
         Interlocked.Increment(ref wasSent ? ref callsRepeated : ref callsNotConnected);
-        from.CallMovedAway();
         movedCalls.Add(
             1,
             new KeyValuePair<string, object?>("service", service),
@@ -189,14 +195,28 @@ public sealed class ServiceEndpointPool : IDisposable
                 to.Address,
                 rule);
         }
+
+        if (loss == CallLoss.SlowConnection)
+        {
+            logger.LogInformation(
+                "A call found no connection to {Service} at {Address} in time and goes to {OtherAddress}.",
+                service,
+                from.Address,
+                to.Address);
+            return;
+        }
+
+        // The process is gone, so these are told together when it is back.
+        from.CallMovedAway();
     }
 
-    // Asks one process for its readiness and keeps the answer.
-    internal async Task ProbeAsync(PooledEndpoint endpoint, CancellationToken cancellationToken)
+    // Asks one process for its readiness and keeps the answer. False when it had no time for the
+    // question but is alive, so the question is still open.
+    internal async Task<bool> ProbeAsync(PooledEndpoint endpoint, CancellationToken cancellationToken)
     {
+        var asked = timeProvider.GetTimestamp();
         using var timeout = new CancellationTokenSource(ProbeTimeout, timeProvider);
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        var answersBefore = endpoint.Answers;
         EndpointState state;
         try
         {
@@ -206,36 +226,36 @@ public sealed class ServiceEndpointPool : IDisposable
                 : SaysStopping(await response.Content.ReadAsStringAsync(ended.Token))
                     ? EndpointState.Stopping
                     : EndpointState.NotReady;
+            Answered(endpoint);
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return;
+                return true;
             }
 
-            // A refused or broken connection has ended the calls under way itself. A process that
-            // says nothing within the timeout has not, and may never. One that answered a call
-            // meanwhile is only busy, and calls that left it would make the other one busy too.
-            if (exception is not OperationCanceledException)
+            // A process that answered a call just now is only busy, and calls that left it would
+            // make the other one busy too.
+            var justNow = timeProvider.GetTimestamp() - (long)(ProbeInterval.TotalSeconds * timeProvider.TimestampFrequency);
+            if (exception is OperationCanceledException && endpoint.HasAnsweredSince(justNow))
             {
-                state = EndpointState.Unreachable;
+                return false;
             }
-            else if (endpoint.Answers == answersBefore)
-            {
-                state = EndpointState.Silent;
-            }
-            else
-            {
-                return;
-            }
+
+            state = exception is OperationCanceledException ? EndpointState.Silent : EndpointState.Unreachable;
         }
 
         ChangeState(endpoint, state);
-        if (state == EndpointState.Silent && endpoints.Any(other => other != endpoint && other.State < EndpointState.Unreachable))
+        // A refused or broken connection has ended the calls under way itself, but a silent process
+        // may keep them for ever. They leave it when another one has answered meanwhile: a pause
+        // that hits all of them ends sooner than the same work done twice.
+        if (state == EndpointState.Silent && endpoints.Any(other => other != endpoint && other.HasAnsweredSince(asked)))
         {
             endpoint.CutOffCalls();
         }
+
+        return true;
     }
 
     internal IReadOnlyList<PooledEndpoint> Endpoints => endpoints;
@@ -248,7 +268,10 @@ public sealed class ServiceEndpointPool : IDisposable
             {
                 try
                 {
-                    await ProbeAsync(endpoint, cancellationToken);
+                    if (!await ProbeAsync(endpoint, cancellationToken))
+                    {
+                        continue;
+                    }
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -349,7 +372,7 @@ internal sealed class PooledEndpoint(Uri address)
     private int state = (int)EndpointState.Unknown;
     private int callsUnderWay;
     private int movedCalls;
-    private int answers;
+    private long lastAnswer = long.MinValue;
     private CancellationTokenSource silence = new();
 
     public Uri Address { get; } = address;
@@ -371,12 +394,14 @@ internal sealed class PooledEndpoint(Uri address)
         Interlocked.Decrement(ref callsUnderWay);
     }
 
-    // How many calls it answered, whatever the answers said.
-    public int Answers => Volatile.Read(ref answers);
-
-    public void Answered()
+    public void AnsweredAt(long timestamp)
     {
-        Interlocked.Increment(ref answers);
+        Volatile.Write(ref lastAnswer, timestamp);
+    }
+
+    public bool HasAnsweredSince(long timestamp)
+    {
+        return Volatile.Read(ref lastAnswer) >= timestamp;
     }
 
     public void CallMovedAway()

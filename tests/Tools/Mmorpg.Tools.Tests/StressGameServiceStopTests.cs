@@ -305,8 +305,8 @@ public sealed class StressGameServiceStopTests : IDisposable
         Assert.Null(half.MeasuredSeconds);
     }
 
-    // The pool's second line counts every call on its way to a process that was gone, also those
-    // that the first line named one by one.
+    // The pool's last line counts every call on its way to a process that was gone, also those
+    // that the first line named one by one. A process that was only slow has a line per call.
     [Fact]
     public void TheWorkersMovedCallsComeFromItsLog()
     {
@@ -318,6 +318,7 @@ public sealed class StressGameServiceStopTests : IDisposable
             [
                 Pool, Repeated + "OperationId allows.",
                 Pool, Repeated + "Read allows.",
+                Pool, "      A call found no connection to GameService at http://127.0.0.1:5501/ in time and goes to http://127.0.0.1:5500/.",
                 Pool, "      GameService at http://127.0.0.1:5500/ is ready again and gets calls. 5 calls on their way to it went to another process.",
                 "info: Mmorpg.SimulationWorker.Other[0]",
                 "      GameService at http://127.0.0.1:5500/ is ready again and gets calls. 9 calls on their way to it went to another process."
@@ -325,7 +326,7 @@ public sealed class StressGameServiceStopTests : IDisposable
 
         var logs = StressServiceLogs.Read([(StressServiceLogs.WorkerService, log, false)], []);
 
-        Assert.Equal((3, 2), (logs.WorkerCallsNotConnected, logs.WorkerCallsRepeated));
+        Assert.Equal((4, 2), (logs.WorkerCallsNotConnected, logs.WorkerCallsRepeated));
     }
 
     private StressGameServiceStopTracker Tracker()

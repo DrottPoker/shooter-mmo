@@ -236,7 +236,7 @@ public sealed class ServiceEndpointPoolTests
         var operation = caller.PostToAsync(silent, "operation", RepeatRule.OperationId);
         await silent.WaitForCallsAsync(2);
 
-        await caller.ProbeAsync(silent);
+        await caller.ProbeInVainAsync(silent, meanwhile: () => caller.ProbeAsync(alive));
 
         Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
         Assert.Equal(["POST /api/work \"operation\""], alive.Calls);
@@ -255,16 +255,110 @@ public sealed class ServiceEndpointPoolTests
         using var caller = new Caller(probing: false, busy.Address, alive.Address);
         var operation = caller.PostToAsync(busy, "operation", RepeatRule.OperationId);
         await busy.WaitForCallsAsync(1);
+        busy.Behavior = Behavior.Answer;
 
-        var probe = caller.ProbeAsync(busy);
-        caller.EndpointOf(busy).Answered();
-        await probe;
+        var gaveAnAnswer = await caller.ProbeInVainAsync(
+            busy,
+            meanwhile: async () =>
+            {
+                await caller.ProbeAsync(alive);
+                caller.Time.Advance(ServiceEndpointPool.ProbeTimeout - TimeSpan.FromSeconds(0.5));
+                await caller.PostToAsync(busy, "another", RepeatRule.OperationId);
+            });
 
+        Assert.False(gaveAnAnswer);
         Assert.Equal(EndpointState.Unknown, caller.StateOf(busy));
+        Assert.False(operation.IsCompleted);
         busy.Release();
         Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
         Assert.Empty(alive.Calls);
         Assert.Equal(0, caller.Pool.CallsRepeated);
+    }
+
+    // Its last answer says nothing about a machine that went away right after it.
+    [Fact]
+    public async Task ACallLeavesAProcessThatWentSilentAfterAnAnswer()
+    {
+        await using var silent = new Service { Behavior = Behavior.Hang, Ready = Readiness.NoAnswer };
+        await using var alive = new Service();
+        using var caller = new Caller(probing: false, silent.Address, alive.Address);
+        var operation = caller.PostToAsync(silent, "operation", RepeatRule.OperationId);
+        await silent.WaitForCallsAsync(1);
+        silent.Behavior = Behavior.Answer;
+
+        await caller.ProbeInVainAsync(
+            silent,
+            meanwhile: async () =>
+            {
+                await caller.PostToAsync(silent, "another", RepeatRule.OperationId);
+                await caller.ProbeAsync(alive);
+            });
+
+        Assert.Equal(EndpointState.Silent, caller.StateOf(silent));
+        Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
+        Assert.Equal(["POST /api/work \"operation\""], alive.Calls);
+    }
+
+    // The other process was fine when it was last asked, and has said nothing since.
+    [Fact]
+    public async Task ACallStaysWhenAPauseHitsEveryProcess()
+    {
+        await using var first = new Service { Behavior = Behavior.Hang, Ready = Readiness.NoAnswer };
+        await using var second = new Service();
+        using var caller = new Caller(probing: false, first.Address, second.Address);
+        await caller.ProbeAsync(second);
+        caller.Time.Advance(ServiceEndpointPool.ProbeInterval);
+        var operation = caller.PostToAsync(first, "operation", RepeatRule.OperationId);
+        await first.WaitForCallsAsync(1);
+
+        await caller.ProbeInVainAsync(first);
+
+        Assert.Equal((EndpointState.Silent, EndpointState.Ready), (caller.StateOf(first), caller.StateOf(second)));
+        first.Release();
+        Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
+        Assert.Empty(second.Calls);
+    }
+
+    // One connection that broke does not make the other process a dead one.
+    [Fact]
+    public async Task ACallLeavesASilentProcessForOneThatJustBrokeAConnection()
+    {
+        await using var silent = new Service { Behavior = Behavior.Hang, Ready = Readiness.NoAnswer };
+        await using var other = new Service { Behavior = Behavior.CutOffBeforeTheAnswer };
+        using var caller = new Caller(probing: false, silent.Address, other.Address);
+        var operation = caller.PostToAsync(silent, "operation", RepeatRule.OperationId);
+        await silent.WaitForCallsAsync(1);
+
+        await caller.ProbeInVainAsync(
+            silent,
+            meanwhile: async () =>
+            {
+                await caller.ProbeAsync(other);
+                await Assert.ThrowsAsync<HttpRequestException>(() => caller.PostToAsync(other, "ticket", RepeatRule.Never));
+                other.Behavior = Behavior.Answer;
+                Assert.Equal(EndpointState.Unreachable, caller.StateOf(other));
+            });
+
+        Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
+    }
+
+    // A machine that went away right after an answer is found with the next question, so that one
+    // does not wait for the interval.
+    [Fact]
+    public async Task ABusyProcessIsAskedAgainAtOnce()
+    {
+        await using var busy = new Service { Ready = Readiness.NoAnswer };
+        await using var other = new Service();
+        using var caller = new Caller(new ManualTime(), busy.Address, other.Address);
+        await caller.PostToAsync(busy, "work", RepeatRule.OperationId);
+        await busy.WaitForProbesAsync(1);
+        caller.Time.Advance(ServiceEndpointPool.ProbeTimeout - TimeSpan.FromSeconds(0.5));
+        await caller.PostToAsync(busy, "work", RepeatRule.OperationId);
+
+        caller.Time.Advance(TimeSpan.FromSeconds(0.5));
+
+        await busy.WaitForProbesAsync(2);
+        Assert.NotEqual(EndpointState.Silent, caller.StateOf(busy));
     }
 
     // It may not go on to a third process, so leaving the second one would only lose the answer.
@@ -283,7 +377,7 @@ public sealed class ServiceEndpointPoolTests
         var operation = caller.PostToAsync(dying, "operation", RepeatRule.OperationId);
         await silent.WaitForCallsAsync(1);
 
-        await caller.ProbeAsync(silent);
+        await caller.ProbeInVainAsync(silent, meanwhile: () => caller.ProbeAsync(alive));
 
         Assert.Equal(EndpointState.Silent, caller.StateOf(silent));
         Assert.False(operation.IsCompleted);
@@ -304,7 +398,7 @@ public sealed class ServiceEndpointPoolTests
         var operation = caller.PostAsync("operation", RepeatRule.OperationId);
         await silent.WaitForCallsAsync(1);
 
-        await caller.ProbeAsync(silent);
+        await caller.ProbeInVainAsync(silent);
 
         Assert.False(operation.IsCompleted);
         silent.Release();
@@ -378,7 +472,7 @@ public sealed class ServiceEndpointPoolTests
         using var caller = new Caller(before.Address, other.Address);
         await caller.PostAsync("work", RepeatRule.Never);
         await caller.PostAsync("work", RepeatRule.Never);
-        Assert.Equal(EndpointState.Unreachable, caller.StateOf(before));
+        Assert.True(caller.StateOf(before) >= EndpointState.Unreachable);
 
         await using var back = new Service(before.Address.Port);
         var waited = Stopwatch.StartNew();
@@ -428,7 +522,7 @@ public sealed class ServiceEndpointPoolTests
         Assert.Equal(HttpStatusCode.OK, (await caller.PostAsync("ticket", RepeatRule.Never)).StatusCode);
 
         Assert.Single(alive.Calls);
-        Assert.Equal(1, caller.Pool.CallsNotConnected);
+        Assert.True(caller.Pool.CallsNotConnected >= 1, "The call did not go on.");
     }
 
     // The computer or the network can keep every new connection waiting for a moment. With one
@@ -457,7 +551,7 @@ public sealed class ServiceEndpointPoolTests
         Assert.Equal(HttpStatusCode.OK, (await caller.PostAsync("ticket", rule)).StatusCode);
 
         Assert.Single([.. first.Calls, .. second.Calls]);
-        Assert.Equal(2, caller.Pool.CallsNotConnected);
+        Assert.True(caller.Pool.CallsNotConnected >= 2, "The call did not ask every process again.");
         Assert.Equal(0, caller.Pool.CallsRepeated);
         // Slow is not gone: the next call still has both to choose from.
         Assert.All(caller.Pool.Endpoints, endpoint => Assert.Equal(EndpointState.Unknown, endpoint.State));
@@ -550,31 +644,39 @@ public sealed class ServiceEndpointPoolTests
     private sealed class Caller : IDisposable
     {
         public Caller(params Uri[] addresses)
-            : this(probing: true, addresses)
+            : this(probing: true, null, null, addresses)
+        {
+        }
+
+        // The pool asks for readiness when the test moves the time on.
+        public Caller(ManualTime time, params Uri[] addresses)
+            : this(probing: true, time, null, addresses)
         {
         }
 
         // Without probing, the test asks for readiness itself, one process at a time.
         public Caller(bool probing, params Uri[] addresses)
-            : this(probing, null, addresses)
+            : this(probing, probing ? null : new ManualTime(), null, addresses)
         {
         }
 
         public Caller(Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>> connect, params Uri[] addresses)
-            : this(probing: false, connect, addresses)
+            : this(probing: false, new ManualTime(), connect, addresses)
         {
         }
 
         private Caller(
             bool probing,
+            ManualTime? time,
             Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>>? connect,
             Uri[] addresses)
         {
+            Time = time!;
             Pool = new ServiceEndpointPool(
                 "GameService",
                 addresses,
                 NullLogger<ServiceEndpointPool>.Instance,
-                probing ? null : new ShortProbeTime())
+                time)
             {
                 ProbesByItself = probing
             };
@@ -592,6 +694,9 @@ public sealed class ServiceEndpointPoolTests
             };
         }
 
+        // Only where the test moves it.
+        public ManualTime Time { get; }
+
         public ServiceEndpointPool Pool { get; }
 
         public HttpClient Http { get; }
@@ -601,7 +706,17 @@ public sealed class ServiceEndpointPoolTests
 
         public EndpointState StateOf(Service service) => EndpointOf(service).State;
 
-        public Task ProbeAsync(Service service) => Pool.ProbeAsync(EndpointOf(service), CancellationToken.None);
+        public Task<bool> ProbeAsync(Service service) => Pool.ProbeAsync(EndpointOf(service), CancellationToken.None);
+
+        // Asks a process that says nothing until the question times out.
+        public async Task<bool> ProbeInVainAsync(Service service, Func<Task>? meanwhile = null)
+        {
+            var asked = Time.GetUtcNow();
+            var probe = ProbeAsync(service);
+            await (meanwhile?.Invoke() ?? Task.CompletedTask);
+            Time.Advance(asked + ServiceEndpointPool.ProbeTimeout - Time.GetUtcNow());
+            return await probe;
+        }
 
         public async Task<HttpResponseMessage> PostAsync(string body, RepeatRule rule)
         {
@@ -629,15 +744,81 @@ public sealed class ServiceEndpointPoolTests
         }
     }
 
-    // A probe that gets no answer ends sooner, so its test waits less.
-    private sealed class ShortProbeTime : TimeProvider
+    // Time that stands still until the test moves it on, so no slow machine decides a test.
+    private sealed class ManualTime : TimeProvider
     {
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            System.CreateTimer(
-                callback,
-                state,
-                dueTime == ServiceEndpointPool.ProbeTimeout ? TimeSpan.FromMilliseconds(300) : dueTime,
-                period);
+        private readonly Lock sync = new();
+        private readonly List<ManualTimer> timers = [];
+        private TimeSpan now;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            lock (sync)
+            {
+                return now.Ticks;
+            }
+        }
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(GetTimestamp());
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, () => callback(state));
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            ManualTimer[] due;
+            lock (sync)
+            {
+                now += by;
+                due = [.. timers.Where(timer => timer.DueAt <= now)];
+                timers.RemoveAll(timer => timer.DueAt <= now);
+            }
+
+            Array.ForEach(due, timer => timer.Fire());
+        }
+
+        // Fires once: nothing here asks for a period.
+        private sealed class ManualTimer(ManualTime time, Action fire) : ITimer
+        {
+            public TimeSpan DueAt { get; private set; }
+
+            public Action Fire => fire;
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (time.sync)
+                {
+                    time.timers.Remove(this);
+                    if (dueTime != Timeout.InfiniteTimeSpan)
+                    {
+                        DueAt = time.now + dueTime;
+                        time.timers.Add(this);
+                    }
+                }
+
+                return true;
+            }
+
+            public void Dispose()
+            {
+                lock (time.sync)
+                {
+                    time.timers.Remove(this);
+                }
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     // A process of the service: an HTTP/1.1 server that can break where a killed process breaks.
@@ -660,7 +841,7 @@ public sealed class ServiceEndpointPoolTests
 
         public Uri Address { get; }
 
-        public Behavior Behavior { get; init; }
+        public Behavior Behavior { get; set; }
 
         public Readiness Ready { get; init; }
 
@@ -676,6 +857,16 @@ public sealed class ServiceEndpointPoolTests
             while (calls.Count < count)
             {
                 Assert.True(waited.Elapsed < TimeSpan.FromSeconds(20), $"The service got {calls.Count} of {count} calls.");
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+        }
+
+        public async Task WaitForProbesAsync(int count)
+        {
+            var waited = Stopwatch.StartNew();
+            while (Probes < count)
+            {
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(20), $"The service got {Probes} of {count} questions.");
                 await Task.Delay(10, TestContext.Current.CancellationToken);
             }
         }

@@ -3,6 +3,9 @@ namespace Mmorpg.Server.Common.Networking;
 // Whether a call that was cut off after it was sent may be sent once more to another process of
 // the same service, and what makes that safe. The first process may have done the work and lost
 // only its answer, so every call states its rule, and one that states none is never repeated.
+//
+// A call that is not Read needs a body. .NET itself sends a request without one again, to the same
+// process and without telling, when a connection that it had used before closes with no answer.
 public enum RepeatRule
 {
     // The work happens at most once and a second call is refused, such as consuming a ticket.
