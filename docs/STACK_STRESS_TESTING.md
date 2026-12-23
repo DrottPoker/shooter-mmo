@@ -3152,10 +3152,44 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     Over 180 seconds on a quiet computer the p95 was 11.4 ms and the p99 17.8
     ms. With 20,000 players in 10 Shards for 60 seconds everyone joined and none
     of 949,364 calls failed, where 15,734 joined and 73,184 calls failed before.
-    Left: at 20,000 players a move takes 15.8 ms at the median, but p95 3,133 ms,
-    because calls stall together for seconds. PostgreSQL then starts a checkpoint
-    every 20 to 30 seconds, since its default `max_wal_size` fills that fast;
-    whether that causes the stalls is not measured.
+    Calls still stalled together for seconds, with a p95 of 3,133 ms.
+
+    **The stalls came from slow round trips to the database, not from its
+    checkpoints.** When other programs take the processors of the computer, a
+    round trip through Docker Desktop's port takes 6 to 18 ms instead of 0.6,
+    while the same statement inside the container still takes 0.3 ms. A move
+    holds its connection for 9 round trips, so the 64 connections all fill,
+    calls queue, and the open requests end by using up the ports of Windows. In
+    a run with 20,000 players, calls waited over half a second for a connection
+    in 91 percent of the seconds where other programs used 10 processors or
+    more. A checkpoint of 45 seconds in the same run passed without a stall, a
+    forced checkpoint every 25 seconds changed nothing at 10,000 players, and
+    both runs with 20,000 players after the change below had a checkpoint under
+    way for most of their steady interval.
+
+    Without the
+    [repeated traffic](SCALING_DESIGN.md#less-repeated-traffic) a Shard makes 78
+    percent fewer calls, so the connections have room for a slow moment. Measured
+    on 2026-12-23, in turns, for 60 seconds:
+
+    | Players | Code | Joined | Failed calls | Calls per second | Item move p50 | p95 | p99 |
+    | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+    | 10,000 | Before | 10,000 | 0 | 2,586 | 9.9 ms | 24 ms | 87 ms |
+    | 10,000 | Before | 10,000 | 396 | 2,593 | 8.4 ms | 1,224 ms | 2,728 ms |
+    | 10,000 | After | 10,000 | 0 | 582 | 9.9 ms | 99 ms | 236 ms |
+    | 10,000 | After | 10,000 | 0 | 582 | 8.1 ms | 11 ms | 15 ms |
+    | 20,000 | Before | 18,460 | 12,476 | ended early | | | |
+    | 20,000 | Before | 20,000 | 1,814 | 5,165 | 13.1 ms | 126 ms | 215 ms |
+    | 20,000 | After | 20,000 | 0 | 1,157 | 9.9 ms | 24 ms | 64 ms |
+    | 20,000 | After | 20,000 | 0 | 1,157 | 16.6 ms | 75 ms | 214 ms |
+
+    The computer was not quiet. The second run before and the first after with
+    10,000 players both met a compiler that took 8 to 13 processors for some
+    seconds: before, calls failed and the queue took ten seconds to clear; after,
+    at most 8 connections were in use. The edge has moved and is not gone, so
+    keep a production database within a millisecond of GameService. A run that
+    collapses leaves its ports in use for two minutes, and a run started within
+    that time fails to connect; one such run is left out here.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and

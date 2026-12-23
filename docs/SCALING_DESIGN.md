@@ -56,8 +56,10 @@ load scenario measured, 3.45 per player and minute:
   and an audit trail in one database. More GameService processes do not help
   when that database is full, so the data itself must be split.
 - [Known limit 18](STACK_STRESS_TESTING.md#what-limits-the-next-tier) holds
-  the measurements: 10,000 players stay within the limits on the development
-  computer, and at 20,000 calls stall together for seconds.
+  the measurements. At 20,000 players on the development computer calls stalled
+  together for seconds, because slow round trips to the database filled every
+  connection. Step 1 removed 78 percent of the calls, and 20,000 players then
+  play without a failed call.
 - SocialService keeps its connections in the memory of a single instance.
 
 ## Shard Groups
@@ -326,8 +328,10 @@ decide how many players a group can hold.
   long as today's, 150 seconds, so a worker that was cut off for up to its
   [outage tolerance](SERVICE_FEATURES.md#gameservice-outage) still holds every
   player. It is separate from the 30 seconds after which another worker may take
-  over. Whoever finds it expired, a join or the late worker itself, releases the
-  sessions in that transaction, so they cannot come alive again.
+  over. An expired lease is followed by one with a new number, and a session
+  lives only on the lease that it began on, so it cannot come alive again.
+  Whoever finds the lease expired, a join or the late worker itself, releases
+  the sessions.
 - **What the worker must know.** The answer to a renewal names only what changed:
   an ended login, a mute, a block filter. It is repeated until the worker
   confirms it.
