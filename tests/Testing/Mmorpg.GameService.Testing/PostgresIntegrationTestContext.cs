@@ -67,6 +67,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         CharacterService = Services.GetRequiredService<CharacterService>();
         ShardService = Services.GetRequiredService<ShardService>();
         SimulationSessionService = Services.GetRequiredService<SimulationSessionService>();
+        SimulationSessionComparisonService = Services.GetRequiredService<SimulationSessionComparisonService>();
         SimulationWorkerRegistryService = Services.GetRequiredService<SimulationWorkerRegistryService>();
         SimulationTopologySeeder = Services.GetRequiredService<SimulationTopologySeeder>();
     }
@@ -115,6 +116,8 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     public ShardService ShardService { get; }
 
     public SimulationSessionService SimulationSessionService { get; }
+
+    public SimulationSessionComparisonService SimulationSessionComparisonService { get; }
 
     public SimulationWorkerRegistryService SimulationWorkerRegistryService { get; }
 
@@ -323,25 +326,67 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
     }
 
-    // Sends the session heartbeat of a worker runtime that names one session, and returns
-    // GameService's answer for that session: its renewed lease or its refusal.
-    public async Task<SimulationSessionHeartbeatResult> HeartbeatSessionAsync(
-        Guid simulationSessionId,
-        string sessionToken,
+    // Sends the registry heartbeat of the local worker, which renews the lease that all its sessions
+    // live on, confirms the given changes, and brings the ones that remain.
+    public async Task<SimulationWorkerHeartbeatResponse> HeartbeatWorkerAsync(
+        IEnumerable<SimulationSessionChange>? confirmed = null,
+        string runtimeId = "integration-worker-runtime")
+    {
+        var heartbeat = await SimulationWorkerRegistryService.HeartbeatAsync(
+            "local-simulation-worker-1",
+            CreateHeartbeatRequest(runtimeId) with
+            {
+                ConfirmedSessionChanges = confirmed?
+                    .Select(change => new SimulationSessionChangeConfirmation(change.SimulationSessionId, change.Revision))
+                    .ToArray()
+            },
+            CancellationToken.None);
+        Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
+        return heartbeat.Value!;
+    }
+
+    // Ends the session lease of every worker, as if none had renewed it for its whole length.
+    public Task ExpireSessionLeasesAsync()
+    {
+        return ExecuteAsync(
+            "update simulation_workers set session_lease_expires_at = now() - interval '1 second' where session_lease_expires_at is not null;");
+    }
+
+    // A session as its worker holds it with what its join gave it.
+    public static SimulationSessionComparisonEntry CreateComparisonEntry(ConsumedSimulationJoinTicketResponse session)
+    {
+        return new SimulationSessionComparisonEntry(session.SimulationSessionId, session.SimulationSessionToken)
+        {
+            ItemStateRevision = session.ItemStateRevision,
+            BlockRevision = session.BlockRevision,
+            ChatMutedUntil = session.ChatMutedUntil
+        };
+    }
+
+    // Compares the complete list of a worker runtime's sessions and returns the differences.
+    public async Task<SimulationSessionDifference[]> CompareSessionsAsync(
+        IEnumerable<SimulationSessionComparisonEntry> sessions,
         string workerId = "local-simulation-worker-1",
         string runtimeId = "integration-worker-runtime")
     {
-        var heartbeat = await SimulationSessionService.HeartbeatAsync(
+        var comparison = await SimulationSessionComparisonService.CompareAsync(
             workerId,
-            new SimulationSessionHeartbeatRequest(
-                runtimeId,
-                [new SimulationSessionHeartbeatEntry(simulationSessionId, sessionToken)]),
+            new SimulationSessionComparisonRequest(runtimeId, sessions.ToArray()),
             CancellationToken.None);
-        Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
-        var result = Assert.Single(heartbeat.Value!.Sessions);
-        Assert.Equal(simulationSessionId, result.SimulationSessionId);
-        Assert.True((result.Lease is null) != (result.Error is null));
-        return result;
+        Assert.True(comparison.Succeeded, comparison.Error?.Message);
+        return comparison.Value!.Differences;
+    }
+
+    // Compares a list of one session, and returns what the worker must change on it: null when the
+    // session lives and what its join gave the worker is still true.
+    public async Task<SimulationSessionDifference?> CompareSessionAsync(
+        ConsumedSimulationJoinTicketResponse session,
+        string runtimeId = "integration-worker-runtime")
+    {
+        var difference = (await CompareSessionsAsync([CreateComparisonEntry(session)], runtimeId: runtimeId))
+            .SingleOrDefault();
+        Assert.True(difference is null || difference.SimulationSessionId == session.SimulationSessionId);
+        return difference;
     }
 
     // Sets a character's gold through the wallet, with a Development ledger row for the

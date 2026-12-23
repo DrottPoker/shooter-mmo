@@ -22,6 +22,12 @@ internal sealed class HeldRowLock : IAsyncDisposable
         return TakeAsync(context, $"select 1 from character_simulation_sessions where id = '{simulationSessionId}' for no key update;");
     }
 
+    // The worker lock of a registry heartbeat in flight.
+    public static Task<HeldRowLock> WorkerAsync(PostgresIntegrationTestContext context, string workerId)
+    {
+        return TakeAsync(context, $"select 1 from simulation_workers where id = '{workerId}' for no key update;");
+    }
+
     // The character lock of a join in flight.
     public static Task<HeldRowLock> CharacterAsync(PostgresIntegrationTestContext context, Guid characterId)
     {

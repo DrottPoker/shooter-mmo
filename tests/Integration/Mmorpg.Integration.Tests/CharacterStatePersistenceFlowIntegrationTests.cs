@@ -113,6 +113,6 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
             ShardId,
             cancellationToken);
         Assert.True(consumed.Succeeded, consumed.Error?.Code + ": " + consumed.Error?.Message);
-        return (ActiveSimulationSession.FromJoinTicket(consumed.Value!, DateTime.UtcNow), consumed.Value!);
+        return (ActiveSimulationSession.FromJoinTicket(consumed.Value!), consumed.Value!);
     }
 }

@@ -320,15 +320,11 @@ public sealed class SimulationItemMutationIntegrationTests
             await context.ExecuteScalarIntAsync(
                 $"select count(*) from item_operations where operation_id = '{request.OperationId}';"));
 
-        var heartbeat = (await context.HeartbeatSessionAsync(
-            session.SimulationSessionId,
-            session.SimulationSessionToken,
-            WorkerId,
-            RuntimeId)).Lease;
-        Assert.NotNull(heartbeat);
-        Assert.Equal(committedCarry.Revision, heartbeat.ItemStateRevision);
-        Assert.Equal(committedCarry.CarriedWeight, heartbeat.CarriedWeight);
-        Assert.Equal(committedCarry.CarryCapacity, heartbeat.CarryCapacity);
+        // A worker that lost the answer to the operation finds its result in the comparison.
+        var missed = (await context.CompareSessionAsync(session))!.ItemState!;
+        Assert.Equal(committedCarry.Revision, missed.ItemStateRevision);
+        Assert.Equal(committedCarry.CarriedWeight, missed.CarriedWeight);
+        Assert.Equal(committedCarry.CarryCapacity, missed.CarryCapacity);
 
         var reconnectTicket = await context.ShardService.CreateJoinTicketAsync(
             player.Account,

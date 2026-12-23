@@ -93,14 +93,11 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.False(consumedAgain.Succeeded);
         Assert.Equal(StatusCodes.Status401Unauthorized, consumedAgain.StatusCode);
 
-        var heartbeat = (await HeartbeatAsync(context, consumed.Value.SimulationSessionId, consumed.Value.SimulationSessionToken)).Lease;
+        var heartbeat = await context.HeartbeatWorkerAsync();
 
-        Assert.NotNull(heartbeat);
-        Assert.False(heartbeat.Released);
-        Assert.True(heartbeat.ExpiresAt >= consumed.Value.SessionExpiresAt);
-        Assert.Equal(consumed.Value.ItemStateRevision, heartbeat.ItemStateRevision);
-        Assert.Equal(consumed.Value.CarriedWeight, heartbeat.CarriedWeight);
-        Assert.Equal(consumed.Value.CarryCapacity, heartbeat.CarryCapacity);
+        Assert.Equal(consumed.Value.SessionLeaseEpoch, heartbeat.SessionLeaseEpoch);
+        Assert.Empty(heartbeat.SessionChanges);
+        Assert.Null(await context.CompareSessionAsync(consumed.Value));
 
         var firstRelease = await context.SimulationSessionService.ReleaseAsync(
             consumed.Value.SimulationSessionId,
@@ -119,13 +116,9 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(secondRelease.Value!.Released);
         Assert.Equal(0, await CountActiveSimulationSessionsAsync(context));
 
-        var heartbeatAfterRelease = await HeartbeatAsync(
-            context,
-            consumed.Value.SimulationSessionId,
-            consumed.Value.SimulationSessionToken);
+        var afterRelease = await context.CompareSessionAsync(consumed.Value);
 
-        Assert.Null(heartbeatAfterRelease.Lease);
-        Assert.Equal("invalid_simulation_session", heartbeatAfterRelease.Error!.Code);
+        Assert.Equal("invalid_simulation_session", afterRelease!.Error!.Code);
 
         await EconomyAudit.AssertCleanAsync(context);
     }
@@ -169,9 +162,8 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(revokeWithActiveSession.Succeeded, revokeWithActiveSession.Error?.Message);
         Assert.Equal(1, await CountActiveSimulationSessionsAsync(context));
 
-        var heartbeat = (await HeartbeatAsync(context, consumed.Value!.SimulationSessionId, consumed.Value.SimulationSessionToken)).Lease;
-        Assert.NotNull(heartbeat);
-        Assert.False(heartbeat.Released);
+        Assert.Empty((await context.HeartbeatWorkerAsync()).SessionChanges);
+        Assert.Null(await context.CompareSessionAsync(consumed.Value!));
         Assert.NotNull(await context.SessionService.AuthenticateTokenAsync(
             victim.Registration.SessionToken,
             CancellationToken.None));
@@ -180,7 +172,7 @@ public sealed class AuthSimulationFlowIntegrationTests
     }
 
     [PostgresIntegrationFact]
-    public async Task CarryStateAndEquipmentAreFencedIntoJoinHeartbeatAndReconnect()
+    public async Task CarryStateAndEquipmentAreFencedIntoJoinComparisonAndReconnect()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync(
@@ -290,12 +282,11 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal(61, committedCarry.CarriedWeight);
         Assert.Equal(250, committedCarry.CarryCapacity);
 
-        var heartbeat = (await HeartbeatAsync(context, consumed.Value.SimulationSessionId, consumed.Value.SimulationSessionToken)).Lease;
-        Assert.NotNull(heartbeat);
-        Assert.Equal(committedCarry.Revision, heartbeat.ItemStateRevision);
-        Assert.Equal(committedCarry.CarriedWeight, heartbeat.CarriedWeight);
-        Assert.Equal(committedCarry.CarryCapacity, heartbeat.CarryCapacity);
-        Assert.Equal(consumed.Value.Equipment, heartbeat.Equipment);
+        var missed = (await context.CompareSessionAsync(consumed.Value))!.ItemState!;
+        Assert.Equal(committedCarry.Revision, missed.ItemStateRevision);
+        Assert.Equal(committedCarry.CarriedWeight, missed.CarriedWeight);
+        Assert.Equal(committedCarry.CarryCapacity, missed.CarryCapacity);
+        Assert.Equal(consumed.Value.Equipment, missed.Equipment);
 
         var reconnectTicket = await context.ShardService.CreateJoinTicketAsync(
             player.Account,
@@ -308,10 +299,10 @@ public sealed class AuthSimulationFlowIntegrationTests
             reconnectTicket.Value!);
         Assert.True(reconnect.Succeeded, reconnect.Error?.Message);
         Assert.True(reconnect.Value!.IsReconnect);
-        Assert.Equal(heartbeat.ItemStateRevision, reconnect.Value.ItemStateRevision);
-        Assert.Equal(heartbeat.CarriedWeight, reconnect.Value.CarriedWeight);
-        Assert.Equal(heartbeat.CarryCapacity, reconnect.Value.CarryCapacity);
-        Assert.Equal(heartbeat.Equipment, reconnect.Value.Equipment);
+        Assert.Equal(missed.ItemStateRevision, reconnect.Value.ItemStateRevision);
+        Assert.Equal(missed.CarriedWeight, reconnect.Value.CarriedWeight);
+        Assert.Equal(missed.CarryCapacity, reconnect.Value.CarryCapacity);
+        Assert.Equal(missed.Equipment, reconnect.Value.Equipment);
 
         await EconomyAudit.AssertCleanAsync(context);
     }
@@ -859,18 +850,15 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(secondLogin.Succeeded, secondLogin.Error?.Message);
 
         // The tickets of the replaced session are gone, while its simulation session goes on for
-        // the character's body: the heartbeat renews it and names the replacement.
+        // the character's body: the worker's heartbeat keeps it and names the replacement.
         Assert.Equal(0, await CountActiveTicketsAsync(context));
         Assert.Equal(1, await CountActiveSimulationSessionsAsync(context));
 
-        var replacedHeartbeat = (await HeartbeatAsync(
-            context,
-            firstSimulationSession.Value!.SimulationSessionId,
-            firstSimulationSession.Value.SimulationSessionToken)).Lease;
-        Assert.NotNull(replacedHeartbeat);
+        var replaced = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
+        Assert.Equal(firstSimulationSession.Value!.SimulationSessionId, replaced.SimulationSessionId);
         Assert.Equal(
             Mmorpg.GameService.Accounts.Contracts.AccountSessionErrorCode.SessionReplaced,
-            replacedHeartbeat.AccountSessionEnded);
+            replaced.Facts.AccountSessionEnded);
 
         var replacementAccount = await context.SessionService.AuthenticateTokenAsync(
             secondLogin.Value!.SessionToken,
@@ -1383,15 +1371,6 @@ public sealed class AuthSimulationFlowIntegrationTests
         return context.ShardService.ConsumeJoinTicketAsync(
             JoinTicketProofs.Consume(ticket, LocalWorkerId, LocalRuntimeId, LocalShardId),
             CancellationToken.None);
-    }
-
-    // The session's answer in a session heartbeat of the local worker runtime.
-    private static Task<SimulationSessionHeartbeatResult> HeartbeatAsync(
-        PostgresIntegrationTestContext context,
-        Guid simulationSessionId,
-        string sessionToken)
-    {
-        return context.HeartbeatSessionAsync(simulationSessionId, sessionToken, LocalWorkerId, LocalRuntimeId);
     }
 
     private static SimulationSessionReleaseRequest Release(string token)

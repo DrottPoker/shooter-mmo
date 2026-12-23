@@ -11,7 +11,7 @@ namespace Mmorpg.Integration.Tests;
 
 // Worker-only stress runs replace GameService with the tool's in-memory authority. Its
 // responses must keep passing the worker's own GameService validation, or every bot is
-// rejected with invalid_auth_response. A session heartbeat answers every session on its own.
+// rejected with invalid_auth_response. A session comparison answers only what differs.
 public sealed class StressAuthorityContractTests
 {
     private const string WorkerSecret = "stress-contract-test-worker-secret-2026";
@@ -60,6 +60,7 @@ public sealed class StressAuthorityContractTests
                 ServiceContract.Version),
             cancellationToken);
         Assert.True(registration.Succeeded, registration.Error?.Code);
+        Assert.True(registration.Value!.SessionLeaseSeconds > 0);
 
         var ticket = authority.IssueTicket(1);
         var joined = await client.ConsumeJoinTicketAsync(
@@ -70,21 +71,25 @@ public sealed class StressAuthorityContractTests
             cancellationToken);
         Assert.True(joined.Succeeded, joined.Error?.Code);
         var session = joined.Value!;
-        Assert.True(session.SessionLeaseDurationMilliseconds > 0);
+        // A synthetic player's session lives in the authority's memory and not on the worker's lease.
+        Assert.True(session.IsSyntheticBot);
+        Assert.Null(session.SessionLeaseEpoch);
 
-        var heartbeat = await client.HeartbeatSimulationSessionsAsync(
+        var unknown = Guid.NewGuid();
+        var comparison = await client.CompareSimulationSessionsAsync(
             options.WorkerId,
-            new SimulationSessionHeartbeatRequest(
+            new SimulationSessionComparisonRequest(
                 runtimeId,
                 [
-                    new SimulationSessionHeartbeatEntry(session.SimulationSessionId, session.SimulationSessionToken),
-                    new SimulationSessionHeartbeatEntry(Guid.NewGuid(), "unknown-token")
+                    new SimulationSessionComparisonEntry(session.SimulationSessionId, session.SimulationSessionToken),
+                    new SimulationSessionComparisonEntry(unknown, "unknown-token")
                 ]),
             cancellationToken);
-        Assert.True(heartbeat.Succeeded, heartbeat.Error?.Code);
-        Assert.True(heartbeat.Value!.Sessions[0].Lease!.LeaseDurationMilliseconds > 0);
-        Assert.Equal("simulation_session_not_found", heartbeat.Value.Sessions[1].Error!.Code);
-        Assert.Equal((1L, 1L), (authority.CaptureCounters().SessionHeartbeats, authority.CaptureCounters().SessionHeartbeatRequests));
+        Assert.True(comparison.Succeeded, comparison.Error?.Code);
+        var difference = Assert.Single(comparison.Value!.Differences);
+        Assert.Equal(unknown, difference.SimulationSessionId);
+        Assert.Equal("simulation_session_not_found", difference.Error!.Code);
+        Assert.Equal((1L, 1L), (authority.CaptureCounters().ComparedSessions, authority.CaptureCounters().SessionComparisons));
 
         var release = await client.ReleaseSimulationSessionAsync(
             session.SimulationSessionId,
@@ -93,7 +98,6 @@ public sealed class StressAuthorityContractTests
             cancellationToken);
         Assert.True(release.Succeeded, release.Error?.Code);
         Assert.True(release.Value!.Released);
-        Assert.Equal(0, release.Value.LeaseDurationMilliseconds);
 
         await app.StopAsync(cancellationToken);
     }
