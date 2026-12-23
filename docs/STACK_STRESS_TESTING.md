@@ -3189,9 +3189,9 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     processors for some seconds, and only the run before failed calls. The edge
     has moved and is not gone, since slow moments still fill the connections at
     20,000 players. So keep a production database within a millisecond of
-    GameService. A run that collapses leaves its ports in
-    use for two minutes, and a run started within that time fails to connect; one
-    such run is left out here.
+    GameService. A run that collapses leaves its ports in use for two minutes,
+    and a run started within that time fails to connect; one such run is left out
+    here.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
