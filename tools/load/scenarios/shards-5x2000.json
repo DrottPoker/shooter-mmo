@@ -7,7 +7,6 @@
   "playersPerShard": 2000,
   "rampSeconds": 100,
   "perPlayer": {
-    "sessionCheckIntervalSeconds": 5,
     "itemOperationsPerMinute": 3.45,
     "mobLootGrantsPerMinute": 0.67,
     "itemStateReadsPerMinute": 0.007

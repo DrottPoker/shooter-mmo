@@ -33,10 +33,10 @@ internal sealed class ShardsSyntheticShard : IDisposable
     private readonly ShardsCalls calls;
     private readonly SimulationWorkerIdentity identity = SimulationWorkerIdentity.Create();
     private readonly HttpClient httpClient;
-    private readonly SemaphoreSlim heartbeatGate;
     private readonly SemaphoreSlim checkpointGate = new(1, 1);
     private readonly ConcurrentDictionary<Guid, ShardsSession> sessions = new();
     private readonly ConcurrentDictionary<Guid, byte> refusedLeases = new();
+    private readonly ConcurrentDictionary<Guid, long> confirmations = new();
     private long checkpointSequence;
 
     public ShardsSyntheticShard(int number, SimulationWorkerConfig config, ShardsContentRevisions revisions, ShardsCalls calls)
@@ -45,7 +45,6 @@ internal sealed class ShardsSyntheticShard : IDisposable
         this.config = config;
         this.revisions = revisions;
         this.calls = calls;
-        heartbeatGate = new SemaphoreSlim(config.SimulationSessionHeartbeatMaxConcurrency);
         httpClient = new HttpClient(new GameServiceAuthenticationHandler(config) { InnerHandler = new SocketsHttpHandler() })
         {
             BaseAddress = config.GameServiceBaseUrl,
@@ -66,7 +65,7 @@ internal sealed class ShardsSyntheticShard : IDisposable
 
     public IReadOnlyCollection<ShardsSession> Sessions => (IReadOnlyCollection<ShardsSession>)sessions.Values;
 
-    // The sessions whose lease GameService refused to renew.
+    // The sessions that GameService ended while the Shard still held them.
     public IReadOnlyCollection<Guid> RefusedLeases => (IReadOnlyCollection<Guid>)refusedLeases.Keys;
 
     public Task<bool> RegisterAsync(CancellationToken cancellationToken)
@@ -80,7 +79,8 @@ internal sealed class ShardsSyntheticShard : IDisposable
     {
         Loop(config.RegistryHeartbeatInterval, due =>
             calls.Start(ShardsCallKind.RegistryHeartbeat, due, SendRegistryHeartbeatAsync, cancellationToken));
-        Loop(config.SimulationSessionHeartbeatInterval, due => StartSessionHeartbeats(due, cancellationToken));
+        Loop(config.SessionComparisonInterval, due =>
+            calls.Start(ShardsCallKind.SessionComparison, due, SendSessionComparisonAsync, cancellationToken));
         Loop(config.CharacterCheckpointInterval, due => StartCheckpoints(due, cancellationToken));
 
         void Loop(TimeSpan interval, Action<long> round)
@@ -117,7 +117,12 @@ internal sealed class ShardsSyntheticShard : IDisposable
             joined.SimulationSessionToken,
             joined.AccountId,
             joined.CharacterId,
-            joined.BlockRevision);
+            joined.BlockRevision,
+            joined.SessionGeneration,
+            joined.SessionLeaseEpoch!.Value)
+        {
+            ItemStateRevision = joined.ItemStateRevision
+        };
         player.Session = session;
         sessions[session.Id] = session;
         return null;
@@ -168,12 +173,14 @@ internal sealed class ShardsSyntheticShard : IDisposable
     public void Dispose()
     {
         httpClient.Dispose();
-        heartbeatGate.Dispose();
         checkpointGate.Dispose();
     }
 
+    // Renews the one lease of every session, confirms the changes of the answer before, and takes
+    // the new ones.
     private async Task<string?> SendRegistryHeartbeatAsync(CancellationToken cancellationToken)
     {
+        var confirmed = confirmations.ToArray();
         var result = await Client.HeartbeatSimulationWorkerAsync(
             WorkerId,
             new SimulationWorkerHeartbeatRequest(
@@ -194,44 +201,53 @@ internal sealed class ShardsSyntheticShard : IDisposable
                 revisions.Quests,
                 revisions.Abilities,
                 ServiceContract.Version,
-                RealtimeCompatibility.Previous),
+                RealtimeCompatibility.Previous)
+            {
+                ConfirmedSessionChanges = confirmed.Length == 0
+                    ? null
+                    : confirmed.Select(change => new SimulationSessionChangeConfirmation(change.Key, change.Value)).ToArray()
+            },
             cancellationToken);
-        return result.Error?.Code;
-    }
-
-    // One round renews every session, in the worker's batches and with its limit on how many go
-    // at once; a batch that waits for that limit was due with the round all the same.
-    private void StartSessionHeartbeats(long due, CancellationToken cancellationToken)
-    {
-        foreach (var batch in sessions.Values.Chunk(config.SimulationSessionHeartbeatBatchSize))
+        if (result.Value is not { } answer)
         {
-            calls.Start(
-                ShardsCallKind.SessionHeartbeat,
-                due,
-                async token =>
-                {
-                    await heartbeatGate.WaitAsync(token);
-                    try
-                    {
-                        return await SendSessionHeartbeatAsync(batch, token);
-                    }
-                    finally
-                    {
-                        heartbeatGate.Release();
-                    }
-                },
-                cancellationToken);
+            return result.Error!.Code;
         }
+
+        foreach (var change in confirmed)
+        {
+            confirmations.TryRemove(change);
+        }
+
+        foreach (var session in sessions.Values.Where(session => session.LeaseEpoch < answer.SessionLeaseEpoch))
+        {
+            refusedLeases[session.Id] = 0;
+        }
+
+        foreach (var change in answer.SessionChanges)
+        {
+            if (sessions.TryGetValue(change.SimulationSessionId, out var session) && session.Generation == change.SessionGeneration)
+            {
+                confirmations[change.SimulationSessionId] = change.Revision;
+                RefuseWhenEnded(change.SimulationSessionId, change.Facts);
+            }
+        }
+
+        return null;
     }
 
-    private async Task<string?> SendSessionHeartbeatAsync(ShardsSession[] batch, CancellationToken cancellationToken)
+    // The Shard's whole list in one request, as the worker sends it.
+    private async Task<string?> SendSessionComparisonAsync(CancellationToken cancellationToken)
     {
-        var result = await Client.HeartbeatSimulationSessionsAsync(
+        var result = await Client.CompareSimulationSessionsAsync(
             WorkerId,
-            new SimulationSessionHeartbeatRequest(
+            new SimulationSessionComparisonRequest(
                 RuntimeId,
-                batch
-                    .Select(session => new SimulationSessionHeartbeatEntry(session.Id, session.Token) { BlockRevision = session.BlockRevision })
+                sessions.Values
+                    .Select(session => new SimulationSessionComparisonEntry(session.Id, session.Token)
+                    {
+                        ItemStateRevision = session.ItemStateRevision,
+                        BlockRevision = session.BlockRevision
+                    })
                     .ToArray()),
             cancellationToken);
         if (result.Value is not { } answer)
@@ -239,12 +255,25 @@ internal sealed class ShardsSyntheticShard : IDisposable
             return result.Error!.Code;
         }
 
-        foreach (var session in answer.Sessions.Where(session => session.Lease is null or { AccountSessionEnded: not null }))
+        foreach (var difference in answer.Differences)
         {
-            refusedLeases[session.SimulationSessionId] = 0;
+            if (difference.Error is not null)
+            {
+                refusedLeases[difference.SimulationSessionId] = 0;
+            }
+
+            RefuseWhenEnded(difference.SimulationSessionId, difference.Facts);
         }
 
         return null;
+    }
+
+    private void RefuseWhenEnded(Guid sessionId, SimulationSessionFacts? facts)
+    {
+        if (facts?.AccountSessionEnded is not null)
+        {
+            refusedLeases[sessionId] = 0;
+        }
     }
 
     // Every character counts as moved, as on a full Shard. The requests go in order, as the

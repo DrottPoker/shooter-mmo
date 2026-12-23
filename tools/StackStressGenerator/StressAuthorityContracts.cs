@@ -37,8 +37,10 @@ public sealed record StressWorkerHeartbeatResponse(
     string AbilityCatalogRevision,
     DateTime LastHeartbeatAt,
     DateTime OnlineUntil,
-    // The lease of every session, which the worker checks against its own timing settings.
-    int SessionLeaseSeconds);
+    // The one lease of the runtime's sessions, which the worker checks against its own timing
+    // settings.
+    int SessionLeaseSeconds,
+    long SessionLeaseEpoch);
 
 public sealed record StressWorkerOfflineRequest(string RuntimeId);
 
@@ -79,9 +81,6 @@ public sealed record StressConsumedTicketResponse(
 
     public StressSpawn? SyntheticSpawn { get; init; }
 
-    // Matches GameService: the worker sets its lease deadline on its own clock.
-    public long SessionLeaseDurationMilliseconds { get; init; }
-
     // Matches GameService: stress bots join without equipment.
     public IReadOnlyList<object> Equipment { get; init; } = [];
 
@@ -94,22 +93,19 @@ public sealed record StressSessionCredentialRequest(
     string WorkerRuntimeId,
     string SessionToken);
 
-// Matches GameService: the heartbeat of a worker runtime's sessions, answered per session in the
-// request's order.
-public sealed record StressSessionHeartbeatRequest(
+// Matches GameService: every session that a worker runtime holds, answered with the ones that it
+// must change. A stress bot has nothing to change but a session that the authority does not hold.
+public sealed record StressSessionComparisonRequest(
     string RuntimeId,
-    IReadOnlyList<StressSessionHeartbeatEntry> Sessions);
+    IReadOnlyList<StressSessionComparisonEntry> Sessions);
 
-public sealed record StressSessionHeartbeatEntry(Guid SimulationSessionId, string SessionToken);
+public sealed record StressSessionComparisonEntry(Guid SimulationSessionId, string SessionToken);
 
-public sealed record StressSessionHeartbeatResponse(IReadOnlyList<StressSessionHeartbeatResult> Sessions);
+public sealed record StressSessionComparisonResponse(IReadOnlyList<StressSessionDifference> Differences);
 
-public sealed record StressSessionHeartbeatResult(
-    Guid SimulationSessionId,
-    StressSessionLeaseResponse? Lease,
-    StressSessionHeartbeatError? Error);
+public sealed record StressSessionDifference(Guid SimulationSessionId, StressSessionComparisonError Error);
 
-public sealed record StressSessionHeartbeatError(string Code, string Message);
+public sealed record StressSessionComparisonError(string Code, string Message);
 
 public sealed record StressSessionLeaseResponse(
     Guid SimulationSessionId,
@@ -123,9 +119,6 @@ public sealed record StressSessionLeaseResponse(
     long CarryCapacity,
     bool Released)
 {
-    // Matches GameService: zero after a release, the lease lifetime otherwise.
-    public long LeaseDurationMilliseconds { get; init; }
-
     // Matches GameService: stress bots never equip items.
     public IReadOnlyList<object> Equipment { get; init; } = [];
 }
@@ -221,8 +214,8 @@ public sealed record StressAuthorityCounters(
     long TicketsIssued,
     long TicketsConsumed,
     long TicketRejections,
-    long SessionHeartbeats,
-    long SessionHeartbeatRequests,
+    long ComparedSessions,
+    long SessionComparisons,
     long SessionReleases,
     int PendingTickets,
     int ActiveSessions);

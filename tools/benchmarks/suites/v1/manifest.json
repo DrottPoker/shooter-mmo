@@ -163,7 +163,7 @@
       "category": "shards"
     },
     {
-      "name": "session_check_p99_ms",
+      "name": "registry_heartbeat_p95_ms",
       "unit": "ms",
       "weight": 20,
       "lowerIsBetter": true,
@@ -394,7 +394,7 @@
       "repetitions": 3,
       "timeoutSeconds": 900,
       "dependsOn": [],
-      "activity": ["joined", "completed", "itemMoves", "sessionChecks"],
+      "activity": ["joined", "completed", "itemMoves", "leaseRenewals"],
       "quick": false
     },
     {
@@ -410,7 +410,7 @@
       "repetitions": 3,
       "timeoutSeconds": 1200,
       "dependsOn": [],
-      "activity": ["joined", "completed", "itemMoves", "sessionChecks"],
+      "activity": ["joined", "completed", "itemMoves", "leaseRenewals"],
       "quick": false
     },
     {

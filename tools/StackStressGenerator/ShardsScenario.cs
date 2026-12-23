@@ -5,7 +5,6 @@ namespace Mmorpg.Tools.StackStressGenerator;
 // What a player of the shards workload does, as rates of its own. MobLootGrantsPerMinute is the
 // part of ItemOperationsPerMinute that grants a Mob's loot; the rest moves an item.
 public sealed record ShardsPlayRates(
-    double SessionCheckIntervalSeconds,
     double ItemOperationsPerMinute,
     double MobLootGrantsPerMinute,
     double ItemStateReadsPerMinute)
@@ -98,12 +97,10 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             element,
             source,
             what,
-            "sessionCheckIntervalSeconds",
             "itemOperationsPerMinute",
             "mobLootGrantsPerMinute",
             "itemStateReadsPerMinute");
         var rates = new ShardsPlayRates(
-            RequireRate(element, "sessionCheckIntervalSeconds", source),
             RequireRate(element, "itemOperationsPerMinute", source),
             RequireRate(element, "mobLootGrantsPerMinute", source),
             RequireRate(element, "itemStateReadsPerMinute", source));

@@ -12,8 +12,8 @@ public sealed class StressAuthorityState
     private const long SyntheticCarryCapacity = 200;
     private static readonly TimeSpan WorkerLeaseDuration = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan TicketLifetime = TimeSpan.FromSeconds(30);
-    // As long as GameService grants by default, which outlasts the worker's outage tolerance plus its
-    // session heartbeat interval, the shortest lease the worker accepts.
+    // As long as GameService grants by default, which outlasts the worker's outage tolerance and the
+    // heartbeats around it, the shortest lease the worker accepts.
     private static readonly TimeSpan SessionLeaseDuration = TimeSpan.FromSeconds(150);
 
     private readonly object gate = new();
@@ -23,12 +23,16 @@ public sealed class StressAuthorityState
     private readonly TaskCompletionSource<StressWorkerRegistration> workerRegistered =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private StressWorkerRegistration? worker;
+    // The one lease of every session. A lease that lapsed is followed by one of a new epoch, and
+    // the sessions end with their lease.
+    private long sessionLeaseEpoch;
+    private DateTime sessionLeaseExpiresAt;
     private long workerHeartbeats;
     private long ticketsIssued;
     private long ticketsConsumed;
     private long ticketRejections;
-    private long sessionHeartbeats;
-    private long sessionHeartbeatRequests;
+    private long comparedSessions;
+    private long sessionComparisons;
     private long sessionReleases;
 
     public StressAuthorityState(StressGeneratorOptions options)
@@ -107,22 +111,31 @@ public sealed class StressAuthorityState
             request.QuestCatalogRevision,
             request.AbilityCatalogRevision);
 
+        long leaseEpoch;
         lock (gate)
         {
             if (worker is not null
                 && !string.Equals(worker.RuntimeId, registration.RuntimeId, StringComparison.Ordinal))
             {
                 pendingTickets.Clear();
-                sessions.Clear();
+                sessionLeaseExpiresAt = DateTime.MinValue;
             }
 
+            if (sessionLeaseExpiresAt <= now)
+            {
+                sessions.Clear();
+                sessionLeaseEpoch++;
+            }
+
+            sessionLeaseExpiresAt = now.Add(SessionLeaseDuration);
+            leaseEpoch = sessionLeaseEpoch;
             worker = registration;
             workerHeartbeats++;
         }
 
         workerRegistered.TrySetResult(registration);
         return StressAuthorityResult<StressWorkerHeartbeatResponse>.Success(
-            ToHeartbeatResponse(registration));
+            ToHeartbeatResponse(registration, leaseEpoch));
     }
 
     public StressAuthorityResult<StressWorkerOfflineResponse> MarkWorkerOffline(
@@ -145,6 +158,7 @@ public sealed class StressAuthorityState
             worker = worker with { OnlineUntil = DateTime.UtcNow };
             pendingTickets.Clear();
             sessions.Clear();
+            sessionLeaseExpiresAt = DateTime.MinValue;
             return StressAuthorityResult<StressWorkerOfflineResponse>.Success(
                 new StressWorkerOfflineResponse(workerId, request.RuntimeId, DateTime.UtcNow));
         }
@@ -236,7 +250,6 @@ public sealed class StressAuthorityState
             RemoveTicket(request.TicketId);
             var sessionId = Guid.NewGuid();
             var sessionToken = CreateToken();
-            var expiresAt = DateTime.UtcNow.Add(SessionLeaseDuration);
             sessions.Add(
                 sessionId,
                 new StressSession(
@@ -248,8 +261,7 @@ public sealed class StressAuthorityState
                     ticket.ShardId,
                     ticket.WorldId,
                     ticket.WorkerId,
-                    ticket.WorkerRuntimeId,
-                    expiresAt));
+                    ticket.WorkerRuntimeId));
             ticketsConsumed++;
             return StressAuthorityResult<StressConsumedTicketResponse>.Success(
                 new StressConsumedTicketResponse(
@@ -262,7 +274,7 @@ public sealed class StressAuthorityState
                     ticket.WorkerRuntimeId,
                     sessionId,
                     sessionToken,
-                    expiresAt,
+                    sessionLeaseExpiresAt,
                     0,
                     0,
                     SyntheticCarryCapacity,
@@ -270,7 +282,6 @@ public sealed class StressAuthorityState
                 {
                     IsSyntheticBot = true,
                     SyntheticSpawn = ticket.Spawn,
-                    SessionLeaseDurationMilliseconds = (long)SessionLeaseDuration.TotalMilliseconds,
                     TransportKey = transportKey
                 });
         }
@@ -327,56 +338,44 @@ public sealed class StressAuthorityState
         }
     }
 
-    // Renews the leases of the worker runtime's sessions; a session that is gone, expired, or
-    // proved by other credentials is refused on its own, as GameService refuses it.
-    public StressAuthorityResult<StressSessionHeartbeatResponse> HeartbeatSessions(
+    // Names the listed sessions that are gone, expired, or proved by other credentials, as
+    // GameService names them. A session that the list lacks stays: the worker releases it.
+    public StressAuthorityResult<StressSessionComparisonResponse> CompareSessions(
         string workerId,
-        StressSessionHeartbeatRequest request)
+        StressSessionComparisonRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!string.Equals(workerId, options.WorkerId, StringComparison.Ordinal)
-            || request.Sessions is null
-            || request.Sessions.Count == 0)
+            || request.Sessions is null)
         {
-            return StressAuthorityResult<StressSessionHeartbeatResponse>.Failure(
+            return StressAuthorityResult<StressSessionComparisonResponse>.Failure(
                 400,
-                "invalid_simulation_session_heartbeat",
-                "The stress session heartbeat names no session of the stress worker.");
+                "invalid_simulation_session_comparison",
+                "The stress session comparison lists no sessions of the stress worker.");
         }
 
         lock (gate)
         {
-            sessionHeartbeatRequests++;
-            var results = new StressSessionHeartbeatResult[request.Sessions.Count];
-            for (var index = 0; index < results.Length; index++)
+            sessionComparisons++;
+            var differences = new List<StressSessionDifference>();
+            foreach (var entry in request.Sessions)
             {
-                var entry = request.Sessions[index];
                 var validation = ValidateSession(
                     entry.SimulationSessionId,
                     new StressSessionCredentialRequest(request.RuntimeId, entry.SessionToken));
-                if (!validation.Succeeded)
+                if (validation.Succeeded)
                 {
-                    results[index] = new StressSessionHeartbeatResult(
-                        entry.SimulationSessionId,
-                        null,
-                        new StressSessionHeartbeatError(validation.Problem!.Code, validation.Problem.Detail));
+                    comparedSessions++;
                     continue;
                 }
 
-                var refreshed = validation.Value! with
-                {
-                    ExpiresAt = DateTime.UtcNow.Add(SessionLeaseDuration)
-                };
-                sessions[entry.SimulationSessionId] = refreshed;
-                sessionHeartbeats++;
-                results[index] = new StressSessionHeartbeatResult(
+                differences.Add(new StressSessionDifference(
                     entry.SimulationSessionId,
-                    ToLeaseResponse(refreshed, false),
-                    null);
+                    new StressSessionComparisonError(validation.Problem!.Code, validation.Problem.Detail)));
             }
 
-            return StressAuthorityResult<StressSessionHeartbeatResponse>.Success(
-                new StressSessionHeartbeatResponse(results));
+            return StressAuthorityResult<StressSessionComparisonResponse>.Success(
+                new StressSessionComparisonResponse(differences));
         }
     }
 
@@ -399,7 +398,7 @@ public sealed class StressAuthorityState
             sessions.Remove(sessionId);
             sessionReleases++;
             return StressAuthorityResult<StressSessionLeaseResponse>.Success(
-                ToLeaseResponse(validation.Value!, true));
+                ToReleaseResponse(validation.Value!));
         }
     }
 
@@ -412,8 +411,8 @@ public sealed class StressAuthorityState
                 ticketsIssued,
                 ticketsConsumed,
                 ticketRejections,
-                sessionHeartbeats,
-                sessionHeartbeatRequests,
+                comparedSessions,
+                sessionComparisons,
                 sessionReleases,
                 pendingTickets.Count,
                 sessions.Count);
@@ -440,7 +439,7 @@ public sealed class StressAuthorityState
                 "The stress simulation session does not exist.");
         }
 
-        if (session.ExpiresAt <= DateTime.UtcNow)
+        if (sessionLeaseExpiresAt <= DateTime.UtcNow)
         {
             sessions.Remove(sessionId);
             return StressAuthorityResult<StressSession>.Failure(
@@ -469,7 +468,8 @@ public sealed class StressAuthorityState
     }
 
     private static StressWorkerHeartbeatResponse ToHeartbeatResponse(
-        StressWorkerRegistration registration)
+        StressWorkerRegistration registration,
+        long leaseEpoch)
     {
         return new StressWorkerHeartbeatResponse(
             registration.WorkerId,
@@ -491,12 +491,11 @@ public sealed class StressAuthorityState
             registration.AbilityCatalogRevision!,
             registration.LastHeartbeatAt,
             registration.OnlineUntil,
-            (int)SessionLeaseDuration.TotalSeconds);
+            (int)SessionLeaseDuration.TotalSeconds,
+            leaseEpoch);
     }
 
-    private static StressSessionLeaseResponse ToLeaseResponse(
-        StressSession session,
-        bool released)
+    private static StressSessionLeaseResponse ToReleaseResponse(StressSession session)
     {
         return new StressSessionLeaseResponse(
             session.SessionId,
@@ -504,16 +503,11 @@ public sealed class StressAuthorityState
             session.ShardId,
             session.WorkerId,
             session.WorkerRuntimeId,
-            released ? DateTime.UtcNow : session.ExpiresAt,
+            DateTime.UtcNow,
             0,
             0,
             SyntheticCarryCapacity,
-            released)
-        {
-            LeaseDurationMilliseconds = released
-                ? 0
-                : (long)SessionLeaseDuration.TotalMilliseconds
-        };
+            Released: true);
     }
 
     private static string CreateToken()
@@ -547,6 +541,5 @@ public sealed class StressAuthorityState
         string ShardId,
         string WorldId,
         string WorkerId,
-        string WorkerRuntimeId,
-        DateTime ExpiresAt);
+        string WorkerRuntimeId);
 }

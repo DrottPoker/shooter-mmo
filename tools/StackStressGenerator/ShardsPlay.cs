@@ -99,24 +99,11 @@ internal sealed class ShardsPlay(
         return joined;
     }
 
-    // Every kind of call has its own seeded times, so the same seed offers the same load. A
-    // client checks its session at a fixed interval; the rest comes at random times.
+    // Every kind of call has its own seeded random times, so the same seed offers the same load. A
+    // client in the World does not ask about its account session: the World connection ends with it.
     private void StartPlaying(ShardsPlayer player, CancellationToken cancellationToken)
     {
         var start = Stopwatch.GetTimestamp();
-        var sessionChecks = TimeSpan.FromSeconds(rates.SessionCheckIntervalSeconds);
-        schedule.Every(
-            ShardsSchedule.Add(start, sessionChecks * Random(player, 0).NextDouble()),
-            () => sessionChecks,
-            due => calls.Start(
-                ShardsCallKind.SessionCheck,
-                due,
-                async token =>
-                {
-                    await client.ValidateSessionAsync(player.AccountToken, token);
-                    return null;
-                },
-                cancellationToken));
         AtRandom(1, rates.ItemMovesPerMinute, ShardsCallKind.ItemMove, token => OperateAsync(player, MoveAsync, token));
         AtRandom(2, rates.MobLootGrantsPerMinute, ShardsCallKind.MobLootGrant, token => OperateAsync(player, GrantAsync, token));
         AtRandom(3, rates.ItemStateReadsPerMinute, ShardsCallKind.ItemStateRead, async token =>
@@ -166,6 +153,7 @@ internal sealed class ShardsPlay(
 
             state.Apply(committed);
             player.Items = state;
+            player.Session!.ItemStateRevision = state.CharacterRevision;
             return null;
         }
         finally

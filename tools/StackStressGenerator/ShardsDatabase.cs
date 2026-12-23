@@ -89,9 +89,9 @@ public sealed class ShardsDatabase : IAsyncDisposable
         return accounts;
     }
 
-    // The sessions among these that are gone, released, expired, or not renewed for longer than
-    // the given time. The lease itself outlasts a short run, so only the last renewal tells
-    // that a Shard stopped renewing.
+    // The sessions among these that are gone, released, or without the lease of their Shard, or
+    // whose Shard has not renewed it for longer than the given time. The lease itself outlasts a
+    // short run, so only the last renewal tells that a Shard stopped renewing.
     public async Task<IReadOnlyList<Guid>> FindLostLeasesAsync(
         IReadOnlyCollection<Guid> sessionIds,
         TimeSpan longestWithoutRenewal,
@@ -103,10 +103,13 @@ public sealed class ShardsDatabase : IAsyncDisposable
             select expected.id
             from unnest(@Ids) as expected(id)
             left join character_simulation_sessions simulation_session on simulation_session.id = expected.id
-            where simulation_session.id is null
+            left join simulation_workers worker
+                on worker.id = simulation_session.simulation_worker_id
+               and worker.session_lease_epoch = simulation_session.session_lease_epoch
+               and worker.session_lease_expires_at > now()
+            where worker.id is null
                or simulation_session.released_at is not null
-               or simulation_session.expires_at <= now()
-               or simulation_session.last_heartbeat_at < now() - make_interval(secs => @LongestSeconds);
+               or worker.last_heartbeat_at < now() - make_interval(secs => @LongestSeconds);
             """;
         command.Parameters.Add(new NpgsqlParameter("Ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = sessionIds.ToArray() });
         command.Parameters.AddWithValue("LongestSeconds", longestWithoutRenewal.TotalSeconds);

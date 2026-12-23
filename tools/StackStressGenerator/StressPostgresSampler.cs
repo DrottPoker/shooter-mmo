@@ -127,9 +127,21 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     // of the connections GameService uses.
     public const string ApplicationName = "stack-stress-sampler";
 
-    // A simulation session is renewed every 10 seconds, SimulationWorker's
-    // SimulationSessionHeartbeatSeconds, so one with less lease left missed its last renewal.
+    // A worker renews the one lease of its simulation sessions with its registry heartbeat every
+    // 10 seconds, so a session with less lease left missed many renewals.
     public const double LeaseExpiryThresholdSeconds = 10d;
+
+    // When the lease of a session ends: with its worker's lease of the same epoch. Null for a
+    // session whose lease was replaced or taken away.
+    private const string SessionLeases = """
+        with session_leases as (
+            select s.id, w.session_lease_expires_at as expires_at
+            from character_simulation_sessions s
+            left join simulation_workers w
+                on w.id = s.simulation_worker_id
+               and w.session_lease_epoch = s.session_lease_epoch
+            where s.released_at is null)
+        """;
 
     // GameService's operation kind of a player death, the only kind a death event holds.
     public const string DeathOperationKind = "process_player_death";
@@ -295,7 +307,8 @@ public sealed class StressPostgresSampler : IAsyncDisposable
 
     public async Task SampleAsync(CancellationToken cancellationToken)
     {
-        const string sql = """
+        const string sql = SessionLeases + """
+
             select d.datname,
                    d.numbackends::integer,
                    d.xact_commit,
@@ -322,19 +335,17 @@ public sealed class StressPostgresSampler : IAsyncDisposable
                     where a.datname = current_database()
                       and a.state = 'idle in transaction') as idle_in_transaction_connections,
                    (select count(*)::integer
-                    from character_simulation_sessions s
-                    where s.released_at is null
-                      and s.expires_at > now()) as active_simulation_sessions,
+                    from session_leases s
+                    where s.expires_at > now()) as active_simulation_sessions,
                    (select count(*)::integer
-                    from character_simulation_sessions s
-                    where s.released_at is null
-                      and s.expires_at <= now()) as expired_unreleased_simulation_sessions,
+                    from session_leases s
+                    where s.expires_at is null
+                       or s.expires_at <= now()) as expired_unreleased_simulation_sessions,
                    (select coalesce(
                                min(extract(epoch from (s.expires_at - now())) * 1000.0),
                                0.0)::double precision
-                    from character_simulation_sessions s
-                    where s.released_at is null
-                      and s.expires_at > now()) as minimum_session_lease_headroom_ms,
+                    from session_leases s
+                    where s.expires_at > now()) as minimum_session_lease_headroom_ms,
                    (select coalesce(t.n_tup_ins, 0)
                     from pg_stat_user_tables t
                     where t.relname = 'character_simulation_sessions') as simulation_session_rows_inserted,
@@ -384,20 +395,18 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     // transaction that waits idle. Within the steady interval the worst of each is kept.
     public async Task<StressDriftSample> SampleDriftAsync(int botsHoldingSession, int botsThatMayHoldSession, CancellationToken cancellationToken)
     {
-        const string sql = """
+        const string sql = SessionLeases + """
+
             select (select count(*)::integer
-                    from character_simulation_sessions s
-                    where s.released_at is null
-                      and s.expires_at > now()) as active_sessions,
+                    from session_leases s
+                    where s.expires_at > now()) as active_sessions,
                    (select count(*)::integer
-                    from character_simulation_sessions s
-                    where s.released_at is null
-                      and s.expires_at > now()
+                    from session_leases s
+                    where s.expires_at > now()
                       and s.expires_at <= now() + make_interval(secs => @Threshold)) as near_expiry,
                    (select min(extract(epoch from (s.expires_at - now())))::double precision
-                    from character_simulation_sessions s
-                    where s.released_at is null
-                      and s.expires_at > now()) as lease_headroom_seconds,
+                    from session_leases s
+                    where s.expires_at > now()) as lease_headroom_seconds,
                    (select extract(epoch from (now() - w.last_heartbeat_at))::double precision
                     from simulation_workers w
                     where w.id = @WorkerId) as worker_heartbeat_age_seconds,
