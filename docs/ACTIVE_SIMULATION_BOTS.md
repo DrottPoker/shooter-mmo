@@ -97,7 +97,10 @@ The development ticket endpoint has four independent guards:
 The endpoint is not mapped when the feature is disabled. GameService refuses to
 start if it is enabled outside `Development` or if its secret is too short or a
 placeholder. Bot identities, tickets, and sessions are never inserted into
-PostgreSQL and disappear when GameService stops.
+PostgreSQL and disappear when GameService stops. So the bots need a
+GameService that runs alone. With the feature enabled it refuses to start
+beside [another process](LOCAL_DEVELOPMENT.md#backend-services), because a
+worker could ask the one that did not issue the ticket.
 
 GameService counts the worker's reported connections, durable active sessions,
 durable pending tickets, in-memory bot sessions, and in-memory pending bot

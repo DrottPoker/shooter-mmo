@@ -124,7 +124,7 @@ share a window.
 
 | Routes | Caller | How often a legitimate client calls | Limit |
 | --- | --- | --- | --- |
-| `POST /api/accounts/register`, `POST /api/accounts/login` | Anonymous | Once per client start, and again after a mistyped password | `register` and `login`: `RateLimiting:Authentication`, 5 per 60 s per client address, each route in a window of its own, also in Redis across replicas as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
+| `POST /api/accounts/register`, `POST /api/accounts/login` | Anonymous | Once per client start, and again after a mistyped password | `register` and `login`: `RateLimiting:Authentication`, 5 per 60 s per client address, each route in a window of its own, also in Redis across processes as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
 | `GET /api/content` and the two content file routes | Anonymous | The manifest at startup and World entry, plus files missing from the build or cache | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
 | `GET /api/shards`, `GET /` | Anonymous: the client's Shard list and the root redirect | The Shard list when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for the two routes |
 | `GET /health/live`, `GET /health/ready` | The health checks of a proxy or an orchestrator | A health check every few seconds | None: a prober that is answered `429` is taken for a service that is down, and the routes answer from the stop signal on. Readiness shares one dependency check among the callers that ask within a second, so asking as often as possible costs one check a second, and it lists Redis only while something uses it, as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
@@ -216,7 +216,7 @@ never talks to Redis, so it neither reads nor judges `ConnectionStrings:Redis`:
   repository publishes.
 - `SimulationWorker:AdvertisedHost` is a wildcard address, `0.0.0.0` or `::`,
   which no player can connect to.
-- `SimulationWorker:GameServiceBaseUrl` is plain `http` to an IP address that
+- An address in `SimulationWorker:GameServiceBaseUrl` is plain `http` to an IP address that
   is neither private, loopback, nor link-local, which would send the worker's
   secret in the clear over a public address. A host name is not judged, so
   keeping that call on a private network or behind TLS stays the operator's
@@ -230,8 +230,9 @@ On the stop signal, Ctrl+C or `SIGTERM`, GameService stops in this order:
 1. `/health/ready` answers `503` with the status `stopping` at once, without
    checking its dependencies, so a proxy takes GameService out of rotation.
 2. For `Http:ShutdownDrainSeconds`, 10 by default and 0 in Development,
-   GameService keeps accepting and serving requests, so the proxy has time to
-   notice. Set it longer than the proxy's health check interval times the
+   GameService keeps accepting and serving requests, so the proxy, the workers
+   and SocialService have time to notice and to use
+   [another process](#several-gameservice-processes). Set it longer than the proxy's health check interval times the
    failures it needs.
 3. Kestrel stops accepting connections and lets the requests in flight finish.
 4. The background services stop: the retention host, the Recovery and corpse
@@ -499,7 +500,7 @@ out, could not reach GameService, or got a server error, every
 runtime keeps retrying for `SimulationWorker:RegistryAcquireTimeoutSeconds`
 while a previous runtime's lease is still live. A heartbeat of the same runtime
 renews its registration however long GameService did not hear from it, as long
-as no other runtime took the worker id over.
+as it did not go offline and no other runtime took the worker id over.
 
 Every heartbeat response also names the rule set of the Shard. SimulationWorker
 applies the rule set with that id from its combat rules and stops with
@@ -558,7 +559,9 @@ that never ticks is counted from the moment the transport listened.
 
 ## GameService Outage
 
-The worker plays on for up to `SimulationWorker:GameServiceOutageToleranceSeconds`,
+An outage means that no GameService process answers. One of
+[several](#several-gameservice-processes) that stops is none. The worker plays on
+for up to `SimulationWorker:GameServiceOutageToleranceSeconds`,
 120 by default, without GameService. Walking, fighting, Mob brains, and
 replication go on; everything durable is paused.
 
@@ -644,6 +647,135 @@ replication go on; everything durable is paused.
   checks the lease that GameService reports in its first registry answer and
   stops before it plays anyone when it is shorter, as the registry paragraph above
   says.
+
+## Several GameService Processes
+
+Any number of GameService processes can serve one database and one Redis. They
+know nothing of each other and share no memory: every call may land on any of
+them, also the repeat of a call that another one began. One process is the
+default, and everything below then does nothing.
+
+### What A Process Keeps To Itself
+
+Nothing that decides who owns an item, who plays where, or which login counts is
+in the memory of a process. It is in PostgreSQL, behind the row locks,
+operation ids, runtime ids and revisions that also guard one process against
+two calls at once. What a process does keep:
+
+| In memory | With several processes |
+| --- | --- |
+| The windows of the `account-action`, `account-read`, `content` and `public` [rate limits](#rate-limits) | Each process counts for itself. The proxy sends one client's requests to one process, so a client meets the limits as before, and at most a new window when its process stops |
+| The fallback of the login and registration limit | The limit itself is shared in Redis. Without Redis, each process counts for itself |
+| The [password hashing lane](#password-hashing-lane) and the [revocation bulkhead](#redis-account-session-acceleration) | Limits of one process on purpose: they protect its processors and its connections |
+| The catalogs, texts and World definitions | Loaded at start and equal in every process of a release. A client whose process was replaced gets the new content as after [any update](#content-files) |
+| The answer to a readiness check, for a second | Each process says how it is itself |
+| [Development bot](ACTIVE_SIMULATION_BOTS.md) tickets and sessions | Development only, and they need a single process |
+
+The processes must have the same settings and secrets, since a call does not
+choose where it lands. Two of them differ on purpose: the address that a process
+listens on, and `Telemetry:ServiceInstanceId` when they share a host name.
+
+Scheduled work runs in every process, as
+[Persistence And Maintenance](#persistence-and-maintenance) describes.
+
+### Which Process A Call Goes To
+
+SimulationWorker and SocialService get the addresses of all processes in
+`SimulationWorker:GameServiceBaseUrl` and `Social:GameServiceBaseUrl`, separated
+by `;`. `ServiceEndpointPool` and `ServiceEndpointHandler` in
+`src/Server/Common/Networking` choose for each call:
+
+- The process with the fewest calls under way among those that are ready. When
+  none is ready the call still goes to one that answers, so a dependency that is
+  down for all of them never keeps a call from being tried.
+- Every second each process is asked for `/health/ready`, with 2 seconds to
+  answer. One that is `stopping`, not ready, unreachable or silent gets no call
+  while another does better, and gets calls again as soon as it is ready.
+- A call that finds no connection within a second goes on to the next process.
+  Nothing had been sent, so this is safe for every call.
+- A call that was cut off after it was sent may have been done. It goes on to
+  another process once, and only when its rule below allows it.
+- An answer is an answer: an error status or the caller's own timeout is never
+  repeated here. The caller's own retries go through the same choice.
+
+With one address nothing is asked and nothing is repeated.
+
+Players reach GameService through the proxy, which must do the same: keep a
+client on one process while it answers, ask for readiness, send a request that
+found no connection to another process, and repeat only a `GET` that was cut off.
+[Deployment](DEPLOYMENT.md#the-production-like-stack) has the settings for Caddy.
+
+### Which Calls May Be Repeated
+
+A call that was cut off may have been committed with only its answer lost. Every
+call therefore names a `RepeatRule`, and the default is never:
+
+| Rule | Calls | Why a second one is safe |
+| --- | --- | --- |
+| `Read` | Worker: readiness, durable corpses at start, quest drops, opening a corpse, the quest log. SocialService: name lookup, session checks | It changes nothing |
+| `OperationId` | Worker: Mob corpses, live loot, corpse changes, player deaths, arrow batches, item and quest operations | The operation id is claimed in the transaction that does the work, so the repeat waits for the first one and gets [its stored result](#item-transactions), or does the work when the first one rolled back |
+| `Idempotent` | Worker: registry heartbeat, going offline, session comparison, checkpoint, session release, look, ability bar, action bar. SocialService: confirmed changes, block filters | It sets a state and names the runtime, revision or sequence that it is for, so the second one finds it done, and a late one is refused as stale |
+| `Never` | Worker: the consumption of a join ticket. SocialService: the consumption of a social ticket | A ticket works once, and only the first answer carries the session's token |
+
+A test in each caller pins the rule of every call, so a new call fails until
+someone has decided it.
+
+The same holds for a repeat that the caller makes itself after a timeout: a
+death, an arrow batch, a kill credit or a Mob corpse goes again with the
+operation id and the request it had, whichever process answers.
+
+### What A Stop Costs
+
+- **Orderly.** The process says `stopping` and serves on for its
+  [drain](#orderly-shutdown). The callers and the proxy notice within one to
+  three seconds, finish what they had there, and send the rest elsewhere. No
+  call fails.
+- **Killed.** The calls that were under way there are cut off. Those that may be
+  repeated go to another process at once, and their transactions had rolled back
+  or committed. What fails is what may not be repeated:
+  - A join whose ticket was being consumed fails with
+    `auth_service_unavailable`. A reconnect tries again by itself with a new
+    ticket. From character select the player sees the message and presses Enter
+    World again.
+  - A changing request of a client, such as a login, a registration, a new
+    character or a request for a join ticket, is answered with a gateway error
+    by the proxy, and the client says that the service did not answer. Whether
+    it was done shows when the player tries again.
+- **A machine that goes away without closing anything.** The calls under way
+  wait until the process has missed a readiness check, about 3 seconds. Those that
+  may be repeated then go on, and the others fail at the caller's timeout, 5
+  seconds for a worker. PostgreSQL ends the transactions of that machine after
+  `Database:AbandonedTransactionSeconds`, 10, and its idle connections after 30
+  seconds, so a row lock that it held is free again after at most 10 seconds.
+- **A process that freezes and goes on.** It may finish a call that the caller
+  has long repeated elsewhere. An item operation is safe: while the frozen one
+  holds the operation, the other process rolls back, and the worker takes that
+  as an unknown outcome and asks again with the same operation id. A heartbeat
+  cannot bring back a runtime that went offline. What has no such fence is a
+  whole bar or look of a character: if the player changed it again meanwhile,
+  the older one may be stored last and shows at the next login. That takes a
+  freeze of seconds in the middle of the first change, and a client that timed
+  out could cause the same with one process.
+
+A worker only counts GameService as [unavailable](#gameservice-outage) when its
+heartbeat reaches none of the processes, so its players notice nothing.
+
+### Connections To PostgreSQL
+
+Each process has a pool of `Database:MaximumPoolSize`, 64. When one of them stops,
+the others get its calls, not its connections. So size the processes for the load
+with one fewer, and give PostgreSQL `max_connections` for all of them together,
+with room for SocialService, a migration and an operator. A process that starts
+where the running ones can open more than PostgreSQL allows logs a warning with
+the numbers.
+
+Several processes do not make the database faster. They let one stop, and they
+share the work outside the database. [Stack Stress
+Testing](STACK_STRESS_TESTING.md#one-and-two-gameservice-processes) has the
+measurements.
+
+What may start and migrate beside a running process is in
+[GameService Modules](GAME_SERVICE_MODULES.md#beside-a-running-process).
 
 ## Shard Discovery And Placement
 
@@ -842,6 +974,12 @@ alive costs one row per Shard however many players it holds.
   heartbeat registers again and gets the next epoch, which ends all of them,
   and releases them right after it committed. A replacement of the runtime and
   a worker that goes offline end the lease and release the sessions too.
+- A runtime that went offline, by itself or because another worker took its
+  Shard, never registers again: GameService answers `worker_runtime_changed`.
+  Its last heartbeat can be under way in one GameService process while another
+  one takes it offline, and would otherwise hold the Shard for 30 seconds for a
+  worker that is gone. A restarted worker is a new runtime and registers at
+  once.
 - The heartbeat's answer names the epoch and `sessionLeaseSeconds`. The worker
   counts the lease from the moment it sent the request, on the monotonic clock,
   so neither the database's clock nor a step of the host's wall clock moves it.
@@ -1986,7 +2124,8 @@ instance of SocialService reads them; a second one would need notes of its own.
 
 SocialService reads `Social:ServiceKey` (shared only with GameService,
 at least 32 characters), `Social:GameServiceBaseUrl` (default
-`http://localhost:5000`) and `ConnectionStrings:Social` (dedicated
+`http://localhost:5000`, or [several](#which-process-a-call-goes-to) separated
+by `;`) and `ConnectionStrings:Social` (dedicated
 PostgreSQL login, pool limit 24). `/health/live` checks the process and
 `/health/ready` probes its database. It applies its migrations on startup.
 In Development only, `GET /health/game` tests an authenticated session
@@ -3632,8 +3771,8 @@ PostgreSQL validation path without disabling the distributed rate limit, and
 included: readiness neither probes nor lists Redis, so a Redis that is down cannot
 take out of rotation a GameService that never talks to it. A deployment without
 Redis acceleration has no session cache, so every authenticated request reads
-PostgreSQL, and its authentication rate limits count per instance, not across
-instances; it needs no Redis for anything else.
+PostgreSQL, and its authentication rate limits count per process, not across
+processes; it needs no Redis for anything else.
 
 Logout, manual revocation, and login replacement write a session-id tombstone
 before committing the PostgreSQL revocation, then delete the cached token key.
@@ -3685,7 +3824,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `ConnectionStrings:Postgres`, `ConnectionStrings:Redis` | from `.env` | Required. The PostgreSQL connection must name host, database, username, and password; GameService connects with the application name `Mmorpg.GameService`. Outside Development neither password may be empty or a placeholder, as [Hosts, Secrets, And Passwords Outside Development](#hosts-secrets-and-passwords-outside-development) describes |
+| `ConnectionStrings:Postgres`, `ConnectionStrings:Redis` | from `.env` | Required. The PostgreSQL connection must name host, database, username, and password; GameService connects with the application name `Mmorpg.GameService/<service contract version>/<process id>`, by which the processes [see each other](GAME_SERVICE_MODULES.md#beside-a-running-process). Outside Development neither password may be empty or a placeholder, as [Hosts, Secrets, And Passwords Outside Development](#hosts-secrets-and-passwords-outside-development) describes |
 | `AllowedHosts` | `*` in `appsettings.Development.json`, none otherwise | The host names that requests may name, separated by `;`; outside Development it is required and must not contain `*`, `0.0.0.0`, or `[::]`, which allow any host |
 | `Http:TrustedProxies` | empty | The proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` count, IP addresses and networks such as `10.0.0.0/8` separated by `;` or `,`; empty ignores both headers, as [The Client's Address](#the-clients-address) describes |
 | `Http:ForwardLimit` | `1` | How many `X-Forwarded-For` entries from the right count, one per trusted proxy in the chain, 1 to 10 |
@@ -3696,7 +3835,8 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Database:RunMigrationsOnStartup` | `true` in the Development environment, `false` otherwise | Apply the migrations, the seeds, and the topology at startup. When false, the `migrate` command does it, and a start refuses a database with a pending migration or seed change; a database that a newer release migrated, with nothing else pending, only logs a warning, as [Running Migrations](GAME_SERVICE_MODULES.md#running-migrations) describes |
 | `Database:MigrationLockTimeoutMilliseconds` | `5000` | How long a statement of a migration in a transaction waits for a table lock that other sessions hold before the migration fails and applies nothing, 100 to 600,000. It does not apply to the wait for the migration lock, which never times out, nor to a statement that has its lock |
 | `Database:MigrationCommandTimeoutSeconds` | `300` | How long the SQL of a migration in a transaction may run before it is cancelled and the migration applies nothing, 1 to 86,400. The connection's own command timeout, 30 seconds by default, does not apply to a migration |
-| `Database:MaximumPoolSize` | `64` | Npgsql pool size of one process, at most 1,000 |
+| `Database:MaximumPoolSize` | `64` | Npgsql pool size of one process, at most 1,000. PostgreSQL must allow the pools of [all processes](#connections-to-postgresql) together |
+| `Database:AbandonedTransactionSeconds` | `10` | After how long PostgreSQL ends a transaction whose process says nothing, 0 to 3,600, so the locks of a machine that went away do not stay. It also makes PostgreSQL give up a lost connection after 30 seconds. 0 sends neither limit, which a connection proxy that refuses startup options needs |
 | `Database:MaximumPreparedStatements` | `256` | How many frequent statements each connection keeps prepared, 0 to 5,000, as [Prepared Statements](GAME_SERVICE_MODULES.md#prepared-statements) describes. 0 turns it off, which a proxy that shares server connections between transactions needs |
 | `HealthChecks:TimeoutMilliseconds` | `1000` | Timeout of each readiness probe |
 | `Redis:CommandTimeoutMilliseconds` | `2000` | How long the Redis client waits for a connection or a command's answer, 100 to 60,000 |
@@ -3770,7 +3910,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `JoinHandshakeTimeoutSeconds` | `10` | Time for a new peer to send its join request; also LiteNetLib's disconnect timeout. It covers the wait for the join request only: a join that started is bounded by its own GameService calls, each with its call timeout, and ends in an acceptance or a rejection |
 | `NetworkPollIntervalMilliseconds` | `15` | Longest wait between transport polls, at most 1,000 |
 | `GracefulDisconnectMaximumMilliseconds` | `2000` | Longest wait for the client to acknowledge the message that says why the worker ends its connection, before the disconnect, from 1 to the `JoinHandshakeTimeoutSeconds` that is also LiteNetLib's disconnect timeout, as [Realtime UDP Transport](#realtime-udp-transport) describes |
-| `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5000`, `5` | GameService address and HTTP timeout |
+| `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5000`, `5` | The address of GameService, or of [all its processes](#which-process-a-call-goes-to) separated by `;`, and the HTTP timeout |
 | `GameServiceSecret` | from `SIMULATION_WORKER_SERVICE_SECRET` | Worker service secret, at least 32 characters; outside Development the secret that GameService holds for this worker id in `ServiceAuthentication:SimulationWorkers:<workerId>`, never a placeholder or a published one |
 | `SessionComparisonSeconds` | `60` | How often the worker sends the list of its sessions, 10 to 60 seconds, as [Session Comparison](#session-comparison) describes |
 | `SessionReleaseMaxConcurrency` | `8` | Session releases at shutdown that run at once, at most 128 |
@@ -3871,15 +4011,15 @@ content fail before UDP admission.
   command in [Audit The Economy](LOCAL_DEVELOPMENT.md#audit-the-economy), and
   its logs and metrics in [Monitoring](MONITORING.md#gameservice).
 - Scheduled work runs in every GameService process, with no leader, so several
-  instances do the same work at once, and each kind stays safe in its own way.
+  processes do the same work at once, and each kind stays safe in its own way.
   Every retention batch has a statement timeout, a lock timeout, and
-  `skip locked` row selection, so two instances never delete the same row or
+  `skip locked` row selection, so two processes never delete the same row or
   wait for each other. Recovery expiry and durable corpse expiry select their due rows
   without locks, because each expiry runs as an item transaction under a
-  deterministic operation id: two instances that pick the same row run the same
+  deterministic operation id: two processes that pick the same row run the same
   id, and the item transaction's locks and its stored operation let one of them
-  change the row and the other find it done. The audit only reads, in one
-  snapshot.
+  change the row and the other find it done, which it does not count. The audit
+  only reads, in one snapshot, once per process and interval.
 - The item metrics and logs are in [Monitoring](MONITORING.md#logs).
 
 ## Not Yet Implemented

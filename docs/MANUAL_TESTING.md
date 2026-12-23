@@ -806,6 +806,43 @@ Expected result:
   account is still in the world. A character stays for a short while after it
   leaves; try again in a moment.`, and works once the count has ended.
 
+### One Of Two GameService Processes Goes Away
+
+Stop a running local stack, start it with two GameService processes, and enter
+the World of `Local Shard 1` in the Editor with a character that has items:
+
+```powershell
+./tools/LocalStack.ps1 Stop
+./tools/LocalStack.ps1 Start -GameServices 2
+```
+
+1. Fight a wolf and move items in the Inventory while you stop the second
+   process, and start it again:
+
+   ```powershell
+   ./tools/LocalStack.ps1 Stop GameService-2
+   ./tools/LocalStack.ps1 Start GameService-2
+   ```
+
+2. Do the same with the first one, `GameService`.
+3. Kill one of them without a stop, with the process id that `./tools/LocalStack.ps1 Status`
+   prints, and start it again as above:
+
+   ```powershell
+   Stop-Process -Id <pid> -Force
+   ```
+
+4. Stop the stack with `./tools/LocalStack.ps1 Stop`. The next start has one
+   GameService again.
+
+Expected result: in every step the character stays in the World, and items, loot,
+trades and quests work without a pause or a message. The worker's log in
+`artifacts/local-stack` says that GameService at that address is stopping or not
+reachable and later that it is ready again, and never `items, trade, and quests
+are paused`. While the first process is away the client's own calls, such as a
+login or opening the bank at character select, fail, because the local client
+knows that address only.
+
 ### GameService Goes Away For A Minute
 
 Needs the stack, GameService started from its own terminal with
@@ -6165,6 +6202,21 @@ run folder holds `outage-request.json`, `outage-window.json`, and
 `game-service-2.log`, and every log entry of both services starts with its UTC
 time. A run takes about seven minutes.
 
+### One GameService Process Stops Under Load
+
+```powershell
+./tools/Test-Load.ps1 -Scenario shards-smoke -GameServices 2 -StopGameService kill -DurationSeconds 90
+./tools/Test-Load.ps1 -Scenario playing-smoke -GameServices 2 -StopGameService orderly -DurationSeconds 90
+```
+
+Expected result: the script starts two GameService processes, and 20 s into the
+steady interval it kills or stops the first one and starts it again 20 s later.
+Both runs pass with no failed call. The output names the calls that went to the
+other process and the longest time an operation took meanwhile, and every rule
+reads `pass`, among them `game_service_stop_longest_ms`, `item_invariant_violations`
+and, in the second run, `worker_heartbeat_failures`. In the second run every bot stays
+joined. A run takes about four minutes.
+
 ### Bots That Play
 
 ```powershell
@@ -7148,8 +7200,8 @@ with Docker Desktop running. It can run beside the local development stack.
    docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env ps --all
    ```
 
-   Expect `postgres`, `redis`, `game-service`, `social-service`,
-   `simulation-worker` and `proxy` to be healthy. The one-shot jobs
+   Expect `postgres`, `redis`, `game-service`, `game-service-2`,
+   `social-service`, `simulation-worker` and `proxy` to be healthy. The one-shot jobs
    `migrate` and `social-init` should have exited successfully. Only the
    proxy's `8443` and the worker's `28015/udp` are published on `127.0.0.1`.
 
@@ -7174,7 +7226,10 @@ with Docker Desktop running. It can run beside the local development stack.
    minute of movement over UDP for three players, the leaves, and the logouts; the worker routes
    answer `401 invalid_service_credentials`, the Development routes answer `404`, and a forged
    `X-Forwarded-For` is limited as one client. Then the `audit` command of the GameService image
-   reports `The economy is consistent.` with exit code 0. The stop part shows the hold player told
+   reports `The economy is consistent.` with exit code 0. Then `game-service stop`,
+   `game-service-2 stop`, `game-service kill` and `game-service-2 kill` say how long each GameService
+   was away, and `no question unanswered` names
+   the longest wait of a player meanwhile, well below a second. The stop part shows the hold player told
    `server_shutdown`, GameService answering `503 stopping` through the proxy before it goes, the
    worker's last checkpoint, no error in any log, and exit code 0 for every container. The script
    ends with `Result: every one of <n> checks passed`, and `docker ps` lists no container of the

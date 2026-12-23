@@ -51,7 +51,7 @@ development.
 | `Telemetry:OtlpEndpoint` | empty | OTLP gRPC endpoint of the collector, such as `http://127.0.0.1:4317`. Empty disables export. Only scheme, host, and port are accepted. |
 | `Telemetry:MetricExportIntervalSeconds` | `10` | Metric export interval, 1 to 300 seconds. The local Prometheus forgets a series 30 seconds after its last sample, so keep this at 15 seconds or less with the local stack. |
 | `Telemetry:TraceSampleRatio` | `1.0` | Share of new traces that are kept, 0 to 1. A trace started by a sampled caller is always kept, so a worker operation and the GameService request and database commands it causes stay together. |
-| `Telemetry:ServiceInstanceId` | host name or worker id | Overrides the Prometheus `instance` label, 1 to 128 letters, digits, `-`, `_`, `.`, or `:`. GameService defaults to the lowercase host name and SimulationWorker to its `SimulationWorkerId`, so a restarted process continues its series. Two GameService replicas on one host must set different values. |
+| `Telemetry:ServiceInstanceId` | host name or worker id | Overrides the Prometheus `instance` label, 1 to 128 letters, digits, `-`, `_`, `.`, or `:`. GameService defaults to the lowercase host name and SimulationWorker to its `SimulationWorkerId`, so a restarted process continues its series. Two GameService processes that share a host name must set different values, or their series mix. |
 | `Simulation:MetricsIntervalSeconds` | `15` | GameService only: how often the Shard gauges re-read the shard list, 1 to 3600 seconds. |
 
 The OpenTelemetry resource of each process carries `service.namespace=mmorpg`,
@@ -304,6 +304,20 @@ describes, and when the worker holds its registration back:
 | `simulation_worker.game_service.call_failures` | counter | Calls that failed for a reason of the channel, labeled `route` and `reason`. `route` is the group of the call: `registry`, `session`, `join`, `checkpoint`, `item`, `corpse`, `quest`, `appearance`, `ability_bar`, or `action_bar`. `reason` is `timeout`, `unreachable` when no connection came, `server_error` for a 5xx that GameService made, `no_problem` for an error status without a code, such as a proxy's error page, `invalid_response` for a success whose body failed its validation, or `authentication` for refused credentials. A refusal of the domain, such as a taken slot, is the call working and is not counted. |
 | `simulation_worker.registry.renewals_withheld` | counter | Episodes in which the worker stopped renewing its registry lease because its realtime loop was silent for more than 5 seconds. Each also writes one error line, and any value above zero needs a restart of that worker. |
 
+The instruments of `Mmorpg.Server.ServiceEndpoints`, which count what happens
+when one of [several GameService
+processes](SERVICE_FEATURES.md#several-gameservice-processes) goes away. With one
+address nothing moves and one of one is ready:
+
+| Instrument | Type | Meaning |
+| --- | --- | --- |
+| `service.endpoints.configured` | gauge | The processes that the worker knows, labeled `service`: `GameService`. |
+| `service.endpoints.ready` | gauge | How many of them said at the last question that they are ready. |
+| `service.endpoints.moved_calls` | counter | Calls that went to another process, labeled `service` and `reason`: `not_connected` when the first one took no connection, so nothing had been sent, or `cut_off` when it lost the call and the call's rule allowed a repeat. A few at a stop are normal. |
+
+SocialService exports no telemetry. It logs when a process goes away and when it
+is back, with the number of calls that moved.
+
 ### GameService
 
 A GameService module declares every meter it creates in
@@ -395,6 +409,10 @@ judges the balances and the ledger as a whole.
   without tags, or `Interlocked` fields read by observable instruments.
   `RealtimeMetricsAllocationTests` measures the worker's hot-path methods with the
   production views and an exporter attached and requires zero allocated bytes.
+- A number that every GameService process reads from the database, such as the
+  Shard gauges, the corpses or a retention lag, is the same in each: take `max`
+  over the processes. A number that a process counts itself is a part: take
+  `sum`.
 - The dashboards and alert rules may only use instruments that exist: the tests
   `DashboardsAndAlertsReferenceOnlyPublished*Metrics` read every
   `simulation_worker_*` and `game_service_*` name in `observability/` and fail on
@@ -642,7 +660,7 @@ look before it becomes critical.
 
 | Alert | Severity | Fires when |
 | --- | --- | --- |
-| `GameServiceDown` | critical | GameService sent no telemetry for two minutes. |
+| `GameServiceDown` | critical | No GameService process sent telemetry for two minutes. |
 | `SimulationWorkerDown` | critical | No SimulationWorker sent telemetry for two minutes. |
 | `ShardOffline` | critical | A Shard is offline in the shard list for one minute. |
 | `ShardNearCapacity` | warning | A Shard is above 90 percent of its player capacity for five minutes. |
@@ -658,6 +676,7 @@ look before it becomes critical.
 | `ItemTransactionFailures` | warning | An item transaction failed with an unexpected error in the last five minutes. |
 | `ItemTransactionTimeouts` | warning | An item transaction hit its lock or transaction timeout in the last five minutes. |
 | `RedisFailures` | warning | GameService could not reach Redis in the last five minutes. |
+| `GameServiceProcessMissing` | warning | A worker has found one of several GameService processes not ready for two minutes. Players notice nothing while another one answers, but nothing is left when that one stops too. |
 | `WorkerLostGameService` | critical | A worker has had no answer from GameService for a minute, by `simulation_worker.game_service.available` or by the age of its last registry heartbeat above 45 seconds: durable actions are paused, and the worker stops itself after its outage tolerance. |
 | `AbandonedDurableOperations` | critical | A worker gave up a durable operation that never committed in the last ten minutes, which is lost progress; its error line names the operation id. |
 | `DurableActionsRefused` | warning | A worker refuses durable player actions at more than one every ten seconds for five minutes, because GameService does not answer. |

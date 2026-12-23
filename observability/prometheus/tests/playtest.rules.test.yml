@@ -274,6 +274,38 @@ tests:
             exp_annotations:
               summary: The worker w1 has had no answer from GameService for more than a minute, so items, trade, and quests are paused for its players, and it stops by itself once its outage tolerance has passed.
 
+  - name: One of two GameService processes that stays away alerts, a replaced one does not
+    interval: 15s
+    input_series:
+      - series: 'service_endpoints_configured{job="mmorpg/simulation-worker", instance="w1", service="GameService"}'
+        values: '2x60'
+      - series: 'service_endpoints_ready{job="mmorpg/simulation-worker", instance="w1", service="GameService"}'
+        values: '2x8 1x3 2x20 1x28'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GameServiceProcessMissing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: GameServiceProcessMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: GameService
+            exp_annotations:
+              summary: Only 1 of the GameService processes that the workers know is ready, so nothing is left to take over when it stops too.
+
+  - name: A single GameService process never counts as missing
+    interval: 15s
+    input_series:
+      - series: 'service_endpoints_configured{job="mmorpg/simulation-worker", instance="w1", service="GameService"}'
+        values: '1x40'
+      - series: 'service_endpoints_ready{job="mmorpg/simulation-worker", instance="w1", service="GameService"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: GameServiceProcessMissing
+        exp_alerts: []
+
   - name: A worker whose heartbeat is old alerts even before it counts GameService as unavailable
     interval: 15s
     input_series:

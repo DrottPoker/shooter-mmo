@@ -1352,7 +1352,10 @@ A migrate-and-seed, which the `migrate` command and a start with
 `Database:RunMigrationsOnStartup` run, first takes a second advisory lock,
 `7104202611180900`, as a session lock on a connection of its own outside the
 pool, so a pool of one connection still has its connection for the work, and
-holds it until its last seed is written. So two processes never migrate and seed at the
+holds it until its last seed is written. A process that finds it taken asks again
+every 250 ms and logs once that it waits. It never waits inside one statement,
+because that statement would hold a snapshot, and a concurrent index build of
+the other process waits for every older snapshot. So two processes never migrate and seed at the
 same time, and a build that waited for a newer release reads that release's
 ids when its turn comes and refuses, as
 [Rolling Back A Release](#rolling-back-a-release) describes, instead of seeding
@@ -1395,6 +1398,40 @@ run first drops an invalid index of that name with `drop index concurrently`
 and builds it again, and keeps a valid one that a run built before it stopped.
 `MigrationHistoryTests` pins a migration outside a transaction with its index
 name.
+
+### Beside A Running Process
+
+`migrate` and a start may happen while [other GameService
+processes](SERVICE_FEATURES.md#several-gameservice-processes) serve the same
+database, of the same release or of the one that this one replaces. PostgreSQL
+says which ones: every connection carries the name
+`Mmorpg.GameService/<service contract version>/<process id>`, so a process that
+stopped or crashed is gone from the list at once. `GameServicePeers` reads it and
+refuses, before anything is applied or seeded:
+
+- a running process of another service contract version, since each would refuse
+  the workers of the other,
+- any running process when a seeder that sets `ReplacesRunningCatalog` would
+  change something, which are the item and quest catalogs: the running processes
+  and the workers go on with the catalogs they started with,
+- any running process when an `IRunningCatalogCheck` finds a live worker with
+  other content than this build that no seeder mirrors, which is the ability
+  catalog: every join to that worker would be refused,
+- any running process when `DevelopmentSimulationBots:Enabled` is true, because
+  the [development bots](ACTIVE_SIMULATION_BOTS.md) live in the memory of one.
+
+The message names the processes and the reason. A new seeder sets
+`ReplacesRunningCatalog` when a process or a worker reads at start what it
+writes, and content that no seeder mirrors gets a check. A running `audit`
+counts as a process, so a refused `migrate` is run again after it. The check protects against a mistake and not against a race: nobody may
+start an old build while a new one migrates.
+
+Two processes that start together take turns: one migrates and seeds, and the
+other finds nothing to do. A process that only waits its turn uses the name
+`Mmorpg.GameService.Startup` and is not taken for one that serves.
+
+A process that runs while a newer release migrates the database finds out before
+its next economy audit, and pauses the audit as a start on such a database does.
 
 ### Rolling Back A Release
 

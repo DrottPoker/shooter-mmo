@@ -172,6 +172,22 @@ SocialService. The second command rebuilds it and checks the connection.
 ./tools/LocalStack.ps1 Start Social
 ```
 
+One GameService is the default. To try what happens when one of
+[several](SERVICE_FEATURES.md#several-gameservice-processes) goes away, start a
+second one on port 5001 with the same database, then stop and start either of
+them. The workers and SocialService learn both addresses when they start, so
+stop a running stack first.
+
+```powershell
+./tools/LocalStack.ps1 Start -GameServices 2
+./tools/LocalStack.ps1 Stop GameService-2
+./tools/LocalStack.ps1 Start GameService-2
+```
+
+The client calls the first process only, so with that one stopped the World
+goes on, while logins and character select wait for it. The second one belongs to
+the stack until it is stopped, and Status and Stop include it.
+
 See [Stop The Services](#stop-the-services) before switching to manual
 processes or restarting after changes to GameService or the workers.
 
@@ -426,9 +442,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-DeployStack.ps1
 
 Expected result: the script builds the smoke test tool, starts the stack, joins one player who
 stays in the world, runs the player path for half a minute of movement, runs the `audit` command of
-the GameService image against what the players did, stops the stack in order,
+the GameService image against what the players did, stops and restarts one GameService process and
+kills the other while the first player stays in the world, stops the stack in order,
 and prints one line per check. It ends with `Result: every one of <n> checks passed` and exit
-code 0 after about two minutes, and leaves nothing running. Its logs, one file per service and
+code 0 after about four minutes, and leaves nothing running. Its logs, one file per service and
 one for each part of the test, are in `artifacts/deploy-smoke/<timestamp>`. The checks are in
 [The Smoke Test](DEPLOYMENT.md#the-smoke-test). `-KeepRunning` runs the player path only and
 leaves the stack up, `-RemoveVolumes` removes the volumes when it ends, `-NoBuild` and
@@ -442,7 +459,7 @@ Stop the stack in order, as [Update A Deployment](DEPLOYMENT.md#update-a-deploym
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Stop-DeployStack.ps1
 ```
 
-Expected result: the proxy and the worker stop first, then GameService, then PostgreSQL and
+Expected result: the proxy and the worker stop first, then both GameService processes, then PostgreSQL and
 Redis, and the containers and the network are removed. The PostgreSQL data and the proxy's
 certificate authority stay in their volumes, so the next start continues where this one ended.
 `-RemoveVolumes` also deletes them, which is every account and character of the stack. Every
