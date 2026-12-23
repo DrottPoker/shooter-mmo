@@ -222,12 +222,12 @@ tests separate from the population verdict.
   that the runner schedules like the server tasks. Draft limits and curves
   come from the [calibration targets](#calibration-targets) and the
   development workstation.
-- [ ] **16d. Load GameService like a game with several full Shards.** All
+- [x] **16d. Load GameService like a game with several full Shards.** All
   Shards share one GameService, PostgreSQL and Redis, but every run so far
-  has a single Shard. Simulate the other ones: send the calls that full
+  had a single Shard. Simulate the other ones: send the calls that full
   workers and their players would send, on schedule also when answers are
   late, without simulating their Worlds. Include the session check that every
-  client repeats, which no load run sends today. Score the response times and
+  client repeats, which no load run sent before. Score the response times and
   fail a run that loses a session lease or an operation. Choose the number of
   Shards from what the reference computer can generate validly. This comes
   before the freeze in 16c.

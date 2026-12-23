@@ -294,6 +294,11 @@ public sealed class StressLoadPlanTests
 
         Assert.Equal(name, plan.Scenario);
         Assert.Contains("--quality-boundary", plan.GeneratorArguments);
+        if (!plan.NeedsWorker)
+        {
+            return;
+        }
+
         Assert.Equal(plan.WorkerPerformancePath, plan.WorkerEnvironment["SimulationWorker__PerformanceReportPath"]);
         // Every shipped scenario can be judged: its steady interval holds the worker intervals
         // that the tick rules need.
@@ -367,6 +372,11 @@ public sealed class StressLoadPlanTests
         {
             var scenario = LoadShipped(name!);
             var plan = Plan(scenario);
+            if (!plan.NeedsWorker)
+            {
+                return;
+            }
+
             Assert.Equal("Development", plan.WorkerEnvironment["DOTNET_ENVIRONMENT"]);
             Assert.Equal("false", plan.WorkerEnvironment["DevelopmentItemInteractions__GlobalBankAndRecoveryAccess"]);
             Assert.Equal(

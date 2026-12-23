@@ -17,8 +17,9 @@ start admission immediately by default.
 ## Purpose
 
 `tools/StackStressGenerator` is the repeatable load harness for the realtime
-stack. It has two explicit modes so SimulationWorker capacity can be measured
-separately from account, placement, session, GameService, and PostgreSQL load.
+stack. It has three explicit modes so SimulationWorker capacity can be measured
+separately from account, placement, session, GameService, and PostgreSQL load,
+and that load for more Shards than one computer can run.
 `tools/Test-Load.ps1` runs a scenario with it from start to finish and judges
 it, as [Run A Scenario](#run-a-scenario) describes.
 
@@ -26,6 +27,7 @@ it, as [Run A Scenario](#run-a-scenario) describes.
 | --- | :---: | :---: | :---: | --- |
 | `worker-only` | No | No | Yes | Isolate SimulationWorker hotspots and capacity |
 | `full-stack` | Yes | Yes | Yes | Measure the complete login-to-game lifecycle and shared stack pressure |
+| `game-service` | Yes | Yes | No | Load GameService as several full Shards do, as [Game-service Mode](#game-service-mode) describes |
 
 Mode selects the stack boundary. Workload selects what every admitted client
 does after joining:
@@ -38,8 +40,9 @@ does after joining:
 | `loot-hotspot` | `full-stack` | Yes | Stand at the shared corpse | Contend on one player's corpse with deposit and partial loot |
 | `mixed-gameplay` | `full-stack` | Yes | Step back and forth beside the corpse | Combine movement, inventory relocation, corpse deposit, and corpse loot |
 | `playing` | `full-stack` | Yes | Planned walks over the World, like players | Play like players in roles: fight Mobs, loot them, die and recover, gather resource nodes, trade at the vendor, and walk, as [Playing Workload](#playing-workload) describes |
+| `shards` | `game-service` | Yes | None | Send the calls of whole Shards and their players on a schedule |
 
-Both modes run independent headless LiteNetLib clients through the real join,
+The two modes with a worker run independent headless LiteNetLib clients through the real join,
 movement, snapshot, entity lifecycle, simulation-session, and graceful-leave
 paths. Each bot owns an independent UDP endpoint, and the clients use LiteNetLib
 manual polling, so the harness does not create one transport thread per bot.
@@ -224,6 +227,115 @@ routes only to create each bot's initial items and, for the loot workloads, the
 shared durable corpse, which one extra fixture account sets up before the ramp.
 The measured gameplay operations never call those routes.
 
+### Game-service Mode
+
+All Shards of a game share one GameService, one PostgreSQL and one Redis. This
+mode loads those three as several full Shards would, without running a World.
+
+```text
+StackStressGenerator
+  synthetic Shards, as SimulationWorkers --- service HTTP APIs ---> GameService ---> PostgreSQL
+  their players, as clients             ---- player HTTP APIs ---> GameService ---> Redis
+
+SimulationWorker: not running
+UDP bots: none
+```
+
+Run the small tooling check, 2 Shards of 50 players, in about 100 seconds:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Load.ps1 -Scenario shards-smoke
+```
+
+It ends with exit code 0, and the output has one `Call` line for every kind of
+the table below, with a count above 0 and no failure.
+
+**Scenario.** It has `description` and `worldId` as every
+[scenario](#scenarios) and these properties. It takes no `shardId`, `network`,
+`workerSettings` or `gameServiceSettings`, because the mode measures
+GameService with the limits it has.
+
+| Property | Meaning |
+| --- | --- |
+| `mode`, `workload` | `game-service` and `shards`, which go together |
+| `shards` | Synthetic Shards, 1 to 10 |
+| `playersPerShard` | Players of each Shard, at most the worker's own `SimulationWorker:MaxConnections` |
+| `rampSeconds` | The time over which all players join, evenly |
+| `perPlayer` | `sessionCheckIntervalSeconds`, and per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out |
+| `generator` | `duration-seconds`, which is required, `seed`, `http-concurrency` for the characters before the ramp and the releases after the run, `http-timeout-seconds`, `worker-wait-seconds` and `report-interval-seconds`. The number of players is the product of the scenario's own numbers, so `bots` and `-Bots` are refused |
+
+**What runs.** The plan adds one Shard to `Simulation:Topology:Shards` of
+GameService for each synthetic one, `stress-shard-1` and on, and uses the
+shared development worker secret. Unlike full-stack mode it raises no rate
+limit. The generator then:
+
+1. Writes the accounts and their login sessions into the database with SQL,
+   with one password hash for all of them. A login costs a password hash, and
+   [login bursts](#burst-scenarios) measure that. The guards of
+   [Full-stack Database Safety](#full-stack-database-safety) apply, and this
+   write also refuses any database but `shooter_mmo_stack_stress_test` and one
+   that already holds an account.
+2. Registers every Shard, and starts its loops at its own offset, as workers
+   that started at different times.
+3. Creates every player's character and its one sword.
+4. Lets the players join over the ramp, with a real join ticket and proof.
+5. Measures the steady interval, which starts when the last player joined.
+6. Waits for the calls that are still open, releases every session with its
+   final state, and signs off every Shard.
+
+| Call | Sent as | When |
+| --- | --- | --- |
+| `registry_heartbeat` | worker | `RegistryHeartbeatSeconds` of the worker |
+| `session_heartbeat` | worker | `SimulationSessionHeartbeatSeconds`, in the worker's batches and concurrency |
+| `checkpoint` | worker | `CharacterCheckpointSeconds`, with every character of the Shard |
+| `character_create`, `kit` | client | Once per player, before the ramp |
+| `join_ticket`, `join_consume`, `quest_log_read` | client, worker, worker | Once per player, in the ramp |
+| `session_check` | client | Every `sessionCheckIntervalSeconds`, each player at its own offset |
+| `item_move`, `mob_loot_grant` | worker | At random times with the scenario's average rate. A player has one item operation open at a time |
+| `item_state_read` | client | At random times, and after an item operation whose outcome is unknown |
+| `session_release`, `worker_offline` | worker | Once per session and Shard, after the run |
+
+The worker's calls go through the worker's own `GameServiceClient`, and its
+intervals, batches and timeouts are read from its checked-in
+`Config/appsettings.json`, so a change there changes this load too. The same
+seed gives the same schedule. The mode sends nothing that a World decides:
+quest actions, vendors, deaths, and corpses are not in it. A failed call is
+not sent again, while a worker repeats a failed heartbeat or release, so a run
+that already fails offers somewhat less than real workers would.
+
+**Open loop.** Every call has a time when it is due, whatever the earlier ones
+do, so a slow GameService meets the same load. Response time counts from when
+the call was due and includes the wait for a worker's batch limit or for the
+player's item operation before it. Percentiles hold the calls that were due in
+the steady interval; failures count over the whole run. A call without an
+answer when the run ends is a failure of its kind, with the code `unanswered`.
+A failed call counts with at least 5 seconds, as long as a worker waits, so
+refusing players at once never looks faster than serving them.
+On Windows the generator runs at high priority, because it stands for machines
+that do not share a processor with GameService. It needs less than one.
+
+**Evidence.** `shards` in `generator-report.json` and in `summary.json` has
+the calls, failures, failure codes, p50, p95, p99 and maximum of every kind,
+the lost leases, and how late the generator sent. The process, PostgreSQL and
+Redis numbers are those of full-stack mode. Numbers that only a worker or a UDP
+bot gives are left out, never zero.
+
+**Verdict.** The mode has its own limits file,
+`tools/load/shards-quality-boundary.json`, which the plan picks instead of the
+default one. Its `mode` property selects these rules, and neither file can
+judge a run of the other modes.
+
+| Rule | Limit | Why |
+| --- | --- | --- |
+| `unexpected_call_failures` | 0 over the run | A refused, timed out or unanswered call is lost work |
+| `lost_session_leases` | 0 | A player whose session loses its lease is thrown out. Counts the sessions that a heartbeat answer named without a lease, and those that PostgreSQL held released, expired, missing, or not renewed for two heartbeat intervals and one timeout, 25 s, when the steady interval ended |
+| `deadlocks`, `item_invariant_violations`, `service_log_errors` | 0 | As in the [Quality Boundary](#quality-boundary); there is no fixture loot, so the item rule is the economy audit |
+| `generator_send_lateness_p99_ms` | p99 <= 16.67 ms over the calls due in the steady interval | A [validity](#validity) rule, with the limit of the bots' poll lateness: a generator that sends late offers another load. A call that was due and never sent fails the rule by itself. `shards-smoke` measured 0.8 ms on 2026-12-23 |
+
+The rules do not judge response times; the [benchmark](BENCHMARK.md#scoring)
+scores them. `-Integrated`, `-RecoverySeconds` and
+`-Network` need a worker and are refused.
+
 ### Chat Workload
 
 Every bot tries a Shard message every 30 seconds, staggered across 500
@@ -357,8 +469,9 @@ The script:
    with `StackStressGenerator plan`, which validates the scenario and the
    quality boundary file and returns every setting below.
 2. Refuses to start when another process uses a port the run needs: TCP 5500
-   and UDP 27025 in full-stack mode, TCP 5099 and UDP 27016 in worker-only
-   mode, and under a [network profile](#load-runs-under-a-network-profile) the
+   and UDP 27025 in full-stack mode, only TCP 5500 in
+   [game-service mode](#game-service-mode), TCP 5099 and UDP 27016 in
+   worker-only mode, and under a [network profile](#load-runs-under-a-network-profile) the
    proxy's UDP 27035 or 27026, so it never meets a stack it did not start.
 3. Builds SimulationWorker, GameService in full-stack mode, and the network
    impairment proxy under a network profile, in Release.
@@ -380,6 +493,7 @@ The script:
    until it listens. In full-stack mode it starts GameService and waits for
    `/health/ready`, then starts the worker and waits until it listens on UDP
    and its Shard is online.
+   In game-service mode it starts GameService alone.
    In worker-only mode it starts the generator first, because the generator is
    the worker's authority, and then the worker; no container and no
    GameService run.
@@ -581,9 +695,12 @@ A scale scenario has `description`, `scaleFrom` and `bots`. It can also
 override `pollThreads` (1 to 16) to keep the generator on schedule. It
 inherits all other settings from a regular scenario in the same folder.
 The source name has no path or extension. Scale scenarios
-cannot inherit from each other. The tiers `playing-200`,
+cannot inherit from each other or from a `game-service` scenario. The tiers `playing-200`,
 `playing-250`, `playing-400`, `playing-600`, `playing-750`, `playing-1000`,
 `playing-1250`, `playing-1500` and `playing-2000` share `playing-500`.
+
+The properties of a `game-service` scenario are in
+[Game-service Mode](#game-service-mode). Every other regular scenario has these:
 
 | Property | Meaning |
 | --- | --- |
@@ -625,6 +742,8 @@ cannot inherit from each other. The tiers `playing-200`,
 | `login-burst-2000` | full-stack `inventory` | `login-burst` with 2,000 accounts, a full Shard that logs in again at once |
 | `logout-burst` | full-stack `inventory` | 20 bots that move items in their inventories, 90 s steady, and a [logout burst](#burst-scenarios) of 500 logged-in accounts 10 s into it, each with 60 s to end logged out |
 | `outage-60s` | full-stack `playing` | `playing-100` with a [GameService outage](#gameservice-outage-scenario): 60 s into the steady interval GameService stops, and it starts again 60 s after the stop |
+| `shards-smoke` | game-service `shards` | 2 synthetic Shards of 50 players, all joined over 10 s, 30 s steady; a tooling check of [Game-service Mode](#game-service-mode) |
+| `shards-5x2000`, `shards-10x2000` | game-service `shards` | 5 and 10 full Shards of 2,000 players, 100 joining per second, 180 s steady; the [scored tasks](BENCHMARK.md#server-tasks) of GameService |
 
 The tier scenarios use seed `1337`, three-second inventory and four-second
 corpse operations, and a ten-second metrics interval; their results are in
@@ -830,7 +949,8 @@ own verdict, not a parameter.
 
 ### What The Script Sets
 
-The plan sets these for every run; `-Plan` prints them, with the secrets
+The plan sets these for every run with a worker, and
+[Game-service Mode](#game-service-mode) says what it sets without one; `-Plan` prints them, with the secrets
 masked. The local secrets and the connection string are the test values that
 `docker-compose.stack-stress.yml` and this document use.
 
@@ -1919,7 +2039,8 @@ generator knows exactly once, with the rule's unit; an unknown rule, a missing
 rule, a wrong unit, or an unknown property is an error. A rule that cannot be
 evaluated, such as a tick rule without the worker's performance file, fails and
 says why in its note; a rule that does not apply, such as a PostgreSQL rule in
-worker-only mode, passes and says so.
+worker-only mode, passes and says so. A
+[game-service](#game-service-mode) run has rules and a limits file of its own.
 
 | Rule | Limit | Why |
 | --- | --- | --- |
@@ -3013,6 +3134,25 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     time, so the budget and the size of a record decide the rate, not the
     processor. The longest single phase runs that remain are combat, up to
     56 ms and 42 ms without its garbage collection pause.
+18. **GameService stops serving between 10,000 and 20,000 players.** Open.
+    With 10,000 players in 5 Shards on 2026-12-23 nothing failed, but the
+    slowest item moves waited: p95 505 and 1,776 ms and p99 837 and 2,095 ms
+    in two runs of 60 seconds, against p95 36 and 81 ms and p99 48 and 177 ms
+    with 5,000 players. That is the edge on this computer: of four runs of 180
+    seconds, while other programs used 1.3 to 3 processors on average, one lost
+    nothing, with p95 1,167 ms, and the others lost 1,213, 78,794 and 94,624
+    calls. Joining towards 20,000, the queue grew without end from
+    about 9,000 players and the first calls failed near 13,000. 15,734 joined,
+    73,184 calls failed, and 6,196 sessions were not renewed, because session
+    heartbeats wait for the same connections. No item was lost or duplicated.
+    An item move runs its statements one after the other, about twenty
+    different ones in samples of what PostgreSQL was working on, and holds
+    one of GameService's 64 database connections all that time: up to 60 of
+    them sat inside a transaction between two statements. No statement is
+    prepared, so PostgreSQL plans each one every time. At 10,000 players it
+    used about 11 processors and the whole computer 20 of 24, so more
+    connections alone would not help. Whether planning or the statements
+    themselves cost the most is not measured.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
@@ -3072,12 +3212,12 @@ dotnet run --project tools/StackStressGenerator -- --help
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--mode` | `worker-only` | `worker-only` or `full-stack` |
-| `--workload` | `lifecycle` | `lifecycle`, `chat`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`. Only `lifecycle` and `chat` support `worker-only`. |
+| `--mode` | `worker-only` | `worker-only`, `full-stack`, or `game-service` |
+| `--workload` | `lifecycle` | `lifecycle`, `chat`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`. Only `lifecycle` and `chat` support `worker-only`. `shards` goes with `game-service` and with no other mode |
 | `--authority-url` | `http://127.0.0.1:5099` | Loopback URL of the worker-only in-memory authority |
 | `--game-service-url` | `http://127.0.0.1:5000` | Loopback URL of the full-stack GameService |
 | `--postgres-connection-string` | `STACK_STRESS_POSTGRES` | Full-stack metrics and safety connection; prefer the variable |
-| `--confirm-disposable-database` | none | The exact disposable database name, required in full-stack mode |
+| `--confirm-disposable-database` | none | The exact disposable database name, required in every mode with a database |
 | `--run-id` | random | 1 to 12 ASCII letters or digits in the names of the full-stack accounts and characters |
 | `--http-timeout-seconds` | `30` | Full-stack HTTP timeout |
 | `--http-concurrency` | `32` | Concurrent full-stack account lifecycles, 1 to 512 |
@@ -3088,7 +3228,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--fleet-id`, `--node-id` | `local-fleet`, `local-node-1` | Worker-only: the identity the worker must register |
 | `--shard-id` | `local-shard-2` | The Shard the bots join |
 | `--world-id` | `development-world-1` | The World that Shard must run |
-| `--worker-secret` | random | Worker-only: the ephemeral worker secret, at least 32 characters |
+| `--worker-secret` | random | Worker-only: the ephemeral worker secret, at least 32 characters. Game-service mode reads its secret from `SIMULATION_WORKER_SERVICE_SECRET` alone |
 | `--game-service-process-id` | none | Full-stack: the id of the `Mmorpg.GameService` process to measure; the run fails when no process with that name runs under the id. Without it, the generator measures the one GameService process it finds by name, and none when several run |
 | `--worker-process-id` | none | The id of the `Mmorpg.SimulationWorker` process to measure; the run fails when no process with that name runs under the id. Without it, the generator picks in worker-only mode the worker process whose start lies closest to the start the worker reported to its authority, within two minutes, and in full-stack mode the one worker process it finds by name, and none when several run |
 | `--bots` | `100` | Total bots, 1 to 10,000 |
@@ -3110,7 +3250,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--summary-output` | none | Also writes the summary of [Baselines](#baselines) |
 | `--scenario-name`, `--source-commit`, `--source-tree-dirty` | none | The scenario, commit, and `true` or `false` for the summary |
 | `--authority-hold-seconds` | `0` | Worker-only: how long the in-memory authority stays up at most after the report, until `Ctrl+C` |
-| `--scenario-file` | none | `playing`: the load scenario whose `playing` section the bots play; the workload needs it |
+| `--scenario-file` | none | `playing`: the load scenario whose `playing` section the bots play. `shards`: the load scenario itself. Both workloads need it |
 | `--world-data-path` | `WorldData/Worlds` below the generator's output | `playing`: the World data folder, laid out as the worker's, whose collision the bots plan on and whose manifest gives the spawn and the places the walkers stay in; the build copies the checked-in manifests and collision there |
 | `--item-catalog-path` | `WorldData/Items/core.item-catalog.json` below the output | `playing`: the compiled item catalog the bots read like a client |
 | `--actor-catalog-path` | `WorldData/Actors/core.actor-catalog.json` below the output | `playing`: the compiled actor catalog the bots read like a client |

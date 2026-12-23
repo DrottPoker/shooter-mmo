@@ -203,7 +203,8 @@ try {
     }
 
     # Which processes are the measurement's own: 1 the engine, 2 its service, 3 the open Editor
-    # of the project, 4 another program that got the number of the service's ended parent.
+    # of the project, 4 another program that got the number of the service's ended parent, 5 and
+    # 6 Docker with its network bridge, 7 a wsl.exe of the user.
     & {
         $begin = [DateTime]::new(2026, 1, 1)
         function Get-CimInstance([string]$Class, [string[]]$Property, [string]$Filter) {
@@ -211,11 +212,12 @@ try {
                     ProcessId = $id; ParentProcessId = $parent; Name = $name; CreationDate = $begin.AddMinutes($minute)
                     ExecutablePath = ""; CommandLine = "$name -projectPath $root" } }
             $editor = & $process 3 0 "Unity.exe" 0
-            if ($Filter) { $editor } else { (& $process 1 0 "engine.exe" 1), (& $process 2 1 "service.exe" 2), $editor, (& $process 4 2 "other.exe" 0) }
+            if ($Filter) { $editor } else { (& $process 1 0 "engine.exe" 1), (& $process 2 1 "service.exe" 2), $editor, (& $process 4 2 "other.exe" 0),
+                (& $process 5 0 "com.docker.backend.exe" 0), (& $process 6 5 "wsl.exe" 1), (& $process 7 0 "wsl.exe" 1) }
         }
         $own = { param($editor) (Get-MeasurementProcessIds $root 1 $editor).Keys | Sort-Object }
-        Assert-Equal "An open Editor is another program for the benchmark" "1 2" "$(& $own $false)"
-        Assert-Equal "An open Editor that starts the player belongs to the measurement" "1 2 3" "$(& $own $true)"
+        Assert-Equal "An open Editor is another program for the benchmark" "1 2 5 6" "$(& $own $false)"
+        Assert-Equal "An open Editor that starts the player belongs to the measurement" "1 2 3 5 6" "$(& $own $true)"
     }
 
     # The end of the monitor, with and without the times of the load.

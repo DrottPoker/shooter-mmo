@@ -192,7 +192,7 @@ internal sealed class LoadRunner(string root, string folder)
     {
         while (await output.ReadLineAsync() is { } line)
         {
-            var match = Regex.Match(line, @"^(?:  \| (Bots joined [0-9]+, joining [0-9]+, failed [0-9]+);|\[client\] (.+)$)");
+            var match = Regex.Match(line, @"^(?:  \| (Bots joined [0-9]+, joining [0-9]+, failed [0-9]+|[0-9]+/[0-9]+ players joined);|\[client\] (.+)$)");
             if (match.Success)
             {
                 Console.WriteLine(match.Groups[1].Value + match.Groups[2].Value);

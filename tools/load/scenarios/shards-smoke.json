@@ -1,0 +1,19 @@
+{
+  "description": "GameService, PostgreSQL, and Redis under two synthetic Shards of 50 players each, without a worker or UDP bots. It proves that the game-service mode works, not a load. The rates are those that playing-1000 measured, except the item state reads: 0.007 a minute would give no read in most runs this short.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 2,
+  "playersPerShard": 50,
+  "rampSeconds": 10,
+  "perPlayer": {
+    "sessionCheckIntervalSeconds": 5,
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.2
+  },
+  "generator": {
+    "duration-seconds": 30,
+    "seed": 1337
+  }
+}

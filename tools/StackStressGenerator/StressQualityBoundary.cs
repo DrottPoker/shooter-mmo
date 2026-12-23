@@ -91,8 +91,11 @@ public sealed class StressQualityBoundary
     // short for its fifths to tell growth from warm-up and garbage collection.
     public static readonly TimeSpan MemoryRuleMinimumSteady = TimeSpan.FromMinutes(10);
 
-    private StressQualityBoundary(IReadOnlyList<StressQualityRule> rules, IReadOnlyList<StressLogAllowance> logAllowances)
+    private readonly bool forShards;
+
+    private StressQualityBoundary(IReadOnlyList<StressQualityRule> rules, IReadOnlyList<StressLogAllowance> logAllowances, bool forShards)
     {
+        this.forShards = forShards;
         Rules = rules;
         LogAllowances = logAllowances;
     }
@@ -103,8 +106,20 @@ public sealed class StressQualityBoundary
     public IReadOnlyList<StressLogAllowance> LogAllowances { get; }
 
     // How long after GameService was ready the worker may notice the return; the outage's log
-    // window ends there.
-    public double OutageReturnLimitSeconds => Rules.Single(rule => rule.Rule == "outage_return_seconds").Limit;
+    // window ends there. The game-service mode has no outage and no such rule.
+    public double OutageReturnLimitSeconds => forShards ? 0d : Rules.Single(rule => rule.Rule == "outage_return_seconds").Limit;
+
+    // A boundary judges the modes it was written for: the game-service mode has rules of its own.
+    public void RequireMode(StressRunMode mode) => RequireMode(StressGeneratorOptions.FormatMode(mode));
+
+    private void RequireMode(string mode)
+    {
+        if (forShards != (mode == ShardsScenario.Mode))
+        {
+            throw new StressGeneratorOptionException(
+                $"The quality boundary {(forShards ? $"is for {ShardsScenario.Mode} mode" : $"has no rules for {ShardsScenario.Mode} mode")}, so it cannot judge a {mode} run.");
+        }
+    }
 
     public static StressQualityBoundary Load(string path)
     {
@@ -138,8 +153,15 @@ public sealed class StressQualityBoundary
         {
             var root = document.RootElement;
             StrictJson.RequireObject(root, source, "the file");
-            StrictJson.RequireOnly(root, source, "the file", "description", "rules");
+            StrictJson.RequireOnly(root, source, "the file", "description", "mode", "rules");
             StrictJson.RequireString(root, "description", source, "the file");
+            var forShards = root.TryGetProperty("mode", out _);
+            if (forShards && StrictJson.RequireString(root, "mode", source, "the file") != ShardsScenario.Mode)
+            {
+                throw Invalid(source, $"only {ShardsScenario.Mode} mode has a quality boundary of its own.");
+            }
+
+            var knownRules = forShards ? ShardsQualityRules.KnownRules : KnownRules;
             if (!root.TryGetProperty("rules", out var rulesElement)
                 || rulesElement.ValueKind != JsonValueKind.Array)
             {
@@ -162,7 +184,7 @@ public sealed class StressQualityBoundary
                     StrictJson.RequireOnly(element, source, "a rule", "rule", "limit", "unit", "description");
                 }
 
-                if (!KnownRules.TryGetValue(name, out var known))
+                if (!knownRules.TryGetValue(name, out var known))
                 {
                     throw Invalid(source, $"the rule '{name}' is unknown.");
                 }
@@ -192,13 +214,13 @@ public sealed class StressQualityBoundary
                     StrictJson.RequireString(element, "description", source, $"the rule '{name}'")));
             }
 
-            var missing = KnownRules.Keys.Where(name => rules.All(rule => rule.Rule != name)).ToArray();
+            var missing = knownRules.Keys.Where(name => rules.All(rule => rule.Rule != name)).ToArray();
             if (missing.Length > 0)
             {
                 throw Invalid(source, $"the rules {string.Join(", ", missing)} are missing.");
             }
 
-            return new StressQualityBoundary(rules, allowances);
+            return new StressQualityBoundary(rules, allowances, forShards);
         }
     }
 
@@ -254,10 +276,11 @@ public sealed class StressQualityBoundary
     public StressVerdict Evaluate(StressRunReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
+        RequireMode(report.Configuration.Mode);
         var entries = Rules
             .Select(rule => JudgeUnderNetwork(rule, Measure(rule.Rule, report), report.Network) with
             {
-                Validity = ValidityRules.Contains(rule.Rule)
+                Validity = ValidityRules.Contains(rule.Rule) || rule.Rule == ShardsQualityRules.SendLateness
             })
             .ToArray();
         return new StressVerdict(
@@ -302,7 +325,7 @@ public sealed class StressQualityBoundary
 
     private static StressVerdictEntry Judge(StressQualityRule rule, Measurement measurement)
     {
-        var kind = KnownRules[rule.Rule].Kind;
+        var kind = (KnownRules.TryGetValue(rule.Rule, out var known) ? known : ShardsQualityRules.KnownRules[rule.Rule]).Kind;
         var comparison = kind == StressRuleKind.Maximum ? "<=" : ">=";
         if (measurement.NotApplicable)
         {
@@ -327,8 +350,14 @@ public sealed class StressQualityBoundary
 
     private static Measurement Measure(string rule, StressRunReport report)
     {
+        if (ShardsQualityRules.Measure(rule, report.Shards) is { } shardsMeasurement)
+        {
+            return shardsMeasurement;
+        }
+
         var worker = report.WorkerPerformance;
         var fullStack = report.Configuration.Mode == "full-stack";
+        var hasDatabase = fullStack || report.Configuration.Mode == ShardsScenario.Mode;
         return rule switch
         {
             "simulation_tick_p99_ms" => worker is null
@@ -375,7 +404,7 @@ public sealed class StressQualityBoundary
                 : report.Postgres is { } postgres
                     ? Measurement.Of(postgres.MaximumExpiredUnreleasedSimulationSessions, "the most seen in one sample")
                     : Measurement.Missing("no PostgreSQL samples."),
-            "deadlocks" => !fullStack
+            "deadlocks" => !hasDatabase
                 ? Measurement.Skip("no PostgreSQL in worker-only mode")
                 : report.Postgres is { } deadlockSource
                     ? Measurement.Of(
@@ -440,7 +469,7 @@ public sealed class StressQualityBoundary
                     recovery,
                     Invariant($"{outage.BotsWithDurableSuccessAfterReturn} bots committed a durable action after their available notice"))
                 : Measurement.Missing("no durable action committed after GameService was ready.")),
-            "item_invariant_violations" => !fullStack
+            "item_invariant_violations" => !hasDatabase
                 ? Measurement.Skip("no durable items in worker-only mode")
                 : report.Postgres?.ItemInvariants is { } invariants
                     ? MeasureItemInvariants(invariants)
@@ -718,7 +747,7 @@ public sealed class StressQualityBoundary
         return new StressGeneratorOptionException($"The quality boundary '{source}' is invalid: {problem}");
     }
 
-    private sealed record Measurement(double? Value, string? Note, bool NotApplicable)
+    internal sealed record Measurement(double? Value, string? Note, bool NotApplicable)
     {
         public static Measurement Of(double value, string? note) => new(value, note, false);
 

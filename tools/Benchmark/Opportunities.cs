@@ -110,7 +110,7 @@ internal static class Opportunities
     // A missed count is lost or wrong work. A missed time or rate is slow work.
     private static FindingKind Kind(string cause) =>
         ClientEvidence.Metrics.ContainsKey(cause) || LiveEvidence.Metrics.ContainsKey(cause) ||
-        LoadEvidence.BurstMetrics.ContainsKey(cause) ||
+        LoadEvidence.BurstMetrics.ContainsKey(cause) || ShardsEvidence.Metrics.ContainsKey(cause) ||
         // The live checks end in their unit.
         Regex.IsMatch(cause, @"\Aplayer\.\w+(Ms|Percent)\z") ||
         StressQualityBoundary.KnownRules.TryGetValue(cause, out var rule) && rule.Unit != "count"
@@ -209,6 +209,13 @@ internal static class Opportunities
         {
             measured.Add($"{task.Id}: {Number(bytes.Median)} KiB sent per player and second");
             hypotheses.Add($"{task.Id}: the snapshot byte budget or density may defer updates. Check the paired replication layouts.");
+        }
+        else if (metric.StartsWith("item_move_", StringComparison.Ordinal) &&
+            task.Metrics.TryGetValue("detail.gameService.cpuCores", out var cores) &&
+            task.Metrics.TryGetValue("detail.db.maximumIdleInTransactionConnections", out var held))
+        {
+            measured.Add($"{task.Id}: GameService used {Number(cores.Median)} processors, and up to {Number(held.Maximum)} database connections sat inside a transaction between two statements");
+            hypotheses.Add($"{task.Id}: item moves wait for a free database connection when most of the pool is held like that. Fewer statements per move free them sooner.");
         }
         else if (metric == "frame_p95_ms" && task.Metrics.TryGetValue("detail.gpuP95Ms", out var gpu))
         {

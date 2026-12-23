@@ -6,7 +6,11 @@ namespace Mmorpg.Tools.StackStressGenerator;
 public enum StressRunMode
 {
     WorkerOnly,
-    FullStack
+    FullStack,
+
+    // GameService, PostgreSQL, and Redis under the calls of synthetic Shards and their players,
+    // without a SimulationWorker or UDP.
+    GameService
 }
 
 public enum StressWorkloadProfile
@@ -16,7 +20,8 @@ public enum StressWorkloadProfile
     LootHotspot,
     MixedGameplay,
     Chat,
-    Playing
+    Playing,
+    Shards
 }
 
 public sealed record StressGeneratorOptions(
@@ -93,6 +98,9 @@ public sealed record StressGeneratorOptions(
     // The playing section of that scenario.
     public PlayingScenario? Playing { get; init; }
 
+    // The shards workload: the synthetic Shards and players of that scenario.
+    public ShardsScenario? Shards { get; init; }
+
     // Where the bots read the World's collision, laid out as the worker's World data folder.
     public string WorldDataPath { get; init; } = DefaultWorldDataPath;
 
@@ -154,6 +162,9 @@ public sealed record StressGeneratorOptions(
     public const string PostgresConnectionEnvironmentVariable = "STACK_STRESS_POSTGRES";
     public const string FixtureSecretEnvironmentVariable = "STACK_STRESS_FIXTURE_SECRET";
 
+    // The game-service mode's worker secret, by the name that GameService and the worker read.
+    public const string WorkerSecretEnvironmentVariable = "SIMULATION_WORKER_SERVICE_SECRET";
+
     public static StressGeneratorOptions Parse(string[] args, string workingDirectory)
     {
         return Parse(args, workingDirectory, Environment.GetEnvironmentVariable);
@@ -180,8 +191,15 @@ public sealed record StressGeneratorOptions(
                 "Inventory, loot, and playing workload profiles require --mode full-stack because synthetic worker-only sessions cannot mutate durable items or fight.");
         }
 
+        if ((mode == StressRunMode.GameService) != (workload == StressWorkloadProfile.Shards))
+        {
+            throw new StressGeneratorOptionException(
+                $"--mode {ShardsScenario.Mode} and --workload {ShardsScenario.Workload} go together.");
+        }
+
         var scenarioFile = OptionalPath(values, "scenario-file", workingDirectory);
         PlayingScenario? playing = null;
+        ShardsScenario? shards = null;
         if (workload == StressWorkloadProfile.Playing)
         {
             if (scenarioFile is null)
@@ -193,6 +211,12 @@ public sealed record StressGeneratorOptions(
             playing = StressLoadScenario.Load(scenarioFile).Playing
                 ?? throw new StressGeneratorOptionException(
                     $"The scenario '{scenarioFile}' has no playing section.");
+        }
+        else if (workload == StressWorkloadProfile.Shards)
+        {
+            shards = (scenarioFile is null ? null : StressLoadScenario.Load(scenarioFile).Shards)
+                ?? throw new StressGeneratorOptionException(
+                    $"The {ShardsScenario.Workload} workload requires --scenario-file with a {ShardsScenario.Mode} scenario.");
         }
         else if (scenarioFile is not null)
         {
@@ -232,19 +256,20 @@ public sealed record StressGeneratorOptions(
         }
         else
         {
+            var modeName = mode == StressRunMode.FullStack ? "Full-stack" : "Game-service";
             postgresConnectionString = GetOptional(values, "postgres-connection-string")
                 ?? environment(PostgresConnectionEnvironmentVariable);
             if (string.IsNullOrWhiteSpace(postgresConnectionString))
             {
                 throw new StressGeneratorOptionException(
-                    $"Full-stack mode requires --postgres-connection-string or {PostgresConnectionEnvironmentVariable}.");
+                    $"{modeName} mode requires --postgres-connection-string or {PostgresConnectionEnvironmentVariable}.");
             }
 
             confirmedDisposableDatabase = GetOptional(values, "confirm-disposable-database");
             if (string.IsNullOrWhiteSpace(confirmedDisposableDatabase))
             {
                 throw new StressGeneratorOptionException(
-                    "Full-stack mode requires --confirm-disposable-database with the exact stress database name.");
+                    $"{modeName} mode requires --confirm-disposable-database with the exact stress database name.");
             }
 
             if (workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat))
@@ -259,7 +284,20 @@ public sealed record StressGeneratorOptions(
             }
         }
 
-        var botCount = ParseInt(values, "bots", 100, 1, MaximumBotCount);
+        if (mode == StressRunMode.GameService)
+        {
+            workerSecret = environment(WorkerSecretEnvironmentVariable)?.Trim();
+            if (workerSecret is not { Length: >= 32 })
+            {
+                throw new StressGeneratorOptionException(
+                    $"Game-service mode requires {WorkerSecretEnvironmentVariable} with at least 32 characters.");
+            }
+        }
+
+        // The players of the synthetic Shards are the scenario's, however many bots a worker takes.
+        var botCount = shards is null
+            ? ParseInt(values, "bots", 100, 1, MaximumBotCount)
+            : ParseInt(values, "bots", shards.Players, shards.Players, shards.Players);
         var sessionValidationRequestsPerBot = ParseInt(
             values,
             "session-validation-requests-per-bot",
@@ -361,6 +399,7 @@ public sealed record StressGeneratorOptions(
             AuthorityHoldSeconds = ParseInt(values, "authority-hold-seconds", 0, 0, 3600),
             ScenarioFilePath = scenarioFile,
             Playing = playing,
+            Shards = shards,
             WorldDataPath = OptionalPath(values, "world-data-path", workingDirectory) ?? DefaultWorldDataPath,
             ItemCatalogPath = OptionalPath(values, "item-catalog-path", workingDirectory) ?? DefaultItemCatalogPath,
             ActorCatalogPath = OptionalPath(values, "actor-catalog-path", workingDirectory) ?? DefaultActorCatalogPath,
@@ -514,11 +553,13 @@ public sealed record StressGeneratorOptions(
         StackStressGenerator
 
         Drives headless LiteNetLib bots through worker-only or full-stack account,
-        placement, session, join, movement, item, loot, and leave flows.
+        placement, session, join, movement, item, loot, and leave flows, or GameService alone
+        with the calls of several full Shards.
 
         Options:
-          --mode <worker-only|full-stack>   Run mode. Default: worker-only
-          --workload <profile>              lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, or playing. Default: lifecycle
+          --mode <worker-only|full-stack|game-service> Run mode. Default: worker-only
+          --workload <profile>              lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, playing, or, with
+                                            game-service only, shards. Default: lifecycle
           --authority-url <url>             Loopback authority URL. Default: http://127.0.0.1:5099
           --game-service-url <url>          Full-stack GameService URL. Default: http://127.0.0.1:5000
           --postgres-connection-string <cs> Full-stack metrics and safety connection. Prefer STACK_STRESS_POSTGRES.
@@ -562,6 +603,7 @@ public sealed record StressGeneratorOptions(
           --authority-hold-seconds <s>      Worker-only: keep the authority up after the report for
                                             at most this long, until Ctrl+C. Default: 0
           --scenario-file <path>            Playing: the load scenario whose playing section the bots play.
+                                            Shards: the load scenario with the Shards, players, and rates.
           --world-data-path <dir>           Playing: the World data folder whose collision the bots plan on.
                                             Default: the copy below the generator's output
           --item-catalog-path <path>        Playing: the compiled item catalog. Default: the copy below the output
@@ -716,8 +758,9 @@ public sealed record StressGeneratorOptions(
         {
             "worker-only" => StressRunMode.WorkerOnly,
             "full-stack" => StressRunMode.FullStack,
+            ShardsScenario.Mode => StressRunMode.GameService,
             _ => throw new StressGeneratorOptionException(
-                "--mode must be either worker-only or full-stack.")
+                $"--mode must be worker-only, full-stack, or {ShardsScenario.Mode}.")
         };
     }
 
@@ -731,8 +774,9 @@ public sealed record StressGeneratorOptions(
             "loot-hotspot" => StressWorkloadProfile.LootHotspot,
             "mixed-gameplay" => StressWorkloadProfile.MixedGameplay,
             "playing" => StressWorkloadProfile.Playing,
+            ShardsScenario.Workload => StressWorkloadProfile.Shards,
             _ => throw new StressGeneratorOptionException(
-                "--workload must be lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, or playing.")
+                $"--workload must be lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, playing, or {ShardsScenario.Workload}.")
         };
     }
 
@@ -742,6 +786,7 @@ public sealed record StressGeneratorOptions(
         {
             StressRunMode.WorkerOnly => "worker-only",
             StressRunMode.FullStack => "full-stack",
+            StressRunMode.GameService => ShardsScenario.Mode,
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
     }
@@ -756,6 +801,7 @@ public sealed record StressGeneratorOptions(
             StressWorkloadProfile.LootHotspot => "loot-hotspot",
             StressWorkloadProfile.MixedGameplay => "mixed-gameplay",
             StressWorkloadProfile.Playing => "playing",
+            StressWorkloadProfile.Shards => ShardsScenario.Workload,
             _ => throw new ArgumentOutOfRangeException(nameof(workload))
         };
     }

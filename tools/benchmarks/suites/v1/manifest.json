@@ -31,12 +31,17 @@
     {
       "name": "simulation",
       "area": "server",
-      "weight": 80
+      "weight": 50
     },
     {
       "name": "accounts",
       "area": "server",
       "weight": 20
+    },
+    {
+      "name": "shards",
+      "area": "server",
+      "weight": 30
     },
     {
       "name": "rendering",
@@ -122,6 +127,55 @@
         { "value": 120, "points": 0 }
       ],
       "category": "accounts"
+    },
+    {
+      "name": "item_move_p95_ms",
+      "unit": "ms",
+      "weight": 45,
+      "lowerIsBetter": true,
+      "limit": 150,
+      "curve": [
+        { "value": 16.67, "points": 100 },
+        { "value": 40, "points": 85 },
+        { "value": 80, "points": 70 },
+        { "value": 150, "points": 50 },
+        { "value": 400, "points": 25 },
+        { "value": 1000, "points": 10 },
+        { "value": 5000, "points": 0 }
+      ],
+      "category": "shards"
+    },
+    {
+      "name": "item_move_p99_ms",
+      "unit": "ms",
+      "weight": 35,
+      "lowerIsBetter": true,
+      "limit": 300,
+      "curve": [
+        { "value": 33.34, "points": 100 },
+        { "value": 80, "points": 85 },
+        { "value": 150, "points": 70 },
+        { "value": 300, "points": 50 },
+        { "value": 800, "points": 25 },
+        { "value": 2000, "points": 10 },
+        { "value": 5000, "points": 0 }
+      ],
+      "category": "shards"
+    },
+    {
+      "name": "session_check_p99_ms",
+      "unit": "ms",
+      "weight": 20,
+      "lowerIsBetter": true,
+      "limit": 250,
+      "curve": [
+        { "value": 10, "points": 100 },
+        { "value": 50, "points": 80 },
+        { "value": 250, "points": 50 },
+        { "value": 1000, "points": 15 },
+        { "value": 5000, "points": 0 }
+      ],
+      "category": "shards"
     },
     {
       "name": "frame_p95_ms",
@@ -219,7 +273,7 @@
       "id": "server.smoke",
       "category": "simulation",
       "difficulty": 1,
-      "weight": 5,
+      "weight": 8,
       "scenario": "smoke",
       "network": "none",
       "seeds": [1337],
@@ -235,7 +289,7 @@
       "id": "server.playing-500",
       "category": "simulation",
       "difficulty": 2,
-      "weight": 5,
+      "weight": 8,
       "scenario": "playing-500",
       "network": "none",
       "seeds": [1337],
@@ -251,7 +305,7 @@
       "id": "server.playing-1000",
       "category": "simulation",
       "difficulty": 3,
-      "weight": 15,
+      "weight": 24,
       "scenario": "playing-1000",
       "network": "none",
       "seeds": [1337],
@@ -267,7 +321,7 @@
       "id": "server.playing-1500",
       "category": "simulation",
       "difficulty": 4,
-      "weight": 30,
+      "weight": 18,
       "scenario": "playing-1500",
       "network": "none",
       "seeds": [1337],
@@ -283,7 +337,7 @@
       "id": "server.battle-500",
       "category": "simulation",
       "difficulty": 5,
-      "weight": 15,
+      "weight": 24,
       "scenario": "battle-500",
       "network": "none",
       "seeds": [1337],
@@ -299,7 +353,7 @@
       "id": "server.playing-2000",
       "category": "simulation",
       "difficulty": 6,
-      "weight": 30,
+      "weight": 18,
       "scenario": "playing-2000",
       "network": "none",
       "seeds": [1337],
@@ -325,6 +379,38 @@
       "timeoutSeconds": 900,
       "dependsOn": [],
       "activity": ["joined", "completed", "burst"],
+      "quick": false
+    },
+    {
+      "id": "server.shards-5x2000",
+      "category": "shards",
+      "difficulty": 4,
+      "weight": 50,
+      "scenario": "shards-5x2000",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 180,
+      "repetitions": 3,
+      "timeoutSeconds": 900,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "itemMoves", "sessionChecks"],
+      "quick": false
+    },
+    {
+      "id": "server.shards-10x2000",
+      "category": "shards",
+      "difficulty": 6,
+      "weight": 50,
+      "scenario": "shards-10x2000",
+      "network": "none",
+      "seeds": [1337],
+      "warmupSeconds": 2,
+      "durationSeconds": 180,
+      "repetitions": 3,
+      "timeoutSeconds": 1200,
+      "dependsOn": [],
+      "activity": ["joined", "completed", "itemMoves", "sessionChecks"],
       "quick": false
     },
     {

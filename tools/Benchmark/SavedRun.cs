@@ -217,7 +217,7 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
             return false;
         }
         return Regex.IsMatch(name, @"(Ms|[mM]s\.(p\d+|average|maximum)|cpuCores|cpuMsPerPlayerSecond|MiB|Megabytes|KiBPerPlayerSecond|QueuePeak|stallsOver50Ms)$" +
-            @"|phaseMsPerSecond\.|[bB]ytes(OutPerBot|PerPlayer)PerSecond$") ? true : null;
+            @"|phaseMsPerSecond\.|callP9[59]Ms\.|[bB]ytes(OutPerBot|PerPlayer)PerSecond$") ? true : null;
     }
 
     private static decimal ToDecimal(double value) =>

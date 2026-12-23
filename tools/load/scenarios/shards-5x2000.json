@@ -1,0 +1,19 @@
+{
+  "description": "GameService, PostgreSQL, and Redis under five full Shards, 10,000 players, without a worker or UDP bots. The players join at 100 per second and send calls at the rates that playing-1000 measured.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 5,
+  "playersPerShard": 2000,
+  "rampSeconds": 100,
+  "perPlayer": {
+    "sessionCheckIntervalSeconds": 5,
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.007
+  },
+  "generator": {
+    "duration-seconds": 180,
+    "seed": 1337
+  }
+}

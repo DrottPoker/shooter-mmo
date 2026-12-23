@@ -36,6 +36,9 @@ public sealed record StressLoadScenario(
     // The GameService outage that tools/Test-Load.ps1 makes during the steady interval, or null.
     public StressOutageScenario? Outage { get; init; }
 
+    // The synthetic Shards and their players of the game-service mode.
+    public ShardsScenario? Shards { get; init; }
+
     // The generator options a scenario may set. Endpoints, identities, secrets, and output paths
     // belong to the plan.
     public static readonly IReadOnlySet<string> GeneratorOptions = new HashSet<string>(StringComparer.Ordinal)
@@ -121,6 +124,12 @@ public sealed record StressLoadScenario(
                 }
 
                 var original = ReadFile(Path.Combine(Path.GetDirectoryName(source)!, template + ".json"), allowScale: false);
+                if (original.Mode == StressRunMode.GameService)
+                {
+                    throw new StressGeneratorOptionException(
+                        $"'{source}': a {ShardsScenario.Mode} scenario sets its players itself, so none can scale it.");
+                }
+
                 var scaledGenerator = new Dictionary<string, int>(original.Generator, StringComparer.Ordinal) { ["bots"] = count };
                 if (root.TryGetProperty("pollThreads", out var threads))
                 {
@@ -138,6 +147,13 @@ public sealed record StressLoadScenario(
                     Description = StrictJson.RequireString(root, "description", source, "the scale scenario"),
                     Generator = scaledGenerator
                 };
+            }
+
+            if (root.TryGetProperty("mode", out var modeElement)
+                && modeElement.ValueKind == JsonValueKind.String
+                && modeElement.GetString() == ShardsScenario.Mode)
+            {
+                return ShardsScenario.ParseScenario(name, root, source);
             }
 
             StrictJson.RequireOnly(
@@ -161,7 +177,7 @@ public sealed record StressLoadScenario(
                 "worker-only" => StressRunMode.WorkerOnly,
                 "full-stack" => StressRunMode.FullStack,
                 var other => throw new StressGeneratorOptionException(
-                    $"'{source}': the mode '{other}' is neither worker-only nor full-stack.")
+                    $"'{source}': the mode '{other}' is neither worker-only nor full-stack nor {ShardsScenario.Mode}.")
             };
             var workload = StrictJson.RequireString(root, "workload", source, "the scenario") switch
             {
@@ -228,7 +244,7 @@ public sealed record StressLoadScenario(
                 outage = StressOutageScenario.Parse(outageElement, source);
             }
 
-            var generator = ReadGenerator(root, source);
+            var generator = ReadGenerator(root, source, GeneratorOptions, ["bots", "duration-seconds"]);
             var workerSettings = ReadSettings(root, "workerSettings", source);
             var gameServiceSettings = ReadSettings(root, "gameServiceSettings", source);
             if (mode == StressRunMode.WorkerOnly && gameServiceSettings.Count > 0)
@@ -256,7 +272,11 @@ public sealed record StressLoadScenario(
         }
     }
 
-    private static Dictionary<string, int> ReadGenerator(JsonElement root, string source)
+    internal static Dictionary<string, int> ReadGenerator(
+        JsonElement root,
+        string source,
+        IReadOnlySet<string> allowed,
+        IReadOnlyList<string> requiredOptions)
     {
         if (!root.TryGetProperty("generator", out var element) || element.ValueKind != JsonValueKind.Object)
         {
@@ -266,7 +286,7 @@ public sealed record StressLoadScenario(
         var values = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
-            if (!GeneratorOptions.Contains(property.Name))
+            if (!allowed.Contains(property.Name))
             {
                 throw new StressGeneratorOptionException(
                     $"'{source}': the generator option '{property.Name}' is unknown or set by the plan.");
@@ -281,7 +301,7 @@ public sealed record StressLoadScenario(
             values[property.Name] = value;
         }
 
-        foreach (var required in new[] { "bots", "duration-seconds" })
+        foreach (var required in requiredOptions)
         {
             if (!values.ContainsKey(required))
             {
@@ -368,6 +388,12 @@ public sealed record StressLoadPlan(
     // generator, or null for none.
     public StressOutagePlan? Outage { get; init; }
 
+    // False when the generator takes the worker's place, so tools/Test-Load.ps1 starts none.
+    public bool NeedsWorker { get; init; } = true;
+
+    // The rules that judge the run, which tools/Test-Load.ps1 hands to the judge.
+    public string QualityBoundaryPath { get; init; } = string.Empty;
+
     // The console format of both services in a run with an outage: every entry starts with its
     // UTC time, so the judge can tell the outage's own log lines from the others. The console
     // logger reads the formatter options only for a formatter named explicitly.
@@ -402,11 +428,11 @@ public sealed record StressLoadPlan(
         return Math.Clamp(steadySeconds / (MinimumSteadyWorkerIntervals + 1), 1, LongestMetricsIntervalSeconds);
     }
 
-    private const string PostgresConnection =
+    internal const string PostgresConnection =
         "Host=127.0.0.1;Port=56432;Database=shooter_mmo_stack_stress_test;Username=shooter_mmo_stack_stress;Password=stack_stress_local_only";
-    private const string RedisConnection = "127.0.0.1:56379";
-    private const string FullStackWorkerSecret = "stack-stress-local-worker-secret-2026";
-    private const string FixtureSecret = "stack-stress-local-fixture-secret-2026";
+    internal const string RedisConnection = "127.0.0.1:56379";
+    internal const string FullStackWorkerSecret = "stack-stress-local-worker-secret-2026";
+    internal const string FixtureSecret = "stack-stress-local-fixture-secret-2026";
 
     public static readonly IReadOnlyList<string> SensitiveNames =
     [
@@ -424,6 +450,11 @@ public sealed record StressLoadPlan(
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(request);
+        if (scenario.Mode == StressRunMode.GameService)
+        {
+            return ShardsLoadPlan.Create(scenario, request, workingDirectory);
+        }
+
         var generator = new Dictionary<string, int>(scenario.Generator, StringComparer.Ordinal);
         if (request.Seed is { } seed)
         {
@@ -475,17 +506,7 @@ public sealed record StressLoadPlan(
         var advertisedPort = networkProfile is null ? udpPort : udpPort + StressNetworkProfiles.ProxyPortOffset;
         if (fullStack)
         {
-            // The disposable stack uses the published passwords of docker-compose.stack-stress.yml,
-            // a Redis without a password, and the shared worker secret, which GameService
-            // accepts only in the Development environment, so every full-stack run uses it.
-            gameServiceEnvironment["DOTNET_ENVIRONMENT"] = "Development";
-            gameServiceEnvironment["ConnectionStrings__Postgres"] = PostgresConnection;
-            gameServiceEnvironment["ConnectionStrings__Redis"] = RedisConnection;
-            // The disposable database starts empty; the Development settings migrate it at
-            // the start already, and this keeps it so whatever they say.
-            gameServiceEnvironment["Database__RunMigrationsOnStartup"] = "true";
-            gameServiceEnvironment["SIMULATION_WORKER_SERVICE_SECRET"] = FullStackWorkerSecret;
-            gameServiceEnvironment["DevelopmentSimulationBots__Enabled"] = "false";
+            AddDisposableGameService(gameServiceEnvironment);
             // Covers the registration and login of 1,000 bots within one minute, the highest limit that
             // GameService takes. All accounts share this address, so the logins of a burst count per
             // second. Players with addresses of their own would not meet the limit.
@@ -702,11 +723,27 @@ public sealed record StressLoadPlan(
             performancePath)
         {
             WorldVariantPath = worldVariantPath,
+            QualityBoundaryPath = Path.GetFullPath(request.QualityBoundaryPath, workingDirectory),
             Network = networkProfile?.Name ?? NetworkProfile.None,
             NetworkProfilePath = networkProfilePath,
             Proxy = proxy,
             Outage = outagePlan
         };
+    }
+
+    // The disposable stack uses the published passwords of docker-compose.stack-stress.yml, a
+    // Redis without a password, and the shared worker secret, which GameService accepts only in
+    // the Development environment, so every run with a GameService uses it.
+    internal static void AddDisposableGameService(Dictionary<string, string> environment)
+    {
+        environment["DOTNET_ENVIRONMENT"] = "Development";
+        environment["ConnectionStrings__Postgres"] = PostgresConnection;
+        environment["ConnectionStrings__Redis"] = RedisConnection;
+        // The disposable database starts empty; the Development settings migrate it at the start
+        // already, and this keeps it so whatever they say.
+        environment["Database__RunMigrationsOnStartup"] = "true";
+        environment["SIMULATION_WORKER_SERVICE_SECRET"] = FullStackWorkerSecret;
+        environment["DevelopmentSimulationBots__Enabled"] = "false";
     }
 
     public string ToJson()
@@ -723,7 +760,7 @@ public sealed record StressLoadPlan(
     // GameService's database pool, the time after which it takes a silent worker offline, and its
     // retention window of item history and retention interval: its checked-in configuration,
     // unless the scenario sets them for GameService.
-    private static (int PoolSize, int HeartbeatTimeoutSeconds, int ItemHistorySeconds, int RetentionIntervalSeconds) GameServiceLimits(
+    internal static (int PoolSize, int HeartbeatTimeoutSeconds, int ItemHistorySeconds, int RetentionIntervalSeconds) GameServiceLimits(
         StressLoadScenario scenario,
         string workingDirectory)
     {

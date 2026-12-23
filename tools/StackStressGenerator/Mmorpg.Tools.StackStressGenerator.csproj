@@ -7,6 +7,9 @@
     <!-- After a full-stack run the generator runs GameService's economy audit, the same checks. -->
     <ProjectReference Include="..\..\src\Server\GameService.Characters\Mmorpg.GameService.Characters.csproj" />
     <ProjectReference Include="..\..\src\Server\GameService.Items\Mmorpg.GameService.Items.csproj" />
+    <!-- The synthetic Shards of the game-service mode call GameService through the worker's own client,
+         with the intervals of the worker's settings file, which lands in Config. -->
+    <ProjectReference Include="..\..\src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj" />
     <ProjectReference Include="..\SimulationBotClient\Mmorpg.Tools.SimulationBotClient.csproj" />
     <!-- The World variant runs the real content compilers into the run folder. -->
     <ProjectReference Include="..\ContentPipeline\Mmorpg.Tools.ContentPipeline.csproj" />
