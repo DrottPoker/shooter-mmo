@@ -3,6 +3,7 @@ using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Placement.Integration;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Social;
@@ -176,7 +177,10 @@ internal static class SocialEndpoints
         return target is null ? Results.NotFound() : Results.Ok(target);
     }
 
-    internal static async Task<IResult> Project(BlockFilter filter, NpgsqlDataSource db, CancellationToken ct)
+    // Under the account's lock, as a chat mute is: a join of the account that is on its way either
+    // reads this filter or has committed the session that the note is for.
+    internal static async Task<IResult> Project(
+        BlockFilter filter, IAccountLocks accountLocks, NpgsqlDataSource db, CancellationToken ct)
     {
         if (filter.AccountId == Guid.Empty || filter.Revision <= 0 || filter.Accounts is not { Length: <= 200 }
             || filter.Accounts.Contains(filter.AccountId) || filter.Accounts.Contains(Guid.Empty))
@@ -185,6 +189,8 @@ internal static class SocialEndpoints
         }
 
         await using var connection = await db.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await accountLocks.LockAsync(new PostgresTransactionScope(connection, transaction), filter.AccountId, ct);
         var revision = await connection.ExecuteScalarAsync<long>(new CommandDefinition($"""
             with stored as (
                 insert into social_block_filters (account_id, revision, blocked)
@@ -201,15 +207,16 @@ internal static class SocialEndpoints
                     """)}
             )
             select revision from stored;
-            """, filter, cancellationToken: ct));
+            """, filter, transaction, cancellationToken: ct));
         if (revision == 0)
         {
             revision = await connection.ExecuteScalarAsync<long>(new CommandDefinition("""
                 select revision from social_block_filters
                 where account_id = @AccountId and revision = @Revision and blocked = @Accounts;
-                """, filter, cancellationToken: ct));
+                """, filter, transaction, cancellationToken: ct));
         }
 
+        await transaction.CommitAsync(ct);
         return revision == filter.Revision ? Results.Ok() : Results.Conflict();
     }
 }

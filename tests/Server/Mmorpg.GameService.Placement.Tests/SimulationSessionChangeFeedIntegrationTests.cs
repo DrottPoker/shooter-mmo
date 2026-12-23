@@ -1,6 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
+using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Social;
 using Mmorpg.Testing;
@@ -71,14 +73,14 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
         var account = player.Registration.AccountId;
         var blocked = Guid.NewGuid();
 
-        await SocialEndpoints.Project(new BlockFilter(account, 1, [blocked]), context.DataSource, CancellationToken.None);
+        await BlockAsync(context, account, blocked);
         var filtered = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
         Assert.Equal(1, filtered.Facts.BlockRevision);
         Assert.Equal([blocked], filtered.Facts.BlockedAccounts!);
         Assert.Empty((await context.HeartbeatWorkerAsync([filtered])).SessionChanges);
 
         // The same filter again changes nothing.
-        await SocialEndpoints.Project(new BlockFilter(account, 1, [blocked]), context.DataSource, CancellationToken.None);
+        await BlockAsync(context, account, blocked);
         Assert.Empty((await context.HeartbeatWorkerAsync()).SessionChanges);
 
         Assert.Equal(0, await ChatAsync(context, "chat-mute", account.ToString(), "60", "spam"));
@@ -96,6 +98,39 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
         Assert.Equal(SimulationAccountSessionEndCodes.Replaced, replaced.Facts.AccountSessionEnded);
         Assert.Equal("spam", replaced.Facts.ChatMuteReason);
         Assert.Equal([blocked], replaced.Facts.BlockedAccounts!);
+    }
+
+    // A join that is on its way has read the block filter and not committed its session, so the
+    // block that comes now waits for it and then names the session.
+    [PostgresIntegrationFact]
+    public async Task ABlockWhileItsAccountIsJoiningReachesTheNewSession()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await JoinedPlayers.RegisterAsync(context, "blocking");
+        var account = player.Registration.AccountId;
+        var blocked = Guid.NewGuid();
+        var ticket = await JoinedPlayers.TicketAsync(context, player);
+        Task<ServiceResult<ConsumedSimulationJoinTicketResponse>> join;
+        Task block;
+        await using (var worker = await HeldRowLock.WorkerAsync(context, JoinedPlayers.WorkerId))
+        {
+            // The foreign key of the new session waits for this.
+            await worker.ExecuteAsync($"select 1 from simulation_workers where id = '{JoinedPlayers.WorkerId}' for update;");
+            join = JoinedPlayers.ConsumeAsync(context, ticket);
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsAccountHeldAsync(context, account));
+            block = BlockAsync(context, account, blocked);
+            await Task.WhenAny(join, block, Task.Delay(TimeSpan.FromSeconds(1)));
+            await worker.CommitAsync();
+        }
+
+        await block.WaitAsync(TimeSpan.FromSeconds(20));
+        var joined = await join.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True(joined.Succeeded, joined.Error?.Message);
+        Assert.Equal(0, joined.Value!.BlockRevision);
+
+        var named = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
+        Assert.Equal(joined.Value.SimulationSessionId, named.SimulationSessionId);
+        Assert.Equal([blocked], named.Facts.BlockedAccounts!);
     }
 
     // The reconnect belongs to the new account session, so the change of the one before must not
@@ -270,5 +305,14 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
             AccountSessionRevocationReason.Logout,
             CancellationToken.None);
         Assert.True(logout.Succeeded, logout.Error?.Message);
+    }
+
+    private static Task BlockAsync(PostgresIntegrationTestContext context, Guid account, Guid blocked)
+    {
+        return SocialEndpoints.Project(
+            new BlockFilter(account, 1, [blocked]),
+            context.Services.GetRequiredService<IAccountLocks>(),
+            context.DataSource,
+            CancellationToken.None);
     }
 }

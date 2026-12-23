@@ -487,6 +487,9 @@ ones that remain, together with the Shards whose worker answers.
   Shard.
 - The change is confirmed only after its check was answered. A change that was
   missed, also over a restart of either service, comes with the next request.
+- An answer names at most 1,000 changes. After a full one the next request goes
+  as soon as some of its changes are confirmed and not at the next interval, so
+  the restart of a whole region is worked off in seconds.
 - A character is shown in its Shard only while that Shard is among the ones
   that answer, so a crashed worker's players leave the lists without a check
   of each one.
@@ -497,8 +500,8 @@ ones that remain, together with the Shards whose worker answers.
 - Checks go in batches of at most 250 sessions with a cap on concurrent
   requests. A join or leave hint from the client can bring one forward.
   Repeated hints coalesce.
-- An answered request vouches for every connection without an open change. When
-  none is answered for 15 seconds, locations become unknown: friends see no
+- An answer that was not full vouches for every connection without an open
+  change. When none comes for 15 seconds, locations become unknown: friends see no
   stale Shard or invitation option, and visible accounts show as Online.
   Invisible and blocked accounts stay hidden.
 - If GameService stops answering, each connection has 45 seconds from the

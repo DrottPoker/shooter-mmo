@@ -162,8 +162,41 @@ public sealed class SimulationSessionLeaseIntegrationTests
         Assert.Equal("live", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
     }
 
-    // The worker process died and another runtime of the same worker registers: the sessions of
-    // the dead one end in the same transaction.
+    // A player clicks Enter World at the moment when the worker registers again. The join holds the
+    // old session and waits for the worker's row, and the registration, which releases that session,
+    // waits without the row, so neither fails.
+    [PostgresIntegrationFact]
+    public async Task ARegistrationThatWaitsForAnOldSessionLetsTheJoinThatHoldsItFinish()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var sessions = new[]
+        {
+            await JoinedPlayers.JoinAsync(context, "first"),
+            await JoinedPlayers.JoinAsync(context, "second")
+        }.OrderBy(session => session.SimulationSessionId).ToArray();
+        await context.ExpireSessionLeasesAsync();
+        Task<SimulationWorkerHeartbeatResponse> registration;
+        await using (var join = await HeldRowLock.SessionAsync(context, sessions[^1].SimulationSessionId))
+        {
+            registration = context.HeartbeatWorkerAsync();
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsSessionHeldAsync(context, sessions[0].SimulationSessionId));
+            Assert.False(registration.IsCompleted);
+
+            await join.ExecuteAsync(
+                $"set local lock_timeout = '10s'; select 1 from simulation_workers where id = '{WorkerId}' for no key update;");
+            await join.CommitAsync();
+        }
+
+        var registered = await registration.WaitAsync(MustFinishWithin);
+        Assert.Equal(sessions[0].SessionLeaseEpoch + 1, registered.SessionLeaseEpoch);
+        foreach (var session in sessions)
+        {
+            Assert.Equal("released", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
+        }
+    }
+
+    // The worker process died and another runtime of the same worker registers, which ends the
+    // sessions of the dead one.
     [PostgresIntegrationFact]
     public Task ANewRuntimeOfADeadWorkerEndsTheSessionsWhileTheirLeaseStillRuns()
     {

@@ -5,40 +5,47 @@ namespace Mmorpg.SocialService;
 internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGateway game,
     ILogger<SocialMaintenance> log) : BackgroundService
 {
+    // Milliseconds between two exchanges, and between two looks at which checks are due.
+    private const int ChangesInterval = 2_000;
+    private const int CheckInterval = 100;
+
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(ChangesAsync(stoppingToken), ChecksAsync(stoppingToken), FiltersAsync(stoppingToken),
             RetentionAsync(stoppingToken));
 
     // One request for all connections. GameService names a change until it is confirmed, so the
-    // exchange after a missed one, or after a restart of either service, brings it all.
+    // exchange after a missed one, or after a restart of either service, brings it all. An answer
+    // that was full may have left changes out, and the next one has room for them only once some
+    // are confirmed, which the checks of their connections do. So it goes as soon as one is, and
+    // a restart of a whole region is through in seconds instead of 1,000 accounts per interval.
     private async Task ChangesAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        do
+        while (true)
         {
+            var sent = Environment.TickCount64;
+            var full = false;
             try
             {
-                bool more;
-                do
-                {
-                    var confirmed = hub.Confirmations();
-                    var sent = Environment.TickCount64;
-                    more = hub.Learn(await game.ChangesAsync(confirmed, ct), confirmed, sent);
-                }
-                while (more);
+                var confirmed = hub.Confirmations();
+                full = hub.Learn(await game.ChangesAsync(confirmed, ct), confirmed, sent);
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
                 log.LogWarning("Social changes missed ({Failure})", error.GetType().Name);
             }
+
+            do
+            {
+                await Task.Delay(full ? CheckInterval : ChangesInterval, ct);
+            }
+            while (full && !hub.HasConfirmations && Environment.TickCount64 - sent < ChangesInterval);
         }
-        while (await timer.WaitForNextTickAsync(ct));
     }
 
     private async Task ChecksAsync(CancellationToken ct)
     {
         var pending = new List<Task>();
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(CheckInterval));
         try
         {
             while (await timer.WaitForNextTickAsync(ct))

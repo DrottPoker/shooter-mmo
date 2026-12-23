@@ -372,6 +372,17 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
     }
 
     // The changes to confirm with the next exchange.
+    public bool HasConfirmations
+    {
+        get
+        {
+            lock (sync)
+            {
+                return confirmations.Count > 0;
+            }
+        }
+    }
+
     public SocialAccountChange[] Confirmations()
     {
         lock (sync)
@@ -383,7 +394,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
 
     // Applies an exchange that was sent at the given time. A change is only a reason to check the
     // account's connection at once: the check answers what is true now, and confirms the change.
-    // Returns whether the next exchange should go at once, since this one had no room for all.
+    // Returns whether the answer was full, so GameService may know of more changes.
     public bool Learn(SocialChanges answer, SocialAccountChange[] confirmed, long sent)
     {
         lock (sync)
@@ -432,7 +443,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
             }
 
             lost &= !complete;
-            return !complete && confirmations.Count > 0;
+            return !complete;
         }
     }
 

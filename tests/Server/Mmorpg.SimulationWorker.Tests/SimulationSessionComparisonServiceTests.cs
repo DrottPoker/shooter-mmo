@@ -85,6 +85,41 @@ public sealed class SimulationSessionComparisonServiceTests
         Assert.Equal(0, worker.Sessions.PendingInvalidationCount);
     }
 
+    // GameService releases a session that the lists miss without its final state. So a session whose
+    // release has not come through stays on the list, however long that takes, and what the answer
+    // says of it changes nothing. A reconnect that took the session over goes by its own token only.
+    [Fact]
+    public async Task ASessionStaysOnTheListUntilItsReleaseEnded()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gameService = new ComparisonHandler { ReleaseAnswer = release.Task };
+        using var worker = new ComparisonWorker(gameService);
+        var playing = worker.AddSession();
+        var leaving = worker.AddSession();
+        var returning = worker.AddSession();
+        var ends = new[] { leaving, returning }
+            .Select(session => worker.Releases.ReleaseDetachedAsync(session, TestContext.Current.CancellationToken))
+            .ToArray();
+        var returned = worker.AddSession(_ => returning with { SimulationSessionToken = "reconnected", Generation = 2 });
+        gameService.Answer = _ => [Refusal(leaving)];
+
+        Assert.True(await worker.Service.CompareAsync(TestContext.Current.CancellationToken));
+
+        Assert.False(worker.Sessions.TryGet(leaving.CharacterId, out _));
+        Assert.Equal(
+            new[] { playing, leaving, returned }.Select(session => session.SimulationSessionToken).Order(),
+            gameService.Requests[0].Sessions.Select(entry => entry.SessionToken).Order());
+        Assert.Equal(0, worker.Sessions.PendingInvalidationCount);
+
+        release.SetResult();
+        await Task.WhenAll(ends);
+        gameService.Answer = _ => [];
+        Assert.True(await worker.Service.CompareAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(
+            new[] { playing, returned }.Select(session => session.SimulationSessionToken).Order(),
+            gameService.Requests[1].Sessions.Select(entry => entry.SessionToken).Order());
+    }
+
     // A refused session ends, an account session end marks its session, the mute, blocks, and item
     // state are taken over, and an item state that contradicts the stored one ends its session; none
     // of them changes what the others get.
@@ -371,9 +406,10 @@ public sealed class SimulationSessionComparisonServiceTests
             this.time = time;
             httpClient = new HttpClient(gameService) { BaseAddress = new Uri("http://game-service.test") };
             var client = new GameServiceClient(httpClient);
+            Releases = new SimulationSessionReleaseService(client, Sessions, new CharacterSessionStores());
             Service = new SimulationSessionComparisonService(
                 client,
-                new SimulationSessionReleaseService(client, Sessions, new CharacterSessionStores()),
+                Releases,
                 Sessions,
                 ItemStates,
                 new SimulationWorkerIdentity(RuntimeId, DateTime.UtcNow),
@@ -389,6 +425,8 @@ public sealed class SimulationSessionComparisonServiceTests
         public CharacterItemStateStore ItemStates { get; } = new();
 
         public SimulationSessionComparisonService Service { get; }
+
+        public SimulationSessionReleaseService Releases { get; }
 
         // A joined session at item-state revision 1.
         public ActiveSimulationSession AddSession(Func<ActiveSimulationSession, ActiveSimulationSession>? configure = null)
@@ -492,6 +530,9 @@ public sealed class SimulationSessionComparisonServiceTests
 
         public int FailuresBeforeAnswer { get; init; }
 
+        // A release is answered once this is done.
+        public Task ReleaseAnswer { get; init; } = Task.CompletedTask;
+
         // Runs when a list arrived, before the answer goes back.
         public Func<SimulationSessionComparisonRequest, SimulationSessionDifference[]> Answer { get; set; } = _ => [];
 
@@ -527,6 +568,7 @@ public sealed class SimulationSessionComparisonServiceTests
                     released.Add(sessionId);
                 }
 
+                await ReleaseAnswer;
                 return Json(new SimulationSessionLeaseResponse(
                     sessionId,
                     Guid.NewGuid(),

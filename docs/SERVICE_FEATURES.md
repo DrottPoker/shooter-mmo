@@ -837,11 +837,11 @@ alive costs one row per Shard however many players it holds.
   longer than the 30 seconds after which another runtime may take the
   worker id over, because the two answer different questions: who may own the
   Shard, and how long a silent worker keeps its players.
-- An expired lease never comes back. Whoever finds it expired releases the
-  sessions in the same transaction: a join does it for the session of its
-  account, and the late worker's own heartbeat, which registers again and gets
-  the next epoch, for all of them. A replacement of the runtime and a worker
-  that goes offline end the lease and release the sessions too.
+- An expired lease never comes back. A join that finds it expired releases the
+  session of its account in its own transaction. The late worker's own
+  heartbeat registers again and gets the next epoch, which ends all of them,
+  and releases them right after it committed. A replacement of the runtime and
+  a worker that goes offline end the lease and release the sessions too.
 - The heartbeat's answer names the epoch and `sessionLeaseSeconds`. The worker
   counts the lease from the moment it sent the request, on the monotonic clock,
   so neither the database's clock nor a step of the host's wall clock moves it.
@@ -907,7 +907,10 @@ reason. While GameService does not answer the registry heartbeat, no list goes.
   gets `missing_since`. A list that names it clears that, and a list at least 30
   seconds later that misses it too releases it. So a join whose answer is still
   on its way is left alone, and a character whose join answer or release was
-  lost is free after two lists.
+  lost is free after two lists. The same goes for a session of the worker that
+  is not live and that a registration did not get to release.
+- A release that is on its way keeps its session on the list, also through an
+  outage, since only the release brings the final state of the character.
 - The comparison marks a session whose account session ended without a
   transaction that said so, and it is the
   [activity](#account-session-lifetime) of the account sessions in the World.

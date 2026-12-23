@@ -106,10 +106,10 @@ internal sealed class SimulationWorkerRegistryService(
         // The registration: a first heartbeat, a new runtime, a runtime whose session lease ran
         // out, a takeover of the Shard, or another World. It changes who owns the Shard or its
         // sessions, so it holds the Shard row, the workers it may change, and the assignment
-        // exclusively, in the lock order. It ends the sessions and tickets of a runtime it
-        // replaces, and the sessions of a lease that ran out, after those locks; when that
-        // deadlocks with an operation of that runtime, PostgreSQL ends one of them and both try
-        // again.
+        // exclusively, in the lock order. The new lease ends the sessions of every lease before
+        // it, and they are released once those locks are free. Only a takeover of the Shard from
+        // another worker releases that worker's sessions under them; when that deadlocks with an
+        // operation of its runtime, PostgreSQL ends one of them and both try again.
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -269,12 +269,11 @@ internal sealed class SimulationWorkerRegistryService(
                 "Another live runtime currently owns this simulation worker identity.");
         }
 
-        await ReleaseSupersededRuntimeAccessAsync(
+        await EndSupersededTicketsAsync(
             connection,
             transaction,
             normalizedWorkerId,
             normalizedRuntimeId,
-            heartbeat.SessionLeaseEpoch,
             cancellationToken);
 
         await ReplaceAssignmentAsync(
@@ -285,6 +284,17 @@ internal sealed class SimulationWorkerRegistryService(
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+
+        // A join that finds one of these sessions holds it and waits for the worker's row, so they
+        // are locked without that row. What a failure here leaves behind is not live, and the
+        // comparison releases it.
+        await connection.ExecuteAsync(new CommandDefinition(
+            ReleaseSessionsSql("""
+                simulation_worker_id = @WorkerId
+                and session_lease_epoch < @SessionLeaseEpoch
+                """),
+            new { WorkerId = normalizedWorkerId, heartbeat.SessionLeaseEpoch },
+            cancellationToken: cancellationToken));
         return ServiceResult<SimulationWorkerHeartbeatResponse>.Ok(heartbeat);
     }
 
@@ -887,36 +897,24 @@ internal sealed class SimulationWorkerRegistryService(
         {SocialAccountChanges.NoteSql("select account_id from released_session")};
         """;
 
-    // Ends the tickets of the runtimes before this one and the sessions of every lease before this
-    // one, also the runtime's own when its lease ran out.
-    private static async Task ReleaseSupersededRuntimeAccessAsync(
+    // Ends the tickets of the runtimes before this one.
+    private static async Task EndSupersededTicketsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         string workerId,
         string currentRuntimeId,
-        long currentLeaseEpoch,
         CancellationToken cancellationToken)
     {
         await connection.ExecuteAsync(new CommandDefinition(
-            $"""
+            """
             update simulation_join_tickets
             set consumed_at = now(),
                 transport_key = null
             where simulation_worker_id = @WorkerId
               and worker_runtime_id is distinct from @CurrentRuntimeId
               and consumed_at is null;
-
-            {ReleaseSessionsSql("""
-                simulation_worker_id = @WorkerId
-                and session_lease_epoch <> @CurrentLeaseEpoch
-                """)}
             """,
-            new
-            {
-                WorkerId = workerId,
-                CurrentRuntimeId = currentRuntimeId,
-                CurrentLeaseEpoch = currentLeaseEpoch
-            },
+            new { WorkerId = workerId, CurrentRuntimeId = currentRuntimeId },
             transaction,
             cancellationToken: cancellationToken));
     }

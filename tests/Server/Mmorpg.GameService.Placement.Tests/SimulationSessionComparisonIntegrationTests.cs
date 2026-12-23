@@ -342,6 +342,26 @@ public sealed class SimulationSessionComparisonIntegrationTests
         Assert.Equal("released", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
     }
 
+    // A registration that failed before it released the sessions of the runtime before it leaves
+    // them ended but not released, and the new runtime's lists clear them away.
+    [PostgresIntegrationFact]
+    public async Task ASessionThatARegistrationLeftBehindIsReleased()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var left = await JoinedPlayers.JoinAsync(context, "left");
+        await context.ExpireSessionLeasesAsync();
+        await context.ExecuteAsync("update simulation_workers set last_heartbeat_at = now() - interval '1 minute';");
+        await context.HeartbeatWorkerAsync(runtimeId: "restarted-runtime");
+        await context.ExecuteAsync("update character_simulation_sessions set released_at = null;");
+        Assert.Equal("expired", await JoinedPlayers.StateAsync(context, left.SimulationSessionId));
+
+        await context.CompareSessionsAsync([], runtimeId: "restarted-runtime");
+        await PassMissingTimeAsync(context);
+        await context.CompareSessionsAsync([], runtimeId: "restarted-runtime");
+
+        Assert.Equal("released", await JoinedPlayers.StateAsync(context, left.SimulationSessionId));
+    }
+
     // The sessions of development bots live in memory and share the list with the stored ones.
     [PostgresIntegrationFact]
     public async Task DevelopmentBotSessionsAreComparedBesideTheStoredOnes()

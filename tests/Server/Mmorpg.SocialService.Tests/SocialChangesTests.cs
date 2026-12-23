@@ -273,6 +273,29 @@ public sealed class SocialChangesTests
         Assert.InRange(exchanges[1].At - exchanges[0].At, 0, 1_500);
     }
 
+    // The restart of a whole region changes every connected account at once, more than an answer
+    // holds. The next exchange goes as soon as the checks confirmed some and not at the next
+    // interval, or the places would turn unknown and the connections close before their turn came.
+    [PostgresIntegrationFact]
+    public async Task ManyChangedConnectionsAreCheckedWithoutWaitingForTheNextInterval()
+    {
+        const int Count = 3 * SocialChanges.MaximumChanges;
+        await using var social = await ConnectedAsync(Count);
+        var gameService = new ChangedAccountsHandler(social.Peers);
+        using var http = new HttpClient(gameService) { BaseAddress = new Uri("http://game-service.test/") };
+        using var maintenance = new SocialMaintenance(
+            social.Hub, social.Store, new GameGateway(http), NullLogger<SocialMaintenance>.Instance);
+
+        await maintenance.StartAsync(TestContext.Current.CancellationToken);
+        await gameService.WaitUntilConfirmedAsync();
+        await maintenance.StopAsync(TestContext.Current.CancellationToken);
+
+        var exchanges = gameService.Exchanges.ToArray();
+        Assert.InRange(exchanges.Length, 4, int.MaxValue);
+        Assert.All(exchanges.Zip(exchanges.Skip(1)), pair => Assert.InRange(pair.Second - pair.First, 0, 1_500));
+        Assert.All(social.Peers, peer => Assert.False(peer.Closed));
+    }
+
     private static readonly Contact Edge = new(Guid.NewGuid(), Guid.NewGuid(), "Hero", "friend", null);
 
     // Whether a friend sees where the account plays.
@@ -311,8 +334,11 @@ public sealed class SocialChangesTests
         {
             this.lease = lease;
             db = NpgsqlDataSource.Create(lease.ConnectionString);
-            Hub = new SocialHub(new SocialStore(db), new GameGateway(http));
+            Store = new SocialStore(db);
+            Hub = new SocialHub(Store, new GameGateway(http));
         }
+
+        public SocialStore Store { get; }
 
         public SocialHub Hub { get; }
 
@@ -340,6 +366,48 @@ public sealed class SocialChangesTests
             await db.DisposeAsync();
             await lease.DisposeAsync();
         }
+    }
+
+    // A GameService that knows of one change for every peer's account, names as many as an answer
+    // holds until each is confirmed, and answers the checks.
+    private sealed class ChangedAccountsHandler(SocialPeer[] peers) : HttpMessageHandler
+    {
+        private readonly Lock gate = new();
+        private readonly Dictionary<Guid, SocialAccount> sessions =
+            peers.ToDictionary(peer => peer.Answered.SessionId, peer => peer.Answered);
+        private readonly HashSet<SocialAccountChange> open =
+            [.. peers.Select((peer, index) => new SocialAccountChange(peer.Id, index + 1))];
+        private readonly TaskCompletionSource confirmed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // When each exchange came.
+        public ConcurrentQueue<long> Exchanges { get; } = [];
+
+        public Task WaitUntilConfirmedAsync() =>
+            confirmed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri!.AbsolutePath == "/sessions")
+            {
+                var check = (await request.Content!.ReadFromJsonAsync<SocialSessions>(ct))!;
+                return Json(check.Sessions.Select(id => sessions[id]).ToArray());
+            }
+
+            Exchanges.Enqueue(Environment.TickCount64);
+            var exchange = (await request.Content!.ReadFromJsonAsync<SocialChangesRequest>(ct))!;
+            lock (gate)
+            {
+                open.ExceptWith(exchange.Confirmed);
+                if (open.Count == 0)
+                {
+                    confirmed.TrySetResult();
+                }
+
+                return Json(new SocialChanges([.. open.Take(SocialChanges.MaximumChanges)], ["north"]));
+            }
+        }
+
+        private static HttpResponseMessage Json<T>(T value) => new() { Content = JsonContent.Create(value) };
     }
 
     // Answers the exchange of the given number, the first being 1, or loses it for null.

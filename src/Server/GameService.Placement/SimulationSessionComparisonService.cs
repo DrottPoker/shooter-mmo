@@ -222,9 +222,10 @@ internal sealed class SimulationSessionComparisonService(
 
     // Releases the runtime's sessions that its lists have missed for MissingTime, and starts that
     // time for the ones that this list is the first to miss: a join may have created a session
-    // that its answer has not brought to the worker yet. Returns how many it released. No write of
-    // a comparison waits for a session while it holds others: the next one meets a locked session
-    // again.
+    // that its answer has not brought to the worker yet. A session of the worker that is not live,
+    // whatever its runtime, is one that a registration left behind. Returns how many it released.
+    // No write of a comparison waits for a session while it holds others: the next one meets a
+    // locked session again.
     private static async Task<int> SettleMissingSessionsAsync(
         NpgsqlConnection connection,
         string workerId,
@@ -240,13 +241,14 @@ internal sealed class SimulationSessionComparisonService(
             MissingSeconds = MissingTime.TotalSeconds
         };
         var unsettled = (await connection.QueryAsync<UnsettledSessionRow>(new CommandDefinition(
-            """
+            $"""
             select simulation_session.id as "SimulationSessionId",
                    listed.id is not null as "IsListed"
             from character_simulation_sessions simulation_session
             left join unnest(@Listed::uuid[]) as listed(id) on listed.id = simulation_session.id
             where simulation_session.simulation_worker_id = @WorkerId
-              and simulation_session.worker_runtime_id = @WorkerRuntimeId
+              and (simulation_session.worker_runtime_id = @WorkerRuntimeId
+                  or not {SimulationSessionLeaseSql.IsLive("simulation_session")})
               and simulation_session.released_at is null
               and case
                   when listed.id is not null then simulation_session.missing_since is not null
@@ -285,14 +287,15 @@ internal sealed class SimulationSessionComparisonService(
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"""
             with missing_session as materialized (
-                select id, missing_since
-                from character_simulation_sessions
-                where id = any(@Missing)
-                  and simulation_worker_id = @WorkerId
-                  and worker_runtime_id = @WorkerRuntimeId
-                  and released_at is null
-                order by id
-                for no key update skip locked
+                select simulation_session.id, simulation_session.missing_since
+                from character_simulation_sessions simulation_session
+                where simulation_session.id = any(@Missing)
+                  and simulation_session.simulation_worker_id = @WorkerId
+                  and (simulation_session.worker_runtime_id = @WorkerRuntimeId
+                      or not {SimulationSessionLeaseSql.IsLive("simulation_session")})
+                  and simulation_session.released_at is null
+                order by simulation_session.id
+                for no key update of simulation_session skip locked
             ), settled_session as (
                 update character_simulation_sessions simulation_session
                 set missing_since = coalesce(missing_session.missing_since, now()),

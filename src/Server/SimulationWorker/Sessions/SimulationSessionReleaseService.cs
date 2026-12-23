@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.GameServiceApi;
@@ -40,6 +41,10 @@ public sealed class SimulationSessionReleaseService(
     private readonly IReadOnlyList<TimeSpan> retryDelays =
         detachedReleaseRetryDelays ?? DefaultDetachedReleaseRetryDelays;
 
+    // By token, which is one generation of a session.
+    private readonly ConcurrentDictionary<string, ActiveSimulationSession> pendingReleases =
+        new(StringComparer.Ordinal);
+
     // The stores whose state goes with a released session; session teardown on the realtime
     // loop removes from the same stores.
     public CharacterSessionStores CharacterStores => characterStores;
@@ -52,12 +57,18 @@ public sealed class SimulationSessionReleaseService(
     // time ran out, so a reconnect that never completes leaves nothing behind for good.
     public CharacterFinalStateStore FinalStates { get; } = new();
 
-    // Releases a session that no connected peer owns any more. The local lease is dropped
-    // first, so the heartbeat stops renewing it even when GameService stays unavailable
-    // and the database lease then expires on its own. The state the join kept for the session
-    // goes with it. While GameService does not answer, each attempt waits for it instead of
-    // spending a timeout, and goes as soon as it answers again; the session lease outlasts that
-    // wait. A worker that stops first gives the release up.
+    // The sessions whose detached release has not ended. The worker plays them no more, but the
+    // comparison lists them until then, since GameService releases a session that is missing from
+    // the list without its final state. Read them after the store: a release adds its session here
+    // before it leaves the store.
+    public IReadOnlyCollection<ActiveSimulationSession> PendingReleases => pendingReleases.Values.ToArray();
+
+    // Releases a session that no connected peer owns any more. The session leaves the store first,
+    // so nothing here plays it any more. When every attempt fails, the comparison misses it and
+    // GameService releases it. The state the join kept for the session goes with it. While
+    // GameService does not answer, each attempt waits for it instead of spending a timeout, and
+    // goes as soon as it answers again; the session lease outlasts that wait. A worker that stops
+    // first gives the release up.
     public async Task<SimulationSessionReleaseResult> ReleaseDetachedAsync(
         ActiveSimulationSession session,
         CancellationToken cancellationToken)
@@ -84,6 +95,7 @@ public sealed class SimulationSessionReleaseService(
         ActiveSimulationSession session,
         CancellationToken cancellationToken)
     {
+        pendingReleases[session.SimulationSessionToken] = session;
         if (sessionStore.Remove(
                 session.CharacterId,
                 session.SimulationSessionId,
@@ -117,6 +129,8 @@ public sealed class SimulationSessionReleaseService(
         }
         finally
         {
+            pendingReleases.TryRemove(session.SimulationSessionToken, out _);
+
             // No later attempt sends it; a newer state that the loop captured since stays.
             if (doneSequence is { } sequence)
             {

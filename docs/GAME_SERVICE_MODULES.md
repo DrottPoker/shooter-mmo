@@ -1090,10 +1090,9 @@ assigned to and its own worker row, then the assignment `FOR UPDATE`, and reads
 the assigned worker's health only after that, in a statement of its own, so it
 never takes over a worker whose renewal it waited for. A World rebind then
 raises its Shard lock to `FOR UPDATE` before it changes anything else. The
-registration ends the sessions and tickets of a runtime it replaces after these
-locks, against the lock order; it runs once per worker start, and when that
-deadlocks with an operation of the replaced runtime, PostgreSQL ends one of
-them and both sides try again. Every statement here that needs a current value
+registration ends the tickets of a runtime it replaces under these locks and
+releases its sessions after them, as described below. Every statement here that
+needs a current value
 after a lock reads it in the statement after the one that took the lock,
 because a statement that waits for a row lock still reads with the snapshot
 from before the wait.
@@ -1123,20 +1122,28 @@ every session of the request is saved before the answer. Each transaction
 commits on its own, so a request that fails halfway keeps what it did, and the
 worker sends it again.
 
-Only the release of a worker runtime's sessions, when the runtime goes offline,
-registers again after its session lease ran out, or is replaced, waits while it
-holds several sessions. It locks them in ascending id order. Every other
+Only the release of a worker's sessions, when the worker goes offline, registers
+again after its session lease ran out, or is replaced, waits while it holds
+several sessions. It locks them in ascending id order. Every other
 statement that waits for a session locks one session at most, and retention
 skips locked sessions, so none of them can deadlock with another. A session that
 one of them waited for is checked again in its newest version, so a session
 released meanwhile is skipped.
 
-A registration releases those sessions after it locked the worker and its
-assignment, against the order above, because only the worker's row says which
-sessions ended. An item operation holds a session and then shares the
-assignment, so the two can deadlock. PostgreSQL ends one of them, and both are
-repeated: the worker sends its registration again, and the operation belongs to
-a session that ended.
+A registration ends the sessions of the leases before it with the new epoch and
+releases them in a statement of its own after its commit, when it holds neither
+the worker nor the assignment. A join that holds one of those sessions waits for
+the worker's row, and an item operation then shares the assignment, so under
+those locks both could deadlock with it. A failure in between leaves sessions
+that are not live, which a join and the
+[session comparison](SERVICE_FEATURES.md#session-comparison) release.
+
+A takeover of the Shard by another worker and a worker that goes offline still
+release the sessions after they locked the worker, against the order above,
+since the assignment must not change before its sessions ended. When one of them
+deadlocks with an operation of that runtime, PostgreSQL ends one of the two. A
+registration is sent again, and a worker whose going offline failed is replaced
+like one that crashed.
 
 A join and a ticket consume that find a session whose worker holds no live lease
 lock the worker's row `FOR NO KEY UPDATE` after the session, in the order above,
@@ -1146,7 +1153,11 @@ either seen or waits.
 The two note tables come last. A statement that notes a change for a worker
 writes `simulation_session_notes` after it locked the session, and one that
 notes a change for SocialService writes `social_account_changes` in ascending
-account id and locks nothing after it.
+account id. A transaction that locks a row after its note holds the account or
+the session of that note, as every writer of the same row does, so two of them
+wait for each other at that lock and never at the note. A block filter is stored
+under the account's lock for the same reason as a chat mute: a join that is on
+its way has read the old one and not committed its session yet.
 
 Placement keeps at most one outstanding social ticket and one filter copy
 per account. Issuing a ticket replaces the previous hash and clears up to

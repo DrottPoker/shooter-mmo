@@ -98,6 +98,12 @@ public sealed class SimulationSessionComparisonService(
     internal async Task<bool> CompareAsync(CancellationToken cancellationToken)
     {
         var sessions = sessionStore.ListForComparison();
+        var held = sessions.ToDictionary(entry => entry.Key.SimulationSessionId, entry => entry.Key);
+        // A session that a reconnect took over goes by its new token only.
+        var releasing = releaseService.PendingReleases
+            .Where(session => !held.ContainsKey(session.SimulationSessionId))
+            .DistinctBy(session => session.SimulationSessionId)
+            .Select(session => new SimulationSessionComparisonEntry(session.SimulationSessionId, session.SimulationSessionToken));
         using var activity = SimulationWorkerTelemetry.StartOperation("simulation.session.comparison");
         activity?.SetTag("mmorpg.simulation_session.count", sessions.Count);
         var request = new SimulationSessionComparisonRequest(
@@ -112,6 +118,7 @@ public sealed class SimulationSessionComparisonService(
                     ChatMutedUntil = entry.Key.ChatMutedUntil,
                     AccountSessionEnded = entry.Value
                 })
+                .Concat(releasing)
                 .ToArray());
         GameServiceResult<SimulationSessionComparisonResponse> result;
         try
@@ -139,16 +146,15 @@ public sealed class SimulationSessionComparisonService(
             return !GameServiceOutcome.IsTransient(result.Error.Code, result.StatusCode);
         }
 
-        var differences = result.Value!.Differences;
+        // Nothing here plays a session that is being released, so it needs no repair.
+        var differences = result.Value!.Differences
+            .Where(difference => held.ContainsKey(difference.SimulationSessionId))
+            .ToArray();
         metrics?.RecordSessionComparison(
-            differences.Count == 0 ? PresenceMetrics.ComparisonAgreed : PresenceMetrics.ComparisonRepaired);
-        if (differences.Count > 0)
+            differences.Length == 0 ? PresenceMetrics.ComparisonAgreed : PresenceMetrics.ComparisonRepaired);
+        foreach (var difference in differences)
         {
-            var sent = sessions.ToDictionary(entry => entry.Key.SimulationSessionId, entry => entry.Key);
-            foreach (var difference in differences)
-            {
-                Repair(sent[difference.SimulationSessionId], difference);
-            }
+            Repair(held[difference.SimulationSessionId], difference);
         }
 
         return true;

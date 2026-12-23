@@ -457,7 +457,9 @@ matters:
    that waits too long for a lock fails and applies nothing; run it again. The schema never rolls
    back: what an older version can and cannot do against a database that a newer one migrated
    is in [Rolling Back A Release](GAME_SERVICE_MODULES.md#rolling-back-a-release).
-5. Start GameService, then the workers. GameService starts only against a current database, and a
+5. Start GameService, then SocialService and the workers. SocialService asks GameService for account
+   changes, so a new one against an older GameService without that route closes its connections
+   after 45 seconds. GameService starts only against a current database, and a
    worker registers when GameService answers. The two must run the same service contract version,
    which the registry heartbeat checks: GameService refuses a heartbeat of another version with
    `service_contract_mismatch`, and the worker logs an error that says which side is older, plays
