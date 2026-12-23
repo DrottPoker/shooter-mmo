@@ -101,9 +101,11 @@ function Start-LocalService($Service) {
 
         $environment = @{ DOTNET_ENVIRONMENT = "Development"; ASPNETCORE_ENVIRONMENT = "Development" }
         if ($Service.Url) { $environment.ASPNETCORE_URLS = $Service.Url }
-        if ($Service.Project -ne "GameService" -and $gameUrls.Count -gt 1) {
+        if ($gameUrls.Count -gt 1) {
             $environment.SimulationWorker__GameServiceBaseUrl = $gameUrls -join ";"
             $environment.Social__GameServiceBaseUrl = $gameUrls -join ";"
+            # The development bots live in the memory of one process, so GameService refuses them.
+            $environment.DevelopmentSimulationBots__Enabled = "false"
         }
         if ($name -eq "StressArena") {
             $profiles = Get-Content "$project/Properties/launchSettings.json" -Raw | ConvertFrom-Json
@@ -134,9 +136,9 @@ function Start-LocalService($Service) {
     elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReady $Service)) {
         throw "$name is running but not ready. See $run."
     }
-    elseif ($Service.Project -ne "GameService" -and $gameUrls.Count -gt 1 -and
+    elseif ($name -ne "GameService-2" -and $gameUrls.Count -gt 1 -and
         (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).GameServices -ne $gameUrls.Count) {
-        throw "$name runs and knows one GameService. Stop the stack, then start it with -GameServices 2."
+        throw "$name was started for one GameService. Stop the stack, then start it with -GameServices 2."
     }
     elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
         throw "The running SocialService cannot authenticate with GameService. Check the shared key and $run."
