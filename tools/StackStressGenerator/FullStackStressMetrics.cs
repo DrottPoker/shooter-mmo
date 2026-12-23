@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace Mmorpg.Tools.StackStressGenerator;
@@ -59,6 +60,9 @@ public sealed class FullStackStressMetrics(int seed)
     private const int MaximumFailureTimes = 100_000;
     private readonly List<DateTime> failureTimes = [];
 
+    // Counts the calls around the stop of a GameService process, or null for a run without one.
+    public StressGameServiceStopTracker? Stop { get; init; }
+
     public void Record(
         string operation,
         double elapsedMilliseconds,
@@ -66,6 +70,11 @@ public sealed class FullStackStressMetrics(int seed)
         string? failureCode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        var succeeded = statusCode is >= 200 and <= 299 && failureCode is null;
+        Stop?.Record(
+            operation,
+            elapsedMilliseconds,
+            succeeded ? null : failureCode ?? string.Create(CultureInfo.InvariantCulture, $"http_{statusCode}"));
         lock (gate)
         {
             if (!operations.TryGetValue(operation, out var metrics))
@@ -77,7 +86,7 @@ public sealed class FullStackStressMetrics(int seed)
 
             metrics.Latency.Record(elapsedMilliseconds);
             metrics.Requests++;
-            if (statusCode is >= 200 and <= 299 && failureCode is null)
+            if (succeeded)
             {
                 metrics.Successes++;
             }

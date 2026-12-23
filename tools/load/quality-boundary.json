@@ -176,6 +176,12 @@
       "description": "Maximum. How long after GameService answered its readiness check again the first durable action of a bot, an equip, item move, loot, trade, or gathering start, committed. Not applicable to a run without an outage."
     },
     {
+      "rule": "game_service_stop_longest_ms",
+      "limit": 5000,
+      "unit": "ms",
+      "description": "Maximum. The longest operation that was under way when tools/Test-Load.ps1 stopped one of several GameService processes, or due between then and 5 s after the process was back, from when it was due until it ended; as long as a worker waits for an answer. A failed operation fails its own rule. Only the verdict of a run with -StopGameService names it."
+    },
+    {
       "rule": "generator_poll_lateness_p99_ms",
       "limit": 16.67,
       "unit": "ms",

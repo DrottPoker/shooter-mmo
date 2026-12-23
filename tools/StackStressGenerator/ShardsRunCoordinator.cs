@@ -9,17 +9,20 @@ namespace Mmorpg.Tools.StackStressGenerator;
 // Runs the game-service mode: seeds the accounts, registers every synthetic Shard, creates the
 // characters, lets the players join over the ramp, measures the steady interval, and releases
 // everything. The schedule offers the load; this class only waits and samples.
-public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
+public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressGameServiceStopTracker? gameServiceStop = null)
 {
     private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
 
     private readonly ShardsScenario scenario = options.Shards
         ?? throw new ArgumentException("The game-service mode needs its scenario.", nameof(options));
-    private readonly ShardsCalls calls = new(options.Seed);
+    private readonly ShardsCalls calls = new(options.Seed) { Stop = gameServiceStop };
     private readonly SemaphoreSlim samplingGate = new(1, 1);
     private readonly List<ShardsSyntheticShard> shards = [];
     private int joinsStarted;
     private int joined;
+
+    // The Stopwatch timestamp at which the steady interval started, or 0 before it.
+    private long steadyStarted;
 
     public async Task<StressRunReport> RunAsync(CancellationToken cancellationToken)
     {
@@ -35,13 +38,13 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
             scenario,
             ShardsWorkerSettings.ReadMaximumPlayers(ShardsWorkerSettings.DefaultPath));
 
-        using var httpClient = new HttpClient { BaseAddress = options.AuthorityUrl, Timeout = options.HttpTimeout };
+        using var playersHttp = new StressPlayersClient(options);
         // The run counts its calls itself, from when they were due, so the client's own count of
         // its requests is not used.
-        var client = new FullStackStressClient(httpClient, new FullStackStressMetrics(options.Seed));
+        var client = new FullStackStressClient(playersHttp.Http, new FullStackStressMetrics(options.Seed));
         await WaitForGameServiceAsync(client, cancellationToken);
-        using var gameServiceProcess = options.GameServiceProcessId is { } processId
-            ? StressProcessSampler.AttachById(processId, StressProcessSampler.GameServiceProcessName)
+        using var gameServiceProcess = options.GameServiceProcessIds.Count > 0
+            ? StressProcessSampler.AttachByIds(options.GameServiceProcessIds, StressProcessSampler.GameServiceProcessName)
             : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
         PutGeneratorFirst();
         using var generatorProcess = StressProcessSampler.AttachCurrent();
@@ -90,6 +93,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
                     gameServiceProcess?.MarkSteadyState(steadyStart, options.SteadyDuration);
                     generatorProcess.MarkSteadyState(steadyStart, options.SteadyDuration);
                     postgres.MarkSteadyState();
+                    Volatile.Write(ref steadyStarted, steadyStart);
                 },
                 cancellationToken);
             Console.WriteLine($"{joined}/{players.Length} players joined on {shards.Count} Shards. Beginning {steadySeconds.TotalSeconds:0}-second steady interval.");
@@ -157,6 +161,9 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
             {
                 SteadyStartedAt = steadyStartedAt,
                 SteadyEndedAt = steadyEndedAt,
+                GameServiceStop = gameServiceStop?.Capture(
+                    playersHttp.CallsNotConnected + shards.Sum(shard => shard.CallsNotConnected),
+                    playersHttp.CallsRepeated + shards.Sum(shard => shard.CallsRepeated)),
                 Soak = new StressSoakSummary(
                     StressStorageGrowthSummary.Create(tablesAtStart, tablesAtEnd, redisAtStart, redisAtEnd, joined),
                     postgres.CaptureDrift(),
@@ -386,6 +393,17 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
                 await samplingGate.WaitAsync(cancellationToken);
                 try
                 {
+                    var steady = Volatile.Read(ref steadyStarted);
+                    if (steady != 0)
+                    {
+                        gameServiceStop?.RequestIfDue(Stopwatch.GetElapsedTime(steady));
+                    }
+
+                    if (gameServiceStop?.TakeRestartedProcess() is { } restarted)
+                    {
+                        gameServiceProcess?.AddById(restarted, StressProcessSampler.GameServiceProcessName);
+                    }
+
                     gameServiceProcess?.Sample();
                     generatorProcess.Sample();
                     await postgres.SampleAsync(cancellationToken);

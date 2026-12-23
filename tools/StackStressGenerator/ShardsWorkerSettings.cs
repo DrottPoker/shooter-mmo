@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.SimulationWorker.Config;
 
 namespace Mmorpg.Tools.StackStressGenerator;
@@ -45,7 +46,7 @@ public static class ShardsWorkerSettings
                 ["SimulationWorker:NodeId"] = options.NodeId,
                 ["SimulationWorker:WorldId"] = options.WorldId,
                 ["SimulationWorker:WorldDataPath"] = options.WorldDataPath,
-                ["SimulationWorker:GameServiceBaseUrl"] = options.AuthorityUrl.ToString(),
+                ["SimulationWorker:GameServiceBaseUrl"] = string.Join(ServiceAddresses.Separator, options.GameServiceAddresses),
                 ["SimulationWorker:GameServiceSecret"] = options.WorkerSecret
             })
             .Build());

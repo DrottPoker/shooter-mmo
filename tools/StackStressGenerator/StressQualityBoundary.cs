@@ -75,6 +75,13 @@ public sealed class StressQualityBoundary
             ["network_proxy_lateness_p99_ms"] = ("ms", StressRuleKind.Maximum)
         };
 
+    // The rule of a run that stopped one of several GameService processes, in every mode. The
+    // boundary files name it, and only the verdict of such a run does: a benchmark expects exactly
+    // the known rules in a verdict, also in the runs that were saved before this rule existed.
+    public const string GameServiceStopLongest = "game_service_stop_longest_ms";
+
+    private static readonly (string Unit, StressRuleKind Kind) GameServiceStopRule = ("ms", StressRuleKind.Maximum);
+
     // The rules that judge whether the generator and the network proxy kept up, so that the run
     // measured anything.
     public static readonly IReadOnlySet<string> ValidityRules = new HashSet<string>(StringComparer.Ordinal)
@@ -161,7 +168,12 @@ public sealed class StressQualityBoundary
                 throw Invalid(source, $"only {ShardsScenario.Mode} mode has a quality boundary of its own.");
             }
 
-            var knownRules = forShards ? ShardsQualityRules.KnownRules : KnownRules;
+            var knownRules = new Dictionary<string, (string Unit, StressRuleKind Kind)>(
+                forShards ? ShardsQualityRules.KnownRules : KnownRules,
+                StringComparer.Ordinal)
+            {
+                [GameServiceStopLongest] = GameServiceStopRule
+            };
             if (!root.TryGetProperty("rules", out var rulesElement)
                 || rulesElement.ValueKind != JsonValueKind.Array)
             {
@@ -278,6 +290,7 @@ public sealed class StressQualityBoundary
         ArgumentNullException.ThrowIfNull(report);
         RequireMode(report.Configuration.Mode);
         var entries = Rules
+            .Where(rule => rule.Rule != GameServiceStopLongest || report.GameServiceStop is not null)
             .Select(rule => JudgeUnderNetwork(rule, Measure(rule.Rule, report), report.Network) with
             {
                 Validity = ValidityRules.Contains(rule.Rule) || rule.Rule == ShardsQualityRules.SendLateness
@@ -325,7 +338,9 @@ public sealed class StressQualityBoundary
 
     private static StressVerdictEntry Judge(StressQualityRule rule, Measurement measurement)
     {
-        var kind = (KnownRules.TryGetValue(rule.Rule, out var known) ? known : ShardsQualityRules.KnownRules[rule.Rule]).Kind;
+        var kind = (rule.Rule == GameServiceStopLongest
+            ? GameServiceStopRule
+            : KnownRules.TryGetValue(rule.Rule, out var known) ? known : ShardsQualityRules.KnownRules[rule.Rule]).Kind;
         var comparison = kind == StressRuleKind.Maximum ? "<=" : ">=";
         if (measurement.NotApplicable)
         {
@@ -469,6 +484,7 @@ public sealed class StressQualityBoundary
                     recovery,
                     Invariant($"{outage.BotsWithDurableSuccessAfterReturn} bots committed a durable action after their available notice"))
                 : Measurement.Missing("no durable action committed after GameService was ready.")),
+            GameServiceStopLongest => MeasureGameServiceStop(report.GameServiceStop!),
             "item_invariant_violations" => !hasDatabase
                 ? Measurement.Skip("no durable items in worker-only mode")
                 : report.Postgres?.ItemInvariants is { } invariants
@@ -735,6 +751,19 @@ public sealed class StressQualityBoundary
         return outage.WindowProblem is { } problem
             ? Measurement.Missing(problem)
             : measure(outage);
+    }
+
+    // Without the window nothing says which operations met the stop, so nothing was measured.
+    private static Measurement MeasureGameServiceStop(StressGameServiceStopSummary stop)
+    {
+        if (stop.WindowProblem is { } problem)
+        {
+            return Measurement.Missing(problem);
+        }
+
+        return stop.Operations.Count == 0
+            ? Measurement.Skip("no operation was under way or due around the stop")
+            : Measurement.Of(stop.Operations.LongestMs, stop.DescribeOperations());
     }
 
     private static string Invariant(FormattableString text)

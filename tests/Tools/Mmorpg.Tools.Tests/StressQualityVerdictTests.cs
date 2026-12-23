@@ -22,7 +22,7 @@ public sealed class StressQualityVerdictTests
         var boundary = StressQualityBoundary.Load(BoundaryPath);
 
         Assert.Equal(
-            StressQualityBoundary.KnownRules.Keys.Order(StringComparer.Ordinal),
+            StressQualityBoundary.KnownRules.Keys.Append(StressQualityBoundary.GameServiceStopLongest).Order(StringComparer.Ordinal),
             boundary.Rules.Select(rule => rule.Rule).Order(StringComparer.Ordinal));
         var tick = boundary.Rules.Single(rule => rule.Rule == "simulation_tick_p99_ms");
         Assert.Equal(33.34, tick.Limit);
@@ -101,6 +101,8 @@ public sealed class StressQualityVerdictTests
         Assert.StartsWith("Not applicable", verdict.Rules.Single(rule => rule.Rule == "retention_lag").Note, StringComparison.Ordinal);
         Assert.StartsWith("Not applicable", verdict.Rules.Single(rule => rule.Rule == "network_proxy_lateness_p99_ms").Note, StringComparison.Ordinal);
         Assert.StartsWith("Not applicable", verdict.Rules.Single(rule => rule.Rule == "burst_incomplete_accounts").Note, StringComparison.Ordinal);
+        // A benchmark expects exactly the known rules, so the rule of a stop is not among them.
+        Assert.DoesNotContain(verdict.Rules, rule => rule.Rule == StressQualityBoundary.GameServiceStopLongest);
         Assert.Equal(
             StressQualityBoundary.ValidityRules.Order(StringComparer.Ordinal),
             verdict.Rules.Where(rule => rule.Validity).Select(rule => rule.Rule).Order(StringComparer.Ordinal));
@@ -200,7 +202,8 @@ public sealed class StressQualityVerdictTests
         "worker_heartbeat_failures",
         "auth_service_timeouts",
         "worker_loop_failures",
-        "burst_incomplete_accounts"
+        "burst_incomplete_accounts",
+        StressQualityBoundary.GameServiceStopLongest
     };
 
     // The item invariants count the fixture quantities that differ and every violation of the
@@ -509,12 +512,14 @@ public sealed class StressQualityVerdictTests
             using var document = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
             var root = document.RootElement;
             Assert.Equal(
-                ["scenario", "commit", "treeDirty", "date", "machine", "mode", "workload", "bots", "steadySeconds", "result", "verdict", "keyNumbers", "soak", "network", "burst", "outage", "workerWorstInterval", "workerSentByMessage", "workerReceivedByMessage"],
+                ["scenario", "commit", "treeDirty", "date", "machine", "mode", "workload", "bots", "steadySeconds", "result", "verdict", "keyNumbers", "soak", "network", "burst", "outage", "gameServiceProcesses", "gameServiceStop", "workerWorstInterval", "workerSentByMessage", "workerReceivedByMessage"],
                 root.EnumerateObject().Select(property => property.Name));
             // A direct run names no network profile, and a run without a burst or an outage has none.
             Assert.Equal(System.Text.Json.JsonValueKind.Null, root.GetProperty("network").ValueKind);
             Assert.Equal(System.Text.Json.JsonValueKind.Null, root.GetProperty("burst").ValueKind);
             Assert.Equal(System.Text.Json.JsonValueKind.Null, root.GetProperty("outage").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, root.GetProperty("gameServiceStop").ValueKind);
+            Assert.Equal(report.GameServiceProcesses, root.GetProperty("gameServiceProcesses").GetInt32());
             Assert.Equal(0, root.GetProperty("keyNumbers").GetProperty("authBusyRefusals").GetDouble());
             Assert.Equal("smoke", root.GetProperty("scenario").GetString());
             Assert.Equal("abc123", root.GetProperty("commit").GetString());
@@ -1182,6 +1187,45 @@ public sealed class StressQualityVerdictTests
         };
     }
 
+    // The rule holds up to its limit, and a stop whose times nobody knows measured nothing.
+    [Fact]
+    public void TheStopOfAProcessIsJudgedByItsLongestOperation()
+    {
+        StressVerdictEntry Rule(StressGameServiceStopSummary stop) => Boundary()
+            .Evaluate(FullStackReport() with { GameServiceStop = stop })
+            .Rules.Single(rule => rule.Rule == StressQualityBoundary.GameServiceStopLongest);
+
+        var held = Rule(Stop(5000));
+        var unknown = Rule(Stop(0) with { WindowProblem = "no window" });
+        var quiet = Rule(Stop(0) with { Operations = new StressGameServiceStopOperations(0, 0, new Dictionary<string, long>(), 0) });
+
+        Assert.True(held.Passed);
+        Assert.Equal(5000, held.Measured);
+        Assert.False(unknown.Passed);
+        Assert.Null(unknown.Measured);
+        Assert.Contains("no window", unknown.Note, StringComparison.Ordinal);
+        Assert.True(quiet.Passed);
+        Assert.StartsWith("Not applicable", quiet.Note, StringComparison.Ordinal);
+    }
+
+    private static StressGameServiceStopSummary Stop(double longestMs)
+    {
+        var stopped = SteadyStart.AddSeconds(20);
+        var operations = new StressGameServiceStopOperations(40, 0, new Dictionary<string, long>(), longestMs);
+        return new StressGameServiceStopSummary(
+            "kill",
+            20,
+            20,
+            stopped.AddSeconds(-1),
+            stopped,
+            stopped,
+            stopped.AddSeconds(20),
+            stopped.AddSeconds(24),
+            null,
+            operations,
+            new Dictionary<string, StressGameServiceStopOperations> { ["item_move"] = operations });
+    }
+
     private static StressRunReport WithBurst(StressRunReport report, int incomplete)
     {
         return report with
@@ -1305,6 +1349,7 @@ public sealed class StressQualityVerdictTests
             "auth_service_timeouts" => report with { ServiceLogs = report.ServiceLogs! with { AuthServiceTimeouts = 1 } },
             "burst_incomplete_accounts" => WithBurst(report, incomplete: 1),
             "worker_loop_failures" => report with { WorkerPerformance = worker with { RunLoopIsolatedFailures = 1 } },
+            StressQualityBoundary.GameServiceStopLongest => report with { GameServiceStop = Stop(5001) },
             _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
     }

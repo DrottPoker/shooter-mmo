@@ -32,6 +32,36 @@ public sealed class ShardsVerdictTests
     }
 
     [Fact]
+    public void TheReportAlwaysNamesTheNumberOfGameServiceProcesses()
+    {
+        var one = Report(Shards());
+
+        Assert.Equal(1, one.GameServiceProcesses);
+        Assert.Null(one.GameServiceStop);
+        Assert.Equal(3, Report(Shards(), "--game-services", "3").GameServiceProcesses);
+    }
+
+    [Fact]
+    public void ACallThatTookTooLongAroundTheStopOfAProcessFailsTheRun()
+    {
+        var operations = new StressGameServiceStopOperations(40, 0, new Dictionary<string, long>(), 5001);
+        var stop = new StressGameServiceStopSummary(
+            "kill", 20, 20, Start, Start, Start, Start.AddSeconds(20), Start.AddSeconds(24), null, operations,
+            new Dictionary<string, StressGameServiceStopOperations> { [ShardsCallKind.ItemMove] = operations });
+
+        var slow = Boundary().Evaluate(Report(Shards()) with { GameServiceStop = stop });
+        var held = Boundary().Evaluate(Report(Shards()) with
+        {
+            GameServiceStop = stop with { Operations = operations with { LongestMs = 5000 } }
+        });
+
+        Assert.Equal(
+            [StressQualityBoundary.GameServiceStopLongest],
+            slow.Rules.Where(entry => !entry.Passed).Select(entry => entry.Rule));
+        Assert.True(held.Passed);
+    }
+
+    [Fact]
     public void AFailedCallFailsTheRun()
     {
         var shards = Shards();
@@ -177,10 +207,10 @@ public sealed class ShardsVerdictTests
         };
     }
 
-    private static StressRunReport Report(ShardsRunSummary shards)
+    private static StressRunReport Report(ShardsRunSummary shards, params string[] arguments)
     {
         var scenario = Path.Combine(LoadDirectory, "scenarios", "shards-smoke.json");
-        var (path, request) = StressLoadPlanRequest.Parse(["--scenario", scenario, "--run-folder", Path.GetTempPath()]);
+        var (path, request) = StressLoadPlanRequest.Parse(["--scenario", scenario, "--run-folder", Path.GetTempPath(), .. arguments]);
         var plan = StressLoadPlan.Create(StressLoadScenario.Load(path), request, RepositoryPaths.Root);
         var options = StressGeneratorOptions.Parse(
             plan.GeneratorArguments.ToArray(),

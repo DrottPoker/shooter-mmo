@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Mmorpg.Server.Common.Networking;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
@@ -84,7 +85,11 @@ public sealed record StressGeneratorOptions(
     // Integrated runs without server process IDs have a remote server.
     internal string? LiveDirectory { get; init; }
 
-    public int? GameServiceProcessId { get; init; }
+    // Every GameService process of the run; AuthorityUrl is the first. Worker-only: the authority.
+    public IReadOnlyList<Uri> GameServiceAddresses { get; init; } = [AuthorityUrl];
+
+    // The GameService processes to measure as one, or none to find the only one by its name.
+    public IReadOnlyList<int> GameServiceProcessIds { get; init; } = [];
 
     public int? WorkerProcessId { get; init; }
 
@@ -143,6 +148,10 @@ public sealed record StressGeneratorOptions(
 
     // Full-stack playing: the GameService outage that tools/Test-Load.ps1 makes, or null for none.
     public StressOutageOptions? Outage { get; init; }
+
+    // The stop of one of several GameService processes that tools/Test-Load.ps1 makes, or null for
+    // none.
+    public StressGameServiceStopOptions? GameServiceStop { get; init; }
 
     public const int DefaultBurstAtSeconds = 10;
     public const int DefaultBurstDeadlineSeconds = 60;
@@ -225,15 +234,10 @@ public sealed record StressGeneratorOptions(
         var authorityKey = mode == StressRunMode.WorkerOnly
             ? "authority-url"
             : "game-service-url";
-        var authorityUrl = ParseHttpUri(
-            Get(
-                values,
-                authorityKey,
-                mode == StressRunMode.WorkerOnly
-                    ? "http://127.0.0.1:5099"
-                    : "http://127.0.0.1:5000"),
-            authorityKey);
-        if (!authorityUrl.IsLoopback)
+        var addresses = mode == StressRunMode.WorkerOnly
+            ? [ParseHttpUri(Get(values, authorityKey, "http://127.0.0.1:5099"), authorityKey)]
+            : ParseGameServiceAddresses(Get(values, authorityKey, "http://127.0.0.1:5000"), authorityKey);
+        if (addresses.Any(address => !address.IsLoopback))
         {
             throw new StressGeneratorOptionException(
                 $"--{authorityKey} must use a loopback address so stress traffic is not sent to a remote environment.");
@@ -325,6 +329,8 @@ public sealed record StressGeneratorOptions(
         var steadySeconds = ParseInt(values, "duration-seconds", 300, 1, 86_400);
         var burst = ParseBurst(values, mode, steadySeconds);
         var outage = ParseOutage(values, mode, playing, steadySeconds, workingDirectory);
+        var outputPath = Path.GetFullPath(output, workingDirectory);
+        var gameServiceStop = ParseGameServiceStop(values, addresses.Count, outage, steadySeconds, outputPath);
         if (mode == StressRunMode.WorkerOnly && values.ContainsKey("game-service-process-id"))
         {
             throw new StressGeneratorOptionException(
@@ -334,7 +340,7 @@ public sealed record StressGeneratorOptions(
         return new StressGeneratorOptions(
             mode,
             workload,
-            authorityUrl,
+            addresses[0],
             Require(Get(values, "worker-host", "127.0.0.1"), "worker-host"),
             ParseInt(values, "worker-udp-port", 27016, 1, ushort.MaxValue),
             Require(Get(values, "worker-id", "local-simulation-worker-2"), "worker-id"),
@@ -380,8 +386,9 @@ public sealed record StressGeneratorOptions(
             ParseInt(values, "loot-hotspot-z", 0, -1_000_000, 1_000_000),
             TimeSpan.FromSeconds(ParseInt(values, "report-interval-seconds", 10, 1, 3600)),
             ParseInt(values, "seed", 1337, int.MinValue, int.MaxValue),
-            Path.GetFullPath(output, workingDirectory))
+            outputPath)
         {
+            GameServiceAddresses = addresses,
             QualityBoundaryPath = OptionalPath(values, "quality-boundary", workingDirectory),
             WorkerPerformanceFilePath = OptionalPath(values, "worker-performance-file", workingDirectory),
             SummaryPath = OptionalPath(values, "summary-output", workingDirectory),
@@ -390,9 +397,7 @@ public sealed record StressGeneratorOptions(
             SourceTreeDirty = ParseOptionalBool(values, "source-tree-dirty"),
             WorkerSecretGenerated = workerSecretGenerated,
             LiveDirectory = Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_PLAYERS"),
-            GameServiceProcessId = values.ContainsKey("game-service-process-id")
-                ? ParseInt(values, "game-service-process-id", 0, 1, int.MaxValue)
-                : null,
+            GameServiceProcessIds = ParseProcessIds(values, "game-service-process-id"),
             WorkerProcessId = values.ContainsKey("worker-process-id")
                 ? ParseInt(values, "worker-process-id", 0, 1, int.MaxValue)
                 : null,
@@ -423,7 +428,8 @@ public sealed record StressGeneratorOptions(
             NetworkProfilePath = networkProfilePath,
             Network = networkProfilePath is null ? null : StressNetworkProfiles.Load(networkProfilePath),
             Burst = burst,
-            Outage = outage
+            Outage = outage,
+            GameServiceStop = gameServiceStop
         };
     }
 
@@ -472,6 +478,57 @@ public sealed record StressGeneratorOptions(
             TimeSpan.FromSeconds(at),
             TimeSpan.FromSeconds(seconds),
             OptionalPath(values, "outage-folder", workingDirectory)!);
+    }
+
+    // The stop of one of several GameService processes, which leaves enough of the steady interval
+    // after it to measure the return. Its files lie beside the report.
+    private static StressGameServiceStopOptions? ParseGameServiceStop(
+        IReadOnlyDictionary<string, string> values,
+        int processes,
+        StressOutageOptions? outage,
+        int steadySeconds,
+        string outputPath)
+    {
+        string[] keys = ["game-service-stop-at-seconds", "game-service-stop-seconds", "game-service-stop-kind"];
+        var given = keys.Count(values.ContainsKey);
+        if (given == 0)
+        {
+            return null;
+        }
+
+        if (given != keys.Length)
+        {
+            throw new StressGeneratorOptionException(
+                "The stop of a GameService process needs --game-service-stop-at-seconds, --game-service-stop-seconds, and --game-service-stop-kind.");
+        }
+
+        if (processes < 2)
+        {
+            throw new StressGeneratorOptionException(
+                "The stop of a GameService process needs another one that answers meanwhile, so --game-service-url must name several.");
+        }
+
+        if (outage is not null)
+        {
+            throw new StressGeneratorOptionException(
+                "A run has the stop of one GameService process or an outage of GameService, not both.");
+        }
+
+        var kind = StressGameServiceStopOptions.ParseKind(values["game-service-stop-kind"])
+            ?? throw new StressGeneratorOptionException("--game-service-stop-kind must be orderly or kill.");
+        var at = ParseInt(values, "game-service-stop-at-seconds", 0, 1, 86_400);
+        var seconds = ParseInt(values, "game-service-stop-seconds", 0, 1, 3_600);
+        if (at + seconds + StressGameServiceStopOptions.MinimumSecondsAfter > steadySeconds)
+        {
+            throw new StressGeneratorOptionException(
+                $"The GameService process stops {at} s into the steady interval for {seconds} s, which leaves less than {StressGameServiceStopOptions.MinimumSecondsAfter} s of the steady interval of {steadySeconds} s after it.");
+        }
+
+        return new StressGameServiceStopOptions(
+            kind,
+            TimeSpan.FromSeconds(at),
+            TimeSpan.FromSeconds(seconds),
+            Path.GetDirectoryName(outputPath)!);
     }
 
     // A login or a logout burst, never both; its start and its deadline lie inside the steady
@@ -561,7 +618,8 @@ public sealed record StressGeneratorOptions(
           --workload <profile>              lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, playing, or, with
                                             game-service only, shards. Default: lifecycle
           --authority-url <url>             Loopback authority URL. Default: http://127.0.0.1:5099
-          --game-service-url <url>          Full-stack GameService URL. Default: http://127.0.0.1:5000
+          --game-service-url <url>          Full-stack GameService URL, or the URLs of several processes on one
+                                            database, separated by ';'. Default: http://127.0.0.1:5000
           --postgres-connection-string <cs> Full-stack metrics and safety connection. Prefer STACK_STRESS_POSTGRES.
           --confirm-disposable-database <n> Exact disposable database name required by full-stack mode.
           --run-id <id>                     Short identifier used in durable stress identities.
@@ -576,8 +634,9 @@ public sealed record StressGeneratorOptions(
           --shard-id <id>                   Expected shard id. Default: local-shard-2
           --world-id <id>                   Expected World. Default: development-world-1, the stress arena
           --worker-secret <secret>          Ephemeral worker secret. A random value is generated by default.
-          --game-service-process-id <pid>   Full-stack: measure exactly this Mmorpg.GameService process, or fail
-                                            the run. Default: the one GameService process found by name
+          --game-service-process-id <pid>   Full-stack: measure exactly this Mmorpg.GameService process, or the sum
+                                            of several separated by ';', or fail the run. Default: the one
+                                            GameService process found by name
           --worker-process-id <pid>         Measure exactly this Mmorpg.SimulationWorker process, or fail the run.
                                             Default: the worker process found by name and start time
           --bots <count>                    Total bots. Default: 100
@@ -628,6 +687,11 @@ public sealed record StressGeneratorOptions(
                                             tools/Test-Load.ps1 to stop GameService. Default: no outage
           --outage-seconds <seconds>        How long GameService stays stopped, 10 to 100
           --outage-folder <dir>             Where the generator writes its request and reads the script's window
+          --game-service-stop-at-seconds <s> With several GameService processes: how far into the steady interval the
+                                            generator asks tools/Test-Load.ps1 to stop the first one. The request and
+                                            the script's window lie beside --output. Default: no stop
+          --game-service-stop-seconds <s>   How long that process stays stopped
+          --game-service-stop-kind <kind>   orderly, after its drain, or kill, at once
 
         Exit codes: 0 passed, 1 a bot, account, gameplay, or invariant check failed or the run
         failed, 2 invalid options, 3 the run passed its own checks but failed the quality
@@ -740,7 +804,10 @@ public sealed record StressGeneratorOptions(
             "burst-deadline-seconds",
             "outage-at-seconds",
             "outage-seconds",
-            "outage-folder"
+            "outage-folder",
+            "game-service-stop-at-seconds",
+            "game-service-stop-seconds",
+            "game-service-stop-kind"
         };
         var unsupported = values.Keys.FirstOrDefault(key => !supported.Contains(key));
         if (unsupported is not null)
@@ -857,6 +924,35 @@ public sealed record StressGeneratorOptions(
         }
 
         return value;
+    }
+
+    // Process ids separated by semicolons, or none without the option.
+    private static int[] ParseProcessIds(IReadOnlyDictionary<string, string> values, string key)
+    {
+        if (!values.TryGetValue(key, out var raw))
+        {
+            return [];
+        }
+
+        var ids = raw.Split(ServiceAddresses.Separator)
+            .Select(part => int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
+            .ToArray();
+        return ids.All(id => id > 0) && ids.Distinct().Count() == ids.Length
+            ? ids
+            : throw new StressGeneratorOptionException(
+                $"--{key} must be a process id between 1 and {int.MaxValue}, or several different ones separated by semicolons.");
+    }
+
+    private static IReadOnlyList<Uri> ParseGameServiceAddresses(string value, string key)
+    {
+        if (!ServiceAddresses.TryParse(value, out var addresses, out var problem))
+        {
+            throw new StressGeneratorOptionException($"--{key} {problem}");
+        }
+
+        return addresses.All(address => address.Scheme == Uri.UriSchemeHttp)
+            ? addresses
+            : throw new StressGeneratorOptionException($"--{key} must be an absolute HTTP URL.");
     }
 
     private static Uri ParseHttpUri(string value, string key)

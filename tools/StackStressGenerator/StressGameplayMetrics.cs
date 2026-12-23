@@ -37,6 +37,9 @@ public sealed class StressGameplayMetrics(int seed)
     private long inventoryRefreshFailures;
     private long chatDeliveries;
 
+    // Counts the operations around the stop of a GameService process, or null for a run without one.
+    public StressGameServiceStopTracker? Stop { get; init; }
+
     public void RecordChatDelivery() => Interlocked.Increment(ref chatDeliveries);
 
     public void RecordRequest(string operation)
@@ -57,6 +60,8 @@ public sealed class StressGameplayMetrics(int seed)
         bool expectedRejection,
         bool timed = true)
     {
+        var code = string.IsNullOrWhiteSpace(resultCode) ? "unknown_rejection" : resultCode;
+        Stop?.Record(operation, elapsedMilliseconds, succeeded || expectedRejection ? null : code);
         lock (gate)
         {
             var metrics = GetOrCreate(operation);
@@ -81,16 +86,14 @@ public sealed class StressGameplayMetrics(int seed)
 
             if (!succeeded)
             {
-                var code = string.IsNullOrWhiteSpace(resultCode)
-                    ? "unknown_rejection"
-                    : resultCode;
                 metrics.ResultCodes[code] = metrics.ResultCodes.GetValueOrDefault(code) + 1;
             }
         }
     }
 
-    public void RecordTimeout(string operation)
+    public void RecordTimeout(string operation, TimeSpan timeout)
     {
+        Stop?.Record(operation, timeout.TotalMilliseconds, "operation_timeout");
         lock (gate)
         {
             var metrics = GetOrCreate(operation);

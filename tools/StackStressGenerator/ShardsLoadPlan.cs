@@ -46,6 +46,7 @@ public static class ShardsLoadPlan
             generator["seed"] = seed;
         }
 
+        StressGameServicePlan.Require(request, scenario, generator["duration-seconds"]);
         var gameServiceEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
         StressLoadPlan.AddDisposableGameService(gameServiceEnvironment);
         gameServiceEnvironment["ASPNETCORE_URLS"] = StressLoadPlan.FullStackGameServiceUrl;
@@ -75,13 +76,14 @@ public static class ShardsLoadPlan
         {
             "--mode", ShardsScenario.Mode,
             "--workload", ShardsScenario.Workload,
-            "--game-service-url", StressLoadPlan.FullStackGameServiceUrl,
+            "--game-service-url", StressGameServicePlan.Addresses(request.GameServices),
             "--confirm-disposable-database", StressLoadPlan.Database,
             "--scenario-file", scenario.SourcePath
                 ?? throw new StressGeneratorOptionException(
                     $"The {ShardsScenario.Workload} scenario '{scenario.Name}' must be loaded from a file."),
             "--redis-endpoint", StressLoadPlan.RedisConnection,
-            "--database-pool-size", limits.PoolSize.ToString(CultureInfo.InvariantCulture),
+            // Every process has a pool of its own.
+            "--database-pool-size", (limits.PoolSize * request.GameServices).ToString(CultureInfo.InvariantCulture),
             "--worker-heartbeat-timeout-seconds", limits.HeartbeatTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
             "--fleet-id", FleetId,
             "--node-id", NodeId,
@@ -95,6 +97,7 @@ public static class ShardsLoadPlan
             arguments.Add(option.Value.ToString(CultureInfo.InvariantCulture));
         }
 
+        var stop = StressGameServicePlan.AddStop(request, runFolder, arguments);
         arguments.AddRange(
         [
             "--output", reportPath,
@@ -130,7 +133,7 @@ public static class ShardsLoadPlan
             StressLoadPlan.FullStackGameServiceUrl,
             scenario.ShardId,
             WorkerUdpPort: 0,
-            TcpPorts: [StressLoadPlan.FullStackGameServicePort],
+            TcpPorts: [.. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)],
             ContainerTcpPorts: [StressLoadPlan.PostgresPort, StressLoadPlan.RedisPort],
             UdpPorts: [],
             gameServiceEnvironment,
@@ -143,6 +146,8 @@ public static class ShardsLoadPlan
             WorkerPerformancePath: string.Empty)
         {
             NeedsWorker = false,
+            GameServices = StressGameServicePlan.Processes(request.GameServices),
+            GameServiceStop = stop,
             QualityBoundaryPath = boundaryPath
         };
     }

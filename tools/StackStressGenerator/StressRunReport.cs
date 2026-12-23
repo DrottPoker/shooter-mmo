@@ -268,6 +268,12 @@ public sealed record StressRunReport(
     // The GameService outage of the run, or null for a run without one.
     public StressOutageSummary? Outage { get; init; }
 
+    // How many GameService processes served the run on one database; 0 without a GameService.
+    public int GameServiceProcesses { get; init; }
+
+    // The stop of one of them and what it cost, or null for a run without one.
+    public StressGameServiceStopSummary? GameServiceStop { get; init; }
+
     // The calls of the synthetic Shards of a game-service run, or null for another mode.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ShardsRunSummary? Shards { get; init; }
@@ -393,6 +399,8 @@ public sealed record StressRunReport(
             aggregate,
             providerReport.Authority)
         {
+            GameServiceProcesses = options.Mode == StressRunMode.WorkerOnly ? 0 : options.GameServiceAddresses.Count,
+            GameServiceStop = providerReport.GameServiceStop,
             Network = options.Network is { } profile ? StressNetworkSummary.Create(profile, options.Seed) : null
         };
     }
