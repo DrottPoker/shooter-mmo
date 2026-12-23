@@ -3185,11 +3185,13 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
 
     The computer was not quiet. The second run before and the first after with
     10,000 players both met a compiler that took 8 to 13 processors for some
-    seconds: before, calls failed and the queue took ten seconds to clear; after,
-    at most 8 connections were in use. The edge has moved and is not gone, so
-    keep a production database within a millisecond of GameService. A run that
-    collapses leaves its ports in use for two minutes, and a run started within
-    that time fails to connect; one such run is left out here.
+    seconds. Before, more than 50 of the connections were in use for 13 seconds
+    in a row and calls failed; after, for 3 seconds and none failed. The edge has
+    moved and is not gone: with 20,000 players, slow moments still filled over 50
+    connections, for 14 seconds of the last run. So keep a production database
+    within a millisecond of GameService. A run that collapses leaves its ports in
+    use for two minutes, and a run started within that time fails to connect; one
+    such run is left out here.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
