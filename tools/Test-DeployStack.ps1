@@ -8,12 +8,19 @@
 # out; it checks /health/ready, that a forged X-Forwarded-For is limited as the real client, that
 # the worker's routes refuse a wrong secret, and that the Development routes are absent. Then the
 # `audit` command of the GameService image must find the economy of what the players did
-# consistent. A player who stays in the world through the stop sees what the stop does:
+# consistent.
+#
+# Then one GameService process at a time goes away while a player stays in the world and another one
+# asks for lists without a pause: the first process is replaced in order, and the second is killed
+# and started again. Every question must be answered, and the player in the world notices nothing.
+#
+# The player who stays in the world through the stop sees what the stop does:
 #
 #   1. The worker stops while GameService answers: it writes its last checkpoint and goes offline,
 #      and the player is told server_shutdown.
-#   2. GameService stops while the proxy is up: readiness turns to 503 stopping first and the
-#      proxy takes it out of rotation, then it stops within its grace period.
+#   2. The second GameService process stops, and then the last one while the proxy is up: readiness
+#      turns to 503 stopping first and the proxy takes it out of rotation, then it stops within its
+#      grace period.
 #   3. Everything else stops, every container ended with exit code 0, and no service logged an
 #      error.
 #
@@ -35,8 +42,8 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
 
-$services = @("postgres", "redis", "migrate", "game-service", "social-service", "simulation-worker", "proxy")
-$dotnetServices = @("migrate", "game-service", "social-service", "simulation-worker")
+$services = @("postgres", "redis", "migrate", "social-init", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
+$dotnetServices = @("migrate", "game-service", "game-service-2", "social-service", "simulation-worker")
 $workerId = "deploy-worker-1"
 
 if (-not $ResultsDirectory) {
@@ -219,6 +226,31 @@ try {
     Add-Result "economy audit" ($audit.ExitCode -eq 0 -and $consistent) "audit through the GameService image exited with code $($audit.ExitCode)$(if ($consistent) { ' and found the economy consistent' } else { ' without finding the economy consistent' })"
 
     if (-not $KeepRunning) {
+        Write-DeployStep "One GameService process at a time goes away."
+        $stopFile = Join-Path $ResultsDirectory "steady.stop"
+        $steady = Start-SmokeProcess "steady" "steady" @("--timeout-seconds", "300", "--stop-file", "`"$stopFile`"")
+        $asking = Wait-Marker $steady "ASKING" 90
+        Add-Result "player asking" $asking "a player asks GameService for lists without a pause"
+
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $replaced = (Invoke-DeployCompose @("stop", "game-service") -Telemetry:$Telemetry) -eq 0 -and
+            (Invoke-DeployCompose @("up", "-d", "--no-deps", "--no-build", "--wait", "game-service") -Telemetry:$Telemetry) -eq 0
+        Add-Result "first process replaced" $replaced ("game-service stopped in order and was healthy again after {0:N1} s" -f $watch.Elapsed.TotalSeconds)
+
+        # The proxy gives the returned process requests again within one interval of its health check.
+        Start-Sleep -Seconds 4
+        $watch.Restart()
+        $killed = (Invoke-DeployCompose @("kill", "game-service-2") -Telemetry:$Telemetry) -eq 0
+        Start-Sleep -Seconds 8
+        $returned = (Invoke-DeployCompose @("up", "-d", "--no-deps", "--no-build", "--wait", "game-service-2") -Telemetry:$Telemetry) -eq 0
+        Add-Result "second process killed" ($killed -and $returned) ("game-service-2 was killed and was healthy again after {0:N1} s" -f $watch.Elapsed.TotalSeconds)
+
+        Start-Sleep -Seconds 4
+        [IO.File]::WriteAllText($stopFile, "")
+        $null = $steady.Process.WaitForExit(30000)
+        $answered = [regex]::Match((Read-LogText $steady.Log), "every question answered: ([^\r\n]*)")
+        Add-Result "no question unanswered" ($steady.Process.HasExited -and $steady.Process.ExitCode -eq 0) $answered.Groups[1].Value
+
         Write-DeployStep "The orderly stop."
         $holdAlive = $hold -and -not $hold.Process.HasExited
         Add-Result "player still in the world" $holdAlive "the hold player is still connected before the stop"
@@ -233,7 +265,10 @@ try {
             Add-Result "player told of the stop" ($hold.Process.HasExited -and $hold.Process.ExitCode -eq 0 -and $holdLog.Contains("ENDED server_shutdown")) "the hold player ended with the worker's server_shutdown"
         }
 
-        # 2. GameService, while the proxy is up and a watcher asks it for readiness.
+        # 2. The second GameService process, and then the last one, while the proxy is up and a
+        # watcher asks it for readiness.
+        $secondStop = Invoke-DeployCompose @("stop", "game-service-2") -Telemetry:$Telemetry
+        Add-Result "second game service stop" ($secondStop -eq 0) "docker compose stop ended game-service-2"
         $watcher = Start-SmokeProcess "watch-ready" "watch-ready" @("--timeout-seconds", "120")
         $watching = Wait-Marker $watcher "WATCHING" 30
         Add-Result "readiness watched" $watching "the watcher saw GameService ready through the proxy"

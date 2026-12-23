@@ -1,11 +1,12 @@
 using System.Globalization;
 using Mmorpg.Tools.DeploySmokeTest;
 
-// The smoke test of the production-like stack, in three commands that tools/Test-DeployStack.ps1
+// The smoke test of the production-like stack, in four commands that tools/Test-DeployStack.ps1
 // runs around the Docker steps it owns:
 //
 //   play         a player's whole path through the proxy, and the checks of what a stranger meets
 //   hold         one player who stays in the world until the worker ends the connection
+//   steady       one player who asks GameService all the time while its processes stop in turn
 //   watch-ready  the readiness answers through the proxy while GameService stops
 //
 // The exit code is 0 only when every check held. docs/DEPLOYMENT.md describes the test.
@@ -53,6 +54,9 @@ static async Task<int> Run(string[] args)
                 break;
             case "hold":
                 await new HoldScenario(options, api, report, Console.Out).RunAsync(cancellation.Token);
+                break;
+            case "steady":
+                await new SteadyScenario(options, api, report, Console.Out).RunAsync(cancellation.Token);
                 break;
             case "watch-ready":
                 await new ReadyWatcher(options, api, report, Console.Out).RunAsync(cancellation.Token);

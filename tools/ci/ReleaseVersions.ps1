@@ -20,7 +20,10 @@ function Get-LocalReleaseVersion($Service, $Process, $Record) {
 
 # Read the image backing the running container. A newer tag may already exist.
 function Get-DeployVersions([string]$Project) {
-    $names = [ordered]@{ 'game-service' = 'GameService'; 'social-service' = 'SocialService'; 'simulation-worker' = 'SimulationWorker' }
+    $names = [ordered]@{
+        'game-service' = 'GameService'; 'game-service-2' = 'GameService'
+        'social-service' = 'SocialService'; 'simulation-worker' = 'SimulationWorker'
+    }
     foreach ($service in $names.Keys) {
         $version = 'unknown'
         $containers = Invoke-NativeCommand docker @('ps', '--quiet', '--no-trunc',
@@ -36,7 +39,8 @@ function Get-DeployVersions([string]$Project) {
                 }
             }
         }
-        [pscustomobject]@{ Name = $names[$service]; Component = $names[$service]; Version = $version }
+        $name = $names[$service] + $(if ($service -cmatch '(-\d+)$') { $Matches[1] })
+        [pscustomobject]@{ Name = $name; Component = $names[$service]; Version = $version }
     }
 }
 

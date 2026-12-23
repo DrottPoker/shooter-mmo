@@ -1,6 +1,6 @@
 # The TLS proxy of the production-like stack. It ends TLS for GameService with a certificate that
 # Caddy's own local certificate authority issues for localhost, so the stack needs no manual
-# step, and it forwards to GameService over the private edge network. docs/DEPLOYMENT.md
+# step, and it forwards to the GameService processes over the private edge network. docs/DEPLOYMENT.md
 # describes the stack and what changes for a real host name and certificate.
 {
 	# The admin API listens on the container's loopback only, where the health check reads it.
@@ -34,7 +34,21 @@ localhost:8443 {
 	respond /internal/* 404
 	reverse_proxy /social social-service:8080
 
-	reverse_proxy game-service:8080 {
+	reverse_proxy game-service:8080 game-service-2:8080 {
+		# One client's requests go to the same process while it answers, so the rate limits that
+		# each process counts for itself hold for a client as they do with one process.
+		lb_policy client_ip_hash
+
+		# A request that could not be sent goes to the other process, and so does a GET that was cut
+		# off. A cut off POST may have been done, so the client is told and decides.
+		lb_try_duration 5s
+		lb_try_interval 100ms
+
+		# A process that refused or dropped a request gets none for the next seconds, which are
+		# fewer than a request keeps trying: a short trouble in both refuses nobody.
+		fail_duration 3s
+		max_fails 1
+
 		# A proxy that is not behind another one sets X-Forwarded-For to the address it saw
 		# and replaces whatever the client wrote, and sets X-Forwarded-Proto and
 		# X-Forwarded-Host. GameService trusts exactly this proxy, as Http:TrustedProxies says.
@@ -47,7 +61,7 @@ localhost:8443 {
 		health_status 2xx
 
 		transport http {
-			dial_timeout 5s
+			dial_timeout 1s
 			response_header_timeout 30s
 		}
 	}

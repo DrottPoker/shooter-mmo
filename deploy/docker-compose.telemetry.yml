@@ -5,11 +5,13 @@
 # docs/MONITORING.md describes what the export carries.
 
 services:
-  game-service:
+  game-service: &exporting
     environment:
       Telemetry__OtlpEndpoint: http://otel-collector:4317
     networks:
       - observability
+
+  game-service-2: *exporting
 
   simulation-worker:
     environment:

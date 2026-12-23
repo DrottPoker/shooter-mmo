@@ -47,7 +47,7 @@ internal sealed class ShardsSyntheticShard : IDisposable
         this.calls = calls;
         httpClient = new HttpClient(new GameServiceAuthenticationHandler(config) { InnerHandler = new SocketsHttpHandler() })
         {
-            BaseAddress = config.GameServiceBaseUrl,
+            BaseAddress = config.GameServiceAddresses[0],
             Timeout = config.GameServiceTimeout
         };
         Client = new GameServiceClient(httpClient);

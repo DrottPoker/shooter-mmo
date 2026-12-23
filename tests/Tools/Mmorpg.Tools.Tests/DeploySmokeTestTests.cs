@@ -34,7 +34,7 @@ public sealed class DeploySmokeTestTests
         var options = SmokeOptions.Parse([
             "--url", Url, "--ca", "root.crt", "--shard", "local-shard-2", "--worker-id", "w-2",
             "--expected-endpoint", "127.0.0.1:28015", "--accounts", "2", "--walk-seconds", "5",
-            "--timeout-seconds", "40", "--run-id", "AB12"]);
+            "--timeout-seconds", "40", "--run-id", "AB12", "--stop-file", "steady.stop"]);
 
         Assert.Equal("local-shard-2", options.ShardId);
         Assert.Equal("w-2", options.WorkerId);
@@ -43,6 +43,7 @@ public sealed class DeploySmokeTestTests
         Assert.Equal(TimeSpan.FromSeconds(5), options.Walk);
         Assert.Equal(TimeSpan.FromSeconds(40), options.Timeout);
         Assert.Equal("ab12", options.RunId);
+        Assert.Equal("steady.stop", options.StopFile);
     }
 
     [Theory]
