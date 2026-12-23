@@ -692,7 +692,10 @@ by `;`. `ServiceEndpointPool` and `ServiceEndpointHandler` in
   answer. One that is `stopping`, not ready, unreachable or silent gets no call
   while another does better, and gets calls again as soon as it is ready.
 - A call that finds no connection within a second goes on to the next process.
-  Nothing had been sent, so this is safe for every call.
+  Nothing had been sent, so this is safe for every call. When all of them were
+  asked and one was only slow to connect, it starts over until its caller gives
+  up, so a pause that hits every process at once fails no call that a single
+  process would have answered. When all of them refuse, it fails at once.
 - A call that was cut off after it was sent may have been done. It goes on to
   another process once, and only when its rule below allows it.
 - An answer is an answer: an error status or the caller's own timeout is never

@@ -374,9 +374,7 @@ public sealed class ServiceEndpointPoolTests
                     await Task.Delay(Timeout.Infinite, cancellationToken);
                 }
 
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-                await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
-                return new NetworkStream(socket, ownsSocket: true);
+                return await ConnectAsync(context, cancellationToken);
             },
             nowhere,
             alive.Address);
@@ -385,6 +383,81 @@ public sealed class ServiceEndpointPoolTests
 
         Assert.Single(alive.Calls);
         Assert.Equal(1, caller.Pool.CallsNotConnected);
+    }
+
+    // The computer or the network can keep every new connection waiting for a moment. With one
+    // address the call would wait for it, so with several it asks them all again.
+    [Theory]
+    [InlineData(RepeatRule.Never)]
+    [InlineData(RepeatRule.OperationId)]
+    public async Task ACallOutlivesAMomentInWhichNoProcessOpensAConnection(RepeatRule rule)
+    {
+        await using var first = new Service();
+        await using var second = new Service();
+        var attempts = 0;
+        using var caller = new Caller(
+            async (context, cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref attempts) <= 2)
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+
+                return await ConnectAsync(context, cancellationToken);
+            },
+            first.Address,
+            second.Address);
+
+        Assert.Equal(HttpStatusCode.OK, (await caller.PostAsync("ticket", rule)).StatusCode);
+
+        Assert.Single([.. first.Calls, .. second.Calls]);
+        Assert.Equal(2, caller.Pool.CallsNotConnected);
+        Assert.Equal(0, caller.Pool.CallsRepeated);
+    }
+
+    [Fact]
+    public async Task ACallThatFindsNoConnectionWaitsNoLongerThanItsCaller()
+    {
+        using var caller = new Caller(
+            async (_, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return Stream.Null;
+            },
+            new Uri("http://first.test:8080"),
+            new Uri("http://second.test:8080"));
+        caller.Http.Timeout = TimeSpan.FromMilliseconds(2_500);
+
+        await Assert.ThrowsAsync<TaskCanceledException>(() => caller.PostAsync("work", RepeatRule.OperationId));
+
+        Assert.Equal(2, caller.Pool.CallsNotConnected);
+    }
+
+    // Every process is down, which the caller learns at once.
+    [Fact]
+    public async Task ACallThatEveryProcessRefusesFailsAtOnce()
+    {
+        var attempts = 0;
+        using var caller = new Caller(
+            (_, _) =>
+            {
+                Interlocked.Increment(ref attempts);
+                throw new SocketException((int)SocketError.ConnectionRefused);
+            },
+            new Uri("http://first.test:8080"),
+            new Uri("http://second.test:8080"));
+
+        var failure = await Assert.ThrowsAsync<HttpRequestException>(() => caller.PostAsync("work", RepeatRule.OperationId));
+
+        Assert.Equal(HttpRequestError.ConnectionError, failure.HttpRequestError);
+        Assert.Equal(2, attempts);
+    }
+
+    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    {
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+        await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
+        return new NetworkStream(socket, ownsSocket: true);
     }
 
     public enum Behavior

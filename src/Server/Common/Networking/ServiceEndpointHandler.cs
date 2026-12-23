@@ -2,13 +2,16 @@ namespace Mmorpg.Server.Common.Networking;
 
 // Sends each call to the process that the pool chooses, and to another one when that is safe:
 //
-//   - No connection: nothing was sent, so any call goes on to the next process.
+//   - No connection: nothing was sent, so any call goes on to the next process. When every process
+//     had its turn and one of them was only slow to open a connection, the call starts over, until
+//     the caller gives up as it would with one address: a pause of all of them fails nobody.
 //   - Cut off after it was sent: the process may have done the work and lost only the answer, so
 //     only a call whose repeat rule allows it goes on, and only once.
 //
 // An answer is an answer, whatever its status, and so is the caller's own timeout: neither is
 // repeated here. The caller can ask the request whether it was repeated, because the first process
-// may still be at work when the second one answers. It sits right above the primary handler, below everything that adds headers.
+// may still be at work when the second one answers. It sits right above the primary handler, below
+// everything that adds headers.
 public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -26,18 +29,19 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
         var rule = request.GetRepeatRule();
         var tried = new List<PooledEndpoint>(pool.Endpoints.Count);
         var endpoint = pool.Choose(tried)!;
+        var oneWasSlow = false;
         while (true)
         {
             tried.Add(endpoint);
             request.RequestUri = new Uri(endpoint.Address, path);
-            bool wasSent;
+            Loss loss;
             Exception failure;
             endpoint.BeginCall();
             try
             {
                 return await SendToAsync(request, endpoint, rule, cancellationToken);
             }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && LostTheCall(exception, out wasSent))
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && LostTheCall(exception, out loss))
             {
                 failure = exception;
             }
@@ -46,12 +50,23 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                 endpoint.EndCall();
             }
 
+            var wasSent = loss == Loss.CutOff;
             if (!wasSent)
             {
                 pool.CouldNotConnect(endpoint);
             }
 
-            var next = wasSent && (request.WasRepeated() || rule == RepeatRule.Never) ? null : pool.Choose(tried);
+            // A round that starts over took at least one connect timeout, so it never spins.
+            oneWasSlow |= loss == Loss.SlowConnection;
+            var mayGoOn = !wasSent || (rule != RepeatRule.Never && !request.WasRepeated());
+            var next = mayGoOn ? pool.Choose(tried) : null;
+            if (next is null && mayGoOn && oneWasSlow)
+            {
+                tried.Clear();
+                oneWasSlow = false;
+                next = pool.Choose(tried);
+            }
+
             if (next is null)
             {
                 throw failure as HttpRequestException
@@ -97,21 +112,34 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
         }
     }
 
-    // Whether the exception means that this process lost the call, and whether it had been sent.
-    private static bool LostTheCall(Exception exception, out bool wasSent)
+    // How a process lost a call.
+    private enum Loss
     {
-        wasSent = true;
+        // It refused the connection, or its name or certificate did not hold.
+        NoConnection,
+
+        // No connection within ServiceEndpointPool.ConnectTimeout.
+        SlowConnection,
+
+        // The call had been sent.
+        CutOff
+    }
+
+    // Whether the exception means that this process lost the call, and how.
+    private static bool LostTheCall(Exception exception, out Loss loss)
+    {
+        loss = Loss.CutOff;
         switch (exception)
         {
             case HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError }:
-                wasSent = false;
+                loss = Loss.NoConnection;
                 return true;
             case HttpRequestException or IOException:
                 return true;
             // The caller did not cancel, so either the connection took too long, which carries a
             // TimeoutException, or the process went silent.
             case OperationCanceledException { InnerException: TimeoutException }:
-                wasSent = false;
+                loss = Loss.SlowConnection;
                 return true;
             case OperationCanceledException:
                 return true;

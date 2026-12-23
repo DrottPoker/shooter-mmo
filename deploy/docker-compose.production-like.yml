@@ -2,9 +2,8 @@ name: shooter-mmo-deploy
 
 # The production-like stack: two GameService processes and one SimulationWorker in the Production
 # environment behind a TLS proxy, with PostgreSQL and Redis that have passwords and no published
-# ports. It
-# runs on one machine and is not a deployment: nothing here assumes a real host. Start, smoke
-# test, and stop it with tools/Start-DeployStack.ps1, tools/Test-DeployStack.ps1, and
+# ports. It runs on one machine and is not a deployment: nothing here assumes a real host. Start,
+# smoke test, and stop it with tools/Start-DeployStack.ps1, tools/Test-DeployStack.ps1, and
 # tools/Stop-DeployStack.ps1. docs/DEPLOYMENT.md describes every setting.
 #
 # The three secrets come from deploy/stack.env, which tools/New-DeploySecrets.ps1 makes with
