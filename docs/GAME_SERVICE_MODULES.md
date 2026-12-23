@@ -175,6 +175,114 @@ no module background services. Integration tests, the API test hosts, and unit
 tests that need a real service instance use it, so constructor changes stay
 inside the modules.
 
+## The Directory Seam
+
+The [scaling design](SCALING_DESIGN.md) splits the game into one directory and
+many Shard Groups. The seam between them exists inside GameService already, so
+that the directory can become a process with a database of its own without
+another design. Players and the services around GameService notice nothing.
+
+### Two Sides
+
+Accounts is the directory. Characters, Placement, Items, Quests, Economy and
+Content are the group. Platform and the host belong to neither.
+
+| | Directory | Group |
+| --- | --- | --- |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/social/tickets`, `/internal/social/*` | Every other route, also the join, the Shard list, the content and the look options of character creation |
+| Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, and where their home is | Everything about play |
+
+Neither side names a table of the other in a statement or a foreign key, and
+neither side's project references the other's. They meet in one project,
+`Mmorpg.GameService.Accounts.Contracts`, which holds interfaces and records and
+no SQL. The directory implements some of the interfaces and the group the
+others, and only the host sees both sides. Moving the directory out replaces
+the implementations of these interfaces with calls between services.
+
+| Contract | Implemented by | What it is for |
+| --- | --- | --- |
+| `IAccountDirectory` | Accounts | The questions of a group: the facts of accounts, their usernames, the logins that play right now, and the entries of characters from before the directory had them |
+| `IDirectoryTransactions` | Accounts | What the directory still does in a group's transaction |
+| `IAccountSessionLifecycleHandler` | Placement | A login ended |
+| `IAccountFactsHandler` | Placement | A mute or a block filter changed |
+| `IGroupPlaces` | Placement | Where the characters of logins play, which logins the group still names, and which Shards answer |
+| `IGroupCharacters` | Characters | A character's part in the group: its look, its creation, and what character select shows of it |
+
+### What A Side Keeps Of The Other
+
+- **The group keeps a copy of what it must know about an account that plays
+  there**, in `simulation_accounts`: when the account was created, its chat
+  mute, and its block filter with its revision. The join brings the facts from
+  the directory, and every later change brings them again. A ticket consume, a
+  registry heartbeat and an item operation therefore ask nothing of the
+  directory. The row is also what the group locks where it locked the account.
+- **A simulation session knows by itself how its login ended.** The mark of an
+  ended login holds the reason, so no gameplay statement reads
+  `account_sessions`.
+- **The directory keeps an entry for every character** in `account_characters`:
+  id, account, unique name, home group and home number. The group's
+  `characters` row keeps the account and the name as its copy. Every character
+  has the home `group-1` with number 1 while there is one group.
+- **An id across the seam is only an id.** `item_operations.actor_account_id`,
+  the account of a character, a ticket and a session, and the login of a ticket
+  and a session have no foreign key.
+
+The directory keeps no preview of a character and no copy of the Shard list
+yet. A preview needs the reports of [step 4](SCALING_DESIGN.md#delivery-steps),
+and the list a directory in another process, so character select still asks the
+group for level, look, equipment and gold.
+
+### Transactions That Still Cross
+
+A contract method that takes a transaction of the other side is a crossing that
+two databases cannot have. These are all of them. `DirectorySeamTests` holds the
+same list and fails for a method that is not on it, and for an entry whose
+method is gone.
+
+| Method | Transaction | Why it is still one | Removed by |
+| --- | --- | --- | --- |
+| `IAccountSessionLifecycleHandler.OnSessionsReplacedAsync`, `OnSessionRevokedAsync` | A login, a logout or a revoke uses up the tickets and marks the session of the ended login | A login elsewhere must end the old one at once, and a note that arrives later needs the delivery of step 4 | Step 4, notes |
+| `IAccountFactsHandler.OnAccountFactsChangedAsync` | A mute or a block filter updates the group's copy and tells the worker | As above | Step 4, notes |
+| `IGroupCharacters.CreateAsync` | A new character gets its row, look and starting items | A character must never be without them, and step 4 creates them at the first join instead | Step 4, birth record |
+| `IDirectoryTransactions.AdmitJoinAsync` | A join locks the account, checks the login and reads the facts before the ticket is written | A login during the join must either be seen by it or use up its ticket | Step 4, plays |
+| `IDirectoryTransactions.NotePlacesChangedAsync` | A join, a release and a lost lease note for SocialService that the place of an account changed | The place is read from the group, so the note must not come before the change | Step 4, plays |
+
+Beside them, one trigger crosses. `register_account_character` on `characters`
+writes the directory's entry for a character that GameService from before the
+directory creates while the release is rolled out or after it was rolled back.
+The first release after this one that cannot be rolled back past it drops it,
+and step 5 at the latest.
+
+Everything else asks in a transaction of its own:
+
+| Question | Before | Now |
+| --- | --- | --- |
+| Is this login active, when its end has passed | A condition over simulation sessions in the statement | The directory answers from its own row, and asks the group for a held login only when the end has passed |
+| May this ended login be deleted | The same | Retention asks the group which of the due logins it still names |
+| Which logins ended, and which facts changed, once a minute | A join in the comparison's statement | The group reports the logins that play and gets the ended ones and the facts in the answer. The report is also what keeps them from ending by the clock |
+| Who is online where, for SocialService | A join over both | The directory reads its logins and names, and asks the group for their places |
+| Whose operation is this | A lookup of the account in the claim | The id is stored as it is |
+
+### When A Process Stops Between The Two Sides
+
+A crossing in the first table commits or fails as one, as before. What asks in a
+transaction of its own changes nothing on the other side, except these, which
+are safe to repeat and to run in two processes at once:
+
+- The report of the logins that play moves their ends. A repeat moves nothing,
+  because an end moves only by more than an hour.
+- The comparison stores marks and copies after the answer. When it stops before
+  that, the next one a minute later finds the same difference. A copy is
+  replaced only while it is still the one that the comparison read, so an old
+  answer never undoes a newer mute.
+- The entries of older characters are filled in batches. An entry that exists is
+  skipped, and the step is recorded after its last batch, so a fill that stopped
+  runs again.
+- A missing copy of an account is fetched and stored when a session or a ticket
+  of the version before needs it. Two processes that do it at once store the
+  same facts.
+
 ## Table Ownership
 
 | Owner | Tables and objects |
