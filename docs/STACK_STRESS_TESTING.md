@@ -3134,7 +3134,10 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     With 10,000 players in 5 Shards on 2026-12-23 nothing failed, but the
     slowest item moves waited: p95 505 and 1,776 ms and p99 837 and 2,095 ms
     in two runs of 60 seconds, against p95 36 and 81 ms and p99 48 and 177 ms
-    with 5,000 players. Joining towards 20,000, the queue grew without end from
+    with 5,000 players. That is the edge on this computer: three runs of 180
+    seconds were disturbed by other programs that used 2 to 3 processors on
+    average. One lost nothing, with p95 1,167 ms, and the others lost 1,213 and
+    94,624 calls. Joining towards 20,000, the queue grew without end from
     about 9,000 players and the first calls failed near 13,000. 15,734 joined,
     73,184 calls failed, and 6,196 sessions were not renewed, because session
     heartbeats wait for the same connections. No item was lost or duplicated.

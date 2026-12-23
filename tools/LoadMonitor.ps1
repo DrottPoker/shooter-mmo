@@ -5,7 +5,8 @@
 # The ids of the processes that are part of the measurement by where they come from: the
 # processes that the script or engine with the process id $RootProcessId started, directly or through
 # another one (the services, the bots, the Unity Editor that builds and starts the test player,
-# the player, and the load monitor) and a test player below the project. With $EditorMeasures also
+# the player, and the load monitor), a test player below the project, and Docker's backend with
+# what it started, such as the wsl.exe that carries the containers' network. With $EditorMeasures also
 # this project's Unity Editor with its import workers, for a run that an open Editor starts the
 # player of. Command lines are only compared, never printed: an Editor's holds an access token.
 function Get-MeasurementProcessIds([string]$OwnProjectPath, [int]$RootProcessId, [bool]$EditorMeasures) {
@@ -30,6 +31,12 @@ function Get-MeasurementProcessIds([string]$OwnProjectPath, [int]$RootProcessId,
     $owned = @{}
     $queue = [Collections.Generic.Queue[int]]::new()
     $queue.Enqueue($RootProcessId)
+    foreach ($process in $all) {
+        if ($process.Name -eq "com.docker.backend.exe") {
+            $queue.Enqueue([int]$process.ProcessId)
+        }
+    }
+
     while ($queue.Count -gt 0) {
         $id = $queue.Dequeue()
         if ($owned.ContainsKey($id)) {
