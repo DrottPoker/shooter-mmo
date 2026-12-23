@@ -258,10 +258,17 @@ method is gone.
 | `IDirectoryTransactions.AdmitJoinAsync` | A join locks the account, checks the login and reads the facts before the ticket is written | A login during the join must either be seen by it or use up its ticket | Step 4, plays |
 | `IDirectoryTransactions.NotePlacesChangedAsync` | A join, a release and a lost lease note for SocialService that the place of an account changed | The place is read from the group, so the note must not come before the change | Step 4, plays |
 
-Beside them, one trigger crosses. `register_account_character` on `characters`
-writes the directory's entry for a character that GameService from before the
-directory creates while the release is rolled out or after it was rolled back.
-The first release after this one that cannot be rolled back past it drops it,
+Beside them, three triggers cross. They do for GameService from before the
+directory, which runs beside this release while it is rolled out and after a
+rollback, what this release does by itself:
+
+| Trigger | On | What it does |
+| --- | --- | --- |
+| `register_account_character` | `characters` | Writes the directory's entry for a character that is created or deleted |
+| `use_up_tickets_with_login` | `account_sessions` | Uses up the tickets of a login in the statement that ends it, so before its sessions are marked |
+| `use_up_ticket_of_ended_login` | `simulation_join_tickets` | Stores a ticket as used up when its login has ended already |
+
+The first release after this one that cannot be rolled back past it drops them,
 and step 5 at the latest.
 
 Everything else asks in a transaction of its own:
@@ -1216,7 +1223,15 @@ tickets first and mark the simulation sessions after it, in a statement of its
 own. A consume holds its ticket from before it writes its session until it
 commits. So a login either finds the ticket and uses it up, or waits for the
 consume and then sees the session that it created.
-`LoginDuringJoinIntegrationTests` holds a join at each of these points.
+`LoginDuringJoinIntegrationTests` holds a join at each of these points, and
+`VersionBeforeTheDirectoryIntegrationTests` does it for a login of the version
+before.
+
+A pending ticket therefore always belongs to a login that no other login, logout
+or revoke has ended. The clock is the one end that writes nothing, so the issue
+of a ticket for a login past its end, which only its simulation session still
+holds, notes that on the ticket. Its consume returns to that session or answers
+`invalid_ticket`; it never creates a session.
 
 An item operation touches no account at all: it writes the id of its actor and
 no key refers to it. `AccountRowLockIntegrationTests` holds the locks of such an
@@ -1437,6 +1452,7 @@ topology names.
 | 63 | `202612240910_character_directory_entries` | Characters |
 | 64 | `202612240920_simulation_accounts` | Placement |
 | 65 | `202612240930_item_operation_actor_account` | Items |
+| 66 | `202612240940_ended_login_tickets` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1538,7 +1554,9 @@ it and the setting, and nothing of it is applied. The lock timeout bounds how
 long a statement of the migration waits for a table lock that live traffic
 holds. A statement that does not get its lock in time fails with a message that
 names the migration and the setting, and nothing of the migration is applied, so
-the statements that queue behind its request wait for at most that time. It does
+the statements that queue behind its request wait for at most that time. The same
+holds when PostgreSQL ends the migration's transaction to resolve a deadlock with
+live traffic, which a migration that changes more than one table can meet. It does
 not bound a statement that got its lock: an `alter table` that has its lock
 holds the table until the migration commits, and every access to the table waits
 for it however long the SQL runs, which is why [Compatible Migrations](#compatible-migrations)
@@ -1643,22 +1661,24 @@ its worker or join of its account. The two versions speak different
 workers are stopped for the update anyway. `expires_at` of a session is still
 written, for the version before, and nothing reads it as a lease any more.
 
-The four migrations from `202612240900_account_characters` to
-`202612240930_item_operation_actor_account` gave the directory and the group
-tables of their own. They add two tables and a column and drop foreign keys, and
-the service contract stays the same, so GameService processes of the version
+The five migrations from `202612240900_account_characters` to
+`202612240940_ended_login_tickets` gave the directory and the group tables of
+their own. They add two tables, two columns, and three triggers and drop foreign
+keys, and the service contract stays the same, so GameService processes of the version
 before are replaced one at a time and may come back. What that version writes
 meanwhile still arrives:
 
 | The version before | What makes up for it |
 | --- | --- |
 | Creates a character, or deletes one | The trigger `register_account_character` writes the directory's entry in the same transaction |
+| Ends a login, and marks its sessions before it uses up its tickets | The trigger `use_up_tickets_with_login` uses the tickets up first, so the login waits for a ticket consume under way and then marks the session of it |
+| Issues a ticket to a login that ended after the request began | The trigger `use_up_ticket_of_ended_login` stores the ticket as used up |
 | Issues a ticket or creates a session without a copy of the account | The ticket consume, the change feed, and the session comparison fetch a missing copy |
 | Changes a mute or a block filter without renewing the copy | The change feed may name the old copy, and the session comparison renews it and tells the worker, within a minute |
 | Marks an ended login without its reason | The mark counts at once, as `account_session_ended`, and the comparison fills in `account_session_replaced` within a minute |
 
-A later release drops the trigger and its function, once nobody can roll back to
-the version before the directory. The two versions insert a new name in
+A later release drops the triggers and their functions, once nobody can roll back
+to the version before the directory. The two versions insert a new name in
 different orders into the two unique indexes, so an old and a new process that
 create the same name in the same moment can deadlock. PostgreSQL then ends one of
 them, whose player gets an error and may try again, and the name stays unique.
@@ -2135,6 +2155,8 @@ one of their own.
 | S89 | Character create checks the requested look before it opens a connection | none | `IGroupCharacters.ResolveLook` in `CharacterService` |
 | S90 | The registration step gives the characters from before the directory their entries | Acc W, from Chr | `IAccountDirectory.RegisterCharactersAsync` in `CharacterRegistration` |
 | S91 | A character that the version before creates or deletes gets its entry | Acc W, from Chr | The trigger `register_account_character`, shared |
+| S92 | The end of a login uses up its tickets, for the version before | Plc W, from Acc | The trigger `use_up_tickets_with_login`, shared |
+| S93 | A new ticket of an ended login is stored as used up, for the version before | Acc R, from Plc | The trigger `use_up_ticket_of_ended_login`, shared |
 
 Notes on specific statements:
 
@@ -2173,7 +2195,7 @@ boundary test checks the item command handlers of every module.
 | `TableLifecycleTests` | That every table has a class, from reference data to history trimmed by a registered retention task, as [Retention](#retention) describes |
 | `MeterInstrumentNamesTests` | The `Mmorpg.GameService.Accounts`, `Mmorpg.GameService.Characters`, `Mmorpg.GameService.Redis`, `Mmorpg.GameService.Items`, `Mmorpg.GameService.Placement`, and `Mmorpg.GameService.Retention` meters and every `game_service.*` instrument that the dashboards and alerts read |
 | `TableOwnershipTests` | Rules R1 to R4 for SQL in source files |
-| `DirectorySeamTests` | Rule R6: every table, route, and module is on one side; no source file names a table of the other side, and no contract names any table; no foreign key and no view crosses in a migrated database, and only the listed trigger does; no project reaches the other side; and only the listed contract methods share a transaction. Each entry of its two lists names the delivery step that removes it, and an entry that crosses nothing any more fails too |
+| `DirectorySeamTests` | Rule R6: every table, route, and module is on one side; no source file names a table of the other side, and no contract, no file of Platform, and no file of the host names any table; no foreign key and no view crosses in a migrated database, and only the listed triggers do; no project reaches the other side; no interface of Platform is implemented on one side and asked for on the other; and only the listed contract methods share a transaction. Each entry of its two lists names the delivery step that removes it, and an entry that crosses nothing any more fails too |
 | `ForeignKeyIndexTests` | In a migrated database, every foreign key has an index that leads with its columns or a reason in the allow-list, no allow-listed key is stale, and the log columns and the ids of accounts and logins in [Foreign Keys](#foreign-keys) have no foreign key |
 | `NamespaceBoundaryTests` | A module references other modules only through lower modules' `Contracts` namespaces and Platform |
 | `RouteTableSnapshotTests` | Every route with its methods, authorization policy, rate-limit policy, and no-store metadata. ASP.NET Core matches routes by template precedence and HTTP method, never by registration order, so the snapshot is the routing contract |

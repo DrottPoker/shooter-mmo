@@ -342,7 +342,8 @@ internal sealed class ShardService(
                 simulation_worker_id,
                 worker_runtime_id,
                 expires_at,
-                simulation_session_id)
+                simulation_session_id,
+                login_past_its_end)
             values (
                 @Id,
                 @TransportKey,
@@ -354,7 +355,8 @@ internal sealed class ShardService(
                 @WorkerId,
                 @WorkerRuntimeId,
                 clock_timestamp() + make_interval(secs => @TicketLifetimeSeconds),
-                @SimulationSessionId)
+                @SimulationSessionId,
+                @LoginPastItsEnd)
             returning expires_at;
             """;
 
@@ -372,7 +374,8 @@ internal sealed class ShardService(
                 placement.WorkerId,
                 WorkerRuntimeId = placement.RuntimeId,
                 TicketLifetimeSeconds = ticketLifetimeSeconds,
-                SimulationSessionId = activeSession?.Id
+                SimulationSessionId = activeSession?.Id,
+                LoginPastItsEnd = admission.Login == JoiningLogin.PastItsEnd
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -502,6 +505,14 @@ internal sealed class ShardService(
             transaction,
             joinTicket.AccountId,
             cancellationToken);
+
+        // Only the session kept this login past its end, so the login ended with it.
+        if (activeSession is null && joinTicket.LoginPastItsEnd)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return (InvalidTicket(), null);
+        }
+
         if (activeSession is not null && activeSession.CharacterId != joinTicket.CharacterId)
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -994,6 +1005,7 @@ internal sealed class ShardService(
                    ticket.simulation_worker_id as "WorkerId",
                    ticket.worker_runtime_id as "WorkerRuntimeId",
                    ticket.simulation_session_id as "TargetSimulationSessionId",
+                   ticket.login_past_its_end as "LoginPastItsEnd",
                    ticket.transport_key as "TransportKey"
             from simulation_join_tickets ticket
             join {CharactersSql.ActiveCharacters} character
@@ -1239,6 +1251,7 @@ internal sealed class ShardService(
         string WorkerId,
         string WorkerRuntimeId,
         Guid? TargetSimulationSessionId,
+        bool LoginPastItsEnd,
         byte[] TransportKey);
 
     private sealed record WorkerVersionsRow(

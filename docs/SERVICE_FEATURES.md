@@ -923,9 +923,10 @@ Consumption locks the Shard Group's
 [copy of the account](GAME_SERVICE_MODULES.md#what-a-side-keeps-of-the-other),
 the character, and the character item-state row, checks exact placement binding,
 and creates or rotates the simulation-session token in one transaction. It asks
-nothing about the account session: the ticket is pending only while its account
-session is valid, because every end of an account session uses up its tickets in
-the same transaction. The session row counts
+nothing about the account session: a new login, a logout, and a revoke use up its
+tickets in the same transaction. A ticket for an account session that is past its
+end returns to the simulation session that still holds it, and answers `401`
+`invalid_ticket` when that one is gone. The session row counts
 the tokens it issued in `session_generation`, 1 when the session is created and
 one more with every reconnect's consumption, and the response carries it as
 `sessionGeneration`: of two joins of one session, the higher number consumed

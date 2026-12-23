@@ -87,8 +87,9 @@ public sealed partial class TableOwnershipTests
         "GameService.Items/Persistence/PlayerCorpsePersistenceMigration.cs",
         "GameService.Items/Persistence/PlayerDeathCarryOverflowMigration.cs",
         "GameService.Items/Persistence/ItemOperationsHardeningMigration.cs",
-        // Its trigger writes the directory's entry, which DirectorySeamTests lists.
+        // Their triggers cross the directory seam, which DirectorySeamTests lists.
         "GameService.Characters/Persistence/CharacterDirectoryEntryMigration.cs",
+        "GameService.Placement/Persistence/EndedLoginTicketMigration.cs",
         "GameService.Placement/Persistence/DevelopmentWorldIdentityMigration.cs",
         "GameService.Placement/Persistence/WorkerSelectedWorldBindingMigration.cs",
         "GameService.Items/Persistence/ReleaseRetryableOperationClaimsMigration.cs",

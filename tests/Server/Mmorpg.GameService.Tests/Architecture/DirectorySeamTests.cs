@@ -58,7 +58,12 @@ public sealed partial class DirectorySeamTests
         {
             ["characters: register_account_character"] =
                 "Step 5 at the latest: enters a character in the directory for a GameService from before the "
-                + "directory, which runs beside this release while it is rolled out and after a rollback."
+                + "directory, which runs beside this release while it is rolled out and after a rollback.",
+            ["account_sessions: use_up_tickets_with_login"] =
+                "Step 5 at the latest: the end of a login in such a GameService uses up its tickets before it marks "
+                + "the sessions, as this release does.",
+            ["simulation_join_tickets: use_up_ticket_of_ended_login"] =
+                "Step 5 at the latest: such a GameService issues a ticket without asking whether the login ended."
         };
 
     // Every route is on one side. These are the directory's, and every other route is the group's
@@ -203,6 +208,63 @@ public sealed partial class DirectorySeamTests
             + Environment.NewLine + string.Join(Environment.NewLine, found));
     }
 
+    // Platform and the host serve both sides, so SQL of theirs that names a table of either would
+    // carry a statement across without a word in a module.
+    [Fact]
+    public void PlatformAndTheHostNameNoTableOfEitherSide()
+    {
+        var found = GameServiceSourceMap.LoadSourceFiles()
+            .Where(file => !SideOfModule.ContainsKey(file.Module)
+                && !file.RelativePath.Contains("/Migrations/", StringComparison.Ordinal))
+            .SelectMany(file => TableOwnershipTests.TableOwners.Keys
+                .Where(table => SideOfTable(table) is not null
+                    && NamesTable(CommentPattern().Replace(file.Text, string.Empty), table))
+                .Select(table => $"{file.RelativePath} -> {table}"))
+            .ToArray();
+
+        Assert.True(
+            found.Length == 0,
+            "Move this SQL to the module that owns the table:"
+            + Environment.NewLine + string.Join(Environment.NewLine, found));
+    }
+
+    // An interface of Platform that one side implements and the other asks for would be a contract
+    // of the seam that no list names.
+    [Fact]
+    public void NoPlatformInterfaceConnectsTheTwoSides()
+    {
+        var types = SideOfModule.ToDictionary(
+            pair => pair.Key,
+            pair => GameServiceAssemblies.All
+                .Single(assembly => assembly.GetName().Name == $"Mmorpg.GameService.{pair.Key}")
+                .GetTypes());
+        var connecting = GameServiceAssemblies.Platform.GetTypes()
+            .Where(type => type.IsInterface)
+            .Where(contract =>
+            {
+                var implementing = SidesWhere(type => type.IsClass && contract.IsAssignableFrom(type));
+                var asking = SidesWhere(type => type
+                    .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                    .SelectMany(constructor => constructor.GetParameters())
+                    .Any(parameter => Mentions(parameter.ParameterType, contract)));
+                return asking.Any(side => implementing.Any(other => other != side));
+            })
+            .Select(contract => contract.Name)
+            .ToArray();
+
+        Assert.True(
+            connecting.Length == 0,
+            "Move each of these to GameService.Accounts.Contracts: " + string.Join(", ", connecting));
+
+        HashSet<string> SidesWhere(Func<Type, bool> condition) => types
+            .Where(pair => pair.Value.Any(condition))
+            .Select(pair => SideOfModule[pair.Key])
+            .ToHashSet(StringComparer.Ordinal);
+
+        static bool Mentions(Type type, Type contract) => type == contract
+            || (type.IsGenericType && type.GetGenericArguments().Any(argument => Mentions(argument, contract)));
+    }
+
     [Fact]
     public void NoProjectOfOneSideReachesTheOther()
     {
@@ -302,12 +364,14 @@ public sealed partial class DirectorySeamTests
     }
 
     // A name with an underscore is a table wherever it stands. A plain word, such as accounts or
-    // corpses, is one after a keyword that takes a table.
+    // corpses, is one after a keyword that takes a table, or later in the list of a from.
     private static bool NamesTable(string text, string table)
     {
         return table.Contains('_', StringComparison.Ordinal)
             ? Regex.IsMatch(text, $@"\b{table}\b")
-            : Regex.IsMatch(text, $@"\b(?:from|join|into|update|table|only)\s+(?:public\.)?{table}\b");
+            : Regex.IsMatch(
+                text,
+                $@"\b(?:(?:from|join|into|update|table|only|using)\s+|from\s[^;()""=]*,\s*)(?:public\.)?""*{table}\b");
     }
 
     private static string? SideOfHandler(RouteEndpoint route)

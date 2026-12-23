@@ -75,7 +75,8 @@ public sealed class GameServiceSchema
         "202612240900_account_characters",
         "202612240910_character_directory_entries",
         "202612240920_simulation_accounts",
-        "202612240930_item_operation_actor_account"
+        "202612240930_item_operation_actor_account",
+        "202612240940_ended_login_tickets"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

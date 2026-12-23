@@ -144,6 +144,41 @@ public sealed class DatabaseMigrationRunnerTests
                 "select count(*) from information_schema.columns where table_name = 'runner_test' and column_name = 'note';"));
     }
 
+    // The migration holds one table and waits for the other, and a session of the game the other way
+    // round. PostgreSQL ends the one that waited first, which is the migration here.
+    [PostgresIntegrationFact]
+    public async Task AMigrationInADeadlockWithTrafficSaysThatItCanRunAgain()
+    {
+        await using var database = await PostgresTestDatabase.LeaseAsync(PostgresTestTemplate.Empty);
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+        var runner = Runner(dataSource, TimeSpan.FromSeconds(20));
+        var createTables = new DatabaseMigration(
+            "209901010050_test_tables",
+            "create table first_table (id integer); create table second_table (id integer);");
+        await runner.ApplyAsync([createTables], Token);
+        var alter = new DatabaseMigration(
+            "209901010200_test_columns",
+            """
+            alter table first_table add column note text;
+            alter table second_table add column note text;
+            """);
+        await using var traffic = await dataSource.OpenConnectionAsync(Token);
+        await using var trafficTransaction = await traffic.BeginTransactionAsync(Token);
+        await traffic.ExecuteAsync("select count(*) from second_table;", transaction: trafficTransaction);
+
+        var apply = runner.ApplyAsync([createTables, alter], Token);
+        await Task.Delay(TimeSpan.FromMilliseconds(400), Token);
+        await traffic.ExecuteAsync("select count(*) from first_table;", transaction: trafficTransaction);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => apply);
+        await trafficTransaction.RollbackAsync(Token);
+
+        Assert.Contains(alter.Id, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Run it again", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(PostgresErrorCodes.DeadlockDetected, Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+        Assert.Equal([createTables.Id], await RecordedAsync(dataSource));
+        Assert.Equal([alter.Id], (await runner.ApplyAsync([createTables, alter], Token)).Applied);
+    }
+
     // Another migrating process holds the migration lock longer than the lock timeout; the
     // migrations wait for it instead of failing.
     [PostgresIntegrationFact]

@@ -395,6 +395,9 @@ the same database, and the two meet only in a project of interfaces.
   one, a logout, a changed mute or filter, a new character, the check of a join,
   and the note for SocialService. Step 4 replaces them with notes, plays and the
   birth record. A guard test holds the list with the step that removes each.
+- **Three database triggers cross as well**, only for the version before, so
+  that the two can run side by side. A later release drops them, step 5 at the
+  latest.
 - **Everything else asks in a transaction of its own**, so it can become a call
   between services as it is.
 

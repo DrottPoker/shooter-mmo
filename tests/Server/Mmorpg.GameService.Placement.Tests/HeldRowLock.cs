@@ -34,6 +34,18 @@ internal sealed class HeldRowLock : IAsyncDisposable
         return TakeAsync(context, $"select 1 from characters where id = '{characterId}' for update;");
     }
 
+    // The account lock of a login or a logout in flight.
+    public static Task<HeldRowLock> AccountAsync(PostgresIntegrationTestContext context, Guid accountId)
+    {
+        return TakeAsync(context, $"select 1 from accounts where id = '{accountId}' for no key update;");
+    }
+
+    // The lock of a character's item state, which a ticket consume takes after its ticket.
+    public static Task<HeldRowLock> ItemStateAsync(PostgresIntegrationTestContext context, Guid characterId)
+    {
+        return TakeAsync(context, $"select 1 from character_item_states where character_id = '{characterId}' for update;");
+    }
+
     // Whether another transaction holds the session in any mode that an item operation waits for.
     public static async Task<bool> IsSessionHeldAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
     {

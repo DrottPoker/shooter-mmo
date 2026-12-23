@@ -85,8 +85,9 @@ public sealed partial class MigrationHistoryTests
         "202612231200_worker_session_lease 90ceed5fcd55cdd14d47676c1860ae3156c98854cf6eac1799a89ab1c60a8e2d",
         "202612240900_account_characters 4f2c19ebb7cf81eda3a336e72f9d19730599204efc3f53ef851cec163137c257",
         "202612240910_character_directory_entries b2d065928ee102307569845d1cbd33264b11116ec2cfa71ddcc2ed84f3c0439c",
-        "202612240920_simulation_accounts 9408819792065e44f82136ced04b0d549326a11e87fa9ce7a8996ea19b3bbf08",
-        "202612240930_item_operation_actor_account 584d40083a71f509c312a9b7f6f79b953d5e00a82a5c8b731421299dcf297a2a"
+        "202612240920_simulation_accounts b49ffb0cdc3e7791b0334b21a6a9e4ec1c0b8c938b6b1f106895d6d91fef5835",
+        "202612240930_item_operation_actor_account 584d40083a71f509c312a9b7f6f79b953d5e00a82a5c8b731421299dcf297a2a",
+        "202612240940_ended_login_tickets 866b7bf84b7afa2d48316fe1dfaa86742b19b75f37b7af33aff9d2af4ae3d753"
     ];
 
     [Fact]

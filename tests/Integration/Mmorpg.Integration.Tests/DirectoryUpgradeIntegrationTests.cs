@@ -18,9 +18,13 @@ public sealed class DirectoryUpgradeIntegrationTests
     private const string RuntimeId = "integration-worker-runtime";
     private const string ShardId = "local-shard-1";
 
-    // What the four migrations of the release did, undone, so the rows are as GameService from
+    // What the migrations of the release did, undone, so the rows are as GameService from
     // before it wrote them.
     private const string UndoRelease = """
+        drop trigger use_up_ticket_of_ended_login on simulation_join_tickets;
+        drop function use_up_ticket_of_ended_login();
+        drop trigger use_up_tickets_with_login on account_sessions;
+        drop function use_up_tickets_with_login();
         drop trigger register_account_character on characters;
         drop function register_account_character();
         drop table account_characters;
@@ -35,6 +39,7 @@ public sealed class DirectoryUpgradeIntegrationTests
             add constraint character_world_sessions_account_session_id_fkey
                 foreign key (account_session_id) references account_sessions(id) on delete set null;
         alter table simulation_join_tickets
+            drop column login_past_its_end,
             add constraint world_join_tickets_account_id_fkey
                 foreign key (account_id) references accounts(id) on delete cascade,
             add constraint world_join_tickets_account_session_id_fkey

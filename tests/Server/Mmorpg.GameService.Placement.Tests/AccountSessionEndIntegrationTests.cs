@@ -204,6 +204,36 @@ public sealed class AccountSessionEndIntegrationTests
         Assert.Equal("invalid_session_token", ticket.Error!.Code);
     }
 
+    // Only the session keeps such a login. When it ends between the ticket and its consume, the login
+    // has ended too, so the ticket creates no new session.
+    [PostgresIntegrationFact]
+    public async Task ATicketOfALoginPastItsEndLastsOnlyWithItsSession()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var session = await JoinAsync(context, player.Account, player.Character.Id);
+        await context.ExecuteAsync(
+            $"update account_sessions set expires_at = now() - interval '1 hour' where id = '{player.Account.SessionId}';");
+        var returned = await JoinAsync(context, player.Account, player.Character.Id);
+        Assert.Equal(session.SimulationSessionId, returned.SimulationSessionId);
+        var ticket = await TicketAsync(context, player.Account, player.Character.Id);
+        Assert.True(ticket.Succeeded, ticket.Error?.Message);
+
+        var released = await context.SimulationSessionService.ReleaseAsync(
+            returned.SimulationSessionId,
+            WorkerId,
+            new SimulationSessionReleaseRequest(RuntimeId, returned.SimulationSessionToken),
+            CancellationToken.None);
+        Assert.True(released.Succeeded, released.Error?.Message);
+        var consumed = await context.ShardService.ConsumeJoinTicketAsync(
+            JoinTicketProofs.Consume(ticket.Value!, WorkerId, RuntimeId, ShardId),
+            CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, consumed.StatusCode);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            "select count(*) from character_simulation_sessions where released_at is null;"));
+    }
+
     // A marked session whose worker died ends with the worker's lease as any session does, and the
     // account can enter another character.
     [PostgresIntegrationFact]
