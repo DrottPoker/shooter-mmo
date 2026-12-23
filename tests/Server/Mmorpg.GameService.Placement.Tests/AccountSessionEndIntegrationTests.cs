@@ -11,11 +11,11 @@ using Mmorpg.Testing;
 namespace Mmorpg.GameService.Placement.Tests;
 
 // When an account session ends, by a logout or a new login, the account's simulation session is
-// marked instead of released, so the character's body stays in the world: its lease goes on, the
-// heartbeat names the end, and only a reconnect of the same character by the new account session
-// clears the mark. Nothing that holds only the old account session gets a ticket, another
-// character stays refused, and the session still ends by its lease or a worker release. The clock
-// never ends the account session of a player in the World.
+// marked instead of released, so the character's body stays in the world: it lives on, the
+// registry heartbeat names the end, and only a reconnect of the same character by the new account
+// session clears the mark. Nothing that holds only the old account session gets a ticket, another
+// character stays refused, and the session still ends with its worker's lease or a worker release.
+// The clock never ends the account session of a player in the World.
 public sealed class AccountSessionEndIntegrationTests
 {
     private const string WorkerId = "local-simulation-worker-1";
@@ -36,10 +36,8 @@ public sealed class AccountSessionEndIntegrationTests
         await LogOutAsync(context, player);
 
         Assert.Equal("live marked", await StateAsync(context, session.SimulationSessionId));
-        var heartbeat = await RenewAsync(context, session);
-        Assert.False(heartbeat.Released);
-        Assert.Equal(SimulationAccountSessionEndCodes.Ended, heartbeat.AccountSessionEnded);
-        Assert.True(heartbeat.LeaseDurationMilliseconds > 0);
+        Assert.Equal(SimulationAccountSessionEndCodes.Ended, await NamedEndAsync(context, session));
+        Assert.Null((await context.CompareSessionAsync(session))!.Error);
         Assert.Equal("live marked", await StateAsync(context, session.SimulationSessionId));
 
         // The pending ticket of the old account session was consumed with the logout.
@@ -58,9 +56,10 @@ public sealed class AccountSessionEndIntegrationTests
         await LogInAsync(context, player);
 
         Assert.Equal("live marked", await StateAsync(context, session.SimulationSessionId));
-        var heartbeat = await RenewAsync(context, session);
-        Assert.False(heartbeat.Released);
-        Assert.Equal(SimulationAccountSessionEndCodes.Replaced, heartbeat.AccountSessionEnded);
+        Assert.Equal(SimulationAccountSessionEndCodes.Replaced, await NamedEndAsync(context, session));
+        Assert.Equal(
+            SimulationAccountSessionEndCodes.Replaced,
+            (await context.CompareSessionAsync(session))!.Facts!.AccountSessionEnded);
     }
 
     // The new account session enters the same character: the existing reconnect of the same
@@ -83,10 +82,9 @@ public sealed class AccountSessionEndIntegrationTests
             account.SessionId.ToString(),
             await context.ExecuteScalarStringAsync(
                 $"select account_session_id::text from character_simulation_sessions where id = '{second.SimulationSessionId}';"));
-        var heartbeat = await RenewAsync(context, second);
-        Assert.Null(heartbeat.AccountSessionEnded);
-        var oldGeneration = await HeartbeatAsync(context, first);
-        Assert.Equal("invalid_simulation_session", oldGeneration.Error!.Code);
+        Assert.Null(await NamedEndAsync(context, second));
+        Assert.Null(await context.CompareSessionAsync(second));
+        Assert.Equal("invalid_simulation_session", (await context.CompareSessionAsync(first))!.Error!.Code);
     }
 
     // Every consumption of a reconnect's ticket rotates the session's token and numbers the new
@@ -162,8 +160,8 @@ public sealed class AccountSessionEndIntegrationTests
 
     // The clock never ends the account session of a player in the World: past its idle end and its
     // maximum lifetime it stays active for every check while its simulation session lives, and the
-    // heartbeat neither marks it nor moves an end past the maximum. Once the session is released,
-    // it ends at once, as an expired session ended before.
+    // session comparison neither marks it nor moves an end past the maximum. Once the session is
+    // released, it ends at once, as an expired session ended before.
     [PostgresIntegrationFact]
     public async Task AnAccountSessionPastBothEndsLastsWhileItsPlayerIsInTheWorld()
     {
@@ -183,8 +181,8 @@ public sealed class AccountSessionEndIntegrationTests
         Assert.True(facts.IsLive);
         Assert.Null(facts.AccountSessionEnd);
         Assert.True(facts.IsActive);
-        var heartbeat = await RenewAsync(context, session);
-        Assert.Null(heartbeat.AccountSessionEnded);
+        Assert.Null(await context.CompareSessionAsync(session));
+        Assert.Null(await NamedEndAsync(context, session));
         Assert.Equal("live", await StateAsync(context, session.SimulationSessionId));
         Assert.Equal(end, await AccountSessionEndAsync(context, player.Account.SessionId));
         Assert.NotNull(await context.SessionService.AuthenticateTokenAsync(
@@ -208,10 +206,10 @@ public sealed class AccountSessionEndIntegrationTests
         Assert.Equal(StatusCodes.Status401Unauthorized, consumed.StatusCode);
     }
 
-    // Nobody renews a marked session whose worker died, so its lease expires as any lease does,
-    // and the account can enter another character.
+    // A marked session whose worker died ends with the worker's lease as any session does, and the
+    // account can enter another character.
     [PostgresIntegrationFact]
-    public async Task AMarkedSessionStillExpiresByItsLease()
+    public async Task AMarkedSessionStillEndsWithTheLeaseOfItsWorker()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
@@ -223,16 +221,17 @@ public sealed class AccountSessionEndIntegrationTests
         var session = await JoinAsync(context, player.Account, player.Character.Id);
         await LogOutAsync(context, player);
         var account = await LogInAsync(context, player);
-        await context.ExecuteAsync(
-            $"update character_simulation_sessions set expires_at = created_at + interval '1 millisecond' where id = '{session.SimulationSessionId}';");
+        await context.ExpireSessionLeasesAsync();
+        Assert.Equal("invalid_simulation_session", (await context.CompareSessionAsync(session))!.Error!.Code);
 
-        var heartbeat = await HeartbeatAsync(context, session);
-        Assert.Null(heartbeat.Lease);
-        Assert.Equal("invalid_simulation_session", heartbeat.Error!.Code);
-        var entered = await JoinAsync(context, account, other.Value!.Id);
-
-        Assert.False(entered.IsReconnect);
+        var ticket = await TicketAsync(context, account, other.Value!.Id);
+        Assert.True(ticket.Succeeded, ticket.Error?.Message);
         Assert.Equal("released marked", await StateAsync(context, session.SimulationSessionId));
+
+        await context.HeartbeatWorkerAsync();
+        var entered = await ConsumeAsync(context, ticket.Value!);
+        Assert.True(entered.Succeeded, entered.Error?.Message);
+        Assert.False(entered.Value!.IsReconnect);
     }
 
     // The worker releases a marked session when the body goes, with its final state, as it releases
@@ -367,26 +366,15 @@ public sealed class AccountSessionEndIntegrationTests
         return account;
     }
 
-    // The session's answer in a session heartbeat of its worker runtime.
-    private static Task<SimulationSessionHeartbeatResult> HeartbeatAsync(
+    // The end of the account session that the next registry heartbeat names for the session, or null
+    // when it names none.
+    private static async Task<string?> NamedEndAsync(
         PostgresIntegrationTestContext context,
         ConsumedSimulationJoinTicketResponse session)
     {
-        return context.HeartbeatSessionAsync(
-            session.SimulationSessionId,
-            session.SimulationSessionToken,
-            WorkerId,
-            RuntimeId);
-    }
-
-    // The renewed lease of the session in a session heartbeat of its worker runtime.
-    private static async Task<SimulationSessionLeaseResponse> RenewAsync(
-        PostgresIntegrationTestContext context,
-        ConsumedSimulationJoinTicketResponse session)
-    {
-        var heartbeat = await HeartbeatAsync(context, session);
-        Assert.True(heartbeat.Lease is not null, heartbeat.Error?.Code);
-        return heartbeat.Lease;
+        return (await context.HeartbeatWorkerAsync()).SessionChanges
+            .SingleOrDefault(change => change.SimulationSessionId == session.SimulationSessionId)?
+            .Facts.AccountSessionEnded;
     }
 
     private static async Task<LiveSimulationSession> LockAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)

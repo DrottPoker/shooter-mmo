@@ -11,7 +11,7 @@ internal static class ShardsEvidence
     {
         ["item_move_p95_ms"] = "ms",
         ["item_move_p99_ms"] = "ms",
-        ["session_check_p99_ms"] = "ms"
+        ["registry_heartbeat_p95_ms"] = "ms"
     };
 
     internal static bool Is(JsonElement summary) =>
@@ -25,7 +25,7 @@ internal static class ShardsEvidence
         var shards = report.GetProperty("shards");
         var calls = shards.GetProperty("calls");
         activity["itemMoves"] = Successes(calls, ShardsCallKind.ItemMove);
-        activity["sessionChecks"] = Successes(calls, ShardsCallKind.SessionCheck);
+        activity["leaseRenewals"] = Successes(calls, ShardsCallKind.RegistryHeartbeat);
         foreach (var call in calls.EnumerateObject())
         {
             if (call.Value.GetProperty("latency") is { ValueKind: JsonValueKind.Object } latency)
@@ -54,7 +54,8 @@ internal static class ShardsEvidence
         }
         foreach (string metric in Metrics.Keys)
         {
-            // item_move_p95_ms is the p95Ms of the call item_move.
+            // item_move_p95_ms is the p95Ms of the call item_move. A Shard renews its lease only
+            // six times a minute, too seldom for a p99.
             string kind = metric[..^"_p95_ms".Length];
             if (values.TryGetValue($"detail.call{(metric.EndsWith("_p95_ms", StringComparison.Ordinal) ? "P95" : "P99")}Ms.{kind}", out decimal value))
             {

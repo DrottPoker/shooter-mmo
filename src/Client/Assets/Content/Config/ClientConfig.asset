@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   requestTimeoutSeconds: 10
   realtimeTimeoutSeconds: 10
-  sessionValidationIntervalSeconds: 5
+  sessionValidationIntervalSeconds: 30
   reconnectWindowSeconds: 60
   itemGameplayCatalog: {fileID: 4900000, guid: b9e39606ce95458cbda2929358919150, type: 3}
   questCatalog: {fileID: 4900000, guid: 849dd63965b35e948a63ae2d156b0106, type: 3}

@@ -74,6 +74,8 @@ public sealed class TableLifecycleTests
             ["social_block_filters"] = AccountTable,
             ["simulation_join_tickets"] = TrimmedBy("join_tickets"),
             ["character_simulation_sessions"] = TrimmedBy("simulation_sessions"),
+            ["simulation_session_notes"] = TrimmedBy("simulation_sessions"),
+            ["social_account_changes"] = AccountTable,
             ["item_catalog_revisions"] = ReferenceTable,
             ["item_categories"] = ReferenceTable,
             ["item_tags"] = ReferenceTable,

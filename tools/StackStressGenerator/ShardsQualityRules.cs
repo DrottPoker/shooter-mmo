@@ -39,7 +39,7 @@ public static class ShardsQualityRules
             UnexpectedCallFailures => MeasureFailures(shards),
             LostSessionLeases => StressQualityBoundary.Measurement.Of(
                 shards.LostLeases,
-                string.Create(CultureInfo.InvariantCulture, $"of {shards.JoinedPlayers} joined sessions; {shards.LeasesRefused} refused by a heartbeat, {shards.LeasesNotRenewed} not renewed in PostgreSQL when the steady interval ended")),
+                string.Create(CultureInfo.InvariantCulture, $"of {shards.JoinedPlayers} joined sessions; {shards.LeasesRefused} ended by a heartbeat or comparison answer, {shards.LeasesNotRenewed} not renewed in PostgreSQL when the steady interval ended")),
             _ => MeasureLateness(shards)
         };
     }

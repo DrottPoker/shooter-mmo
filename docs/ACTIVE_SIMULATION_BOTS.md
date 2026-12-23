@@ -7,7 +7,7 @@ driver. It keeps configurable headless bots connected to the real GameService
 and SimulationWorker while a Unity player uses the same Shard. The bots use the
 normal LiteNetLib UDP connection, one-time join ticket, server-provided
 simulation tick rate, sequenced movement input, entity lifecycle, snapshots,
-session heartbeat, and graceful leave flow.
+session comparison, and graceful leave flow.
 
 Use it to inspect a populated World, remote interpolation, reliable spawn and
 despawn, interest behavior, collision, movement, connection churn, and how the
@@ -78,7 +78,7 @@ SimulationWorker admission or UDP session validation. GameService generates an
 in-memory account id, character id, and name such as `Active Bot 1`, binds a
 short-lived one-time ticket to the exact Shard, worker, and runtime, and
 validates the in-memory session token of every bot session in a worker's
-session heartbeat and of every release. The ticket is a public id and a
+[session comparison](SERVICE_FEATURES.md#session-comparison) and of every release. The ticket is a public id and a
 transport key, like a player's: the bot joins with a proof of the key and
 seals its datagrams with the keys derived from it, as
 [Transport Security](REALTIME_PROTOCOL.md#transport-security) describes, and
@@ -136,7 +136,7 @@ The authority settings live in the `DevelopmentSimulationBots` section of
 | --- | ---: | --- | --- |
 | `Enabled` | `false` | | Maps the loopback development ticket endpoint |
 | `JoinTicketLifetimeSeconds` | `30` | 5 to 300 | Lifetime of an unconsumed one-time bot ticket |
-| `SessionLeaseLifetimeSeconds` | `150` | 10 to 300 | Worker-renewed in-memory bot session lease; a worker refuses a bot whose lease does not outlast its GameService outage tolerance plus its session heartbeat interval |
+| `SessionLeaseLifetimeSeconds` | `150` | 130 to 300 | In-memory bot session lease, which the worker's session comparison renews once a minute, so one lost comparison never ends a bot |
 | `CharacterNamePrefix` | `Active Bot` | 1 to 32 characters | Server-owned visible bot name prefix |
 | `ReservedPlayerConnections` | `8` | 0 to 1000 | Worker connections bots never use, so real local players can still join |
 

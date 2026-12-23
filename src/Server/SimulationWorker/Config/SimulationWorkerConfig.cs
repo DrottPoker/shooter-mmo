@@ -32,26 +32,17 @@ public sealed record SimulationWorkerConfig(
     Uri GameServiceBaseUrl,
     TimeSpan GameServiceTimeout,
     string GameServiceSecret,
-    TimeSpan SimulationSessionHeartbeatInterval,
+    // How often the worker compares its complete session list with GameService.
+    TimeSpan SessionComparisonInterval,
     TimeSpan RegistryHeartbeatInterval)
 {
-    // How many session heartbeat requests, and releases at shutdown, run at once.
-    public int SimulationSessionHeartbeatMaxConcurrency { get; init; } = 8;
+    // Twice the interval and one failed list still fit in the lease of a development bot, which
+    // only the comparison renews.
+    public const int MinimumSessionComparisonSeconds = 10;
+    public const int MaximumSessionComparisonSeconds = 60;
 
-    // How many sessions one session heartbeat request names at most.
-    public int SimulationSessionHeartbeatBatchSize { get; init; } = DefaultSimulationSessionHeartbeatBatchSize;
-
-    public const int DefaultSimulationSessionHeartbeatBatchSize = 250;
-
-    // GameService takes at most this many sessions in one heartbeat request.
-    public const int MaximumSimulationSessionHeartbeatBatchSize = 500;
-
-    // How long a session heartbeat request that failed for a passing reason waits before it is
-    // sent again, as long as the heartbeat interval lasts.
-    public TimeSpan SimulationSessionHeartbeatRetryDelay { get; init; } =
-        TimeSpan.FromMilliseconds(DefaultSimulationSessionHeartbeatRetryMilliseconds);
-
-    public const int DefaultSimulationSessionHeartbeatRetryMilliseconds = 2_000;
+    // How many releases run at once when the worker stops.
+    public int SessionReleaseMaxConcurrency { get; init; } = 8;
 
     // How long a new runtime keeps retrying while a previous runtime's registry lease
     // is still live, before it concludes that another live runtime owns the worker id.
@@ -65,7 +56,7 @@ public sealed record SimulationWorkerConfig(
     public const int DefaultRegistryHeartbeatRetryMilliseconds = 2_000;
 
     // How long the worker plays on without a successful registry heartbeat before it stops in
-    // order. Session leases must outlast it, so GameService still holds every session when the
+    // order. The session lease must outlast it, so GameService still holds every session when the
     // worker comes back within it.
     public TimeSpan GameServiceOutageTolerance { get; init; } =
         TimeSpan.FromSeconds(DefaultGameServiceOutageToleranceSeconds);
@@ -88,23 +79,18 @@ public sealed record SimulationWorkerConfig(
     // How often the outage monitor reads the age of the last registry heartbeat.
     public static readonly TimeSpan OutageMonitorPollInterval = TimeSpan.FromSeconds(1);
 
-    // The shortest session lease that a join may grant, and the one that GameService reports with
-    // every registry heartbeat answer. The worker must hold a session through everything that can
-    // pass before it renews it once GameService answers again, within the tolerance at the latest:
-    //   - the outage that it tolerates, GameServiceOutageTolerance, and the poll of the monitor
-    //     that would stop it just after, OutageMonitorPollInterval;
-    //   - a registry heartbeat that notices the return: one retry delay, and the call that
-    //     answers within the call timeout, GameServiceTimeout;
-    //   - the session heartbeat round that renews the leases, one SimulationSessionHeartbeatInterval
-    //     after the last round before the outage, and one SimulationSessionHeartbeatRetryDelay for a
-    //     request of the round that fails once.
+    // The shortest session lease that GameService may grant, which it reports with every registry
+    // heartbeat answer. The lease must last through everything that can pass before a heartbeat
+    // renews it once GameService answers again, within the tolerance at the latest:
+    //   - the outage that the worker tolerates, GameServiceOutageTolerance, and the poll of the
+    //     monitor that would stop it just after, OutageMonitorPollInterval;
+    //   - the registry heartbeat that notices the return and renews the lease: one retry delay, and
+    //     the call that answers within the call timeout, GameServiceTimeout.
     public TimeSpan MinimumSessionLease =>
         GameServiceOutageTolerance
         + OutageMonitorPollInterval
         + RegistryHeartbeatRetryDelay
-        + GameServiceTimeout
-        + SimulationSessionHeartbeatInterval
-        + SimulationSessionHeartbeatRetryDelay;
+        + GameServiceTimeout;
 
     // The registry lease that GameService grants must outlast one heartbeat interval, the longest
     // that a heartbeat takes to answer, GameServiceTimeout, and the margin that the local lease
@@ -421,28 +407,14 @@ public sealed record SimulationWorkerConfig(
             First(section["GameServiceTimeoutSeconds"], configuration["GAME_SERVICE_TIMEOUT_SECONDS"]),
             "SimulationWorker:GameServiceTimeoutSeconds",
             errors);
-        var sessionHeartbeatSeconds = PositiveInt(
-            First(section["SimulationSessionHeartbeatSeconds"], configuration["SIMULATION_SESSION_HEARTBEAT_SECONDS"]),
-            "SimulationWorker:SimulationSessionHeartbeatSeconds",
+        var sessionComparisonSeconds = PositiveInt(
+            section["SessionComparisonSeconds"],
+            "SimulationWorker:SessionComparisonSeconds",
             errors);
-        var sessionHeartbeatMaxConcurrency = PositiveInt(
-            section["SimulationSessionHeartbeatMaxConcurrency"],
-            "SimulationWorker:SimulationSessionHeartbeatMaxConcurrency",
+        var sessionReleaseMaxConcurrency = PositiveInt(
+            section["SessionReleaseMaxConcurrency"],
+            "SimulationWorker:SessionReleaseMaxConcurrency",
             errors);
-        var sessionHeartbeatBatchSize = string.IsNullOrWhiteSpace(
-                section["SimulationSessionHeartbeatBatchSize"])
-            ? DefaultSimulationSessionHeartbeatBatchSize
-            : PositiveInt(
-                section["SimulationSessionHeartbeatBatchSize"],
-                "SimulationWorker:SimulationSessionHeartbeatBatchSize",
-                errors);
-        var sessionHeartbeatRetryMilliseconds = string.IsNullOrWhiteSpace(
-                section["SimulationSessionHeartbeatRetryMilliseconds"])
-            ? DefaultSimulationSessionHeartbeatRetryMilliseconds
-            : PositiveInt(
-                section["SimulationSessionHeartbeatRetryMilliseconds"],
-                "SimulationWorker:SimulationSessionHeartbeatRetryMilliseconds",
-                errors);
         var registryHeartbeatSeconds = PositiveInt(
             First(
                 section["RegistryHeartbeatSeconds"],
@@ -717,20 +689,15 @@ public sealed record SimulationWorkerConfig(
                 "SimulationWorker:GracefulDisconnectMaximumMilliseconds must not exceed JoinHandshakeTimeoutSeconds.");
         }
 
-        if (sessionHeartbeatMaxConcurrency > 128)
+        if (sessionReleaseMaxConcurrency > 128)
         {
-            errors.Add("SimulationWorker:SimulationSessionHeartbeatMaxConcurrency must not exceed 128.");
+            errors.Add("SimulationWorker:SessionReleaseMaxConcurrency must not exceed 128.");
         }
 
-        if (sessionHeartbeatBatchSize > MaximumSimulationSessionHeartbeatBatchSize)
-        {
-            errors.Add("SimulationWorker:SimulationSessionHeartbeatBatchSize must not exceed 500.");
-        }
-
-        if (sessionHeartbeatRetryMilliseconds >= sessionHeartbeatSeconds * 1_000L)
+        if (sessionComparisonSeconds is < MinimumSessionComparisonSeconds or > MaximumSessionComparisonSeconds)
         {
             errors.Add(
-                "SimulationWorker:SimulationSessionHeartbeatRetryMilliseconds must be shorter than SimulationSessionHeartbeatSeconds.");
+                $"SimulationWorker:SessionComparisonSeconds must be between {MinimumSessionComparisonSeconds} and {MaximumSessionComparisonSeconds}.");
         }
 
         if (registryAcquireTimeoutSeconds <= registryHeartbeatSeconds
@@ -973,12 +940,10 @@ public sealed record SimulationWorkerConfig(
             parsedGameServiceUrl!,
             TimeSpan.FromSeconds(authTimeoutSeconds),
             gameServiceSecret!,
-            TimeSpan.FromSeconds(sessionHeartbeatSeconds),
+            TimeSpan.FromSeconds(sessionComparisonSeconds),
             TimeSpan.FromSeconds(registryHeartbeatSeconds))
         {
-            SimulationSessionHeartbeatMaxConcurrency = sessionHeartbeatMaxConcurrency,
-            SimulationSessionHeartbeatBatchSize = sessionHeartbeatBatchSize,
-            SimulationSessionHeartbeatRetryDelay = TimeSpan.FromMilliseconds(sessionHeartbeatRetryMilliseconds),
+            SessionReleaseMaxConcurrency = sessionReleaseMaxConcurrency,
             RegistryAcquireTimeout = TimeSpan.FromSeconds(registryAcquireTimeoutSeconds),
             RegistryHeartbeatRetryDelay = TimeSpan.FromMilliseconds(registryHeartbeatRetryMilliseconds),
             ShutdownTimeout = TimeSpan.FromSeconds(shutdownTimeoutSeconds),

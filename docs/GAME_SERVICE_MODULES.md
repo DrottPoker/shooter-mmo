@@ -29,7 +29,7 @@ Platform <- Accounts <- Characters <- Placement <- Items <- Quests <- Economy <-
 | `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common` | Problem Details results and the HTTP pipeline, token hashing, the Redis connection, `PostgresTransactionScope`, the migration runner, `IDatabaseSeeder`, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
 | `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform | Accounts, account sessions, account and worker authentication, authorization policies, login and registration rate limits, and Redis session acceleration |
 | `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts | Characters, ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, and every character's saved place and vitals |
-| `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, the worker registry, SimulationAssignments, join tickets, simulation session leases, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
+| `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, the worker registry, SimulationAssignments, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers and SocialService, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
 | `Mmorpg.GameService.Items` | `src/Server/GameService.Items` | Platform, Accounts, Characters, Placement, `Mmorpg.WorldData` | The item catalog with item values, tool kinds, and vendor profiles, item state, the item transaction kernel with its item commands including ammunition batches, the worker item route with its operation kinds, corpses, the death partition, Recovery with its expiry, policies, the retention tasks of item history, the audit checks of item custody and history, the stack stress fixtures, and the Development item tools |
 | `Mmorpg.GameService.Quests` | `src/Server/GameService.Quests` | Platform, Accounts, Characters, Placement, Items, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | The quest catalog that GameService runs, its mirrored revision and quest identities, every character's quest log with its owner and worker reads, and the quest commands with their worker routes, which run in Items' item transaction kernel |
 | `Mmorpg.GameService.Economy` | `src/Server/GameService.Economy` | Platform, Accounts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | NPC vendor purchases and sales and gathering yields: their item commands, which run in Items' item transaction kernel, and their operation kinds on Items' worker item route. It owns no table, migration, meter, route, or setting. |
@@ -182,7 +182,7 @@ inside the modules.
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed) |
 | Accounts | `accounts`, `account_sessions` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions`, `social_tickets`, `social_block_filters` |
+| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
@@ -292,7 +292,7 @@ caller keeps its own check order, error codes, and messages.
 | `ISimulationWorkerAuthority` | Placement | Items | Read or lock a worker's runtime, lease, and Shard assignment; the live item authority's runtime read and assignment share lock are statements of the caller's batch |
 | `ISimulationPresence` | Placement | Items | Find a character that is in the world |
 | `PlacementSql` | Placement | Items | Shard existence and active simulation session fragments |
-| `ISimulationCharacterStateProvider` | Placement (SPI) | implemented by Items | Lock or read a character's carry state and equipment for its simulation session, or read those of many characters in one statement for the session heartbeat |
+| `ISimulationCharacterStateProvider` | Placement (SPI) | implemented by Items | Lock or read a character's carry state and equipment for its simulation session, or read those of many characters in one statement for the session comparison |
 | `IQuestDefinitions` | Quests | Quests' own quest commands and routes | The loaded quest catalog: its id, revision, active quest limit, and every quest definition by id |
 | `ICharacterQuestLog` | Quests | Quests' own quest commands | Read a character's quest log, or accept, progress, advance, complete, or abandon one of its quests, each raising the log revision |
 | `IItemTransactions` and the handler API | Items | Quests, Economy | Run an item command through the item transaction kernel, register commands with an `IItemCommandSource`, and change items in a handler through `ItemTransactionContext` and the item primitives, as [Public Surface](#public-surface) lists |
@@ -1090,10 +1090,9 @@ assigned to and its own worker row, then the assignment `FOR UPDATE`, and reads
 the assigned worker's health only after that, in a statement of its own, so it
 never takes over a worker whose renewal it waited for. A World rebind then
 raises its Shard lock to `FOR UPDATE` before it changes anything else. The
-registration ends the sessions and tickets of a runtime it replaces after these
-locks, against the lock order; it runs once per worker start, and when that
-deadlocks with an operation of the replaced runtime, PostgreSQL ends one of
-them and both sides try again. Every statement here that needs a current value
+registration ends the tickets of a runtime it replaces under these locks and
+releases its sessions after them, as described below. Every statement here that
+needs a current value
 after a lock reads it in the statement after the one that took the lock,
 because a statement that waits for a row lock still reads with the snapshot
 from before the wait.
@@ -1113,23 +1112,52 @@ change can wait only on another transaction of the same character, which holds
 the character lock first.
 
 Regular traffic never waits for one simulation session while it holds others,
-so one slow operation stalls only its own player. The session heartbeat, which
-locks the sessions it renews `FOR NO KEY UPDATE`, and a checkpoint, which locks
-its characters `FOR KEY SHARE` and its sessions `FOR SHARE`, first take what is
-free with `SKIP LOCKED` in one short transaction. Then they wait for one session
-that something else held, in a transaction of its own, and try the rest
-together again until none is left. So a heartbeat and a checkpoint that meet
-cost each other one wait, not one per session, and every session of the request
-is still renewed or saved before the answer. Each transaction commits on its
-own, so a request that fails halfway keeps what it did, and the worker sends it
-again.
+so one slow operation stalls only its own player. The registry heartbeat that
+renews the lease of a runtime's sessions touches the worker's row and no session.
+A checkpoint, which locks its characters `FOR KEY SHARE` and its sessions
+`FOR SHARE`, first takes what is free with `SKIP LOCKED` in one short
+transaction. Then it waits for one session that something else held, in a
+transaction of its own, and tries the rest together again until none is left, so
+every session of the request is saved before the answer. Each transaction
+commits on its own, so a request that fails halfway keeps what it did, and the
+worker sends it again.
 
-Only the release of a worker runtime's sessions, when the runtime goes offline
-or a new runtime replaces it, waits while it holds several sessions. It locks
-them in ascending id order. Every other statement that waits for a session
-locks one session at most, and retention skips locked sessions, so none of them
-can deadlock with another. A session that one of them waited for is checked
-again in its newest version, so a session released meanwhile is skipped.
+Only the release of a worker's sessions, when the worker goes offline, registers
+again after its session lease ran out, or is replaced, waits while it holds
+several sessions. It locks them in ascending id order. Every other
+statement that waits for a session locks one session at most, and retention
+skips locked sessions, so none of them can deadlock with another. A session that
+one of them waited for is checked again in its newest version, so a session
+released meanwhile is skipped.
+
+A registration ends the sessions of the leases before it with the new epoch and
+releases them in a statement of its own after its commit, when it holds neither
+the worker nor the assignment. A join that holds one of those sessions waits for
+the worker's row, and an item operation then shares the assignment, so under
+those locks both could deadlock with it. A failure in between leaves sessions
+that are not live, which a join and the
+[session comparison](SERVICE_FEATURES.md#session-comparison) release.
+
+A takeover of the Shard by another worker and a worker that goes offline still
+release the sessions after they locked the worker, against the order above,
+since the assignment must not change before its sessions ended. When one of them
+deadlocks with an operation of that runtime, PostgreSQL ends one of the two. A
+registration is sent again, and a worker whose going offline failed is replaced
+like one that crashed.
+
+A join and a ticket consume that find a session whose worker holds no live lease
+lock the worker's row `FOR NO KEY UPDATE` after the session, in the order above,
+and decide in the next statement, so a heartbeat that renews at that moment is
+either seen or waits.
+
+The two note tables come last. A statement that notes a change for a worker
+writes `simulation_session_notes` after it locked the session, and one that
+notes a change for SocialService writes `social_account_changes` in ascending
+account id. A transaction that locks a row after its note holds the account or
+the session of that note, as every writer of the same row does, so two of them
+wait for each other at that lock and never at the note. A block filter is stored
+under the account's lock for the same reason as a chat mute: a join that is on
+its way has read the old one and not committed its session yet.
 
 Placement keeps at most one outstanding social ticket and one filter copy
 per account. Issuing a ticket replaces the previous hash and clears up to
@@ -1137,18 +1165,16 @@ per account. Issuing a ticket replaces the previous hash and clears up to
 account and session. A filter revision survives the last unblock to reject
 old copies. Neither table holds a session open.
 
-The session heartbeat locks its sessions in a statement of its own inside a
-short transaction and renews them in the next statement. That statement reads
-the account sessions with a snapshot taken after the lock, so it sees what a
-login or logout that the lock waited for committed and names that end. The
-transaction takes no other lock. After it committed, the heartbeat extends the
-account sessions of the renewed sessions through
-`IAccountSessionActivity.ExtendAsync` in a statement of its own, which locks
-those account sessions `FOR NO KEY UPDATE` in ascending id order and nothing
-else. A login locks the account, then its account sessions, then, through the
-lifecycle handler, its simulation sessions, so the heartbeat never holds a
-simulation session while it waits for an account session, against that order.
-The account session that a token resolve extends is the only lock of its
+The session comparison reads without locks, in statements of their own. What it
+writes, the mark of an ended account session, `missing_since`, and the release of
+a session that two lists missed, skips a locked session, which the next
+comparison meets again. It extends the account sessions of the live sessions
+through `IAccountSessionActivity.ExtendAsync` in a statement of its own, which
+locks those account sessions `FOR NO KEY UPDATE` in ascending id order and
+nothing else. A login locks the account, then its account sessions, then,
+through the lifecycle handler, its simulation sessions, so the comparison never
+holds a simulation session while it waits for an account session, against that
+order. The account session that a token resolve extends is the only lock of its
 statement.
 
 A session release that carries a final state and a checkpoint read the
@@ -1256,6 +1282,7 @@ topology names.
 | 58 | `202612161500_social_access` | Placement |
 | 59 | `202612181200_worker_ability_catalog_revision` | Placement |
 | 60 | `202612181800_join_ticket_protocol` | Placement |
+| 61 | `202612231200_worker_session_lease` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1413,6 +1440,13 @@ reconnect's ticket raises by one, so the version before still inserts and
 updates sessions without naming it, and a session that it rotates keeps its
 number until the new version consumes the next ticket. The worker treats a
 consume answer without the number as unordered.
+`202612231200_worker_session_lease` moved the lease of a simulation session to
+its worker's row. A session that the version before created holds no epoch and
+is not live for the new version, which releases it at the next registration of
+its worker or join of its account. The two versions speak different
+[service contracts](SERVICE_FEATURES.md#worker-registration-and-assignment), so
+workers are stopped for the update anyway. `expires_at` of a session is still
+written, for the version before, and nothing reads it as a lease any more.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
@@ -1803,8 +1837,8 @@ the statement ids.
 | S9 | Ticket consume locks the character | Chr L | `ICharacterLocks.LockForUpdateAsync` |
 | S10 | Ticket consume reads character name and account session | Chr R, Acc R | `CharactersSql` and `AccountsSql` fragments in one statement |
 | S11 | Ticket consume locks carry state | Itm L | `ISimulationCharacterStateProvider.LockForSessionStartAsync` |
-| S12 | Session heartbeat marks the sessions whose account session ended and reads the carry states of the renewed sessions | Acc R, Itm R | account fragment, then `ISimulationCharacterStateProvider.GetManyAsync` |
-| S13 | Session heartbeat, ticket consume, the session authority, the look change, and the ability and action bar changes read whether the account session is active and the revocation reason for how it ended | Acc R | `AccountsSql.IsActiveOrUnboundSession` with Placement's held condition in `SimulationAccountSessionReferences.IsActiveOrUnbound`, and `AccountsSql.RevocationReasonOf` in `SimulationAccountSessionEndSql` |
+| S12 | The session comparison marks the sessions whose account session ended and reads the carry states of the live sessions | Acc R, Itm R | account fragment, then `ISimulationCharacterStateProvider.GetManyAsync` in `SimulationSessionComparisonService` |
+| S13 | The session comparison, the changes in a registry heartbeat answer, ticket consume, the session authority, the look change, and the ability and action bar changes read whether the account session is active and the revocation reason for how it ended | Acc R | `AccountsSql.IsActiveOrUnboundSession` with Placement's held condition in `SimulationAccountSessionReferences.IsActiveOrUnbound`, and `AccountsSql.RevocationReasonOf` in `SimulationAccountSessionEndSql` |
 | S14 | Session release reads carry state | Itm R | `ISimulationCharacterStateProvider.GetAsync` |
 | S15 | World rebind counts open corpses | Itm R | `IShardWorldLocalStateProbe` |
 | S17 | Carry recompute batch filters active characters | Chr R | `CharactersSql.ActiveCharacters` |
@@ -1831,7 +1865,7 @@ the statement ids.
 | S41 | Equipment checks the level requirement against the character level | Chr R | `CharactersSql.LevelOf` in `ItemSlotPlacement` |
 | S42 | The Development item tool sets a character's level | Chr L, W | `ICharacterProgression.SetLevelAsync` in `DevelopmentItemToolService` |
 | S43 | Join and reconnect compare the worker's item catalog revision with the mirrored one | Itm R | `IItemCatalogRevisionProvider.GetCurrentRevisionAsync` in `ShardService` |
-| S44 | Ticket consume, session heartbeat, and session release read the equipment with the carry state | Itm R | the same `ISimulationCharacterStateProvider` statement as S11, S12, and S14 |
+| S44 | Ticket consume, session comparison, and session release read the equipment with the carry state | Itm R | the same `ISimulationCharacterStateProvider` statement as S11, S12, and S14 |
 | S45 | A vendor purchase debits character currency | Chr L, W | `ICharacterWallet.DebitAsync` in Economy's `VendorCommandHandler` |
 | S46 | A vendor sale credits character currency | Chr L, W | `ICharacterWallet.CreditAsync` in Economy's `VendorCommandHandler` |
 | S47 | Character create credits the starting balance | Chr L, W | `ICharacterWallet.CreditAsync` in `CharacterItemStateLifecycleHandler` |
@@ -1861,7 +1895,7 @@ the statement ids.
 | S69 | A checkpoint locks the free characters of the worker runtime's active sessions and saves their states in one statement, and waits for the held ones one at a time | Chr L, W | `ICharacterSimulationStates.LockAvailableForSaveAsync`, `LockForSaveAsync`, and `SaveManyAsync` in `SimulationSessionService` |
 | S70 | The retention of account sessions keeps every account session that a simulation session or join ticket names | Plc R | `IAccountSessionReferences.IsUnreferenced`, the condition that Placement's `SimulationAccountSessionReferences` gives, in Accounts' `AccountSessionRetentionTask`, because Accounts lies below Placement and cannot reference `PlacementSql` |
 | S71 | The rule of an active account session reads whether a live simulation session holds it, in the token resolve and the extension of Accounts and in every Placement statement of S13 | Plc R | `IAccountSessionReferences.IsHeld`, given to `AccountsSql.IsActiveSession` |
-| S72 | The session heartbeat extends the account sessions of the renewed sessions after its renewal committed | Acc L, W | `IAccountSessionActivity.ExtendAsync` in `SimulationSessionService` |
+| S72 | The session comparison extends the account sessions of the live sessions | Acc L, W | `IAccountSessionActivity.ExtendAsync` in `SimulationSessionComparisonService` |
 | S73 | The economy audit reads the gold ledger rows that name an item operation, to check that each belongs to a committed operation of the same character | Chr R | `CharactersSql.CurrencyLedgerItemOperations` in Items' `ItemHistoryAuditChecks` |
 | S74 | A Mob kill credit grants the kill's experience | Chr L, W | `ICharacterProgression.GrantKillExperienceAsync` in `QuestCommandHandler` |
 | S75 | A quest turn-in grants its experience reward | Chr L, W | `ICharacterProgression.GrantExperienceAsync` in `QuestCommandHandler` |
@@ -1881,11 +1915,11 @@ Notes on specific statements:
   transaction already locked through `ICharacterLocks`, so it adds no lock and
   keeps the lock order.
 - S12 and S14 read the carry state through `ISimulationCharacterStateProvider`
-  on the same connection right after the lease update commits, so the worker may
-  see an item revision that committed in between, which is newer, never older. A
-  missing item state still refuses the session, in S12 its own entry of the
-  answer and in S14 with `401`, and the lease update still commits. S12 reads
-  the carry states of every renewed session in one statement.
+  on the same connection right after they read or released the session, so the
+  worker may see an item revision that committed in between, which is newer,
+  never older. A missing item state still refuses the session, in S12 its own
+  entry of the answer and in S14 with `401`, and what the call wrote stays. S12
+  reads the carry states of every live session in one statement.
 - S15 counts open durable corpses in a second statement in the same transaction
   as Placement's own blocker count. The transaction holds the Shard row
   `FOR UPDATE`, which blocks the foreign key lock that a new corpse needs, so

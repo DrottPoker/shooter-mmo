@@ -196,22 +196,30 @@ public sealed class SimulationCharacterStateIntegrationTests
         Assert.Equal(1, counts.Of(PlacementMetrics.ReleaseSource, PlacementMetrics.AlreadyReleasedOutcome));
     }
 
-    // A live worker renews or releases every session it holds, so a session past its lease on a
-    // worker that still answers is a leak. A session of a worker that stopped answering is not: the
-    // crash explains it.
+    // The heartbeat of a live worker releases the sessions of an earlier lease, and its comparisons
+    // the ones it does not hold, so a session that both left behind is a leak. A session of a worker
+    // that stopped answering is not: the crash explains it.
     [PostgresIntegrationFact]
-    public async Task ASessionPastItsLeaseIsCountedOnlyWhileItsWorkerStillAnswers()
+    public async Task ASessionThatEndedUnreleasedIsCountedOnlyWhileItsWorkerStillAnswers()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var expired = await JoinAsync(context, await context.RegisterPlayerAsync("expired@example.com", "expired_player", "Expired Holder"));
-        await JoinAsync(context, await context.RegisterPlayerAsync("live@example.com", "live_player", "Live Holder"));
+        var missing = await JoinAsync(context, await context.RegisterPlayerAsync("live@example.com", "live_player", "Live Holder"));
         var released = await JoinAsync(context, await context.RegisterPlayerAsync("freed@example.com", "freed_player", "Freed Holder"));
         Assert.True((await ReleaseAsync(context, released, null)).Succeeded);
         Assert.Equal(0, await context.SimulationSessionService.CountExpiredUnreleasedAsync(CancellationToken.None));
 
         await context.ExecuteAsync(
-            $"update character_simulation_sessions set expires_at = created_at + interval '1 millisecond' where id = '{expired.SimulationSessionId}';");
+            $"update character_simulation_sessions set session_lease_epoch = session_lease_epoch - 1 where id = '{expired.SimulationSessionId}';");
         Assert.Equal(1, await context.SimulationSessionService.CountExpiredUnreleasedAsync(CancellationToken.None));
+
+        // One that a list just missed still waits for the list that releases it.
+        await context.ExecuteAsync(
+            $"update character_simulation_sessions set missing_since = now() - interval '1 minute' where id = '{missing.SimulationSessionId}';");
+        Assert.Equal(1, await context.SimulationSessionService.CountExpiredUnreleasedAsync(CancellationToken.None));
+        await context.ExecuteAsync(
+            $"update character_simulation_sessions set missing_since = now() - interval '4 minutes' where id = '{missing.SimulationSessionId}';");
+        Assert.Equal(2, await context.SimulationSessionService.CountExpiredUnreleasedAsync(CancellationToken.None));
 
         await context.ExecuteAsync("update simulation_workers set last_heartbeat_at = now() - interval '1 hour';");
         Assert.Equal(0, await context.SimulationSessionService.CountExpiredUnreleasedAsync(CancellationToken.None));

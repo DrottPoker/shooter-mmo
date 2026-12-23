@@ -7,14 +7,13 @@ namespace Mmorpg.Tools.StackStressGenerator;
 public static class ShardsCallKind
 {
     public const string RegistryHeartbeat = "registry_heartbeat";
-    public const string SessionHeartbeat = "session_heartbeat";
+    public const string SessionComparison = "session_comparison";
     public const string Checkpoint = "checkpoint";
     public const string CharacterCreate = "character_create";
     public const string Kit = "kit";
     public const string JoinTicket = "join_ticket";
     public const string JoinConsume = "join_consume";
     public const string QuestLogRead = "quest_log_read";
-    public const string SessionCheck = "session_check";
     public const string ItemMove = "item_move";
     public const string MobLootGrant = "mob_loot_grant";
     public const string ItemStateRead = "item_state_read";
@@ -23,8 +22,8 @@ public static class ShardsCallKind
 
     public static readonly IReadOnlyList<string> All =
     [
-        RegistryHeartbeat, SessionHeartbeat, Checkpoint, CharacterCreate, Kit, JoinTicket, JoinConsume, QuestLogRead,
-        SessionCheck, ItemMove, MobLootGrant, ItemStateRead, SessionRelease, WorkerOffline
+        RegistryHeartbeat, SessionComparison, Checkpoint, CharacterCreate, Kit, JoinTicket, JoinConsume, QuestLogRead,
+        ItemMove, MobLootGrant, ItemStateRead, SessionRelease, WorkerOffline
     ];
 }
 

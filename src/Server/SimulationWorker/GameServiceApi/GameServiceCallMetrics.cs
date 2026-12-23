@@ -58,7 +58,7 @@ public sealed class GameServiceCallMetrics : IDisposable
         {
             "GameService.HeartbeatSimulationWorker"
                 or "GameService.MarkSimulationWorkerOffline" => "registry",
-            "GameService.HeartbeatSimulationSessions"
+            "GameService.CompareSimulationSessions"
                 or "GameService.ReleaseSimulationSession" => "session",
             "GameService.ConsumeJoinTicket" => "join",
             "GameService.CheckpointCharacterStates" => "checkpoint",

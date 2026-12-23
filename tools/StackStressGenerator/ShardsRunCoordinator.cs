@@ -298,7 +298,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
         var worker = ShardsWorkerSettings.Create(ShardsWorkerSettings.DefaultPath, 1, options);
         return await database.FindLostLeasesAsync(
             shards.SelectMany(shard => shard.Sessions).Select(session => session.Id).ToArray(),
-            LongestWithoutRenewal(worker.SimulationSessionHeartbeatInterval, worker.GameServiceTimeout),
+            LongestWithoutRenewal(worker.RegistryHeartbeatInterval, worker.GameServiceTimeout),
             cancellationToken);
     }
 

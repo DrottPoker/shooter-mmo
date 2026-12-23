@@ -41,7 +41,7 @@ public sealed class GameServiceProxyAnswerTests
         "registry heartbeat",
         "item operation",
         "checkpoint",
-        "session heartbeat",
+        "session comparison",
         "join ticket",
         "corpse restore"
     ];
@@ -395,11 +395,11 @@ public sealed class GameServiceProxyAnswerTests
         Assert.Single(harness.SessionStore.ListActiveSessions());
     }
 
-    // A session heartbeat request that meets the proxy's error page goes again within its round, and
-    // every session keeps its lease instead of being refused.
+    // A session comparison that meets the proxy's error page goes again soon, and every session goes
+    // on instead of being refused.
     [Theory]
     [MemberData(nameof(OutageAnswers))]
-    public async Task AProxyErrorPageOnTheSessionHeartbeatIsRetriedAndRefusesNoSession(
+    public async Task AProxyErrorPageOnTheSessionComparisonIsRetriedAndRefusesNoSession(
         string description,
         HttpStatusCode status,
         bool html)
@@ -430,48 +430,26 @@ public sealed class GameServiceProxyAnswerTests
             session.SimulationSessionId,
             CharacterItemState.Create(session.CarryState, []),
             out _);
-        handler.Success = request => SessionHeartbeatAnswer(request, session);
+        handler.Success = _ => ScriptedGameServiceHandler.Json(new SimulationSessionComparisonResponse([]));
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://game-service.test") };
         var client = new GameServiceClient(httpClient);
-        using var service = new SimulationSessionHeartbeatService(
+        using var service = new SimulationSessionComparisonService(
             client,
             new SimulationSessionReleaseService(client, sessions, new CharacterSessionStores()),
             sessions,
             itemStates,
-            CreateConfig() with { SimulationSessionHeartbeatRetryDelay = TimeSpan.FromMilliseconds(20) },
-            NullLogger<SimulationSessionHeartbeatService>.Instance);
+            new SimulationWorkerIdentity("proxy-runtime", DateTime.UtcNow),
+            CreateConfig(),
+            NullLogger<SimulationSessionComparisonService>.Instance);
 
-        await service.HeartbeatRoundAsync(TestContext.Current.CancellationToken);
+        Assert.False(
+            await service.CompareAsync(TestContext.Current.CancellationToken),
+            $"{description} does not ask for the comparison again.");
+        Assert.True(await service.CompareAsync(TestContext.Current.CancellationToken));
 
-        Assert.True(requests >= 2, $"{description} was not sent again.");
+        Assert.Equal(2, requests);
         Assert.True(sessions.IsCurrent(session));
-        Assert.True(sessions.IsCurrentGeneration(session));
         Assert.False(sessions.TryTakeInvalidation(session.SimulationSessionId, out _));
-        Assert.True(sessions.TryGet(session.CharacterId, out var current));
-        Assert.True(current!.SessionExpiresAt > session.SessionExpiresAt, "The retried request did not renew the lease.");
-    }
-
-    private static HttpResponseMessage SessionHeartbeatAnswer(HttpRequestMessage request, ActiveSimulationSession session)
-    {
-        var body = request.Content!.ReadFromJsonAsync<SimulationSessionHeartbeatRequest>().GetAwaiter().GetResult()!;
-        return ScriptedGameServiceHandler.Json(new SimulationSessionHeartbeatResponse(
-            body.Sessions.Select(entry => new SimulationSessionHeartbeatResult(
-                entry.SimulationSessionId,
-                new SimulationSessionLeaseResponse(
-                    entry.SimulationSessionId,
-                    session.CharacterId,
-                    session.ShardId,
-                    session.WorkerId,
-                    session.WorkerRuntimeId,
-                    DateTime.UtcNow.AddSeconds(30),
-                    session.CarryState.ItemStateRevision,
-                    session.CarryState.CarriedWeight,
-                    session.CarryState.CarryCapacity,
-                    false)
-                {
-                    LeaseDurationMilliseconds = 30_000
-                },
-                null)).ToArray()));
     }
 
     private static HttpResponseMessage Answer(HttpStatusCode status, bool html)
@@ -551,12 +529,12 @@ public sealed class GameServiceProxyAnswerTests
                         "runtime-1",
                         [new SimulationCharacterCheckpointEntry(Guid.NewGuid(), 1, 1f, 0f, 2f, 90f, 50, 40)]),
                     cancellationToken));
-            case "session heartbeat":
-                return Describe(await client.HeartbeatSimulationSessionsAsync(
+            case "session comparison":
+                return Describe(await client.CompareSimulationSessionsAsync(
                     WorkerId,
-                    new SimulationSessionHeartbeatRequest(
+                    new SimulationSessionComparisonRequest(
                         "runtime-1",
-                        [new SimulationSessionHeartbeatEntry(sessionId, "token")]),
+                        [new SimulationSessionComparisonEntry(sessionId, "token")]),
                     cancellationToken));
             case "join ticket":
                 return Describe(await client.ConsumeJoinTicketAsync(
@@ -691,7 +669,8 @@ public sealed class GameServiceProxyAnswerTests
                 heartbeat.AbilityCatalogRevision,
                 now,
                 now.AddSeconds(30),
-                150));
+                150,
+                1));
         }
     }
 

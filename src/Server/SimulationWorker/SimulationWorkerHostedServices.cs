@@ -18,7 +18,7 @@ public static class SimulationWorkerHostedServices
     // outage monitor stops the worker when no heartbeat succeeded for the outage tolerance.
     //
     // The host stops hosted services in reverse order, so the worker heartbeat sends /offline
-    // and the session heartbeat then releases every session. The realtime service therefore
+    // and the session comparison then releases every session. The realtime service therefore
     // stops earlier, in IHostedLifecycleService.StoppingAsync, which the host calls before it
     // stops any hosted service: its shutdown commits the uncommitted arrow shots and quest
     // credits and saves the place and vitals of every remaining player while the sessions and
@@ -41,7 +41,7 @@ public static class SimulationWorkerHostedServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddHostedService<RealtimeSimulationService>();
-        services.AddHostedService<SimulationSessionHeartbeatService>();
+        services.AddHostedService<SimulationSessionComparisonService>();
         services.AddHostedService<SimulationWorkerHeartbeatService>();
         services.AddHostedService<GameServiceOutageMonitor>();
         services.AddHostedService<DurableCorpseRestorationService>();

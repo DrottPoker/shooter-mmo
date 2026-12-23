@@ -11,7 +11,8 @@ namespace Mmorpg.GameService.Placement;
 internal sealed class SimulationWorkerRegistryService(
     NpgsqlDataSource dataSource,
     PlacementModuleOptions options,
-    IShardWorldLocalStateProbe shardWorldLocalStateProbe)
+    IShardWorldLocalStateProbe shardWorldLocalStateProbe,
+    SimulationSessionChangeFeed sessionChanges)
 {
     private static readonly TimeSpan MaximumStartedAtClockSkew = TimeSpan.FromMinutes(10);
 
@@ -36,7 +37,8 @@ internal sealed class SimulationWorkerRegistryService(
                   ability_catalog_revision as "AbilityCatalogRevision",
                   last_heartbeat_at as "LastHeartbeatAt",
                   last_heartbeat_at + make_interval(secs => @HeartbeatTimeoutSeconds) as "OnlineUntil",
-                  @SessionLeaseSeconds as "SessionLeaseSeconds";
+                  @SessionLeaseSeconds as "SessionLeaseSeconds",
+                  session_lease_epoch as "SessionLeaseEpoch";
         """;
 
     public async Task<ServiceResult<SimulationWorkerHeartbeatResponse>> HeartbeatAsync(
@@ -60,6 +62,26 @@ internal sealed class SimulationWorkerRegistryService(
                 validationError.Value.Message);
         }
 
+        // The changes are read after the renewal committed, on its epoch. When this answer is
+        // lost, the next one names them again.
+        var result = await RenewOrRegisterAsync(workerId, request, cancellationToken);
+        return result.Value is { } heartbeat
+            ? ServiceResult<SimulationWorkerHeartbeatResponse>.Ok(heartbeat with
+            {
+                SessionChanges = await sessionChanges.ExchangeAsync(
+                    heartbeat.WorkerId,
+                    heartbeat.SessionLeaseEpoch,
+                    request.ConfirmedSessionChanges ?? [],
+                    cancellationToken)
+            })
+            : result;
+    }
+
+    private async Task<ServiceResult<SimulationWorkerHeartbeatResponse>> RenewOrRegisterAsync(
+        string workerId,
+        SimulationWorkerHeartbeatRequest request,
+        CancellationToken cancellationToken)
+    {
         var normalizedWorkerId = workerId.Trim();
         var normalizedFleetId = request.FleetId!.Trim();
         var normalizedNodeId = request.NodeId!.Trim();
@@ -81,11 +103,13 @@ internal sealed class SimulationWorkerRegistryService(
             return ServiceResult<SimulationWorkerHeartbeatResponse>.Ok(renewed);
         }
 
-        // The registration: a first heartbeat, a new runtime, a takeover of the Shard, or
-        // another World. It changes who owns the Shard, so it holds the Shard row, the workers
-        // it may change, and the assignment exclusively, in the lock order. It ends the sessions
-        // and tickets of a runtime it replaces after those locks; when that deadlocks with an
-        // operation of the replaced runtime, PostgreSQL ends one of them and both try again.
+        // The registration: a first heartbeat, a new runtime, a runtime whose session lease ran
+        // out, a takeover of the Shard, or another World. It changes who owns the Shard or its
+        // sessions, so it holds the Shard row, the workers it may change, and the assignment
+        // exclusively, in the lock order. The new lease ends the sessions of every lease before
+        // it, and they are released once those locks are free. Only a takeover of the Shard from
+        // another worker releases that worker's sessions under them; when that deadlocks with an
+        // operation of its runtime, PostgreSQL ends one of them and both try again.
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -211,6 +235,20 @@ internal sealed class SimulationWorkerRegistryService(
                 cancellationToken);
         }
 
+        // Under the worker's lock, so a join that found the lease expired is done with it.
+        var continuesLease = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            """
+            select exists (
+                select 1
+                from simulation_workers worker
+                where worker.id = @WorkerId
+                  and worker.runtime_id = @RuntimeId
+                  and worker.is_online
+                  and worker.session_lease_expires_at > clock_timestamp());
+            """,
+            new { WorkerId = normalizedWorkerId, RuntimeId = normalizedRuntimeId },
+            transaction,
+            cancellationToken: cancellationToken));
         var heartbeat = await UpsertWorkerAsync(
             connection,
             transaction,
@@ -221,6 +259,7 @@ internal sealed class SimulationWorkerRegistryService(
             topology.RuleSet,
             request,
             normalizedRuntimeId,
+            continuesLease,
             cancellationToken);
         if (heartbeat is null)
         {
@@ -230,7 +269,7 @@ internal sealed class SimulationWorkerRegistryService(
                 "Another live runtime currently owns this simulation worker identity.");
         }
 
-        await ReleaseSupersededRuntimeAccessAsync(
+        await EndSupersededTicketsAsync(
             connection,
             transaction,
             normalizedWorkerId,
@@ -245,6 +284,17 @@ internal sealed class SimulationWorkerRegistryService(
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+
+        // A join that finds one of these sessions holds it and waits for the worker's row, so they
+        // are locked without that row. What a failure here leaves behind is not live, and the
+        // comparison releases it.
+        await connection.ExecuteAsync(new CommandDefinition(
+            ReleaseSessionsSql("""
+                simulation_worker_id = @WorkerId
+                and session_lease_epoch < @SessionLeaseEpoch
+                """),
+            new { WorkerId = normalizedWorkerId, heartbeat.SessionLeaseEpoch },
+            cancellationToken: cancellationToken));
         return ServiceResult<SimulationWorkerHeartbeatResponse>.Ok(heartbeat);
     }
 
@@ -328,6 +378,7 @@ internal sealed class SimulationWorkerRegistryService(
         string ruleSet,
         SimulationWorkerHeartbeatRequest request,
         string runtimeId,
+        bool continuesLease,
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -349,6 +400,8 @@ internal sealed class SimulationWorkerRegistryService(
                 ability_catalog_revision,
                 is_online,
                 last_heartbeat_at,
+                session_lease_epoch,
+                session_lease_expires_at,
                 updated_at)
             values (
                 @WorkerId,
@@ -368,6 +421,8 @@ internal sealed class SimulationWorkerRegistryService(
                 @AbilityCatalogRevision,
                 true,
                 now(),
+                1,
+                clock_timestamp() + make_interval(secs => @SessionLeaseSeconds),
                 now())
             on conflict (id) do update
             set node_id = excluded.node_id,
@@ -390,6 +445,9 @@ internal sealed class SimulationWorkerRegistryService(
                 ability_catalog_revision = excluded.ability_catalog_revision,
                 is_online = true,
                 last_heartbeat_at = now(),
+                session_lease_epoch = simulation_workers.session_lease_epoch
+                    + case when @ContinuesLease then 0 else 1 end,
+                session_lease_expires_at = excluded.session_lease_expires_at,
                 updated_at = now()
             -- A runtime that is offline or no longer heartbeating can always be replaced.
             -- Reported start times only order two live runtimes, because host clocks differ.
@@ -404,7 +462,7 @@ internal sealed class SimulationWorkerRegistryService(
         return await connection.QuerySingleOrDefaultAsync<SimulationWorkerHeartbeatResponse>(
             new CommandDefinition(
                 sql,
-                WorkerParameters(workerId, nodeId, shardId, worldId, ruleSet, request, runtimeId),
+                WorkerParameters(workerId, nodeId, shardId, worldId, ruleSet, request, runtimeId, continuesLease),
                 transaction,
                 cancellationToken: cancellationToken));
     }
@@ -416,7 +474,8 @@ internal sealed class SimulationWorkerRegistryService(
         string worldId,
         string ruleSet,
         SimulationWorkerHeartbeatRequest request,
-        string runtimeId)
+        string runtimeId,
+        bool continuesLease = true)
     {
         return new
         {
@@ -440,12 +499,14 @@ internal sealed class SimulationWorkerRegistryService(
             WorldId = worldId,
             RuleSet = ruleSet,
             HeartbeatTimeoutSeconds = (int)options.WorkerHeartbeatTimeout.TotalSeconds,
-            SessionLeaseSeconds = options.SessionLeaseLifetimeSeconds
+            SessionLeaseSeconds = options.SessionLeaseLifetimeSeconds,
+            ContinuesLease = continuesLease
         };
     }
 
-    // The renewal of a heartbeat that changes nothing but the lease: the same runtime of the
-    // worker, on the Shard it is assigned to, with the World the Shard is bound to. It runs every
+    // The renewal of a heartbeat that changes nothing but the two leases of the worker, its own
+    // and the one its sessions live on: the same runtime of the worker, with a session lease that
+    // still runs, on the Shard it is assigned to, with the World the Shard is bound to. It runs every
     // few seconds beside the players' operations, so it takes only locks that they never wait
     // for and that never wait for them: the Shard row FOR KEY SHARE, which a foreign key insert
     // takes too, the worker row through its update, and the assignment FOR SHARE, as every
@@ -495,10 +556,12 @@ internal sealed class SimulationWorkerRegistryService(
                 quest_catalog_revision = @QuestCatalogRevision,
                 ability_catalog_revision = @AbilityCatalogRevision,
                 last_heartbeat_at = now(),
+                session_lease_expires_at = clock_timestamp() + make_interval(secs => @SessionLeaseSeconds),
                 updated_at = now()
             where id = @WorkerId
               and runtime_id = @RuntimeId
               and is_online
+              and session_lease_expires_at > clock_timestamp()
             """ + WorkerHeartbeatReturningSql;
 
         const string assignmentSql = """
@@ -619,7 +682,7 @@ internal sealed class SimulationWorkerRegistryService(
     {
         var placementBlockers = await connection.QuerySingleAsync<PlacementRebindBlockers>(
             new CommandDefinition(
-            """
+            $"""
             select
                 (
                     select count(*)
@@ -636,10 +699,9 @@ internal sealed class SimulationWorkerRegistryService(
                 ) as "PendingJoinTickets",
                 (
                     select count(*)
-                    from character_simulation_sessions
-                    where shard_id = @ShardId
-                      and released_at is null
-                      and expires_at > now()
+                    from character_simulation_sessions simulation_session
+                    where simulation_session.shard_id = @ShardId
+                      and {SimulationSessionLeaseSql.IsLive("simulation_session")}
                 ) as "ActiveSimulationSessions";
             """,
             new { ShardId = shardId },
@@ -761,8 +823,9 @@ internal sealed class SimulationWorkerRegistryService(
             cancellationToken: cancellationToken));
     }
 
-    // The sessions are locked in ascending id order, so two of these releases never deadlock. A
-    // session heartbeat or a checkpoint never waits for a session while it holds others.
+    // Ends everything that the runtime holds, its session lease included. The sessions are locked
+    // in ascending id order, so two of these releases never deadlock. A checkpoint never waits for
+    // a session while it holds others.
     private static async Task ReleaseWorkerRuntimeAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -774,7 +837,7 @@ internal sealed class SimulationWorkerRegistryService(
         if (!string.IsNullOrWhiteSpace(runtimeId))
         {
             await connection.ExecuteAsync(new CommandDefinition(
-                """
+                $"""
                 update simulation_join_tickets
                 set consumed_at = now(),
                     transport_key = null
@@ -782,22 +845,14 @@ internal sealed class SimulationWorkerRegistryService(
                   and worker_runtime_id = @RuntimeId
                   and consumed_at is null;
 
-                with locked_session as materialized (
-                    select id
-                    from character_simulation_sessions
-                    where simulation_worker_id = @WorkerId
-                      and worker_runtime_id = @RuntimeId
-                      and released_at is null
-                    order by id
-                    for no key update
-                )
-                update character_simulation_sessions simulation_session
-                set released_at = now()
-                from locked_session
-                where simulation_session.id = locked_session.id;
+                {ReleaseSessionsSql("""
+                    simulation_worker_id = @WorkerId
+                    and worker_runtime_id = @RuntimeId
+                    """)}
 
                 update simulation_workers
                 set is_online = false,
+                    session_lease_expires_at = null,
                     updated_at = now()
                 where id = @WorkerId
                   and runtime_id = @RuntimeId;
@@ -822,8 +877,28 @@ internal sealed class SimulationWorkerRegistryService(
         }
     }
 
-    // The sessions are locked in ascending id order, as in ReleaseWorkerRuntimeAsync.
-    private static async Task ReleaseSupersededRuntimeAccessAsync(
+    // Releases the unreleased sessions that match the condition, locked in ascending id order, and
+    // tells SocialService that their characters left the World.
+    private static string ReleaseSessionsSql(string condition) => $"""
+        with locked_session as materialized (
+            select id
+            from character_simulation_sessions
+            where {condition}
+              and released_at is null
+            order by id
+            for no key update
+        ), released_session as (
+            update character_simulation_sessions simulation_session
+            set released_at = now()
+            from locked_session
+            where simulation_session.id = locked_session.id
+            returning simulation_session.account_id
+        )
+        {SocialAccountChanges.NoteSql("select account_id from released_session")};
+        """;
+
+    // Ends the tickets of the runtimes before this one.
+    private static async Task EndSupersededTicketsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         string workerId,
@@ -838,20 +913,6 @@ internal sealed class SimulationWorkerRegistryService(
             where simulation_worker_id = @WorkerId
               and worker_runtime_id is distinct from @CurrentRuntimeId
               and consumed_at is null;
-
-            with locked_session as materialized (
-                select id
-                from character_simulation_sessions
-                where simulation_worker_id = @WorkerId
-                  and worker_runtime_id is distinct from @CurrentRuntimeId
-                  and released_at is null
-                order by id
-                for no key update
-            )
-            update character_simulation_sessions simulation_session
-            set released_at = now()
-            from locked_session
-            where simulation_session.id = locked_session.id;
             """,
             new { WorkerId = workerId, CurrentRuntimeId = currentRuntimeId },
             transaction,
@@ -952,6 +1013,15 @@ internal sealed class SimulationWorkerRegistryService(
             || request.CompatibleProtocolVersion is <= 0 or > ushort.MaxValue)
         {
             return ("invalid_protocol_version", "Realtime protocol version is invalid.");
+        }
+
+        if (request.ConfirmedSessionChanges is { } confirmed
+            && (confirmed.Length > SimulationSessionChangeFeed.MaximumConfirmations
+                || confirmed.Any(change => change is null || change.SimulationSessionId == Guid.Empty || change.Revision <= 0)))
+        {
+            return (
+                "invalid_session_change_confirmation",
+                $"A heartbeat confirms at most {SimulationSessionChangeFeed.MaximumConfirmations} session changes, each with its session and revision.");
         }
 
         if (!IsValidRevision(request.SimulationRevision)

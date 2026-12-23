@@ -25,21 +25,23 @@ public sealed class ActiveSimulationSessionStoreTests
             200,
             false)
         {
-            IsSyntheticBot = true,
-            SessionLeaseDurationMilliseconds = 30_000
+            IsSyntheticBot = true
         };
 
-        var session = ActiveSimulationSession.FromJoinTicket(ticket, DateTime.UtcNow);
+        var session = ActiveSimulationSession.FromJoinTicket(ticket);
         var response = ActiveSimulationSessionResponse.FromSession(session);
 
         Assert.True(session.IsSyntheticBot);
         Assert.True(response.IsSyntheticBot);
     }
 
+    // The session lives on the worker's lease at the epoch that the ticket names, and a change names
+    // the generation that the ticket gives. The deadline of the ticket is GameService's clock, so it
+    // is only passed on and ends nothing here.
     [Fact]
-    public void SessionDeadlineUsesTheWorkerClockAndTheLeaseDuration()
+    public void ASessionTakesItsLeaseEpochAndGenerationFromTheTicket()
     {
-        // The database clock is far ahead of the worker clock.
+        var expiresAt = DateTime.UtcNow.AddHours(-5);
         var ticket = new ConsumedSimulationJoinTicketResponse(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -50,20 +52,23 @@ public sealed class ActiveSimulationSessionStoreTests
             "worker-runtime-1",
             Guid.NewGuid(),
             "session-token",
-            DateTime.UtcNow.AddHours(5),
+            expiresAt,
             0,
             0,
             200,
             false)
         {
-            SessionLeaseDurationMilliseconds = 30_000
+            SessionLeaseEpoch = 7,
+            SessionGeneration = 3
         };
-        var requestedAt = new DateTime(2026, 10, 15, 12, 0, 0, DateTimeKind.Utc);
+        var store = new ActiveSimulationSessionStore();
+        store.RenewLease(7, store.GetTimestamp(), TimeSpan.FromMinutes(1));
 
-        var session = ActiveSimulationSession.FromJoinTicket(ticket, requestedAt, requestedTimestamp: 1_234);
+        var session = ActiveSimulationSession.FromJoinTicket(ticket);
 
-        Assert.Equal(requestedAt.AddSeconds(30), session.SessionExpiresAt);
-        Assert.Equal(new SessionLease(1_234, TimeSpan.FromSeconds(30)), session.Lease);
+        Assert.Equal((7L, 3L, expiresAt), (session.LeaseEpoch, session.Generation, session.SessionExpiresAt));
+        Assert.Equal(ActiveSimulationSessionRegistration.Joined, store.Register(session));
+        Assert.True(store.IsCurrent(session));
     }
 
     [Fact]
@@ -102,52 +107,47 @@ public sealed class ActiveSimulationSessionStoreTests
         Assert.Equal(first.JoinedAt, stored.JoinedAt);
         Assert.True(stored.IsReconnect);
         Assert.False(store.Remove(first.CharacterId, simulationSessionId, "first-token"));
-        Assert.False(store.Refresh(
+        Assert.False(store.RefreshCarryState(
             first.CharacterId,
             simulationSessionId,
             "first-token",
-            store.GetTimestamp(),
-            TimeSpan.FromMinutes(2)));
+            new PlayerCarryState(9, 10, 200)));
         Assert.Single(store.List());
     }
 
-    [Fact]
-    public void RegisterReplacesAnExpiredLocalSession()
+    // GameService lets a character into a new session once the lease of the old one ran out, which
+    // the worker may see on its own clock or by the newer lease that the new session names.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RegisterReplacesASessionWhoseLeaseRanOut(long newLeaseEpoch)
     {
+        var time = Clock();
+        var store = new ActiveSimulationSessionStore(time);
+        store.RenewLease(1, store.GetTimestamp(), TimeSpan.FromSeconds(150));
         var characterId = Guid.NewGuid();
-        var expired = CreateSession(
-            characterId: characterId,
-            sessionExpiresAt: DateTime.UtcNow.AddSeconds(-1));
-        var replacement = CreateSession(characterId: characterId);
-        var store = new ActiveSimulationSessionStore();
-
+        var expired = CreateSession(characterId: characterId, leaseEpoch: 1);
+        var replacement = CreateSession(characterId: characterId, leaseEpoch: newLeaseEpoch);
         Assert.Equal(ActiveSimulationSessionRegistration.Joined, store.Register(expired));
+        if (newLeaseEpoch == 1)
+        {
+            Assert.Equal(ActiveSimulationSessionRegistration.Conflict, store.Register(replacement));
+            time.Advance(TimeSpan.FromSeconds(150));
+        }
+
         Assert.Equal(ActiveSimulationSessionRegistration.ReplacedExpired, store.Register(replacement));
+
         Assert.Equal(replacement.SimulationSessionId, store.List().Single().SimulationSessionId);
+        AssertExpired(store, expired);
     }
 
     [Fact]
-    public void RefreshAndRemoveRequireTheMatchingSimulationSessionId()
+    public void RemoveRequiresTheMatchingSimulationSessionId()
     {
         var session = CreateSession();
         var store = new ActiveSimulationSessionStore();
         store.Register(session);
-        var refreshedAt = store.GetTimestamp();
 
-        Assert.False(store.Refresh(
-            session.CharacterId,
-            Guid.NewGuid(),
-            session.SimulationSessionToken,
-            refreshedAt,
-            TimeSpan.FromMinutes(1)));
-        Assert.True(store.Refresh(
-            session.CharacterId,
-            session.SimulationSessionId,
-            session.SimulationSessionToken,
-            refreshedAt,
-            TimeSpan.FromMinutes(1)));
-        Assert.True(store.TryGet(session.CharacterId, out var refreshed));
-        Assert.Equal(new SessionLease(refreshedAt, TimeSpan.FromMinutes(1)), refreshed!.Lease);
         Assert.False(store.Remove(
             session.CharacterId,
             Guid.NewGuid(),
@@ -186,35 +186,52 @@ public sealed class ActiveSimulationSessionStoreTests
         Assert.False(store.TryTakeInvalidation(session.SimulationSessionId, out _));
     }
 
+    // A worker that no heartbeat answer reaches for a whole lease ends every session itself, at the
+    // moment when GameService may let the characters into other sessions.
     [Fact]
-    public void IsCurrentExpiresTheExactSessionAndPreservesItsDisconnectReason()
+    public void ALeaseThatIsNotRenewedEndsEverySession()
     {
-        var time = new SteppedTimeProvider(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
-        var session = CreateSession(sessionExpiresAt: time.GetUtcNow().UtcDateTime.AddSeconds(1));
+        var time = Clock();
         var store = new ActiveSimulationSessionStore(time);
-        store.Register(session);
+        store.RenewLease(1, store.GetTimestamp(), TimeSpan.FromSeconds(150));
+        var sessions = new[] { CreateSession(leaseEpoch: 1), CreateSession(leaseEpoch: 1) };
+        Assert.All(sessions, session => store.Register(session));
 
-        time.Advance(TimeSpan.FromSeconds(1) - TimeSpan.FromTicks(1));
-        Assert.True(store.IsCurrent(session));
+        time.Advance(TimeSpan.FromSeconds(150) - TimeSpan.FromTicks(1));
+        Assert.All(sessions, session => Assert.True(store.IsCurrent(session)));
         time.Advance(TimeSpan.FromTicks(1));
-        Assert.False(store.IsCurrent(session));
+        Assert.All(sessions, session => Assert.False(store.IsCurrent(session)));
+
         Assert.Empty(store.ListActiveSessions());
-        Assert.True(store.TryTakeInvalidation(session.SimulationSessionId, out var invalidation));
-        Assert.Equal("session_expired", invalidation!.Code);
-        Assert.Equal("The simulation session lease expired.", invalidation.Message);
+        Assert.All(sessions, session => AssertExpired(store, session));
     }
 
-    // The lease counts from the request's send time on the monotonic clock. A host that steps its
+    // Before the first registry heartbeat was answered there is no lease that could run out.
+    [Fact]
+    public void NoSessionEndsBeforeALeaseWasGranted()
+    {
+        var time = Clock();
+        var store = new ActiveSimulationSessionStore(time);
+        var session = CreateSession(leaseEpoch: 1);
+        store.Register(session);
+
+        time.Advance(TimeSpan.FromDays(1));
+
+        Assert.True(store.IsCurrent(session));
+    }
+
+    // The lease counts from the heartbeat's send time on the monotonic clock. A host that steps its
     // wall clock forward must not drop every session at once, and one that steps it back must not
-    // extend a lease beyond the one GameService keeps.
+    // extend the lease beyond the one GameService keeps.
     [Theory]
     [InlineData(1)]
     [InlineData(-1)]
-    public void ALeaseDoesNotFollowTheWallClock(int stepHours)
+    public void TheLeaseDoesNotFollowTheWallClock(int stepHours)
     {
-        var time = new SteppedTimeProvider(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
+        var time = Clock();
         var store = new ActiveSimulationSessionStore(time);
-        var session = CreateSession() with { Lease = new SessionLease(store.GetTimestamp(), TimeSpan.FromSeconds(150)) };
+        store.RenewLease(1, store.GetTimestamp(), TimeSpan.FromSeconds(150));
+        var session = CreateSession(leaseEpoch: 1);
         store.Register(session);
         time.Advance(TimeSpan.FromSeconds(100));
 
@@ -225,38 +242,211 @@ public sealed class ActiveSimulationSessionStoreTests
         time.Advance(TimeSpan.FromSeconds(1));
 
         Assert.False(store.IsCurrent(session));
-        Assert.True(store.TryTakeInvalidation(session.SimulationSessionId, out var invalidation));
-        Assert.Equal("session_expired", invalidation!.Code);
+        AssertExpired(store, session);
     }
 
-    // A renewal counts from the timestamp of the request, not from the answer, and a step of the
-    // wall clock between the two moves nothing; the time the client is told follows the lease.
+    // A renewal at the same epoch keeps every session, also one that joined between two heartbeats,
+    // and it counts from the timestamp of the request, not from the answer: GameService's lease began
+    // before the answer came, so a later deadline here could outlive it.
     [Fact]
-    public void ARenewalCountsFromTheSendTimestampWhateverTheWallClockDid()
+    public void ARenewalKeepsEverySessionAndCountsFromTheSendTimestamp()
     {
-        var time = new SteppedTimeProvider(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
+        var time = Clock();
         var store = new ActiveSimulationSessionStore(time);
-        var session = CreateSession() with { Lease = new SessionLease(store.GetTimestamp(), TimeSpan.FromSeconds(150)) };
-        store.Register(session);
-        time.Advance(TimeSpan.FromSeconds(100));
+        store.RenewLease(1, store.GetTimestamp(), TimeSpan.FromSeconds(150));
+        var first = CreateSession(leaseEpoch: 1);
+        store.Register(first);
+        time.Advance(TimeSpan.FromSeconds(60));
+        var second = CreateSession(leaseEpoch: 1);
+        store.Register(second);
+        time.Advance(TimeSpan.FromSeconds(40));
         var sentAt = store.GetTimestamp();
         time.Advance(TimeSpan.FromSeconds(5));
         time.StepWallClock(TimeSpan.FromHours(-3));
 
-        Assert.True(store.Refresh(
-            session.CharacterId,
-            session.SimulationSessionId,
-            session.SimulationSessionToken,
-            sentAt,
-            TimeSpan.FromSeconds(150)));
+        Assert.Equal(0, store.RenewLease(1, sentAt, TimeSpan.FromSeconds(150)));
 
         // 150 seconds from the send, 5 of which passed: 145 remain.
-        var reported = store.List().Single().SessionExpiresAt;
-        Assert.Equal(time.GetUtcNow().UtcDateTime.AddSeconds(145), reported);
         time.Advance(TimeSpan.FromSeconds(144));
-        Assert.True(store.IsCurrent(session));
+        Assert.True(store.IsCurrent(first));
+        Assert.True(store.IsCurrent(second));
         time.Advance(TimeSpan.FromSeconds(1));
-        Assert.False(store.IsCurrent(session));
+        Assert.False(store.IsCurrent(first));
+        Assert.False(store.IsCurrent(second));
+    }
+
+    // An epoch that grew says that GameService released every session of the lease before it, so they
+    // end even when this clock says that the lease goes on, and no later renewal brings them back. A
+    // session that joined under the new epoch stays, and so does a development bot, which has a lease
+    // of its own.
+    [Fact]
+    public void ANewerEpochEndsTheSessionsOfTheLeaseBeforeItForGood()
+    {
+        var store = new ActiveSimulationSessionStore(Clock());
+        store.RenewLease(1, store.GetTimestamp(), TimeSpan.FromSeconds(150));
+        var released = new[] { CreateSession(leaseEpoch: 1), CreateSession(leaseEpoch: 1) };
+        var bot = CreateSession() with { IsSyntheticBot = true };
+        var joinedUnderTheNewLease = CreateSession(leaseEpoch: 2);
+        Assert.All([.. released, bot, joinedUnderTheNewLease], session => store.Register(session));
+
+        Assert.Equal(2, store.RenewLease(2, store.GetTimestamp(), TimeSpan.FromSeconds(150)));
+        Assert.Equal(0, store.RenewLease(2, store.GetTimestamp(), TimeSpan.FromSeconds(150)));
+
+        Assert.All(released, session => Assert.False(store.IsCurrent(session)));
+        Assert.All(released, session => AssertExpired(store, session));
+        Assert.True(store.IsCurrent(bot));
+        Assert.True(store.IsCurrent(joinedUnderTheNewLease));
+    }
+
+    // A join whose ticket was consumed before the lease ran out may register after the next lease was
+    // granted, and GameService released its session. One that names a newer lease than the worker has
+    // heard of is valid: the heartbeat answer that brings the new epoch is still on its way.
+    [Fact]
+    public void ASessionOfAnEarlierLeaseIsRefusedAndOneOfALeaseThatIsNewsIsAccepted()
+    {
+        var store = new ActiveSimulationSessionStore(Clock());
+        store.RenewLease(2, store.GetTimestamp(), TimeSpan.FromSeconds(150));
+        var stale = CreateSession(leaseEpoch: 1);
+        var newer = CreateSession(leaseEpoch: 3);
+
+        Assert.Equal(ActiveSimulationSessionRegistration.StaleLease, store.Register(stale));
+        Assert.False(store.TryGet(stale.CharacterId, out _));
+        Assert.Equal(ActiveSimulationSessionRegistration.Joined, store.Register(newer));
+
+        Assert.Equal(0, store.RenewLease(3, store.GetTimestamp(), TimeSpan.FromSeconds(150)));
+        Assert.True(store.IsCurrent(newer));
+    }
+
+    // GameService repeats a change until it hears the confirmation, so the same change may come many
+    // times; it is applied once, reported once, and confirmed each time.
+    [Fact]
+    public void AChangeThatComesAgainChangesNothingAndIsConfirmedAgain()
+    {
+        var store = new ActiveSimulationSessionStore();
+        var session = CreateSession() with { Generation = 2 };
+        store.Register(session);
+        var mutedUntil = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
+        var blocked = Guid.NewGuid();
+        var change = new SimulationSessionChange(
+            session.SimulationSessionId,
+            8,
+            2,
+            new SimulationSessionFacts("account_session_replaced", mutedUntil, "spam", 4, [blocked]));
+
+        Assert.Equal(
+            [new(session.SimulationSessionId, "account_session_replaced")],
+            store.ApplyChanges([change]));
+        Assert.True(store.TryGet(session.CharacterId, out var applied));
+        Assert.Equal((mutedUntil, "spam", 4L), (applied!.ChatMutedUntil, applied.ChatMuteReason, applied.BlockRevision));
+        Assert.Equal([blocked], applied.BlockedAccounts!);
+        Assert.True(store.TryGetAccountSessionEnd(session, out _));
+        Assert.True(store.IsCurrent(session));
+        var confirmation = new SimulationSessionChangeConfirmation(session.SimulationSessionId, 8);
+        Assert.Equal([confirmation], store.ListChangeConfirmations(1_000));
+
+        store.ForgetChangeConfirmations([confirmation]);
+        Assert.Empty(store.ListChangeConfirmations(1_000));
+        Assert.Empty(store.ApplyChanges([change]));
+
+        Assert.True(store.TryGet(session.CharacterId, out var again));
+        Assert.Equal(applied, again);
+        Assert.Equal([confirmation], store.ListChangeConfirmations(1_000));
+    }
+
+    // A change speaks of one generation of its session. One for the generation that a reconnect just
+    // replaced, or for the one whose join is still in flight, is neither applied nor confirmed, so
+    // GameService sends it again until the worker holds the generation that it names.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void AChangeForAnotherGenerationIsNeitherAppliedNorConfirmed(long changedGeneration)
+    {
+        var store = new ActiveSimulationSessionStore();
+        var session = CreateSession() with { Generation = 2 };
+        store.Register(session);
+        var change = new SimulationSessionChange(
+            session.SimulationSessionId,
+            8,
+            changedGeneration,
+            new SimulationSessionFacts("account_session_ended", DateTime.UtcNow, "spam", 4, []));
+
+        Assert.Empty(store.ApplyChanges([change, change with { SimulationSessionId = Guid.NewGuid() }]));
+
+        Assert.True(store.TryGet(session.CharacterId, out var held));
+        Assert.Equal(session, held);
+        Assert.False(store.TryGetAccountSessionEnd(session, out _));
+        Assert.Empty(store.ListChangeConfirmations(1_000));
+
+        store.Register(session with { SimulationSessionToken = "joined-token", Generation = 3 });
+        Assert.Equal(changedGeneration == 3, store.ApplyChanges([change]).Count == 1);
+    }
+
+    // A change that arrives while a heartbeat carries the confirmation of an earlier one replaces
+    // it, and the answer to that heartbeat must not take the newer one along: GameService would
+    // never hear of it. At most as many confirmations go as GameService accepts in one heartbeat.
+    [Fact]
+    public void AConfirmationOfANewerChangeOutlivesTheDeliveryOfAnOlderOne()
+    {
+        var store = new ActiveSimulationSessionStore();
+        var session = CreateSession() with { Generation = 1 };
+        var other = CreateSession() with { Generation = 1 };
+        store.Register(session);
+        store.Register(other);
+        var facts = new SimulationSessionFacts(null, null, null, 0, null);
+        store.ApplyChanges([new(session.SimulationSessionId, 5, 1, facts), new(other.SimulationSessionId, 6, 1, facts)]);
+        Assert.Single(store.ListChangeConfirmations(1));
+        var delivered = store.ListChangeConfirmations(1_000);
+        Assert.Equal(2, delivered.Count);
+
+        store.ApplyChanges([new(session.SimulationSessionId, 7, 1, facts)]);
+        store.ForgetChangeConfirmations(delivered);
+
+        Assert.Equal(
+            [new SimulationSessionChangeConfirmation(session.SimulationSessionId, 7)],
+            store.ListChangeConfirmations(1_000));
+    }
+
+    // The answer to a comparison describes the time when the list was sent. A mute or block filter
+    // that changed since then is newer and stays, while the end of an account session is final and
+    // is taken over whatever else changed.
+    [Theory]
+    [InlineData("nothing", true)]
+    [InlineData("mute", false)]
+    [InlineData("blocks", false)]
+    public void ComparedFactsDoNotUndoAChangeThatCameAfterTheListWasSent(string changedMeanwhile, bool applied)
+    {
+        var store = new ActiveSimulationSessionStore();
+        var sent = CreateSession() with { Generation = 1, BlockRevision = 2, BlockedAccounts = [] };
+        store.Register(sent);
+        var newerMute = new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc);
+        var newerBlocks = new[] { Guid.NewGuid() };
+        if (changedMeanwhile != "nothing")
+        {
+            store.ApplyChanges(
+            [
+                new(sent.SimulationSessionId, 9, 1, changedMeanwhile == "mute"
+                    ? new SimulationSessionFacts(null, newerMute, "newer", 2, null)
+                    : new SimulationSessionFacts(null, null, null, 4, newerBlocks))
+            ]);
+        }
+
+        Assert.True(store.TryGet(sent.CharacterId, out var before));
+        var olderMute = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
+        var code = store.ApplyComparedFacts(
+            sent,
+            new SimulationSessionFacts("account_session_ended", olderMute, "older", 3, [Guid.NewGuid()]));
+
+        Assert.Equal("account_session_ended", code);
+        Assert.True(store.TryGetAccountSessionEnd(sent, out _));
+        Assert.True(store.TryGet(sent.CharacterId, out var after));
+        if (applied)
+        {
+            Assert.Equal((olderMute, "older", 3L), (after!.ChatMutedUntil, after.ChatMuteReason, after.BlockRevision));
+        }
+        else
+        {
+            Assert.Equal(before, after);
+        }
     }
 
     [Fact]
@@ -468,7 +658,7 @@ public sealed class ActiveSimulationSessionStoreTests
         Guid? simulationSessionId = null,
         string sessionToken = "session-token",
         Guid? characterId = null,
-        DateTime? sessionExpiresAt = null)
+        long? leaseEpoch = null)
     {
         return new ActiveSimulationSession(
             simulationSessionId ?? Guid.NewGuid(),
@@ -481,8 +671,24 @@ public sealed class ActiveSimulationSessionStoreTests
             "local-simulation-worker-1",
             "worker-runtime-1",
             DateTime.UtcNow,
-            sessionExpiresAt ?? DateTime.UtcNow.AddMinutes(1),
+            DateTime.UtcNow.AddMinutes(1),
             PlayerCarryState.Default,
-            false);
+            false)
+        {
+            LeaseEpoch = leaseEpoch
+        };
+    }
+
+    private static SteppedTimeProvider Clock()
+    {
+        return new SteppedTimeProvider(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
+    }
+
+    // The peer of the session tells its client why it ended.
+    private static void AssertExpired(ActiveSimulationSessionStore store, ActiveSimulationSession session)
+    {
+        Assert.True(store.TryTakeInvalidation(session.SimulationSessionId, out var invalidation));
+        Assert.Equal("session_expired", invalidation!.Code);
+        Assert.Equal("The simulation session lease expired.", invalidation.Message);
     }
 }

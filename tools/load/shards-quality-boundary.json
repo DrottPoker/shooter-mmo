@@ -12,7 +12,7 @@
       "rule": "lost_session_leases",
       "limit": 0,
       "unit": "count",
-      "description": "Maximum. Joined sessions that a heartbeat answer named without a lease, or that PostgreSQL held released, expired, or without a renewal for two heartbeat rounds when the steady interval ended."
+      "description": "Maximum. Joined sessions that the answer of a heartbeat or a comparison ended, or that PostgreSQL held released or without a lease that their Shard renewed within two heartbeats when the steady interval ended."
     },
     {
       "rule": "deadlocks",

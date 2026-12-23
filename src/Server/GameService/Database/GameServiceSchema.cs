@@ -70,7 +70,8 @@ public sealed class GameServiceSchema
         "202612160900_account_chat_mute",
         "202612161500_social_access",
         "202612181200_worker_ability_catalog_revision",
-        "202612181800_join_ticket_protocol"
+        "202612181800_join_ticket_protocol",
+        "202612231200_worker_session_lease"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

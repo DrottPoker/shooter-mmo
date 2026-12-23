@@ -27,10 +27,10 @@ public sealed record ShardsRunSummary(
     // The joined sessions that lost their lease before the steady interval ended, each once.
     public int LostLeases { get; init; }
 
-    // The ones that GameService refused in the answer of a session heartbeat.
+    // The ones that GameService named as ended in the answer of a heartbeat or a comparison.
     public int LeasesRefused { get; init; }
 
-    // The ones that PostgreSQL held released, expired, or without a recent renewal at that end.
+    // The ones that PostgreSQL held released or without a recently renewed lease at that end.
     public int LeasesNotRenewed { get; init; }
 
     // How late the generator itself sent the calls due in the steady interval.

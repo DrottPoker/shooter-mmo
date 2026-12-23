@@ -19,6 +19,20 @@ public sealed record SocialAccount(
 
 public sealed record SocialTicket(string Ticket);
 public sealed record SocialSessions(Guid[] Sessions);
+
+// An account whose session, place in the world, or chat mute changed. It says that something
+// changed, not what: SocialService asks for the session. It confirms the revision once it has.
+public sealed record SocialAccountChange(Guid AccountId, long Revision);
+
+public sealed record SocialChangesRequest(SocialAccountChange[] Confirmed);
+
+// The unconfirmed changes, the oldest first, at most MaximumChanges of them, and the Shards whose
+// worker answers. A character in another Shard is not shown in the World.
+public sealed record SocialChanges(SocialAccountChange[] Changes, string[] OnlineShards)
+{
+    public const int MaximumChanges = 1_000;
+}
+
 public sealed record CharacterLookup(string Name);
 public sealed record SocialCharacter(Guid AccountId, string Name);
 public sealed record BlockFilter(Guid AccountId, long Revision, Guid[] Accounts)

@@ -226,8 +226,6 @@ internal sealed class DevelopmentSimulationBotAuthority(
                     false)
                 {
                     IsSyntheticBot = true,
-                    SessionLeaseDurationMilliseconds =
-                        (long)options.SessionLeaseLifetime.TotalMilliseconds,
                     TransportKey = transportKey
                 });
             return true;
@@ -270,17 +268,17 @@ internal sealed class DevelopmentSimulationBotAuthority(
         }
     }
 
-    // Renews the bot sessions among the sessions of a worker runtime's heartbeat under one lock.
-    // The answer names every entry whose id is a bot session; any other entry is not a bot's, so
-    // the database answers it.
-    public IReadOnlyDictionary<Guid, SimulationSessionHeartbeatResult> HeartbeatSessions(
+    // Renews the bot sessions among the sessions of a worker runtime's comparison under one lock.
+    // The answer names every entry whose id is a bot session, with the error that refuses it or
+    // null; any other entry is not a bot's, so the database answers it.
+    public IReadOnlyDictionary<Guid, ErrorResponse?> CompareSessions(
         string workerId,
         string workerRuntimeId,
-        IReadOnlyList<SimulationSessionHeartbeatEntry> entries)
+        IReadOnlyList<SimulationSessionComparisonEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var results = new Dictionary<Guid, SimulationSessionHeartbeatResult>();
+        var results = new Dictionary<Guid, ErrorResponse?>();
         lock (gate)
         {
             if (sessions.Count == 0)
@@ -302,9 +300,7 @@ internal sealed class DevelopmentSimulationBotAuthority(
                     new SimulationSessionCredentialRequest(workerRuntimeId, entry.SessionToken),
                     release: false,
                     now);
-                results[entry.SimulationSessionId] = result.Succeeded
-                    ? SimulationSessionHeartbeatResult.Renewed(result.Value!)
-                    : SimulationSessionHeartbeatResult.Refused(entry.SimulationSessionId, result.Error!);
+                results[entry.SimulationSessionId] = result.Error;
             }
         }
 
@@ -418,12 +414,7 @@ internal sealed class DevelopmentSimulationBotAuthority(
                 0,
                 0,
                 SyntheticBotCarryCapacity,
-                release)
-            {
-                LeaseDurationMilliseconds = release
-                    ? 0
-                    : (long)options.SessionLeaseLifetime.TotalMilliseconds
-            });
+                release));
     }
 
     private ServiceResult<DevelopmentSimulationBotTicketResponse>? ValidateTicketRequest(

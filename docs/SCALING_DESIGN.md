@@ -8,9 +8,10 @@ that it scales too. How many players one Shard holds is another question, in
 
 ## Status
 
-The design is decided, and nothing of it is implemented. It is built in the order
-of [Delivery Steps](#delivery-steps). The [rules for new
-systems](#rules-for-new-systems) already apply.
+The design is decided and built in the order of
+[Delivery Steps](#delivery-steps). Step 1, [Less Repeated
+Traffic](#less-repeated-traffic), is implemented; nothing after it is. The [rules
+for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
 [managed database service](#managed-databases). Nothing is built for them now,
@@ -42,19 +43,23 @@ load scenario measured, 3.45 per player and minute:
 
 | Per second | 20,000 players | 100,000 | 1,000,000 |
 | --- | ---: | ---: | ---: |
-| Session checks by clients, one per player every 5 s | 4,000 | 20,000 | 200,000 |
-| Simulation lease renewals, one row per player every 10 s | 2,000 | 10,000 | 100,000 |
+| Session checks by clients, one per player every 5 s, until step 1 | 4,000 | 20,000 | 200,000 |
+| Simulation lease renewals, one row per player every 10 s, until step 1 | 2,000 | 10,000 | 100,000 |
 | Checkpoint rows, at most one per player every 30 s | 667 | 3,333 | 33,333 |
 | Item operations | 1,150 | 5,750 | 57,500 |
 
-- The first two rows are not gameplay. They repeat every few seconds that
-  nothing changed, and [step 1](#delivery-steps) removes them.
+- The first two rows were not gameplay. They repeated every few seconds that
+  nothing had changed, and [step 1](#delivery-steps) removed them. In their place
+  each Shard of 1,000 renews one row every 10 seconds, 2 per second at 20,000
+  players, and compares its session list once a minute.
 - Item operations are the real work. Each one is a transaction with row locks
   and an audit trail in one database. More GameService processes do not help
   when that database is full, so the data itself must be split.
 - [Known limit 18](STACK_STRESS_TESTING.md#what-limits-the-next-tier) holds
-  the measurements: 10,000 players stay within the limits on the development
-  computer, and at 20,000 calls stall together for seconds.
+  the measurements. At 20,000 players on the development computer calls stalled
+  together for seconds, because slow round trips to the database filled every
+  connection. Step 1 removed 78 percent of the calls, and 20,000 players then
+  play without a failed call.
 - SocialService keeps its connections in the memory of a single instance.
 
 ## Shard Groups
@@ -310,20 +315,23 @@ revision that it is about, so a late or repeated one changes nothing.
 
 ## Less Repeated Traffic
 
-These changes come first. They help at any size, and they decide how many
-players a group can hold.
+**Implemented**, as [Service Features](SERVICE_FEATURES.md#the-session-lease-of-a-worker)
+describes in detail. These changes come first. They help at any size, and they
+decide how many players a group can hold.
 
 - **Client session check.** In a World, the worker already ends the connection
   when the login ends, and SocialService does the same for its connection.
-  The client then stops its own check every 5 seconds while either connection
-  is alive, and keeps a slow one for when neither is.
+  The client makes no check of its own while either connection
+  is alive, and keeps a slow one, every 30 seconds, for when neither is.
 - **Simulation leases.** The lease of a session becomes the lease of its worker
   runtime: one row per Shard is renewed instead of one per player. It lasts as
   long as today's, 150 seconds, so a worker that was cut off for up to its
   [outage tolerance](SERVICE_FEATURES.md#gameservice-outage) still holds every
   player. It is separate from the 30 seconds after which another worker may take
-  over. Whoever finds it expired, a join or the late worker itself, releases the
-  sessions in that transaction, so they cannot come alive again.
+  over. An expired lease is followed by one with a new number, and a session
+  lives only on the lease that it began on, so it cannot come alive again.
+  Whoever finds the lease expired, a join or the late worker itself, releases
+  the sessions.
 - **What the worker must know.** The answer to a renewal names only what changed:
   an ended login, a mute, a block filter. It is repeated until the worker
   confirms it.
@@ -332,8 +340,9 @@ players a group can hold.
   repairs what differs, and releases a session that is missing from two lists in
   a row, so a join whose answer is on its way is left alone.
 - **Social session check.** SocialService hears about changes instead of
-  asking for every connection every 15 seconds, and asks for missed ones in one
-  request, as the groups do.
+  asking for every connection every 15 seconds. It asks every 2 seconds, in one
+  request, for the changes that it has not confirmed. Several instances, in
+  step 7, need notes of their own each.
 - **Checkpoints** stay. They are saved in batches of up to 500 players, and they
   bound what a crash can cost.
 
@@ -484,7 +493,7 @@ requests of its own.
 
 | Step | Result | Proven by |
 | --- | --- | --- |
-| 1. Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
+| 1. **Done.** Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
 | 2. Several GameService processes on one database | A process can stop without stopping players | A load run with two processes in which one is stopped |
 | 3. The directory as a module inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that reads accounts or logins together with game data gets a replacement | The seam exists, with one process and one database | Guard tests for table ownership, and unchanged gameplay tests |
 | 4. Plays, notes, the package and the move between two test databases, and the opening check | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
@@ -499,7 +508,7 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
 
 ## Compatibility And Release
 
-- **Client.** Step 1 ships a new client that checks its session less often. An
+- **Client.** Step 1 shipped a new client that checks its session less often. An
   older one still works. Step 5 needs a new client, because login and join move
   to DirectoryService and the client uses the addresses it is given. Adding a
   group or a region later needs no client.

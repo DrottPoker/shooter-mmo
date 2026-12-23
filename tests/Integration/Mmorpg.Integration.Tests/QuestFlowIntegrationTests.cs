@@ -422,7 +422,7 @@ public sealed class QuestFlowIntegrationTests
         var ticket = JsonSerializer.Deserialize<WorkerJoinTicket>(
             JsonSerializer.Serialize<ServerJoinTicket>(consumed.Value!, WebJson),
             WebJson)!;
-        return ActiveSimulationSession.FromJoinTicket(ticket, DateTime.UtcNow);
+        return ActiveSimulationSession.FromJoinTicket(ticket);
     }
 
     private sealed record WorkerQuests(

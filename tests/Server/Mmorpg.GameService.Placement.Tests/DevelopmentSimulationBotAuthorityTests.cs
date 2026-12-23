@@ -86,14 +86,15 @@ public sealed class DevelopmentSimulationBotAuthorityTests
         var credentials = new SimulationSessionCredentialRequest(
             "runtime-1",
             consumed.Value.SimulationSessionToken);
-        var heartbeat = authority.HeartbeatSessions(
-            "worker-1",
-            "runtime-1",
-            [new SimulationSessionHeartbeatEntry(consumed.Value.SimulationSessionId, consumed.Value.SimulationSessionToken)]);
-        var lease = Assert.Single(heartbeat.Values).Lease;
-        Assert.NotNull(lease);
-        Assert.False(lease.Released);
-        Assert.Equal(timeProvider.GetUtcNow().UtcDateTime.AddSeconds(30), lease.ExpiresAt);
+        var entry = new SimulationSessionComparisonEntry(
+            consumed.Value.SimulationSessionId,
+            consumed.Value.SimulationSessionToken);
+        Assert.Null(Assert.Single(authority.CompareSessions("worker-1", "runtime-1", [entry]).Values));
+
+        // The comparison is what renews a bot session, so it outlives the end it started with.
+        timeProvider.Advance(TimeSpan.FromSeconds(28));
+        Assert.True(consumed.Value.SessionExpiresAt < timeProvider.GetUtcNow().UtcDateTime);
+        Assert.Null(Assert.Single(authority.CompareSessions("worker-1", "runtime-1", [entry]).Values));
 
         Assert.True(authority.TryReleaseSession(
             consumed.Value.SimulationSessionId,
@@ -121,11 +122,11 @@ public sealed class DevelopmentSimulationBotAuthorityTests
         Assert.Equal(issued.Value.CharacterName, reissued.Value.CharacterName);
     }
 
-    // A session heartbeat answers only its bot sessions, each on its own: the bot session with its
+    // A session comparison answers only its bot sessions, each on its own: the bot session with its
     // token is renewed, one with another token is refused, and an id that is no bot session is
     // left to the database.
     [Fact]
-    public void ASessionHeartbeatAnswersEveryBotSessionOnItsOwnAndLeavesTheOthers()
+    public void ASessionComparisonAnswersEveryBotSessionOnItsOwnAndLeavesTheOthers()
     {
         var timeProvider = new TestTimeProvider(DateTimeOffset.UtcNow);
         var authority = new DevelopmentSimulationBotAuthority(CreateOptions(), timeProvider);
@@ -133,27 +134,25 @@ public sealed class DevelopmentSimulationBotAuthorityTests
         var refused = JoinBot(authority, 2);
         var unknown = Guid.NewGuid();
 
-        var heartbeat = authority.HeartbeatSessions(
+        var comparison = authority.CompareSessions(
             "worker-1",
             "runtime-1",
             [
-                new SimulationSessionHeartbeatEntry(unknown, "not-a-bot-token"),
-                new SimulationSessionHeartbeatEntry(renewed.SimulationSessionId, renewed.SimulationSessionToken),
-                new SimulationSessionHeartbeatEntry(refused.SimulationSessionId, "another-token")
+                new SimulationSessionComparisonEntry(unknown, "not-a-bot-token"),
+                new SimulationSessionComparisonEntry(renewed.SimulationSessionId, renewed.SimulationSessionToken),
+                new SimulationSessionComparisonEntry(refused.SimulationSessionId, "another-token")
             ]);
 
-        Assert.Equal(2, heartbeat.Count);
-        Assert.False(heartbeat.ContainsKey(unknown));
-        Assert.NotNull(heartbeat[renewed.SimulationSessionId].Lease);
-        Assert.Null(heartbeat[renewed.SimulationSessionId].Error);
-        Assert.Null(heartbeat[refused.SimulationSessionId].Lease);
-        Assert.Equal("invalid_simulation_session", heartbeat[refused.SimulationSessionId].Error!.Code);
+        Assert.Equal(2, comparison.Count);
+        Assert.False(comparison.ContainsKey(unknown));
+        Assert.Null(comparison[renewed.SimulationSessionId]);
+        Assert.Equal("invalid_simulation_session", comparison[refused.SimulationSessionId]!.Code);
 
-        var otherRuntime = authority.HeartbeatSessions(
+        var otherRuntime = authority.CompareSessions(
             "worker-1",
             "runtime-2",
-            [new SimulationSessionHeartbeatEntry(renewed.SimulationSessionId, renewed.SimulationSessionToken)]);
-        Assert.Equal("invalid_simulation_session", otherRuntime[renewed.SimulationSessionId].Error!.Code);
+            [new SimulationSessionComparisonEntry(renewed.SimulationSessionId, renewed.SimulationSessionToken)]);
+        Assert.Equal("invalid_simulation_session", otherRuntime[renewed.SimulationSessionId]!.Code);
     }
 
     // As a player's ticket: only the proof that the ticket's key makes consumes it, and the

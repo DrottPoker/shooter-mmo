@@ -53,8 +53,9 @@ public sealed class StressAuthorityStateTests
             options.ShardId);
     }
 
+    // The comparison names only the sessions that the worker must end, each on its own.
     [Fact]
-    public void SessionHeartbeatAndReleaseRequireExactCredentialsPerSession()
+    public void SessionComparisonAndReleaseRequireExactCredentialsPerSession()
     {
         var (state, options, registration) = CreateRegisteredState();
         var issued = state.IssueTicket(11);
@@ -62,25 +63,30 @@ public sealed class StressAuthorityStateTests
 
         Assert.True(consumed.Succeeded);
         var session = consumed.Value!;
-        var heartbeat = state.HeartbeatSessions(
+        var unknown = Guid.NewGuid();
+        var comparison = state.CompareSessions(
             options.WorkerId,
-            new StressSessionHeartbeatRequest(
+            new StressSessionComparisonRequest(
                 registration.RuntimeId,
                 [
-                    new StressSessionHeartbeatEntry(session.SimulationSessionId, "wrong-token"),
-                    new StressSessionHeartbeatEntry(session.SimulationSessionId, session.SimulationSessionToken)
+                    new StressSessionComparisonEntry(session.SimulationSessionId, "wrong-token"),
+                    new StressSessionComparisonEntry(session.SimulationSessionId, session.SimulationSessionToken),
+                    new StressSessionComparisonEntry(unknown, session.SimulationSessionToken)
                 ]));
-        Assert.True(heartbeat.Succeeded);
-        var wrongHeartbeat = heartbeat.Value!.Sessions[0];
-        Assert.Null(wrongHeartbeat.Lease);
-        Assert.Equal("simulation_session_changed", wrongHeartbeat.Error!.Code);
-        var lease = heartbeat.Value.Sessions[1].Lease;
-        Assert.NotNull(lease);
-        Assert.False(lease.Released);
-        Assert.Equal(0, lease.ItemStateRevision);
-        Assert.Equal(0, lease.CarriedWeight);
-        Assert.Equal(200, lease.CarryCapacity);
-        Assert.Equal((1L, 1L), (state.CaptureCounters().SessionHeartbeats, state.CaptureCounters().SessionHeartbeatRequests));
+        Assert.True(comparison.Succeeded);
+        Assert.Collection(
+            comparison.Value!.Differences,
+            difference => Assert.Equal(
+                (session.SimulationSessionId, "simulation_session_changed"),
+                (difference.SimulationSessionId, difference.Error.Code)),
+            difference => Assert.Equal(unknown, difference.SimulationSessionId));
+        Assert.Equal((1L, 1L), (state.CaptureCounters().ComparedSessions, state.CaptureCounters().SessionComparisons));
+
+        // A worker without sessions compares its empty list too.
+        var empty = state.CompareSessions(options.WorkerId, new StressSessionComparisonRequest(registration.RuntimeId, []));
+        Assert.True(empty.Succeeded);
+        Assert.Empty(empty.Value!.Differences);
+        Assert.Equal((1L, 2L), (state.CaptureCounters().ComparedSessions, state.CaptureCounters().SessionComparisons));
 
         var release = state.ReleaseSession(
             session.SimulationSessionId,
@@ -90,6 +96,31 @@ public sealed class StressAuthorityStateTests
         Assert.True(release.Succeeded);
         Assert.True(release.Value!.Released);
         Assert.Equal(0, state.CaptureCounters().ActiveSessions);
+    }
+
+    // The authority grants the worker its session lease as GameService does: every heartbeat of a
+    // runtime renews the same epoch, and a worker that went offline gets a new one without sessions.
+    [Fact]
+    public void TheSessionLeaseKeepsItsEpochUntilItEnds()
+    {
+        var (state, options, registration) = CreateRegisteredState();
+        var issued = state.IssueTicket(11);
+        Assert.True(state.ConsumeTicket(Consume(issued, options, registration.RuntimeId)).Succeeded);
+
+        Assert.Equal((150, 1L), Renew());
+        Assert.Equal((150, 1L), Renew());
+        Assert.Equal(1, state.CaptureCounters().ActiveSessions);
+
+        Assert.True(state.MarkWorkerOffline(options.WorkerId, new StressWorkerOfflineRequest(registration.RuntimeId)).Succeeded);
+        Assert.Equal((150, 2L), Renew());
+        Assert.Equal(0, state.CaptureCounters().ActiveSessions);
+
+        (int Seconds, long Epoch) Renew()
+        {
+            var heartbeat = state.RegisterWorker(options.WorkerId, Heartbeat(options, registration));
+            Assert.True(heartbeat.Succeeded);
+            return (heartbeat.Value!.SessionLeaseSeconds, heartbeat.Value.SessionLeaseEpoch);
+        }
     }
 
     [Fact]
@@ -108,28 +139,34 @@ public sealed class StressAuthorityStateTests
     public void CapturedWorkerRegistrationUsesLatestHeartbeat()
     {
         var (state, options, registration) = CreateRegisteredState();
-        var heartbeat = state.RegisterWorker(
-            options.WorkerId,
-            new StressWorkerHeartbeatRequest(
-                options.FleetId,
-                options.NodeId,
-                options.ShardId,
-                registration.RuntimeId,
-                registration.StartedAt,
-                options.WorkerHost,
-                options.WorkerUdpPort,
-                100,
-                7,
-                RealtimeProtocol.Version,
-                "simulation-revision",
-                "collision-revision",
-                "item-catalog-revision",
-                "quest-catalog-revision",
-                "ability-catalog-revision"));
+        var heartbeat = state.RegisterWorker(options.WorkerId, Heartbeat(options, registration, activeConnections: 7));
 
         Assert.True(heartbeat.Succeeded);
         Assert.Equal(7, state.CaptureWorkerRegistration()!.ActiveConnections);
         Assert.Equal(2, state.CaptureCounters().WorkerHeartbeats);
+    }
+
+    private static StressWorkerHeartbeatRequest Heartbeat(
+        StressGeneratorOptions options,
+        StressWorkerRegistration registration,
+        int activeConnections = 0)
+    {
+        return new StressWorkerHeartbeatRequest(
+            options.FleetId,
+            options.NodeId,
+            options.ShardId,
+            registration.RuntimeId,
+            registration.StartedAt,
+            options.WorkerHost,
+            options.WorkerUdpPort,
+            100,
+            activeConnections,
+            RealtimeProtocol.Version,
+            "simulation-revision",
+            "collision-revision",
+            "item-catalog-revision",
+            "quest-catalog-revision",
+            "ability-catalog-revision");
     }
 
     private static (

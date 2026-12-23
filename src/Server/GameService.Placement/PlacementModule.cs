@@ -38,6 +38,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton(options.DevelopmentSimulationBots);
         services.AddSingleton(options.WorkerLeasePolicy);
         services.AddSingleton<IAccountSessionLifecycleHandler, SimulationAccountSessionLifecycleHandler>();
+        services.AddSingleton<IChatMuteHandler, SimulationChatMuteHandler>();
         services.AddSingleton<IAccountSessionReferences, SimulationAccountSessionReferences>();
         // Join tickets go first in a pass: a session waits for the tickets that name it.
         services.AddSingleton<IRetentionTask, JoinTicketRetentionTask>();
@@ -52,6 +53,8 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton<PlacementMetrics>();
         services.AddScoped<ShardService>();
         services.AddScoped<SimulationSessionService>();
+        services.AddScoped<SimulationSessionComparisonService>();
+        services.AddScoped<SimulationSessionChangeFeed>();
         services.AddScoped<SimulationAppearanceService>();
         services.AddScoped<SimulationAbilityBarService>();
         services.AddScoped<SimulationActionBarService>();

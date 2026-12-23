@@ -112,11 +112,7 @@ public sealed class SocialTrafficTests(ITestOutputHelper output)
 
             Assert.Equal(count, checkedCount);
             var heartbeatMs = heartbeat.Elapsed.TotalMilliseconds;
-            foreach (var batch in hub.Due(now + 30_000, count).Chunk(250))
-            {
-                hub.Apply(batch, null, now + 30_000);
-            }
-
+            Assert.Empty(hub.Due(now + 30_000, count));
             Assert.All(sessions, p => Assert.False(p.Known || p.Closed));
             hub.Due(now + 45_000, 0);
             Assert.All(sessions, p => Assert.True(p.Closed));

@@ -77,7 +77,7 @@ internal sealed class ShardService(
                 where simulation_session.simulation_worker_id = worker.id
                   and simulation_session.worker_runtime_id = worker.runtime_id
                   and simulation_session.released_at is null
-                  and simulation_session.expires_at > now()
+                  and worker.session_lease_expires_at > now()
             ) session_usage on true
             left join lateral (
                 select count(*)::integer as pending_tickets
@@ -166,13 +166,7 @@ internal sealed class ShardService(
                 "Shard was not found.");
         }
 
-        await ReleaseExpiredSimulationSessionsForAccountAsync(
-            connection,
-            transaction,
-            account.AccountId,
-            cancellationToken);
-
-        var activeSession = await GetActiveSimulationSessionForAccountAsync(
+        var activeSession = await LockLiveSimulationSessionForAccountAsync(
             connection,
             transaction,
             account.AccountId,
@@ -388,8 +382,6 @@ internal sealed class ShardService(
 
         var sessionToken = TokenGenerator.CreateToken();
         var sessionTokenHash = TokenGenerator.HashToken(sessionToken);
-        var leaseLifetimeSeconds = options.SessionLeaseLifetimeSeconds;
-
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -465,13 +457,7 @@ internal sealed class ShardService(
             joinTicket.CharacterId,
             cancellationToken);
 
-        await ReleaseExpiredSimulationSessionsForAccountAsync(
-            connection,
-            transaction,
-            joinTicket.AccountId,
-            cancellationToken);
-
-        var activeSession = await GetActiveSimulationSessionForAccountAsync(
+        var activeSession = await LockLiveSimulationSessionForAccountAsync(
             connection,
             transaction,
             joinTicket.AccountId,
@@ -510,6 +496,8 @@ internal sealed class ShardService(
                 "The reconnect target changed after this join ticket was issued.");
         }
 
+        // Null when the worker runtime holds no lease any more: it was cut off for longer than the
+        // lease lasts, or another runtime took over, so nobody would keep the session alive.
         var isReconnect = activeSession is not null;
         var simulationSession = activeSession is null
             ? await CreateSimulationSessionAsync(
@@ -517,7 +505,6 @@ internal sealed class ShardService(
                 transaction,
                 joinTicket,
                 sessionTokenHash,
-                leaseLifetimeSeconds,
                 cancellationToken)
             : await RefreshSimulationSessionAsync(
                 connection,
@@ -525,8 +512,14 @@ internal sealed class ShardService(
                 activeSession.Id,
                 joinTicket,
                 sessionTokenHash,
-                leaseLifetimeSeconds,
                 cancellationToken);
+        if (simulationSession is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+                "simulation_worker_lease_expired",
+                "The simulation worker runtime holds no session lease.");
+        }
 
         var consumedCount = await connection.ExecuteAsync(new CommandDefinition(
             """
@@ -550,6 +543,10 @@ internal sealed class ShardService(
             return InvalidTicket();
         }
 
+        await SocialAccountChanges.NoteAsync(
+            new PostgresTransactionScope(connection, transaction),
+            joinTicket.AccountId,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return ServiceResult<ConsumedSimulationJoinTicketResponse>.Ok(
@@ -569,8 +566,8 @@ internal sealed class ShardService(
                 carryState.CarryCapacity,
                 isReconnect)
             {
-                SessionLeaseDurationMilliseconds = leaseLifetimeSeconds * 1_000L,
                 SessionGeneration = simulationSession.Generation,
+                SessionLeaseEpoch = simulationSession.LeaseEpoch,
                 AccountCreatedAt = joinTicket.AccountCreatedAt,
                 BlockRevision = joinTicket.BlockRevision,
                 BlockedAccounts = (Guid[]?)joinTicket.BlockedAccounts,
@@ -748,7 +745,7 @@ internal sealed class ShardService(
                 where simulation_session.simulation_worker_id = worker.id
                   and simulation_session.worker_runtime_id = worker.runtime_id
                   and simulation_session.released_at is null
-                  and simulation_session.expires_at > now()
+                  and worker.session_lease_expires_at > now()
             ) session_usage
             cross join lateral (
                 select count(*)::integer as pending_tickets
@@ -978,57 +975,73 @@ internal sealed class ShardService(
                 cancellationToken: cancellationToken));
     }
 
-    private static async Task ReleaseExpiredSimulationSessionsForAccountAsync(
+    // Locks the account's live simulation session, and releases one that is not live any more. The
+    // worker row is locked before that, which waits for a renewal under way, and the statement
+    // after the lock decides, so a session whose lease was just renewed is never released.
+    private static async Task<ActiveSimulationSessionRow?> LockLiveSimulationSessionForAccountAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid accountId,
         CancellationToken cancellationToken)
     {
-        await connection.ExecuteAsync(new CommandDefinition(
-            """
-            update character_simulation_sessions
-            set released_at = now()
-            where account_id = @AccountId
-              and released_at is null
-              and expires_at <= clock_timestamp();
-            """,
-            new { AccountId = accountId },
-            transaction,
-            cancellationToken: cancellationToken));
-    }
-
-    private static async Task<ActiveSimulationSessionRow?> GetActiveSimulationSessionForAccountAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        Guid accountId,
-        CancellationToken cancellationToken)
-    {
-        return await connection.QuerySingleOrDefaultAsync<ActiveSimulationSessionRow>(
+        var session = await connection.QuerySingleOrDefaultAsync<ActiveSimulationSessionRow>(
             new CommandDefinition(
-                """
-                select id as "Id",
-                       character_id as "CharacterId",
-                       shard_id as "ShardId",
-                       simulation_worker_id as "SimulationWorkerId",
-                       worker_runtime_id as "WorkerRuntimeId",
-                       expires_at as "ExpiresAt",
-                       session_generation as "Generation"
-                from character_simulation_sessions
-                where account_id = @AccountId
-                  and released_at is null
-                for update;
+                $"""
+                select simulation_session.id as "Id",
+                       simulation_session.character_id as "CharacterId",
+                       simulation_session.shard_id as "ShardId",
+                       simulation_session.simulation_worker_id as "SimulationWorkerId",
+                       simulation_session.worker_runtime_id as "WorkerRuntimeId",
+                       simulation_session.expires_at as "ExpiresAt",
+                       simulation_session.session_generation as "Generation",
+                       simulation_session.session_lease_epoch as "LeaseEpoch",
+                       {SimulationSessionLeaseSql.IsLive("simulation_session")} as "IsLive"
+                from character_simulation_sessions simulation_session
+                where simulation_session.account_id = @AccountId
+                  and simulation_session.released_at is null
+                for update of simulation_session;
                 """,
                 new { AccountId = accountId },
                 transaction,
                 cancellationToken: cancellationToken));
+        if (session is null or { IsLive: true })
+        {
+            return session;
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "select 1 from simulation_workers where id = @WorkerId for no key update;",
+            new { WorkerId = session.SimulationWorkerId },
+            transaction,
+            cancellationToken: cancellationToken));
+        var released = await connection.ExecuteAsync(new CommandDefinition(
+            $"""
+            update character_simulation_sessions simulation_session
+            set released_at = now()
+            where simulation_session.id = @Id
+              and not {SimulationSessionLeaseSql.IsLive("simulation_session")};
+            """,
+            new { session.Id },
+            transaction,
+            cancellationToken: cancellationToken));
+        if (released == 0)
+        {
+            return session;
+        }
+
+        await SocialAccountChanges.NoteAsync(
+            new PostgresTransactionScope(connection, transaction),
+            accountId,
+            cancellationToken);
+        return null;
     }
 
-    private static async Task<ActiveSimulationSessionRow> CreateSimulationSessionAsync(
+    // expires_at only reports when the worker's lease would end if nothing renewed it.
+    private static async Task<ActiveSimulationSessionRow?> CreateSimulationSessionAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         SimulationJoinTicketRow ticket,
         string sessionTokenHash,
-        int leaseLifetimeSeconds,
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -1041,27 +1054,34 @@ internal sealed class ShardService(
                 shard_id,
                 simulation_worker_id,
                 worker_runtime_id,
+                session_lease_epoch,
                 expires_at)
-            values (
-                @Id,
-                @SessionTokenHash,
-                @AccountId,
-                @AccountSessionId,
-                @CharacterId,
-                @ShardId,
-                @WorkerId,
-                @WorkerRuntimeId,
-                clock_timestamp() + make_interval(secs => @LeaseLifetimeSeconds))
+            select @Id,
+                   @SessionTokenHash,
+                   @AccountId,
+                   @AccountSessionId,
+                   @CharacterId,
+                   @ShardId,
+                   worker.id,
+                   worker.runtime_id,
+                   worker.session_lease_epoch,
+                   worker.session_lease_expires_at
+            from simulation_workers worker
+            where worker.id = @WorkerId
+              and worker.runtime_id = @WorkerRuntimeId
+              and worker.session_lease_expires_at > clock_timestamp()
             returning id as "Id",
                       character_id as "CharacterId",
                       shard_id as "ShardId",
                       simulation_worker_id as "SimulationWorkerId",
                       worker_runtime_id as "WorkerRuntimeId",
                       expires_at as "ExpiresAt",
-                      session_generation as "Generation";
+                      session_generation as "Generation",
+                      session_lease_epoch as "LeaseEpoch",
+                      true as "IsLive";
             """;
 
-        return await connection.QuerySingleAsync<ActiveSimulationSessionRow>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ActiveSimulationSessionRow>(new CommandDefinition(
             sql,
             new
             {
@@ -1072,46 +1092,52 @@ internal sealed class ShardService(
                 ticket.CharacterId,
                 ticket.ShardId,
                 ticket.WorkerId,
-                ticket.WorkerRuntimeId,
-                LeaseLifetimeSeconds = leaseLifetimeSeconds
+                ticket.WorkerRuntimeId
             },
             transaction,
             cancellationToken: cancellationToken));
     }
 
-    private static async Task<ActiveSimulationSessionRow> RefreshSimulationSessionAsync(
+    private static async Task<ActiveSimulationSessionRow?> RefreshSimulationSessionAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid simulationSessionId,
         SimulationJoinTicketRow ticket,
         string sessionTokenHash,
-        int leaseLifetimeSeconds,
         CancellationToken cancellationToken)
     {
         // The reconnect binds the session to the ticket's account session, which is valid, so a
         // session whose earlier account session ended is the new one's from now on.
         const string sql = """
-            update character_simulation_sessions
+            update character_simulation_sessions simulation_session
             set session_token_hash = @SessionTokenHash,
                 account_session_id = @AccountSessionId,
                 account_session_ended_at = null,
-                simulation_worker_id = @WorkerId,
-                worker_runtime_id = @WorkerRuntimeId,
+                simulation_worker_id = worker.id,
+                worker_runtime_id = worker.runtime_id,
+                session_lease_epoch = worker.session_lease_epoch,
+                missing_since = null,
                 last_heartbeat_at = clock_timestamp(),
-                session_generation = session_generation + 1,
-                expires_at = clock_timestamp() + make_interval(secs => @LeaseLifetimeSeconds)
-            where id = @SimulationSessionId
-              and released_at is null
-            returning id as "Id",
-                      character_id as "CharacterId",
-                      shard_id as "ShardId",
-                      simulation_worker_id as "SimulationWorkerId",
-                      worker_runtime_id as "WorkerRuntimeId",
-                      expires_at as "ExpiresAt",
-                      session_generation as "Generation";
+                session_generation = simulation_session.session_generation + 1,
+                expires_at = worker.session_lease_expires_at
+            from simulation_workers worker
+            where simulation_session.id = @SimulationSessionId
+              and simulation_session.released_at is null
+              and worker.id = @WorkerId
+              and worker.runtime_id = @WorkerRuntimeId
+              and worker.session_lease_expires_at > clock_timestamp()
+            returning simulation_session.id as "Id",
+                      simulation_session.character_id as "CharacterId",
+                      simulation_session.shard_id as "ShardId",
+                      simulation_session.simulation_worker_id as "SimulationWorkerId",
+                      simulation_session.worker_runtime_id as "WorkerRuntimeId",
+                      simulation_session.expires_at as "ExpiresAt",
+                      simulation_session.session_generation as "Generation",
+                      simulation_session.session_lease_epoch as "LeaseEpoch",
+                      true as "IsLive";
             """;
 
-        return await connection.QuerySingleAsync<ActiveSimulationSessionRow>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<ActiveSimulationSessionRow>(new CommandDefinition(
             sql,
             new
             {
@@ -1119,8 +1145,7 @@ internal sealed class ShardService(
                 ticket.AccountSessionId,
                 ticket.WorkerId,
                 ticket.WorkerRuntimeId,
-                SessionTokenHash = sessionTokenHash,
-                LeaseLifetimeSeconds = leaseLifetimeSeconds
+                SessionTokenHash = sessionTokenHash
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -1197,7 +1222,9 @@ internal sealed class ShardService(
         string SimulationWorkerId,
         string WorkerRuntimeId,
         DateTime ExpiresAt,
-        long Generation);
+        long Generation,
+        long LeaseEpoch,
+        bool IsLive);
 
     private sealed record PlacementRow(
         string ShardId,

@@ -1,7 +1,25 @@
 namespace Mmorpg.Tools.StackStressGenerator;
 
-// The simulation session that a Shard holds for a joined player.
-internal sealed record ShardsSession(Guid Id, string Token, Guid AccountId, Guid CharacterId, long BlockRevision);
+// The simulation session that a Shard holds for a joined player, on the Shard's lease of
+// LeaseEpoch.
+internal sealed record ShardsSession(
+    Guid Id,
+    string Token,
+    Guid AccountId,
+    Guid CharacterId,
+    long BlockRevision,
+    long Generation,
+    long LeaseEpoch)
+{
+    private long itemStateRevision;
+
+    // The newest one that the Shard has seen; only one operation of a player runs at a time.
+    public long ItemStateRevision
+    {
+        get => Volatile.Read(ref itemStateRevision);
+        set => Volatile.Write(ref itemStateRevision, value);
+    }
+}
 
 // One player: its account, its character, and, once it joined, its session and items.
 internal sealed class ShardsPlayer(ShardsAccount account, ShardsSyntheticShard shard)

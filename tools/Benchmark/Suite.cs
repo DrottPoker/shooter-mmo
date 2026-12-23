@@ -287,7 +287,7 @@ internal sealed record ResolvedSuite(Suite Definition, string BoundaryHash, Dict
         List<string> required = ["joined", "completed"];
         if (scenario.Shards != null)
         {
-            required.AddRange(["itemMoves", "sessionChecks"]);
+            required.AddRange(["itemMoves", "leaseRenewals"]);
         }
         else if (scenario.Playing is { } playing)
         {

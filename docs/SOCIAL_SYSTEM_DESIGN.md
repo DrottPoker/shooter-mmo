@@ -356,7 +356,7 @@ A block takes precedence over every preference.
   versioned copy of the blocked account ids for that recipient. GameService
   keeps the latest copy across restarts and supplies it to the worker at join
   and on changes through the
-  [session heartbeat](SERVICE_FEATURES.md#session-heartbeat). Older revisions
+  [answers to its registry heartbeat](SERVICE_FEATURES.md#session-changes). Older revisions
   cannot overwrite newer ones.
 - A player can silence an account for the current session even while
   SocialService is down. Choosing `Block` in the World also silences that
@@ -470,30 +470,46 @@ World. The messages are JSON with a contract version in the first one. A client
 whose version does not fit plays without social features instead of being kept
 out of the game.
 
-### The Social Heartbeat
+### Keeping Up With GameService
 
 **Implemented**
 
-SocialService checks each connected account session with GameService every
-15 seconds, including players at character select. It spreads batches of
-at most 250 sessions over the interval and caps concurrent requests. A join
-or leave hint from the client can bring a check forward. Repeated hints
-coalesce. Only GameService confirms the character and Shard.
+SocialService hears about changes instead of asking about every connection.
+Every 2 seconds it sends one request for all of them, which confirms the
+[account changes](SERVICE_FEATURES.md#social-api) that it handled and brings the
+ones that remain, together with the Shards whose worker answers.
 
-- GameService returns session validity, location and chat mute per session.
-  SocialService applies each result only to the matching connection and
-  ignores older replies. A refusal closes that connection immediately. A
-  mute takes effect within one healthy interval.
-- A missed check makes location unknown. Friends see no stale Shard or
-  invitation option. Visible accounts show as Online until verified.
+- A change names an account whose login, place in the World or chat mute
+  changed. SocialService then checks that connection at once: GameService
+  returns session validity, location and chat mute. A refusal closes the
+  connection. So a login elsewhere, a mute and a friend who enters a Shard take
+  effect within a few seconds. Only GameService confirms the character and
+  Shard.
+- The change is confirmed only after its check was answered. A change that was
+  missed, also over a restart of either service, comes with the next request.
+- An answer names at most 1,000 changes. After a full one the next request goes
+  as soon as some of its changes are confirmed and not at the next interval, so
+  the restart of a whole region is worked off in seconds.
+- A character is shown in its Shard only while that Shard is among the ones
+  that answer, so a crashed worker's players leave the lists without a check
+  of each one.
+- Every connection is also checked soon after it opens, since a change just
+  before found nobody to tell, and then about every 10 minutes. That regular
+  check finds the one thing that nobody announces, an account session whose
+  time ran out while its player is outside the World.
+- Checks go in batches of at most 250 sessions with a cap on concurrent
+  requests. A join or leave hint from the client can bring one forward.
+  Repeated hints coalesce.
+- An answer that was not full vouches for every connection without an open
+  change. When none comes for 15 seconds, locations become unknown: friends see no
+  stale Shard or invitation option, and visible accounts show as Online.
   Invisible and blocked accounts stay hidden.
-- If GameService stops answering, each connection has 45 seconds from its last
-  successful validation, initially the ticket check. The last known mute
-  still applies. Failed
-  retries never extend the deadline. SocialService closes each unverified
-  connection at its deadline and requires a fresh ticket.
+- If GameService stops answering, each connection has 45 seconds from the
+  moment it was last vouched for, initially its ticket. The last known mute
+  still applies. Failed retries never extend the deadline. SocialService closes
+  each unverified connection at its deadline and requires a fresh ticket.
 
-The social heartbeat never extends the
+None of this extends the
 [account session](SERVICE_FEATURES.md#account-session-lifetime).
 GameService needs no address for SocialService.
 
@@ -515,11 +531,12 @@ Full-stack capacity testing remains planned.
   reader cannot stall delivery to other players.
 - Size SocialService for all Shards together. At the
   [scale target](PROJECT_ARCHITECTURE.md#scale-target), ten full Shards mean
-  10,000 session checks per interval, plus players at character select.
+  10,000 connections, plus players at character select, whose changes come in
+  one request every 2 seconds.
   Exercise one instance with increasing populations, busy friend lists,
   private messages, slow readers, simultaneous reconnects and GameService
   outages.
-- Measure heartbeat delays, message delivery time, queue sizes, memory and
+- Measure session check delays, message delivery time, queue sizes, memory and
   database load. Check that healthy sessions are verified on time, retries
   do not duplicate messages, and gameplay stays within the
   [quality boundary](STACK_STRESS_TESTING.md#quality-boundary). Publish a
@@ -573,8 +590,9 @@ shared PostgreSQL server affects both services.
 ## Moderation
 
 - A chat mute belongs to the account in GameService, with an end time and a
-  reason code. The worker gets it with the join and with the session heartbeat,
-  and SocialService with the ticket and the social heartbeat, so one mute covers
+  reason code. The worker gets it with the join and as a
+  [session change](SERVICE_FEATURES.md#session-changes), and SocialService with
+  the ticket and [as a change](#keeping-up-with-gameservice), so one mute covers
   every channel. A muted player can still read and play, and sees until when the
   mute lasts.
 - A GameService command sets and lifts a mute until there is an admin screen.
@@ -614,7 +632,7 @@ remains a proposal.
 | --- | --- | --- |
 | SocialService | Parties, shared kills, all Shard channels, confirmed blocks and session silencing | Friends, presence, private messages, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
 | SimulationWorker | Friends, the social connection and private messages | The affected Shard, its parties and chat. Friends lose the Shard location once GameService detects the outage. |
-| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [heartbeat grace period](#the-social-heartbeat). | New social connections, confirmed locations, Shard invitations, name lookups and Shard filter updates. Unverified social connections close at the deadline. |
+| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [45 second grace period](#keeping-up-with-gameservice). | New social connections, confirmed locations, Shard invitations, name lookups and Shard filter updates. Unverified social connections close at the deadline. |
 
 A failure of SocialService never blocks a login, a join, or the client's start,
 and no message about it covers the World.

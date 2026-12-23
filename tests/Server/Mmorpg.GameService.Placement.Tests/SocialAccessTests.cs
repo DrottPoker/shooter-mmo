@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Social;
 using Mmorpg.Testing;
@@ -14,11 +16,10 @@ public sealed class SocialAccessTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await context.InitializeDatabaseAsync();
         var db = context.DataSource;
-        var options = context.Services.GetRequiredService<PlacementModuleOptions>();
         var player = await context.RegisterPlayerAsync();
         var session = player.Account.SessionId;
         Task<SocialTicket> Issue() => SocialEndpoints.IssueAsync(player.Account.AccountId, session, db, default);
-        Task<IResult> Consume(SocialTicket ticket) => SocialEndpoints.Consume(ticket, db, options, default);
+        Task<IResult> Consume(SocialTicket ticket) => SocialEndpoints.Consume(ticket, db, default);
         var old = await Issue();
         var fresh = await Issue();
         Assert.Equal(1, await context.ExecuteScalarIntAsync(
@@ -45,57 +46,172 @@ public sealed class SocialAccessTests
             await command.ExecuteNonQueryAsync();
         }
         Assert.Equal(401, Status(await Consume(revoked)));
-        Assert.Empty(Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(new([session]), db, options, default)));
-        Assert.Equal(400, Status(await SocialEndpoints.Validate(new(new Guid[251]), db, options, default)));
+        Assert.Empty(Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(new([session]), db, default)));
+        Assert.Equal(400, Status(await SocialEndpoints.Validate(new(new Guid[251]), db, default)));
     }
 
     [PostgresIntegrationFact]
-    public async Task FiltersOnlyAdvanceAndWorkerReceivesAnEmptyChangeAfterJoin()
+    public async Task FiltersOnlyAdvanceAndTheWorkerReceivesAnEmptyOneAfterItsJoin()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await context.InitializeDatabaseAsync();
         var player = await context.RegisterPlayerAsync();
         var db = context.DataSource;
-        var policy = context.Services.GetRequiredService<PlacementModuleOptions>();
         var blocked = Guid.NewGuid();
         var filter = new BlockFilter(player.Account.AccountId, 1, [blocked]);
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, db, default)));
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, db, default)));
+        var locks = context.Services.GetRequiredService<IAccountLocks>();
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, locks, db, default)));
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, locks, db, default)));
         Assert.Equal(404, Status(await SocialEndpoints.Lookup(new("Integration"), db, default)));
         Assert.Equal(player.Account.AccountId, Value<SocialCharacter>(
             await SocialEndpoints.Lookup(new("integration hero"), db, default)).AccountId);
 
-        const string worker = "local-simulation-worker-1";
-        const string runtime = "integration-worker-runtime";
-        const string shard = "local-shard-1";
-        var join = await context.ShardService.CreateJoinTicketAsync(player.Account, shard,
-            PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id), default);
-        var lease = (await context.ShardService.ConsumeJoinTicketAsync(
-            JoinTicketProofs.Consume(join.Value!, worker, runtime, shard), default)).Value!;
-        Assert.Equal(blocked, Assert.Single(lease.BlockedAccounts!));
-        Assert.Equal(1, lease.BlockRevision);
+        var joined = await JoinedPlayers.JoinAsync(context, player);
+        Assert.Equal(blocked, Assert.Single(joined.BlockedAccounts!));
+        Assert.Equal(1, joined.BlockRevision);
         var online = Assert.Single(Value<IEnumerable<SocialAccount>>(
-            await SocialEndpoints.Validate(new([player.Account.SessionId]), db, policy, default)));
+            await SocialEndpoints.Validate(new([player.Account.SessionId]), db, default)));
         Assert.Equal(player.Character.Name, online.Character);
         Assert.NotEmpty(online.Shard!);
-        Assert.Equal(shard, online.ShardId);
+        Assert.Equal(JoinedPlayers.ShardId, online.ShardId);
 
-        async Task<SimulationSessionLeaseResponse> Renew()
+        Assert.Empty((await context.HeartbeatWorkerAsync()).SessionChanges);
+        Assert.Null(await context.CompareSessionAsync(joined));
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter with { Revision = 2, Accounts = [] }, locks, db, default)));
+        Assert.Equal(409, Status(await SocialEndpoints.Project(filter, locks, db, default)));
+        var named = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges).Facts;
+        var compared = (await context.CompareSessionAsync(joined))!.Facts!;
+        Assert.Equal((2, 2), (named.BlockRevision, compared.BlockRevision));
+        Assert.Empty(named.BlockedAccounts!);
+        Assert.Empty(compared.BlockedAccounts!);
+    }
+
+    // SocialService asks for the accounts that changed instead of asking about every connection.
+    // An answer or a confirmation that is lost only makes GameService name the account again.
+    [PostgresIntegrationFact]
+    public async Task EveryChangeOfAnAccountIsNamedUntilSocialServiceConfirmsIt()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await JoinedPlayers.RegisterAsync(context, "social");
+        var account = player.Registration.AccountId;
+        async Task<SocialAccountChange> NextAsync()
         {
-            var entry = new SimulationSessionHeartbeatEntry(lease.SimulationSessionId, lease.SimulationSessionToken)
-            {
-                BlockRevision = 1
-            };
-            var result = await context.SimulationSessionService.HeartbeatAsync(worker, new(runtime, [entry]), default);
-            return Assert.Single(result.Value!.Sessions).Lease!;
+            var first = Assert.Single((await ChangesAsync(context)).Changes);
+            Assert.Equal(first, Assert.Single((await ChangesAsync(context)).Changes));
+            Assert.Equal(account, first.AccountId);
+            Assert.Empty((await ChangesAsync(context, first)).Changes);
+            return first;
         }
 
-        Assert.Null((await Renew()).BlockedAccounts);
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter with { Revision = 2, Accounts = [] }, db, default)));
-        Assert.Equal(409, Status(await SocialEndpoints.Project(filter, db, default)));
-        var updated = await Renew();
-        Assert.Equal(2, updated.BlockRevision);
-        Assert.Empty(updated.BlockedAccounts!);
+        await ChangesAsync(context, (await ChangesAsync(context)).Changes);
+        var joined = await JoinedPlayers.JoinAsync(context, player);
+        var join = await NextAsync();
+        Assert.Equal(0, await ChatCommandLine.TryRunAsync(context.Services, ["chat-mute", account.ToString(), "60", "spam"]));
+        var mute = await NextAsync();
+        Assert.True(mute.Revision > join.Revision);
+        await JoinedPlayers.ReleaseAsync(context, joined);
+        await NextAsync();
+        var login = await context.AccountService.LoginAsync(new("social_player", "TestPass123!"), default);
+        Assert.True(login.Succeeded, login.Error?.Message);
+        await NextAsync();
+        var logout = await context.SessionService.RevokeAsync(
+            account, login.Value!.SessionId, AccountSessionRevocationReason.Logout, default);
+        Assert.True(logout.Succeeded, logout.Error?.Message);
+        await NextAsync();
+
+        // A change after the answer survives the confirmation of the one before.
+        await JoinedPlayers.RegisterAsync(context, "bystander");
+        await context.ExecuteAsync($"insert into social_account_changes (account_id) values ('{account}');");
+        var early = Assert.Single((await ChangesAsync(context)).Changes, change => change.AccountId == account);
+        await context.ExecuteAsync($"update social_account_changes set revision = default where account_id = '{account}';");
+        var late = Assert.Single((await ChangesAsync(context, early)).Changes, change => change.AccountId == account);
+        Assert.True(late.Revision > early.Revision);
+    }
+
+    // A dead worker, one that shut down, and one that came back too late each take their players
+    // out of the World at once, and SocialService hears of every one of them.
+    [PostgresIntegrationFact]
+    public async Task TheEndOfAWorkerNamesTheAccountsOfItsSessions()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var players = new[]
+        {
+            await JoinedPlayers.RegisterAsync(context, "one"),
+            await JoinedPlayers.RegisterAsync(context, "two")
+        };
+        Guid[] accounts = [.. players.Select(player => player.Registration.AccountId).Order()];
+        var runtime = JoinedPlayers.RuntimeId;
+        async Task AssertNamedAsync(Func<Task> endAsync)
+        {
+            foreach (var player in players)
+            {
+                await JoinedPlayers.JoinAsync(context, player, runtime);
+            }
+
+            await ChangesAsync(context, (await ChangesAsync(context)).Changes);
+            await endAsync();
+            var changes = (await ChangesAsync(context)).Changes;
+            Assert.Equal(accounts, changes.Select(change => change.AccountId).Order());
+            Assert.All(
+                Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(
+                    new([.. players.Select(player => player.Account.SessionId)]), context.DataSource, default)),
+                online => Assert.Null(online.Character));
+        }
+
+        await AssertNamedAsync(async () =>
+        {
+            await context.ExpireSessionLeasesAsync();
+            await context.HeartbeatWorkerAsync();
+        });
+        await AssertNamedAsync(async () =>
+        {
+            await context.ExecuteAsync("update simulation_workers set last_heartbeat_at = now() - interval '1 minute';");
+            runtime = "restarted-runtime";
+            await context.HeartbeatWorkerAsync(runtimeId: runtime);
+        });
+        await AssertNamedAsync(async () => Assert.True((await context.SimulationWorkerRegistryService.MarkOfflineAsync(
+            JoinedPlayers.WorkerId, new(runtime), default)).Succeeded));
+    }
+
+    // A worker that does not answer keeps its sessions for the length of the lease. Meanwhile its
+    // Shard is not among the online ones, so its characters are not shown in the World.
+    [PostgresIntegrationFact]
+    public async Task OnlyTheShardsOfWorkersThatAnswerAreOnline()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        await context.AddShardAsync("local-shard-2");
+        Assert.Equal([JoinedPlayers.ShardId, "local-shard-2"], (await ChangesAsync(context)).OnlineShards);
+
+        await context.ExecuteAsync(
+            $"update simulation_workers set last_heartbeat_at = now() - interval '1 minute' where id = '{JoinedPlayers.WorkerId}';");
+        Assert.Equal(["local-shard-2"], (await ChangesAsync(context)).OnlineShards);
+
+        await context.HeartbeatWorkerAsync();
+        Assert.Equal([JoinedPlayers.ShardId, "local-shard-2"], (await ChangesAsync(context)).OnlineShards);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task AMalformedConfirmationOfChangesIsRefused()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var options = context.Services.GetRequiredService<PlacementModuleOptions>();
+        var tooMany = Enumerable.Repeat(new SocialAccountChange(Guid.NewGuid(), 1), SocialChanges.MaximumChanges + 1).ToArray();
+
+        foreach (var confirmed in new SocialAccountChange[]?[] { null, tooMany, [null!] })
+        {
+            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, options, default)));
+        }
+    }
+
+    private static async Task<SocialChanges> ChangesAsync(
+        PostgresIntegrationTestContext context,
+        params SocialAccountChange[] confirmed)
+    {
+        return Value<SocialChanges>(await SocialEndpoints.Changes(
+            new(confirmed),
+            context.DataSource,
+            context.Services.GetRequiredService<PlacementModuleOptions>(),
+            default));
     }
 
     private static int? Status(IResult result) => Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode;

@@ -20,6 +20,12 @@ namespace Mmorpg.SimulationWorker.Registry;
 // heartbeat is also the probe of GameServiceAvailability: one that times out, cannot reach
 // GameService, or gets a server error goes again every RegistryHeartbeatRetryDelay until one
 // succeeds, and another GameService call that fails that way asks for the next heartbeat at once.
+//
+// The same heartbeat renews the one lease that all the worker's simulation sessions live on, and
+// its answer brings what changed for them, which the next heartbeat confirms. Both hold in the
+// store of the sessions. A lost answer costs nothing: GameService repeats the epoch of the lease
+// with every answer, and a change until it is confirmed.
+//
 // A definitive authority failure stops the worker at once; GameServiceOutageMonitor stops it when
 // no heartbeat succeeded for the outage tolerance.
 //
@@ -54,6 +60,9 @@ public sealed class SimulationWorkerHeartbeatService(
     RealtimeLoopLiveness? loopLiveness = null,
     GameServiceCallMetrics? callMetrics = null) : BackgroundService
 {
+    // GameService refuses a heartbeat with more confirmations.
+    private const int MaximumChangeConfirmations = 1_000;
+
     private const string WorkerRuntimeChangedCode = "worker_runtime_changed";
     private const string LostAuthorityMessage = "The shard lost its authority and is shutting down.";
 
@@ -217,7 +226,9 @@ public sealed class SimulationWorkerHeartbeatService(
 
         registrationAttempted = true;
         availability?.ProbeStarted();
+        var confirmations = sessionStore.ListChangeConfirmations(MaximumChangeConfirmations);
         var renewalStart = registrationLease?.CaptureRenewalStart();
+        var sessionRenewalStart = sessionStore.GetTimestamp();
         var result = await gameServiceClient.HeartbeatSimulationWorkerAsync(
             config.SimulationWorkerId,
             new SimulationWorkerHeartbeatRequest(
@@ -238,7 +249,10 @@ public sealed class SimulationWorkerHeartbeatService(
                 questCatalog.Revision,
                 abilityCatalog.Revision,
                 ServiceContract.Version,
-                RealtimeCompatibility.Previous),
+                RealtimeCompatibility.Previous)
+            {
+                ConfirmedSessionChanges = confirmations.Count == 0 ? null : confirmations
+            },
             cancellationToken);
 
         if (!result.Succeeded)
@@ -308,6 +322,7 @@ public sealed class SimulationWorkerHeartbeatService(
         }
 
         shardRules.Set(ruleSet);
+        ApplyToSessions(result.Value, sessionRenewalStart, confirmations);
         if (renewalStart is not null)
         {
             registrationLease!.Renew(
@@ -319,6 +334,36 @@ public sealed class SimulationWorkerHeartbeatService(
         acquireStartedTimestamp = null;
         availability?.HeartbeatSucceeded();
         return HeartbeatOutcome.Succeeded;
+    }
+
+    private void ApplyToSessions(
+        SimulationWorkerHeartbeatResponse response,
+        long renewalStart,
+        IReadOnlyList<SimulationSessionChangeConfirmation> confirmed)
+    {
+        sessionStore.ForgetChangeConfirmations(confirmed);
+        var released = sessionStore.RenewLease(
+            response.SessionLeaseEpoch,
+            renewalStart,
+            TimeSpan.FromSeconds(response.SessionLeaseSeconds));
+        if (released > 0)
+        {
+            logger.LogError(
+                "[SIMULATION] The session lease of worker {WorkerId} runtime {RuntimeId} ran out before this heartbeat renewed it, so GameService released its {Count} simulation sessions and they end here.",
+                config.SimulationWorkerId,
+                identity.RuntimeId,
+                released);
+        }
+
+        // The session goes on: the realtime loop ends the connection that still plays it, and the
+        // character's body stays its full time.
+        foreach (var (simulationSessionId, code) in sessionStore.ApplyChanges(response.SessionChanges))
+        {
+            logger.LogInformation(
+                "The account session of simulation session {SimulationSessionId} ended with {Code}; its connection ends and its body stays.",
+                simulationSessionId,
+                code);
+        }
     }
 
     // A replacement runtime can start before the previous runtime's lease expires, and
@@ -382,7 +427,7 @@ public sealed class SimulationWorkerHeartbeatService(
 
     // The first answer shows what GameService grants, which the worker cannot know before: the
     // registry lease must outlast a heartbeat and its answer, and the session lease the longest
-    // outage that this worker tolerates and the round that renews it afterwards. Stops the worker
+    // outage that this worker tolerates and the heartbeat that renews it afterwards. Stops the worker
     // with one message that names the settings of both sides when either fails.
     private bool TimingsAreCompatible(SimulationWorkerHeartbeatResponse response)
     {
@@ -398,7 +443,7 @@ public sealed class SimulationWorkerHeartbeatService(
         if (sessionLease < config.MinimumSessionLease)
         {
             problems.Add(
-                $"GameService grants a session lease of {sessionLease.TotalSeconds:0.#} s (Simulation:SessionLeaseLifetimeSeconds), but this worker needs at least {config.MinimumSessionLease.TotalSeconds:0.#} s, the sum of its SimulationWorker:GameServiceOutageToleranceSeconds, SimulationWorker:RegistryHeartbeatRetryMilliseconds, SimulationWorker:GameServiceTimeoutSeconds, SimulationWorker:SimulationSessionHeartbeatSeconds, and SimulationWorker:SimulationSessionHeartbeatRetryMilliseconds plus {SimulationWorkerConfig.OutageMonitorPollInterval.TotalSeconds:0} s, so that GameService still holds every session when the worker comes back within its tolerance");
+                $"GameService grants a session lease of {sessionLease.TotalSeconds:0.#} s (Simulation:SessionLeaseLifetimeSeconds), but this worker needs at least {config.MinimumSessionLease.TotalSeconds:0.#} s, the sum of its SimulationWorker:GameServiceOutageToleranceSeconds, SimulationWorker:RegistryHeartbeatRetryMilliseconds, and SimulationWorker:GameServiceTimeoutSeconds plus {SimulationWorkerConfig.OutageMonitorPollInterval.TotalSeconds:0} s, so that GameService still holds every session when the worker comes back within its tolerance");
         }
 
         if (problems.Count == 0)

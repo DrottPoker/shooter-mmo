@@ -4,7 +4,7 @@ using Mmorpg.SimulationWorker.Sessions;
 namespace Mmorpg.SimulationWorker.Items;
 
 // The one path that applies an item state GameService committed: item, corpse, NPC
-// lifecycle, gathering, ammunition, and death results and session heartbeats. Each caller
+// lifecycle, gathering, ammunition, and death results and session comparisons. Each caller
 // decides what a conflict means.
 public sealed class CommittedCarryApplier(
     CharacterItemStateStore itemStateStore,

@@ -565,8 +565,8 @@ seconds. Enter World takes over its body where it stands.`, counting down to
 `1` and then disappearing. `Log Out`
 revokes the GameService session before the client clears its local state and
 returns to LoginMenu, whose `Log In` tab shows the account's login name. The
-logout does not shorten the body: within the 10-second session heartbeat the
-worker logs `The account session of simulation session <id> ended with
+logout does not shorten the body: within 10 seconds, with its next registry
+heartbeat, the worker logs `The account session of simulation session <id> ended with
 account_session_ended; its connection ends and its body stays.`, and the body
 still leaves 20 seconds after the leave, when the worker logs `The body of
 character <name> (<character-id>) left shard local-shard-1: left_shard.` with
@@ -584,13 +584,15 @@ Needs a character that entered `Local Shard 1`, as
    where username = '<your login>');`.
 2. Stay in the World for two minutes: walk, open the inventory, and talk to
    Mira.
-3. Press F2, click `Leave Shard`, and wait at CharacterSelect for 40 seconds.
+3. Press F2, click `Leave Shard`, and wait at CharacterSelect for one minute.
 
 Expected result: in step 2 the client stays in the World and everything works,
 because the clock never ends the login of a player in the World. In step 3
-CharacterSelect works while the body stays, and within a few seconds after the
+CharacterSelect works while the body stays. A few seconds after the
 body left the world, about 20 seconds after the leave, the client returns to
-LoginMenu, whose card says `Your login has expired. Log in again.`
+LoginMenu, whose card says `Your login has expired. Log in again.` Without a
+running SocialService it takes up to 30 seconds more, because the client's own
+check finds it then.
 
 ### Place And Vitals Across A Logout
 
@@ -3452,8 +3454,8 @@ No assets or scenes need editing. Use matching builds of all participants.
    and new party invitations from that account stop. Choose Unsilence all
    and check that they resume.
 5. On a disposable stack set and lift a mute with the
-   [operator commands](SERVICE_FEATURES.md#shard-chat). Allow a session
-   heartbeat after each change. While muted the account sees a local end
+   [operator commands](SERVICE_FEATURES.md#shard-chat). Allow ten seconds
+   after each change. While muted the account sees a local end
    time and can read, move and play, but every send is refused.
 
 Run the repeatable load check with the local stack stopped.
@@ -5925,7 +5927,7 @@ minutes on a quiet computer.
 Expect the first to pass with 100 joined players and every kind of call without
 a failure. The second should name joined players instead of bots while it runs,
 and give both tasks a verdict with `item_move_p95_ms`, `item_move_p99_ms` and
-`session_check_p99_ms`. A task whose players could not all join has no points.
+`registry_heartbeat_p95_ms`. A task whose players could not all join has no points.
 No load container or service should be left.
 
 ### Client Tasks
@@ -6067,10 +6069,10 @@ out. Every rule of the table reads `pass`, the script prints
 and no `shooter-mmo-stack-stress` container is left. A run takes about one and
 a half minutes.
 
-### One Session Heartbeat Per Worker
+### One Lease Renewal Per Worker
 
 Run the smoke scenario with GameService's request lines in its log, then count
-the session heartbeat requests that GameService received:
+the requests that keep the players' sessions alive:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics", "Information")
@@ -6078,14 +6080,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Load.ps1 -Scenari
 [Environment]::SetEnvironmentVariable("Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics", $null)
 $log = Get-ChildItem artifacts/load -Directory | Sort-Object Name | Select-Object -Last 1 |
     ForEach-Object { Join-Path $_.FullName "game-service.log" }
+(Select-String -Path $log -Pattern "Request starting .*/api/simulation-workers/[^/]+/heartbeat").Count
+(Select-String -Path $log -Pattern "Request starting .*/session-comparison").Count
 (Select-String -Path $log -Pattern "Request starting .*/session-heartbeat").Count
-(Select-String -Path $log -Pattern "Request starting .*/api/simulation-sessions/[^/]+/heartbeat").Count
 ```
 
 Expected result: the run passes as [The Smoke Scenario](#the-smoke-scenario)
-describes. The first count is one request per 10 seconds while the ten bots are
-in the World, about 5, not one per bot and 10 seconds, and the second count is
-0, because that route no longer exists.
+describes. The first count is one request per 10 seconds that the worker runs,
+whatever the number of bots. The second is one per minute, so 1 or 2. The third
+is 0, because that route no longer exists.
 
 ### The Smoke Scenario On A Normal Network
 
@@ -6587,11 +6590,29 @@ but never a worker host, port, or runtime.
    `dotnet run --project src/Server/GameService --no-build`, so it is away for
    about ten seconds.
 
-Expected result: while GameService is away, the worker logs `Could not heartbeat
-1 simulation sessions: auth_service_unavailable.` every 2 seconds at most, and
-no session is invalidated. Once GameService is ready, the next session heartbeat
-renews the lease without a warning, and the character stays in the World
+Expected result: while GameService is away, the worker logs `Simulation worker
+registry heartbeat failed` with `auth_service_unavailable`, and
+no session is invalidated. Once GameService is ready, the next registry heartbeat
+renews the one lease of every session, and the character stays in the World
 without a disconnect.
+
+### A Worker That Is Cut Off And Returns
+
+A worker that GameService does not hear from for longer than the
+[session lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker) loses all its
+sessions, also when it comes back. The outage tolerance normally stops the
+worker first, so tests that move the clock hold the rules. With the
+[test databases](LOCAL_DEVELOPMENT.md) running:
+
+```powershell
+dotnet test tests/Integration/Mmorpg.Integration.Tests --configuration Release --filter "FullyQualifiedName~WorkerSessionLeaseFlow"
+```
+
+Expected result: every test passes. They drive the worker's real client and
+session store against the real routes: a login elsewhere that arrives although
+the answer and its confirmation were lost, a worker that is cut off for longer than its
+lease and returns to find its sessions ended, a join whose answer was lost and
+that the second comparison releases, and a session that only the worker holds.
 
 ### Join Ticket
 
@@ -6870,7 +6891,7 @@ Expected result: the worker logs `Simulation worker registry heartbeat failed ..
 and `GameService does not answer the registry heartbeat (auth_service_unavailable)`, never
 `invalid_auth_response`. The character stays in the World without a warning
 or disconnect. Once GameService answers, the worker logs `GameService answers
-the registry heartbeat again` and the session heartbeat renews the lease. In the monitoring
+the registry heartbeat again`, and that heartbeat renewed the session lease. In the monitoring
 stack, `simulation_worker_game_service_call_failures_total` counts the failed calls under the route
 group `registry` with the reason `no_problem`.
 

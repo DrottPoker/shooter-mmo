@@ -25,7 +25,8 @@ internal static class ActivityFloor
         ["chat"] = (null, 0.5),
         ["deliveries"] = (null, 100),
         ["itemMoves"] = (null, 1.5),
-        ["sessionChecks"] = (null, 6)
+        // One Shard renews the lease of all its players six times a minute.
+        ["leaseRenewals"] = (null, 0.002)
     };
 
     internal static int For(string name, int bots, IReadOnlyDictionary<string, int> activity, int seconds)

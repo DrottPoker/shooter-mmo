@@ -137,8 +137,7 @@ internal sealed class SimulationAppearanceService(
               and simulation_session.simulation_worker_id = @WorkerId
               and simulation_session.worker_runtime_id = @WorkerRuntimeId
               and simulation_session.session_token_hash = @SessionTokenHash
-              and simulation_session.released_at is null
-              and simulation_session.expires_at > now()
+              and {SimulationSessionLeaseSql.IsLive("simulation_session")}
             for update of simulation_session;
             """,
             new

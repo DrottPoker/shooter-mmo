@@ -715,6 +715,10 @@
       "text": "This shard is being updated, and its items do not match the game service yet. Try again in a few minutes, or pick another shard."
     },
     {
+      "key": "message/simulation_worker_lease_expired",
+      "text": "This shard lost its connection to the game service for a while. Try again in a moment."
+    },
+    {
       "key": "message/simulation_worker_quest_catalog_mismatch",
       "text": "This shard is being updated, and its quests do not match the game service yet. Try again in a few minutes, or pick another shard."
     },

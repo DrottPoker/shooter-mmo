@@ -60,7 +60,7 @@ public sealed class SimulationWorkerStopOrderTests
         }
 
         // The arrow batch commits while both sessions and the registration still hold; then the
-        // worker heartbeat marks the runtime offline and the session heartbeat releases both
+        // worker heartbeat marks the runtime offline and the session comparison releases both
         // sessions.
         Assert.Equal(
             ["ammunition-consumptions", "offline", "release", "release"],
@@ -184,7 +184,7 @@ public sealed class SimulationWorkerStopOrderTests
         // After the silence began, only registry heartbeats and one offline attempt went out.
         var calls = harness.GameService.Calls.Skip(callsBefore)
             .Select(path => path[(path.LastIndexOf('/') + 1)..])
-            .Where(call => call is not ("session-heartbeat" or "corpses"))
+            .Where(call => call is not ("session-comparison" or "corpses"))
             .ToArray();
         Assert.Equal("offline", Assert.Single(calls, call => call != "heartbeat"));
         Assert.True(calls.Count(call => call == "heartbeat") >= 3);
@@ -201,8 +201,8 @@ public sealed class SimulationWorkerStopOrderTests
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         var services = builder.Services;
-        // No session heartbeat runs during the test, so only the stop releases sessions.
-        var config = harness.Config with { SimulationSessionHeartbeatInterval = TimeSpan.FromHours(1) };
+        // No session comparison runs during the test, so only the stop releases sessions.
+        var config = harness.Config with { SessionComparisonInterval = TimeSpan.FromHours(1) };
         services.AddSingleton(configure is null ? config : configure(config));
         services.AddSingleton(harness.GameServiceClient);
         services.AddSingleton(harness.ReleaseService);

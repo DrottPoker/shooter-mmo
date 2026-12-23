@@ -34,20 +34,42 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
     internal int QueuedBytes => queuedBytes;
     public bool SupportsMail => version >= 2;
     public bool SupportsInvites => version >= 3;
-    public SocialAccount Account { get; set; } = account;
+    // As GameService last answered.
+    public SocialAccount Answered { get; private set; } = account;
+
+    // Answered, without the place while the worker of its Shard does not answer.
+    public SocialAccount Account { get; private set; } = account;
     public Guid Id => Account.AccountId;
     public Profile Profile { get; set; } = profile;
     public bool Away { get; set; }
     public bool Known { get; set; } = true;
     public long Verified { get; set; } = now;
-    public long NextCheck { get; set; } = now + Random.Shared.Next(1_000, 15_001);
+
+    // Soon after the connection registered: a change between its ticket and then found no peer.
+    public long NextCheck { get; set; } = now + Random.Shared.Next(1, 2_001);
     public long LastHint { get; set; } = now - 2_000;
+
+    // The revision of the change that a check has not answered yet, and the one that the check on
+    // its way will answer. 0 for none.
+    public long Change { get; set; }
+    public long CheckedChange { get; set; }
     public bool ChangingContacts { get; set; }
     public bool Checking { get; set; }
     public bool Closed => lifetime.IsCancellationRequested;
     public bool Invisible => Profile.Visibility == "invisible";
     public IEnumerable<Contact> Friends => Profile.Contacts.Where(c => c.Kind == "friend");
     public void Close() => lifetime.Cancel();
+
+    // Whether the place changed.
+    public bool Place(SocialAccount answered, IReadOnlySet<string>? onlineShards)
+    {
+        var before = Account;
+        Answered = answered;
+        Account = answered.ShardId is null || onlineShards?.Contains(answered.ShardId) != false
+            ? answered : answered with { Character = null, Shard = null, ShardId = null };
+        return before.Character != Account.Character || before.Shard != Account.Shard || before.ShardId != Account.ShardId;
+    }
+
     public void Wake() => wake.Writer.TryWrite(true);
     public ValueTask<bool> WaitAsync(CancellationToken ct) => wake.Reader.ReadAsync(ct);
 

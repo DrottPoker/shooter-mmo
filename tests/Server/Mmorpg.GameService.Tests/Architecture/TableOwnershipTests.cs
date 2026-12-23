@@ -31,6 +31,8 @@ public sealed partial class TableOwnershipTests
             ["social_block_filters"] = GameServiceSourceMap.Placement,
             ["simulation_join_tickets"] = GameServiceSourceMap.Placement,
             ["character_simulation_sessions"] = GameServiceSourceMap.Placement,
+            ["simulation_session_notes"] = GameServiceSourceMap.Placement,
+            ["social_account_changes"] = GameServiceSourceMap.Placement,
             ["item_catalog_revisions"] = GameServiceSourceMap.Items,
             ["item_categories"] = GameServiceSourceMap.Items,
             ["item_tags"] = GameServiceSourceMap.Items,
@@ -157,15 +159,21 @@ public sealed partial class TableOwnershipTests
         "container_claim",
         "container_place",
         "definition_change",
+        "ended_session",
         "extended_session",
+        "found_session",
         "generate_series",
         "item_change",
         "item_place",
         "locked_session",
+        "marked_session",
+        "missing_session",
+        "noted_account",
         "pg_index",
         "recalculated",
         "refreshed_session",
-        "released_session"
+        "released_session",
+        "settled_session"
     };
 
     [GeneratedRegex(@"\b(?:from|join|into|update)\s+(?<table>[a-z][a-z0-9_]*)\b")]

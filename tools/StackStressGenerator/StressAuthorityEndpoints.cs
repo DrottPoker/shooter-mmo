@@ -72,10 +72,10 @@ public static class StressAuthorityEndpoints
             });
 
         endpoints.MapPost(
-            "/api/simulation-workers/{workerId}/session-heartbeat",
+            "/api/simulation-workers/{workerId}/session-comparison",
             static (
                 string workerId,
-                StressSessionHeartbeatRequest request,
+                StressSessionComparisonRequest request,
                 HttpContext context,
                 StressAuthorityState state) =>
             {
@@ -84,7 +84,7 @@ public static class StressAuthorityEndpoints
                     return Unauthorized();
                 }
 
-                return ToResult(state.HeartbeatSessions(workerId, request));
+                return ToResult(state.CompareSessions(workerId, request));
             });
 
         endpoints.MapPost(

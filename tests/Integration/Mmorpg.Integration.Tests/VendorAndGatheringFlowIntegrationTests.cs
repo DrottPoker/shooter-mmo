@@ -203,7 +203,7 @@ public sealed class VendorAndGatheringFlowIntegrationTests
         var ticket = JsonSerializer.Deserialize<WorkerJoinTicket>(
             JsonSerializer.Serialize<ServerJoinTicket>(consumed.Value!, WebJson),
             WebJson)!;
-        return ActiveSimulationSession.FromJoinTicket(ticket, DateTime.UtcNow);
+        return ActiveSimulationSession.FromJoinTicket(ticket);
     }
 
     private static async Task<CharacterInventorySnapshotResponse> SnapshotAsync(

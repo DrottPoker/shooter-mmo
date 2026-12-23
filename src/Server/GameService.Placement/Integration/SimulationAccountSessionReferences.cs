@@ -37,8 +37,7 @@ internal sealed class SimulationAccountSessionReferences : IAccountSessionRefere
                 select 1
                 from character_simulation_sessions placement_held_session
                 where placement_held_session.account_session_id = {accountSessionIdExpression}
-                  and placement_held_session.released_at is null
-                  and placement_held_session.expires_at > now())
+                  and {SimulationSessionLeaseSql.IsLive("placement_held_session")})
             """;
     }
 

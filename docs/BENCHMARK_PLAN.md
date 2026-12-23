@@ -226,8 +226,7 @@ tests separate from the population verdict.
   Shards share one GameService, PostgreSQL and Redis, but every run so far
   had a single Shard. Simulate the other ones: send the calls that full
   workers and their players would send, on schedule also when answers are
-  late, without simulating their Worlds. Include the session check that every
-  client repeats, which no load run sent before. Score the response times and
+  late, without simulating their Worlds. Score the response times and
   fail a run that loses a session lease or an operation. Choose the number of
   Shards from what the reference computer can generate validly. This comes
   before the freeze in 16c.

@@ -11,26 +11,46 @@ using Mmorpg.GameService.Testing;
 using ServerActionBarRequest = Mmorpg.GameService.Placement.SimulationActionBarChangeRequest;
 using ServerCheckpointRequest = Mmorpg.GameService.Placement.SimulationCharacterCheckpointRequest;
 using ServerConsumeRequest = Mmorpg.GameService.Placement.ConsumeSimulationJoinTicketRequest;
-using ServerHeartbeatRequest = Mmorpg.GameService.Placement.SimulationSessionHeartbeatRequest;
+using ServerHeartbeatRequest = Mmorpg.GameService.Placement.SimulationWorkerHeartbeatRequest;
 using ServerItemOperationRequest = Mmorpg.GameService.Items.SimulationItemOperationRequest;
 using ServerMobLootGrantRequest = Mmorpg.GameService.Items.SimulationMobLootGrantRequest;
 using ServerQuestDropRequest = Mmorpg.GameService.Quests.SimulationQuestDropRequest;
 using ServerQuestLogRequest = Mmorpg.GameService.Quests.SimulationQuestLogRequest;
 using ServerQuestOperationRequest = Mmorpg.GameService.Quests.SimulationQuestOperationRequest;
 using ServerReleaseRequest = Mmorpg.GameService.Placement.SimulationSessionReleaseRequest;
+using ServerSessionComparisonRequest = Mmorpg.GameService.Placement.SimulationSessionComparisonRequest;
 
 namespace Mmorpg.Integration.Tests;
 
-// Serves the worker's join ticket consume, session heartbeat, release, checkpoint, action bar
-// change, item operations, quest log read, quest operations, quest drop read, and live Mob loot grants with the GameService
-// services, the routes' request types, and their HTTP result mapping, without a web host, so the
-// worker's own requests and response validation meet the real routes.
+// Serves the worker's join ticket consume, registry heartbeat, session comparison, release,
+// checkpoint, action bar change, item operations, quest log read, quest operations, quest drop
+// read, and live Mob loot grants with the GameService services, the routes' request types, and
+// their HTTP result mapping, without a web host, so the worker's own requests and response
+// validation meet the real routes.
 internal sealed class InProcessWorkerRoutes(PostgresIntegrationTestContext context, string workerId)
     : HttpMessageHandler
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
+    // GameService does what the next request asks and its answer is lost on the way.
+    public bool LoseNextAnswer { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        var response = await AnswerAsync(request, cancellationToken);
+        if (!LoseNextAnswer)
+        {
+            return response;
+        }
+
+        LoseNextAnswer = false;
+        response.Dispose();
+        throw new HttpRequestException("The answer was lost.");
+    }
+
+    private async Task<HttpResponseMessage> AnswerAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
@@ -51,16 +71,19 @@ internal sealed class InProcessWorkerRoutes(PostgresIntegrationTestContext conte
         if (segments[1] == "simulation-workers")
         {
             Assert.Equal(workerId, segments[2]);
-            var sessions = scope.ServiceProvider.GetRequiredService<SimulationSessionService>();
             return await RespondAsync(scope, segments[3] switch
             {
-                "checkpoint" => (await sessions.CheckpointAsync(
+                "checkpoint" => (await scope.ServiceProvider.GetRequiredService<SimulationSessionService>().CheckpointAsync(
                     workerId,
                     JsonSerializer.Deserialize<ServerCheckpointRequest>(body, WebJson)!,
                     cancellationToken)).ToHttpResult(),
-                "session-heartbeat" => (await sessions.HeartbeatAsync(
+                "heartbeat" => (await scope.ServiceProvider.GetRequiredService<SimulationWorkerRegistryService>().HeartbeatAsync(
                     workerId,
                     JsonSerializer.Deserialize<ServerHeartbeatRequest>(body, WebJson)!,
+                    cancellationToken)).ToHttpResult(),
+                "session-comparison" => (await scope.ServiceProvider.GetRequiredService<SimulationSessionComparisonService>().CompareAsync(
+                    workerId,
+                    JsonSerializer.Deserialize<ServerSessionComparisonRequest>(body, WebJson)!,
                     cancellationToken)).ToHttpResult(),
                 _ => throw new InvalidOperationException("The worker flow tests call no other worker route: " + segments[3])
             });

@@ -71,10 +71,37 @@ public sealed class PlacementRetentionIntegrationTests
                 new { SessionId = session.SimulationSessionId }));
     }
 
-    // A session whose lease expired unreleased ended at its expiry. One that a join ticket still
-    // names waits for the ticket, whose key would refuse the delete.
+    // The lease end that a session started with passes while its worker renews the lease, so a player
+    // who stays in the World for longer than the window keeps the session.
     [PostgresIntegrationFact]
-    public async Task AnExpiredSessionEndedAtItsExpiryAndWaitsForTheTicketThatNamesIt()
+    public async Task ALiveSessionIsNeverDueHoweverLongAgoItStarted()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var session = await JoinAsync(context, player.Account, player.Character.Id);
+        await context.ExecuteAsync(
+            """
+            update character_simulation_sessions
+            set created_at = now() - interval '3 days',
+                last_heartbeat_at = now() - interval '3 days',
+                expires_at = now() - interval '2 days';
+            delete from simulation_join_tickets;
+            """);
+
+        var live = await RetentionPasses.RunAsync(context, Day, Day);
+
+        Assert.Equal(0, live.Task("simulation_sessions").Deleted);
+        Assert.Equal("live", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
+
+        await context.ExpireSessionLeasesAsync();
+        var ended = await RetentionPasses.RunAsync(context, Day, Day);
+        Assert.Equal(1, ended.Task("simulation_sessions").Deleted);
+    }
+
+    // A session that lost its lease unreleased counts from the lease end that it started with. One
+    // that a join ticket still names waits for the ticket, whose key would refuse the delete.
+    [PostgresIntegrationFact]
+    public async Task AnExpiredSessionCountsFromItsFirstLeaseEndAndWaitsForTheTicketThatNamesIt()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
@@ -89,6 +116,8 @@ public sealed class PlacementRetentionIntegrationTests
             where id = @SessionId;
             """,
             new { SessionId = session.SimulationSessionId });
+
+        await context.ExpireSessionLeasesAsync();
 
         // The consumed ticket ended today, so it is not due and holds the session.
         var held = await RetentionPasses.RunAsync(context, Day, Day);

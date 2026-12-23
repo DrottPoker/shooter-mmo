@@ -81,7 +81,8 @@ public sealed partial class MigrationHistoryTests
         "202612160900_account_chat_mute 34531cd77e04441cdc5df68097b3e1cff56125d639124d4ad00d810afa6596e3",
         "202612161500_social_access 33cb1e88b5babfbebd574f74b6dba5ed3c7cfa9d689174ce5a9e8c6f0ed16303",
         "202612181200_worker_ability_catalog_revision 24fb5e6f2c307c0ca1c90a34731e5903c87d80ddc56acc7c9213d7037d295357",
-        "202612181800_join_ticket_protocol 5071bb21c02d07b947fc3e5d684d5405583260117ce9b4eccd3f8f8863fe0e4d"
+        "202612181800_join_ticket_protocol 5071bb21c02d07b947fc3e5d684d5405583260117ce9b4eccd3f8f8863fe0e4d",
+        "202612231200_worker_session_lease 90ceed5fcd55cdd14d47676c1860ae3156c98854cf6eac1799a89ab1c60a8e2d"
     ];
 
     [Fact]

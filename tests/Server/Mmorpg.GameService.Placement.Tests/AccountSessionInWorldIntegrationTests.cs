@@ -6,9 +6,9 @@ using Mmorpg.Testing;
 
 namespace Mmorpg.GameService.Placement.Tests;
 
-// A player in the World makes no requests of its own, so the session heartbeat counts the play as
-// activity of the account session: it moves the idle end at most once an hour. And a heartbeat that
-// waited for a new login reads what the login committed, so it names the replacement.
+// A player in the World makes no requests of its own, so the session comparison counts the play as
+// activity of the account session: it moves the idle end at most once an hour. It never waits for a
+// new login, and names the replacement once the login committed.
 public sealed class AccountSessionInWorldIntegrationTests
 {
     private const string WorkerId = "local-simulation-worker-1";
@@ -16,35 +16,33 @@ public sealed class AccountSessionInWorldIntegrationTests
     private const string ShardId = "local-shard-1";
 
     private static readonly TimeSpan MustFinishWithin = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan MustStillWaitAfter = TimeSpan.FromSeconds(1.5);
 
     [PostgresIntegrationFact]
-    public async Task ChatPolicyFollowsTheAccountFromJoinThroughHeartbeat()
+    public async Task ChatPolicyFollowsTheAccountFromTheJoinOn()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
         var id = player.Registration.AccountId;
-        await using var services = new ServiceCollection().AddSingleton(context.DataSource).BuildServiceProvider();
-        Assert.Equal(1, await ChatCommandLine.TryRunAsync(services, ["chat-mute", id.ToString(), "60", "free text"]));
-        Assert.Equal(0, await ChatCommandLine.TryRunAsync(services, ["chat-mute", id.ToString(), "60", "spam"]));
+        Assert.Equal(1, await ChatCommandLine.TryRunAsync(context.Services, ["chat-mute", id.ToString(), "60", "free text"]));
+        Assert.Equal(1, await ChatCommandLine.TryRunAsync(context.Services, ["chat-mute", Guid.NewGuid().ToString(), "60", "spam"]));
+        Assert.Equal(0, await ChatCommandLine.TryRunAsync(context.Services, ["chat-mute", id.ToString(), "60", "spam"]));
         var session = await JoinAsync(context, player);
         Assert.NotNull(session.AccountCreatedAt);
         Assert.True(session.ChatMutedUntil > session.AccountCreatedAt);
         Assert.Equal("spam", session.ChatMuteReason);
-        var lease = (await context.HeartbeatSessionAsync(
-            session.SimulationSessionId, session.SimulationSessionToken, WorkerId, RuntimeId)).Lease;
-        Assert.Equal(session.ChatMutedUntil, lease!.ChatMutedUntil);
-        Assert.Equal("spam", lease.ChatMuteReason);
+        Assert.Null(await context.CompareSessionAsync(session));
 
-        Assert.Equal(0, await ChatCommandLine.TryRunAsync(services, ["chat-unmute", id.ToString()]));
-        lease = (await context.HeartbeatSessionAsync(
-            session.SimulationSessionId, session.SimulationSessionToken, WorkerId, RuntimeId)).Lease;
-        Assert.Null(lease!.ChatMutedUntil);
-        Assert.Null(lease.ChatMuteReason);
+        Assert.Equal(0, await ChatCommandLine.TryRunAsync(context.Services, ["chat-unmute", id.ToString()]));
+        var named = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges).Facts;
+        var compared = (await context.CompareSessionAsync(session))!.Facts!;
+        Assert.Null(named.ChatMutedUntil);
+        Assert.Null(named.ChatMuteReason);
+        Assert.Null(compared.ChatMutedUntil);
+        Assert.Null(compared.ChatMuteReason);
     }
 
     [PostgresIntegrationFact]
-    public async Task TheHeartbeatMovesTheIdleEndOfAPlayerInTheWorldAtMostOnceAnHour()
+    public async Task TheComparisonMovesTheIdleEndOfAPlayerInTheWorldAtMostOnceAnHour()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
@@ -53,41 +51,40 @@ public sealed class AccountSessionInWorldIntegrationTests
 
         // Thirteen days without a request, but in the World: past its idle end.
         await writes.SetAsync("created_at = now() - interval '20 days', expires_at = now() - interval '1 hour'");
-        await HeartbeatAsync(context, session);
+        await CompareAsync(context, session);
         await writes.CountAsync();
         Assert.InRange(await IdleShortfallMinutesAsync(context, player.Account.SessionId), -1, 1);
         for (var index = 0; index < 5; index++)
         {
-            await HeartbeatAsync(context, session);
+            await CompareAsync(context, session);
             await writes.CountAsync();
         }
 
         Assert.Equal(1, writes.Count);
 
         await writes.SetAsync("expires_at = now() + interval '14 days' - interval '59 minutes'");
-        await HeartbeatAsync(context, session);
+        await CompareAsync(context, session);
         await writes.CountAsync();
         Assert.Equal(1, writes.Count);
 
         await writes.SetAsync("expires_at = now() + interval '14 days' - interval '61 minutes'");
-        await HeartbeatAsync(context, session);
+        await CompareAsync(context, session);
         await writes.CountAsync();
-        await HeartbeatAsync(context, session);
+        await CompareAsync(context, session);
         await writes.CountAsync();
         Assert.Equal(2, writes.Count);
     }
 
-    // The new login holds the account, its account sessions, and the simulation session it marked
-    // while the heartbeat waits. The heartbeat reads the end after its lock, so it names the
+    // The new login holds the account, its account sessions, and the simulation session it marked.
+    // The comparison reads what is committed and goes on, and once the login committed it names the
     // replacement, not just an end.
     [PostgresIntegrationFact]
-    public async Task AHeartbeatThatWaitedForANewLoginNamesTheReplacement()
+    public async Task AComparisonNeverWaitsForANewLoginAndNamesTheReplacementAfterIt()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
         var session = await JoinAsync(context, player);
         await using var connection = await context.DataSource.OpenConnectionAsync();
-        Task<SimulationSessionHeartbeatResult> heartbeat;
         await using (var login = await connection.BeginTransactionAsync())
         {
             await context.SessionService.ReplaceSessionAsync(
@@ -95,33 +92,20 @@ public sealed class AccountSessionInWorldIntegrationTests
                 login,
                 player.Registration.AccountId,
                 CancellationToken.None);
-            heartbeat = context.HeartbeatSessionAsync(
-                session.SimulationSessionId,
-                session.SimulationSessionToken,
-                WorkerId,
-                RuntimeId);
-            var first = await Task.WhenAny(heartbeat, Task.Delay(MustStillWaitAfter));
-            Assert.NotSame(heartbeat, first);
+            Assert.Null(await context.CompareSessionAsync(session).WaitAsync(MustFinishWithin));
             await login.CommitAsync();
         }
 
-        var lease = (await heartbeat.WaitAsync(MustFinishWithin)).Lease;
+        var difference = await context.CompareSessionAsync(session);
 
-        Assert.NotNull(lease);
-        Assert.Equal(AccountSessionErrorCode.SessionReplaced, lease.AccountSessionEnded);
+        Assert.Equal(AccountSessionErrorCode.SessionReplaced, difference!.Facts!.AccountSessionEnded);
     }
 
-    private static async Task HeartbeatAsync(
+    private static async Task CompareAsync(
         PostgresIntegrationTestContext context,
         ConsumedSimulationJoinTicketResponse session)
     {
-        var heartbeat = await context.HeartbeatSessionAsync(
-            session.SimulationSessionId,
-            session.SimulationSessionToken,
-            WorkerId,
-            RuntimeId);
-        Assert.NotNull(heartbeat.Lease);
-        Assert.Null(heartbeat.Lease.AccountSessionEnded);
+        Assert.Null(await context.CompareSessionAsync(session));
     }
 
     // How many minutes the stored end lies short of the idle lifetime from now.

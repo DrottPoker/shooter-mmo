@@ -552,27 +552,6 @@ public sealed class RealtimeGameServiceOutageTests
     }
 
     [Fact]
-    public async Task AJoinWhoseLeaseDoesNotOutlastTheToleranceIsRefused()
-    {
-        await using var harness = RealtimeServerHarness.Create();
-        var character = harness.AddCharacter("Short Lease Hero") with { SessionLeaseDurationMilliseconds = 60_000 };
-        harness.GameService.AddCharacter(character);
-        await harness.StartAsync();
-
-        var client = harness.Connect(character.Name, character.Ticket);
-        await harness.PollUntilAsync(() => client.JoinRejected is not null, "the refused join");
-
-        Assert.Equal("join_failed", client.JoinRejected!.Code);
-        var refused = Assert.Single(harness.JoinLogger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Contains("SimulationWorker:GameServiceOutageToleranceSeconds", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("SimulationWorker:SimulationSessionHeartbeatSeconds", refused.Message, StringComparison.Ordinal);
-        await harness.PollUntilAsync(
-            () => harness.GameService.Releases.Any(release => release.SimulationSessionId == character.SimulationSessionId),
-            "the release of the refused session");
-        Assert.Empty(harness.SessionStore.ListActiveSessions());
-    }
-
-    [Fact]
     public async Task ANormalStopTellsEveryPeerThatTheShardShutsDown()
     {
         await using var harness = RealtimeServerHarness.Create();

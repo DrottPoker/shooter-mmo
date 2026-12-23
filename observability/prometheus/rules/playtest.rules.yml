@@ -296,4 +296,4 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Sessions of a worker that still answers are past their lease and unreleased, so it neither renews nor releases every session it holds; the worker log names them.
+          summary: Sessions that ended are still unreleased on a worker that answers, so neither its heartbeat nor its session comparison lets go of them, and their characters cannot leave that Shard.

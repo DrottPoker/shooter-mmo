@@ -3,6 +3,7 @@ using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Placement.Integration;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Social;
@@ -32,6 +33,7 @@ internal static class SocialEndpoints
             .WithMetadata(new SensitiveResponseAttribute());
         group.MapPost("/consume", Consume);
         group.MapPost("/sessions", Validate);
+        group.MapPost("/changes", Changes);
         group.MapPost("/lookup", Lookup);
         group.MapPost("/filters", Project);
     }
@@ -58,8 +60,7 @@ internal static class SocialEndpoints
         return new SocialTicket(ticket);
     }
 
-    internal static async Task<IResult> Consume(
-        SocialTicket request, NpgsqlDataSource db, PlacementModuleOptions options, CancellationToken ct)
+    internal static async Task<IResult> Consume(SocialTicket request, NpgsqlDataSource db, CancellationToken ct)
     {
         if (request.Ticket is not { Length: 43 })
         {
@@ -74,13 +75,11 @@ internal static class SocialEndpoints
             )
             {SessionQuery("consumed.generation")}
             join consumed on consumed.session_id = active.id and consumed.account_id = active.account_id;
-            """, new { Hash = TokenGenerator.HashToken(request.Ticket), Timeout = options.WorkerHeartbeatTimeout.TotalSeconds },
-            cancellationToken: ct));
+            """, new { Hash = TokenGenerator.HashToken(request.Ticket) }, cancellationToken: ct));
         return account is null ? Results.Unauthorized() : Results.Ok(account);
     }
 
-    internal static async Task<IResult> Validate(
-        SocialSessions request, NpgsqlDataSource db, PlacementModuleOptions options, CancellationToken ct)
+    internal static async Task<IResult> Validate(SocialSessions request, NpgsqlDataSource db, CancellationToken ct)
     {
         if (request.Sessions is not { Length: > 0 and <= 250 })
         {
@@ -91,9 +90,57 @@ internal static class SocialEndpoints
         return Results.Ok(await connection.QueryAsync<SocialAccount>(new CommandDefinition($"""
             {SessionQuery("0::bigint")}
             where active.id = any(@Sessions);
-            """, new { request.Sessions, Timeout = options.WorkerHeartbeatTimeout.TotalSeconds }, cancellationToken: ct)));
+            """, new { request.Sessions }, cancellationToken: ct)));
     }
 
+    // Forgets the changes that SocialService confirms and names the ones that remain. A change that
+    // a producer holds is getting a new revision, so the confirmation of the old one skips it.
+    internal static async Task<IResult> Changes(
+        SocialChangesRequest request, NpgsqlDataSource db, PlacementModuleOptions options, CancellationToken ct)
+    {
+        if (request.Confirmed is not { Length: <= SocialChanges.MaximumChanges } || request.Confirmed.Any(change => change is null))
+        {
+            return Results.BadRequest();
+        }
+
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var answer = await connection.QueryMultipleAsync(new CommandDefinition("""
+            with forgotten as materialized (
+                select change.account_id
+                from social_account_changes change
+                join unnest(@Accounts::uuid[], @Revisions::bigint[]) as confirmed(account_id, revision)
+                  on confirmed.account_id = change.account_id and confirmed.revision = change.revision
+                for update of change skip locked
+            )
+            delete from social_account_changes change
+            using forgotten
+            where change.account_id = forgotten.account_id;
+
+            select account_id as "AccountId", revision as "Revision"
+            from social_account_changes
+            order by revision
+            limit @Maximum;
+
+            select distinct assignment.shard_id
+            from simulation_assignments assignment
+            join simulation_workers worker on worker.id = assignment.worker_id
+            where assignment.released_at is null
+              and worker.is_online
+              and worker.last_heartbeat_at + make_interval(secs => @Timeout) > now()
+            order by assignment.shard_id;
+            """, new
+        {
+            Accounts = request.Confirmed.Select(change => change.AccountId).ToArray(),
+            Revisions = request.Confirmed.Select(change => change.Revision).ToArray(),
+            Maximum = SocialChanges.MaximumChanges,
+            Timeout = options.WorkerHeartbeatTimeout.TotalSeconds
+        }, cancellationToken: ct));
+        var changes = (await answer.ReadAsync<SocialAccountChange>()).ToArray();
+        return Results.Ok(new SocialChanges(changes, (await answer.ReadAsync<string>()).ToArray()));
+    }
+
+    // The place is where the character's session lives, also while its worker does not answer.
+    // SocialService shows it only while the Shard is among the online ones of Changes.
     private static string SessionQuery(string generation) => $"""
         select active.id as "SessionId", active.account_id as "AccountId",
                array(select name from {CharactersSql.ActiveCharacters} owned
@@ -109,11 +156,8 @@ internal static class SocialEndpoints
             from character_simulation_sessions lease
             join {CharactersSql.ActiveCharacters} character on character.id = lease.character_id
             join shards shard on shard.id = lease.shard_id
-            join simulation_workers worker on worker.id = lease.simulation_worker_id
-                and worker.runtime_id = lease.worker_runtime_id
             where lease.account_session_id = active.id and lease.account_id = active.account_id
-              and lease.released_at is null and lease.expires_at > now()
-              and worker.is_online and worker.last_heartbeat_at + make_interval(secs => @Timeout) > now()
+              and {SimulationSessionLeaseSql.IsLive("lease")}
             limit 1
         ) place on true
         """;
@@ -133,7 +177,10 @@ internal static class SocialEndpoints
         return target is null ? Results.NotFound() : Results.Ok(target);
     }
 
-    internal static async Task<IResult> Project(BlockFilter filter, NpgsqlDataSource db, CancellationToken ct)
+    // Under the account's lock, as a chat mute is: a join of the account that is on its way either
+    // reads this filter or has committed the session that the note is for.
+    internal static async Task<IResult> Project(
+        BlockFilter filter, IAccountLocks accountLocks, NpgsqlDataSource db, CancellationToken ct)
     {
         if (filter.AccountId == Guid.Empty || filter.Revision <= 0 || filter.Accounts is not { Length: <= 200 }
             || filter.Accounts.Contains(filter.AccountId) || filter.Accounts.Contains(Guid.Empty))
@@ -142,21 +189,34 @@ internal static class SocialEndpoints
         }
 
         await using var connection = await db.OpenConnectionAsync(ct);
-        var revision = await connection.ExecuteScalarAsync<long>(new CommandDefinition("""
-            insert into social_block_filters (account_id, revision, blocked)
-            values (@AccountId, @Revision, @Accounts)
-            on conflict (account_id) do update set revision = excluded.revision, blocked = excluded.blocked
-            where social_block_filters.revision < excluded.revision
-            returning revision;
-            """, filter, cancellationToken: ct));
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await accountLocks.LockAsync(new PostgresTransactionScope(connection, transaction), filter.AccountId, ct);
+        var revision = await connection.ExecuteScalarAsync<long>(new CommandDefinition($"""
+            with stored as (
+                insert into social_block_filters (account_id, revision, blocked)
+                values (@AccountId, @Revision, @Accounts)
+                on conflict (account_id) do update set revision = excluded.revision, blocked = excluded.blocked
+                where social_block_filters.revision < excluded.revision
+                returning account_id, revision
+            ), noted as (
+                {SimulationSessionNotes.NoteSql("""
+                    select simulation_session.id
+                    from character_simulation_sessions simulation_session
+                    join stored on stored.account_id = simulation_session.account_id
+                    where simulation_session.released_at is null
+                    """)}
+            )
+            select revision from stored;
+            """, filter, transaction, cancellationToken: ct));
         if (revision == 0)
         {
             revision = await connection.ExecuteScalarAsync<long>(new CommandDefinition("""
                 select revision from social_block_filters
                 where account_id = @AccountId and revision = @Revision and blocked = @Accounts;
-                """, filter, cancellationToken: ct));
+                """, filter, transaction, cancellationToken: ct));
         }
 
+        await transaction.CommitAsync(ct);
         return revision == filter.Revision ? Results.Ok() : Results.Conflict();
     }
 }

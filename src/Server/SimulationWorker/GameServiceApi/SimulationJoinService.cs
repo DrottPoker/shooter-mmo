@@ -68,8 +68,6 @@ public sealed class SimulationJoinService(
                 "Join ticket is required.");
         }
 
-        var requestedAt = DateTime.UtcNow;
-        var requestedTimestamp = sessionStore.GetTimestamp();
         var consumedTicket = await gameServiceClient.ConsumeJoinTicketAsync(
             joinRequest,
             config.SimulationWorkerId,
@@ -92,7 +90,7 @@ public sealed class SimulationJoinService(
         SimulationJoinResult<ActiveSimulationSession> result;
         try
         {
-            result = await RegisterConsumedTicketAsync(consumedTicket.Value, requestedAt, requestedTimestamp, cancellationToken);
+            result = await RegisterConsumedTicketAsync(consumedTicket.Value, cancellationToken);
         }
         catch (Exception)
         {
@@ -111,11 +109,8 @@ public sealed class SimulationJoinService(
 
     private async Task<SimulationJoinResult<ActiveSimulationSession>> RegisterConsumedTicketAsync(
         ConsumedSimulationJoinTicketResponse consumedTicket,
-        DateTime requestedAt,
-        long requestedTimestamp,
         CancellationToken cancellationToken)
     {
-
         if (!string.Equals(consumedTicket.WorkerId, config.SimulationWorkerId, StringComparison.Ordinal)
             || !string.Equals(consumedTicket.WorkerRuntimeId, identity.RuntimeId, StringComparison.Ordinal)
             || !string.Equals(consumedTicket.ShardId, config.ShardId, StringComparison.Ordinal)
@@ -132,28 +127,7 @@ public sealed class SimulationJoinService(
                 "Join ticket does not match this simulation worker assignment.");
         }
 
-        // GameService does not know the worker's outage tolerance, so the worker checks that a
-        // session it grants outlasts a whole tolerated outage and the round that renews it after.
-        if (consumedTicket.SessionLeaseDurationMilliseconds < config.MinimumSessionLease.TotalMilliseconds)
-        {
-            logger?.LogError(
-                "Refused the join of simulation session {SimulationSessionId}: GameService granted a session lease of {LeaseMilliseconds} ms, shorter than SimulationWorker:GameServiceOutageToleranceSeconds plus SimulationWorker:SimulationSessionHeartbeatSeconds ({MinimumMilliseconds} ms). Raise Simulation:SessionLeaseLifetimeSeconds in GameService or lower the tolerance.",
-                consumedTicket.SimulationSessionId,
-                consumedTicket.SessionLeaseDurationMilliseconds,
-                (long)config.MinimumSessionLease.TotalMilliseconds);
-            await gameServiceClient.ReleaseSimulationSessionAsync(
-                consumedTicket.SimulationSessionId,
-                identity.RuntimeId,
-                consumedTicket.SimulationSessionToken,
-                cancellationToken);
-
-            return SimulationJoinResult<ActiveSimulationSession>.Failure(
-                500,
-                "join_failed",
-                "The session lease is shorter than this worker's GameService outage tolerance.");
-        }
-
-        var session = ActiveSimulationSession.FromJoinTicket(consumedTicket, requestedAt, requestedTimestamp);
+        var session = ActiveSimulationSession.FromJoinTicket(consumedTicket);
         try
         {
             return await RegisterAsync(session, consumedTicket, cancellationToken);
@@ -209,6 +183,19 @@ public sealed class SimulationJoinService(
             return SimulationJoinResult<ActiveSimulationSession>.Conflict(
                 "simulation_session_changed",
                 "A newer join of this character took its simulation session over.");
+        }
+
+        // The session lease ran out between the consumption and now, which released the session at
+        // GameService, so nothing is left to release.
+        if (registration == ActiveSimulationSessionRegistration.StaleLease)
+        {
+            presenceMetrics?.RecordJoinRefused("stale_lease");
+            logger?.LogWarning(
+                "Refused the join of simulation session {SimulationSessionId}: the session lease that GameService granted it on ran out.",
+                session.SimulationSessionId);
+            return SimulationJoinResult<ActiveSimulationSession>.Conflict(
+                "simulation_worker_lease_expired",
+                "The session lease ran out while the character joined.");
         }
 
         if (registration == ActiveSimulationSessionRegistration.Conflict)

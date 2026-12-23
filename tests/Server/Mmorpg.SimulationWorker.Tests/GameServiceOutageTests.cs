@@ -14,15 +14,16 @@ using Mmorpg.Testing.Content;
 
 namespace Mmorpg.SimulationWorker.Tests;
 
-// The worker's registry heartbeat, outage monitor, and session heartbeat in fake time against a
-// GameService that falls silent. The worker plays on through a silence shorter than its outage
-// tolerance, retries the registry heartbeat every two seconds, keeps every session, and is as
-// before after the first successful heartbeat; a longer silence stops it in order, and a runtime
-// that another one replaced during the silence stops at once.
+// The worker's registry heartbeat, which renews the lease of every session, and its outage monitor in
+// fake time against a GameService that falls silent. The worker plays on through a silence shorter
+// than its outage tolerance, retries the registry heartbeat every two seconds, keeps every session,
+// and is as before after the first successful heartbeat; a longer silence stops it in order, and a
+// runtime that another one replaced during the silence stops at once.
 public sealed class GameServiceOutageTests
 {
     private static readonly TimeSpan Tolerance = TimeSpan.FromSeconds(SimulationWorkerConfig.DefaultGameServiceOutageToleranceSeconds);
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan SessionLease = TimeSpan.FromSeconds(150);
     private static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(SimulationWorkerConfig.DefaultRegistryHeartbeatRetryMilliseconds);
 
     [Theory]
@@ -49,9 +50,6 @@ public sealed class GameServiceOutageTests
         Assert.Equal(silenceStarted + Interval, failed[0]);
         Assert.All(failed.Zip(failed.Skip(1)), pair => Assert.Equal(Retry, pair.Second - pair.First));
         Assert.Equal(((silentSeconds - 10) / 2) + 1, failed.Length);
-        // No session heartbeat round went while GameService counted as unavailable.
-        var unavailableSince = failed[0];
-        Assert.DoesNotContain(worker.GameService.SessionHeartbeats, time => time > unavailableSince);
 
         worker.GameService.Silent = false;
         await worker.AdvanceAsync(Retry);
@@ -61,29 +59,12 @@ public sealed class GameServiceOutageTests
         Assert.True(worker.Availability.IsAvailable);
         Assert.True(worker.Lease.IsValid);
 
-        // A pending periodic round resumes on a different continuation. Do not advance
-        // beyond its deadline until the worker has applied the renewal.
-        if (silentSeconds >= 20)
-        {
-            await worker.WaitForRenewalAsync(session, answered);
-        }
-
-        // The heartbeat is back on its interval, and a session heartbeat round renewed the session
-        // within it: right after the answer when a round waited for it, else at its time.
-        var toNextRound = Interval - TimeSpan.FromTicks(worker.Time.Elapsed.Ticks % Interval.Ticks);
-        await worker.AdvanceAsync(toNextRound);
-        await worker.WaitForRenewalAsync(session, worker.Time.Elapsed);
-        await worker.AdvanceAsync(Interval - toNextRound);
+        // The heartbeat is back on its interval, and it renewed the session: it goes on past the end
+        // of the lease that the last answer before the silence granted.
+        await worker.AdvanceAsync(Interval);
         Assert.Equal(answered + Interval, worker.GameService.Heartbeats.Last());
-        var round = worker.GameService.SessionHeartbeats.First(time => time >= answered);
-        Assert.True(round <= answered + Interval);
-        if (silentSeconds >= 20)
-        {
-            Assert.InRange(round, answered, answered + TimeSpan.FromSeconds(1));
-        }
-
-        Assert.True(worker.Sessions.TryGet(session.CharacterId, out var renewed));
-        Assert.Equal(worker.UtcAt(worker.GameService.SessionHeartbeats.Last()).AddSeconds(150), renewed!.SessionExpiresAt);
+        await worker.AdvanceAsync(silenceStarted + SessionLease + TimeSpan.FromSeconds(1) - worker.Time.Elapsed);
+        Assert.True(worker.Sessions.IsCurrent(session));
         Assert.False(worker.Lifetime.StopRequested.Task.IsCompleted);
         Assert.Equal(SimulationWorkerStopReason.ServerShutdownCode, worker.StopReason.Code);
         Assert.Single(worker.AvailabilityLogger.Entries, entry => entry.Level == LogLevel.Warning);
@@ -189,8 +170,8 @@ public sealed class GameServiceOutageTests
 
     // When the loop ticks again the worker registers again, as after any lapse: the next heartbeat
     // renews the same runtime, GameService accepts it however long it was gone, and the sessions that
-    // the worker holds are untouched by it. A session whose own lease ran out meanwhile is refused by
-    // the session heartbeat and ended there, as every refused session is.
+    // the worker holds are untouched by it. Had the session lease run out meanwhile, the answer would
+    // name a new epoch, which ends the sessions of the lease before it.
     [Fact]
     public async Task ALoopThatTicksAgainRegistersAgainAndKeepsItsSessions()
     {
@@ -283,8 +264,8 @@ public sealed class GameServiceOutageTests
         }
     }
 
-    // The registry heartbeat, the outage monitor, and the session heartbeat of one worker, all on
-    // a stepped clock, against a GameService that answers or stays silent.
+    // The registry heartbeat and the outage monitor of one worker, both on a stepped clock, against
+    // a GameService that answers or stays silent.
     private sealed class OutageWorker : IAsyncDisposable
     {
         private static readonly DateTimeOffset Start = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
@@ -292,7 +273,6 @@ public sealed class GameServiceOutageTests
         private readonly HttpClient httpClient;
         private readonly SimulationWorkerHeartbeatService heartbeat;
         private readonly GameServiceOutageMonitor monitor;
-        private readonly SimulationSessionHeartbeatService sessionHeartbeat;
         private readonly RealtimeTransportReadiness readiness = new();
 
         private OutageWorker(RealtimeLoopLiveness? liveness)
@@ -306,8 +286,7 @@ public sealed class GameServiceOutageTests
             Lease = new SimulationWorkerRegistrationLease(Time);
             var config = RealtimeServerHarness.CreateConfig(27015, new RealtimeServerHarnessOptions()) with
             {
-                RegistryHeartbeatInterval = Interval,
-                SimulationSessionHeartbeatInterval = Interval
+                RegistryHeartbeatInterval = Interval
             };
             heartbeat = new SimulationWorkerHeartbeatService(
                 Client,
@@ -330,19 +309,6 @@ public sealed class GameServiceOutageTests
                 liveness,
                 CallMetrics);
             monitor = new GameServiceOutageMonitor(Availability, config, StopReason, Lifetime, MonitorLogger, Time);
-            sessionHeartbeat = new SimulationSessionHeartbeatService(
-                Client,
-                new SimulationSessionReleaseService(
-                    Client,
-                    Sessions,
-                    CharacterStateTestData.SessionStores(ItemStates),
-                    availability: Availability),
-                Sessions,
-                ItemStates,
-                config,
-                new CapturingLogger<SimulationSessionHeartbeatService>(),
-                Availability,
-                Time);
         }
 
         public SteppedTimeProvider Time { get; } = new(Start);
@@ -353,8 +319,6 @@ public sealed class GameServiceOutageTests
         public GameServiceCallMetrics CallMetrics { get; } = new();
 
         public DateTime UtcNow => Time.GetUtcNow().UtcDateTime;
-
-        public DateTime UtcAt(TimeSpan elapsed) => Start.UtcDateTime + elapsed;
 
         public OutageGameService GameService { get; }
 
@@ -370,8 +334,6 @@ public sealed class GameServiceOutageTests
 
         public ActiveSimulationSessionStore Sessions { get; }
 
-        public CharacterItemStateStore ItemStates { get; } = new();
-
         public CapturingLogger<GameServiceAvailability> AvailabilityLogger { get; } = new();
 
         public CapturingLogger<SimulationWorkerHeartbeatService> HeartbeatLogger { get; } = new();
@@ -385,7 +347,6 @@ public sealed class GameServiceOutageTests
             worker.Lifetime.Time = worker.Time;
             await worker.heartbeat.StartAsync(CancellationToken.None);
             await worker.monitor.StartAsync(CancellationToken.None);
-            await worker.sessionHeartbeat.StartAsync(CancellationToken.None);
             worker.readiness.MarkListening(27015);
             await worker.SettleAsync();
             Assert.True(worker.Lease.IsValid);
@@ -407,13 +368,13 @@ public sealed class GameServiceOutageTests
             }
         }
 
-        // A session that joined now with the lease GameService grants.
+        // A session that joined now under the session lease that GameService granted.
         public ActiveSimulationSession AddSession()
         {
             var session = RealtimeTestSessions.Create() with
             {
                 JoinedAt = UtcNow,
-                SessionExpiresAt = UtcNow.AddSeconds(150)
+                LeaseEpoch = 1
             };
             Sessions.Register(session);
             return session;
@@ -429,24 +390,13 @@ public sealed class GameServiceOutageTests
                 var step = remaining < TimeSpan.FromSeconds(1) ? remaining : TimeSpan.FromSeconds(1);
                 Time.Advance(step);
                 remaining -= step;
-                await SettleAsync(stopsOnTheWay ? 2 : 3);
-            }
-        }
-
-        public async Task WaitForRenewalAsync(ActiveSimulationSession session, TimeSpan since)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            while (!GameService.SessionHeartbeats.Any(time => time >= since)
-                || !Sessions.TryGet(session.CharacterId, out var current)
-                || current?.SessionExpiresAt != UtcAt(GameService.SessionHeartbeats.Last()).AddSeconds(150))
-            {
-                await Task.Delay(1, timeout.Token);
+                await SettleAsync(stopsOnTheWay ? 1 : 2);
             }
         }
 
         // Every service waits on the clock again and no request is in flight. A service that
         // stopped waits for nothing, so after a stop fewer timers may remain.
-        public async Task SettleAsync(int idleTimers = 3, int minimumHeartbeats = 0)
+        public async Task SettleAsync(int idleTimers = 2, int minimumHeartbeats = 0)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var quiet = 0;
@@ -464,10 +414,9 @@ public sealed class GameServiceOutageTests
                     await Task.Delay(2, timeout.Token);
                 }
 
-                // A periodic timer stays armed while its batch is still preparing the HTTP call.
-                quiet = !sessionHeartbeat.IsSendingBatches && GameService.InFlight == 0
+                quiet = GameService.InFlight == 0
                     && (minimumHeartbeats == 0 || GameService.Heartbeats.Length >= minimumHeartbeats)
-                    && (Time.PendingTimers >= 3 || (idleTimers < 3 && Lifetime.StopRequested.Task.IsCompleted))
+                    && (Time.PendingTimers >= 2 || (idleTimers < 2 && Lifetime.StopRequested.Task.IsCompleted))
                         ? quiet + 1
                         : 0;
             }
@@ -475,25 +424,21 @@ public sealed class GameServiceOutageTests
 
         public async ValueTask DisposeAsync()
         {
-            await sessionHeartbeat.StopAsync(CancellationToken.None);
             await monitor.StopAsync(CancellationToken.None);
             await heartbeat.StopAsync(CancellationToken.None);
             heartbeat.Dispose();
             monitor.Dispose();
-            sessionHeartbeat.Dispose();
             httpClient.Dispose();
             CallMetrics.Dispose();
         }
     }
 
-    // Answers the registry heartbeat, the session heartbeat, and the offline call, records the
-    // clock time of every heartbeat, and fails every call like an unreachable GameService while
-    // it is silent.
+    // Answers the registry heartbeat and the offline call, records the clock time of every heartbeat,
+    // and fails every call like an unreachable GameService while it is silent.
     private sealed class OutageGameService(SteppedTimeProvider time) : HttpMessageHandler
     {
         private readonly object sync = new();
         private readonly List<TimeSpan> heartbeats = [];
-        private readonly List<TimeSpan> sessionHeartbeats = [];
         private int inFlight;
 
         public bool Silent { get; set; }
@@ -511,17 +456,6 @@ public sealed class GameServiceOutageTests
                 lock (sync)
                 {
                     return [.. heartbeats];
-                }
-            }
-        }
-
-        public TimeSpan[] SessionHeartbeats
-        {
-            get
-            {
-                lock (sync)
-                {
-                    return [.. sessionHeartbeats];
                 }
             }
         }
@@ -588,41 +522,8 @@ public sealed class GameServiceOutageTests
                     heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(30),
-                    150));
-            }
-
-            if (path.EndsWith("/session-heartbeat", StringComparison.Ordinal))
-            {
-                lock (sync)
-                {
-                    sessionHeartbeats.Add(time.Elapsed);
-                }
-
-                if (Silent)
-                {
-                    throw new HttpRequestException("GameService cannot be reached.");
-                }
-
-                var sessions = (await request.Content!.ReadFromJsonAsync<SimulationSessionHeartbeatRequest>(cancellationToken))!;
-                return Json(new SimulationSessionHeartbeatResponse(sessions.Sessions
-                    .Select(entry => new SimulationSessionHeartbeatResult(
-                        entry.SimulationSessionId,
-                        new SimulationSessionLeaseResponse(
-                            entry.SimulationSessionId,
-                            Guid.NewGuid(),
-                            RealtimeServerHarness.ShardId,
-                            RealtimeServerHarness.WorkerId,
-                            sessions.RuntimeId,
-                            now.AddSeconds(150),
-                            0,
-                            0,
-                            200,
-                            false)
-                        {
-                            LeaseDurationMilliseconds = 150_000
-                        },
-                        null))
-                    .ToArray()));
+                    150,
+                    1));
             }
 
             if (Silent)

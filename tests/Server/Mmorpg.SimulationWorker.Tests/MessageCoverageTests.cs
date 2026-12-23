@@ -70,7 +70,7 @@ public sealed partial class MessageCoverageTests
             "Between the worker and GameService only: a worker is refused, or it refuses its own work, and no player is told",
             [
                 "invalid_ability_bar", "invalid_action_bar", "invalid_character_checkpoint", "invalid_character_state", "invalid_service_credentials",
-                "invalid_simulation_session", "invalid_simulation_session_heartbeat",
+                "invalid_simulation_session", "invalid_simulation_session_comparison",
                 "invalid_simulation_session_id", "invalid_simulation_session_request",
                 "invalid_simulation_session_token", "invalid_simulation_worker_identity",
                 "invalid_worker_runtime", "mob_corpse_authority_invalid", "mob_corpse_creation_failed",

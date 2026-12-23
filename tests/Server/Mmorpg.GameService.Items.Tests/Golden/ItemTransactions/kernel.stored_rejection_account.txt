@@ -11,7 +11,7 @@ trace:
   c1 sql select item.id as "ItemInstanceId", item.definition_id as "DefinitionId", item.container_id as "ContainerId", case when bag.definition_id is null then null else item.id end as "ItemBagRootId", source_container.bound_bag_item_instance_id as "SourceBagRootId", bag_contents.id as "BagContentsContainerId" from item_instances item left join bag_definitions bag on bag.definition_id = item.definition_id left join item_containers source_container on source_container.id = item.container_id left join item_containers bag_contents on bag_contents.bound_bag_item_instance_id = item.id and bag_contents.container_type = 'bag_contents' where item.id = any($1) order by item.id
   c1 sql select bound_bag_item_instance_id from item_containers where id = any($1) and bound_bag_item_instance_id is not null order by bound_bag_item_instance_id
   -- round trip
-  c1 sql select character_id from character_simulation_sessions where character_id = any($1) and released_at is null and expires_at > now() order by character_id limit 1
+  c1 sql select simulation_session.character_id from character_simulation_sessions simulation_session where simulation_session.character_id = any($1) and (simulation_session.released_at is null and exists ( select 1 from simulation_workers session_lease_worker where session_lease_worker.id = simulation_session.simulation_worker_id and session_lease_worker.session_lease_epoch = simulation_session.session_lease_epoch and session_lease_worker.session_lease_expires_at > now())) order by simulation_session.character_id limit 1
   -- round trip
   c1 sql select id from item_containers where id = any($1) order by id for update
   c1 sql select id from item_instances where id = any($1) order by id for update

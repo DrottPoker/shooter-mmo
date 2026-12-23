@@ -97,7 +97,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(handle.IsValid(), Is.True);
                 Assert.That(config.RequestTimeoutSeconds, Is.EqualTo(10));
                 Assert.That(config.RealtimeTimeoutSeconds, Is.EqualTo(10));
-                Assert.That(config.SessionValidationIntervalSeconds, Is.EqualTo(5));
+                Assert.That(config.SessionValidationIntervalSeconds, Is.EqualTo(30));
             }
             finally
             {

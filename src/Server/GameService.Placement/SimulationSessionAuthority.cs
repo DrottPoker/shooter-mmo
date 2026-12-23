@@ -23,8 +23,7 @@ internal sealed class SimulationSessionAuthority(PlacementModuleOptions options)
                     simulation_session.simulation_worker_id as "WorkerId",
                     simulation_session.worker_runtime_id as "WorkerRuntimeId",
                     simulation_session.session_token_hash as "SessionTokenHash",
-                    simulation_session.released_at is null
-                        and simulation_session.expires_at > now() as "IsLive",
+                    {SimulationSessionLeaseSql.IsLive("simulation_session")} as "IsLive",
                     {SimulationAccountSessionEndSql.Of("simulation_session")} as "AccountSessionEnd"
                 from character_simulation_sessions simulation_session
                 where simulation_session.id = @SimulationSessionId
@@ -61,8 +60,7 @@ internal sealed class SimulationSessionAuthority(PlacementModuleOptions options)
                     session.simulation_worker_id as "WorkerId",
                     session.worker_runtime_id as "WorkerRuntimeId",
                     session.session_token_hash as "SessionTokenHash",
-                    session.released_at is null
-                        and session.expires_at > now() as "SessionIsLive",
+                    {SimulationSessionLeaseSql.IsLive("session")} as "SessionIsLive",
                     {SimulationAccountSessionEndSql.Of("session")} as "AccountSessionEnd",
                     worker.is_online
                         and worker.last_heartbeat_at is not null

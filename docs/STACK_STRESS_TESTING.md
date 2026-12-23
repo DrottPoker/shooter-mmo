@@ -61,7 +61,7 @@ distributed capacity of a future larger World. The `playing` workload runs
 Development World 2 instead, with every bot on its own home ground.
 
 Run the stress flow before accepting a new capacity baseline and after changing
-the realtime loop, collision, interest, snapshots, session heartbeats, accounts,
+the realtime loop, collision, interest, snapshots, session leases, accounts,
 placement, or database behavior. Use
 [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) when the goal is a
 long-running visible population beside a real local Unity player. That tool is
@@ -173,9 +173,8 @@ Unity: not used
 
 The in-memory authority implements only the service contracts that
 SimulationWorker needs: readiness, worker heartbeat and offline registration,
-one-time ticket consumption, the session heartbeat, which it answers per
-session as GameService does, the session release, and empty durable-corpse
-restoration. Registration echoes the worker's item, quest and ability catalog
+one-time ticket consumption, the session lease and the session comparison, the
+session release, and empty durable-corpse restoration. Registration echoes the worker's item, quest and ability catalog
 revisions. Its bots are synthetic, so the worker sends
 it no character checkpoint and no final state with a release. Identities,
 tickets, and sessions exist only for the lifetime of the generator process.
@@ -261,7 +260,7 @@ GameService with the limits it has.
 | `shards` | Synthetic Shards, 1 to 10 |
 | `playersPerShard` | Players of each Shard, at most the worker's own `SimulationWorker:MaxConnections` |
 | `rampSeconds` | The time over which all players join, evenly |
-| `perPlayer` | `sessionCheckIntervalSeconds`, and per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out |
+| `perPlayer` | Per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out |
 | `generator` | `duration-seconds`, which is required, `seed`, `http-concurrency` for the characters before the ramp and the releases after the run, `http-timeout-seconds`, `worker-wait-seconds` and `report-interval-seconds`. The number of players is the product of the scenario's own numbers, so `bots` and `-Bots` are refused |
 
 **What runs.** The plan adds one Shard to `Simulation:Topology:Shards` of
@@ -285,12 +284,11 @@ limit. The generator then:
 
 | Call | Sent as | When |
 | --- | --- | --- |
-| `registry_heartbeat` | worker | `RegistryHeartbeatSeconds` of the worker |
-| `session_heartbeat` | worker | `SimulationSessionHeartbeatSeconds`, in the worker's batches and concurrency |
+| `registry_heartbeat` | worker | `RegistryHeartbeatSeconds` of the worker. It renews the lease of every session, and confirms the session changes of the answer before |
+| `session_comparison` | worker | `SessionComparisonSeconds`, with the list of every session of the Shard |
 | `checkpoint` | worker | `CharacterCheckpointSeconds`, with every character of the Shard |
 | `character_create`, `kit` | client | Once per player, before the ramp |
 | `join_ticket`, `join_consume`, `quest_log_read` | client, worker, worker | Once per player, in the ramp |
-| `session_check` | client | Every `sessionCheckIntervalSeconds`, each player at its own offset |
 | `item_move`, `mob_loot_grant` | worker | At random times with the scenario's average rate. A player has one item operation open at a time |
 | `item_state_read` | client | At random times, and after an item operation whose outcome is unknown |
 | `session_release`, `worker_offline` | worker | Once per session and Shard, after the run |
@@ -328,7 +326,7 @@ judge a run of the other modes.
 | Rule | Limit | Why |
 | --- | --- | --- |
 | `unexpected_call_failures` | 0 over the run | A refused, timed out or unanswered call is lost work |
-| `lost_session_leases` | 0 | A player whose session loses its lease is thrown out. Counts the sessions that a heartbeat answer named without a lease, and those that PostgreSQL held released, expired, missing, or not renewed for two heartbeat intervals and one timeout, 25 s, when the steady interval ended |
+| `lost_session_leases` | 0 | A player whose session loses its lease is thrown out. Counts the sessions that the answer of a heartbeat or a comparison ended, and those that PostgreSQL held released, missing, or on a lease that had run out or that their Shard had not renewed for two heartbeat intervals and one timeout, 25 s, when the steady interval ended |
 | `deadlocks`, `item_invariant_violations`, `service_log_errors` | 0 | As in the [Quality Boundary](#quality-boundary); there is no fixture loot, so the item rule is the economy audit |
 | `generator_send_lateness_p99_ms` | p99 <= 16.67 ms over the calls due in the steady interval | A [validity](#validity) rule, with the limit of the bots' poll lateness: a generator that sends late offers another load. A call that was due and never sent fails the rule by itself. `shards-smoke` measured 0.8 ms on 2026-12-23 |
 
@@ -1583,7 +1581,7 @@ tiers do.
 Use worker-only mode first to establish the realtime boundary. Repeat accepted
 tiers in full-stack mode to identify when GameService, HTTP admission, or
 PostgreSQL becomes the limiting component. Run the highest clean tier for 30 to
-60 minutes to detect memory growth, GC pressure, session-heartbeat instability,
+60 minutes to detect memory growth, GC pressure, unstable heartbeats,
 database contention, and late disconnects: `soak-30min` does that for the
 playing workload at 250 players, with players who come and go, as [Soak](#soak)
 describes; change its bot count to the tier.
@@ -1713,8 +1711,8 @@ heap dump before the limit moves.
 ### Drift Checks
 
 Every report interval the generator checks, and the console shows: the active
-simulation sessions against the bots, the sessions within 10 seconds of their
-lease's end, one session heartbeat, the least lease left, the age of the
+simulation sessions against the bots, the sessions within 10 seconds of the end
+of their worker's lease, one registry heartbeat, the least lease left, the age of the
 worker's registry heartbeat against GameService's
 `Simulation:WorkerHeartbeatTimeoutSeconds`, the pending item operations,
 GameService's connections and the ones in use against its pool, the
@@ -1769,15 +1767,10 @@ their notes. In any other run, and for the same lines outside the window, the
 entry allows nothing. A run with an outage also reads `game-service-2.log` and
 its `.err.log`, the restarted GameService's output.
 
-The warning `Invalidated simulation session ... with code session_revoked after
-a refused heartbeat: invalid_simulation_session` is a race of a body's end with
-a session heartbeat that was already on its way: the
-heartbeat service lists the sessions, a body whose death committed releases its
-session meanwhile, and GameService refuses the released session in its entry of
-the heartbeat's answer. The worker logs the warning even when the session had
-already left its store, so the line changes nothing then; it is a warning,
-which no rule judges, and it shows up in runs where bodies die, more often with
-churn.
+A session comparison that was already on its way can race with a body's end: the
+worker lists the session, the body's release commits meanwhile, and the answer
+refuses the released session. The worker no longer holds it then, so nothing
+changes.
 
 ### Deaths Per Role
 
@@ -1836,9 +1829,8 @@ Every JSON report contains:
   planner thread, which the [validity rules](#validity) judge.
 
 Worker-only reports also contain ticket, simulation-session, heartbeat, and
-release counters from the in-memory authority: `sessionHeartbeats` counts the
-renewed sessions and `sessionHeartbeatRequests` the session heartbeat requests,
-one per batch of sessions.
+release counters from the in-memory authority: `sessionComparisons` counts the
+session comparisons and `comparedSessions` the live sessions that they listed.
 
 Full-stack reports additionally contain:
 
@@ -2100,8 +2092,8 @@ rerun the same seed, mode, and tier for comparison. The
 [Realtime Performance Contract](PROJECT_ARCHITECTURE.md#realtime-performance-contract)
 requires every new high-frequency gameplay feature to add or extend a workload
 before a higher tier is accepted. Before the full-stack load targets are raised,
-measure what the item-state lock and the session heartbeats cost in extra
-GameService round trips with a full-stack run.
+measure what the item-state lock costs in extra GameService round trips with a
+full-stack run.
 
 ## Baselines
 
@@ -3100,9 +3092,10 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
 15. **One slow session held up its whole heartbeat batch.** Fixed. In one
     `playing-500` run on 2026-12-22 a session heartbeat waited 1.3 seconds for
     one session while it held the others of its batch: 13 operations queued
-    for up to 1.95 seconds, and one ended with a lock timeout. A heartbeat and
-    a checkpoint now wait while they hold nothing, as
-    [Lock Order](GAME_SERVICE_MODULES.md#lock-order) describes. The full
+    for up to 1.95 seconds, and one ended with a lock timeout. A checkpoint now
+    waits while it holds nothing, as
+    [Lock Order](GAME_SERVICE_MODULES.md#lock-order) describes, and the lease
+    renewal locks no session at all since the worker holds one lease. The full
     benchmark suite afterwards, 18 runs with up to 1,000 players, logged no
     lock wait, although another program used one core during 12 of them. The
     queue was rare, so the integration tests that hold a session are the
@@ -3159,10 +3152,46 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     Over 180 seconds on a quiet computer the p95 was 11.4 ms and the p99 17.8
     ms. With 20,000 players in 10 Shards for 60 seconds everyone joined and none
     of 949,364 calls failed, where 15,734 joined and 73,184 calls failed before.
-    Left: at 20,000 players a move takes 15.8 ms at the median, but p95 3,133 ms,
-    because calls stall together for seconds. PostgreSQL then starts a checkpoint
-    every 20 to 30 seconds, since its default `max_wal_size` fills that fast;
-    whether that causes the stalls is not measured.
+    Calls still stalled together for seconds, with a p95 of 3,133 ms.
+
+    **The stalls came from slow round trips to the database, not from its
+    checkpoints.** When other programs take the processors of the computer, a
+    round trip through Docker Desktop's port takes 6 to 18 ms instead of 0.6,
+    while the same statement inside the container still takes 0.3 ms. A move
+    holds its connection for 9 round trips, so the 64 connections all fill,
+    calls queue, and the open requests end by using up the ports of Windows. In
+    a run with 20,000 players, calls waited over half a second for a connection
+    in 91 percent of the seconds where other programs used 10 processors or
+    more. A checkpoint of 45 seconds in the same run passed without a stall, a
+    forced checkpoint every 25 seconds changed nothing at 10,000 players, and
+    both runs with 20,000 players after the change below had a checkpoint under
+    way for most of their steady interval.
+
+    Without the
+    [repeated traffic](SCALING_DESIGN.md#less-repeated-traffic) a Shard makes 78
+    percent fewer calls, so the connections have room for a slow moment. Measured
+    on 2026-12-23, in turns, for 60 seconds:
+
+    | Players | Code | Joined | Failed calls | Calls per second | Item move p50 | p95 | p99 | Full seconds |
+    | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+    | 10,000 | Before | 10,000 | 0 | 2,586 | 9.9 ms | 24 ms | 87 ms | 4 |
+    | 10,000 | Before | 10,000 | 396 | 2,593 | 8.4 ms | 1,224 ms | 2,728 ms | 13 |
+    | 10,000 | After | 10,000 | 0 | 582 | 9.9 ms | 99 ms | 236 ms | 4 |
+    | 10,000 | After | 10,000 | 0 | 582 | 8.1 ms | 11 ms | 15 ms | 0 |
+    | 20,000 | Before | 18,460 | 12,476 | ended early | | | | 52 |
+    | 20,000 | Before | 20,000 | 1,814 | 5,165 | 13.1 ms | 126 ms | 215 ms | 68 |
+    | 20,000 | After | 20,000 | 0 | 1,157 | 9.9 ms | 24 ms | 64 ms | 14 |
+    | 20,000 | After | 20,000 | 0 | 1,157 | 16.6 ms | 75 ms | 214 ms | 27 |
+
+    A full second is one of the whole run in which over 50 of the 64 connections
+    were in use at once. The computer was not quiet: the second run before and
+    the first after with 10,000 players both met a compiler that took 8 to 13
+    processors for some seconds, and only the run before failed calls. The edge
+    has moved and is not gone, since slow moments still fill the connections at
+    20,000 players. So keep a production database within a millisecond of
+    GameService. A run that collapses leaves its ports in use for two minutes,
+    and a run started within that time fails to connect; one such run is left out
+    here.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and

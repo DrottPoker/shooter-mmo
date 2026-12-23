@@ -1,9 +1,6 @@
 using Dapper;
-using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
-using Mmorpg.GameService.Placement.Development;
-using Mmorpg.GameService.Placement.Integration;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
@@ -17,322 +14,8 @@ internal sealed class SimulationSessionService(
     PlacementModuleOptions options,
     ISimulationCharacterStateProvider characterStateProvider,
     ICharacterSimulationStates simulationStates,
-    DevelopmentSimulationBotAuthority developmentBotAuthority,
-    IAccountSessionActivity accountSessionActivity,
     PlacementMetrics metrics)
 {
-    // The most sessions one heartbeat request names.
-    public const int MaximumHeartbeatSessions = 500;
-
-    public const string InvalidHeartbeatCode = "invalid_simulation_session_heartbeat";
-
-    private static readonly ErrorResponse InvalidSessionError = new(
-        "invalid_simulation_session",
-        "Simulation session is invalid, released, expired, or owned by another worker runtime.");
-
-    // Renews the leases of a worker runtime's sessions with a fixed number of statements for all
-    // the sessions that nothing else holds, as RenewAsync describes. Each session is answered on its own, so a refused one
-    // never fails the others, and a session's answer does not depend on the other sessions of the
-    // batch. The sessions of development bots are renewed in memory.
-    public async Task<ServiceResult<SimulationSessionHeartbeatResponse>> HeartbeatAsync(
-        string workerId,
-        SimulationSessionHeartbeatRequest request,
-        CancellationToken cancellationToken)
-    {
-        var validationError = ValidateHeartbeat(workerId, request);
-        if (validationError is not null)
-        {
-            return validationError;
-        }
-
-        var entries = request.Sessions!;
-        var trimmedWorkerId = workerId.Trim();
-        var runtimeId = request.RuntimeId!.Trim();
-        var results = new SimulationSessionHeartbeatResult?[entries.Length];
-        var bots = developmentBotAuthority.HeartbeatSessions(trimmedWorkerId, runtimeId, entries);
-        var databaseIds = new List<Guid>(entries.Length);
-        var revisions = new Dictionary<Guid, long>();
-        var databaseTokenHashes = new List<string>(entries.Length);
-        for (var index = 0; index < entries.Length; index++)
-        {
-            var entry = entries[index];
-            if (bots.TryGetValue(entry.SimulationSessionId, out var bot))
-            {
-                results[index] = bot;
-                continue;
-            }
-
-            databaseIds.Add(entry.SimulationSessionId);
-            revisions[entry.SimulationSessionId] = entry.BlockRevision;
-            databaseTokenHashes.Add(TokenGenerator.HashToken(entry.SessionToken!.Trim()));
-        }
-
-        var leases = databaseIds.Count == 0
-            ? new Dictionary<Guid, SimulationSessionLeaseResponse>()
-            : await RenewAsync(trimmedWorkerId, runtimeId, databaseIds, databaseTokenHashes, revisions, cancellationToken);
-        var answers = new SimulationSessionHeartbeatResult[entries.Length];
-        for (var index = 0; index < entries.Length; index++)
-        {
-            var simulationSessionId = entries[index].SimulationSessionId;
-            answers[index] = results[index]
-                ?? (leases.TryGetValue(simulationSessionId, out var lease)
-                    ? SimulationSessionHeartbeatResult.Renewed(lease)
-                    : SimulationSessionHeartbeatResult.Refused(simulationSessionId, InvalidSessionError));
-        }
-
-        return ServiceResult<SimulationSessionHeartbeatResponse>.Ok(new SimulationSessionHeartbeatResponse(answers));
-    }
-
-    // Renews the free sessions together, waits for one that something else holds, and tries the
-    // rest together again, so the heartbeat never holds a session while it waits for another one:
-    // a slow operation on one session would otherwise stall the players of the whole batch. A
-    // checkpoint that holds many of the sessions costs one wait, not one per session. After the
-    // renewals committed, the account sessions of the renewed sessions are extended and the
-    // renewed characters' carry states read. A renewed session whose character has no item state
-    // is left out, so it is refused although its lease renewal committed.
-    private async Task<Dictionary<Guid, SimulationSessionLeaseResponse>> RenewAsync(
-        string workerId,
-        string runtimeId,
-        List<Guid> simulationSessionIds,
-        List<string> sessionTokenHashes,
-        Dictionary<Guid, long> revisions,
-        CancellationToken cancellationToken)
-    {
-        (Guid Id, string TokenHash)[] credentials = simulationSessionIds.Zip(sessionTokenHashes).ToArray();
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var refreshed = await RenewLeasesAsync(connection, workerId, runtimeId, credentials, waits: false, cancellationToken);
-        var remaining = Except(credentials, refreshed);
-        while (remaining.Length > 0)
-        {
-            var valid = (await connection.QueryAsync<Guid>(new CommandDefinition(
-                RenewableSessionsSql + ";",
-                RenewableSessions(workerId, runtimeId, remaining),
-                cancellationToken: cancellationToken))).ToHashSet();
-            var held = remaining.Where(entry => valid.Contains(entry.Id)).ToArray();
-            if (held.Length == 0)
-            {
-                break;
-            }
-
-            refreshed.AddRange(await RenewLeasesAsync(connection, workerId, runtimeId, held[..1], waits: true, cancellationToken));
-            remaining = held[1..];
-            if (remaining.Length > 0)
-            {
-                var renewed = await RenewLeasesAsync(connection, workerId, runtimeId, remaining, waits: false, cancellationToken);
-                refreshed.AddRange(renewed);
-                remaining = Except(remaining, renewed);
-            }
-        }
-
-        // Play in the World is activity of the account session. The extension holds no simulation
-        // session lock, so it never waits for a login while it holds what the login takes next.
-        await accountSessionActivity.ExtendAsync(
-            connection,
-            refreshed
-                .Where(row => row.AccountSessionId is not null && row.AccountSessionEnd is null)
-                .Select(row => row.AccountSessionId!.Value)
-                .ToArray(),
-            cancellationToken);
-
-        // The renewed leases committed first, so the carry states read afterwards are at least as
-        // new as the leases.
-        var leases = new Dictionary<Guid, SimulationSessionLeaseResponse>(refreshed.Count);
-        var carryStates = await characterStateProvider.GetManyAsync(
-            connection,
-            refreshed.Select(row => row.CharacterId).ToArray(),
-            cancellationToken);
-        foreach (var row in refreshed)
-        {
-            if (!carryStates.TryGetValue(row.CharacterId, out var carryState))
-            {
-                continue;
-            }
-
-            leases[row.SimulationSessionId] = row.Lease.ToResponse(carryState, released: false) with
-            {
-                LeaseDurationMilliseconds = options.SessionLeaseLifetimeSeconds * 1_000L,
-                BlockRevision = row.BlockRevision,
-                BlockedAccounts = row.BlockRevision > revisions[row.SimulationSessionId] ? (Guid[]?)row.BlockedAccounts : null,
-                ChatMutedUntil = row.ChatMutedUntil,
-                ChatMuteReason = row.ChatMuteReason,
-                AccountSessionEnded = row.AccountSessionEnd is { } end
-                    ? SimulationAccountSessionEndCodes.Of(end)
-                    : null
-            };
-        }
-
-        return leases;
-    }
-
-    private static (Guid Id, string TokenHash)[] Except(
-        (Guid Id, string TokenHash)[] credentials,
-        IEnumerable<HeartbeatRow> renewed)
-    {
-        var renewedIds = renewed.Select(row => row.SimulationSessionId).ToHashSet();
-        return credentials.Where(entry => !renewedIds.Contains(entry.Id)).ToArray();
-    }
-
-    private const string RenewableSessionsSql = """
-        select simulation_session.id
-        from character_simulation_sessions simulation_session
-        join unnest(@SimulationSessionIds::uuid[], @SessionTokenHashes::text[])
-            as requested(id, session_token_hash)
-          on requested.id = simulation_session.id
-         and requested.session_token_hash = simulation_session.session_token_hash
-        where simulation_session.simulation_worker_id = @WorkerId
-          and simulation_session.worker_runtime_id = @WorkerRuntimeId
-          and simulation_session.released_at is null
-          and simulation_session.expires_at > now()
-        """;
-
-    private static object RenewableSessions(
-        string workerId,
-        string runtimeId,
-        IReadOnlyCollection<(Guid Id, string TokenHash)> credentials)
-    {
-        return new
-        {
-            SimulationSessionIds = credentials.Select(entry => entry.Id).ToArray(),
-            SessionTokenHashes = credentials.Select(entry => entry.TokenHash).ToArray(),
-            WorkerId = workerId,
-            WorkerRuntimeId = runtimeId
-        };
-    }
-
-    // Renews leases in a short transaction: one statement locks the sessions and the next renews
-    // them and reads how their account sessions ended. Without waits it leaves out every session
-    // that something else holds. With waits it takes one session, which it checks again in the
-    // version that the holder committed.
-    private async Task<List<HeartbeatRow>> RenewLeasesAsync(
-        NpgsqlConnection connection,
-        string workerId,
-        string runtimeId,
-        IReadOnlyCollection<(Guid Id, string TokenHash)> credentials,
-        bool waits,
-        CancellationToken cancellationToken)
-    {
-        var lockSql = RenewableSessionsSql
-            + "\nfor no key update of simulation_session"
-            + (waits ? ";" : " skip locked;");
-
-        // Runs after the lock, so it reads what a transaction that the lock waited for committed,
-        // such as a new login that replaced the account session, and names that end. The lease
-        // goes on after the account session ended, since the character's body stays in the world
-        // until the worker releases the session. A live session holds its account session, so the
-        // clock never ends it here; an account session that ended without marking its simulation
-        // session is marked here, as a logout or a new login marks it.
-        var renewSql = $"""
-            with refreshed_session as (
-                update character_simulation_sessions
-                set last_heartbeat_at = clock_timestamp(),
-                    expires_at = clock_timestamp() + make_interval(secs => @LeaseLifetimeSeconds),
-                    account_session_ended_at = coalesce(
-                        account_session_ended_at,
-                        case
-                            when {SimulationAccountSessionReferences.IsActiveOrUnbound("character_simulation_sessions.account_session_id")} then null
-                            else clock_timestamp()
-                        end)
-                where character_simulation_sessions.id = any(@LockedSessionIds)
-                returning character_simulation_sessions.id,
-                          character_simulation_sessions.account_id,
-                          character_simulation_sessions.character_id,
-                          character_simulation_sessions.shard_id,
-                          character_simulation_sessions.simulation_worker_id,
-                          character_simulation_sessions.worker_runtime_id,
-                          character_simulation_sessions.expires_at,
-                          character_simulation_sessions.account_session_id,
-                          character_simulation_sessions.account_session_ended_at
-            )
-            select refreshed.id as "SimulationSessionId",
-                   refreshed.character_id as "CharacterId",
-                   refreshed.shard_id as "ShardId",
-                   refreshed.simulation_worker_id as "WorkerId",
-                   refreshed.worker_runtime_id as "WorkerRuntimeId",
-                   refreshed.expires_at as "ExpiresAt",
-                   {SimulationAccountSessionEndSql.Of("refreshed")} as "AccountSessionEnd",
-                   refreshed.account_session_id as "AccountSessionId",
-                   policy.chat_muted_until as "ChatMutedUntil",
-                   policy.chat_mute_reason as "ChatMuteReason",
-                   coalesce(filter.revision, 0) as "BlockRevision",
-                   filter.blocked as "BlockedAccounts"
-            from refreshed_session refreshed
-            join {AccountsSql.ChatPolicy} policy on policy.id = refreshed.account_id
-            left join social_block_filters filter on filter.account_id = refreshed.account_id;
-            """;
-
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        var locked = (await connection.QueryAsync<Guid>(new CommandDefinition(
-            lockSql,
-            RenewableSessions(workerId, runtimeId, credentials),
-            transaction,
-            cancellationToken: cancellationToken))).ToArray();
-        if (locked.Length == 0)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return [];
-        }
-
-        var refreshed = (await connection.QueryAsync<HeartbeatRow>(new CommandDefinition(
-            renewSql,
-            new
-            {
-                LockedSessionIds = locked,
-                LeaseLifetimeSeconds = options.SessionLeaseLifetimeSeconds
-            },
-            transaction,
-            cancellationToken: cancellationToken))).ToList();
-        await transaction.CommitAsync(cancellationToken);
-        return refreshed;
-    }
-
-    private static ServiceResult<SimulationSessionHeartbeatResponse>? ValidateHeartbeat(
-        string workerId,
-        SimulationSessionHeartbeatRequest request)
-    {
-        if (!Identifiers.IsServiceIdentifier(workerId) || !Identifiers.IsServiceIdentifier(request.RuntimeId))
-        {
-            return ServiceResult<SimulationSessionHeartbeatResponse>.BadRequest(
-                "invalid_simulation_worker_identity",
-                "Simulation worker id and runtime id are required.");
-        }
-
-        var entries = request.Sessions;
-        if (entries is null || entries.Length is 0 or > MaximumHeartbeatSessions)
-        {
-            return ServiceResult<SimulationSessionHeartbeatResponse>.BadRequest(
-                InvalidHeartbeatCode,
-                $"A session heartbeat names 1 to {MaximumHeartbeatSessions} simulation sessions.");
-        }
-
-        var sessionIds = new HashSet<Guid>();
-        for (var index = 0; index < entries.Length; index++)
-        {
-            var entry = entries[index];
-            if (entry is null || entry.SimulationSessionId == Guid.Empty)
-            {
-                return ServiceResult<SimulationSessionHeartbeatResponse>.BadRequest(
-                    "invalid_simulation_session_id",
-                    $"Session {index + 1} of the heartbeat names no simulation session.");
-            }
-
-            if (string.IsNullOrWhiteSpace(entry.SessionToken))
-            {
-                return ServiceResult<SimulationSessionHeartbeatResponse>.BadRequest(
-                    "invalid_simulation_session_token",
-                    $"Session {index + 1} of the heartbeat has no simulation session token.");
-            }
-
-            if (!sessionIds.Add(entry.SimulationSessionId))
-            {
-                return ServiceResult<SimulationSessionHeartbeatResponse>.BadRequest(
-                    InvalidHeartbeatCode,
-                    $"The session heartbeat names simulation session {entry.SimulationSessionId} more than once.");
-            }
-        }
-
-        return null;
-    }
-
     // Releases the exact session generation, idempotently. A final state is saved in the same
     // transaction, but only when this release ended the session, so a repeated release or the
     // release of a session that something else ended never writes.
@@ -367,7 +50,7 @@ internal sealed class SimulationSessionService(
                 cancellationToken);
         }
 
-        const string sql = """
+        var sql = $"""
             with released_session as (
                 update character_simulation_sessions
                 set released_at = coalesce(released_at, now())
@@ -376,11 +59,14 @@ internal sealed class SimulationSessionService(
                   and worker_runtime_id = @WorkerRuntimeId
                   and session_token_hash = @SessionTokenHash
                 returning id,
+                          account_id,
                           character_id,
                           shard_id,
                           simulation_worker_id,
                           worker_runtime_id,
                           expires_at
+            ), noted_account as (
+                {SocialAccountChanges.NoteSql("select account_id from released_session")}
             )
             select released.id as "SimulationSessionId",
                    released.character_id as "CharacterId",
@@ -406,23 +92,24 @@ internal sealed class SimulationSessionService(
         return await ReleasedResponseAsync(connection, released, finalStateSaved: false, cancellationToken);
     }
 
-    // How many sessions nothing released although their lease ran out, on a worker runtime that
-    // still answers: a live worker renews or releases every session it holds, so each one is a
-    // session that it failed to let go of. Sessions of a worker that stopped answering are not
-    // counted; their worker's absence says why. One count over the partial index of unreleased
-    // sessions, which holds only the sessions whose lease has not been seen to end by a release.
+    // How many sessions nothing released although they ended, on a worker runtime that still
+    // answers: their lease ran out, or the worker's lists have missed them for longer than two
+    // comparisons take. The heartbeat and the comparison release both, so each one is a session
+    // that they failed to let go of. Sessions of a worker that stopped answering are not counted;
+    // their worker's absence says why.
     public async Task<int> CountExpiredUnreleasedAsync(CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            """
+            $"""
             select count(*)::integer
             from character_simulation_sessions simulation_session
             join simulation_workers worker
               on worker.id = simulation_session.simulation_worker_id
              and worker.runtime_id = simulation_session.worker_runtime_id
             where simulation_session.released_at is null
-              and simulation_session.expires_at <= now()
+              and (simulation_session.missing_since < now() - interval '3 minutes'
+                   or not {SimulationSessionLeaseSql.IsLive("simulation_session")})
               and worker.is_online
               and worker.last_heartbeat_at + make_interval(secs => @HeartbeatTimeoutSeconds) > now();
             """,
@@ -540,7 +227,8 @@ internal sealed class SimulationSessionService(
           and simulation_session.simulation_worker_id = @WorkerId
           and simulation_session.worker_runtime_id = @WorkerRuntimeId
           and simulation_session.released_at is null
-          and simulation_session.expires_at > now()
+          and worker.session_lease_epoch = simulation_session.session_lease_epoch
+          and worker.session_lease_expires_at > now()
           and shard.world_id is not null
           and worker.collision_revision is not null
         """;
@@ -659,6 +347,7 @@ internal sealed class SimulationSessionService(
                 ) previous
                 where simulation_session.id = previous.id
                 returning simulation_session.id as "SimulationSessionId",
+                          simulation_session.account_id as "AccountId",
                           simulation_session.character_id as "CharacterId",
                           simulation_session.shard_id as "ShardId",
                           simulation_session.simulation_worker_id as "WorkerId",
@@ -690,6 +379,11 @@ internal sealed class SimulationSessionService(
             else if (row is { EndedByThisRelease: true })
             {
                 finalStateOutcome = PlacementMetrics.SessionNotActiveOutcome;
+            }
+
+            if (row is { EndedByThisRelease: true })
+            {
+                await SocialAccountChanges.NoteAsync(scope, row.AccountId, cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -807,34 +501,11 @@ internal sealed class SimulationSessionService(
         }
     }
 
-    // A renewed lease with how its account session ended, if it did, and that account session.
-    private sealed record HeartbeatRow(
-        Guid SimulationSessionId,
-        Guid CharacterId,
-        string ShardId,
-        string WorkerId,
-        string WorkerRuntimeId,
-        DateTime ExpiresAt,
-        SimulationAccountSessionEnd? AccountSessionEnd,
-        Guid? AccountSessionId,
-        DateTime? ChatMutedUntil,
-        string? ChatMuteReason,
-        long BlockRevision,
-        Array? BlockedAccounts)
-    {
-        public SessionLeaseRow Lease => new(
-            SimulationSessionId,
-            CharacterId,
-            ShardId,
-            WorkerId,
-            WorkerRuntimeId,
-            ExpiresAt);
-    }
-
     // A released session, whether this release ended it, and the World and collision revision
     // its worker runtime simulated.
     private sealed record ReleasedSessionRow(
         Guid SimulationSessionId,
+        Guid AccountId,
         Guid CharacterId,
         string ShardId,
         string WorkerId,

@@ -44,9 +44,10 @@ public sealed record ConsumedSimulationJoinTicketResponse(
 
     public string? ChatMuteReason { get; init; }
 
-    // The lease duration lets the worker set a deadline on its own clock, so clock
-    // differences between the worker and the database never move the deadline.
-    public long SessionLeaseDurationMilliseconds { get; init; }
+    // The epoch of the worker runtime's session lease that the session lives on, as
+    // SimulationWorkerHeartbeatResponse carries it. Null for a development bot, which GameService
+    // keeps in memory and answers only in the session comparison.
+    public long? SessionLeaseEpoch { get; init; }
 
     // How many times GameService issued the session's token: it grows with every reconnect's
     // consumption of a ticket, which rotates the token, so of two joins of one session the one with
@@ -194,25 +195,63 @@ public sealed record SimulationCharacterState(
     long CarryCapacity,
     IReadOnlyList<SimulationEquippedItem> Equipment);
 
-// The heartbeat of this worker runtime's sessions, each with the token that proves it.
-public sealed record SimulationSessionHeartbeatRequest(
+// The complete list of the sessions this worker runtime holds, each with the token that proves it
+// and what the worker knows about it.
+public sealed record SimulationSessionComparisonRequest(
     string RuntimeId,
-    IReadOnlyList<SimulationSessionHeartbeatEntry> Sessions);
+    IReadOnlyList<SimulationSessionComparisonEntry> Sessions);
 
-public sealed record SimulationSessionHeartbeatEntry(Guid SimulationSessionId, string SessionToken)
+public sealed record SimulationSessionComparisonEntry(Guid SimulationSessionId, string SessionToken)
 {
+    public long ItemStateRevision { get; init; }
+
     public long BlockRevision { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public bool AccountSessionEnded { get; init; }
 }
 
-// One answer per session of the request, in its order.
-public sealed record SimulationSessionHeartbeatResponse(IReadOnlyList<SimulationSessionHeartbeatResult> Sessions);
+// The sessions of the list that the worker must change; a session that agrees is not named.
+public sealed record SimulationSessionComparisonResponse(IReadOnlyList<SimulationSessionDifference> Differences);
 
-// The renewed lease of one session, or GameService's refusal, which means its lease was not
-// renewed.
-public sealed record SimulationSessionHeartbeatResult(
+// Error says that GameService holds no such session. Otherwise Facts and ItemState hold what
+// differs.
+public sealed record SimulationSessionDifference(Guid SimulationSessionId)
+{
+    public SimulationWorkerErrorResponse? Error { get; init; }
+
+    public SimulationSessionFacts? Facts { get; init; }
+
+    public SimulationSessionItemState? ItemState { get; init; }
+}
+
+public sealed record SimulationSessionItemState(
+    long ItemStateRevision,
+    long CarriedWeight,
+    long CarryCapacity,
+    IReadOnlyList<SimulationEquippedItem> Equipment);
+
+// What GameService decides about a session and the worker cannot see itself.
+public sealed record SimulationSessionFacts(
+    // The code for how the session's account session ended, account_session_replaced or
+    // account_session_ended, or null while it is valid. The session goes on for the body.
+    string? AccountSessionEnded,
+    DateTime? ChatMutedUntil,
+    string? ChatMuteReason,
+    long BlockRevision,
+    // Null when the worker already has this revision.
+    Guid[]? BlockedAccounts);
+
+// The current facts of one generation of a session, which GameService repeats with every registry
+// heartbeat until the worker confirms the revision.
+public sealed record SimulationSessionChange(
     Guid SimulationSessionId,
-    SimulationSessionLeaseResponse? Lease,
-    SimulationWorkerErrorResponse? Error);
+    long Revision,
+    long SessionGeneration,
+    SimulationSessionFacts Facts);
+
+public sealed record SimulationSessionChangeConfirmation(Guid SimulationSessionId, long Revision);
 
 public sealed record SimulationSessionLeaseResponse(
     Guid SimulationSessionId,
@@ -226,27 +265,11 @@ public sealed record SimulationSessionLeaseResponse(
     long CarryCapacity,
     bool Released)
 {
-    // The lease duration lets the worker set a deadline on its own clock, so clock
-    // differences between the worker and the database never move the deadline.
-    public long LeaseDurationMilliseconds { get; init; }
-
     // What the character has equipped at ItemStateRevision.
     public IReadOnlyList<SimulationEquippedItem> Equipment { get; init; } = [];
 
     // Whether a release stored the final state it carried.
     public bool FinalStateSaved { get; init; }
-
-    // A heartbeat's code for how the session's account session ended, account_session_replaced or
-    // account_session_ended, or null while it is valid. The session goes on for the body.
-    public string? AccountSessionEnded { get; init; }
-
-    public long BlockRevision { get; init; }
-
-    public Guid[]? BlockedAccounts { get; init; }
-
-    public DateTime? ChatMutedUntil { get; init; }
-
-    public string? ChatMuteReason { get; init; }
 }
 
 // VendorProfileId is the vendor profile of the validated vendor capability, or null.
@@ -599,9 +622,16 @@ public sealed record SimulationWorkerHeartbeatResponse(
     string AbilityCatalogRevision,
     DateTime LastHeartbeatAt,
     DateTime OnlineUntil,
-    // The lease that every simulation session of this Shard gets from a join and from each
-    // session heartbeat, so the worker can check it against its own timing settings.
-    int SessionLeaseSeconds);
+    // How long the one lease that all the runtime's simulation sessions live on lasts from this
+    // heartbeat, which renewed it.
+    int SessionLeaseSeconds,
+    // Which lease that is. A lease that ran out is never renewed: GameService released its
+    // sessions and granted the next epoch, so every session of an earlier epoch is over.
+    long SessionLeaseEpoch)
+{
+    // What changed for the runtime's sessions and the worker has not confirmed, the oldest first.
+    public IReadOnlyList<SimulationSessionChange> SessionChanges { get; init; } = [];
+}
 
 public sealed record SimulationWorkerHeartbeatRequest(
     string FleetId,
@@ -622,7 +652,11 @@ public sealed record SimulationWorkerHeartbeatRequest(
     string AbilityCatalogRevision,
     // ServiceContract.Version of the worker; GameService refuses a heartbeat of another version.
     int ServiceContractVersion,
-    int? CompatibleProtocolVersion = null);
+    int? CompatibleProtocolVersion = null)
+{
+    // The session changes of earlier answers that the worker applied.
+    public IReadOnlyList<SimulationSessionChangeConfirmation>? ConfirmedSessionChanges { get; init; }
+}
 
 public sealed record SimulationWorkerOfflineRequest(string RuntimeId);
 

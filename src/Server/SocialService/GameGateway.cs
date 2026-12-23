@@ -25,6 +25,12 @@ internal sealed class GameGateway(HttpClient http)
         return await ReadAsync<SocialAccount[]>(response, ct);
     }
 
+    public async Task<SocialChanges> ChangesAsync(SocialAccountChange[] confirmed, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("changes", new SocialChangesRequest(confirmed), ct);
+        return await ReadAsync<SocialChanges>(response, ct);
+    }
+
     public async Task<bool> PublishAsync(BlockFilter filter, CancellationToken ct)
     {
         using var response = await http.PostAsJsonAsync("filters", filter, ct);

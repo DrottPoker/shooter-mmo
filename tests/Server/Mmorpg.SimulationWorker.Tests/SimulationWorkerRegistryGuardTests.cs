@@ -24,7 +24,7 @@ public sealed class SimulationWorkerRegistryGuardTests
 
     // The first answer shows what GameService grants. A registry lease that is shorter than a heartbeat
     // interval and its call, or a session lease shorter than an outage that the worker tolerates and
-    // the round that renews it, can never work, so the worker stops before it plays anyone, with one
+    // the heartbeat that renews it, can never work, so the worker stops before it plays anyone, with one
     // message that names the settings of both sides.
     [Theory]
     [InlineData(2, 150, "registry lease of 2 s (Simulation:WorkerHeartbeatTimeoutSeconds)", "SimulationWorker:RegistryHeartbeatSeconds")]
@@ -44,6 +44,29 @@ public sealed class SimulationWorkerRegistryGuardTests
         Assert.Contains(workerSetting, message, StringComparison.Ordinal);
         Assert.False(harness.Lease.IsValid, "A worker that cannot work with these leases must not accept joins.");
         Assert.True(harness.Lifetime.ApplicationStopping.IsCancellationRequested);
+    }
+
+    // The smallest session lease outlasts the outage tolerance of 120 seconds, the second until the
+    // outage monitor looks, the retry, and the call of two seconds. How often the worker compares its
+    // sessions does not count, since the registry heartbeat renews the lease.
+    [Theory]
+    [InlineData(123, false)]
+    [InlineData(124, true)]
+    public async Task TheSmallestSessionLeaseCoversTheOutageToleranceAndTheHeartbeatThatRenewsIt(
+        int sessionSeconds,
+        bool accepted)
+    {
+        var harness = new Harness(new LeaseAnswer(30, sessionSeconds));
+        await harness.StartAsync();
+
+        await harness.WaitForHeartbeatsAsync(1);
+        Harness.WaitUntil(
+            () => harness.Lease.IsValid || harness.Lifetime.ApplicationStopping.IsCancellationRequested,
+            "The worker neither accepted nor refused the first answer.");
+
+        Assert.Equal(accepted, harness.Lease.IsValid);
+        Assert.Equal(accepted, !harness.Lifetime.ApplicationStopping.IsCancellationRequested);
+        await harness.Service.StopAsync(CancellationToken.None);
     }
 
     [Fact]
@@ -77,7 +100,7 @@ public sealed class SimulationWorkerRegistryGuardTests
     public async Task LeasesThatFitAreAcceptedAndCheckedOnlyAtTheFirstAnswer()
     {
         // The first answer fits. Later answers grant less, as a GameService that restarted with other
-        // settings would; a running worker is not stopped for it, and its joins check the session lease.
+        // settings would; a running worker is not stopped for it.
         var answer = new LeaseAnswer(30, 150);
         var harness = new Harness(answer);
         await harness.StartAsync();
@@ -318,7 +341,8 @@ public sealed class SimulationWorkerRegistryGuardTests
                     heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(RegistrySeconds),
-                    SessionSeconds))
+                    SessionSeconds,
+                    1))
             };
         }
     }

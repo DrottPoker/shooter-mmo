@@ -172,7 +172,7 @@ and operations.
 - World, Fleet, Node, Shard, SimulationWorker, and SimulationAssignment records.
 - Worker heartbeats, online status, capacity, runtime fencing, and failover.
 - Capacity-aware shard placement and short-lived join tickets.
-- Global simulation-session leases.
+- Simulation sessions, with one lease for all sessions of a worker runtime.
 - Transactional item catalog mirroring, the constrained durable item schema,
   and complete empty character item-state bootstrap.
 - Quest catalog mirroring, every character's quest log, and the quest commands,
@@ -238,8 +238,8 @@ ASP.NET. LiteNetLib owns its UDP endpoint. It owns:
   headroom, and low-cardinality realtime metrics.
 - Server-side population gauges that distinguish real players, synthetic bots,
   and unauthenticated peers without extending the gameplay protocol.
-- One batched session heartbeat per interval that renews the leases of all its
-  sessions, with a retry within the interval.
+- One lease for all its sessions, which the registry heartbeat renews, and a
+  comparison of its session list with GameService once a minute.
 - Live world actors: identity, spawn lifecycle, interaction authority,
   capability dispatch, Mob brains, resource node charges, and gathering timing.
 - Server-authoritative combat: health, mana, targets, attack timing,
@@ -611,7 +611,7 @@ session of an answer that says it cannot go on, except for an answer that says
 the account session ended, which only ends the connection of the peer that
 plays the session and records the end in the session store, so a body stays
 as it is. The supervisor ends the connection of a peer whose session the store
-marks that way, which the session heartbeat does when GameService names the
+marks that way, which the registry heartbeat does when its answer names the
 end. The session unit, `SessionFeature`, registers the leave route, the
 `LingeringBodyTimer` tick phase, and the step that clears the bodies at
 shutdown. Combat registers the connection-ended hook, which drops
@@ -640,7 +640,7 @@ store.
 #### Hosted Services And Stop Order
 
 `SimulationWorkerHostedServices` registers the hosted services in their start
-order: `RealtimeSimulationService`, `SimulationSessionHeartbeatService`,
+order: `RealtimeSimulationService`, `SimulationSessionComparisonService`,
 `SimulationWorkerHeartbeatService`, `GameServiceOutageMonitor`,
 `DurableCorpseRestorationService`, `RealtimeMetricsReporterService`, and
 `SimulationWorkerHealthFileService`, which writes the file that a container
@@ -681,7 +681,7 @@ order:
 2. The metrics reporter, corpse restoration, and the outage monitor stop.
 3. The worker heartbeat clears the registration lease and marks the runtime
    offline through `/offline`.
-4. The session heartbeat releases every local session.
+4. The session comparison service releases every local session.
 
 The steps that call GameService each may spend a call timeout, so the host's
 shutdown timeout is a setting of the worker, `SimulationWorker:ShutdownTimeoutSeconds`,
@@ -1347,8 +1347,9 @@ Heartbeat processing is transactional:
 SimulationWorker renews a local registration lease from successful heartbeat
 responses. The local lease runs from the moment the heartbeat request was sent,
 minus a safety margin of at most one second, so it always ends before the
-database lease. Simulation session leases work the same way: GameService
-returns the lease duration, and the worker keeps each session's lease as the
+database lease. The [session lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker),
+which holds all simulation sessions of the runtime, works the same way: the same
+answer returns its duration, and the worker keeps it as the
 monotonic timestamp of the request's send time plus that duration, so neither
 clock differences between hosts nor a step of the host's own wall clock extends
 or cuts short a lease. The local registration lease means that
@@ -1367,9 +1368,9 @@ is alive. The lease ends, GameService takes the Shard offline by the rules above
 and durable actions pause until the worker registers again, which it does with
 its next heartbeat once the loop ticks. GameService renews the same runtime
 however long it was gone, so a hang of any length that no other runtime followed
-loses no assignment, and the sessions that the worker holds stay as they are,
-those whose own lease ran out meanwhile excepted, which the session heartbeat
-refuses and ends like any refused session. The worker never stops itself for a
+loses no assignment. The sessions that the worker holds stay as they are while
+their lease lasts. When it ran out meanwhile, the heartbeat releases them all and
+starts a new lease, and the worker ends them. The worker never stops itself for a
 hung loop, and the outage monitor does not count a silence that it chose.
 
 The end of the local lease does not stop the worker. The worker plays on
@@ -1396,7 +1397,7 @@ durable operation is fenced by the runtime id in GameService, so the old
 runtime's operations are refused; a join needs a ticket for the registered
 runtime, so nobody new joins the old one; and the old runtime's players lose
 only what was not saved, their position and vitals since the last checkpoint.
-Simulation session leases, 150 seconds by default, outlast the tolerance, so a
+The session lease, 150 seconds by default, outlasts the tolerance, so a
 worker that comes back within it still holds every session.
 
 Known limit: two live runtimes of one worker id are ordered by the start time
@@ -1431,14 +1432,15 @@ A later login replaces the prior account session in one transaction, consumes
 its tickets, and marks its active simulation sessions instead of releasing
 them, so the character's body stays in the world its full time. Logout and
 manual revocation perform the same dependent cleanup with distinct reason
-codes, and the session heartbeat marks a session whose account session ended
+codes, and the session comparison marks a session whose account session ended
 without such a transaction. A marked session runs only the body's own work: its death, its spent
 arrows, its Mob kill credits, the reads they need, checkpoints, and the
 release. GameService refuses everything a client asks for on it with `401` and
-`account_session_replaced` or `account_session_ended`, and its heartbeat names
+`account_session_replaced` or `account_session_ended`, and the answer to the
+worker's next registry heartbeat names
 the same code. The worker then ends the connection that still plays the
 session, which therefore holds the old account session no longer than one
-session heartbeat, or one refused operation. Only a reconnect ticket of a new,
+registry heartbeat, or one refused operation. Only a reconnect ticket of a new,
 valid account session clears the mark, as
 [Account Session End](SERVICE_FEATURES.md#account-session-end) describes.
 
@@ -1724,7 +1726,8 @@ comes back to it:
 4. Static and dynamic collision plus carry-state speed rules run through the
    shared simulation. Both server and Unity use the exact committed item-state
    revision, weight, capacity, and fixed-point multiplier.
-5. Session heartbeat advances carry state monotonically. SimulationWorker sends
+5. Committed item results advance carry state monotonically, and the session
+   comparison repairs one that was lost. SimulationWorker sends
    a reliable carry-state update before the newer state affects local movement.
 6. Interest management determines which entities each connection can observe.
 7. SimulationWorker sends visible authoritative states at its snapshot rate.
