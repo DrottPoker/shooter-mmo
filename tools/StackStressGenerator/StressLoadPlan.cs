@@ -645,7 +645,7 @@ public sealed record StressLoadPlan(
             ]);
         }
 
-        var stop = StressGameServicePlan.AddStop(request, runFolder, arguments);
+        var stop = StressGameServicePlan.AddStop(request, runFolder, workingDirectory, arguments, gameServiceEnvironment);
         Merge(workerEnvironment, scenario.WorkerSettings, "workerSettings", scenario.Name);
         RequireSteadyWorkerIntervals(
             scenario.Name,
@@ -779,14 +779,7 @@ public sealed record StressLoadPlan(
         StressLoadScenario scenario,
         string workingDirectory)
     {
-        var path = Path.Combine(
-            Mmorpg.WorldData.Content.ContentLayout.FindRepositoryRoot(workingDirectory),
-            "src",
-            "Server",
-            "GameService",
-            "Config",
-            "appsettings.json");
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        using var document = GameServiceSettings(workingDirectory);
         var root = document.RootElement;
         var pool = Setting(scenario, "Database__MaximumPoolSize")
             ?? root.GetProperty("Database").GetProperty("MaximumPoolSize").GetInt32();
@@ -803,6 +796,18 @@ public sealed record StressLoadPlan(
         var interval = Setting(scenario, "Retention__IntervalSeconds")
             ?? root.GetProperty("Retention").GetProperty("IntervalSeconds").GetInt32();
         return (pool, timeout, (int)Math.Ceiling(window.TotalSeconds), interval);
+    }
+
+    // The settings that GameService runs with outside development.
+    internal static JsonDocument GameServiceSettings(string workingDirectory)
+    {
+        return JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            Mmorpg.WorldData.Content.ContentLayout.FindRepositoryRoot(workingDirectory),
+            "src",
+            "Server",
+            "GameService",
+            "Config",
+            "appsettings.json")));
     }
 
     private static int? Setting(StressLoadScenario scenario, string name)

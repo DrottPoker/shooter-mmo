@@ -617,7 +617,10 @@ load:
 - With `-StopGameService` the generator asks for the stop 20 s into the steady
   interval. The script then stops the first process, `orderly` with `Ctrl+C` or
   `kill` at once, and starts it again 20 s later with the same settings. The
-  steady interval must last 70 s or more, so that the return is measured too.
+  steady interval must last 70 s or more, so that the return is measured too. An
+  orderly stop waits out the [drain](SERVICE_FEATURES.md#orderly-shutdown) of a
+  deployment, which development leaves out, so the process is really away for
+  about 10 s of the 20.
 - The numbers of GameService's processor time, memory and threads are the sum of
   its processes. A stop makes them dip and climb, which can fail
   `process_memory_growth` in a run of ten minutes or more.

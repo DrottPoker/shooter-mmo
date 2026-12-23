@@ -97,7 +97,7 @@ public static class ShardsLoadPlan
             arguments.Add(option.Value.ToString(CultureInfo.InvariantCulture));
         }
 
-        var stop = StressGameServicePlan.AddStop(request, runFolder, arguments);
+        var stop = StressGameServicePlan.AddStop(request, runFolder, workingDirectory, arguments, gameServiceEnvironment);
         arguments.AddRange(
         [
             "--output", reportPath,

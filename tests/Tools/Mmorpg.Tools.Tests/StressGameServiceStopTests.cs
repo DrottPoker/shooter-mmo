@@ -105,12 +105,17 @@ public sealed class StressGameServiceStopTests : IDisposable
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ASteadyIntervalOfSeventySecondsHoldsAStop()
+    // Development stops without a drain, and a deployment never does.
+    [Theory]
+    [InlineData("shards-smoke")]
+    [InlineData("playing-smoke")]
+    public void AnOrderlyStopDrainsAsInADeployment(string scenario)
     {
-        var plan = Plan("shards-smoke", "--game-services", "2", "--stop-game-service", "orderly", "--duration-seconds", "70");
+        var plan = Plan(scenario, "--game-services", "2", "--stop-game-service", "orderly", "--duration-seconds", "70");
 
         Assert.Equal(StressGameServiceStopKind.Orderly, Options(plan).GameServiceStop!.Kind);
+        Assert.InRange(int.Parse(plan.GameServiceEnvironment["Http__ShutdownDrainSeconds"], CultureInfo.InvariantCulture), 5, 15);
+        Assert.DoesNotContain("Http__ShutdownDrainSeconds", Plan(scenario).GameServiceEnvironment.Keys);
     }
 
     // A benchmark compares runs of one GameService, and so does a baseline.

@@ -23,6 +23,7 @@ internal static class StressGameServicePlan
     public const int MaximumProcesses = 4;
     public const string FirstName = "game-service";
     public const string RestartedName = "game-service-restarted";
+    public const string ShutdownDrainSetting = "Http__ShutdownDrainSeconds";
 
     // The outage names its restarted GameService game-service-2, so the others have a longer name.
     public static string ProcessName(int number)
@@ -86,12 +87,26 @@ internal static class StressGameServicePlan
         return string.Join(ServiceAddresses.Separator, Processes(count).Select(process => process.Url));
     }
 
-    // Adds the stop to the generator's arguments, or does nothing without one.
-    public static StressGameServiceStopPlan? AddStop(StressLoadPlanRequest request, string runFolder, List<string> arguments)
+    // Adds the stop to the generator's arguments and GameService's settings, or does nothing
+    // without one.
+    public static StressGameServiceStopPlan? AddStop(
+        StressLoadPlanRequest request,
+        string runFolder,
+        string workingDirectory,
+        List<string> arguments,
+        Dictionary<string, string> gameServiceEnvironment)
     {
         if (request.StopGameService is not { } kind)
         {
             return null;
+        }
+
+        if (kind == StressGameServiceStopKind.Orderly)
+        {
+            // Development stops without a drain, so the run would measure a stop that no deployment makes.
+            using var settings = StressLoadPlan.GameServiceSettings(workingDirectory);
+            gameServiceEnvironment[ShutdownDrainSetting] = settings.RootElement
+                .GetProperty("Http").GetProperty("ShutdownDrainSeconds").GetInt32().ToString(CultureInfo.InvariantCulture);
         }
 
         var options = new StressGameServiceStopOptions(
