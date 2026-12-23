@@ -188,7 +188,9 @@ The client calls the first process only, so with that one stopped the World
 goes on, while logins and character select wait for it. The second one belongs to
 the stack until it is stopped, and Status and Stop include it. The
 [development bots](ACTIVE_SIMULATION_BOTS.md) need a single GameService, so the
-stack turns them off for two, whatever `.env` says.
+stack turns them off for two, whatever `.env` says. Each of the two still answers
+for 5 seconds after a stop, as in a deployment, so its callers move to the other
+one first.
 
 See [Stop The Services](#stop-the-services) before switching to manual
 processes or restarting after changes to GameService or the workers.

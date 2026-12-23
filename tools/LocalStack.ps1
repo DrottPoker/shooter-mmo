@@ -106,6 +106,8 @@ function Start-LocalService($Service) {
             $environment.Social__GameServiceBaseUrl = $gameUrls -join ";"
             # The development bots live in the memory of one process, so GameService refuses them.
             $environment.DevelopmentSimulationBots__Enabled = "false"
+            # As in a deployment, a stopping process still answers until the callers have noticed.
+            $environment.Http__ShutdownDrainSeconds = "5"
         }
         if ($name -eq "StressArena") {
             $profiles = Get-Content "$project/Properties/launchSettings.json" -Raw | ConvertFrom-Json

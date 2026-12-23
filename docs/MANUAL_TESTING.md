@@ -836,7 +836,9 @@ the World of `Local Shard 1` in the Editor with a character that has items:
    GameService again.
 
 Expected result: in every step the character stays in the World, and items, loot,
-trades and quests work without a pause or a message. The worker's log in
+trades and quests work without a message. A stop is not felt at all. After a kill
+one action can take 2 to 3 seconds, because Windows needs two to report that
+nobody listens on a port any more. The worker's log in
 `artifacts/local-stack` says that GameService at that address is stopping or not
 reachable and later that it is ready again, and never `items, trade, and quests
 are paused`. While the first process is away the client's own calls, such as a
