@@ -184,6 +184,12 @@ public sealed class BenchmarkEvidenceTests : IDisposable
         Assert.Equal((Verdict.Failed, true), (fewer.Verdict, fewer.Unfinished));
         Assert.DoesNotContain("item_move_p95_ms", fewer.Values.Keys);
         Assert.Equal(0, ScoreShards(fewer).Score);
+
+        // Nobody in at all is the same failure, not a sample to measure again.
+        var nobody = ReadShards(measured: new() { [ShardsQualityRules.UnexpectedCallFailures] = 10_000 }, failures: 10_000,
+            missing: ShardsWorkload.Bots, unmeasured: ShardsQualityRules.SendLateness);
+        Assert.Equal((Verdict.Failed, true), (nobody.Verdict, nobody.Unfinished));
+        Assert.Equal(0, ScoreShards(nobody).Score);
     }
 
     [Theory]
@@ -197,6 +203,8 @@ public sealed class BenchmarkEvidenceTests : IDisposable
 
     private BenchmarkTask ShardsTask => suite.Definition.Tasks.Single(t => t.Id == "server.shards-5x2000") with { Repetitions = 1 };
 
+    private Workload ShardsWorkload => suite.Workloads[ShardsTask.Id];
+
     private TaskScore ScoreShards(Observation observation)
     {
         var one = suite with { Definition = suite.Definition with { Tasks = [ShardsTask] } };
@@ -204,10 +212,11 @@ public sealed class BenchmarkEvidenceTests : IDisposable
     }
 
     // Reads the files that a run of the task leaves. The rules that are not named measured 0.
-    private Observation ReadShards(Dictionary<string, double>? measured = null, int failures = 0, int missing = 0)
+    private Observation ReadShards(Dictionary<string, double>? measured = null, int failures = 0, int missing = 0,
+        string? unmeasured = null)
     {
         var task = ShardsTask;
-        var workload = suite.Workloads[task.Id];
+        var workload = ShardsWorkload;
         double Value(string rule) => measured?.GetValueOrDefault(rule) ?? 0;
         double Limit(string rule) => rule == ShardsQualityRules.SendLateness ? 16.67 : 0;
         object Call(double p95, double p99) => new
@@ -232,7 +241,7 @@ public sealed class BenchmarkEvidenceTests : IDisposable
                 rule = r.Key,
                 unit = r.Value.Unit,
                 limit = Limit(r.Key),
-                measured = Value(r.Key),
+                measured = r.Key == unmeasured ? (double?)null : Value(r.Key),
                 passed = Value(r.Key) <= Limit(r.Key)
             })
         });

@@ -13,6 +13,7 @@ public static class ShardsCallKind
     public const string Kit = "kit";
     public const string JoinTicket = "join_ticket";
     public const string JoinConsume = "join_consume";
+    public const string QuestLogRead = "quest_log_read";
     public const string SessionCheck = "session_check";
     public const string ItemMove = "item_move";
     public const string MobLootGrant = "mob_loot_grant";
@@ -22,7 +23,7 @@ public static class ShardsCallKind
 
     public static readonly IReadOnlyList<string> All =
     [
-        RegistryHeartbeat, SessionHeartbeat, Checkpoint, CharacterCreate, Kit, JoinTicket, JoinConsume,
+        RegistryHeartbeat, SessionHeartbeat, Checkpoint, CharacterCreate, Kit, JoinTicket, JoinConsume, QuestLogRead,
         SessionCheck, ItemMove, MobLootGrant, ItemStateRead, SessionRelease, WorkerOffline
     ];
 }

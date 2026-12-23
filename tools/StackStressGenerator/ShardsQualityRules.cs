@@ -60,6 +60,12 @@ public static class ShardsQualityRules
     // offer the planned load, so the run measured something else.
     private static StressQualityBoundary.Measurement MeasureLateness(ShardsRunSummary shards)
     {
+        // GameService let nobody in, so nothing was due. The run failed; the generator did not.
+        if (shards.JoinedPlayers == 0 && shards.NeverSentCalls == 0)
+        {
+            return StressQualityBoundary.Measurement.Skip("no player joined, so there was no steady interval");
+        }
+
         if (shards.NeverSentCalls > 0)
         {
             return StressQualityBoundary.Measurement.Missing(string.Create(

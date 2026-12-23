@@ -86,6 +86,10 @@ internal sealed class ShardsPlay(
             && await calls.RunAsync(
                 ShardsCallKind.JoinConsume,
                 token => player.Shard.ConsumeJoinTicketAsync(ticket!, player, token),
+                cancellationToken)
+            && await calls.RunAsync(
+                ShardsCallKind.QuestLogRead,
+                token => player.Shard.ReadQuestLogAsync(player.Session!, token),
                 cancellationToken);
         if (joined)
         {

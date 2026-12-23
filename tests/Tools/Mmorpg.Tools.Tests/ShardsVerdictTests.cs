@@ -103,6 +103,21 @@ public sealed class ShardsVerdictTests
         Assert.False(Report(Shards() with { ReleasedPlayers = 99 }).PassedOwnChecks());
     }
 
+    // Refusing everybody is GameService's failure, not a run that could not measure.
+    [Fact]
+    public void ARunThatNobodyCouldJoinFailsAndIsValid()
+    {
+        var report = Report(Shards() with { JoinedPlayers = 0, ReleasedPlayers = 0, SendLateness = null });
+        var verdict = Boundary().Evaluate(report);
+
+        Assert.True(verdict.Valid);
+        Assert.False(report.PassedOwnChecks());
+        Assert.Null(Rule(verdict, ShardsQualityRules.SendLateness).Measured);
+        // With players in the World a missing measurement still says that nothing was measured.
+        Assert.False(Boundary().Evaluate(Report(Shards() with { SendLateness = null })).Valid);
+        Assert.False(Boundary().Evaluate(Report(Shards() with { JoinedPlayers = 0, NeverSentCalls = 1 })).Valid);
+    }
+
     [Fact]
     public void TheSummaryHoldsEveryCallAndItsKeyNumbers()
     {

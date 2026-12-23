@@ -123,6 +123,23 @@ internal sealed class ShardsSyntheticShard : IDisposable
         return null;
     }
 
+    // The worker reads the quest log of every joining player, whatever its World does with it.
+    public async Task<string?> ReadQuestLogAsync(ShardsSession session, CancellationToken cancellationToken)
+    {
+        var result = await Client.ReadSimulationQuestLogAsync(
+            session.Id,
+            new SimulationQuestLogRequest(
+                session.AccountId,
+                session.CharacterId,
+                WorkerId,
+                RuntimeId,
+                ShardId,
+                session.Token,
+                revisions.Quests),
+            cancellationToken);
+        return result.Error?.Code;
+    }
+
     public async Task<bool> ReleaseAsync(ShardsSession session, CancellationToken cancellationToken)
     {
         var state = State(session);

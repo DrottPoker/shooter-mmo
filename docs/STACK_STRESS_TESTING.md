@@ -289,7 +289,7 @@ limit. The generator then:
 | `session_heartbeat` | worker | `SimulationSessionHeartbeatSeconds`, in the worker's batches and concurrency |
 | `checkpoint` | worker | `CharacterCheckpointSeconds`, with every character of the Shard |
 | `character_create`, `kit` | client | Once per player, before the ramp |
-| `join_ticket`, `join_consume` | client, worker | Once per player, in the ramp |
+| `join_ticket`, `join_consume`, `quest_log_read` | client, worker, worker | Once per player, in the ramp |
 | `session_check` | client | Every `sessionCheckIntervalSeconds`, each player at its own offset |
 | `item_move`, `mob_loot_grant` | worker | At random times with the scenario's average rate. A player has one item operation open at a time |
 | `item_state_read` | client | At random times, and after an item operation whose outcome is unknown |
@@ -299,7 +299,9 @@ The worker's calls go through the worker's own `GameServiceClient`, and its
 intervals, batches and timeouts are read from its checked-in
 `Config/appsettings.json`, so a change there changes this load too. The same
 seed gives the same schedule. The mode sends nothing that a World decides:
-quests, vendors, deaths, and corpses are not in it.
+quest actions, vendors, deaths, and corpses are not in it. A failed call is
+not sent again, while a worker repeats a failed heartbeat or release, so a run
+that already fails offers somewhat less than real workers would.
 
 **Open loop.** Every call has a time when it is due, whatever the earlier ones
 do, so a slow GameService meets the same load. Response time counts from when
@@ -309,6 +311,8 @@ the steady interval; failures count over the whole run. A call without an
 answer when the run ends is a failure of its kind, with the code `unanswered`.
 A failed call counts with at least 5 seconds, as long as a worker waits, so
 refusing players at once never looks faster than serving them.
+On Windows the generator runs at high priority, because it stands for machines
+that do not share a processor with GameService. It needs less than one.
 
 **Evidence.** `shards` in `generator-report.json` and in `summary.json` has
 the calls, failures, failure codes, p50, p95, p99 and maximum of every kind,
@@ -3134,10 +3138,10 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     With 10,000 players in 5 Shards on 2026-12-23 nothing failed, but the
     slowest item moves waited: p95 505 and 1,776 ms and p99 837 and 2,095 ms
     in two runs of 60 seconds, against p95 36 and 81 ms and p99 48 and 177 ms
-    with 5,000 players. That is the edge on this computer: three runs of 180
-    seconds were disturbed by other programs that used 2 to 3 processors on
-    average. One lost nothing, with p95 1,167 ms, and the others lost 1,213 and
-    94,624 calls. Joining towards 20,000, the queue grew without end from
+    with 5,000 players. That is the edge on this computer: of four runs of 180
+    seconds, while other programs used 1.3 to 3 processors on average, one lost
+    nothing, with p95 1,167 ms, and the others lost 1,213, 78,794 and 94,624
+    calls. Joining towards 20,000, the queue grew without end from
     about 9,000 players and the first calls failed near 13,000. 15,734 joined,
     73,184 calls failed, and 6,196 sessions were not renewed, because session
     heartbeats wait for the same connections. No item was lost or duplicated.

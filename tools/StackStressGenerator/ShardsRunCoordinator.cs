@@ -43,6 +43,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
         using var gameServiceProcess = options.GameServiceProcessId is { } processId
             ? StressProcessSampler.AttachById(processId, StressProcessSampler.GameServiceProcessName)
             : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
+        PutGeneratorFirst();
         using var generatorProcess = StressProcessSampler.AttachCurrent();
         await postgres.InitializeAsync(cancellationToken);
         gameServiceProcess?.Sample();
@@ -98,7 +99,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
             await WhileHealthyAsync(Task.Delay(RemainingUntil(steadyEnd), stop.Token));
 
             // Before anything else, so the leases are what the steady interval left.
-            var lost = await FindLostLeasesAsync(database, cancellationToken);
+            var notRenewed = await FindLeasesNotRenewedAsync(database, cancellationToken);
             await WhileSamplersWaitAsync(
                 () =>
                 {
@@ -113,6 +114,8 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
             await DrainAsync(schedule, cancellationToken);
             await stop.CancelAsync();
             calls.Close(schedule.Stop());
+            // After the drain, so the answers of the last heartbeats count too.
+            var refused = shards.SelectMany(shard => shard.RefusedLeases).ToHashSet();
             await sampling;
             gameServiceProcess?.Sample();
             generatorProcess.Sample();
@@ -144,9 +147,10 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
                     released,
                     calls.Capture())
                 {
-                    LostLeases = lost.All,
-                    LeasesRefused = lost.Refused,
-                    LeasesNotRenewed = lost.NotRenewed,
+                    // A session that both name is lost once.
+                    LostLeases = refused.Union(notRenewed).Count(),
+                    LeasesRefused = refused.Count,
+                    LeasesNotRenewed = notRenewed.Count,
                     SendLateness = lateness,
                     NeverSentCalls = neverSent
                 }) with
@@ -275,18 +279,27 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options)
         }
     }
 
-    // What the heartbeats were told and what PostgreSQL holds, each session once.
-    private async Task<(int All, int Refused, int NotRenewed)> FindLostLeasesAsync(
+    // The generator stands for machines that do not share a processor with GameService and
+    // PostgreSQL, so it sends on time also when they use the whole computer. It needs less than
+    // one processor. Elsewhere than on Windows this takes rights that a test does not have.
+    private static void PutGeneratorFirst()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using var process = Process.GetCurrentProcess();
+            process.PriorityClass = ProcessPriorityClass.High;
+        }
+    }
+
+    private async Task<IReadOnlyCollection<Guid>> FindLeasesNotRenewedAsync(
         ShardsDatabase database,
         CancellationToken cancellationToken)
     {
         var worker = ShardsWorkerSettings.Create(ShardsWorkerSettings.DefaultPath, 1, options);
-        var refused = shards.SelectMany(shard => shard.RefusedLeases).ToHashSet();
-        var notRenewed = await database.FindLostLeasesAsync(
+        return await database.FindLostLeasesAsync(
             shards.SelectMany(shard => shard.Sessions).Select(session => session.Id).ToArray(),
             LongestWithoutRenewal(worker.SimulationSessionHeartbeatInterval, worker.GameServiceTimeout),
             cancellationToken);
-        return (refused.Union(notRenewed).Count(), refused.Count, notRenewed.Count);
     }
 
     // Two rounds in a row that renewed nothing, with the longest a renewal itself may take.
