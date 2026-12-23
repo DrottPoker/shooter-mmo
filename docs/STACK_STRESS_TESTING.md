@@ -3172,24 +3172,24 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     percent fewer calls, so the connections have room for a slow moment. Measured
     on 2026-12-23, in turns, for 60 seconds:
 
-    | Players | Code | Joined | Failed calls | Calls per second | Item move p50 | p95 | p99 |
-    | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-    | 10,000 | Before | 10,000 | 0 | 2,586 | 9.9 ms | 24 ms | 87 ms |
-    | 10,000 | Before | 10,000 | 396 | 2,593 | 8.4 ms | 1,224 ms | 2,728 ms |
-    | 10,000 | After | 10,000 | 0 | 582 | 9.9 ms | 99 ms | 236 ms |
-    | 10,000 | After | 10,000 | 0 | 582 | 8.1 ms | 11 ms | 15 ms |
-    | 20,000 | Before | 18,460 | 12,476 | ended early | | | |
-    | 20,000 | Before | 20,000 | 1,814 | 5,165 | 13.1 ms | 126 ms | 215 ms |
-    | 20,000 | After | 20,000 | 0 | 1,157 | 9.9 ms | 24 ms | 64 ms |
-    | 20,000 | After | 20,000 | 0 | 1,157 | 16.6 ms | 75 ms | 214 ms |
+    | Players | Code | Joined | Failed calls | Calls per second | Item move p50 | p95 | p99 | Full seconds |
+    | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+    | 10,000 | Before | 10,000 | 0 | 2,586 | 9.9 ms | 24 ms | 87 ms | 4 |
+    | 10,000 | Before | 10,000 | 396 | 2,593 | 8.4 ms | 1,224 ms | 2,728 ms | 13 |
+    | 10,000 | After | 10,000 | 0 | 582 | 9.9 ms | 99 ms | 236 ms | 4 |
+    | 10,000 | After | 10,000 | 0 | 582 | 8.1 ms | 11 ms | 15 ms | 0 |
+    | 20,000 | Before | 18,460 | 12,476 | ended early | | | | 52 |
+    | 20,000 | Before | 20,000 | 1,814 | 5,165 | 13.1 ms | 126 ms | 215 ms | 68 |
+    | 20,000 | After | 20,000 | 0 | 1,157 | 9.9 ms | 24 ms | 64 ms | 14 |
+    | 20,000 | After | 20,000 | 0 | 1,157 | 16.6 ms | 75 ms | 214 ms | 27 |
 
-    The computer was not quiet. The second run before and the first after with
-    10,000 players both met a compiler that took 8 to 13 processors for some
-    seconds. Before, more than 50 of the connections were in use for 13 seconds
-    in a row and calls failed; after, for 3 seconds and none failed. The edge has
-    moved and is not gone: with 20,000 players, slow moments still filled over 50
-    connections, for 14 seconds of the last run. So keep a production database
-    within a millisecond of GameService. A run that collapses leaves its ports in
+    A full second is one of the whole run in which over 50 of the 64 connections
+    were in use at once. The computer was not quiet: the second run before and
+    the first after with 10,000 players both met a compiler that took 8 to 13
+    processors for some seconds, and only the run before failed calls. The edge
+    has moved and is not gone, since slow moments still fill the connections at
+    20,000 players. So keep a production database within a millisecond of
+    GameService. A run that collapses leaves its ports in
     use for two minutes, and a run started within that time fails to connect; one
     such run is left out here.
 
