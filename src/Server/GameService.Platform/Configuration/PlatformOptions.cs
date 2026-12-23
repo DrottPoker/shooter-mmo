@@ -15,6 +15,12 @@ public sealed record PlatformOptions(
 {
     public const int MaximumPostgresPoolSizeLimit = 1_000;
 
+    // How many statements a connection keeps prepared, so PostgreSQL parses and plans a frequent
+    // statement once per connection instead of every time. 0 turns it off, which a proxy that
+    // shares server connections between transactions needs.
+    public const string MaximumPreparedStatementsKey = "Database:MaximumPreparedStatements";
+    public const int DefaultMaximumPreparedStatements = 256;
+
     // PostgreSQL sees every GameService connection under this application name.
     public const string PostgresApplicationName = "Mmorpg.GameService";
 
@@ -97,6 +103,15 @@ public sealed record PlatformOptions(
                 $"Database:MaximumPoolSize must not exceed {MaximumPostgresPoolSizeLimit}.");
         }
 
+        var maximumPreparedStatements = configuration[MaximumPreparedStatementsKey] is null
+            ? DefaultMaximumPreparedStatements
+            : ConfigurationValidation.ValidateIntRange(
+                configuration,
+                MaximumPreparedStatementsKey,
+                0,
+                5_000,
+                errors);
+
         var healthTimeoutMilliseconds = ConfigurationValidation.ValidatePositiveInt(
             configuration,
             "HealthChecks:TimeoutMilliseconds",
@@ -122,7 +137,7 @@ public sealed record PlatformOptions(
         return new PlatformOptions(
             postgres is null || errors.Count > previousErrorCount
                 ? postgres ?? string.Empty
-                : ConfigurePostgresConnectionString(postgres, postgresMaximumPoolSize),
+                : ConfigurePostgresConnectionString(postgres, postgresMaximumPoolSize, maximumPreparedStatements),
             redis ?? string.Empty,
             TimeSpan.FromMilliseconds(healthTimeoutMilliseconds),
             runMigrationsOnStartup)
@@ -182,12 +197,14 @@ public sealed record PlatformOptions(
 
     private static string ConfigurePostgresConnectionString(
         string connectionString,
-        int maximumPoolSize)
+        int maximumPoolSize,
+        int maximumPreparedStatements)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString)
         {
             ApplicationName = PostgresApplicationName,
-            MaxPoolSize = maximumPoolSize
+            MaxPoolSize = maximumPoolSize,
+            MaxAutoPrepare = maximumPreparedStatements
         };
         return builder.ConnectionString;
     }

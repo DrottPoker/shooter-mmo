@@ -200,7 +200,10 @@ GameService owns one bounded Npgsql pool per process, sized by
 PostgreSQL server for worker traffic, health probes, stress sampling,
 administration, and shutdown. Deployments with multiple GameService replicas
 must budget the combined per-process pool limits below PostgreSQL's
-non-reserved connection capacity.
+non-reserved connection capacity. Each connection keeps its frequent statements
+prepared, up to `Database:MaximumPreparedStatements`, and PostgreSQL holds their
+plans in the memory of that connection, as
+[Prepared Statements](GAME_SERVICE_MODULES.md#prepared-statements) describes.
 
 ### SocialService
 

@@ -11,6 +11,100 @@ namespace Mmorpg.GameService.Platform.Tests;
 // statement that failed.
 public sealed class PostgresBatchTests
 {
+    // As GameService's pool runs them: a statement that a connection sends often is prepared, and
+    // with the plan mode of an item transaction PostgreSQL keeps one plan for every value.
+    [PostgresIntegrationFact]
+    public async Task AFrequentStatementKeepsOnePlanAndItsResults()
+    {
+        await using var database = await PostgresTestDatabase.LeaseAsync(PostgresTestTemplate.Empty);
+        await using var dataSource = NpgsqlDataSource.Create(
+            new NpgsqlConnectionStringBuilder(database.ConnectionString)
+            {
+                MaxAutoPrepare = 16,
+                AutoPrepareMinUsages = 2
+            });
+        await using var connection = await dataSource.OpenConnectionAsync();
+        await connection.ExecuteAsync("create table batch_rows (id int primary key, name text);");
+        const int Runs = 8;
+        for (var id = 1; id <= Runs; id++)
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+            batch.Query<string>("select set_config('plan_cache_mode', 'force_generic_plan', true);");
+            var inserted = batch.Execute(
+                "insert into batch_rows (id, name) values (@Id, @Name);",
+                new { Id = id, Name = id % 2 == 0 ? null : $"row {id}" });
+            var names = batch.Query<string?>(
+                "select name from batch_rows where id = any(@Ids) order by id;",
+                new { Ids = new[] { id, id - 1 } });
+            await batch.ExecuteAsync(TestContext.Current.CancellationToken);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, inserted.Value);
+            Assert.Equal(id % 2 == 0 ? $"row {id - 1}" : $"row {id}", Assert.Single(names.Value, name => name is not null));
+        }
+
+        var plans = await connection.QuerySingleAsync<(long Generic, long Custom)>(
+            "select generic_plans, custom_plans from pg_prepared_statements where statement like 'select name%';");
+        Assert.True(plans.Generic >= Runs - 2, $"{plans.Generic} general plans.");
+        Assert.Equal(0, plans.Custom);
+    }
+
+    // An error skips the statements after it, also one that the driver prepares in that batch. The
+    // transaction goes on from its savepoint, as a rejected item operation does, and the
+    // connection must run every statement again.
+    [PostgresIntegrationFact]
+    public async Task AFailedBatchLeavesTheStatementsOfItsConnectionUsable()
+    {
+        const int Runs = 6;
+        for (var failingRun = 1; failingRun <= Runs; failingRun++)
+        {
+            await using var database = await PostgresTestDatabase.LeaseAsync(PostgresTestTemplate.Empty);
+            await using var dataSource = NpgsqlDataSource.Create(
+                new NpgsqlConnectionStringBuilder(database.ConnectionString)
+                {
+                    MaxAutoPrepare = 16,
+                    AutoPrepareMinUsages = 2
+                });
+            await using var connection = await dataSource.OpenConnectionAsync();
+            await connection.ExecuteAsync(
+                "create table batch_keys (id int primary key); insert into batch_keys (id) values (0);");
+            for (var run = 1; run <= Runs; run++)
+            {
+                await using var transaction = await connection.BeginTransactionAsync();
+                var scope = new PostgresTransactionScope(connection, transaction);
+                await transaction.SaveAsync("mutation", TestContext.Current.CancellationToken);
+                var batch = new PostgresBatch(scope);
+                batch.Execute("insert into batch_keys (id) values (@Id);", new { Id = run == failingRun ? 0 : run });
+                var count = AddCount(batch);
+                if (run == failingRun)
+                {
+                    var exception = await Assert.ThrowsAsync<PostgresException>(
+                        () => batch.ExecuteAsync(TestContext.Current.CancellationToken));
+                    Assert.Equal(PostgresErrorCodes.UniqueViolation, exception.SqlState);
+                    await transaction.RollbackAsync("mutation", TestContext.Current.CancellationToken);
+                    var retry = new PostgresBatch(scope);
+                    retry.Execute("insert into batch_keys (id) values (@Id);", new { Id = run });
+                    count = AddCount(retry);
+                    await retry.ExecuteAsync(TestContext.Current.CancellationToken);
+                }
+                else
+                {
+                    await batch.ExecuteAsync(TestContext.Current.CancellationToken);
+                }
+
+                await transaction.CommitAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(run, count.Value);
+            }
+        }
+
+        static PostgresBatchResult<int> AddCount(PostgresBatch batch)
+        {
+            return batch.QuerySingleOrDefault<int>(
+                "select count(*)::int from batch_keys where id > @Minimum;",
+                new { Minimum = 0 });
+        }
+    }
+
     [PostgresIntegrationFact]
     public async Task StatementsRunInOrderInOneRoundTripAndKeepTheirResults()
     {
