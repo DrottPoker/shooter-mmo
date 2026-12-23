@@ -18,12 +18,17 @@ public sealed class SimulationSessionReleaseService(
     PresenceMetrics? metrics = null)
 {
     // How long a final state stays for a reconnect's join after its release was refused: as long
-    // as the session's lease can last without this worker renewing it. After that no join can
-    // take the session over any more.
+    // as GameService may hold the session although this worker does not, which is an outage, that
+    // pauses the comparisons, and the two comparisons that release it. After that no join can take
+    // the session over any more.
     public static readonly TimeSpan DefaultReconnectStateLifetime = TimeSpan.FromSeconds(
-        SimulationWorkerConfig.DefaultGameServiceOutageToleranceSeconds + 30);
+        SimulationWorkerConfig.DefaultGameServiceOutageToleranceSeconds
+        + 30
+        + (2 * SimulationWorkerConfig.MaximumSessionComparisonSeconds));
 
-    private readonly TimeSpan reconnectStateLifetime = config?.MinimumSessionLease ?? DefaultReconnectStateLifetime;
+    private readonly TimeSpan reconnectStateLifetime = config is null
+        ? DefaultReconnectStateLifetime
+        : config.MinimumSessionLease + (2 * config.SessionComparisonInterval);
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
     private static readonly TimeSpan[] DefaultDetachedReleaseRetryDelays =

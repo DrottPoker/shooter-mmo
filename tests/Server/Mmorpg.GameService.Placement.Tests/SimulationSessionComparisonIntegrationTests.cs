@@ -240,6 +240,69 @@ public sealed class SimulationSessionComparisonIntegrationTests
                 $"select count(*) from social_account_changes where account_id = '{lost.AccountId}';"));
     }
 
+    // A session that an operation of its player holds never makes the comparison wait while it holds
+    // the others. The next comparison does for it what this one did for the rest.
+    [PostgresIntegrationFact]
+    public async Task ASessionThatSomethingElseHoldsIsLeftToTheNextComparison()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var sessions = new List<ConsumedSimulationJoinTicketResponse>();
+        for (var index = 0; index < 4; index++)
+        {
+            sessions.Add(await JoinedPlayers.JoinAsync(context, $"held{index}"));
+        }
+
+        var ids = sessions.Select(session => session.SimulationSessionId).ToArray();
+        await context.ExecuteAsync(
+            $"""
+            update character_simulation_sessions
+            set missing_since = now() - interval '{SimulationSessionComparisonService.MissingTime.TotalSeconds} seconds';
+            update account_sessions set revoked_at = now()
+            where id in (select account_session_id from character_simulation_sessions where id in ('{ids[0]}', '{ids[1]}'));
+            """);
+
+        // The list names the first two, whose account sessions ended, and misses the last two.
+        var listed = sessions.Take(2).Select(Entry).ToArray();
+        await using (await HeldRowLock.SessionAsync(context, ids[0]))
+        await using (await HeldRowLock.SessionAsync(context, ids[2]))
+        {
+            await CompareAsync();
+        }
+
+        Assert.Equal([ids[1]], await IdsAsync("account_session_ended_at is not null"));
+        Assert.Equal(new[] { ids[0], ids[2] }.Order(), (await MissingAsync(context)).Order());
+        Assert.Equal([ids[3]], await IdsAsync("released_at is not null"));
+
+        await CompareAsync();
+
+        Assert.Equal(ids.Take(2).Order(), (await IdsAsync("account_session_ended_at is not null")).Order());
+        Assert.Empty(await MissingAsync(context));
+        Assert.Equal(ids.Skip(2).Order(), (await IdsAsync("released_at is not null")).Order());
+
+        async Task CompareAsync()
+        {
+            var comparison = await context.SimulationSessionComparisonService.CompareAsync(
+                WorkerId,
+                new SimulationSessionComparisonRequest(RuntimeId, listed),
+                CancellationToken.None).WaitAsync(MustFinishWithin);
+            Assert.True(comparison.Succeeded, comparison.Error?.Message);
+        }
+
+        async Task<Guid[]> IdsAsync(string condition)
+        {
+            var found = new List<Guid>();
+            await using var command = context.DataSource.CreateCommand(
+                $"select id from character_simulation_sessions where {condition};");
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                found.Add(reader.GetGuid(0));
+            }
+
+            return found.ToArray();
+        }
+    }
+
     // A session that is back on the list, or that a reconnect gave a new token, was never lost.
     [PostgresIntegrationFact]
     public async Task ASessionThatComesBackStartsItsMissingTimeOver()

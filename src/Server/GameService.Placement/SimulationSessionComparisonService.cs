@@ -178,7 +178,7 @@ internal sealed class SimulationSessionComparisonService(
                   and simulation_session.account_session_ended_at is null
                   and {SimulationAccountSessionEndSql.Of("simulation_session")} is not null
                 order by simulation_session.id
-                for no key update of simulation_session
+                for no key update of simulation_session skip locked
             )
             update character_simulation_sessions simulation_session
             set account_session_ended_at = clock_timestamp()
@@ -222,7 +222,9 @@ internal sealed class SimulationSessionComparisonService(
 
     // Releases the runtime's sessions that its lists have missed for MissingTime, and starts that
     // time for the ones that this list is the first to miss: a join may have created a session
-    // that its answer has not brought to the worker yet. Returns how many it released.
+    // that its answer has not brought to the worker yet. Returns how many it released. No write of
+    // a comparison waits for a session while it holds others: the next one meets a locked session
+    // again.
     private static async Task<int> SettleMissingSessionsAsync(
         NpgsqlConnection connection,
         string workerId,
@@ -264,7 +266,7 @@ internal sealed class SimulationSessionComparisonService(
                     where id = any(@Found)
                       and missing_since is not null
                     order by id
-                    for no key update
+                    for no key update skip locked
                 )
                 update character_simulation_sessions simulation_session
                 set missing_since = null
@@ -290,7 +292,7 @@ internal sealed class SimulationSessionComparisonService(
                   and worker_runtime_id = @WorkerRuntimeId
                   and released_at is null
                 order by id
-                for no key update
+                for no key update skip locked
             ), settled_session as (
                 update character_simulation_sessions simulation_session
                 set missing_since = coalesce(missing_session.missing_since, now()),
