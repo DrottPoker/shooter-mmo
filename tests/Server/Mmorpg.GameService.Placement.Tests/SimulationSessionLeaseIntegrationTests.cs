@@ -38,7 +38,9 @@ public sealed class SimulationSessionLeaseIntegrationTests
         await using var tracedDataSource = new NpgsqlDataSourceBuilder(context.ConnectionString)
             .UseLoggerFactory(loggerFactory)
             .Build();
-        var changes = new SimulationSessionChangeFeed(tracedDataSource);
+        var changes = new SimulationSessionChangeFeed(
+            tracedDataSource,
+            context.Services.GetRequiredService<SimulationAccounts>());
         var registry = ActivatorUtilities.CreateInstance<SimulationWorkerRegistryService>(
             context.Services,
             tracedDataSource,
@@ -352,7 +354,9 @@ public sealed class SimulationSessionLeaseIntegrationTests
         var restarted = ActivatorUtilities.CreateInstance<SimulationWorkerRegistryService>(
             context.Services,
             restartedDataSource,
-            new SimulationSessionChangeFeed(restartedDataSource));
+            new SimulationSessionChangeFeed(
+                restartedDataSource,
+                context.Services.GetRequiredService<SimulationAccounts>()));
         var heartbeat = await restarted.HeartbeatAsync(
             WorkerId,
             PostgresIntegrationTestContext.CreateHeartbeatRequest(),

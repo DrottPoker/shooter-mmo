@@ -221,6 +221,7 @@
         "type": "Project",
         "dependencies": {
           "Mmorpg.GameService.Accounts": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Content": "[1.0.0, )",
           "Mmorpg.GameService.Economy": "[1.0.0, )",
@@ -239,16 +240,27 @@
         "dependencies": {
           "BCrypt.Net-Next": "[4.2.1, )",
           "Dapper": "[2.1.89, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Platform": "[1.0.0, )",
+          "Mmorpg.Server.Common": "[1.0.0, )",
+          "Mmorpg.WorldData": "[1.0.0, )",
           "Npgsql": "[10.0.3, )",
           "StackExchange.Redis": "[3.4.5, )"
+        }
+      },
+      "mmorpg.gameservice.accounts.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.GameService.Platform": "[1.0.0, )",
+          "Mmorpg.WorldData": "[1.0.0, )",
+          "Npgsql": "[10.0.3, )"
         }
       },
       "mmorpg.gameservice.characters": {
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.89, )",
-          "Mmorpg.GameService.Accounts": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Platform": "[1.0.0, )",
           "Npgsql": "[10.0.3, )"
         }
@@ -266,7 +278,7 @@
       "mmorpg.gameservice.economy": {
         "type": "Project",
         "dependencies": {
-          "Mmorpg.GameService.Accounts": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Items": "[1.0.0, )",
           "Mmorpg.GameService.Placement": "[1.0.0, )",
@@ -280,7 +292,7 @@
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.89, )",
-          "Mmorpg.GameService.Accounts": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Placement": "[1.0.0, )",
           "Mmorpg.GameService.Platform": "[1.0.0, )",
@@ -293,7 +305,7 @@
         "dependencies": {
           "Dapper": "[2.1.89, )",
           "Mmorpg.GameProtocol": "[1.0.0, )",
-          "Mmorpg.GameService.Accounts": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Platform": "[1.0.0, )",
           "Mmorpg.Server.Common": "[1.0.0, )",
@@ -314,7 +326,7 @@
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.89, )",
-          "Mmorpg.GameService.Accounts": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Items": "[1.0.0, )",
           "Mmorpg.GameService.Placement": "[1.0.0, )",
@@ -396,6 +408,7 @@
       "mmorpg.tools.stackstressgenerator": {
         "type": "Project",
         "dependencies": {
+          "BCrypt.Net-Next": "[4.2.1, )",
           "Mmorpg.GameProtocol": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Items": "[1.0.0, )",

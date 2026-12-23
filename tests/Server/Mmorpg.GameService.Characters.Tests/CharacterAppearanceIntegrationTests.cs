@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
@@ -121,7 +122,8 @@ public sealed class CharacterAppearanceIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
 
-        var catalog = context.CharacterService.AppearanceCatalog();
+        var catalog = CharacterAppearanceCatalogResponse.From(
+            context.Services.GetRequiredService<CharacterAppearances>().Catalog);
 
         Assert.Equal(["face", "eyes", "scar", "tattoo", "underwear", "hair"], catalog.Kinds.Select(kind => kind.Id));
         var underwear = Assert.Single(catalog.Kinds, kind => kind.Id == "underwear");

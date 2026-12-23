@@ -1,5 +1,6 @@
 using System.Reflection;
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Economy;
@@ -14,6 +15,9 @@ namespace Mmorpg.GameService.Testing;
 internal static class GameServiceAssemblies
 {
     public static Assembly Platform { get; } = typeof(IGameServiceModule).Assembly;
+
+    // What the directory and the Shard Group know of each other.
+    public static Assembly AccountsContracts { get; } = typeof(IAccountDirectory).Assembly;
 
     public static Assembly Accounts { get; } = typeof(AccountsModule).Assembly;
 
@@ -32,5 +36,5 @@ internal static class GameServiceAssemblies
     public static Assembly Host { get; } = typeof(Mmorpg.GameService.Database.GameServiceSchema).Assembly;
 
     public static IReadOnlyList<Assembly> All { get; } =
-        [Platform, Accounts, Characters, Placement, Items, Quests, Economy, Content, Host];
+        [Platform, AccountsContracts, Accounts, Characters, Placement, Items, Quests, Economy, Content, Host];
 }

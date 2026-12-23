@@ -15,29 +15,22 @@ internal sealed class CharacterLocks : ICharacterLocks
         for no key update;
         """;
 
-    public async Task<bool> LockOwnedActiveForUpdateAsync(
-        PostgresTransactionScope scope,
+    public PostgresBatchResult<Guid?> AddLockOwnedActiveForUpdate(
+        PostgresBatch batch,
         Guid accountId,
-        Guid characterId,
-        CancellationToken cancellationToken)
+        Guid characterId)
     {
-        ArgumentNullException.ThrowIfNull(scope);
-
-        var lockedCharacterId = await scope.Connection.QuerySingleOrDefaultAsync<Guid?>(
-            new CommandDefinition(
-                """
-                select id
-                from characters
-                where id = @CharacterId
-                  and account_id = @AccountId
-                  and deleted_at is null
-                for update;
-                """,
-                new { AccountId = accountId, CharacterId = characterId },
-                scope.Transaction,
-                cancellationToken: cancellationToken));
-
-        return lockedCharacterId is not null;
+        ArgumentNullException.ThrowIfNull(batch);
+        return batch.QuerySingleOrDefault<Guid?>(
+            """
+            select id
+            from characters
+            where id = @CharacterId
+              and account_id = @AccountId
+              and deleted_at is null
+            for update;
+            """,
+            new { AccountId = accountId, CharacterId = characterId });
     }
 
     public async Task LockForUpdateAsync(

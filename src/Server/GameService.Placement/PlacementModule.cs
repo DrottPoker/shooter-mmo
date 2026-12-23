@@ -11,8 +11,9 @@ using Mmorpg.GameService.Platform.Retention;
 
 namespace Mmorpg.GameService.Placement;
 
-// Placement: topology, the worker registry, Shard placement, join tickets, simulation
-// session leases, and Development simulation bots.
+// Placement: topology, the worker registry with the workers' authentication, Shard placement, join
+// tickets, simulation session leases, the group's copies of the accounts that play there, and
+// Development simulation bots.
 public sealed class PlacementModule(PlacementModuleOptions options) : IGameServiceModule
 {
     public string Name => "Placement";
@@ -25,21 +26,19 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton(provider => new SocialServiceKey(
-            provider.GetRequiredService<IConfiguration>()[SocialServiceKey.Setting],
-            provider.GetRequiredService<IHostEnvironment>().IsDevelopment(),
-            TimeProvider.System, Directory.GetCurrentDirectory(), AppContext.BaseDirectory));
-        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, SocialAuthenticationHandler>(
-            SocialAuthenticationHandler.Policy, _ => { });
-        services.AddAuthorizationBuilder().AddPolicy(SocialAuthenticationHandler.Policy, policy =>
-            policy.AddAuthenticationSchemes(SocialAuthenticationHandler.Policy).RequireAuthenticatedUser());
+        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, SimulationWorkerAuthenticationHandler>(
+            AuthenticationConstants.SimulationWorkerScheme, _ => { });
+        services.AddAuthorizationBuilder().AddPolicy(AuthenticationConstants.SimulationWorkerPolicy, policy =>
+            policy.AddAuthenticationSchemes(AuthenticationConstants.SimulationWorkerScheme).RequireAuthenticatedUser());
+        services.AddSingleton(options.SimulationWorkerCredentials);
         services.AddSingleton(options);
         services.AddSingleton(options.Worlds);
         services.AddSingleton(options.DevelopmentSimulationBots);
         services.AddSingleton(options.WorkerLeasePolicy);
         services.AddSingleton<IAccountSessionLifecycleHandler, SimulationAccountSessionLifecycleHandler>();
-        services.AddSingleton<IChatMuteHandler, SimulationChatMuteHandler>();
-        services.AddSingleton<IAccountSessionReferences, SimulationAccountSessionReferences>();
+        services.AddSingleton<IAccountFactsHandler, SimulationAccountFactsHandler>();
+        services.AddSingleton<IGroupPlaces, SimulationPlaces>();
+        services.AddSingleton<SimulationAccounts>();
         // Join tickets go first in a pass: a session waits for the tickets that name it.
         services.AddSingleton<IRetentionTask, JoinTicketRetentionTask>();
         services.AddSingleton<IRetentionTask, SimulationSessionRetentionTask>();
@@ -68,7 +67,6 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapSimulationEndpoints();
-        endpoints.MapSocialEndpoints();
         endpoints.MapDevelopmentSimulationBotEndpoints(options.DevelopmentSimulationBots);
     }
 }

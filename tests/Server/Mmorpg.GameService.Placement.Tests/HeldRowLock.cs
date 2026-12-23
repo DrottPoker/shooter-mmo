@@ -52,6 +52,14 @@ internal sealed class HeldRowLock : IAsyncDisposable
         return await IsHeldAsync(context, $"select 1 from accounts where id = '{accountId}' for no key update nowait;");
     }
 
+    // Whether another transaction holds the group's copy of the account, as a ticket consume does.
+    public static async Task<bool> IsSimulationAccountHeldAsync(PostgresIntegrationTestContext context, Guid accountId)
+    {
+        return await IsHeldAsync(
+            context,
+            $"select 1 from simulation_accounts where account_id = '{accountId}' for no key update nowait;");
+    }
+
     // Waits until the statement under test got as far as the condition says.
     public static async Task ReachedAsync(Func<Task<bool>> condition)
     {

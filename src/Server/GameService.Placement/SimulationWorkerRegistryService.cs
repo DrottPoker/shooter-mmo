@@ -1,4 +1,5 @@
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
@@ -12,7 +13,8 @@ internal sealed class SimulationWorkerRegistryService(
     NpgsqlDataSource dataSource,
     PlacementModuleOptions options,
     IShardWorldLocalStateProbe shardWorldLocalStateProbe,
-    SimulationSessionChangeFeed sessionChanges)
+    SimulationSessionChangeFeed sessionChanges,
+    IDirectoryTransactions directoryTransactions)
 {
     private static readonly TimeSpan MaximumStartedAtClockSkew = TimeSpan.FromMinutes(10);
 
@@ -288,13 +290,20 @@ internal sealed class SimulationWorkerRegistryService(
         // A join that finds one of these sessions holds it and waits for the worker's row, so they
         // are locked without that row. What a failure here leaves behind is not live, and the
         // comparison releases it.
-        await connection.ExecuteAsync(new CommandDefinition(
+        await using var release = await connection.BeginTransactionAsync(cancellationToken);
+        var releasedAccountIds = await connection.QueryAsync<Guid>(new CommandDefinition(
             ReleaseSessionsSql("""
                 simulation_worker_id = @WorkerId
                 and session_lease_epoch < @SessionLeaseEpoch
                 """),
             new { WorkerId = normalizedWorkerId, heartbeat.SessionLeaseEpoch },
+            release,
             cancellationToken: cancellationToken));
+        await directoryTransactions.NotePlacesChangedAsync(
+            new PostgresTransactionScope(connection, release),
+            releasedAccountIds.AsList(),
+            cancellationToken);
+        await release.CommitAsync(cancellationToken);
         return ServiceResult<SimulationWorkerHeartbeatResponse>.Ok(heartbeat);
     }
 
@@ -829,7 +838,7 @@ internal sealed class SimulationWorkerRegistryService(
     // Ends everything that the runtime holds, its session lease included. The sessions are locked
     // in ascending id order, so two of these releases never deadlock. A checkpoint never waits for
     // a session while it holds others.
-    private static async Task ReleaseWorkerRuntimeAsync(
+    private async Task ReleaseWorkerRuntimeAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         string workerId,
@@ -837,9 +846,10 @@ internal sealed class SimulationWorkerRegistryService(
         bool releaseAssignment,
         CancellationToken cancellationToken)
     {
+        IReadOnlyCollection<Guid> releasedAccountIds = [];
         if (!string.IsNullOrWhiteSpace(runtimeId))
         {
-            await connection.ExecuteAsync(new CommandDefinition(
+            releasedAccountIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
                 $"""
                 update simulation_join_tickets
                 set consumed_at = now(),
@@ -862,7 +872,7 @@ internal sealed class SimulationWorkerRegistryService(
                 """,
                 new { WorkerId = workerId, RuntimeId = runtimeId },
                 transaction,
-                cancellationToken: cancellationToken));
+                cancellationToken: cancellationToken))).AsList();
         }
 
         if (releaseAssignment)
@@ -878,10 +888,15 @@ internal sealed class SimulationWorkerRegistryService(
                 transaction,
                 cancellationToken: cancellationToken));
         }
+
+        await directoryTransactions.NotePlacesChangedAsync(
+            new PostgresTransactionScope(connection, transaction),
+            releasedAccountIds,
+            cancellationToken);
     }
 
     // Releases the unreleased sessions that match the condition, locked in ascending id order, and
-    // tells SocialService that their characters left the World.
+    // returns their accounts, whose characters left the World, which SocialService must hear.
     private static string ReleaseSessionsSql(string condition) => $"""
         with locked_session as materialized (
             select id
@@ -890,14 +905,12 @@ internal sealed class SimulationWorkerRegistryService(
               and released_at is null
             order by id
             for no key update
-        ), released_session as (
-            update character_simulation_sessions simulation_session
-            set released_at = now()
-            from locked_session
-            where simulation_session.id = locked_session.id
-            returning simulation_session.account_id
         )
-        {SocialAccountChanges.NoteSql("select account_id from released_session")};
+        update character_simulation_sessions simulation_session
+        set released_at = now()
+        from locked_session
+        where simulation_session.id = locked_session.id
+        returning simulation_session.account_id;
         """;
 
     // Ends the tickets of the runtimes before this one.

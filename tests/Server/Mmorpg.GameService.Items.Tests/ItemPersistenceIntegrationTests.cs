@@ -1,7 +1,6 @@
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
-using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
@@ -1014,7 +1013,8 @@ public sealed class ItemPersistenceIntegrationTests
             where operation_id = @OperationId;
             """,
             new { OperationId = operationId });
-        Assert.Null(afterAccountDelete.AccountId);
+        // The account is the directory's, so the operation keeps its id.
+        Assert.Equal(player.Registration.AccountId, afterAccountDelete.AccountId);
         Assert.Null(afterAccountDelete.CharacterId);
     }
 

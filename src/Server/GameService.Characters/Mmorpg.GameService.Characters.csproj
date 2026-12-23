@@ -4,7 +4,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GameService.Platform\Mmorpg.GameService.Platform.csproj" />
-    <ProjectReference Include="..\GameService.Accounts\Mmorpg.GameService.Accounts.csproj" />
+    <ProjectReference Include="..\GameService.Accounts.Contracts\Mmorpg.GameService.Accounts.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

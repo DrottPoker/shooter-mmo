@@ -110,7 +110,7 @@ public sealed class AccountRateLimitTests
             TimeSpan.FromDays(90),
             5,
             TimeSpan.FromSeconds(60),
-            new SimulationWorkerCredentials([], null))
+            5)
         {
             AccountActionsRateLimit = actions ?? AccountsModuleOptions.DefaultAccountActionsRateLimit,
             AccountReadsRateLimit = reads ?? AccountsModuleOptions.DefaultAccountReadsRateLimit

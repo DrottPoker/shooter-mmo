@@ -1,4 +1,3 @@
-using Dapper;
 using Mmorpg.GameService.Platform.Database;
 
 namespace Mmorpg.GameService.Placement;
@@ -20,21 +19,17 @@ internal static class SimulationSessionNotes
             """;
     }
 
-    public static Task NoteAccountAsync(
-        PostgresTransactionScope scope,
-        Guid accountId,
-        CancellationToken cancellationToken)
+    // Adds the note of the account's session to the caller's batch.
+    public static void AddNoteAccount(PostgresBatch batch, Guid accountId)
     {
-        ArgumentNullException.ThrowIfNull(scope);
-        return scope.Connection.ExecuteAsync(new CommandDefinition(
+        ArgumentNullException.ThrowIfNull(batch);
+        batch.Execute(
             NoteSql("""
                 select id
                 from character_simulation_sessions
                 where account_id = @AccountId
                   and released_at is null
                 """) + ";",
-            new { AccountId = accountId },
-            scope.Transaction,
-            cancellationToken: cancellationToken));
+            new { AccountId = accountId });
     }
 }

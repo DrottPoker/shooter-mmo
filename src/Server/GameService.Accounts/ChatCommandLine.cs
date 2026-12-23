@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
 using Npgsql;
 
@@ -44,10 +45,15 @@ public static class ChatCommandLine
             return 1;
         }
 
-        await services.GetRequiredService<IChatMuteHandler>().OnChatMuteChangedAsync(
-            new PostgresTransactionScope(connection, transaction),
+        // The worker of the account's session and SocialService both refuse a muted player's
+        // messages. The update locked the account, as a login does.
+        var scope = new PostgresTransactionScope(connection, transaction);
+        await AccountFactsSql.AnnounceAsync(
+            scope,
             accountId,
+            services.GetRequiredService<IAccountFactsHandler>(),
             CancellationToken.None);
+        await SocialAccountChanges.NoteAsync(scope, [accountId], CancellationToken.None);
         await transaction.CommitAsync();
         await Console.Out.WriteLineAsync(mute ? "Chat mute set." : "Chat mute lifted.");
         return 0;

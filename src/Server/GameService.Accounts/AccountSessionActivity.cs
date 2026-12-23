@@ -1,16 +1,13 @@
 using Dapper;
-using Mmorpg.GameService.Accounts.Contracts;
-using Npgsql;
 
 namespace Mmorpg.GameService.Accounts;
 
 // The sliding end of an account session: the earlier of the last activity plus the idle lifetime
 // and the login plus the maximum lifetime. Activity moves it forward at most once an hour, and
 // only while the session is active, so an extension never revives an ended session, which
-// retention may already have deleted.
-internal sealed class AccountSessionActivity(
-    AccountsModuleOptions options,
-    IAccountSessionReferences references) : IAccountSessionActivity
+// retention may already have deleted. A session is active while nobody revoked it and its end has
+// not passed or a character of it is in the World, which only the group knows.
+internal static class AccountSessionActivity
 {
     // Activity writes the end only when it moves by more than this, so a busy session costs at
     // most one write an hour.
@@ -26,14 +23,13 @@ internal sealed class AccountSessionActivity(
             """;
     }
 
-    // The condition, in the statement that writes, under which activity moves the end of the
-    // account session row of the alias: the session is active and its end moves by more than an
-    // hour. A session that this statement waited for is checked again in its newest version.
-    public static string ExtendsSql(string sessionAlias, IAccountSessionReferences references)
+    // The condition, in the statement that writes, under which the activity of a session that its
+    // caller found active moves its end: nobody revoked it and the end moves by more than an hour.
+    // A session that this statement waited for is checked again in its newest version.
+    public static string ExtendsSql(string sessionAlias)
     {
-        ArgumentNullException.ThrowIfNull(references);
         return $"""
-            {AccountsSql.IsActiveSession(sessionAlias, references.IsHeld)}
+            {sessionAlias}.revoked_at is null
               and {EndSql(sessionAlias)} > {sessionAlias}.expires_at + make_interval(secs => @SessionExtensionStepSeconds)
             """;
     }
@@ -47,38 +43,5 @@ internal sealed class AccountSessionActivity(
         parameters.Add("SessionMaximumLifetimeSeconds", options.SessionMaximumLifetime.TotalSeconds);
         parameters.Add("SessionExtensionStepSeconds", ExtensionStep.TotalSeconds);
         return parameters;
-    }
-
-    public async Task<int> ExtendAsync(
-        NpgsqlConnection connection,
-        IReadOnlyCollection<Guid> accountSessionIds,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        ArgumentNullException.ThrowIfNull(accountSessionIds);
-        if (accountSessionIds.Count == 0)
-        {
-            return 0;
-        }
-
-        // Every statement that locks several account sessions locks them in ascending id order.
-        var sql = $"""
-            with extended_session as materialized (
-                select account_session.id
-                from account_sessions account_session
-                where account_session.id = any(@AccountSessionIds)
-                  and {ExtendsSql("account_session", references)}
-                order by account_session.id
-                for no key update of account_session
-            )
-            update account_sessions account_session
-            set expires_at = {EndSql("account_session")}
-            from extended_session
-            where account_session.id = extended_session.id;
-            """;
-        return await connection.ExecuteAsync(new CommandDefinition(
-            sql,
-            EndParameters(options, new { AccountSessionIds = accountSessionIds.Distinct().ToArray() }),
-            cancellationToken: cancellationToken));
     }
 }

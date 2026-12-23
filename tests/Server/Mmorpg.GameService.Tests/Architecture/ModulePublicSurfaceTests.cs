@@ -16,8 +16,7 @@ public sealed class ModulePublicSurfaceTests
                 "Mmorpg.GameService.Accounts.AccountsModuleOptions",
                 "Mmorpg.GameService.Accounts.ChatCommandLine",
                 "Mmorpg.GameService.Accounts.PasswordHashing.PasswordHashingOptions",
-                "Mmorpg.GameService.Accounts.Redis.RedisAccelerationOptions",
-                "Mmorpg.GameService.Accounts.SimulationWorkerCredentials"
+                "Mmorpg.GameService.Accounts.Redis.RedisAccelerationOptions"
             ],
             ["Mmorpg.GameService.Characters"] =
             [
@@ -34,6 +33,7 @@ public sealed class ModulePublicSurfaceTests
                 "Mmorpg.GameService.Placement.ShardBootstrapConfig",
                 "Mmorpg.GameService.Placement.SimulationNodeBootstrapConfig",
                 "Mmorpg.GameService.Placement.SimulationTopologyConfig",
+                "Mmorpg.GameService.Placement.SimulationWorkerCredentials",
                 "Mmorpg.GameService.Placement.WorldManifestCatalog"
             ],
             ["Mmorpg.GameService.Items"] =

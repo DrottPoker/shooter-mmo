@@ -16,6 +16,7 @@ internal sealed class DevelopmentItemToolService(
     CorpseService corpseService,
     ICharacterWallet characterWallet,
     ICharacterProgression characterProgression,
+    IAccountDirectory directory,
     IHostEnvironment environment)
 {
     private const string ToolName = "development item tool";
@@ -239,7 +240,7 @@ internal sealed class DevelopmentItemToolService(
             select
                 character.id as "CharacterId",
                 character.name as "CharacterName",
-                {AccountsSql.UsernameOf("character.account_id")} as "AccountUsername",
+                character.account_id as "AccountId",
                 {PlacementSql.HasActiveSimulationSession("character.id")} as "IsOnline",
                 {DevelopmentItemSql.OwnedItemCount("character.id")} as "ItemCount",
                 (
@@ -269,11 +270,14 @@ internal sealed class DevelopmentItemToolService(
             """,
             cancellationToken: cancellationToken))).ToArray();
 
+        var usernames = await directory.ReadUsernamesAsync(
+            characters.Select(row => row.AccountId).ToArray(),
+            cancellationToken);
         return new DevelopmentItemToolData(
             characters.Select(row => new DevelopmentItemToolCharacter(
                 row.CharacterId,
                 row.CharacterName,
-                row.AccountUsername,
+                usernames.GetValueOrDefault(row.AccountId, string.Empty),
                 row.IsOnline,
                 row.ItemCount,
                 row.RecoveryDeliveryCount,
@@ -365,7 +369,7 @@ internal sealed class DevelopmentItemToolService(
 
         public string CharacterName { get; set; } = string.Empty;
 
-        public string AccountUsername { get; set; } = string.Empty;
+        public Guid AccountId { get; set; }
 
         public bool IsOnline { get; set; }
 

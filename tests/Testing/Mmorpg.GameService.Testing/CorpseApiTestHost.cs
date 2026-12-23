@@ -7,8 +7,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Items;
+using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Http;
 
 namespace Mmorpg.GameService.Testing;
@@ -39,7 +39,7 @@ internal sealed class CorpseApiTestHost : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         var configuration = context.GameServiceConfiguration with
         {
-            Accounts = context.GameServiceConfiguration.Accounts with
+            Placement = context.GameServiceConfiguration.Placement with
             {
                 SimulationWorkerCredentials = new SimulationWorkerCredentials(
                     [new KeyValuePair<string, string?>(workerId, workerSecret)],

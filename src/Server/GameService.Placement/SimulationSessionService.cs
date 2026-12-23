@@ -1,4 +1,5 @@
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Database;
@@ -14,6 +15,7 @@ internal sealed class SimulationSessionService(
     PlacementModuleOptions options,
     ISimulationCharacterStateProvider characterStateProvider,
     ICharacterSimulationStates simulationStates,
+    IDirectoryTransactions directoryTransactions,
     PlacementMetrics metrics)
 {
     // Releases the exact session generation, idempotently. A final state is saved in the same
@@ -50,45 +52,49 @@ internal sealed class SimulationSessionService(
                 cancellationToken);
         }
 
-        var sql = $"""
-            with released_session as (
-                update character_simulation_sessions
-                set released_at = coalesce(released_at, now())
-                where id = @SimulationSessionId
-                  and simulation_worker_id = @WorkerId
-                  and worker_runtime_id = @WorkerRuntimeId
-                  and session_token_hash = @SessionTokenHash
-                returning id,
-                          account_id,
-                          character_id,
-                          shard_id,
-                          simulation_worker_id,
-                          worker_runtime_id,
-                          expires_at
-            ), noted_account as (
-                {SocialAccountChanges.NoteSql("select account_id from released_session")}
-            )
-            select released.id as "SimulationSessionId",
-                   released.character_id as "CharacterId",
-                   released.shard_id as "ShardId",
-                   released.simulation_worker_id as "WorkerId",
-                   released.worker_runtime_id as "WorkerRuntimeId",
-                   released.expires_at as "ExpiresAt"
-            from released_session released;
+        const string sql = """
+            update character_simulation_sessions
+            set released_at = coalesce(released_at, now())
+            where id = @SimulationSessionId
+              and simulation_worker_id = @WorkerId
+              and worker_runtime_id = @WorkerRuntimeId
+              and session_token_hash = @SessionTokenHash
+            returning id as "SimulationSessionId",
+                      character_id as "CharacterId",
+                      shard_id as "ShardId",
+                      simulation_worker_id as "WorkerId",
+                      worker_runtime_id as "WorkerRuntimeId",
+                      expires_at as "ExpiresAt",
+                      account_id as "AccountId";
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var released = await connection.QuerySingleOrDefaultAsync<SessionLeaseRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    SimulationSessionId = simulationSessionId,
-                    WorkerId = workerId.Trim(),
-                    WorkerRuntimeId = workerRuntimeId,
-                    SessionTokenHash = sessionTokenHash
-                },
-                cancellationToken: cancellationToken));
+        SessionLeaseRow? released;
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            released = await connection.QuerySingleOrDefaultAsync<SessionLeaseRow>(
+                new CommandDefinition(
+                    sql,
+                    new
+                    {
+                        SimulationSessionId = simulationSessionId,
+                        WorkerId = workerId.Trim(),
+                        WorkerRuntimeId = workerRuntimeId,
+                        SessionTokenHash = sessionTokenHash
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            if (released is not null)
+            {
+                await directoryTransactions.NotePlacesChangedAsync(
+                    new PostgresTransactionScope(connection, transaction),
+                    [released.AccountId],
+                    cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return await ReleasedResponseAsync(connection, released, finalStateSaved: false, cancellationToken);
     }
 
@@ -383,7 +389,7 @@ internal sealed class SimulationSessionService(
 
             if (row is { EndedByThisRelease: true })
             {
-                await SocialAccountChanges.NoteAsync(scope, row.AccountId, cancellationToken);
+                await directoryTransactions.NotePlacesChangedAsync(scope, [row.AccountId], cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -478,7 +484,8 @@ internal sealed class SimulationSessionService(
         string ShardId,
         string WorkerId,
         string WorkerRuntimeId,
-        DateTime ExpiresAt)
+        DateTime ExpiresAt,
+        Guid AccountId)
     {
         public SimulationSessionLeaseResponse ToResponse(
             SimulationCharacterItemState carryState,
@@ -521,7 +528,8 @@ internal sealed class SimulationSessionService(
             ShardId,
             WorkerId,
             WorkerRuntimeId,
-            ExpiresAt);
+            ExpiresAt,
+            AccountId);
 
         public CharacterSimulationStateWrite ToWrite(SimulationCharacterStateRequest state)
         {

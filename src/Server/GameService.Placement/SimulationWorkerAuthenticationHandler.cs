@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Mmorpg.GameService.Accounts.Contracts;
 
-namespace Mmorpg.GameService.Accounts;
+namespace Mmorpg.GameService.Placement;
 
 internal sealed class SimulationWorkerAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,

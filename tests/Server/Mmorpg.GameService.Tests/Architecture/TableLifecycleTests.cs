@@ -55,6 +55,7 @@ public sealed class TableLifecycleTests
             ["schema_migrations"] = new(TableClass.Reference, Reason: "One row per migration of the code."),
             ["accounts"] = AccountTable,
             ["account_sessions"] = TrimmedBy("account_sessions"),
+            ["account_characters"] = AccountTable,
             ["characters"] = CharacterTable,
             ["character_currency_ledger"] = new(
                 TableClass.KeptOnPurpose,
@@ -72,6 +73,7 @@ public sealed class TableLifecycleTests
             ["simulation_assignments"] = TrimmedBy("simulation_assignments"),
             ["social_tickets"] = AccountTable,
             ["social_block_filters"] = AccountTable,
+            ["simulation_accounts"] = AccountTable,
             ["simulation_join_tickets"] = TrimmedBy("join_tickets"),
             ["character_simulation_sessions"] = TrimmedBy("simulation_sessions"),
             ["simulation_session_notes"] = TrimmedBy("simulation_sessions"),

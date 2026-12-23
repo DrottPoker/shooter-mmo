@@ -3,11 +3,12 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Social;
 using Mmorpg.Testing;
 
-namespace Mmorpg.GameService.Placement.Tests;
+namespace Mmorpg.GameService.Accounts.Tests;
 
 public sealed class SocialServiceKeyTests : IDisposable
 {

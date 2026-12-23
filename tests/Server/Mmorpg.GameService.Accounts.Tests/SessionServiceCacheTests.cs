@@ -26,9 +26,9 @@ public sealed class SessionServiceCacheTests
                 TimeSpan.FromDays(90),
                 5,
                 TimeSpan.FromSeconds(60),
-                new SimulationWorkerCredentials([], null)),
+                5),
             new UnusedSessionLifecycleHandler(),
-            new UnusedSessionReferences(),
+            new UnusedGroupPlaces(),
             cache);
 
         var result = await service.ResolveTokenAsync(
@@ -61,17 +61,26 @@ public sealed class SessionServiceCacheTests
         }
     }
 
-    // A cache hit reads no table, so no condition over Placement's rows is built.
-    private sealed class UnusedSessionReferences : IAccountSessionReferences
+    // A cache hit asks the group nothing.
+    private sealed class UnusedGroupPlaces : IGroupPlaces
     {
-        public string IsUnreferenced(string accountSessionIdExpression)
+        public Task<IReadOnlyList<CharacterPlace>> ReadPlacesAsync(
+            IReadOnlyCollection<Guid> accountSessionIds,
+            CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("A cache hit never asks whether a session is held.");
+        }
+
+        public Task<IReadOnlySet<Guid>> FindNamedLoginsAsync(
+            IReadOnlyCollection<Guid> accountSessionIds,
+            CancellationToken cancellationToken)
         {
             throw new InvalidOperationException("Token resolution never asks for references.");
         }
 
-        public string IsHeld(string accountSessionIdExpression)
+        public Task<IReadOnlyList<string>> ReadOnlineShardIdsAsync(CancellationToken cancellationToken)
         {
-            throw new InvalidOperationException("A cache hit never asks whether a session is held.");
+            throw new InvalidOperationException("Token resolution never asks for Shards.");
         }
     }
 

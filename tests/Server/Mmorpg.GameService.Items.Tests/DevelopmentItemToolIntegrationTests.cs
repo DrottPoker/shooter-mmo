@@ -2,6 +2,7 @@ using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
@@ -309,6 +310,7 @@ public sealed class DevelopmentItemToolIntegrationTests
             context.CorpseService,
             context.Services.GetRequiredService<ICharacterWallet>(),
             context.Services.GetRequiredService<ICharacterProgression>(),
+            context.Services.GetRequiredService<IAccountDirectory>(),
             new DevelopmentHostEnvironment());
     }
 

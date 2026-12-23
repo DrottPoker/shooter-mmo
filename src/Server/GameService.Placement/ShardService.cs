@@ -4,7 +4,6 @@ using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
-using Mmorpg.GameService.Placement.Integration;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
@@ -16,7 +15,8 @@ namespace Mmorpg.GameService.Placement;
 internal sealed class ShardService(
     NpgsqlDataSource dataSource,
     PlacementModuleOptions options,
-    IAccountLocks accountLocks,
+    IDirectoryTransactions directoryTransactions,
+    SimulationAccounts simulationAccounts,
     ICharacterLocks characterLocks,
     ISimulationCharacterStateProvider characterStateProvider,
     IItemCatalogRevisionProvider itemCatalogRevisionProvider,
@@ -135,17 +135,32 @@ internal sealed class ShardService(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        await accountLocks.LockAsync(
-            new PostgresTransactionScope(connection, transaction),
+        // The directory decides whether the login may play, under its lock of the account. A login
+        // or a logout that comes later waits for this ticket and uses it up, so the ticket's
+        // consume never asks again.
+        var scope = new PostgresTransactionScope(connection, transaction);
+        var admission = await directoryTransactions.AdmitJoinAsync(
+            scope,
             account.AccountId,
+            account.SessionId,
             cancellationToken);
+        if (admission is { Login: JoiningLogin.Replaced or JoiningLogin.Ended })
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return RefuseLogin(admission.Login);
+        }
 
-        var ownsCharacter = await characterLocks.LockOwnedActiveForUpdateAsync(
-            new PostgresTransactionScope(connection, transaction),
-            account.AccountId,
-            request.CharacterId,
-            cancellationToken);
-        if (!ownsCharacter)
+        // The account's copy is locked before the character, as a ticket consume locks them.
+        PostgresBatchResult<Guid?>? ownedCharacter = null;
+        if (admission is not null)
+        {
+            var batch = new PostgresBatch(scope);
+            SimulationAccounts.AddStore(batch, admission.Facts);
+            ownedCharacter = characterLocks.AddLockOwnedActiveForUpdate(batch, account.AccountId, request.CharacterId);
+            await batch.ExecuteAsync(cancellationToken);
+        }
+
+        if (ownedCharacter?.Value is null)
         {
             await transaction.RollbackAsync(cancellationToken);
             return ServiceResult<JoinShardResponse>.NotFound(
@@ -171,6 +186,15 @@ internal sealed class ShardService(
             transaction,
             account.AccountId,
             cancellationToken);
+
+        // The clock does not end a login while its character is in the World, so a reconnect of it
+        // still gets its ticket.
+        if (admission!.Login == JoiningLogin.PastItsEnd && activeSession?.AccountSessionId != account.SessionId)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return RefuseLogin(admission.Login);
+        }
+
         if (activeSession is not null && activeSession.CharacterId != request.CharacterId)
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -220,12 +244,8 @@ internal sealed class ShardService(
 
         // Read before the placement locks the worker row, which every join of the Shard and
         // the worker's heartbeat wait for, so that lock is held for the ticket insert only.
-        var itemCatalogRevision = await itemCatalogRevisionProvider.GetCurrentRevisionAsync(
-            new PostgresTransactionScope(connection, transaction),
-            cancellationToken);
-        var questCatalogRevision = await questCatalogRevisionProvider.GetCurrentRevisionAsync(
-            new PostgresTransactionScope(connection, transaction),
-            cancellationToken);
+        var itemCatalogRevision = await itemCatalogRevisionProvider.GetCurrentRevisionAsync(scope, cancellationToken);
+        var questCatalogRevision = await questCatalogRevisionProvider.GetCurrentRevisionAsync(scope, cancellationToken);
 
         var placement = activeSession is null
             ? await SelectPlacementAsync(
@@ -380,6 +400,24 @@ internal sealed class ShardService(
             return validationError;
         }
 
+        // A ticket that GameService from before the directory issued may be the first that the group
+        // hears of its account. The copy is fetched outside the transaction, once.
+        var (result, unknownAccountId) = await TryConsumeJoinTicketAsync(request, cancellationToken);
+        if (unknownAccountId is { } accountId)
+        {
+            await simulationAccounts.EnsureAsync([accountId], cancellationToken);
+            (result, _) = await TryConsumeJoinTicketAsync(request, cancellationToken);
+        }
+
+        return result;
+    }
+
+    // The result, and the account when the group has no copy of it, which changes nothing.
+    private async Task<(ServiceResult<ConsumedSimulationJoinTicketResponse> Result, Guid? UnknownAccountId)>
+        TryConsumeJoinTicketAsync(
+            ConsumeSimulationJoinTicketRequest request,
+            CancellationToken cancellationToken)
+    {
         var sessionToken = TokenGenerator.CreateToken();
         var sessionTokenHash = TokenGenerator.HashToken(sessionToken);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -395,18 +433,20 @@ internal sealed class ShardService(
         if (ticketOwner is null || !ProvesTransportKey(request, ticketOwner))
         {
             await transaction.RollbackAsync(cancellationToken);
-            return InvalidTicket();
+            return (InvalidTicket(), null);
         }
 
-        await accountLocks.LockAsync(
-            new PostgresTransactionScope(connection, transaction),
-            ticketOwner.AccountId,
-            cancellationToken);
+        // The group's own row of the account stands for the directory's: two tickets of one account
+        // follow each other here, and a mute or a filter is read or sees the session.
+        var scope = new PostgresTransactionScope(connection, transaction);
+        var simulationAccount = await SimulationAccounts.LockAsync(scope, ticketOwner.AccountId, cancellationToken);
+        if (simulationAccount is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return (InvalidTicket(), ticketOwner.AccountId);
+        }
 
-        await characterLocks.LockForUpdateAsync(
-            new PostgresTransactionScope(connection, transaction),
-            ticketOwner.CharacterId,
-            cancellationToken);
+        await characterLocks.LockForUpdateAsync(scope, ticketOwner.CharacterId, cancellationToken);
 
         var joinTicket = await GetValidJoinTicketAsync(
             connection,
@@ -416,7 +456,7 @@ internal sealed class ShardService(
         if (joinTicket is null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return InvalidTicket();
+            return (InvalidTicket(), null);
         }
 
         if (!string.Equals(joinTicket.ShardId, request.ShardId!.Trim(), StringComparison.Ordinal)
@@ -427,33 +467,33 @@ internal sealed class ShardService(
                 StringComparison.Ordinal))
         {
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+            return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
                 "wrong_simulation_worker",
-                "Join ticket is bound to another shard or simulation worker runtime.");
+                "Join ticket is bound to another shard or simulation worker runtime."), null);
         }
 
         var carryState = await characterStateProvider.LockForSessionStartAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             joinTicket.CharacterId,
             cancellationToken);
         var appearance = await characterAppearances.ReadAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             joinTicket.CharacterId,
             cancellationToken);
         var abilityBar = await characterAbilityBars.ReadAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             joinTicket.CharacterId,
             cancellationToken);
         var actionBar = await characterActionBars.ReadAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             joinTicket.CharacterId,
             cancellationToken);
         var savedState = await characterSimulationStates.ReadAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             joinTicket.CharacterId,
             cancellationToken);
         var progression = await characterProgression.ReadAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             joinTicket.CharacterId,
             cancellationToken);
 
@@ -465,35 +505,35 @@ internal sealed class ShardService(
         if (activeSession is not null && activeSession.CharacterId != joinTicket.CharacterId)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+            return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
                 "account_character_already_active",
-                "Another character on this account already has an active simulation session.");
+                "Another character on this account already has an active simulation session."), null);
         }
 
         if (activeSession is not null
             && !string.Equals(activeSession.ShardId, joinTicket.ShardId, StringComparison.Ordinal))
         {
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+            return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
                 "character_already_active",
-                $"Character is already active on shard {activeSession.ShardId}.");
+                $"Character is already active on shard {activeSession.ShardId}."), null);
         }
 
         if (activeSession is not null && joinTicket.TargetSimulationSessionId is null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+            return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
                 "character_already_active",
-                "Character became active after this join ticket was issued.");
+                "Character became active after this join ticket was issued."), null);
         }
 
         if (activeSession is not null
             && joinTicket.TargetSimulationSessionId != activeSession.Id)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+            return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
                 "simulation_session_changed",
-                "The reconnect target changed after this join ticket was issued.");
+                "The reconnect target changed after this join ticket was issued."), null);
         }
 
         // Null when the worker runtime holds no lease any more: it was cut off for longer than the
@@ -516,9 +556,9 @@ internal sealed class ShardService(
         if (simulationSession is null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
+            return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Conflict(
                 "simulation_worker_lease_expired",
-                "The simulation worker runtime holds no session lease.");
+                "The simulation worker runtime holds no session lease."), null);
         }
 
         var consumedCount = await connection.ExecuteAsync(new CommandDefinition(
@@ -540,16 +580,13 @@ internal sealed class ShardService(
         if (consumedCount != 1)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return InvalidTicket();
+            return (InvalidTicket(), null);
         }
 
-        await SocialAccountChanges.NoteAsync(
-            new PostgresTransactionScope(connection, transaction),
-            joinTicket.AccountId,
-            cancellationToken);
+        await directoryTransactions.NotePlacesChangedAsync(scope, [joinTicket.AccountId], cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return ServiceResult<ConsumedSimulationJoinTicketResponse>.Ok(
+        return (ServiceResult<ConsumedSimulationJoinTicketResponse>.Ok(
             new ConsumedSimulationJoinTicketResponse(
                 joinTicket.AccountId,
                 joinTicket.CharacterId,
@@ -568,11 +605,11 @@ internal sealed class ShardService(
             {
                 SessionGeneration = simulationSession.Generation,
                 SessionLeaseEpoch = simulationSession.LeaseEpoch,
-                AccountCreatedAt = joinTicket.AccountCreatedAt,
-                BlockRevision = joinTicket.BlockRevision,
-                BlockedAccounts = (Guid[]?)joinTicket.BlockedAccounts,
-                ChatMutedUntil = joinTicket.ChatMutedUntil,
-                ChatMuteReason = joinTicket.ChatMuteReason,
+                AccountCreatedAt = simulationAccount.AccountCreatedAt,
+                BlockRevision = simulationAccount.BlockRevision,
+                BlockedAccounts = simulationAccount.BlockedAccounts,
+                ChatMutedUntil = simulationAccount.ChatMutedUntil,
+                ChatMuteReason = simulationAccount.ChatMuteReason,
                 Equipment = carryState.Equipment,
                 Appearance = appearance is null ? null : SimulationAppearance.From(appearance),
                 AbilityBar = abilityBar is null ? null : SimulationAbilityBar.From(abilityBar),
@@ -580,7 +617,19 @@ internal sealed class ShardService(
                 SavedState = savedState is null ? null : SimulationSavedCharacterState.From(savedState),
                 Progression = progression is null ? null : SimulationProgression.From(progression),
                 TransportKey = joinTicket.TransportKey
-            });
+            }), null);
+    }
+
+    // The answer of the authentication, which the login passed when its end was cached or not come.
+    private static ServiceResult<JoinShardResponse> RefuseLogin(JoiningLogin login)
+    {
+        return login == JoiningLogin.Replaced
+            ? ServiceResult<JoinShardResponse>.Unauthorized(
+                AccountSessionErrorCode.SessionReplaced,
+                AccountSessionErrorCode.SessionReplacedMessage)
+            : ServiceResult<JoinShardResponse>.Unauthorized(
+                AccountSessionErrorCode.InvalidToken,
+                AccountSessionErrorCode.InvalidTokenMessage);
     }
 
     // The 409 that refuses a join whose client does not fit the worker, counted by Shard and
@@ -945,15 +994,8 @@ internal sealed class ShardService(
                    ticket.simulation_worker_id as "WorkerId",
                    ticket.worker_runtime_id as "WorkerRuntimeId",
                    ticket.simulation_session_id as "TargetSimulationSessionId",
-                   ticket.transport_key as "TransportKey",
-                   policy.created_at as "AccountCreatedAt",
-                   policy.chat_muted_until as "ChatMutedUntil",
-                   policy.chat_mute_reason as "ChatMuteReason",
-                   coalesce(filter.revision, 0) as "BlockRevision",
-                   filter.blocked as "BlockedAccounts"
+                   ticket.transport_key as "TransportKey"
             from simulation_join_tickets ticket
-            join {AccountsSql.ChatPolicy} policy on policy.id = ticket.account_id
-            left join social_block_filters filter on filter.account_id = ticket.account_id
             join {CharactersSql.ActiveCharacters} character
               on character.id = ticket.character_id
             join shards shard on shard.id = ticket.shard_id
@@ -963,7 +1005,6 @@ internal sealed class ShardService(
               and ticket.expires_at > clock_timestamp()
               and ticket.simulation_worker_id is not null
               and ticket.worker_runtime_id is not null
-              and {SimulationAccountSessionReferences.IsActiveOrUnbound("ticket.account_session_id")}
             for update of ticket;
             """;
 
@@ -978,7 +1019,7 @@ internal sealed class ShardService(
     // Locks the account's live simulation session, and releases one that is not live any more. The
     // worker row is locked before that, which waits for a renewal under way, and the statement
     // after the lock decides, so a session whose lease was just renewed is never released.
-    private static async Task<ActiveSimulationSessionRow?> LockLiveSimulationSessionForAccountAsync(
+    private async Task<ActiveSimulationSessionRow?> LockLiveSimulationSessionForAccountAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid accountId,
@@ -989,6 +1030,7 @@ internal sealed class ShardService(
                 $"""
                 select simulation_session.id as "Id",
                        simulation_session.character_id as "CharacterId",
+                       simulation_session.account_session_id as "AccountSessionId",
                        simulation_session.shard_id as "ShardId",
                        simulation_session.simulation_worker_id as "SimulationWorkerId",
                        simulation_session.worker_runtime_id as "WorkerRuntimeId",
@@ -1029,9 +1071,9 @@ internal sealed class ShardService(
             return session;
         }
 
-        await SocialAccountChanges.NoteAsync(
+        await directoryTransactions.NotePlacesChangedAsync(
             new PostgresTransactionScope(connection, transaction),
-            accountId,
+            [accountId],
             cancellationToken);
         return null;
     }
@@ -1072,6 +1114,7 @@ internal sealed class ShardService(
               and worker.session_lease_expires_at > clock_timestamp()
             returning id as "Id",
                       character_id as "CharacterId",
+                      account_session_id as "AccountSessionId",
                       shard_id as "ShardId",
                       simulation_worker_id as "SimulationWorkerId",
                       worker_runtime_id as "WorkerRuntimeId",
@@ -1113,6 +1156,7 @@ internal sealed class ShardService(
             set session_token_hash = @SessionTokenHash,
                 account_session_id = @AccountSessionId,
                 account_session_ended_at = null,
+                account_session_end_reason = null,
                 simulation_worker_id = worker.id,
                 worker_runtime_id = worker.runtime_id,
                 session_lease_epoch = worker.session_lease_epoch,
@@ -1128,6 +1172,7 @@ internal sealed class ShardService(
               and worker.session_lease_expires_at > clock_timestamp()
             returning simulation_session.id as "Id",
                       simulation_session.character_id as "CharacterId",
+                      simulation_session.account_session_id as "AccountSessionId",
                       simulation_session.shard_id as "ShardId",
                       simulation_session.simulation_worker_id as "SimulationWorkerId",
                       simulation_session.worker_runtime_id as "WorkerRuntimeId",
@@ -1194,12 +1239,7 @@ internal sealed class ShardService(
         string WorkerId,
         string WorkerRuntimeId,
         Guid? TargetSimulationSessionId,
-        byte[] TransportKey,
-        DateTime AccountCreatedAt,
-        DateTime? ChatMutedUntil,
-        string? ChatMuteReason,
-        long BlockRevision,
-        Array? BlockedAccounts);
+        byte[] TransportKey);
 
     private sealed record WorkerVersionsRow(
         int ProtocolVersion,
@@ -1218,6 +1258,7 @@ internal sealed class ShardService(
     private sealed record ActiveSimulationSessionRow(
         Guid Id,
         Guid CharacterId,
+        Guid? AccountSessionId,
         string ShardId,
         string SimulationWorkerId,
         string WorkerRuntimeId,

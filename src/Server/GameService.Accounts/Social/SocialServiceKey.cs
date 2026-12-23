@@ -1,6 +1,6 @@
 using Mmorpg.Server.Common.Configuration;
 
-namespace Mmorpg.GameService.Placement;
+namespace Mmorpg.GameService.Accounts.Social;
 
 // The local initializer may run after GameService. Once configured, the key
 // stays fixed for the lifetime of the host, like every other credential.

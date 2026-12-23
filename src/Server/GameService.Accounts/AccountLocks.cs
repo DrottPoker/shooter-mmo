@@ -1,27 +1,10 @@
-using Dapper;
-using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.GameService.Platform.Database;
-
 namespace Mmorpg.GameService.Accounts;
 
-internal sealed class AccountLocks : IAccountLocks
+// Every transaction that changes who uses an account locks the account first, so a login, a
+// logout, a new character, a mute, and a join of one account follow each other.
+internal static class AccountLocks
 {
-    // An item operation holds its simulation session when its log row refers to the account.
-    internal const string LockSql = "select id from accounts where id = @AccountId for no key update;";
-
-    public async Task<bool> LockAsync(
-        PostgresTransactionScope scope,
-        Guid accountId,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-
-        var lockedAccountId = await scope.Connection.QuerySingleOrDefaultAsync<Guid?>(
-            new CommandDefinition(
-                LockSql,
-                new { AccountId = accountId },
-                scope.Transaction,
-                cancellationToken: cancellationToken));
-        return lockedAccountId is not null;
-    }
+    // Returns the account id, or no row when the account does not exist. A row that only refers to
+    // the account never waits for it.
+    public const string LockSql = "select id from accounts where id = @AccountId for no key update;";
 }

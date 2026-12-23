@@ -40,6 +40,14 @@
         "resolved": "10.0.12",
         "contentHash": "jDix4bBMYnpZdSPcnY+KDV6ik3SRMzpMKby/bZl/XUwIiflwRNAFZ0oOl61R/pSaveIJ8t1gs2BUlrGsPs/bcg=="
       },
+      "mmorpg.gameservice.accounts.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.GameService.Platform": "[1.0.0, )",
+          "Mmorpg.WorldData": "[1.0.0, )",
+          "Npgsql": "[10.0.3, )"
+        }
+      },
       "mmorpg.gameservice.platform": {
         "type": "Project",
         "dependencies": {

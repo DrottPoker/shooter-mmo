@@ -2,7 +2,7 @@ using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
-using Mmorpg.GameService.Placement.Integration;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Identity;
@@ -12,13 +12,15 @@ namespace Mmorpg.GameService.Placement;
 
 // Compares the complete list of a worker runtime's sessions with the database about once a minute.
 // The registry heartbeat keeps the sessions alive and carries what changes; this finds what a lost
-// message left behind. The reads take no locks and only a difference writes, so a list that agrees
-// costs a few reads whatever the number of players.
+// message left behind, between the worker and the group and between the group and the directory.
+// The reads take no locks and only a difference writes, so a list that agrees costs a few reads
+// whatever the number of players.
 internal sealed class SimulationSessionComparisonService(
     NpgsqlDataSource dataSource,
     ISimulationCharacterStateProvider characterStateProvider,
     DevelopmentSimulationBotAuthority developmentBotAuthority,
-    IAccountSessionActivity accountSessionActivity,
+    IAccountDirectory directory,
+    IDirectoryTransactions directoryTransactions,
     ILogger<SimulationSessionComparisonService> logger)
 {
     public const string InvalidComparisonCode = "invalid_simulation_session_comparison";
@@ -55,32 +57,31 @@ internal sealed class SimulationSessionComparisonService(
             .Select(bot => new SimulationSessionDifference(bot.Key) { Error = bot.Value })
             .ToList();
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var live = await ReadLiveSessionsAsync(connection, trimmedWorkerId, runtimeId, entries, cancellationToken);
-        await MarkEndedAccountSessionsAsync(connection, live.Values, cancellationToken);
+        var live = await ReadLiveSessionsAsync(trimmedWorkerId, runtimeId, entries, cancellationToken);
 
-        // Play in the World is activity of the account session. The extension holds no simulation
-        // session lock, so it never waits for a login while it holds what the login takes next.
-        await accountSessionActivity.ExtendAsync(
-            connection,
-            live.Values
-                .Where(row => row.AccountSessionId is not null && row.AccountSessionEnd is null)
-                .Select(row => row.AccountSessionId!.Value)
-                .ToArray(),
-            cancellationToken);
+        // Play in the World is activity of the account session, and the directory answers with what
+        // it says about each of them now. No connection is held while it is asked.
+        var answers = (await directory.ReportPlayingLoginsAsync(
+                live.Values.Select(row => row.ToPlayingLogin()).DistinctBy(login => login.AccountId).ToArray(),
+                cancellationToken))
+            .ToDictionary(answer => (answer.AccountId, answer.AccountSessionId));
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await StoreAnswersAsync(connection, live.Values, answers, cancellationToken);
         var itemStates = await characterStateProvider.GetManyAsync(
             connection,
             live.Values.Select(row => row.CharacterId).ToArray(),
             cancellationToken);
         foreach (var entry in entries)
         {
-            // A character without an item state cannot play.
+            // A character without an account or an item state cannot play.
             if (!live.TryGetValue(entry.SimulationSessionId, out var row)
+                || !answers.TryGetValue(row.Login, out var answer)
                 || !itemStates.TryGetValue(row.CharacterId, out var itemState))
             {
                 differences.Add(new SimulationSessionDifference(entry.SimulationSessionId) { Error = InvalidSessionError });
             }
-            else if (Difference(entry, row, itemState) is { } difference)
+            else if (Difference(entry, row, answer, itemState) is { } difference)
             {
                 differences.Add(difference);
             }
@@ -104,8 +105,7 @@ internal sealed class SimulationSessionComparisonService(
             new SimulationSessionComparisonResponse(differences.ToArray()));
     }
 
-    private static async Task<Dictionary<Guid, LiveSessionRow>> ReadLiveSessionsAsync(
-        NpgsqlConnection connection,
+    private async Task<Dictionary<Guid, LiveSessionRow>> ReadLiveSessionsAsync(
         string workerId,
         string runtimeId,
         IReadOnlyCollection<SimulationSessionComparisonEntry> entries,
@@ -119,24 +119,27 @@ internal sealed class SimulationSessionComparisonService(
         var sql = $"""
             select simulation_session.id as "SimulationSessionId",
                    simulation_session.character_id as "CharacterId",
+                   simulation_session.account_id as "AccountId",
                    simulation_session.account_session_id as "AccountSessionId",
-                   simulation_session.account_session_ended_at is not null as "EndIsMarked",
+                   simulation_session.account_session_ended_at is not null
+                       and simulation_session.account_session_end_reason is not null as "EndIsMarked",
                    {SimulationAccountSessionEndSql.Of("simulation_session")} as "AccountSessionEnd",
-                   policy.chat_muted_until as "ChatMutedUntil",
-                   policy.chat_mute_reason as "ChatMuteReason",
-                   coalesce(filter.revision, 0) as "BlockRevision",
-                   case when filter.revision > requested.block_revision then filter.blocked end as "BlockedAccounts"
+                   requested.block_revision as "SentBlockRevision",
+                   account.revision as "CopyRevision",
+                   account.chat_muted_until as "ChatMutedUntil",
+                   account.chat_mute_reason as "ChatMuteReason",
+                   coalesce(account.block_revision, 0) as "BlockRevision"
             from unnest(@SimulationSessionIds::uuid[], @SessionTokenHashes::text[], @BlockRevisions::bigint[])
                 as requested(id, session_token_hash, block_revision)
             join character_simulation_sessions simulation_session
               on simulation_session.id = requested.id
              and simulation_session.session_token_hash = requested.session_token_hash
-            join {AccountsSql.ChatPolicy} policy on policy.id = simulation_session.account_id
-            left join social_block_filters filter on filter.account_id = simulation_session.account_id
+            left join simulation_accounts account on account.account_id = simulation_session.account_id
             where simulation_session.simulation_worker_id = @WorkerId
               and simulation_session.worker_runtime_id = @WorkerRuntimeId
               and {SimulationSessionLeaseSql.IsLive("simulation_session")};
             """;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var rows = await connection.QueryAsync<LiveSessionRow>(new CommandDefinition(
             sql,
             new
@@ -151,19 +154,45 @@ internal sealed class SimulationSessionComparisonService(
         return rows.ToDictionary(row => row.SimulationSessionId);
     }
 
-    // An account session that ended without marking its simulation session is marked here, as a
-    // logout or a new login marks it. A reconnect may have given the session a new account session
-    // since the read, so the statement decides again.
-    private static async Task MarkEndedAccountSessionsAsync(
+    // Brings what the group keeps of the directory in line with the answers: a copy that differs or
+    // is missing, and the mark of a login that ended without one. Each of them agrees unless
+    // GameService from before the directory wrote the change.
+    private static async Task StoreAnswersAsync(
         NpgsqlConnection connection,
-        IEnumerable<LiveSessionRow> sessions,
+        IReadOnlyCollection<LiveSessionRow> sessions,
+        Dictionary<(Guid AccountId, Guid? AccountSessionId), PlayingLoginAnswer> answers,
         CancellationToken cancellationToken)
     {
-        var unmarked = sessions
-            .Where(row => row is { AccountSessionEnd: not null, EndIsMarked: false })
-            .Select(row => row.SimulationSessionId)
+        var answered = sessions
+            .Where(row => answers.ContainsKey(row.Login))
+            .Select(row => (Row: row, Answer: answers[row.Login]))
             .ToArray();
-        if (unmarked.Length == 0)
+        await SimulationAccounts.InsertMissingAsync(
+            connection,
+            answered.Where(entry => entry.Row.CopyRevision is null).Select(entry => entry.Answer.Facts).ToArray(),
+            cancellationToken);
+        await SimulationAccounts.ReplaceAsync(
+            connection,
+            answered
+                .Where(entry => entry.Row.CopyRevision is not null && entry.Row.CopyDiffersFrom(entry.Answer.Facts))
+                .Select(entry => (entry.Answer.Facts, entry.Row.CopyRevision!.Value))
+                .ToArray(),
+            cancellationToken);
+        await MarkEndedAccountSessionsAsync(
+            connection,
+            answered.Where(entry => entry.Answer.EndReason is not null && !entry.Row.EndIsMarked).ToArray(),
+            cancellationToken);
+    }
+
+    // An account session that ended without marking its simulation session is marked here, as a
+    // logout or a new login marks it. A reconnect may have given the session a new account session
+    // since the read, so only the session of the login that was asked about is marked.
+    private static async Task MarkEndedAccountSessionsAsync(
+        NpgsqlConnection connection,
+        IReadOnlyCollection<(LiveSessionRow Row, PlayingLoginAnswer Answer)> ended,
+        CancellationToken cancellationToken)
+    {
+        if (ended.Count == 0)
         {
             return;
         }
@@ -171,32 +200,44 @@ internal sealed class SimulationSessionComparisonService(
         await connection.ExecuteAsync(new CommandDefinition(
             $"""
             with ended_session as materialized (
-                select simulation_session.id
+                select simulation_session.id, ended.end_reason
                 from character_simulation_sessions simulation_session
-                where simulation_session.id = any(@SimulationSessionIds)
-                  and simulation_session.released_at is null
-                  and simulation_session.account_session_ended_at is null
-                  and {SimulationAccountSessionEndSql.Of("simulation_session")} is not null
+                join unnest(@SimulationSessionIds::uuid[], @AccountSessionIds::uuid[], @EndReasons::text[])
+                    as ended(id, account_session_id, end_reason)
+                  on ended.id = simulation_session.id
+                 and ended.account_session_id = simulation_session.account_session_id
+                where simulation_session.released_at is null
                 order by simulation_session.id
                 for no key update of simulation_session skip locked
             )
             update character_simulation_sessions simulation_session
-            set account_session_ended_at = clock_timestamp()
+            set account_session_ended_at = coalesce(account_session_ended_at, clock_timestamp()),
+                account_session_end_reason = {SimulationAccountSessionEndSql.FirstReason("ended_session.end_reason")}
             from ended_session
             where simulation_session.id = ended_session.id;
             """,
-            new { SimulationSessionIds = unmarked },
+            new
+            {
+                SimulationSessionIds = ended.Select(entry => entry.Row.SimulationSessionId).ToArray(),
+                AccountSessionIds = ended.Select(entry => entry.Row.AccountSessionId!.Value).ToArray(),
+                EndReasons = ended.Select(entry => entry.Answer.EndReason!).ToArray()
+            },
             cancellationToken: cancellationToken));
     }
 
     private static SimulationSessionDifference? Difference(
         SimulationSessionComparisonEntry entry,
         LiveSessionRow row,
+        PlayingLoginAnswer answer,
         SimulationCharacterItemState itemState)
     {
-        var factsDiffer = (row.AccountSessionEnd is not null && !entry.AccountSessionEnded)
-            || row.BlockRevision > entry.BlockRevision
-            || row.ChatMutedUntil?.ToUniversalTime() != entry.ChatMutedUntil?.ToUniversalTime();
+        var accountSessionEnd = answer.EndReason is { } endReason
+            ? SimulationAccountSessionEndSql.From(endReason)
+            : row.AccountSessionEnd;
+        var facts = answer.Facts;
+        var factsDiffer = (accountSessionEnd is not null && !entry.AccountSessionEnded)
+            || facts.BlockRevision > entry.BlockRevision
+            || facts.ChatMutedUntil?.ToUniversalTime() != entry.ChatMutedUntil?.ToUniversalTime();
         var itemsDiffer = itemState.ItemStateRevision > entry.ItemStateRevision;
         return !factsDiffer && !itemsDiffer
             ? null
@@ -204,11 +245,11 @@ internal sealed class SimulationSessionComparisonService(
             {
                 Facts = factsDiffer
                     ? new SimulationSessionFacts(
-                        row.AccountSessionEnd is { } end ? SimulationAccountSessionEndCodes.Of(end) : null,
-                        row.ChatMutedUntil,
-                        row.ChatMuteReason,
-                        row.BlockRevision,
-                        (Guid[]?)row.BlockedAccounts)
+                        accountSessionEnd is { } end ? SimulationAccountSessionEndCodes.Of(end) : null,
+                        facts.ChatMutedUntil,
+                        facts.ChatMuteReason,
+                        facts.BlockRevision,
+                        facts.BlockRevision > entry.BlockRevision ? facts.BlockedAccounts : null)
                     : null,
                 ItemState = itemsDiffer
                     ? new SimulationSessionItemState(
@@ -226,7 +267,7 @@ internal sealed class SimulationSessionComparisonService(
     // whatever its runtime, is one that a registration left behind. Returns how many it released.
     // No write of a comparison waits for a session while it holds others: the next one meets a
     // locked session again.
-    private static async Task<int> SettleMissingSessionsAsync(
+    private async Task<int> SettleMissingSessionsAsync(
         NpgsqlConnection connection,
         string workerId,
         string runtimeId,
@@ -284,7 +325,8 @@ internal sealed class SimulationSessionComparisonService(
             return 0;
         }
 
-        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var releasedAccountIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
             $"""
             with missing_session as materialized (
                 select simulation_session.id, simulation_session.missing_since
@@ -306,11 +348,8 @@ internal sealed class SimulationSessionComparisonService(
                 from missing_session
                 where simulation_session.id = missing_session.id
                 returning simulation_session.account_id, simulation_session.released_at
-            ), noted_account as (
-                {SocialAccountChanges.NoteSql("select account_id from settled_session where released_at is not null")}
-                returning account_id
             )
-            select count(*)::integer from noted_account;
+            select distinct account_id from settled_session where released_at is not null;
             """,
             new
             {
@@ -319,7 +358,14 @@ internal sealed class SimulationSessionComparisonService(
                 parameters.WorkerRuntimeId,
                 parameters.MissingSeconds
             },
-            cancellationToken: cancellationToken));
+            transaction,
+            cancellationToken: cancellationToken))).AsList();
+        await directoryTransactions.NotePlacesChangedAsync(
+            new PostgresTransactionScope(connection, transaction),
+            releasedAccountIds,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return releasedAccountIds.Count;
     }
 
     private static ServiceResult<SimulationSessionComparisonResponse>? Validate(
@@ -374,13 +420,31 @@ internal sealed class SimulationSessionComparisonService(
     private sealed record LiveSessionRow(
         Guid SimulationSessionId,
         Guid CharacterId,
+        Guid AccountId,
         Guid? AccountSessionId,
         bool EndIsMarked,
         SimulationAccountSessionEnd? AccountSessionEnd,
+        long SentBlockRevision,
+        long? CopyRevision,
         DateTime? ChatMutedUntil,
         string? ChatMuteReason,
-        long BlockRevision,
-        Array? BlockedAccounts);
+        long BlockRevision)
+    {
+        public (Guid AccountId, Guid? AccountSessionId) Login => (AccountId, AccountSessionId);
+
+        // The directory sends a filter that is newer than what the worker or the copy has.
+        public PlayingLogin ToPlayingLogin()
+        {
+            return new PlayingLogin(AccountId, AccountSessionId, Math.Min(SentBlockRevision, BlockRevision));
+        }
+
+        public bool CopyDiffersFrom(AccountFacts facts)
+        {
+            return facts.ChatMutedUntil != ChatMutedUntil
+                || facts.ChatMuteReason != ChatMuteReason
+                || facts.BlockRevision > BlockRevision;
+        }
+    }
 
     private sealed record UnsettledSessionRow(Guid SimulationSessionId, bool IsListed);
 }

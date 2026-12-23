@@ -1,4 +1,4 @@
-namespace Mmorpg.GameService.Characters;
+namespace Mmorpg.GameService.Accounts;
 
 internal static class CharacterValidation
 {

@@ -39,16 +39,22 @@ public sealed class ForeignKeyIndexTests
             ["vendor_profiles(catalog_id, catalog_revision)"] = CatalogParent,
             ["vendor_sale_categories(category_id)"] = CatalogParent,
             ["simulation_workers(node_id)"] =
-                "Nodes come from the topology configuration and are never deleted, and a Node has few workers.",
-            ["item_operations(actor_account_id)"] =
-                "Accounts are never deleted; a flow that deletes them must first index this key, because the table holds every item operation."
+                "Nodes come from the topology configuration and are never deleted, and a Node has few workers."
         };
 
     // Columns that name a row of another table without a foreign key on purpose: a log row
-    // outlives the row it names, or is trimmed apart from it.
+    // outlives the row it names, or is trimmed apart from it, and an account or a login is the
+    // directory's, which a Shard Group knows only by id.
     private static readonly string[] IdsWithoutKey =
     [
         "character_currency_ledger(item_operation_id)",
+        "character_simulation_sessions(account_id)",
+        "character_simulation_sessions(account_session_id)",
+        "characters(account_id)",
+        "item_operations(actor_account_id)",
+        "simulation_accounts(account_id)",
+        "simulation_join_tickets(account_id)",
+        "simulation_join_tickets(account_session_id)",
         "item_destructions(source_operation_id)",
         "item_operation_changes(item_instance_id)"
     ];

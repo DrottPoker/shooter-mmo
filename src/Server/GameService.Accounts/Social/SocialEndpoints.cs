@@ -1,0 +1,259 @@
+using System.Security.Claims;
+using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Http;
+using Mmorpg.GameService.Platform.Security;
+using Mmorpg.Server.Common.Social;
+using Npgsql;
+
+namespace Mmorpg.GameService.Accounts.Social;
+
+internal static class SocialEndpoints
+{
+    public static void MapSocialEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/social/tickets", async (
+            ClaimsPrincipal principal, SocialServiceKey serviceKey, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            if (serviceKey.Get() is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            return Results.Ok(await IssueAsync(principal.GetAccountId(), principal.GetSessionId(), db, ct));
+        }).RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireRateLimiting(AccountRateLimitPolicies.Action)
+            .WithMetadata(new SensitiveResponseAttribute(), new PassiveSessionAttribute());
+
+        var group = endpoints.MapGroup("/internal/social")
+            .RequireAuthorization(SocialAuthenticationHandler.Policy)
+            .WithMetadata(new SensitiveResponseAttribute());
+        group.MapPost("/consume", Consume);
+        group.MapPost("/sessions", Validate);
+        group.MapPost("/changes", Changes);
+        group.MapPost("/lookup", Lookup);
+        group.MapPost("/filters", Project);
+    }
+
+    internal static async Task<SocialTicket> IssueAsync(Guid account, Guid session, NpgsqlDataSource db, CancellationToken ct)
+    {
+        var ticket = TokenGenerator.CreateToken();
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            delete from social_tickets where account_id in (
+                select account_id from social_tickets where expires_at <= now()
+                order by expires_at limit 64 for update skip locked
+            );
+            insert into social_tickets (account_id, session_id, ticket_hash, expires_at)
+            values (@Account, @Session, @Hash, now() + interval '30 seconds')
+            on conflict (account_id) do update set session_id = excluded.session_id,
+                ticket_hash = excluded.ticket_hash, generation = default, expires_at = excluded.expires_at;
+            """, new
+        {
+            Account = account,
+            Session = session,
+            Hash = TokenGenerator.HashToken(ticket)
+        }, cancellationToken: ct));
+        return new SocialTicket(ticket);
+    }
+
+    internal static async Task<IResult> Consume(
+        SocialTicket request, NpgsqlDataSource db, IGroupPlaces places, CancellationToken ct)
+    {
+        if (request.Ticket is not { Length: 43 })
+        {
+            return Results.Unauthorized();
+        }
+
+        var accounts = await ReadAccountsAsync($"""
+            with consumed as (
+                delete from social_tickets where ticket_hash = @Hash and expires_at > clock_timestamp()
+                returning account_id, session_id, generation
+            )
+            {SessionQuery("consumed.generation")}
+            join consumed on consumed.session_id = session.id and consumed.account_id = session.account_id
+            where session.revoked_at is null;
+            """, new { Hash = TokenGenerator.HashToken(request.Ticket) }, db, places, ct);
+        return accounts.Count == 0 ? Results.Unauthorized() : Results.Ok(accounts.Single());
+    }
+
+    internal static async Task<IResult> Validate(
+        SocialSessions request, NpgsqlDataSource db, IGroupPlaces places, CancellationToken ct)
+    {
+        if (request.Sessions is not { Length: > 0 and <= 250 })
+        {
+            return Results.BadRequest();
+        }
+
+        return Results.Ok(await ReadAccountsAsync($"""
+            {SessionQuery("0::bigint")}
+            where session.id = any(@Sessions) and session.revoked_at is null;
+            """, new { request.Sessions }, db, places, ct));
+    }
+
+    // Forgets the changes that SocialService confirms and names the ones that remain. A change that
+    // a producer holds is getting a new revision, so the confirmation of the old one skips it.
+    internal static async Task<IResult> Changes(
+        SocialChangesRequest request, NpgsqlDataSource db, IGroupPlaces places, CancellationToken ct)
+    {
+        if (request.Confirmed is not { Length: <= SocialChanges.MaximumChanges } || request.Confirmed.Any(change => change is null))
+        {
+            return Results.BadRequest();
+        }
+
+        SocialAccountChange[] changes;
+        await using (var connection = await db.OpenConnectionAsync(ct))
+        {
+            changes = (await connection.QueryAsync<SocialAccountChange>(new CommandDefinition("""
+                with forgotten as materialized (
+                    select change.account_id
+                    from social_account_changes change
+                    join unnest(@Accounts::uuid[], @Revisions::bigint[]) as confirmed(account_id, revision)
+                      on confirmed.account_id = change.account_id and confirmed.revision = change.revision
+                    for update of change skip locked
+                )
+                delete from social_account_changes change
+                using forgotten
+                where change.account_id = forgotten.account_id;
+
+                select account_id as "AccountId", revision as "Revision"
+                from social_account_changes
+                order by revision
+                limit @Maximum;
+                """, new
+            {
+                Accounts = request.Confirmed.Select(change => change.AccountId).ToArray(),
+                Revisions = request.Confirmed.Select(change => change.Revision).ToArray(),
+                Maximum = SocialChanges.MaximumChanges
+            }, cancellationToken: ct))).ToArray();
+        }
+
+        return Results.Ok(new SocialChanges(changes, [.. await places.ReadOnlineShardIdsAsync(ct)]));
+    }
+
+    // The directory's part of a session, over the alias session: its account with the characters
+    // that it has. Lasts says whether its end has not passed.
+    private static string SessionQuery(string generation) => $"""
+        select session.id as "SessionId", session.account_id as "AccountId",
+               array(select name from account_characters owned
+                     where owned.account_id = session.account_id and owned.deleted_at is null
+                     order by name, id) as "Names",
+               array(select id from account_characters owned
+                     where owned.account_id = session.account_id and owned.deleted_at is null
+                     order by name, id) as "CharacterIds",
+               account.chat_muted_until as "ChatMutedUntil", {generation} as "Generation",
+               session.expires_at > now() as "Lasts"
+        from account_sessions session
+        join accounts account on account.id = session.account_id
+        """;
+
+    // Adds where the group has each session's character. A session past its end is active only
+    // while it has such a place. The place is where the character's session lives, also while its
+    // worker does not answer: SocialService shows it only while the Shard is among the online ones
+    // of Changes.
+    private static async Task<IReadOnlyList<SocialAccount>> ReadAccountsAsync(
+        string sql, object parameters, NpgsqlDataSource db, IGroupPlaces groupPlaces, CancellationToken ct)
+    {
+        SessionRow[] sessions;
+        await using (var connection = await db.OpenConnectionAsync(ct))
+        {
+            sessions = (await connection.QueryAsync<SessionRow>(
+                new CommandDefinition(sql, parameters, cancellationToken: ct))).ToArray();
+        }
+
+        if (sessions.Length == 0)
+        {
+            return [];
+        }
+
+        var places = (await groupPlaces.ReadPlacesAsync(sessions.Select(session => session.SessionId).ToArray(), ct))
+            .ToDictionary(place => place.AccountSessionId);
+        return sessions
+            .Select(session => (Session: session, Place: places.GetValueOrDefault(session.SessionId)))
+            .Where(entry => entry.Session.Lasts || entry.Place is not null)
+            .Select(entry => entry.Session.ToAccount(entry.Place))
+            .ToArray();
+    }
+
+    internal static async Task<IResult> Lookup(CharacterLookup request, NpgsqlDataSource db, CancellationToken ct)
+    {
+        if (request.Name is not { Length: > 0 and <= 48 })
+        {
+            return Results.BadRequest();
+        }
+
+        await using var connection = await db.OpenConnectionAsync(ct);
+        var target = await connection.QuerySingleOrDefaultAsync<SocialCharacter>(new CommandDefinition("""
+            select account_id as "AccountId", name as "Name"
+            from account_characters
+            where normalized_name = @Name and deleted_at is null;
+            """, new { Name = request.Name.ToUpperInvariant() }, cancellationToken: ct));
+        return target is null ? Results.NotFound() : Results.Ok(target);
+    }
+
+    // Under the account's lock, as a chat mute is: a join of the account that is on its way either
+    // reads this filter or has committed the session that the group tells about it.
+    internal static async Task<IResult> Project(
+        BlockFilter filter, IAccountFactsHandler factsHandler, NpgsqlDataSource db, CancellationToken ct)
+    {
+        if (filter.AccountId == Guid.Empty || filter.Revision <= 0 || filter.Accounts is not { Length: <= 200 }
+            || filter.Accounts.Contains(filter.AccountId) || filter.Accounts.Contains(Guid.Empty))
+        {
+            return Results.BadRequest();
+        }
+
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        var scope = new PostgresTransactionScope(connection, transaction);
+        var batch = new PostgresBatch(scope);
+        var account = batch.QuerySingleOrDefault<Guid?>(AccountLocks.LockSql, filter);
+        var stored = batch.QuerySingleOrDefault<long?>("""
+            insert into social_block_filters (account_id, revision, blocked)
+            values (@AccountId, @Revision, @Accounts)
+            on conflict (account_id) do update set revision = excluded.revision, blocked = excluded.blocked
+            where social_block_filters.revision < excluded.revision
+            returning revision;
+            """, filter);
+        var repeated = batch.QuerySingleOrDefault<long?>("""
+            select revision from social_block_filters
+            where account_id = @AccountId and revision = @Revision and blocked = @Accounts;
+            """, filter);
+        await batch.ExecuteAsync(ct);
+        if (stored.Value is not null && account.Value is not null)
+        {
+            await AccountFactsSql.AnnounceAsync(scope, filter.AccountId, factsHandler, ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return repeated.Value is not null ? Results.Ok() : Results.Conflict();
+    }
+
+    // Npgsql describes array columns as System.Array. Let Dapper set the typed properties.
+    private sealed class SessionRow
+    {
+        public Guid SessionId { get; init; }
+
+        public Guid AccountId { get; init; }
+
+        public string[] Names { get; init; } = [];
+
+        public Guid[] CharacterIds { get; init; } = [];
+
+        public DateTime? ChatMutedUntil { get; init; }
+
+        public long Generation { get; init; }
+
+        public bool Lasts { get; init; }
+
+        public SocialAccount ToAccount(CharacterPlace? place)
+        {
+            return new SocialAccount(
+                SessionId, AccountId, Names, place?.CharacterName, place?.ShardName, ChatMutedUntil, Generation)
+            {
+                ShardId = place?.ShardId,
+                CharacterIds = CharacterIds
+            };
+        }
+    }
+}

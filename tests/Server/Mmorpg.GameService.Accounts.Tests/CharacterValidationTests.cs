@@ -1,6 +1,6 @@
 using Mmorpg.GameService.Characters;
 
-namespace Mmorpg.GameService.Characters.Tests;
+namespace Mmorpg.GameService.Accounts.Tests;
 
 public sealed class CharacterValidationTests
 {

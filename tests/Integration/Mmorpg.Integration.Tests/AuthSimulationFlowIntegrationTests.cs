@@ -831,7 +831,7 @@ public sealed class AuthSimulationFlowIntegrationTests
 
         var secondCharacter = await context.CharacterService.CreateAsync(
             player.Registration.AccountId,
-            new Mmorpg.GameService.Characters.CreateCharacterRequest("Second Hero"),
+            new Mmorpg.GameService.Accounts.CreateCharacterRequest("Second Hero"),
             CancellationToken.None);
         Assert.True(secondCharacter.Succeeded, secondCharacter.Error?.Message);
         var secondCharacterId = secondCharacter.Value!.Id;

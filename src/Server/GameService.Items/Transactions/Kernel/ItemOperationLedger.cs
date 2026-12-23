@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Dapper;
-using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Platform.Database;
@@ -66,7 +65,7 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 request_payload)
             values (
                 @OperationId,
-                {AccountsSql.ExistingIdOrNull("cast(@ActorAccountId as uuid)")},
+                cast(@ActorAccountId as uuid),
                 {CharactersSql.ExistingIdOrNull("cast(@ActorCharacterId as uuid)")},
                 @OperationKind,
                 @RequestHash,

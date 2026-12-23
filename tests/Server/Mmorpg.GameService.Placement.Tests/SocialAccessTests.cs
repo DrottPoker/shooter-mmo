@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Social;
 using Mmorpg.Testing;
@@ -16,10 +17,11 @@ public sealed class SocialAccessTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await context.InitializeDatabaseAsync();
         var db = context.DataSource;
+        var places = context.Services.GetRequiredService<IGroupPlaces>();
         var player = await context.RegisterPlayerAsync();
         var session = player.Account.SessionId;
         Task<SocialTicket> Issue() => SocialEndpoints.IssueAsync(player.Account.AccountId, session, db, default);
-        Task<IResult> Consume(SocialTicket ticket) => SocialEndpoints.Consume(ticket, db, default);
+        Task<IResult> Consume(SocialTicket ticket) => SocialEndpoints.Consume(ticket, db, places, default);
         var old = await Issue();
         var fresh = await Issue();
         Assert.Equal(1, await context.ExecuteScalarIntAsync(
@@ -46,8 +48,8 @@ public sealed class SocialAccessTests
             await command.ExecuteNonQueryAsync();
         }
         Assert.Equal(401, Status(await Consume(revoked)));
-        Assert.Empty(Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(new([session]), db, default)));
-        Assert.Equal(400, Status(await SocialEndpoints.Validate(new(new Guid[251]), db, default)));
+        Assert.Empty(Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(new([session]), db, places, default)));
+        Assert.Equal(400, Status(await SocialEndpoints.Validate(new(new Guid[251]), db, places, default)));
     }
 
     [PostgresIntegrationFact]
@@ -59,9 +61,10 @@ public sealed class SocialAccessTests
         var db = context.DataSource;
         var blocked = Guid.NewGuid();
         var filter = new BlockFilter(player.Account.AccountId, 1, [blocked]);
-        var locks = context.Services.GetRequiredService<IAccountLocks>();
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, locks, db, default)));
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, locks, db, default)));
+        var places = context.Services.GetRequiredService<IGroupPlaces>();
+        var facts = context.Services.GetRequiredService<IAccountFactsHandler>();
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, facts, db, default)));
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, facts, db, default)));
         Assert.Equal(404, Status(await SocialEndpoints.Lookup(new("Integration"), db, default)));
         Assert.Equal(player.Account.AccountId, Value<SocialCharacter>(
             await SocialEndpoints.Lookup(new("integration hero"), db, default)).AccountId);
@@ -70,15 +73,15 @@ public sealed class SocialAccessTests
         Assert.Equal(blocked, Assert.Single(joined.BlockedAccounts!));
         Assert.Equal(1, joined.BlockRevision);
         var online = Assert.Single(Value<IEnumerable<SocialAccount>>(
-            await SocialEndpoints.Validate(new([player.Account.SessionId]), db, default)));
+            await SocialEndpoints.Validate(new([player.Account.SessionId]), db, places, default)));
         Assert.Equal(player.Character.Name, online.Character);
         Assert.NotEmpty(online.Shard!);
         Assert.Equal(JoinedPlayers.ShardId, online.ShardId);
 
         Assert.Empty((await context.HeartbeatWorkerAsync()).SessionChanges);
         Assert.Null(await context.CompareSessionAsync(joined));
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter with { Revision = 2, Accounts = [] }, locks, db, default)));
-        Assert.Equal(409, Status(await SocialEndpoints.Project(filter, locks, db, default)));
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter with { Revision = 2, Accounts = [] }, facts, db, default)));
+        Assert.Equal(409, Status(await SocialEndpoints.Project(filter, facts, db, default)));
         var named = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges).Facts;
         var compared = (await context.CompareSessionAsync(joined))!.Facts!;
         Assert.Equal((2, 2), (named.BlockRevision, compared.BlockRevision));
@@ -154,7 +157,10 @@ public sealed class SocialAccessTests
             Assert.Equal(accounts, changes.Select(change => change.AccountId).Order());
             Assert.All(
                 Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(
-                    new([.. players.Select(player => player.Account.SessionId)]), context.DataSource, default)),
+                    new([.. players.Select(player => player.Account.SessionId)]),
+                    context.DataSource,
+                    context.Services.GetRequiredService<IGroupPlaces>(),
+                    default)),
                 online => Assert.Null(online.Character));
         }
 
@@ -194,12 +200,12 @@ public sealed class SocialAccessTests
     public async Task AMalformedConfirmationOfChangesIsRefused()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
-        var options = context.Services.GetRequiredService<PlacementModuleOptions>();
+        var places = context.Services.GetRequiredService<IGroupPlaces>();
         var tooMany = Enumerable.Repeat(new SocialAccountChange(Guid.NewGuid(), 1), SocialChanges.MaximumChanges + 1).ToArray();
 
         foreach (var confirmed in new SocialAccountChange[]?[] { null, tooMany, [null!] })
         {
-            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, options, default)));
+            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, places, default)));
         }
     }
 
@@ -210,7 +216,7 @@ public sealed class SocialAccessTests
         return Value<SocialChanges>(await SocialEndpoints.Changes(
             new(confirmed),
             context.DataSource,
-            context.Services.GetRequiredService<PlacementModuleOptions>(),
+            context.Services.GetRequiredService<IGroupPlaces>(),
             default));
     }
 

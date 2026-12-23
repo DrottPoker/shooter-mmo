@@ -5,7 +5,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
-namespace Mmorpg.GameService.Placement;
+namespace Mmorpg.GameService.Accounts.Social;
 
 internal sealed class SocialAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,

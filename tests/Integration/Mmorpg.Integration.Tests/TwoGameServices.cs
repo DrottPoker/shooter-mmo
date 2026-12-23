@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService;
-using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Networking;
@@ -101,7 +101,7 @@ internal sealed class TwoGameServices : IAsyncDisposable
         builder.Logging.ClearProviders();
         var configuration = context.GameServiceConfiguration with
         {
-            Accounts = context.GameServiceConfiguration.Accounts with
+            Placement = context.GameServiceConfiguration.Placement with
             {
                 SimulationWorkerCredentials = new SimulationWorkerCredentials(
                     [new KeyValuePair<string, string?>(WorkerId, WorkerSecret)],

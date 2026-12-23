@@ -34,7 +34,12 @@ public sealed class PlacementMetricsTests
         var reporter = new PlacementMetricsReporterService(
             new FailingScopeFactory(),
             metrics,
-            new PlacementModuleOptions(30, 60, TimeSpan.FromSeconds(30), new SimulationTopologyConfig([], [], [])),
+            new PlacementModuleOptions(
+                30,
+                60,
+                TimeSpan.FromSeconds(30),
+                new SimulationTopologyConfig([], [], []),
+                new SimulationWorkerCredentials([], null)),
             NullLogger<PlacementMetricsReporterService>.Instance);
 
         // The host runs ExecuteAsync in the background, so wait for the first refresh.

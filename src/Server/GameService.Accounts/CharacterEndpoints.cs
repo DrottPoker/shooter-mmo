@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Http;
 
-namespace Mmorpg.GameService.Characters;
+namespace Mmorpg.GameService.Accounts;
 
 internal static class CharacterEndpoints
 {
@@ -33,12 +33,6 @@ internal static class CharacterEndpoints
 
             return result.ToHttpResult();
         }).RequireRateLimiting(AccountRateLimitPolicies.Action);
-
-        // What character creation offers: the body models and the options of every kind of look.
-        app.MapGet("/api/character-appearance", (CharacterService characterService) =>
-                Results.Ok(characterService.AppearanceCatalog()))
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
-            .RequireRateLimiting(AccountRateLimitPolicies.Read);
 
         return app;
     }
