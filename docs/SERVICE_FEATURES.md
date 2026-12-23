@@ -400,7 +400,11 @@ The lane's meter and its warning are in [Monitoring](MONITORING.md#gameservice).
 - Character ownership is checked on every protected operation.
 - The configured maximum character count is enforced transactionally.
 - Soft-deleted characters are excluded from active queries.
-- Simulation placement locks both account and character rows.
+- The [directory](GAME_SERVICE_MODULES.md#the-directory-seam) keeps the entry of
+  every character with its unique name, so the name is unique in the whole game,
+  also when two players ask for it at once. The Shard Group keeps everything
+  else of the character.
+- The issue of a join ticket locks both account and character rows.
 
 PostgreSQL permits only one active simulation session per character and one per
 account. A copied account token therefore cannot run two different characters
@@ -915,9 +919,13 @@ anything:
 Development bot tickets in GameService memory follow the same rules, as
 [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) describes.
 
-Consumption locks the account, character, and character item-state row,
-validates account session status, checks exact placement binding, and creates or
-rotates the simulation-session token in one transaction. The session row counts
+Consumption locks the Shard Group's
+[copy of the account](GAME_SERVICE_MODULES.md#what-a-side-keeps-of-the-other),
+the character, and the character item-state row, checks exact placement binding,
+and creates or rotates the simulation-session token in one transaction. It asks
+nothing about the account session: the ticket is pending only while its account
+session is valid, because every end of an account session uses up its tickets in
+the same transaction. The session row counts
 the tokens it issued in `session_generation`, 1 when the session is created and
 one more with every reconnect's consumption, and the response carries it as
 `sessionGeneration`: of two joins of one session, the higher number consumed
@@ -1062,7 +1070,8 @@ reason. While GameService does not answer the registry heartbeat, no list goes.
 - A release that is on its way keeps its session on the list, also through an
   outage, since only the release brings the final state of the character.
 - The comparison marks a session whose account session ended without a
-  transaction that said so, and it is the
+  transaction that said so, brings a chat mute or a block filter that a change
+  did not bring, and it is the
   [activity](#account-session-lifetime) of the account sessions in the World.
 - The sessions of development bots live in memory and the comparison renews
   them, so their lease is at least 130 seconds.
@@ -1086,9 +1095,10 @@ session, as [Account Session Lifetime](#account-session-lifetime) describes:
 - A logout, a revoke, and a new login mark the account's unreleased simulation
   sessions with `account_session_ended_at` in their own transaction instead of
   releasing them, and consume the account's pending join tickets as before.
-  The [session comparison](#session-comparison) marks a session whose account
-  session ended without such a transaction, and every check counts such an end
-  at once, also before the comparison marked it.
+  The mark holds the reason, and every check reads only the mark. No route ends
+  an account session without such a transaction. When one ended all the same,
+  such as by hand in the database, the [session comparison](#session-comparison)
+  marks its session within a minute.
 - The marked session stays live, and its worker hears of the end as a
   [session change](#session-changes) with `accountSessionEnded`:
   `account_session_replaced` when a new login replaced the account session,
@@ -1109,8 +1119,8 @@ session, as [Account Session Lifetime](#account-session-lifetime) describes:
   lingering body. Neither removes the entity nor invalidates the session, and
   an answer that arrives when the peer is already gone changes nothing more.
 - Nothing that holds only the old account session gets a join ticket: its
-  token no longer authenticates, its pending tickets are consumed, and a ticket
-  is consumed only while its own account session is valid.
+  token no longer authenticates, its pending tickets are consumed, and a join
+  checks the account session under the account's lock before it writes a ticket.
 - A ticket of the new account session for the same character is the reconnect
   of the marked session on the worker that holds it. Consuming it binds the
   session to the new account session and clears the mark. A ticket for another

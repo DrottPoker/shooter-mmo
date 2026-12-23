@@ -302,7 +302,7 @@ internal sealed class SessionService(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        // Lock the account first, in the same order as login, join, and ticket consume.
+        // Lock the account first, in the same order as a login and the issue of a join ticket.
         await connection.ExecuteAsync(new CommandDefinition(
             AccountLocks.LockSql,
             new { AccountId = accountId },

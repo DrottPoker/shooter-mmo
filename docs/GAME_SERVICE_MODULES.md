@@ -1,8 +1,9 @@
 # GameService Modules
 
 GameService is one ASP.NET Core process and one deployable whose code is a
-compiler-enforced modular monolith: a host and eight module projects. This
-document owns the module projects, their public surface and composition, table
+compiler-enforced modular monolith: a host, eight module projects, and the
+contracts between the directory and a Shard Group. This document owns the module
+projects, their public surface and composition, the directory seam, table
 ownership with the foreign key rule, the access rules, the contracts between
 modules, the items transaction kernel, the lock order, the migrations,
 retention, the economy audit, the module configuration, the cross-module
@@ -18,21 +19,27 @@ the item rules that the kernel enforces in
 ## Modules
 
 GameService keeps its process and assembly name `Mmorpg.GameService`. Its code
-is split into nine projects whose references enforce one dependency order:
+is split into ten projects whose references enforce one dependency order:
 
 ```text
-Platform <- Accounts <- Characters <- Placement <- Items <- Quests <- Economy <- Content <- host
+Platform <- Accounts.Contracts <- Accounts ----------------------------------------------+
+                             \                                                            \
+                              <- Characters <- Placement <- Items <- Quests <- Economy <- Content <- host
 ```
+
+Accounts is the directory, and Characters to Content are the Shard Group. Neither
+references the other, as [The Directory Seam](#the-directory-seam) describes.
 
 | Project | Path | References | Owns |
 | --- | --- | --- | --- |
 | `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common` | Problem Details results and the HTTP pipeline, token hashing, the Redis connection, `PostgresTransactionScope`, the migration runner, `IDatabaseSeeder`, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
-| `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform | Accounts, account sessions, account and worker authentication, authorization policies, login and registration rate limits, and Redis session acceleration |
-| `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts | Characters, ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, and every character's saved place and vitals |
-| `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, the worker registry, SimulationAssignments, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers and SocialService, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
-| `Mmorpg.GameService.Items` | `src/Server/GameService.Items` | Platform, Accounts, Characters, Placement, `Mmorpg.WorldData` | The item catalog with item values, tool kinds, and vendor profiles, item state, the item transaction kernel with its item commands including ammunition batches, the worker item route with its operation kinds, corpses, the death partition, Recovery with its expiry, policies, the retention tasks of item history, the audit checks of item custody and history, the stack stress fixtures, and the Development item tools |
-| `Mmorpg.GameService.Quests` | `src/Server/GameService.Quests` | Platform, Accounts, Characters, Placement, Items, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | The quest catalog that GameService runs, its mirrored revision and quest identities, every character's quest log with its owner and worker reads, and the quest commands with their worker routes, which run in Items' item transaction kernel |
-| `Mmorpg.GameService.Economy` | `src/Server/GameService.Economy` | Platform, Accounts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | NPC vendor purchases and sales and gathering yields: their item commands, which run in Items' item transaction kernel, and their operation kinds on Items' worker item route. It owns no table, migration, meter, route, or setting. |
+| `Mmorpg.GameService.Accounts.Contracts` | `src/Server/GameService.Accounts.Contracts` | Platform, `Mmorpg.WorldData` for the choices of a look | What the directory and the group know of each other: interfaces and records, no SQL |
+| `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration, chat mutes, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
+| `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts.Contracts | A character's part in the group: ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, every character's saved place and vitals, and what character select shows of it |
+| `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts.Contracts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, worker authentication, the worker registry, SimulationAssignments, the group's copies of the accounts that play there, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
+| `Mmorpg.GameService.Items` | `src/Server/GameService.Items` | Platform, Accounts.Contracts, Characters, Placement, `Mmorpg.WorldData` | The item catalog with item values, tool kinds, and vendor profiles, item state, the item transaction kernel with its item commands including ammunition batches, the worker item route with its operation kinds, corpses, the death partition, Recovery with its expiry, policies, the retention tasks of item history, the audit checks of item custody and history, the stack stress fixtures, and the Development item tools |
+| `Mmorpg.GameService.Quests` | `src/Server/GameService.Quests` | Platform, Accounts.Contracts, Characters, Placement, Items, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | The quest catalog that GameService runs, its mirrored revision and quest identities, every character's quest log with its owner and worker reads, and the quest commands with their worker routes, which run in Items' item transaction kernel |
+| `Mmorpg.GameService.Economy` | `src/Server/GameService.Economy` | Platform, Accounts.Contracts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | NPC vendor purchases and sales and gathering yields: their item commands, which run in Items' item transaction kernel, and their operation kinds on Items' worker item route. It owns no table, migration, meter, route, or setting. |
 | `Mmorpg.GameService.Content` | `src/Server/GameService.Content` | Platform, Placement, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Serving the compiled item, quest and ability catalogs and text tables by revision, exactly the files the other modules load, with the content rate limit. It owns no table and reads no text. |
 | `Mmorpg.GameService` (host) | `src/Server/GameService` | every module | `Program.cs`, the configuration loader, database startup, the frozen baseline migrations, health routes, and the shipped configuration and content files |
 
@@ -47,7 +54,8 @@ gives the host.
 ### Public Surface
 
 A module publishes only its module class, its options with their nested option
-records, and its `Contracts` namespace. Items also publishes `ItemsCommandLine`
+records, and its `Contracts` namespace, which for Accounts is the project
+`Mmorpg.GameService.Accounts.Contracts`. Items also publishes `ItemsCommandLine`
 for the Development item commands, and Characters and Items publish their checks of
 the [economy audit](#economy-audit) as `CharactersAudit.Checks` and
 `ItemsAudit.Checks`, so the load tool runs the same checks as the service. Everything else is internal. Test projects
@@ -57,9 +65,9 @@ another module or any production assembly access to its internals.
 
 | Module | Public types outside `Contracts` |
 | --- | --- |
-| Accounts | `AccountsModule`, `AccountsModuleOptions`, `SimulationWorkerCredentials`, `RedisAccelerationOptions` |
+| Accounts | `AccountsModule`, `AccountsModuleOptions`, `RedisAccelerationOptions` |
 | Characters | `CharactersModule`, `CharactersModuleOptions`, `CharactersAudit` |
-| Placement | `PlacementModule`, `PlacementModuleOptions`, `SimulationTopologyConfig`, `FleetBootstrapConfig`, `SimulationNodeBootstrapConfig`, `ShardBootstrapConfig`, `WorldManifestCatalog`, `DevelopmentSimulationBotOptions` |
+| Placement | `PlacementModule`, `PlacementModuleOptions`, `SimulationWorkerCredentials`, `SimulationTopologyConfig`, `FleetBootstrapConfig`, `SimulationNodeBootstrapConfig`, `ShardBootstrapConfig`, `WorldManifestCatalog`, `DevelopmentSimulationBotOptions` |
 | Items | `ItemsModule`, `ItemsModuleOptions`, `ItemCatalogSource`, `ItemOperationsOptions`, `NpcItemLifecycleOptions`, `StackStress.StackStressFixtureOptions`, `Development.DevelopmentItemPackageSource`, `ItemsCommandLine`, `ItemsAudit` |
 | Quests | `QuestsModule`, `QuestsModuleOptions`, `QuestCatalogSource` |
 | Economy | `EconomyModule` |
@@ -140,17 +148,19 @@ order. Startup runs in this order:
      names, so such a content change needs a data migration first. It reads
      the looks only when what the storage rule reads changed, as a
      [data step](#data-steps).
+   - Characters' `CharacterRegistration` gives every character from before the
+     directory its entry there, once, as a data step.
    - Placement's `SimulationTopologySeeder` mirrors the World definitions and
      ensures the configured Fleets, Nodes, and Shards, and writes only a row
      that differs from the configuration.
    - Items' `ItemsDatabaseSeeder` has Quests check the item references of the
      quest catalog through `IItemCatalogReferences`, which needs only the quest
      catalog that Quests loaded at registration, refuses an item that requires a
-     level above `ICharacterProgression.MaximumLevel` (S68), then mirrors the item catalog
+     level above `ICharacterProgression.MaximumLevel` (S84), then mirrors the item catalog
      and recomputes the carry state of every character when the catalog
      revision changed, as a data step.
    - Quests' `QuestCatalogSeeder` refuses a quest whose minimum level is above
-     `ICharacterProgression.MaximumLevel` (S69), before it reads the database,
+     `ICharacterProgression.MaximumLevel` (S85), before it reads the database,
      then mirrors the quest catalog's revision and
      quest ids and refuses to start when a quest left the catalog without being
      retired, a retired id returns, or a quest that characters have active was
@@ -283,23 +293,31 @@ are safe to repeat and to run in two processes at once:
   of the version before needs it. Two processes that do it at once store the
   same facts.
 
+When the directory answers that a login is not active, it always says why, and
+the group marks the session with that reason. A login without a reason in its
+row, from before reasons were stored, reads as ended and not as replaced. A
+login that is gone from the table reads as ended, too.
+
 ## Table Ownership
 
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions` |
-| Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
+| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes` |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
 | Items | every item, container, catalog, Recovery, operation, corpse, and death table, including the catalog's `item_tool_kinds`, `item_definition_tool_kinds`, `vendor_profiles`, `vendor_offers`, and `vendor_sale_categories`, `live_mob_loot_grants`, and `item_data_steps`; the `validate_character_item_state_containers` trigger function, `bootstrap_character_item_state`, and the catalog advisory lock `7104202607151230` |
 
-Foreign keys between modules follow the dependency order only: Characters to
-Accounts, Placement to Accounts and Characters, Quests to Characters
-(`character_quest_logs.character_id`), and Items to Accounts, Characters, and
-Placement (`corpses.shard_id`). For the same reason
+The three social tables were created by migrations of Placement, which stay
+where they shipped.
+
+Foreign keys between modules follow the dependency order only: Placement to
+Characters, Quests to Characters (`character_quest_logs.character_id`), and
+Items to Characters and Placement (`corpses.shard_id`). None crosses the
+[directory seam](#the-directory-seam). For the same reason
 `character_currency_ledger.item_operation_id` names the item operation of a
 change without a foreign key to `item_operations`. Cascading deletes therefore
 cross module boundaries, but no delete path exists for accounts or characters
@@ -320,12 +338,16 @@ character stay partial, beside a plain index for the key.
 
 A key may go without an index only when its parent rows are never deleted or
 re-keyed while the game runs: the keys to catalog content, which the seeders
-upsert and retire but never delete, the key of `simulation_workers` to its
-Node, and `item_operations.actor_account_id`. Accounts are never deleted; a
-flow that deletes them must first index that key, because the table holds every
-item operation. `ForeignKeyIndexTests` reads the keys and indexes of a migrated
+upsert and retire but never delete, and the key of `simulation_workers` to its
+Node. `ForeignKeyIndexTests` reads the keys and indexes of a migrated
 database and names every other key without an index and where its index
 belongs; each exception stands in its allow-list with its reason.
+
+An account or a login is the directory's, so every column of the group that
+names one has no foreign key: `characters.account_id`,
+`simulation_accounts.account_id`, the account and the login of
+`simulation_join_tickets` and `character_simulation_sessions`, and
+`item_operations.actor_account_id`.
 
 Like the ledger's `item_operation_id`, two log columns name a row without a
 foreign key, because the log row outlives it or is trimmed apart from it:
@@ -338,8 +360,8 @@ foreign key, because the log row outlives it or is trimmed apart from it:
   destroyed the item without holding the operation's row, so the two can be
   trimmed apart.
 
-`ForeignKeyIndexTests` also fails when one of these three columns gets a
-foreign key.
+`ForeignKeyIndexTests` also fails when one of these columns gets a foreign key,
+and `DirectorySeamTests` for any key across the seam.
 
 ## Access Rules
 
@@ -357,9 +379,14 @@ foreign key.
   the module migrations, and the `bootstrap_character_item_state` function that
   reads `characters`.
 - **R5.** Foreign keys only point down the dependency order.
+- **R6.** Nothing crosses the [directory seam](#the-directory-seam) but the
+  contracts of `Mmorpg.GameService.Accounts.Contracts`, which hold no SQL. R1 to
+  R3 give no way around it: the directory publishes no fragment, and only the
+  methods that the seam lists run in a transaction of the other side.
 
-Contract implementations always use the caller's connection and transaction.
-They never commit, roll back, or open their own connection. That keeps
+Contract implementations that take a scope always use the caller's connection
+and transaction. They never commit, roll back, or open their own connection.
+That keeps
 RepeatableRead snapshots and the transaction-local `statement_timeout` and
 `lock_timeout` that item transactions set.
 
@@ -381,10 +408,12 @@ caller keeps its own check order, error codes, and messages.
 
 | Contract | Owner | Used by | Purpose |
 | --- | --- | --- | --- |
-| `IAccountLocks` | Accounts | Characters, Placement | Lock an account `FOR NO KEY UPDATE` |
-| `IAccountSessionLifecycleHandler` | Accounts (SPI) | implemented by Placement | Mark the simulation sessions and consume the join tickets of sessions that are replaced or revoked |
-| `AccountsSql` | Accounts | Placement, Items | The one rule of an active account session, which Accounts' own statements use too, and the revocation reason, existing account id, and username fragments |
-| `IAccountSessionActivity` | Accounts | Placement | Move the ends of the account sessions that live simulation sessions hold, as their activity, at most once an hour |
+| `IAccountDirectory` | Accounts, in Accounts.Contracts | Characters, Placement, Items | What a group asks the directory, each question in a transaction of the directory's own: the facts and the usernames of accounts, the logins that play right now, and the entries of characters from before the directory |
+| `IAccountSessionLifecycleHandler` | Accounts.Contracts (SPI) | implemented by Placement | Mark the simulation sessions and consume the join tickets of logins that are replaced or revoked |
+| `IDirectoryTransactions` | Accounts, in Accounts.Contracts | Placement | What the directory still does in a group's transaction: admit a join, and note for SocialService that places changed |
+| `IAccountFactsHandler` | Accounts.Contracts (SPI) | implemented by Placement | Renew the group's copy of an account whose mute or block filter changed, and tell the worker |
+| `IGroupPlaces` | Accounts.Contracts (SPI) | implemented by Placement | Where the characters of logins play, which logins the group still names, and which Shards answer |
+| `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | A character's part in the group: check its look, create it, and read what character select shows of it |
 | `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch, and the `FOR KEY SHARE` lock of a character that a row refers to |
 | `ICharacterWallet` | Characters | Items, Quests, Economy | Debit or credit character currency with a `CurrencyChangeSource` and one ledger row, for insurance, vendor trades, the starting balance, quest rewards, and the Development item tool |
 | `ICharacterProgression` | Characters | Items, Quests, Placement | The highest character level from the [progression rules](../content/README.md#progression-rules), which the item and quest catalogs must fit at startup; read a character's progression for the join ticket consume; grant experience for a Mob kill, a quest reward, or the Admin menu; and set a character's level for the Development item tool and the Admin menu, as [Character Progression](#character-progression) describes |
@@ -393,7 +422,7 @@ caller keeps its own check order, error codes, and messages.
 | `ICharacterActionBars` | Characters | Placement | Read a character's stored action bar for the join ticket consume, and store a whole bar of exactly ten slots, each empty or a definition id; whether each item is a consumable is the SimulationWorker's check |
 | `ICharacterSimulationStates` | Characters | Placement | Read a character's saved place and vitals, lock characters `FOR KEY SHARE` before a save, waiting for them in ascending id order or taking only the free ones, and save many states in one statement, as [Character Simulation States](#character-simulation-states) describes |
 | `ICharacterLifecycleHandler` | Characters (SPI) | implemented by Items | Create item state and credit the starting balance for a new character |
-| `ICharacterPreviewEquipment` | Characters (SPI) | implemented by Items | Read worn slot and definition ids for all characters of the signed-in account in one query, within the roster's repeatable-read transaction |
+| `ICharacterPreviewEquipment` | Characters (SPI) | implemented by Items | Read worn slot and definition ids for all characters of the signed-in account in one query, within the repeatable-read transaction of the previews |
 | `CharactersSql` | Characters | Placement, Items | The active character derived table, the existing character id fragment, the character level fragment, the currency balance fragment, and the derived table of the ledger rows that name an item operation |
 | `SimulationWorkerLeasePolicy` | Placement | Items | The worker heartbeat timeout |
 | `ISimulationSessionAuthority` | Placement | Quests, Items | Lock a simulation session for an item mutation, or read it with its worker lease and assignment; both name whether the lease is live and how its account session ended, if it did |
@@ -415,8 +444,7 @@ caller keeps its own check order, error codes, and messages.
 | `IShardWorldLocalStateProbe` | Placement (SPI) | implemented by Items | Count open durable corpses that block a World rebind |
 | `IRetentionTask` | Platform (SPI) | implemented by Accounts, Placement, and Items | Delete a batch of a module's own history rows that are past their retention window, for the retention host, as [Retention](#retention) describes |
 | `IAuditCheck` | Platform (SPI) | implemented by Characters and Items | Check the module's own tables, read only, in the snapshot of an economy audit run, as [Economy Audit](#economy-audit) describes |
-| `IAccountSessionReferences` | Accounts (SPI) | implemented by Placement | The SQL condition that no simulation session or join ticket names an account session, so the retention of account sessions keeps every one they name, and the SQL condition that a live simulation session holds one, which the rule of an active account session reads |
-| `IDatabaseSeeder` | Platform | implemented by Characters, Placement, Items, and Quests | Plan or seed module data after the migrations: Characters checks the stored looks against changed appearance content, Placement mirrors the topology, Items has the quest catalog's item references checked, then mirrors the item catalog and recomputes carry state for a changed catalog, and Quests mirrors the quest catalog. `PlanAsync` names what `SeedAsync` would change and changes nothing |
+| `IDatabaseSeeder` | Platform | implemented by Characters, Placement, Items, and Quests | Plan or seed module data after the migrations: Characters checks the stored looks against changed appearance content and gives older characters their entry in the directory, Placement mirrors the topology, Items has the quest catalog's item references checked, then mirrors the item catalog and recomputes carry state for a changed catalog, and Quests mirrors the quest catalog. `PlanAsync` names what `SeedAsync` would change and changes nothing |
 
 Every contract and every SPI except `IDatabaseSeeder`,
 `ISimulationItemOperationHandler`, `IRetentionTask`, and `IAuditCheck` has exactly one
@@ -429,11 +457,12 @@ implementation per module that verifies or seeds data,
 the worker item route, `IRetentionTask` one per table that a module trims, and
 `IAuditCheck` one per check of the economy audit.
 
-No module publishes asynchronous events. Every flow above needs synchronous
+No module publishes asynchronous events. The flows above need synchronous
 atomicity: a revoked session must lose its simulation access in the same
 transaction, a character must never exist without item state, and a World
-rebind needs exact blocker counts. An outbox becomes necessary only if a module
-later becomes its own service.
+rebind needs exact blocker counts. The flows between the directory and the group
+get durable notes instead before the directory becomes a service of its own, as
+[Transactions That Still Cross](#transactions-that-still-cross) lists.
 
 ### Character Wallet
 
@@ -1165,19 +1194,34 @@ codes and their HTTP statuses are in
 Every transaction that spans modules takes locks in this order:
 
 ```text
-accounts -> account_sessions -> characters (ascending id)
-  -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments)
-  -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
+Directory: accounts -> account_sessions -> account_characters
+  -> Group: simulation_accounts -> characters (ascending id)
+    -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments -> simulation_session_notes)
+    -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
+  -> Directory: social_account_changes (ascending account id)
 ```
 
-The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`. Two
-transactions of one account still wait for each other, but a foreign key insert,
-which takes `FOR KEY SHARE`, does not. An item operation holds its character and
-its simulation session when it writes its `item_operations` row, which refers to
-the account. With `FOR UPDATE` it would wait there for a login, a logout or a
-join of the same player, which waits for that character or session: a deadlock.
-`AccountRowLockIntegrationTests` holds the locks of such an operation and checks
-that it never waits for the account.
+Only the transactions that the [seam](#transactions-that-still-cross) lists hold
+locks of both sides. In a database each, the directory's part and the group's
+part keep their own order.
+
+The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`, and so is
+its copy in `simulation_accounts`. Two transactions of one account still wait for
+each other. A login, a logout, a mute, a block filter, a character creation, and
+the issue of a join ticket lock the account. A mute, a block filter, and the
+issue then hold the copy too, and a ticket consume locks the copy instead of the
+account, so it follows every change of what the player may do and every other
+consume of the account. A login and a logout touch no copy: they use up the
+tickets first and mark the simulation sessions after it, in a statement of its
+own. A consume holds its ticket from before it writes its session until it
+commits. So a login either finds the ticket and uses it up, or waits for the
+consume and then sees the session that it created.
+`LoginDuringJoinIntegrationTests` holds a join at each of these points.
+
+An item operation touches no account at all: it writes the id of its actor and
+no key refers to it. `AccountRowLockIntegrationTests` holds the locks of such an
+operation and checks that it never waits for a login, a logout or a join of the
+same player.
 
 The Shard row is the one row that every join, session, corpse, and worker
 heartbeat of a Shard touches, so its lock modes are fixed:
@@ -1267,23 +1311,21 @@ wait for each other at that lock and never at the note. A block filter is stored
 under the account's lock for the same reason as a chat mute: a join that is on
 its way has read the old one and not committed its session yet.
 
-Placement keeps at most one outstanding social ticket and one filter copy
+The directory keeps at most one outstanding social ticket and one block filter
 per account. Issuing a ticket replaces the previous hash and clears up to
 64 expired tickets. Consuming deletes it atomically, then checks the exact
 account and session. A filter revision survives the last unblock to reject
 old copies. Neither table holds a session open.
 
 The session comparison reads without locks, in statements of their own. What it
-writes, the mark of an ended account session, `missing_since`, and the release of
-a session that two lists missed, skips a locked session, which the next
-comparison meets again. It extends the account sessions of the live sessions
-through `IAccountSessionActivity.ExtendAsync` in a statement of its own, which
-locks those account sessions `FOR NO KEY UPDATE` in ascending id order and
-nothing else. A login locks the account, then its account sessions, then,
-through the lifecycle handler, its simulation sessions, so the comparison never
-holds a simulation session while it waits for an account session, against that
-order. The account session that a token resolve extends is the only lock of its
-statement.
+writes in the group, a copy of an account, the mark of an ended account session,
+`missing_since`, and the release of a session that two lists missed, skips a
+locked row, which the next comparison meets again. It holds no connection and no
+lock while the directory answers it. The directory moves the ends of the reported
+account sessions in a statement of its own, which locks those account sessions
+`FOR NO KEY UPDATE` in ascending id order, skips the ones that a login or a
+logout holds, and locks nothing else. The account session that a token resolve
+extends is the only lock of its statement.
 
 A session release that carries a final state and a checkpoint read the
 sessions' characters without a lock, lock those characters `FOR KEY SHARE`
@@ -1391,6 +1433,10 @@ topology names.
 | 59 | `202612181200_worker_ability_catalog_revision` | Placement |
 | 60 | `202612181800_join_ticket_protocol` | Placement |
 | 61 | `202612231200_worker_session_lease` | Placement |
+| 62 | `202612240900_account_characters` | Accounts |
+| 63 | `202612240910_character_directory_entries` | Characters |
+| 64 | `202612240920_simulation_accounts` | Placement |
+| 65 | `202612240930_item_operation_actor_account` | Items |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1597,6 +1643,26 @@ its worker or join of its account. The two versions speak different
 workers are stopped for the update anyway. `expires_at` of a session is still
 written, for the version before, and nothing reads it as a lease any more.
 
+The four migrations from `202612240900_account_characters` to
+`202612240930_item_operation_actor_account` gave the directory and the group
+tables of their own. They add two tables and a column and drop foreign keys, and
+the service contract stays the same, so GameService processes of the version
+before are replaced one at a time and may come back. What that version writes
+meanwhile still arrives:
+
+| The version before | What makes up for it |
+| --- | --- |
+| Creates a character, or deletes one | The trigger `register_account_character` writes the directory's entry in the same transaction |
+| Issues a ticket or creates a session without a copy of the account | The ticket consume, the change feed, and the session comparison fetch a missing copy |
+| Changes a mute or a block filter without renewing the copy | The change feed may name the old copy, and the session comparison renews it and tells the worker, within a minute |
+| Marks an ended login without its reason | The mark counts at once, as `account_session_ended`, and the comparison fills in `account_session_replaced` within a minute |
+
+A later release drops the trigger and its function, once nobody can roll back to
+the version before the directory. The two versions insert a new name in
+different orders into the two unique indexes, so an old and a new process that
+create the same name in the same moment can deadlock. PostgreSQL then ends one of
+them, whose player gets an error and may try again, and the name stays unique.
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -1631,7 +1697,8 @@ today's table sizes.
 
 ### Data Steps
 
-A data step is seed work over every character that depends on content. A module
+A data step is seed work over every character that depends on content or fills
+a new table. A module
 records its steps in a table of its own, Characters in `character_data_steps`
 and Items in `item_data_steps`: one row per step with the content revision that
 its last complete run used, written only after the run completed. A crash or a
@@ -1641,6 +1708,7 @@ with unchanged content reads only the row.
 | Step | Module | Revision | What it does |
 | --- | --- | --- | --- |
 | `appearance_verification` | Characters | A hash of what `CharacterAppearanceCatalog.StorageError` reads: the body models, the kinds, every option that a body model offers per kind and slot, and a rule version that a change of the rule raises | Reads the looks in batches of 1,000 by character id and refuses to start, naming up to five characters, when the content no longer offers one. Every look is checked when it is stored, so only a content change can break one |
+| `directory_entries` | Characters | `1`, because it runs once | Gives every character from before the directory its entry in `account_characters`, in batches of 1,000 by character id. Each batch is a statement of the directory's own that skips the entries that exist, so a run that stopped goes on and two runs at once do no harm |
 | `carry_state_recompute` | Items | The mirrored item catalog revision, because the catalog decides item weights and Bag capacities | Recomputes the carried weight and carry capacity of every active character in batches of 500 by character id. Each batch is a transaction that locks its item states first and writes only the states that changed |
 
 A migration that changes what a step computes, such as one that moves items
@@ -1736,11 +1804,13 @@ whose rows name the others runs first: closed corpses before item operations,
 whose death event the corpse takes along, and join tickets before simulation
 sessions, so both go in one pass. Across modules the tasks run in module order,
 so an account session goes in the pass after the one that deleted the last
-simulation session or join ticket naming it. Accounts lies below Placement and
-cannot read Placement's tables, so `IAccountSessionReferences`, which Placement
-implements, gives it the condition that nothing names an account session.
-Without it, their foreign keys would set the name to null, and a simulation
-session without an account session counts as unbound, not ended. An account
+simulation session or join ticket naming it. The directory cannot read the
+group's tables, so its task asks through `IGroupPlaces.FindNamedLoginsAsync`
+which of the due logins the group still names, and reads on past those until it
+has a batch. The answer comes from a transaction of the group's own, which is
+enough: no new row can name an ended login, so one that nothing names stays
+unnamed. Without it, an ended login could not be looked up as long as its
+simulation session. An account
 session counts from the stored end of its token, `expires_at`, so a replaced
 token answers `account_session_replaced` for its whole lifetime and the window
 after it, and the session cache never holds an entry for a deleted row.
@@ -1938,9 +2008,9 @@ immutable validated option records instead of reading `IConfiguration`:
 | `Http:*`, and `AllowedHosts`, which ASP.NET Core applies and Platform only checks | `HttpServerOptions` of Platform, which `PlatformOptions` carries |
 | `Retention:*` | `RetentionOptions` of Platform, which `PlatformOptions` carries |
 | `Audit:*` | `AuditOptions` of Platform, which `PlatformOptions` carries; the host reads it with the default of its environment |
-| `Auth:SessionIdleLifetimeDays`, `Auth:SessionMaximumLifetimeDays`, `Auth:PasswordHashing:*`, `RateLimiting:Authentication:*`, `RateLimiting:AccountActions:*`, `RateLimiting:AccountReads:*`, `ServiceAuthentication:SimulationWorkers:*`, `SIMULATION_WORKER_SERVICE_SECRET`, `RedisAcceleration:*` | `AccountsModuleOptions` |
-| `Game:MaxCharactersPerAccount`, `Characters:AppearancePath`, `Characters:ProgressionRulesPath` | `CharactersModuleOptions` |
-| `Simulation:*`, `WorldData:WorldsPath`, `DevelopmentSimulationBots:*`, `ACTIVE_SIMULATION_BOTS_SECRET` | `PlacementModuleOptions` |
+| `Auth:SessionIdleLifetimeDays`, `Auth:SessionMaximumLifetimeDays`, `Auth:PasswordHashing:*`, `RateLimiting:Authentication:*`, `RateLimiting:AccountActions:*`, `RateLimiting:AccountReads:*`, `Game:MaxCharactersPerAccount`, `RedisAcceleration:*` | `AccountsModuleOptions` |
+| `Characters:AppearancePath`, `Characters:ProgressionRulesPath` | `CharactersModuleOptions` |
+| `Simulation:*`, `ServiceAuthentication:SimulationWorkers:*`, `SIMULATION_WORKER_SERVICE_SECRET`, `WorldData:WorldsPath`, `DevelopmentSimulationBots:*`, `ACTIVE_SIMULATION_BOTS_SECRET` | `PlacementModuleOptions` |
 | `Quests:CatalogPath` | `QuestsModuleOptions` |
 | `Items:*`, `StackStressFixtures:*`, `STACK_STRESS_FIXTURE_SECRET` | `ItemsModuleOptions` |
 | `Content:*`, `RateLimiting:Content:*` | `ContentModuleOptions`, which also receives the item and quest catalog paths from the host |
@@ -1971,31 +2041,34 @@ command's idempotency payload. The keys and their defaults are in
 These are the SQL statements and contract calls that cross a module boundary,
 and how each one crosses. Acc is Accounts, Chr is Characters, Plc is Placement,
 Qst is Quests, and Itm is Items. R is read, W is write, and L is lock. Code comments refer to
-the statement ids.
+the statement ids. Every row with Acc on one side and another module on the other
+crosses the [directory seam](#the-directory-seam). Those marked "shared" run in
+one transaction until the step that the seam names for them, and the others in
+one of their own.
 
 | # | Statement | Foreign access | How it crosses |
 | --- | --- | --- | --- |
-| S1 | Login session replacement marks simulation sessions | Plc W | `IAccountSessionLifecycleHandler.OnSessionsReplacedAsync` |
-| S2 | Login session replacement consumes join tickets | Plc W | same handler, after S1 |
-| S3 | Session revoke marks simulation sessions | Plc W | `IAccountSessionLifecycleHandler.OnSessionRevokedAsync` |
-| S4 | Session revoke consumes join tickets | Plc W | same handler, after S3 |
-| S5 | Character create locks the account | Acc L | `IAccountLocks` |
+| S1 | A login consumes the join tickets of the account | Plc W, from Acc | `IAccountSessionLifecycleHandler.OnSessionsReplacedAsync`, shared |
+| S2 | A login marks the simulation sessions of the account with the time and the reason | Plc W, from Acc | same handler, after S1, in the same round trip |
+| S3 | A logout or a revoke consumes the join tickets of its login | Plc W, from Acc | `IAccountSessionLifecycleHandler.OnSessionRevokedAsync`, shared |
+| S4 | A logout or a revoke marks the simulation session of its login | Plc W, from Acc | same handler, after S3, in the same round trip |
+| S5 | Character create gives the character its row, its look and what S6 and S47 add | Chr W, from Acc | `IGroupCharacters.CreateAsync`, shared |
 | S6 | Character create bootstraps item state | Itm W | `ICharacterLifecycleHandler`, implemented by Items |
-| S7 | Join and ticket consume lock the account | Acc L | `IAccountLocks` |
-| S8 | Join locks the owned active character | Chr L | `ICharacterLocks.LockOwnedActiveForUpdateAsync` |
+| S7 | The issue of a join ticket locks the account, checks its login and reads its facts, which it stores in `simulation_accounts` | Acc L, R, from Plc | `IDirectoryTransactions.AdmitJoinAsync` in `ShardService`, shared; a ticket consume locks the stored copy |
+| S8 | Join locks the owned active character | Chr L | `ICharacterLocks.AddLockOwnedActiveForUpdate`, in one batch with the copy of S7 |
 | S9 | Ticket consume locks the character | Chr L | `ICharacterLocks.LockForUpdateAsync` |
-| S10 | Ticket consume reads character name and account session | Chr R, Acc R | `CharactersSql` and `AccountsSql` fragments in one statement |
+| S10 | Ticket consume reads the character name | Chr R | `CharactersSql` fragment |
 | S11 | Ticket consume locks carry state | Itm L | `ISimulationCharacterStateProvider.LockForSessionStartAsync` |
-| S12 | The session comparison marks the sessions whose account session ended and reads the carry states of the live sessions | Acc R, Itm R | account fragment, then `ISimulationCharacterStateProvider.GetManyAsync` in `SimulationSessionComparisonService` |
-| S13 | The session comparison, the changes in a registry heartbeat answer, ticket consume, the session authority, the look change, and the ability and action bar changes read whether the account session is active and the revocation reason for how it ended | Acc R | `AccountsSql.IsActiveOrUnboundSession` with Placement's held condition in `SimulationAccountSessionReferences.IsActiveOrUnbound`, and `AccountsSql.RevocationReasonOf` in `SimulationAccountSessionEndSql` |
+| S12 | The session comparison reads the carry states of the live sessions | Itm R | `ISimulationCharacterStateProvider.GetManyAsync` in `SimulationSessionComparisonService` |
+| S13 | The session comparison reports the logins that play, which moves their ends, and gets the ended ones with their reasons and the facts of every account | Acc R, L, W, from Plc | `IAccountDirectory.ReportPlayingLoginsAsync` |
 | S14 | Session release reads carry state | Itm R | `ISimulationCharacterStateProvider.GetAsync` |
 | S15 | World rebind counts open corpses | Itm R | `IShardWorldLocalStateProbe` |
 | S17 | Carry recompute batch filters active characters | Chr R | `CharactersSql.ActiveCharacters` |
 | S19 | `bootstrap_character_item_state` reads `characters` | Chr R | R4, frozen |
 | S20 | Corpse restoration checks the worker lease | Plc R | `ISimulationWorkerAuthority.GetShardLeaseAsync` |
-| S21 | Corpse view checks session, worker, and assignment | Plc R, Acc R | `ISimulationSessionAuthority.GetReadAuthorityAsync` |
+| S21 | Corpse view checks session, worker, and assignment | Plc R | `ISimulationSessionAuthority.GetReadAuthorityAsync` |
 | S22 | Live item authority locks the character | Chr L | `ICharacterLocks.AddLockActiveForItemMutation` in `ItemSimulationAuthority`, in the batch of the transaction's timeouts |
-| S23 | Live item authority locks the simulation session | Plc L, Acc R | `ISimulationSessionAuthority.AddLockForItemMutation` in `ItemSimulationAuthority` |
+| S23 | Live item authority locks the simulation session | Plc L | `ISimulationSessionAuthority.AddLockForItemMutation` in `ItemSimulationAuthority` |
 | S24 | Live item authority reads the worker runtime | Plc R | `ISimulationWorkerAuthority.AddGetRuntime` in `ItemSimulationAuthority`, in one batch with S25 |
 | S25 | Live item authority shares the assignment | Plc L | `ISimulationWorkerAuthority.AddLockAssignmentForShare` in `ItemSimulationAuthority` |
 | S26 | Item mutations lock characters with their item state | Chr L | `ICharacterLocks`, then the item state lock, in `CharacterItemStateLocks` |
@@ -2003,11 +2076,11 @@ the statement ids.
 | S28 | Death and corpse loot lock one character with its item state | Chr L | as S26, in `CharacterItemStateLocks` |
 | S29 | Mob corpse creation locks the owner, then the worker lease and assignment | Chr L, Plc L | `ICharacterLocks.LockForReferenceAsync` in `MobCorpseCommandHandler`, then `ISimulationWorkerAuthority.LockLeaseAsync` and `LockAssignmentAsync` in `ItemSimulationAuthority` |
 | S30 | Insurance charges character currency | Chr L, W | `ICharacterWallet.DebitAsync` with an `insurance` ledger row in `ItemPolicyCommandHandler` |
-| S32 | Operation claims reference the actor account and character | Acc R, Chr R | `AccountsSql.ExistingIdOrNull`, `CharactersSql.ExistingIdOrNull` in `ItemOperationLedger` |
+| S32 | Operation claims reference the actor character | Chr R | `CharactersSql.ExistingIdOrNull` in `ItemOperationLedger`; the actor account is only an id |
 | S33 | Death reads the character name and Shard | Chr R, Plc R | `CharactersSql.ActiveCharacters` and `PlacementSql.ShardExists` in `PlayerDeathCommandHandler` |
 | S35 | Recovery expiry scan skips deleted characters | Chr R | `CharactersSql.ActiveCharacters` |
 | S36 | Inventory reads check character ownership | Chr R | `CharactersSql.ActiveCharacters` |
-| S37 | Development item tool lists characters | Chr R, Acc R, Plc R | `CharactersSql.ActiveCharacters`, `AccountsSql.UsernameOf`, `PlacementSql.HasActiveSimulationSession` |
+| S37 | Development item tool lists characters | Chr R, Acc R, Plc R | `CharactersSql.ActiveCharacters`, `PlacementSql.HasActiveSimulationSession`, then `IAccountDirectory.ReadUsernamesAsync` |
 | S38 | Development item tool loads a target | Chr R, Plc R | `CharactersSql.ActiveCharacters`, `PlacementSql.HasActiveSimulationSession` |
 | S39 | The Development item tool loads and validates a target | Chr R, Plc R | `CharactersSql.ActiveCharacters`, `PlacementSql.HasActiveSimulationSession` |
 | S40 | Baseline migrations #1 and #6 | mixed DDL | R4, frozen |
@@ -2031,20 +2104,18 @@ the statement ids.
 | S58 | A gathering yield counts for the gather objectives of current steps | Qst R, W | Quests' `IQuestGatherCredit` in Economy's `GatherResourceCommandHandler`, implemented by `QuestGatherCredit` |
 | S59 | A quest turn-in credits its Gold reward | Chr L, W | `ICharacterWallet.CreditAsync` with a `quest_reward` ledger row in `QuestCommandHandler` |
 | S60 | Join and reconnect compare the worker's quest catalog revision with the mirrored one | Qst R | `IQuestCatalogRevisionProvider.GetCurrentRevisionAsync` in `ShardService` |
-| S61 | The worker quest log read checks session, worker, and assignment | Plc R, Acc R | `ISimulationSessionAuthority.GetReadAuthorityAsync` in `SimulationQuestLogService` |
+| S61 | The worker quest log read checks session, worker, and assignment | Plc R | `ISimulationSessionAuthority.GetReadAuthorityAsync` in `SimulationQuestLogService` |
 | S62 | A corpse's quest drop asks what its quest asks for | Qst R | `IQuestDropDemand` in `CorpseQuestDrops`, implemented by Quests' `QuestDropDemand` with `IQuestDefinitions` and `ICharacterQuestLog.ReadAsync` |
-| S63 | The worker quest drop read checks session, worker, and assignment, and reads what the quests still need and what the owner already has | Plc R, Acc R, Itm R | `ISimulationSessionAuthority.GetReadAuthorityAsync`, then `QuestDropDemand` and Items' `LineageNeedPlan`, in `SimulationQuestDropService` |
+| S63 | The worker quest drop read checks session, worker, and assignment, and reads what the quests still need and what the owner already has | Plc R, Itm R | `ISimulationSessionAuthority.GetReadAuthorityAsync`, then `QuestDropDemand` and Items' `LineageNeedPlan`, in `SimulationQuestDropService` |
 | S64 | Content's startup check compares the served catalogs with the mirrored revisions | Itm R, Qst R | `IItemCatalogRevisionProvider` and `IQuestCatalogRevisionProvider` in one read transaction in `ContentRevisionCheck` |
 | S65 | Items' seeder has the quest catalog's item references checked before it mirrors the item catalog | Qst R | `IItemCatalogReferences` in `ItemsDatabaseSeeder`, implemented by Quests' `QuestItemCatalogReferences` on the loaded quest catalog |
 | S66 | Vendor trades and gathering yields run in the item transaction kernel: they change items, read vendor profiles and tool kinds of the mirrored catalog, and report the acting character's state | Itm R, W | `EconomyCommandSource` registers them through `IItemCommandSource`; Items' worker item route hands their kinds to Economy's `ISimulationItemOperationHandler` implementations, which run them through `SimulationItemOperation.RunAsync`; `VendorCommandHandler` and `GatherResourceCommandHandler` use `ItemTransactionContext` and the item primitives |
 | S67 | Ticket consume reads the character's saved place and vitals | Chr R | `ICharacterSimulationStates.ReadAsync` in `ShardService` |
-| S68 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
-| S69 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
 | S68 | A session release with a final state locks the character and saves the state in the release's transaction | Chr L, W | `ICharacterSimulationStates.LockForSaveAsync` and `SaveManyAsync` in `SimulationSessionService` |
 | S69 | A checkpoint locks the free characters of the worker runtime's active sessions and saves their states in one statement, and waits for the held ones one at a time | Chr L, W | `ICharacterSimulationStates.LockAvailableForSaveAsync`, `LockForSaveAsync`, and `SaveManyAsync` in `SimulationSessionService` |
-| S70 | The retention of account sessions keeps every account session that a simulation session or join ticket names | Plc R | `IAccountSessionReferences.IsUnreferenced`, the condition that Placement's `SimulationAccountSessionReferences` gives, in Accounts' `AccountSessionRetentionTask`, because Accounts lies below Placement and cannot reference `PlacementSql` |
-| S71 | The rule of an active account session reads whether a live simulation session holds it, in the token resolve and the extension of Accounts and in every Placement statement of S13 | Plc R | `IAccountSessionReferences.IsHeld`, given to `AccountsSql.IsActiveSession` |
-| S72 | The session comparison extends the account sessions of the live sessions | Acc L, W | `IAccountSessionActivity.ExtendAsync` in `SimulationSessionComparisonService` |
+| S70 | The retention of account sessions keeps every account session that a simulation session or join ticket names | Plc R, from Acc | `IGroupPlaces.FindNamedLoginsAsync` in `AccountSessionRetentionTask` |
+| S71 | A token resolve and the SocialService routes ask whether a character of a login is in the World, which holds a login past its end; the token resolve only for a login past its end | Plc R, from Acc | `IGroupPlaces.ReadPlacesAsync` in `SessionService` and `SocialEndpoints` |
+| S72 | A join, a release, and the end of a worker's lease or a missed session note for SocialService that the places of accounts changed | Acc W, from Plc | `IDirectoryTransactions.NotePlacesChangedAsync`, shared |
 | S73 | The economy audit reads the gold ledger rows that name an item operation, to check that each belongs to a committed operation of the same character | Chr R | `CharactersSql.CurrencyLedgerItemOperations` in Items' `ItemHistoryAuditChecks` |
 | S74 | A Mob kill credit grants the kill's experience | Chr L, W | `ICharacterProgression.GrantKillExperienceAsync` in `QuestCommandHandler` |
 | S75 | A quest turn-in grants its experience reward | Chr L, W | `ICharacterProgression.GrantExperienceAsync` in `QuestCommandHandler` |
@@ -2055,7 +2126,15 @@ the statement ids.
 | S80 | The worker ability bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterAbilityBars.SaveAsync` in `SimulationAbilityBarService`, through the shared `SimulationCharacterBarChange` |
 | S81 | Ticket consume reads the character's stored action bar | Chr R | `ICharacterActionBars.ReadAsync` in `ShardService` |
 | S82 | The worker action bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterActionBars.SaveAsync` in `SimulationActionBarService`, through the shared `SimulationCharacterBarChange` |
-| S83 | Placement checks a social session, reads its character names, current lease and mute, or looks up an exact name | Acc R, Chr R | `AccountsSql.ActiveSessions`, `AccountsSql.ChatPolicy`, `CharactersSql.ActiveCharacters`, `CharactersSql.ActiveCharactersByName` in `SocialEndpoints` |
+| S83 | The SocialService changes route names the Shards whose worker answers | Plc R, from Acc | `IGroupPlaces.ReadOnlineShardIdsAsync` in `SocialEndpoints` |
+| S84 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
+| S85 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
+| S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IAccountFactsHandler.OnAccountFactsChangedAsync`, shared |
+| S87 | A ticket consume, the change feed, and the session comparison fetch the copies that are missing | Acc R, from Plc | `IAccountDirectory.ReadFactsAsync` through `SimulationAccounts.EnsureAsync` |
+| S88 | Character select reads the look, level, Gold, and worn items of an account's characters | Chr R, from Acc | `IGroupCharacters.ReadPreviewsAsync` in `CharacterService` |
+| S89 | Character create checks the requested look before it opens a connection | none | `IGroupCharacters.ResolveLook` in `CharacterService` |
+| S90 | The registration step gives the characters from before the directory their entries | Acc W, from Chr | `IAccountDirectory.RegisterCharactersAsync` in `CharacterRegistration` |
+| S91 | A character that the version before creates or deletes gets its entry | Acc W, from Chr | The trigger `register_account_character`, shared |
 
 Notes on specific statements:
 
@@ -2094,7 +2173,8 @@ boundary test checks the item command handlers of every module.
 | `TableLifecycleTests` | That every table has a class, from reference data to history trimmed by a registered retention task, as [Retention](#retention) describes |
 | `MeterInstrumentNamesTests` | The `Mmorpg.GameService.Accounts`, `Mmorpg.GameService.Characters`, `Mmorpg.GameService.Redis`, `Mmorpg.GameService.Items`, `Mmorpg.GameService.Placement`, and `Mmorpg.GameService.Retention` meters and every `game_service.*` instrument that the dashboards and alerts read |
 | `TableOwnershipTests` | Rules R1 to R4 for SQL in source files |
-| `ForeignKeyIndexTests` | In a migrated database, every foreign key has an index that leads with its columns or a reason in the allow-list, no allow-listed key is stale, and the log columns of [Foreign Keys](#foreign-keys) have no foreign key |
+| `DirectorySeamTests` | Rule R6: every table, route, and module is on one side; no source file names a table of the other side, and no contract names any table; no foreign key and no view crosses in a migrated database, and only the listed trigger does; no project reaches the other side; and only the listed contract methods share a transaction. Each entry of its two lists names the delivery step that removes it, and an entry that crosses nothing any more fails too |
+| `ForeignKeyIndexTests` | In a migrated database, every foreign key has an index that leads with its columns or a reason in the allow-list, no allow-listed key is stale, and the log columns and the ids of accounts and logins in [Foreign Keys](#foreign-keys) have no foreign key |
 | `NamespaceBoundaryTests` | A module references other modules only through lower modules' `Contracts` namespaces and Platform |
 | `RouteTableSnapshotTests` | Every route with its methods, authorization policy, rate-limit policy, and no-store metadata. ASP.NET Core matches routes by template precedence and HTTP method, never by registration order, so the snapshot is the routing contract |
 | `ModuleDependencyGraphTests` | The compiled references between the GameService assemblies and the host assembly name |

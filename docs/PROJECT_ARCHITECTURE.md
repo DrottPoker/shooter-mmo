@@ -1243,9 +1243,11 @@ transaction protocol stay authoritative for corpse contents.
 | Table | Responsibility |
 | --- | --- |
 | `schema_migrations` | Applied migration history |
-| `accounts` | Global account identity and password hash |
+| `accounts` | Global account identity, password hash, and chat mute |
 | `account_sessions` | Account login sessions with their token hash, login time, the end that activity moves, and revocation reason |
-| `characters` | Global characters owned by accounts, with their name, level, and currency balance |
+| `account_characters` | The directory's entry of every character: its account, its name, which is unique in the whole game, and the Shard Group that is its home |
+| `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
+| `characters` | A character in its Shard Group, with copies of its account and name, its level, and its currency balance |
 | `character_currency_ledger` | Append-only record of every currency change with source kind, source id, item operation, signed delta, and balance after |
 | `character_appearances` | One row per character with its body model, its look choices, and whether its headwear is lowered |
 | `character_ability_bars` | One row per character that changed its ability bar, with its ten slots in order, each an ability id or empty; a character without a row has the default bar |
@@ -1258,6 +1260,7 @@ transaction protocol stay authoritative for corpse contents.
 | `shards` | Player-selectable simulations with their Fleet, rule set, and current World binding |
 | `simulation_workers` | Logical workers and current runtime metadata, including supported protocols, simulation, collision and the three catalog revisions |
 | `simulation_assignments` | Historical and active worker-to-shard mappings |
+| `simulation_accounts` | What the Shard Group keeps of an account that joined: its creation time, chat mute, and block filter |
 | `simulation_join_tickets` | Short-lived admission credentials tied to one runtime and wire version |
 | `character_simulation_sessions` | Global active simulation leases |
 | `item_catalog_revisions` | Applied deterministic catalog revisions and the current one |
@@ -1290,7 +1293,10 @@ transaction protocol stay authoritative for corpse contents.
 Every table belongs to exactly one GameService module, as
 [Table Ownership](GAME_SERVICE_MODULES.md#table-ownership) lists. Only the owner
 writes or locks its rows; [Access Rules](GAME_SERVICE_MODULES.md#access-rules)
-describes how other modules reach them.
+describes how other modules reach them. Accounts, logins, names, and social
+tables are the directory's, and all others the Shard Group's. No statement and no
+foreign key crosses between the two, as
+[The Directory Seam](GAME_SERVICE_MODULES.md#the-directory-seam) describes.
 
 Active account login sessions are unique by account. Active simulation sessions
 are unique by both character and account. This prevents one account token from
@@ -1309,9 +1315,9 @@ keep their references.
 No delete path exists for accounts or characters today, but the foreign keys
 define what a future delete flow removes. Deleting a character cascades its item
 state, owned containers, contained and equipped items, policies, and recovery
-deliveries. Item operations and change audit remain, while deleted actor
-references become null; a change audit row keeps the id of its item, which has
-no foreign key, as [Foreign Keys](GAME_SERVICE_MODULES.md#foreign-keys)
+deliveries. Item operations and change audit remain. The reference to a deleted
+actor character becomes null, and an operation keeps the id of its account and a
+change audit row the id of its item, which have no foreign key, as [Foreign Keys](GAME_SERVICE_MODULES.md#foreign-keys)
 describes. Such a flow must go through the owning modules' contracts.
 
 Corpse snapshots do not contain an item-instance foreign key. Real loot exists
@@ -1433,8 +1439,7 @@ A later login replaces the prior account session in one transaction, consumes
 its tickets, and marks its active simulation sessions instead of releasing
 them, so the character's body stays in the world its full time. Logout and
 manual revocation perform the same dependent cleanup with distinct reason
-codes, and the session comparison marks a session whose account session ended
-without such a transaction. A marked session runs only the body's own work: its death, its spent
+codes. A marked session runs only the body's own work: its death, its spent
 arrows, its Mob kill credits, the reads they need, checkpoints, and the
 release. GameService refuses everything a client asks for on it with `401` and
 `account_session_replaced` or `account_session_ended`, and the answer to the
@@ -1556,7 +1561,7 @@ The rules of each step are in
 
 1. Unity connects to the placement endpoint and sends the ticket reliably.
 2. SimulationWorker consumes it through GameService with its worker and runtime
-   identity.
+   identity. A ticket is pending only while its account session is valid.
 3. Ticket consumption and session claim occur in one PostgreSQL transaction,
    which also returns the fenced carry tuple, the equipment, the character's
    look, and its saved place and vitals.

@@ -688,7 +688,9 @@ Test access to `internal` types follows the production dependency direction.
   (`Mmorpg.GameService.Testing`), `Mmorpg.GameService.Tests`, and
   `Mmorpg.Integration.Tests`. Platform grants Accounts, Characters, Placement,
   Items, Quests, Economy, and Content tests; Accounts grants Characters,
-  Placement, Items, Quests, Economy, and Content tests; Characters grants
+  Placement, Items, Quests, Economy, and Content tests, whose accounts and
+  characters come from its services through the kit, although no module of the
+  Shard Group references it; Characters grants
   Placement, Items, Quests, Economy, and Content tests; Placement grants Items,
   Quests, Economy, and Content tests; Items grants Quests, Economy, and Content
   tests; Quests grants Economy and Content tests; Economy grants Content tests.
