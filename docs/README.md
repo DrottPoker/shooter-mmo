@@ -41,6 +41,7 @@ These documents explain the rules, their intent and open decisions.
 | Document | Scope |
 | --- | --- |
 | [Project Architecture](PROJECT_ARCHITECTURE.md) | Terminology, topology, service boundaries, data ownership, trust, threading and runtime flows |
+| [Scaling Design](SCALING_DESIGN.md) | Growing beyond one GameService: Shard Groups, regions, moving characters and rules for new systems |
 | [GameService Modules](GAME_SERVICE_MODULES.md) | Module contracts, tables, locks, migrations, retention, economy audit and guard tests |
 | [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md) | Assemblies, client flows, networking, UI, content loading and extension rules |
 | [Realtime Protocol](REALTIME_PROTOCOL.md) | Wire format, schema, generator, messages and versioning |
