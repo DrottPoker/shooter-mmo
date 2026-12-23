@@ -99,6 +99,30 @@ public sealed class SeveralGameServiceProcessesTests
         Assert.Contains(changes.SeedChanges, change => change.StartsWith("Quest catalog", StringComparison.Ordinal));
     }
 
+    // A migrate that found no other process is replacing the catalog. A start of the older build must
+    // not pass its checks against the database as it was and then serve with the catalog it has, so it
+    // waits, unseen by the migrate, and is refused by what it finds afterwards.
+    [PostgresIntegrationFact]
+    public async Task AStartWaitsForAMigrateAndThenSeesItsCatalog()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        await using var migrating = new Process(context.ConnectionString);
+        await using var starting = new Process(context.ConnectionString);
+
+        Task<IReadOnlyList<string>> start;
+        await using (await migrating.Runner.HoldOperationLockAsync(TestContext.Current.CancellationToken))
+        {
+            start = starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+            Assert.False(start.IsCompleted, "A start waits while another process migrates and seeds.");
+            Assert.Empty(await migrating.Peers.ReadAsync(TestContext.Current.CancellationToken));
+            await context.ExecuteAsync($"update quest_catalogs set revision = '{new string('a', 64)}' where catalog_id = 'core';");
+        }
+
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => start);
+        Assert.Contains("Quest catalog core", refusal.Message, StringComparison.Ordinal);
+    }
+
     // No seeder mirrors the ability catalog, and every join to a worker with another one is refused,
     // so a build with a new one waits until the workers have stopped too.
     [PostgresIntegrationFact]
@@ -206,6 +230,8 @@ public sealed class SeveralGameServiceProcessesTests
         public GameServicePeer Peer { get; }
 
         public GameServiceDatabaseInitializer Initializer => services.GetRequiredService<GameServiceDatabaseInitializer>();
+
+        public DatabaseMigrationRunner Runner => services.GetRequiredService<DatabaseMigrationRunner>();
 
         public GameServicePeers Peers => services.GetRequiredService<GameServicePeers>();
 

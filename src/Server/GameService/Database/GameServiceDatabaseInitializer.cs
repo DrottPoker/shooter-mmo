@@ -60,12 +60,15 @@ public sealed class GameServiceDatabaseInitializer(
     // nothing else pending passes: the ids that it records beyond this build are returned for the
     // caller to log. When such a database also has something pending, the refusal says that the
     // database is newer than this build and does not advise the migrate command, which refuses it.
+    // It holds the operation lock like a migrate-and-seed: one that found no other process running
+    // could otherwise replace a catalog right after this start had passed its checks.
     public async Task<IReadOnlyList<string>> EnsureCurrentAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<string> unknown = [];
         GameServiceDatabaseChanges plan;
         try
         {
+            await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
             await peers.EnsureMayRunBesideAsync(FindWorkerDifferencesAsync, cancellationToken);
             var migrationPlan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
             unknown = migrationPlan.Unknown;

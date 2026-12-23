@@ -179,7 +179,7 @@ inside the modules.
 
 | Owner | Tables and objects |
 | --- | --- |
-| Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed) |
+| Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
 | Accounts | `accounts`, `account_sessions` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`, `social_tickets`, `social_block_filters`, `social_account_changes` |
@@ -1359,8 +1359,12 @@ the other process waits for every older snapshot. So two processes never migrate
 same time, and a build that waited for a newer release reads that release's
 ids when its turn comes and refuses, as
 [Rolling Back A Release](#rolling-back-a-release) describes, instead of seeding
-from a read it made before. `migrate --plan` and a start without migrations only
-read and do not take it.
+from a read it made before. A start without migrations holds the same lock while
+it checks the database: otherwise a `migrate` that found no other process
+running could replace a catalog right after an older build had passed its
+checks, and that build would serve with the catalog it has. So a start waits for
+as long as a `migrate` runs, also when that builds an index concurrently.
+`migrate --plan` only reads and does not take the lock.
 
 The runner then reads the recorded ids, so a database without a pending
 migration sees one read. Each pending migration runs in its own transaction: it

@@ -24,7 +24,7 @@ public sealed class DatabaseMigrationRunner(
     // The lock of one whole migrate-and-seed. The migration lock above serializes single
     // migrations; this one serializes the complete operation of a process, from its read of the
     // recorded ids to its last seed, so what one process decided about the database still holds
-    // when it seeds. It is a session lock on a connection of its own, so the migrations and the
+    // when it seeds. A start without migrations holds it while it checks the database. It is a session lock on a connection of its own, so the migrations and the
     // seeders, which use other connections, never wait for it.
     public const long OperationLockId = 7_104_202_611_180_900;
 
@@ -54,7 +54,7 @@ public sealed class DatabaseMigrationRunner(
                 if (asked == 0)
                 {
                     logger.LogInformation(
-                        "Another GameService process prepares the database; this one waits until it is done.");
+                        "Another GameService process prepares or checks the database; this one waits until it is done.");
                 }
 
                 await Task.Delay(OperationLockPollInterval, cancellationToken);
