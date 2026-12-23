@@ -87,10 +87,10 @@ public sealed record QuestOperationOutcome(
 // Runs one quest action of a live character through GameService and applies what it committed:
 // the character's item state and its quest log. An answer that may have been lost after the
 // commit, such as a timeout, asks once more with the same operation id, which replays a committed
-// result. When that is uncertain too, the worker reads the quest log again and the client reloads
-// its own; a log that cannot be read is read before the next quest action. It follows the quest
-// log changes of gathering yields the same way. It runs off the realtime loop and touches only
-// the synchronized stores.
+// result. When that is uncertain too and the action can have changed the quest log, the worker reads
+// the log again and the client reloads its own; a log that cannot be read is read before the next
+// quest action. It follows the quest log changes of gathering yields the same way. It runs off the
+// realtime loop and touches only the synchronized stores.
 public sealed class QuestOperationExecutor(
     GameServiceClient gameServiceClient,
     CharacterItemStateStore itemStateStore,
@@ -101,6 +101,7 @@ public sealed class QuestOperationExecutor(
     private readonly CommittedCarryApplier carryApplier = new(itemStateStore, sessionStore);
     private readonly Dictionary<string, QuestDefinition> questsById =
         questCatalog.Quests.ToDictionary(quest => quest.Id, StringComparer.Ordinal);
+    private readonly QuestProgressFilter progress = new(questLogs, questCatalog);
 
     public async Task<QuestOperationOutcome> ExecuteAsync(
         ActiveSimulationSession session,
@@ -187,7 +188,7 @@ public sealed class QuestOperationExecutor(
         if (!result.Succeeded)
         {
             var uncertain = IsUncertain(result);
-            if (uncertain)
+            if (uncertain && MayChangeQuestLog(session, operation))
             {
                 questLogs.MarkStale(session.CharacterId, session.SimulationSessionId);
                 reloadFrom ??= CurrentRevision(session);
@@ -314,6 +315,15 @@ public sealed class QuestOperationExecutor(
     private static bool IsUncertain(GameServiceResult<SimulationItemTransactionResponse> result)
     {
         return !result.Succeeded && GameServiceOutcome.IsRetryable(result.Error!.Code, result.StatusCode);
+    }
+
+    // Whether the action can have changed the quest log, asked while the log still holds every change
+    // before it. Most kills are credited for their experience alone, and a log that went stale for
+    // one of those would make the player's next corpse ask GameService about quest drops.
+    private bool MayChangeQuestLog(ActiveSimulationSession session, QuestOperation operation)
+    {
+        return operation.OperationKind != QuestOperationKinds.CreditMobKill
+            || progress.CountsKill(session, operation.MobActorId!, operation.MobTags ?? []);
     }
 
     // Replaces a stale log with GameService's and returns the revision it replaced, which is null

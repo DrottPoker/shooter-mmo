@@ -3545,7 +3545,9 @@ the quest actions of the realtime protocol through these routes:
   `ReloadRequired` tells the client to read its own when it changed. A log that
   cannot be read stays stale: the next quest action reads it first and fails
   with `quest_log_unavailable` while GameService cannot answer, so no change
-  builds on a log that misses one.
+  builds on a log that misses one. A kill credit or a gathering yield that no
+  current step asks for cannot have changed the log, so its lost answer leaves
+  the log as it is.
 - A Mob's death credits its kill to the players that
   [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters) names. When the
   Mob's `experiencePercent` is above 0, or a quest of the catalog asks for kills
