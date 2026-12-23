@@ -381,7 +381,12 @@ over in the other region.
   count, rows and end records win over a package, so an item that was destroyed
   after a move does not come back from the package of that move.
 - **Gold and stacks that were split or merged** cannot be followed that way. The
-  audit across groups reports what does not add up.
+  audit across groups compares every package with what its source group holds
+  after the check, and names the characters whose amounts do not add up. Those
+  characters stay closed until the difference is corrected, with a record of the
+  reason, and everyone else can play. An amount that such a character already
+  passed on is followed through the ledger and the item journal, and whoever holds
+  it is corrected in the same way. The audit itself changes nothing.
 - **Logins:** a directory that was behind ends every login except those that a
   group reports in a living session, so a login that had been replaced does not
   work again and whoever is in a World plays on.
