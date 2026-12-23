@@ -5913,6 +5913,21 @@ other programs, a second attempt once it is quiet, and the first one as a
 warning in the saved run. With `-NoWait` the same program does not delay the
 run, which gets the warning `High background load.`
 
+To check the load of [several Shards](STACK_STRESS_TESTING.md#game-service-mode),
+run the small scenario, about 1.5 minutes, and then the scored tasks, about 45
+minutes on a quiet computer.
+
+```powershell
+./tools/Test-Load.ps1 -Scenario shards-smoke
+./tools/Benchmark.ps1 -Category shards
+```
+
+Expect the first to pass with 100 joined players and every kind of call without
+a failure. The second should name joined players instead of bots while it runs,
+and give both tasks a verdict with `item_move_p95_ms`, `item_move_p99_ms` and
+`session_check_p99_ms`. A task whose players could not all join has no points.
+No load container or service should be left.
+
 ### Client Tasks
 
 Use the prerequisites of the [client tasks](BENCHMARK.md#client-tasks). Close
