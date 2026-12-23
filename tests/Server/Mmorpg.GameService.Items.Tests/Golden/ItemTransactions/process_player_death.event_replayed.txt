@@ -2,9 +2,8 @@ scenario: process_player_death.event_replayed
 trace:
   -- round trip
   c1 begin ReadCommitted
-  c1 sql select set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)
+  c1 sql select set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true), set_config('plan_cache_mode', 'force_generic_plan', true)
   c1 sql insert into item_operations ( operation_id, actor_account_id, actor_character_id, operation_kind, request_hash, request_payload) values ( $1, (select accounts_sql_account.id from accounts accounts_sql_account where accounts_sql_account.id = cast($2 as uuid)), (select characters_sql_character.id from characters characters_sql_character where characters_sql_character.id = cast($3 as uuid)), $4, $5, cast($6 as jsonb)) on conflict (operation_id) do nothing returning 1
-  -- round trip
   c1 sql savepoint item_mutation
   -- round trip
   c1 sql select pg_advisory_xact_lock($1, $2)
@@ -19,7 +18,7 @@ trace:
   c1 sql update item_operations set status = $1, result_payload = cast($2 as jsonb), revision = revision + 1, completed_at = now() where operation_id = $3
   -- round trip
   c1 commit
-round trips: 8
+round trips: 7
 result:
   operation kind: process_player_death
   operation id matches: yes

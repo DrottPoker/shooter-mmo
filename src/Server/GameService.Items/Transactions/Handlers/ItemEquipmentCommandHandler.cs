@@ -108,14 +108,14 @@ internal sealed class ItemEquipmentCommandHandler
                 update item_instances
                 set container_id = case id
                         when @ItemInstanceId then null
-                        when @OccupantItemInstanceId then @SourceContainerId
+                        when @OccupantItemInstanceId then @SourceContainerId::uuid
                     end,
                     container_slot_index = case id
                         when @ItemInstanceId then null
-                        when @OccupantItemInstanceId then @SourceSlotIndex
+                        when @OccupantItemInstanceId then @SourceSlotIndex::integer
                     end,
                     equipped_character_id = case id
-                        when @ItemInstanceId then @CharacterId
+                        when @ItemInstanceId then @CharacterId::uuid
                         when @OccupantItemInstanceId then null
                     end,
                     equipment_slot_id = case id

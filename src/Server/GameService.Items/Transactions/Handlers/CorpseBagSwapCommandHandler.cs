@@ -92,14 +92,14 @@ internal sealed class CorpseBagSwapCommandHandler
             update item_instances
             set container_id = case id
                     when @CorpseBagItemInstanceId then null
-                    when @PlayerBagItemInstanceId then @CorpseEquipmentContainerId
+                    when @PlayerBagItemInstanceId then @CorpseEquipmentContainerId::uuid
                 end,
                 container_slot_index = case id
                     when @CorpseBagItemInstanceId then null
-                    when @PlayerBagItemInstanceId then @CorpseEquipmentSlotIndex
+                    when @PlayerBagItemInstanceId then @CorpseEquipmentSlotIndex::integer
                 end,
                 equipped_character_id = case id
-                    when @CorpseBagItemInstanceId then @CharacterId
+                    when @CorpseBagItemInstanceId then @CharacterId::uuid
                     when @PlayerBagItemInstanceId then null
                 end,
                 equipment_slot_id = case id

@@ -38,14 +38,53 @@ public sealed class ItemChangeJournalTests
         grant.TouchContainer(removedItemId);
         grant.TouchContainer(removedItemId);
         // A removal still names its item; only a metadata change names none.
-        Assert.Equal(removedItemId, grant.AuditChanges[0].ItemInstanceId);
-        Assert.Null(grant.AuditChanges[1].ItemInstanceId);
-        Assert.Equal("""{"value":1}""", grant.AuditChanges[1].BeforeState);
+        var changes = grant.BuildAuditChanges();
+        Assert.Equal(removedItemId, changes[0].ItemInstanceId);
+        Assert.Null(changes[1].ItemInstanceId);
+        Assert.Equal("""{"value":1}""", changes[1].BeforeState);
         Assert.Single(grant.TouchedContainerIds);
 
         var death = Journal(connection, transaction, ItemOperationKinds.ProcessPlayerDeath);
         death.AllowInvoluntaryDeathHardCapOverflow();
         Assert.True(death.AllowsInvoluntaryHardCapOverflow);
+        await transaction.RollbackAsync();
+    }
+
+    // The audit of a pending write names its item at once and reads its states once the write's
+    // batch ran. A write that leaves no state on either side is still refused.
+    [PostgresIntegrationFact]
+    public async Task APendingAuditTakesItsStatesFromTheBatchOfItsWrite()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(initializeDatabase: false);
+        await using var connection = await context.DataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        var writes = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+        var journal = Journal(connection, transaction, ItemOperationKinds.Relocate);
+        var itemId = Guid.NewGuid();
+        journal.AddPendingItemAudit(
+            "item_relocated",
+            itemId,
+            writes.QuerySingleOrDefault<string>("select 'before';"),
+            writes.QuerySingleOrDefault<string>("select 'after';"));
+
+        Assert.True(journal.HasAuditChanges);
+        Assert.Equal(itemId, Assert.Single(journal.ChangedItemIds));
+        Assert.Throws<InvalidOperationException>(journal.BuildAuditChanges);
+
+        await writes.ExecuteAsync(CancellationToken.None);
+        var change = Assert.Single(journal.BuildAuditChanges());
+        Assert.Equal(("item_relocated", (Guid?)itemId), (change.ChangeKind, change.ItemInstanceId));
+        Assert.Equal(("before", "after"), (change.BeforeState, change.AfterState));
+
+        journal.AddPendingItemAudit(
+            "item_relocated",
+            itemId,
+            null,
+            writes.QuerySingleOrDefault<string>("select null::text;"));
+        await writes.ExecuteAsync(CancellationToken.None);
+        Assert.Equal(
+            "An item audit change requires before or after state.",
+            Assert.Throws<InvalidOperationException>(journal.BuildAuditChanges).Message);
         await transaction.RollbackAsync();
     }
 
@@ -66,6 +105,28 @@ public sealed class ItemChangeJournalTests
                 CancellationToken.None));
 
         Assert.Equal("Item operation 'grant' produced no audit changes.", exception.Message);
+        await transaction.RollbackAsync();
+    }
+
+    // A read past a pending write would see the state before it.
+    [PostgresIntegrationFact]
+    public async Task APendingWriteRunsBeforeAnyOtherStatementOfItsSession()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(initializeDatabase: false);
+        await using var connection = await context.DataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        var session = Session(connection, transaction, ItemOperationKinds.Grant);
+        Assert.Same(connection, session.Connection);
+
+        session.Writes.Execute("set local application_name = 'pending';");
+
+        const string Refusal = "Item operation 'grant' must run its pending writes before another statement.";
+        Assert.Equal(Refusal, Assert.Throws<InvalidOperationException>(() => session.Connection).Message);
+        Assert.Equal(Refusal, Assert.Throws<InvalidOperationException>(() => session.Scope).Message);
+
+        await session.Writes.ExecuteAsync(CancellationToken.None);
+        Assert.Same(connection, session.Connection);
+        Assert.Same(connection, session.Scope.Connection);
         await transaction.RollbackAsync();
     }
 

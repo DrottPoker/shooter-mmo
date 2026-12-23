@@ -116,6 +116,8 @@ internal sealed class MobLootAllGrantCommandHandler(CorpseQuestDrops questDrops)
 
         foreach (var step in plan.Steps)
         {
+            // A step reads what the step before it wrote.
+            await context.Writes.ExecuteAsync(cancellationToken);
             var loot = grants[step.Item.ItemInstanceId];
             var grant = new MobLootGrantSource(
                 loot.GrantId,
@@ -190,13 +192,7 @@ internal sealed class MobLootAllGrantCommandHandler(CorpseQuestDrops questDrops)
                     step.Quantity,
                     false,
                     cancellationToken);
-                await MobLootWrites.CreateEquippedAsync(
-                    context,
-                    grant,
-                    definition,
-                    step.Quantity,
-                    step.EquipmentSlotId,
-                    cancellationToken);
+                MobLootWrites.CreateEquipped(context, grant, definition, step.Quantity, step.EquipmentSlotId);
                 return;
             case LootAllStepKind.TopUpEquipped:
                 {
@@ -207,7 +203,7 @@ internal sealed class MobLootAllGrantCommandHandler(CorpseQuestDrops questDrops)
                         definition,
                         target.Quantity + step.Quantity,
                         cancellationToken);
-                    await MobLootWrites.TopUpAsync(context, grant, target.ItemInstanceId, step.Quantity, cancellationToken);
+                    MobLootWrites.TopUp(context, grant, target.ItemInstanceId, step.Quantity);
                     return;
                 }
 
@@ -228,7 +224,7 @@ internal sealed class MobLootAllGrantCommandHandler(CorpseQuestDrops questDrops)
                         false,
                         cancellationToken,
                         target.ItemInstanceId);
-                    await MobLootWrites.TopUpAsync(context, grant, target.ItemInstanceId, step.Quantity, cancellationToken);
+                    MobLootWrites.TopUp(context, grant, target.ItemInstanceId, step.Quantity);
                     context.Journal.TouchContainer(destination.ContainerId);
                     return;
                 }
@@ -251,14 +247,13 @@ internal sealed class MobLootAllGrantCommandHandler(CorpseQuestDrops questDrops)
                         cancellationToken);
                     if (questId is null)
                     {
-                        await MobLootWrites.CreateInContainerAsync(
+                        MobLootWrites.CreateInContainer(
                             context,
                             grant,
                             definition,
                             step.Quantity,
                             destination.ContainerId,
-                            slotIndex,
-                            cancellationToken);
+                            slotIndex);
                     }
                     else
                     {

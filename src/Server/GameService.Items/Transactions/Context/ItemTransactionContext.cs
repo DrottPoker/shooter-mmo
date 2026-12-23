@@ -34,6 +34,11 @@ public sealed class ItemTransactionContext
 
     internal NpgsqlTransaction Transaction => Session.Transaction;
 
+    // The handler's last writes with the reads of their audit states, which the finalizer sends in
+    // the round trip of its own first statements. A handler that reads or writes after a write
+    // here runs the batch itself first; the session refuses any other statement until then.
+    internal PostgresBatch Writes => Session.Writes;
+
     // The transaction handed to other modules' contracts.
     public PostgresTransactionScope Scope => Session.Scope;
 

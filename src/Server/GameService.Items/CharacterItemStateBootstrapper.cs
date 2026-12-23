@@ -92,11 +92,10 @@ internal sealed class CharacterItemStateBootstrapper(NpgsqlDataSource dataSource
         Guid[] characterIds,
         CancellationToken cancellationToken)
     {
-        var states = await CarryStateCalculator.CalculateAsync(
-            connection,
-            transaction,
-            characterIds,
-            cancellationToken);
+        var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+        var calculated = CarryStateCalculator.AddCalculate(batch, characterIds);
+        await batch.ExecuteAsync(cancellationToken);
+        var states = calculated.Value;
         var ids = states.Keys.ToArray();
         return await connection.ExecuteAsync(new CommandDefinition(
             """

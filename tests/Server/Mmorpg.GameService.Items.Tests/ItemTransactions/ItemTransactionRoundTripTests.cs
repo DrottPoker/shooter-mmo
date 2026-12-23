@@ -13,9 +13,9 @@ namespace Mmorpg.GameService.Items.Tests.ItemTransactions;
 // inside a batch ends the transaction as it did when it travelled alone.
 public sealed class ItemTransactionRoundTripTests
 {
-    // A worker's relocation between two inventory slots: 33 round trips before the kernel sent
-    // its fixed runs together, 23 since.
-    private const int RelocationRoundTripBudget = 23;
+    // A worker's relocation between two inventory slots. It took 33 round trips when every
+    // statement travelled alone, and holds one of the pool's connections through all of them.
+    private const int RelocationRoundTripBudget = 9;
 
     private const string ItemLockStatement = "select id from item_instances where id = any($1) order by id for update";
 
@@ -123,11 +123,23 @@ public sealed class ItemTransactionRoundTripTests
         AssertCommitted(await traced.Service.ExecuteAsync(request, CancellationToken.None));
     }
 
-    // The worker read and the assignment lock share a round trip. When the worker's runtime
-    // changed and the assignment lock times out, the worker check, which came first, still
-    // decides the answer, as it did when the lock never ran.
+    // The session lock, the worker read, and the assignment lock share a round trip. When a
+    // check of the first two fails and the assignment lock times out, that check still decides
+    // the answer, as it did when the lock never ran.
     [PostgresIntegrationFact]
-    public async Task AFailedWorkerCheckWinsOverTheAssignmentLockOfItsRoundTrip()
+    public Task AFailedWorkerCheckWinsOverTheAssignmentLockOfItsRoundTrip()
+    {
+        return AssertAuthorityCheckWinsAsync(false, ItemTransactionErrorCodes.WorkerRuntimeChanged);
+    }
+
+    // The session's check comes before the worker's, which fails here too.
+    [PostgresIntegrationFact]
+    public Task AReleasedSessionWinsOverTheWorkerCheckAndTheAssignmentLock()
+    {
+        return AssertAuthorityCheckWinsAsync(true, ItemTransactionErrorCodes.SimulationSessionInvalid);
+    }
+
+    private static async Task AssertAuthorityCheckWinsAsync(bool sessionReleased, string expectedCode)
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var world = new ItemScenarioWorld(context);
@@ -145,6 +157,13 @@ public sealed class ItemTransactionRoundTripTests
         await world.ExecuteSqlAsync(
             "update simulation_workers set runtime_id = 'replacement-runtime' where id = @WorkerId;",
             new { WorkerId });
+        if (sessionReleased)
+        {
+            await world.ExecuteSqlAsync(
+                "update character_simulation_sessions set released_at = now() where id = @SimulationSessionId;",
+                new { session.SimulationSessionId });
+        }
+
         var request = new ItemTransactionRequest<RelocateItemCommand>(
             Guid.NewGuid(),
             SimulationActor(session),
@@ -174,10 +193,64 @@ public sealed class ItemTransactionRoundTripTests
             service.ExecuteAsync(request, CancellationToken.None));
 
         Assert.False(result.Succeeded);
-        Assert.Equal(ItemTransactionErrorCodes.WorkerRuntimeChanged, result.Error!.Code);
+        Assert.Equal(expectedCode, result.Error!.Code);
         Assert.Contains(
             trace.RoundTripLines,
             line => line.Contains("for share of assignment", StringComparison.Ordinal));
         await blockerTransaction.RollbackAsync();
+    }
+
+    // The reads of a relocation travel together, but its checks still decide in the order of the
+    // statements: the item first, then the destination, then the slot. A rejected one changes
+    // nothing, and the operation keeps its stored rejection.
+    [PostgresIntegrationFact]
+    public async Task ARelocationRejectsInTheOrderOfItsChecks()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var world = new ItemScenarioWorld(context);
+        await using var traced = TracedItemTransactions.Create(context, typeof(ItemTransactionRoundTripTests).Assembly);
+        var player = await world.RegisterAsync("relocation_order");
+        var stranger = await world.RegisterAsync("relocation_stranger");
+        var characterId = player.Character.Id;
+        var inventoryId = (await world.LoadStateAsync(characterId)).PermanentInventoryContainerId;
+        var strangerInventoryId = (await world.LoadStateAsync(stranger.Character.Id)).PermanentInventoryContainerId;
+        var oreId = await world.GrantAsync(characterId, "fixture.ore", 5, inventoryId, 0);
+        await world.GrantAsync(characterId, "fixture.ore", 5, inventoryId, 1);
+        var revision = (await world.LoadStateAsync(characterId)).Revision;
+        var ore = await world.LoadItemAsync(oreId);
+
+        async Task<string> RejectedAsync(Guid itemId, long itemRevision, Guid containerId, int slot)
+        {
+            var result = await traced.Service.ExecuteAsync(
+                new ItemTransactionRequest<RelocateItemCommand>(
+                    Guid.NewGuid(),
+                    ItemTransactionActor.ForOfflineAccount(player.Registration.AccountId),
+                    new RelocateItemCommand(characterId, revision, itemId, itemRevision, containerId, slot)),
+                CancellationToken.None);
+            Assert.False(result.Succeeded);
+            return result.Error!.Code;
+        }
+
+        var missing = Guid.NewGuid();
+        Assert.Equal(
+            ItemTransactionErrorCodes.ItemNotFound,
+            await RejectedAsync(missing, 0, strangerInventoryId, 1));
+        Assert.Equal(
+            ItemTransactionErrorCodes.ItemStateConflict,
+            await RejectedAsync(oreId, ore.Revision + 1, strangerInventoryId, 1));
+        Assert.Equal(
+            ItemTransactionErrorCodes.ItemNotOwned,
+            await RejectedAsync(oreId, ore.Revision, strangerInventoryId, 1));
+        Assert.Equal(
+            ItemTransactionErrorCodes.ItemNotFound,
+            await RejectedAsync(oreId, ore.Revision, missing, 1));
+        Assert.Equal(
+            ItemTransactionErrorCodes.ItemSlotIncompatible,
+            await RejectedAsync(oreId, ore.Revision, inventoryId, 10_000));
+        Assert.Equal(
+            ItemTransactionErrorCodes.ItemSlotOccupied,
+            await RejectedAsync(oreId, ore.Revision, inventoryId, 1));
+        Assert.Equal(ore.Revision, (await world.LoadItemAsync(oreId)).Revision);
+        Assert.Equal(revision, (await world.LoadStateAsync(characterId)).Revision);
     }
 }

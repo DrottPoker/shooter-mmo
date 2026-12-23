@@ -95,12 +95,12 @@ public sealed partial class ItemTransactionKernelBoundaryTests
             foreach (var method in MethodPattern().Split(file.Text).Skip(1))
             {
                 var ranks = LockCallPattern().Matches(method)
-                    .Select(match => (match.Value, Rank: LockRank(match.Value)))
+                    .Select(match => (match.Value, Ranks: LockRanks(match.Value)))
                     .ToArray();
                 for (var index = 1; index < ranks.Length; index++)
                 {
                     orderedPairs++;
-                    if (ranks[index].Rank < ranks[index - 1].Rank)
+                    if (ranks[index].Ranks.First < ranks[index - 1].Ranks.Last)
                     {
                         violations.Add(
                             $"{file.RelativePath}: {ranks[index].Value} after {ranks[index - 1].Value}");
@@ -213,14 +213,16 @@ public sealed partial class ItemTransactionKernelBoundaryTests
     // The file that defines the single rejection throw, ItemTransactionRejection.
     private const string RejectionOwner = "GameService.Items/Transactions/ItemTransactionErrors.cs";
 
-    private static int LockRank(string call)
+    // The first and the last rank that a call locks.
+    private static (int First, int Last) LockRanks(string call)
     {
         return call switch
         {
-            "LockDeathEventKeyAsync" or "pg_advisory_xact_lock" => 0,
-            "LockCharacterStatesAsync" or "LockCharacterStateForIdempotentEventAsync" => 1,
-            "LockOpenCorpseAsync" => 2,
-            "LockMutationScopeAsync" => 3,
+            "LockDeathEventKeyAsync" or "pg_advisory_xact_lock" => (0, 0),
+            "LockCharacterStatesAsync" or "LockCharacterStateForIdempotentEventAsync" => (1, 1),
+            "LockOpenCorpseAsync" => (2, 2),
+            "LockMutationScopeAsync" => (3, 3),
+            "LockCharacterStatesAndScopeAsync" => (1, 3),
             _ => throw new InvalidOperationException($"Unknown lock call '{call}'.")
         };
     }
@@ -234,7 +236,7 @@ public sealed partial class ItemTransactionKernelBoundaryTests
     [GeneratedRegex(@"\n    (?:public|internal|private)[^\n]*\(")]
     private static partial Regex MethodPattern();
 
-    [GeneratedRegex(@"\b(?:LockDeathEventKeyAsync|pg_advisory_xact_lock|LockCharacterStatesAsync|LockCharacterStateForIdempotentEventAsync|LockOpenCorpseAsync|LockMutationScopeAsync)\b")]
+    [GeneratedRegex(@"\b(?:LockDeathEventKeyAsync|pg_advisory_xact_lock|LockCharacterStatesAsync|LockCharacterStatesAndScopeAsync|LockCharacterStateForIdempotentEventAsync|LockOpenCorpseAsync|LockMutationScopeAsync)\b")]
     private static partial Regex LockCallPattern();
 
     [GeneratedRegex(@"\b(?:ICharacterLocks|ICharacterWallet|ICharacterProgression|ISimulationSessionAuthority|ISimulationWorkerAuthority|ISimulationPresence|AccountsSql|CharactersSql|PlacementSql)\b|Mmorpg\.GameService\.(?:Accounts|Characters|Placement)\.Contracts")]

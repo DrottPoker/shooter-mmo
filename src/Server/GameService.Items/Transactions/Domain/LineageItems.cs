@@ -39,13 +39,12 @@ public static class LineageItems
             $"""
             select coalesce(sum(item.quantity), 0)::integer
             from item_instances item
-            {ItemOwnershipSql.Joins}
             join item_instance_policies policy
               on policy.item_instance_id = item.id
              and policy.policy_kind = @PolicyKind
              and policy.status = @ActiveStatus
              and policy.source_kind = @SourceKind
-            where {ItemOwnershipSql.OwningCharacterId} = @CharacterId
+            where {ItemOwnershipSql.IsOwnedBy("@CharacterId")}
               and item.definition_id = @DefinitionId
               and policy.source_id = @LineageId;
             """,
@@ -158,20 +157,19 @@ public static class LineageItems
         return itemIds.Length;
     }
 
-    private const string LineageItemIdsSql =
+    private static readonly string LineageItemIdsSql =
         $"""
         select item.id
         from item_instances item
         join item_definitions definition
           on definition.id = item.definition_id
          and definition.category_id = @QuestItemCategoryId
-        {ItemOwnershipSql.Joins}
         join item_instance_policies policy
           on policy.item_instance_id = item.id
          and policy.policy_kind = @PolicyKind
          and policy.status = @ActiveStatus
          and policy.source_kind = @SourceKind
-        where {ItemOwnershipSql.OwningCharacterId} = @CharacterId
+        where {ItemOwnershipSql.IsOwnedBy("@CharacterId")}
           and policy.source_id = @QuestGrantId
         order by item.id;
         """;

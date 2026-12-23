@@ -393,12 +393,13 @@ public sealed class AccountSessionEndIntegrationTests
     {
         await using var connection = await context.DataSource.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
-        var session = await context.Services.GetRequiredService<ISimulationSessionAuthority>().LockForItemMutationAsync(
-            new PostgresTransactionScope(connection, transaction),
-            simulationSessionId,
-            CancellationToken.None);
+        var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+        var session = context.Services.GetRequiredService<ISimulationSessionAuthority>().AddLockForItemMutation(
+            batch,
+            simulationSessionId);
+        await batch.ExecuteAsync(CancellationToken.None);
         await transaction.RollbackAsync();
-        return Assert.IsType<LiveSimulationSession>(session);
+        return Assert.IsType<LiveSimulationSession>(session.Value);
     }
 
     private static async Task<SimulationSessionReadAuthority> ReadAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)

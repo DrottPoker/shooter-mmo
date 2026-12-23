@@ -110,21 +110,21 @@ internal sealed class CorpseExpiryCommandHandler
             ? []
             : (await context.Connection.QueryAsync<ExpiringCorpseItemRow>(new CommandDefinition(
                 """
-                select distinct
+                -- One list of containers is an indexed lookup; an OR with a subquery scans every item.
+                select
                     item.id as "ItemInstanceId",
                     item.definition_id as "DefinitionId",
                     item.quantity as "Quantity",
                     (bag.definition_id is not null) as "IsBag"
                 from item_instances item
                 left join bag_definitions bag on bag.definition_id = item.definition_id
-                where item.container_id = any(@ContainerIds)
-                   or item.container_id in (
-                        select bag_container.id
-                        from item_instances root
-                        join item_containers bag_container
-                          on bag_container.bound_bag_item_instance_id = root.id
-                         and bag_container.container_type = 'bag_contents'
-                        where root.id = any(@DirectItemIds))
+                where item.container_id in (
+                    select unnest(@ContainerIds::uuid[])
+                    union
+                    select bag_container.id
+                    from item_containers bag_container
+                    where bag_container.bound_bag_item_instance_id = any(@DirectItemIds)
+                      and bag_container.container_type = 'bag_contents')
                 order by item.id;
                 """,
                 new

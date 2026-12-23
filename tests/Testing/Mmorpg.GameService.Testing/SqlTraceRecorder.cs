@@ -108,9 +108,10 @@ internal sealed partial class SqlTraceRecorder : ILoggerProvider
     {
     }
 
+    // One line without the comments, so a line of a trace is a statement that runs.
     public static string Normalize(string commandText)
     {
-        return WhitespacePattern().Replace(commandText, " ").Trim();
+        return WhitespacePattern().Replace(CommentPattern().Replace(commandText, string.Empty), " ").Trim();
     }
 
     private static SqlTrace Render(IReadOnlyList<Entry> entries)
@@ -288,6 +289,9 @@ internal sealed partial class SqlTraceRecorder : ILoggerProvider
         ActivitySource.AddActivityListener(listener);
         return listener;
     }
+
+    [GeneratedRegex(@"^\s*--.*$", RegexOptions.Multiline)]
+    private static partial Regex CommentPattern();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespacePattern();

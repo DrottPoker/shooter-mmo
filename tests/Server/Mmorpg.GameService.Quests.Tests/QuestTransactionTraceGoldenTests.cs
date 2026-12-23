@@ -16,6 +16,12 @@ public sealed class QuestTransactionTraceGoldenTests
     private const string QuestItem = "fixture.letter";
     private const string QuestGrantId = "golden_quest";
 
+    [PostgresIntegrationFact]
+    public Task NoGoldenStatementReadsAWholeTableOfPlayersRows()
+    {
+        return StatementPlans.AssertGoldensReadNoWholeTableAsync(typeof(QuestTransactionTraceGoldenTests).Assembly);
+    }
+
     // The setup is the policy scenario of ItemTransactionTraceGoldenTests up to the quest item's
     // removal, run untraced, so the goldens keep their revisions and carried weight.
     [PostgresIntegrationFact]

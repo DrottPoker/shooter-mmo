@@ -40,6 +40,68 @@ public sealed class ItemStateReader
         where item.id = @ItemInstanceId;
         """;
 
+    private const string LoadContainerSql =
+        """
+        select
+            container.id as "ContainerId",
+            container.container_type as "ContainerType",
+            container.owner_character_id as "DirectOwnerCharacterId",
+            container.bound_bag_item_instance_id as "BoundBagItemInstanceId",
+            coalesce(
+                container.owner_character_id,
+                bound_bag.equipped_character_id) as "OwningCharacterId",
+            container.slot_capacity as "SlotCapacity",
+            container.revision as "Revision",
+            container.lifecycle as "Lifecycle"
+        from item_containers container
+        left join item_instances bound_bag
+          on bound_bag.id = container.bound_bag_item_instance_id
+        where container.id = @ContainerId;
+        """;
+
+    private const string LoadDefinitionSql =
+        """
+        select
+            definition.id as "Id",
+            definition.category_id as "Category",
+            definition.unit_weight as "UnitWeight",
+            definition.value as "Value",
+            definition.maximum_stack_size as "MaximumStackSize",
+            definition.player_destroyable as "PlayerDestroyable",
+            definition.required_character_level as "RequiredCharacterLevel",
+            definition.structural_fingerprint as "StructuralFingerprint",
+            bag.carry_capacity_bonus as "BagCarryCapacityBonus",
+            array(
+                select tag_id
+                from item_definition_tags
+                where definition_id = definition.id
+                order by tag_id) as "Tags",
+            array(
+                select equipment_slot_id
+                from item_definition_equipment_slots
+                where definition_id = definition.id
+                order by equipment_slot_id) as "EquipmentSlots",
+            array(
+                select equipment_slot_id
+                from item_definition_blocked_equipment_slots
+                where definition_id = definition.id
+                order by equipment_slot_id) as "BlockedEquipmentSlots",
+            array(
+                select policy_kind
+                from item_definition_default_policies
+                where definition_id = definition.id
+                order by policy_kind) as "DefaultPolicies",
+            array(
+                select tool_kind_id
+                from item_definition_tool_kinds
+                where definition_id = definition.id
+                order by tool_kind_id) as "ToolKinds"
+        from item_definitions definition
+        left join bag_definitions bag on bag.definition_id = definition.id
+        where definition.id = @DefinitionId
+          and definition.is_active;
+        """;
+
     private const string LoadPoliciesSql =
         """
         select
@@ -75,7 +137,20 @@ public sealed class ItemStateReader
         long expectedRevision,
         CancellationToken cancellationToken)
     {
-        var item = await LoadItemAsync(itemInstanceId, cancellationToken);
+        return EnsureOwnedItem(
+            await LoadItemAsync(itemInstanceId, cancellationToken),
+            itemInstanceId,
+            characterId,
+            expectedRevision);
+    }
+
+    // The checks of LoadOwnedItemAsync for an item that a batch loaded.
+    internal LockedItem EnsureOwnedItem(
+        LockedItem? item,
+        Guid itemInstanceId,
+        Guid characterId,
+        long expectedRevision)
+    {
         if (item is null)
         {
             Reject(ItemTransactionErrorCodes.ItemNotFound, "The item instance was not found.");
@@ -168,13 +243,16 @@ public sealed class ItemStateReader
         Guid characterId,
         CancellationToken cancellationToken)
     {
-        var container = await LoadKernelPlacementContainerAsync(
-            containerId,
-            characterId,
-            cancellationToken);
-        Authority.EnsureLiveContainerAccess(container.ContainerType);
+        return EnsureOwnedContainer(await QueryContainerAsync(containerId, cancellationToken), characterId);
+    }
 
-        return container;
+    // The checks of LoadOwnedContainerAsync for a container that a batch loaded.
+    internal LockedContainer EnsureOwnedContainer(LockedContainer? container, Guid characterId)
+    {
+        var owned = EnsureContainerOwner(EnsureActiveContainer(container), characterId);
+        Authority.EnsureLiveContainerAccess(owned.ContainerType);
+
+        return owned;
     }
 
     // Loads a container that the kernel itself places items into, such as Recovery Storage
@@ -184,8 +262,11 @@ public sealed class ItemStateReader
         Guid characterId,
         CancellationToken cancellationToken)
     {
-        var container = await LoadContainerAsync(containerId, cancellationToken);
+        return EnsureContainerOwner(await LoadContainerAsync(containerId, cancellationToken), characterId);
+    }
 
+    private static LockedContainer EnsureContainerOwner(LockedContainer container, Guid characterId)
+    {
         if (container.OwningCharacterId != characterId)
         {
             Reject(ItemTransactionErrorCodes.ItemNotOwned, "The character does not own the item container.");
@@ -198,29 +279,26 @@ public sealed class ItemStateReader
         Guid containerId,
         CancellationToken cancellationToken)
     {
-        var container = await Connection.QuerySingleOrDefaultAsync<LockedContainer>(
-            new CommandDefinition(
-                """
-                select
-                    container.id as "ContainerId",
-                    container.container_type as "ContainerType",
-                    container.owner_character_id as "DirectOwnerCharacterId",
-                    container.bound_bag_item_instance_id as "BoundBagItemInstanceId",
-                    coalesce(
-                        container.owner_character_id,
-                        bound_bag.equipped_character_id) as "OwningCharacterId",
-                    container.slot_capacity as "SlotCapacity",
-                    container.revision as "Revision",
-                    container.lifecycle as "Lifecycle"
-                from item_containers container
-                left join item_instances bound_bag
-                  on bound_bag.id = container.bound_bag_item_instance_id
-                where container.id = @ContainerId;
-                """,
-                new { ContainerId = containerId },
-                Transaction,
-                cancellationToken: cancellationToken));
+        return EnsureActiveContainer(await QueryContainerAsync(containerId, cancellationToken));
+    }
 
+    private Task<LockedContainer?> QueryContainerAsync(Guid containerId, CancellationToken cancellationToken)
+    {
+        return Connection.QuerySingleOrDefaultAsync<LockedContainer>(new CommandDefinition(
+            LoadContainerSql,
+            new { ContainerId = containerId },
+            Transaction,
+            cancellationToken: cancellationToken));
+    }
+
+    // The same read as LoadContainerAsync, added to a batch, without its check.
+    internal PostgresBatchResult<LockedContainer?> AddLoadContainer(PostgresBatch batch, Guid containerId)
+    {
+        return batch.QuerySingleOrDefault<LockedContainer>(LoadContainerSql, new { ContainerId = containerId });
+    }
+
+    private static LockedContainer EnsureActiveContainer(LockedContainer? container)
+    {
         if (container is null || !string.Equals(container.Lifecycle, "active", StringComparison.Ordinal))
         {
             Reject(ItemTransactionErrorCodes.ItemNotFound, "The item container was not found.");
@@ -238,76 +316,44 @@ public sealed class ItemStateReader
             Reject(ItemTransactionErrorCodes.ItemNotFound, "An item definition id is required.");
         }
 
-        using var grid = await Connection.QueryMultipleAsync(new CommandDefinition(
-            """
-            select
-                definition.id as "Id",
-                definition.category_id as "Category",
-                definition.unit_weight as "UnitWeight",
-                definition.value as "Value",
-                definition.maximum_stack_size as "MaximumStackSize",
-                definition.player_destroyable as "PlayerDestroyable",
-                definition.required_character_level as "RequiredCharacterLevel",
-                definition.structural_fingerprint as "StructuralFingerprint",
-                bag.carry_capacity_bonus as "BagCarryCapacityBonus"
-            from item_definitions definition
-            left join bag_definitions bag on bag.definition_id = definition.id
-            where definition.id = @DefinitionId
-              and definition.is_active;
-
-            select tag_id
-            from item_definition_tags
-            where definition_id = @DefinitionId
-            order by tag_id;
-
-            select equipment_slot_id
-            from item_definition_equipment_slots
-            where definition_id = @DefinitionId
-            order by equipment_slot_id;
-
-            select equipment_slot_id
-            from item_definition_blocked_equipment_slots
-            where definition_id = @DefinitionId
-            order by equipment_slot_id;
-
-            select policy_kind
-            from item_definition_default_policies
-            where definition_id = @DefinitionId
-            order by policy_kind;
-
-            select tool_kind_id
-            from item_definition_tool_kinds
-            where definition_id = @DefinitionId
-            order by tool_kind_id;
-            """,
+        return EnsureDefinition(await Connection.QuerySingleOrDefaultAsync<DefinitionRow>(new CommandDefinition(
+            LoadDefinitionSql,
             new { DefinitionId = definitionId },
             Transaction,
-            cancellationToken: cancellationToken));
+            cancellationToken: cancellationToken)));
+    }
 
-        var row = await grid.ReadSingleOrDefaultAsync<DefinitionRow>();
+    // The same read as LoadDefinitionAsync, added to a batch. Its check runs when the caller
+    // calls the result, so the caller's earlier checks decide first.
+    internal PostgresBatchResult<Func<ResolvedItemDefinition>> AddLoadDefinition(
+        PostgresBatch batch,
+        string? definitionId)
+    {
+        return batch
+            .QuerySingleOrDefault<DefinitionRow>(LoadDefinitionSql, new { DefinitionId = definitionId })
+            .Select<Func<ResolvedItemDefinition>>(row => () => EnsureDefinition(row));
+    }
+
+    private static ResolvedItemDefinition EnsureDefinition(DefinitionRow? row)
+    {
         if (row is null)
         {
             Reject(ItemTransactionErrorCodes.ItemNotFound, "The item definition was not found.");
         }
 
-        var tags = (await grid.ReadAsync<string>()).ToArray();
-        var equipmentSlots = (await grid.ReadAsync<string>()).ToArray();
-        var blockedEquipmentSlots = (await grid.ReadAsync<string>()).ToArray();
-        var defaultPolicies = (await grid.ReadAsync<string>()).ToArray();
-        var toolKinds = (await grid.ReadAsync<string>()).ToArray();
         var definition = new ItemDefinition
         {
             Id = row.Id,
             Category = row.Category,
-            Tags = tags,
-            ToolKinds = toolKinds,
+            Tags = row.Tags,
+            ToolKinds = row.ToolKinds,
             UnitWeight = row.UnitWeight,
             Value = row.Value,
             MaximumStackSize = row.MaximumStackSize,
-            EquipmentSlots = equipmentSlots,
-            BlockedEquipmentSlots = blockedEquipmentSlots,
+            EquipmentSlots = row.EquipmentSlots,
+            BlockedEquipmentSlots = row.BlockedEquipmentSlots,
             PlayerDestroyable = row.PlayerDestroyable,
-            DefaultPolicies = defaultPolicies,
+            DefaultPolicies = row.DefaultPolicies,
             RequiredCharacterLevel = row.RequiredCharacterLevel,
             StructuralFingerprint = row.StructuralFingerprint
         };
@@ -399,15 +445,17 @@ public sealed class ItemStateReader
     {
         return (await Connection.QueryAsync<Guid>(new CommandDefinition(
             """
-            select item.id
-            from item_instances item
-            where item.id = @BagItemInstanceId
-               or item.container_id in (
-                    select container.id
-                    from item_containers container
-                    where container.bound_bag_item_instance_id = @BagItemInstanceId
-                      and container.container_type = 'bag_contents')
-            order by item.id;
+            -- Each branch is an indexed lookup; an OR with a subquery scans every item.
+            select id
+            from item_instances
+            where id = @BagItemInstanceId
+            union
+            select contents.id
+            from item_containers container
+            join item_instances contents on contents.container_id = container.id
+            where container.bound_bag_item_instance_id = @BagItemInstanceId
+              and container.container_type = 'bag_contents'
+            order by id;
             """,
             new { BagItemInstanceId = bagItemInstanceId },
             Transaction,
@@ -460,6 +508,16 @@ public sealed class ItemStateReader
         public string StructuralFingerprint { get; set; } = string.Empty;
 
         public long? BagCarryCapacityBonus { get; set; }
+
+        public string[] Tags { get; set; } = [];
+
+        public string[] EquipmentSlots { get; set; } = [];
+
+        public string[] BlockedEquipmentSlots { get; set; } = [];
+
+        public string[] DefaultPolicies { get; set; } = [];
+
+        public string[] ToolKinds { get; set; } = [];
     }
 
     private sealed class VendorRow

@@ -126,13 +126,16 @@ internal sealed class ItemTransactionKernel(
                 operationsMetrics);
 
             // The timeouts travel with the first statements that need them: the live authority's
-            // character lock for a worker actor, the operation claim for every other actor.
+            // character lock for a worker actor, the operation claim for every other actor. Every
+            // statement of an item transaction finds its rows by id, so one plan fits all values
+            // and PostgreSQL never plans a prepared statement again for the ids of a call.
             var prelude = new PostgresBatch(session.Scope);
             prelude.Query<string>(
                 """
                 select
                     set_config('statement_timeout', @StatementTimeout, true),
-                    set_config('lock_timeout', @LockTimeout, true);
+                    set_config('lock_timeout', @LockTimeout, true),
+                    set_config('plan_cache_mode', 'force_generic_plan', true);
                 """,
                 new
                 {
@@ -180,6 +183,7 @@ internal sealed class ItemTransactionKernel(
                     operationKind,
                     requestHash,
                     requestPayload,
+                    MutationSavepoint,
                     cancellationToken);
             }
             finally
@@ -194,15 +198,10 @@ internal sealed class ItemTransactionKernel(
                 return replay;
             }
 
-            await connection.ExecuteAsync(new CommandDefinition(
-                $"savepoint {MutationSavepoint};",
-                transaction: transaction,
-                cancellationToken: cancellationToken));
-
             try
             {
-                await registration.Handler.ExecuteAsync(context, request.Command, cancellationToken);
                 var completion = new PostgresBatch(session.Scope);
+                await registration.Handler.ExecuteAsync(context, request.Command, cancellationToken);
                 var result = await new ItemTransactionFinalizer(session, context.Journal)
                     .FinalizeAsync(completion, cancellationToken);
                 await ledger.CompleteAsync(

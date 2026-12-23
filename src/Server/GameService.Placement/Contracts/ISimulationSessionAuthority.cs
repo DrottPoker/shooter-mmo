@@ -70,12 +70,11 @@ public sealed record SimulationSessionReadAuthority(
 // caller decides which check fails first and which error it reports.
 public interface ISimulationSessionAuthority
 {
-    // Locks the session lease FOR UPDATE in the caller's transaction, or returns null
-    // when the session does not exist.
-    Task<LiveSimulationSession?> LockForItemMutationAsync(
-        PostgresTransactionScope scope,
-        Guid simulationSessionId,
-        CancellationToken cancellationToken);
+    // Adds the FOR UPDATE lock of the session lease to a batch of the caller's transaction. The
+    // result is null when the session does not exist.
+    PostgresBatchResult<LiveSimulationSession?> AddLockForItemMutation(
+        PostgresBatch batch,
+        Guid simulationSessionId);
 
     // Reads the session with its worker lease and assignment, or returns null when the
     // session or its worker does not exist.

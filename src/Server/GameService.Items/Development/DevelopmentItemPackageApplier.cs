@@ -298,8 +298,7 @@ internal static class DevelopmentItemSql
             (
                 select count(*)::integer
                 from item_instances item
-                {ItemOwnershipSql.Joins}
-                where {ItemOwnershipSql.OwningCharacterId} = {characterIdExpression}
+                where {ItemOwnershipSql.IsOwnedBy(characterIdExpression)}
             )
             """;
     }

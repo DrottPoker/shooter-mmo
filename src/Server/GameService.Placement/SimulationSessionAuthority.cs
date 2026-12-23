@@ -7,15 +7,14 @@ namespace Mmorpg.GameService.Placement;
 internal sealed class SimulationSessionAuthority(PlacementModuleOptions options)
     : ISimulationSessionAuthority
 {
-    public async Task<LiveSimulationSession?> LockForItemMutationAsync(
-        PostgresTransactionScope scope,
-        Guid simulationSessionId,
-        CancellationToken cancellationToken)
+    public PostgresBatchResult<LiveSimulationSession?> AddLockForItemMutation(
+        PostgresBatch batch,
+        Guid simulationSessionId)
     {
-        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(batch);
 
-        var row = await scope.Connection.QuerySingleOrDefaultAsync<LiveSimulationSessionRow>(
-            new CommandDefinition(
+        return batch
+            .QuerySingleOrDefault<LiveSimulationSessionRow>(
                 $"""
                 select
                     simulation_session.account_id as "AccountId",
@@ -31,20 +30,18 @@ internal sealed class SimulationSessionAuthority(PlacementModuleOptions options)
                 where simulation_session.id = @SimulationSessionId
                 for update of simulation_session;
                 """,
-                new { SimulationSessionId = simulationSessionId },
-                scope.Transaction,
-                cancellationToken: cancellationToken));
-        return row is null
-            ? null
-            : new LiveSimulationSession(
-                row.AccountId,
-                row.CharacterId,
-                row.ShardId,
-                row.WorkerId,
-                row.WorkerRuntimeId,
-                row.SessionTokenHash,
-                row.IsLive,
-                row.AccountSessionEnd);
+                new { SimulationSessionId = simulationSessionId })
+            .Select(row => row is null
+                ? null
+                : new LiveSimulationSession(
+                    row.AccountId,
+                    row.CharacterId,
+                    row.ShardId,
+                    row.WorkerId,
+                    row.WorkerRuntimeId,
+                    row.SessionTokenHash,
+                    row.IsLive,
+                    row.AccountSessionEnd));
     }
 
     public async Task<SimulationSessionReadAuthority?> GetReadAuthorityAsync(

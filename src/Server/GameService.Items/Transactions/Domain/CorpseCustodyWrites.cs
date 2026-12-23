@@ -394,14 +394,14 @@ internal static class CorpseCustodyWrites
             update item_instances
             set container_id = case id
                     when @SourceItemInstanceId then null
-                    when @EquippedItemInstanceId then @SourceContainerId
+                    when @EquippedItemInstanceId then @SourceContainerId::uuid
                 end,
                 container_slot_index = case id
                     when @SourceItemInstanceId then null
-                    when @EquippedItemInstanceId then @SourceSlotIndex
+                    when @EquippedItemInstanceId then @SourceSlotIndex::integer
                 end,
                 equipped_character_id = case id
-                    when @SourceItemInstanceId then @CharacterId
+                    when @SourceItemInstanceId then @CharacterId::uuid
                     when @EquippedItemInstanceId then null
                 end,
                 equipment_slot_id = case id
@@ -471,12 +471,12 @@ internal static class CorpseCustodyWrites
 
             update item_instances
             set container_id = case id
-                    when @SourceItemInstanceId then @TargetContainerId
-                    when @TargetItemInstanceId then @SourceContainerId
+                    when @SourceItemInstanceId then @TargetContainerId::uuid
+                    when @TargetItemInstanceId then @SourceContainerId::uuid
                 end,
                 container_slot_index = case id
-                    when @SourceItemInstanceId then @TargetSlotIndex
-                    when @TargetItemInstanceId then @SourceSlotIndex
+                    when @SourceItemInstanceId then @TargetSlotIndex::integer
+                    when @TargetItemInstanceId then @SourceSlotIndex::integer
                 end,
                 equipped_character_id = null,
                 equipment_slot_id = null,

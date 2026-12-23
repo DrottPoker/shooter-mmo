@@ -41,8 +41,9 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
             : JsonSerializer.Deserialize<ItemTransactionResult>(payload, ItemOperationJson.Options);
     }
 
-    // Claims the operation in the round trip of the statements that the batch still holds, which
-    // never decide whether the claim may run.
+    // Claims the operation and sets the savepoint of its mutation, in the round trip of the
+    // statements that the batch still holds, which never decide whether the claim may run. A
+    // claim that finds a stored result leaves the savepoint unused.
     public async Task<ItemTransactionResult?> ClaimAsync(
         PostgresBatch batch,
         Guid operationId,
@@ -51,6 +52,7 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
         string operationKind,
         string requestHash,
         string requestPayload,
+        string mutationSavepoint,
         CancellationToken cancellationToken)
     {
         var claim = batch.QuerySingleOrDefault<int?>(
@@ -81,6 +83,7 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 RequestHash = requestHash,
                 RequestPayload = requestPayload
             });
+        batch.Execute($"savepoint {mutationSavepoint};");
         await batch.ExecuteAsync(cancellationToken);
         if (claim.Value is not null)
         {
