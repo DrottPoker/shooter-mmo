@@ -690,12 +690,18 @@ by `;`. `ServiceEndpointPool` and `ServiceEndpointHandler` in
   down for all of them never keeps a call from being tried.
 - Every second each process is asked for `/health/ready`, with 2 seconds to
   answer. One that is `stopping`, not ready, unreachable or silent gets no call
-  while another does better, and gets calls again as soon as it is ready.
-- A call that finds no connection within a second goes on to the next process.
-  Nothing had been sent, so this is safe for every call. When all of them were
-  asked and one was only slow to connect, it starts over until its caller gives
-  up, so a pause that hits every process at once fails no call that a single
-  process would have answered. When all of them refuse, it fails at once.
+  while another does better, and gets calls again as soon as it is ready. One
+  that misses the question and answers a call meanwhile is busy, not silent, and
+  keeps its calls.
+- A process that refuses a connection or breaks one gets no call until it
+  answers a readiness check again.
+- A call that is refused, or finds no connection within 3 seconds, goes on to
+  the next process. Nothing had been sent, so this is safe for every call. When
+  all of them were asked and one was only slow to connect, it starts over until
+  its caller gives up, so a pause that hits every process at once fails no call
+  that a single process would have answered. When all of them refuse, it fails at
+  once. A slow connection says nothing about the process: a busy one is slow
+  too, and calls that all fled from it would only make the other one busy.
 - A call that was cut off after it was sent may have been done. It goes on to
   another process once, and only when its rule below allows it.
 - An answer is an answer: an error status or the caller's own timeout is never

@@ -39,7 +39,9 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
             endpoint.BeginCall();
             try
             {
-                return await SendToAsync(request, endpoint, rule, cancellationToken);
+                var response = await SendToAsync(request, endpoint, MayBeRepeated(request, rule), cancellationToken);
+                endpoint.Answered();
+                return response;
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested && LostTheCall(exception, out loss))
             {
@@ -50,15 +52,17 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                 endpoint.EndCall();
             }
 
-            var wasSent = loss == Loss.CutOff;
-            if (!wasSent)
+            // A process that is only slow may just be busy, which is for a probe to judge: a call
+            // that condemned it would send everybody to the other one.
+            if (failure is not OperationCanceledException)
             {
-                pool.CouldNotConnect(endpoint);
+                pool.LostConnection(endpoint);
             }
 
+            var wasSent = loss == Loss.CutOff;
             // A round that starts over took at least one connect timeout, so it never spins.
             oneWasSlow |= loss == Loss.SlowConnection;
-            var mayGoOn = !wasSent || (rule != RepeatRule.Never && !request.WasRepeated());
+            var mayGoOn = !wasSent || MayBeRepeated(request, rule);
             var next = mayGoOn ? pool.Choose(tried) : null;
             if (next is null && mayGoOn && oneWasSlow)
             {
@@ -86,18 +90,23 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
         }
     }
 
+    private static bool MayBeRepeated(HttpRequestMessage request, RepeatRule rule)
+    {
+        return rule != RepeatRule.Never && !request.WasRepeated();
+    }
+
     // Reads the whole answer here, so a process that goes away in the middle of it is a cut-off
-    // call as well. Only a call that may be repeated gives up on a process that went silent; any
-    // other keeps waiting for its one answer until the caller's own timeout.
+    // call as well. Only a call that may still be repeated gives up on a process that went silent;
+    // any other keeps waiting for its one answer until the caller's own timeout.
     private async Task<HttpResponseMessage> SendToAsync(
         HttpRequestMessage request,
         PooledEndpoint endpoint,
-        RepeatRule rule,
+        bool leavesASilentProcess,
         CancellationToken cancellationToken)
     {
-        using var linked = rule == RepeatRule.Never
-            ? null
-            : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, endpoint.Silence);
+        using var linked = leavesASilentProcess
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, endpoint.Silence)
+            : null;
         var token = linked?.Token ?? cancellationToken;
         var response = await base.SendAsync(request, token);
         try

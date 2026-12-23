@@ -26,9 +26,10 @@ public sealed class ServiceEndpointPool : IDisposable
     public static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
 
-    // How long a call waits for a connection before it goes to another process. Shorter than the
-    // two seconds that Windows takes to report a refused connection on the same computer.
-    public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
+    // How long a call waits for a connection before it goes to another process. A probe has found a
+    // machine that went away by then. Any shorter, and a busy computer has calls give up connections
+    // that were about to open and ask for new ones, which keeps it busy.
+    public static readonly TimeSpan ConnectTimeout = ProbeInterval + ProbeTimeout;
 
     private const string NotConnectedReason = "not_connected";
     private const string CutOffReason = "cut_off";
@@ -165,8 +166,8 @@ public sealed class ServiceEndpointPool : IDisposable
         return best;
     }
 
-    // A call could not connect, so the process is gone until it answers a probe again.
-    internal void CouldNotConnect(PooledEndpoint endpoint)
+    // The process refused a connection or broke one, so it is gone until it answers a probe again.
+    internal void LostConnection(PooledEndpoint endpoint)
     {
         ChangeState(endpoint, EndpointState.Unreachable);
     }
@@ -195,6 +196,7 @@ public sealed class ServiceEndpointPool : IDisposable
     {
         using var timeout = new CancellationTokenSource(ProbeTimeout, timeProvider);
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var answersBefore = endpoint.Answers;
         EndpointState state;
         try
         {
@@ -213,11 +215,20 @@ public sealed class ServiceEndpointPool : IDisposable
             }
 
             // A refused or broken connection has ended the calls under way itself. A process that
-            // takes the question and says nothing has not, and may never. A connection that does not
-            // open carries a TimeoutException.
-            state = exception is OperationCanceledException { InnerException: not TimeoutException }
-                ? EndpointState.Silent
-                : EndpointState.Unreachable;
+            // says nothing within the timeout has not, and may never. One that answered a call
+            // meanwhile is only busy, and calls that left it would make the other one busy too.
+            if (exception is not OperationCanceledException)
+            {
+                state = EndpointState.Unreachable;
+            }
+            else if (endpoint.Answers == answersBefore)
+            {
+                state = EndpointState.Silent;
+            }
+            else
+            {
+                return;
+            }
         }
 
         ChangeState(endpoint, state);
@@ -326,10 +337,10 @@ internal enum EndpointState
     // Finishes what it has and takes no more soon.
     Stopping = 3,
 
-    // Takes no connection.
+    // Refuses or breaks connections.
     Unreachable = 4,
 
-    // Has a connection and says nothing on it: a machine that went away, or a process that hangs.
+    // Says nothing: a machine that went away, or a process that hangs.
     Silent = 5
 }
 
@@ -338,6 +349,7 @@ internal sealed class PooledEndpoint(Uri address)
     private int state = (int)EndpointState.Unknown;
     private int callsUnderWay;
     private int movedCalls;
+    private int answers;
     private CancellationTokenSource silence = new();
 
     public Uri Address { get; } = address;
@@ -357,6 +369,14 @@ internal sealed class PooledEndpoint(Uri address)
     public void EndCall()
     {
         Interlocked.Decrement(ref callsUnderWay);
+    }
+
+    // How many calls it answered, whatever the answers said.
+    public int Answers => Volatile.Read(ref answers);
+
+    public void Answered()
+    {
+        Interlocked.Increment(ref answers);
     }
 
     public void CallMovedAway()

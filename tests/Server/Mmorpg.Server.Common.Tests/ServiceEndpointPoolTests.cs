@@ -246,6 +246,52 @@ public sealed class ServiceEndpointPoolTests
         Assert.Equal(HttpStatusCode.OK, (await ticket).StatusCode);
     }
 
+    // A busy process may be too slow for a probe, but it still answers a call now and then.
+    [Fact]
+    public async Task ACallStaysWithAProcessThatMissesAProbeAndAnswersOtherCalls()
+    {
+        await using var busy = new Service { Behavior = Behavior.Hang, Ready = Readiness.NoAnswer };
+        await using var alive = new Service();
+        using var caller = new Caller(probing: false, busy.Address, alive.Address);
+        var operation = caller.PostToAsync(busy, "operation", RepeatRule.OperationId);
+        await busy.WaitForCallsAsync(1);
+
+        var probe = caller.ProbeAsync(busy);
+        caller.EndpointOf(busy).Answered();
+        await probe;
+
+        Assert.Equal(EndpointState.Unknown, caller.StateOf(busy));
+        busy.Release();
+        Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
+        Assert.Empty(alive.Calls);
+        Assert.Equal(0, caller.Pool.CallsRepeated);
+    }
+
+    // It may not go on to a third process, so leaving the second one would only lose the answer.
+    [Fact]
+    public async Task ACallThatWasRepeatedStaysWithAProcessThatWentSilent()
+    {
+        await using var dying = new Service { Behavior = Behavior.CutOffBeforeTheAnswer };
+        await using var silent = new Service { Behavior = Behavior.Hang, Ready = Readiness.NoAnswer };
+        await using var alive = new Service();
+        using var caller = new Caller(probing: false, dying.Address, silent.Address, alive.Address);
+        for (var call = 0; call < 20; call++)
+        {
+            caller.EndpointOf(alive).BeginCall();
+        }
+
+        var operation = caller.PostToAsync(dying, "operation", RepeatRule.OperationId);
+        await silent.WaitForCallsAsync(1);
+
+        await caller.ProbeAsync(silent);
+
+        Assert.Equal(EndpointState.Silent, caller.StateOf(silent));
+        Assert.False(operation.IsCompleted);
+        silent.Release();
+        Assert.Equal(HttpStatusCode.OK, (await operation).StatusCode);
+        Assert.Empty(alive.Calls);
+    }
+
     // Nothing better to go to: the call may as well wait for its answer.
     [Fact]
     public async Task ACallStaysWithASilentProcessWhenNoOtherOneAnswers()
@@ -413,6 +459,30 @@ public sealed class ServiceEndpointPoolTests
         Assert.Single([.. first.Calls, .. second.Calls]);
         Assert.Equal(2, caller.Pool.CallsNotConnected);
         Assert.Equal(0, caller.Pool.CallsRepeated);
+        // Slow is not gone: the next call still has both to choose from.
+        Assert.All(caller.Pool.Endpoints, endpoint => Assert.Equal(EndpointState.Unknown, endpoint.State));
+    }
+
+    // The calls after the one that was cut off need not find out for themselves.
+    [Fact]
+    public async Task AProcessThatBreaksAConnectionGetsNoCallUntilItAnswersAProbe()
+    {
+        await using var restarting = new Service { Behavior = Behavior.CutOffBeforeTheAnswer };
+        await using var alive = new Service();
+        using var caller = new Caller(probing: false, restarting.Address, alive.Address);
+
+        for (var call = 0; call < 4; call++)
+        {
+            await caller.PostAsync("work", RepeatRule.OperationId);
+        }
+
+        Assert.Single(restarting.Calls);
+        Assert.Equal(4, alive.Calls.Count);
+        Assert.Equal(EndpointState.Unreachable, caller.StateOf(restarting));
+
+        await caller.ProbeAsync(restarting);
+
+        Assert.Equal(EndpointState.Ready, caller.StateOf(restarting));
     }
 
     [Fact]
@@ -426,11 +496,11 @@ public sealed class ServiceEndpointPoolTests
             },
             new Uri("http://first.test:8080"),
             new Uri("http://second.test:8080"));
-        caller.Http.Timeout = TimeSpan.FromMilliseconds(2_500);
+        caller.Http.Timeout = TimeSpan.FromSeconds(2);
 
         await Assert.ThrowsAsync<TaskCanceledException>(() => caller.PostAsync("work", RepeatRule.OperationId));
 
-        Assert.Equal(2, caller.Pool.CallsNotConnected);
+        Assert.True(caller.Pool.CallsNotConnected >= 2, "The call gave up before its caller did.");
     }
 
     // Every process is down, which the caller learns at once.
@@ -509,7 +579,12 @@ public sealed class ServiceEndpointPoolTests
                 ProbesByItself = probing
             };
             var primary = Pool.CreatePrimaryHandler();
-            primary.ConnectCallback = connect;
+            if (connect is not null)
+            {
+                primary.ConnectCallback = connect;
+                primary.ConnectTimeout = TimeSpan.FromMilliseconds(300);
+            }
+
             Http = new HttpClient(new ServiceEndpointHandler(Pool) { InnerHandler = primary })
             {
                 BaseAddress = addresses[0],
