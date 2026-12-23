@@ -51,6 +51,18 @@ public sealed class CharacterRegistrationIntegrationTests
         Assert.Equal(1, await StepsAsync(context));
     }
 
+    [PostgresIntegrationFact]
+    public async Task TheUpgradeFillsTheEntriesWithAPoolOfOneConnection()
+    {
+        await using var context = await CreateWithUnregisteredCharactersAsync();
+        await using var process = context.WithOneConnection();
+
+        await process.InitializeDatabaseAsync();
+
+        Assert.Equal(0, await DifferencesAsync(context));
+        Assert.Equal(1, await StepsAsync(context));
+    }
+
     // The statements that GameService from before the directory runs, which know no entry.
     [PostgresIntegrationFact]
     public async Task ACharacterOfTheVersionBeforeGetsItsEntryFromTheTrigger()

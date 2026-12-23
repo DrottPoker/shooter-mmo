@@ -209,6 +209,16 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         await context.InitializeDatabaseAsync();
     }
 
+    // A second GameService on the same database whose pool holds one connection, which
+    // Database:MaximumPoolSize allows. A call that holds a connection while it opens another
+    // fails there after three seconds.
+    public PostgresIntegrationTestContext WithOneConnection()
+    {
+        return Create(
+            new NpgsqlConnectionStringBuilder(ConnectionString) { MaxPoolSize = 1, Timeout = 3 }.ConnectionString,
+            lease: null);
+    }
+
     public async Task InitializeDatabaseAsync()
     {
         await DatabaseInitializer.InitializeAsync(CancellationToken.None);

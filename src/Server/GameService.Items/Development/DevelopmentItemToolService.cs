@@ -234,6 +234,38 @@ internal sealed class DevelopmentItemToolService(
         DevelopmentItemPackageDocument packages,
         CancellationToken cancellationToken)
     {
+        var (characters, definitions) = await ReadRowsAsync(cancellationToken);
+        var usernames = await directory.ReadUsernamesAsync(
+            characters.Select(row => row.AccountId).ToArray(),
+            cancellationToken);
+        return new DevelopmentItemToolData(
+            characters.Select(row => new DevelopmentItemToolCharacter(
+                row.CharacterId,
+                row.CharacterName,
+                usernames.GetValueOrDefault(row.AccountId, string.Empty),
+                row.IsOnline,
+                row.ItemCount,
+                row.RecoveryDeliveryCount,
+                row.ItemStateRevision,
+                row.CarriedWeight,
+                row.CarryCapacity,
+                row.Currency)).ToArray(),
+            definitions.Select(row => new DevelopmentItemToolDefinition(
+                row.DefinitionId,
+                row.CategoryId,
+                row.MaximumStackSize,
+                row.UnitWeight)).ToArray(),
+            packages.Packages.Select(package => new DevelopmentItemToolPackage(
+                package.Id,
+                package.DisplayName,
+                package.Description,
+                true)).ToArray());
+    }
+
+    // The connection is back in the pool before the directory opens its own.
+    private async Task<(CharacterRow[] Characters, DefinitionRow[] Definitions)> ReadRowsAsync(
+        CancellationToken cancellationToken)
+    {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var characters = (await connection.QueryAsync<CharacterRow>(new CommandDefinition(
             $"""
@@ -269,32 +301,7 @@ internal sealed class DevelopmentItemToolService(
             order by definition.id;
             """,
             cancellationToken: cancellationToken))).ToArray();
-
-        var usernames = await directory.ReadUsernamesAsync(
-            characters.Select(row => row.AccountId).ToArray(),
-            cancellationToken);
-        return new DevelopmentItemToolData(
-            characters.Select(row => new DevelopmentItemToolCharacter(
-                row.CharacterId,
-                row.CharacterName,
-                usernames.GetValueOrDefault(row.AccountId, string.Empty),
-                row.IsOnline,
-                row.ItemCount,
-                row.RecoveryDeliveryCount,
-                row.ItemStateRevision,
-                row.CarriedWeight,
-                row.CarryCapacity,
-                row.Currency)).ToArray(),
-            definitions.Select(row => new DevelopmentItemToolDefinition(
-                row.DefinitionId,
-                row.CategoryId,
-                row.MaximumStackSize,
-                row.UnitWeight)).ToArray(),
-            packages.Packages.Select(package => new DevelopmentItemToolPackage(
-                package.Id,
-                package.DisplayName,
-                package.Description,
-                true)).ToArray());
+        return (characters, definitions);
     }
 
     private async Task<TargetRow> LoadTargetAsync(

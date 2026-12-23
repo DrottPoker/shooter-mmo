@@ -281,6 +281,11 @@ Everything else asks in a transaction of its own:
 | Who is online where, for SocialService | A join over both | The directory reads its logins and names, and asks the group for their places |
 | Whose operation is this | A lookup of the account in the claim | The id is stored as it is |
 
+Whoever asks holds no connection meanwhile, because the other side opens its
+own. With one held, a pool whose calls all ask at the same time waits for
+itself. `APlayerPlaysOnAPoolOfOneConnection` takes a player through these calls
+with `Database:MaximumPoolSize` at 1.
+
 ### When A Process Stops Between The Two Sides
 
 A crossing in the first table commits or fails as one, as before. What asks in a

@@ -55,6 +55,36 @@ public sealed class SimulationAccountIntegrationTests
             await CopyAsync(context, session.AccountId));
     }
 
+    // Neither side holds a connection while the other opens one, or a busy pool would wait for
+    // itself: the way of a player through every call that crosses the seam, on one connection.
+    [PostgresIntegrationFact]
+    public async Task APlayerPlaysOnAPoolOfOneConnection()
+    {
+        await using var database = await PostgresIntegrationTestContext.CreateAsync();
+        await using var context = database.WithOneConnection();
+        var player = await JoinedPlayers.RegisterAsync(context, "single");
+        var account = player.Registration.AccountId;
+        Assert.Single((await context.CharacterService.ListAsync(account, CancellationToken.None)).Value!);
+        var ticket = await JoinedPlayers.TicketAsync(context, player);
+        await context.ExecuteAsync("delete from simulation_accounts;");
+        var consumed = await JoinedPlayers.ConsumeAsync(context, ticket);
+        Assert.True(consumed.Succeeded, consumed.Error?.Message);
+        await MuteAsync(context, account);
+        await BlockAsync(context, account, Guid.NewGuid());
+        await context.ExecuteAsync("delete from simulation_accounts;");
+
+        Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
+        Assert.Equal("spam", (await context.CompareSessionAsync(consumed.Value!))!.Facts!.ChatMuteReason);
+        var login = await context.AccountService.LoginAsync(
+            new LoginAccountRequest("single_player", "TestPass123!"),
+            CancellationToken.None);
+
+        Assert.True(login.Succeeded, login.Error?.Message);
+        Assert.Equal(
+            SimulationAccountSessionEndCodes.Replaced,
+            (await context.CompareSessionAsync(consumed.Value!))!.Facts!.AccountSessionEnded);
+    }
+
     // GameService from before the directory changes a mute and a filter without a word to the group,
     // and leaves a session without a copy.
     [PostgresIntegrationFact]

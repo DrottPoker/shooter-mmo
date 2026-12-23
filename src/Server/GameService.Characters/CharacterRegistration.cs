@@ -28,38 +28,26 @@ internal sealed class CharacterRegistration(
 
     public async Task<IReadOnlyList<string>> SeedAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        if (await IsDoneAsync(connection, cancellationToken))
+        await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
         {
-            return [];
+            if (await IsDoneAsync(connection, cancellationToken))
+            {
+                return [];
+            }
         }
 
+        // No connection is held while the directory is called, because it opens its own.
         var registered = 0;
-        var afterCharacterId = Guid.Empty;
-        while (true)
+        var characters = await ReadBatchAsync(Guid.Empty, cancellationToken);
+        while (characters.Length > 0)
         {
-            var characters = (await connection.QueryAsync<RegisteredCharacter>(new CommandDefinition(
-                """
-                select id as "Id", account_id as "AccountId", name as "Name",
-                       normalized_name as "NormalizedName", created_at as "CreatedAt", deleted_at as "DeletedAt"
-                from characters
-                where id > @AfterCharacterId
-                order by id
-                limit @BatchSize;
-                """,
-                new { AfterCharacterId = afterCharacterId, BatchSize },
-                cancellationToken: cancellationToken))).ToArray();
-            if (characters.Length == 0)
-            {
-                break;
-            }
-
             await directory.RegisterCharactersAsync(characters, cancellationToken);
             registered += characters.Length;
-            afterCharacterId = characters[^1].Id;
+            characters = await ReadBatchAsync(characters[^1].Id, cancellationToken);
         }
 
-        await connection.ExecuteAsync(new CommandDefinition(
+        await using var completion = await dataSource.OpenConnectionAsync(cancellationToken);
+        await completion.ExecuteAsync(new CommandDefinition(
             """
             insert into character_data_steps (id, revision, completed_at)
             values (@StepId, @Revision, now())
@@ -70,6 +58,22 @@ internal sealed class CharacterRegistration(
             new { StepId, Revision },
             cancellationToken: cancellationToken));
         return [$"Character entries: the directory has an entry for each of {registered} existing characters."];
+    }
+
+    private async Task<RegisteredCharacter[]> ReadBatchAsync(Guid afterCharacterId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<RegisteredCharacter>(new CommandDefinition(
+            """
+            select id as "Id", account_id as "AccountId", name as "Name",
+                   normalized_name as "NormalizedName", created_at as "CreatedAt", deleted_at as "DeletedAt"
+            from characters
+            where id > @AfterCharacterId
+            order by id
+            limit @BatchSize;
+            """,
+            new { AfterCharacterId = afterCharacterId, BatchSize },
+            cancellationToken: cancellationToken))).ToArray();
     }
 
     private static async Task<bool> IsDoneAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
