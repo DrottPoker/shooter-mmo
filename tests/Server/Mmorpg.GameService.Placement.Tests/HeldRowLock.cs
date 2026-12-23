@@ -60,6 +60,14 @@ internal sealed class HeldRowLock : IAsyncDisposable
             $"select 1 from simulation_accounts where account_id = '{accountId}' for no key update nowait;");
     }
 
+    // Whether another transaction holds an unused join ticket of the account, as its consume does.
+    public static async Task<bool> IsTicketHeldAsync(PostgresIntegrationTestContext context, Guid accountId)
+    {
+        return await IsHeldAsync(
+            context,
+            $"select 1 from simulation_join_tickets where account_id = '{accountId}' and consumed_at is null for update nowait;");
+    }
+
     // Waits until the statement under test got as far as the condition says.
     public static async Task ReachedAsync(Func<Task<bool>> condition)
     {
