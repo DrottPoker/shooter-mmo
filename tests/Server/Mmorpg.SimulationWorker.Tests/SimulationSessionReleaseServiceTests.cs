@@ -296,6 +296,49 @@ public sealed class SimulationSessionReleaseServiceTests
         Assert.Equal(2, newer.Sequence);
     }
 
+    // The session lease ran out between the consumption of the ticket and the registration, and the
+    // worker already heard of the next one. GameService released the session with the lease before it,
+    // so the join is refused, nothing is left to release, and the client may ask for a new ticket.
+    [Fact]
+    public async Task AJoinWhoseSessionLeaseRanOutIsRefusedAndReleasesNothing()
+    {
+        using var metrics = new PresenceMetrics();
+        using var counts = new PresenceMetricsListener();
+        var gameService = new ScriptedGameServiceHandler();
+        using var httpClient = new HttpClient(gameService) { BaseAddress = new Uri("http://game-service.test") };
+        var client = new GameServiceClient(httpClient);
+        var sessionStore = new ActiveSimulationSessionStore();
+        sessionStore.RenewLease(2, sessionStore.GetTimestamp(), TimeSpan.FromSeconds(150));
+        var itemStates = new CharacterItemStateStore();
+        var joinService = new SimulationJoinService(
+            client,
+            sessionStore,
+            itemStates,
+            RealtimeServerHarness.CreateConfig(27015, new RealtimeServerHarnessOptions()),
+            new SimulationWorkerIdentity(RealtimeServerHarness.RuntimeId, DateTime.UtcNow),
+            questLogs: new CharacterQuestLogStore(),
+            releaseService: new SimulationSessionReleaseService(
+                client,
+                sessionStore,
+                CharacterStateTestData.SessionStores(itemStates)),
+            presenceMetrics: metrics);
+        var late = new RealtimeTestCharacter("ticket-of-the-earlier-lease", "Late Joiner") { SessionLeaseEpoch = 1 };
+        var current = new RealtimeTestCharacter("ticket-of-this-lease", "Current Joiner") { SessionLeaseEpoch = 2 };
+        gameService.AddCharacter(late);
+        gameService.AddCharacter(current);
+
+        var refused = await joinService.JoinAsync(RealtimeTestTickets.JoinRequestFor(late.Ticket), CancellationToken.None);
+        var joined = await joinService.JoinAsync(RealtimeTestTickets.JoinRequestFor(current.Ticket), CancellationToken.None);
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal((409, "simulation_worker_lease_expired"), (refused.StatusCode, refused.Error!.Code));
+        Assert.False(sessionStore.TryGet(late.CharacterId, out _));
+        Assert.False(itemStates.TryGet(late.CharacterId, late.SimulationSessionId, out _));
+        Assert.Empty(gameService.Releases);
+        Assert.Equal(1, counts.Of("simulation_worker.presence.joins_refused", "stale_lease"));
+        Assert.True(joined.Succeeded, joined.Error?.Message);
+    }
+
     // The reconnect's join could not go on after it consumed its ticket, so it releases the
     // session it took over; the release carries the state that the session's body left, whose own
     // release GameService refused, so GameService keeps that state instead of an older one.

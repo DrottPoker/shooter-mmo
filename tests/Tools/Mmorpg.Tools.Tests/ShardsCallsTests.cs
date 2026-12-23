@@ -15,13 +15,13 @@ public sealed class ShardsCallsTests
         calls.BeginSteady(0);
         var due = ShardsSchedule.Add(Stopwatch.GetTimestamp(), TimeSpan.FromMilliseconds(-500));
 
-        Assert.True(await calls.Start(ShardsCallKind.SessionCheck, due, _ => Task.FromResult<string?>(null), CancellationToken.None));
+        Assert.True(await calls.Start(ShardsCallKind.ItemStateRead, due, _ => Task.FromResult<string?>(null), CancellationToken.None));
 
-        var check = calls.Capture()[ShardsCallKind.SessionCheck];
-        Assert.Equal(1, check.Calls);
-        Assert.Equal(1, check.SteadyCalls);
-        Assert.Equal(0, check.Failures);
-        Assert.True(check.Latency!.MinimumMs >= 500);
+        var read = calls.Capture()[ShardsCallKind.ItemStateRead];
+        Assert.Equal(1, read.Calls);
+        Assert.Equal(1, read.SteadyCalls);
+        Assert.Equal(0, read.Failures);
+        Assert.True(read.Latency!.MinimumMs >= 500);
         Assert.True(calls.CaptureLateness().Lateness!.MinimumMs >= 500);
     }
 
@@ -104,7 +104,7 @@ public sealed class ShardsCallsTests
         using var ready = HoldUntilSet(schedule, start - 1);
         schedule.EndAt(ShardsSchedule.Add(start, interval * 20));
         schedule.Every(start, () => interval, due => calls.Start(
-            ShardsCallKind.SessionCheck,
+            ShardsCallKind.ItemStateRead,
             due,
             async token =>
             {

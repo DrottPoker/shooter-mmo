@@ -318,7 +318,8 @@ public sealed class RealtimeLingeringBodyTests
     public async Task ABodyWhoseSessionEndedGoesAtOnce(string code)
     {
         await using var harness = Create();
-        var observerCharacter = harness.AddCharacter("Steady Watcher");
+        var observerCharacter = harness.AddCharacter("Steady Watcher") with { SessionLeaseEpoch = 2 };
+        harness.GameService.AddCharacter(observerCharacter);
         var character = harness.AddCharacter("Revoked Hero");
         await harness.StartAsync();
         var observer = await harness.JoinAsync(observerCharacter);
@@ -330,16 +331,11 @@ public sealed class RealtimeLingeringBodyTests
             () => observer.Spawns.Any(spawn => spawn.EntityId == entityId),
             "the observer to see the body");
 
-        // A join refuses a lease shorter than the outage tolerance, so the local deadline is
-        // moved into the past instead, as an unrenewed lease runs out.
+        // GameService granted the next session lease, which the observer's session lives on, so the
+        // one that the body's session lived on ran out.
         if (code == "session_expired")
         {
-            Assert.True(harness.SessionStore.Refresh(
-                character.CharacterId,
-                character.SimulationSessionId,
-                character.SimulationSessionToken,
-                harness.SessionStore.GetTimestamp() - TimeProvider.System.TimestampFrequency,
-                TimeSpan.FromMilliseconds(500)));
+            harness.SessionStore.RenewLease(2, harness.SessionStore.GetTimestamp(), TimeSpan.FromMinutes(1));
         }
         else
         {

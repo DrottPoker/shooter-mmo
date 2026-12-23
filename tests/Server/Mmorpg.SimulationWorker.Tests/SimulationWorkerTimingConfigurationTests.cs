@@ -34,8 +34,8 @@ public sealed class SimulationWorkerTimingConfigurationTests
     }
 
     // Every part of an outage that the worker rides out is in the bound: the tolerance and the poll of
-    // the monitor that would stop it just after, the heartbeat that notices the return and its call,
-    // and the session heartbeat round that renews the leases, with the retry of one request of it.
+    // the monitor that would stop it just after, and the heartbeat that notices the return and renews
+    // the lease, with its call. How often the sessions are compared does not count.
     [Fact]
     public void TheMinimumSessionLeaseCountsEveryStepBetweenTheOutageAndTheRenewal()
     {
@@ -43,13 +43,12 @@ public sealed class SimulationWorkerTimingConfigurationTests
             ("SimulationWorker:GameServiceOutageToleranceSeconds", "100"),
             ("SimulationWorker:RegistryHeartbeatRetryMilliseconds", "3000"),
             ("SimulationWorker:GameServiceTimeoutSeconds", "7"),
-            ("SimulationWorker:SimulationSessionHeartbeatSeconds", "20"),
-            ("SimulationWorker:SimulationSessionHeartbeatRetryMilliseconds", "4000"),
+            ("SimulationWorker:SessionComparisonSeconds", "20"),
             ("SimulationWorker:UncertainOperationRetryHorizonSeconds", "600"),
             ("SimulationWorker:ShutdownTimeoutSeconds", "60"));
 
         Assert.Equal(
-            TimeSpan.FromSeconds(100 + 1 + 3 + 7 + 20 + 4),
+            TimeSpan.FromSeconds(100 + 1 + 3 + 7),
             config.MinimumSessionLease);
     }
 

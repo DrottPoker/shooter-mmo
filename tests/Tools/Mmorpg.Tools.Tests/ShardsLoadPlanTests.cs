@@ -104,7 +104,7 @@ public sealed class ShardsLoadPlanTests : IDisposable
     [InlineData("shardId", "\"local-shard-2\"", "shardId")]
     [InlineData("network", "\"normal\"", "network")]
     [InlineData("gameServiceSettings", "{}", "gameServiceSettings")]
-    [InlineData("perPlayer", "{}", "'sessionCheckIntervalSeconds' must be a number")]
+    [InlineData("perPlayer", "{}", "'itemOperationsPerMinute' must be a number")]
     [InlineData("generator", "{\"bots\": 100, \"duration-seconds\": 30}", "bots")]
     [InlineData("generator", "{\"seed\": 1}", "duration-seconds")]
     public void AnInvalidScenarioIsRefused(string property, string json, string message)
@@ -180,7 +180,7 @@ public sealed class ShardsLoadPlanTests : IDisposable
             StringComparison.Ordinal);
     }
 
-    // The intervals and batches come from the worker's file, so a synthetic Shard follows them.
+    // The intervals come from the worker's file, so a synthetic Shard follows them.
     [Fact]
     public void ASyntheticShardUsesTheSettingsOfTheWorker()
     {
@@ -191,16 +191,16 @@ public sealed class ShardsLoadPlanTests : IDisposable
             name => plan.GeneratorEnvironment.GetValueOrDefault(name));
         var path = Path.Combine(folder.FullName, "worker.json");
         var settings = JsonNode.Parse(File.ReadAllText(ShardsWorkerSettings.RepositoryPath(RepositoryPaths.Root)))!;
-        settings["SimulationWorker"]!["SimulationSessionHeartbeatSeconds"] = 7;
-        settings["SimulationWorker"]!["SimulationSessionHeartbeatBatchSize"] = 123;
+        settings["SimulationWorker"]!["RegistryHeartbeatSeconds"] = 7;
+        settings["SimulationWorker"]!["SessionComparisonSeconds"] = 43;
         File.WriteAllText(path, settings.ToJsonString());
 
         var config = ShardsWorkerSettings.Create(path, 2, options);
 
         Assert.Equal("stress-shard-2", config.ShardId);
         Assert.Equal("stress-shard-worker-2", config.SimulationWorkerId);
-        Assert.Equal(TimeSpan.FromSeconds(7), config.SimulationSessionHeartbeatInterval);
-        Assert.Equal(123, config.SimulationSessionHeartbeatBatchSize);
+        Assert.Equal(TimeSpan.FromSeconds(7), config.RegistryHeartbeatInterval);
+        Assert.Equal(TimeSpan.FromSeconds(43), config.SessionComparisonInterval);
     }
 
     public void Dispose() => folder.Delete(true);

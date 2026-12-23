@@ -55,9 +55,8 @@ public sealed class SimulationWorkerConfigurationValidationTests
         Assert.Equal(27015, config.AdvertisedUdpPort);
         Assert.Equal(100, config.MaxConnections);
         Assert.Equal(TimeSpan.FromSeconds(10), config.RegistryHeartbeatInterval);
-        Assert.Equal(8, config.SimulationSessionHeartbeatMaxConcurrency);
-        Assert.Equal(250, config.SimulationSessionHeartbeatBatchSize);
-        Assert.Equal(TimeSpan.FromSeconds(2), config.SimulationSessionHeartbeatRetryDelay);
+        Assert.Equal(TimeSpan.FromSeconds(60), config.SessionComparisonInterval);
+        Assert.Equal(8, config.SessionReleaseMaxConcurrency);
         Assert.Equal(128f, config.InterestManagement.EnterRadius);
         Assert.Equal(3, config.InterestManagement.RefreshIntervalSnapshots);
         Assert.Equal(
@@ -246,9 +245,7 @@ public sealed class SimulationWorkerConfigurationValidationTests
     public void SimulationWorkerRejectsUnsafeResilienceLimits()
     {
         var settings = WorkerSettings();
-        settings["SimulationWorker:SimulationSessionHeartbeatMaxConcurrency"] = "129";
-        settings["SimulationWorker:SimulationSessionHeartbeatBatchSize"] = "501";
-        settings["SimulationWorker:SimulationSessionHeartbeatRetryMilliseconds"] = "10000";
+        settings["SimulationWorker:SessionReleaseMaxConcurrency"] = "129";
         settings["SimulationWorker:UdpQuotas:InboundPacketBurst"] = "20001";
         settings["SimulationWorker:UdpQuotas:AggregateSnapshotBytesPerSecond"] = "268435457";
         settings["SimulationWorker:InterestManagement:CellSize"] = "1";
@@ -260,11 +257,7 @@ public sealed class SimulationWorkerConfigurationValidationTests
         var exception = Assert.Throws<InvalidOperationException>(
             () => SimulationWorkerConfig.FromConfiguration(configuration));
 
-        Assert.Contains("SimulationSessionHeartbeatMaxConcurrency must not exceed 128", exception.Message);
-        Assert.Contains("SimulationSessionHeartbeatBatchSize must not exceed 500", exception.Message);
-        Assert.Contains(
-            "SimulationSessionHeartbeatRetryMilliseconds must be shorter than SimulationSessionHeartbeatSeconds",
-            exception.Message);
+        Assert.Contains("SessionReleaseMaxConcurrency must not exceed 128", exception.Message);
         Assert.Contains("UDP quota rates or bursts exceed", exception.Message);
         Assert.Contains("aggregate snapshot quota exceeds", exception.Message);
         Assert.Contains("no more than 64 searched cells", exception.Message);
@@ -487,10 +480,63 @@ public sealed class SimulationWorkerConfigurationValidationTests
                 config.GameServiceOutageTolerance
                     + SimulationWorkerConfig.OutageMonitorPollInterval
                     + config.RegistryHeartbeatRetryDelay
-                    + config.GameServiceTimeout
-                    + config.SimulationSessionHeartbeatInterval
-                    + config.SimulationSessionHeartbeatRetryDelay,
+                    + config.GameServiceTimeout,
                 config.MinimumSessionLease);
+            return;
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => SimulationWorkerConfig.FromConfiguration(configuration));
+        Assert.Contains(expectedError, exception.Message);
+    }
+
+    // The comparison finds what a lost message left behind and is all that renews a development
+    // bot, so it neither runs all the time nor rarer than once a minute.
+    [Theory]
+    [InlineData("10", 10, null)]
+    [InlineData("60", 60, null)]
+    [InlineData("9", 0, "SimulationWorker:SessionComparisonSeconds must be between 10 and 60.")]
+    [InlineData("61", 0, "SimulationWorker:SessionComparisonSeconds must be between 10 and 60.")]
+    [InlineData("0", 0, "SimulationWorker:SessionComparisonSeconds must be a positive integer.")]
+    [InlineData(null, 0, "SimulationWorker:SessionComparisonSeconds must be a positive integer.")]
+    public void TheSessionComparisonIntervalStaysBetweenTenSecondsAndAMinute(
+        string? value,
+        int expectedSeconds,
+        string? expectedError)
+    {
+        var settings = WorkerSettings();
+        settings["SimulationWorker:SessionComparisonSeconds"] = value;
+
+        AssertBounds(settings, expectedError, config => Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), config.SessionComparisonInterval));
+    }
+
+    // The releases of a stop share the calls to GameService with the rest of the stop, so how many
+    // run at once has an upper bound.
+    [Theory]
+    [InlineData("1", 1, null)]
+    [InlineData("128", 128, null)]
+    [InlineData("129", 0, "SimulationWorker:SessionReleaseMaxConcurrency must not exceed 128.")]
+    [InlineData("0", 0, "SimulationWorker:SessionReleaseMaxConcurrency must be a positive integer.")]
+    public void TheReleasesOfAStopRunWithABoundedConcurrency(
+        string value,
+        int expectedConcurrency,
+        string? expectedError)
+    {
+        var settings = WorkerSettings();
+        settings["SimulationWorker:SessionReleaseMaxConcurrency"] = value;
+
+        AssertBounds(settings, expectedError, config => Assert.Equal(expectedConcurrency, config.SessionReleaseMaxConcurrency));
+    }
+
+    private static void AssertBounds(
+        Dictionary<string, string?> settings,
+        string? expectedError,
+        Action<SimulationWorkerConfig> accepted)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        if (expectedError is null)
+        {
+            accepted(SimulationWorkerConfig.FromConfiguration(configuration));
             return;
         }
 
@@ -650,8 +696,8 @@ public sealed class SimulationWorkerConfigurationValidationTests
             ["SimulationWorker:GameServiceBaseUrl"] = "http://localhost:5000",
             ["SimulationWorker:GameServiceTimeoutSeconds"] = "5",
             ["SimulationWorker:GameServiceSecret"] = "test-simulation-worker-secret-at-least-32-characters",
-            ["SimulationWorker:SimulationSessionHeartbeatSeconds"] = "10",
-            ["SimulationWorker:SimulationSessionHeartbeatMaxConcurrency"] = "8",
+            ["SimulationWorker:SessionComparisonSeconds"] = "60",
+            ["SimulationWorker:SessionReleaseMaxConcurrency"] = "8",
             ["SimulationWorker:RegistryHeartbeatSeconds"] = "10",
             ["SimulationWorker:NetworkMetricsLogSeconds"] = "30",
             ["SimulationWorker:UdpQuotas:InboundPacketsPerSecond"] = "120",

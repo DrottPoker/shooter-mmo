@@ -98,7 +98,7 @@ public sealed class SocialTests
         Assert.Equal("away", peer.Project(edge).Status);
         await hub.HandleAsync(peer, new Intent("activity", "active"), default);
         Assert.Equal("world", peer.Project(edge).Status);
-        hub.Apply([peer], null, now + 15_000);
+        Assert.Empty(hub.Due(now + 15_000, 0));
         var unknown = peer.Project(edge);
         Assert.Equal("online", unknown.Status);
         Assert.Null(unknown.Character);

@@ -166,7 +166,7 @@ public sealed class ShardsVerdictTests
             2,
             50,
             10,
-            new ShardsPlayRates(5, 3.45, 0.67, 0.007),
+            new ShardsPlayRates(3.45, 0.67, 0.007),
             100,
             100,
             ShardsCallKind.All.ToDictionary(

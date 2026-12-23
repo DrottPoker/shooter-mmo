@@ -309,7 +309,8 @@ public sealed class SimulationWorkerHeartbeatServiceTests
                     now,
                     // The heartbeat interval of this test is an hour, which the lease must outlast.
                     now.AddHours(2),
-                    150));
+                    150,
+                    1));
             }
 
             OfflineRequest = await request.Content!.ReadFromJsonAsync<SimulationWorkerOfflineRequest>(
@@ -437,7 +438,8 @@ public sealed class SimulationWorkerHeartbeatServiceTests
                     heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(30),
-                    150))
+                    150,
+                    1))
             };
         }
     }

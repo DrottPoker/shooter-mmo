@@ -570,7 +570,7 @@ public sealed class RealtimeSimulationServiceTests
                 await Task.Delay(10, timeout.Token);
             }
 
-            // The release failed twice, yet the heartbeat no longer sees a lease to renew.
+            // The release failed twice, yet the comparison no longer names the session.
             Assert.Empty(sessionStore.ListActiveSessions());
             Assert.False(itemStateStore.TryGet(
                 authHandler.CharacterId,
@@ -667,7 +667,7 @@ public sealed class RealtimeSimulationServiceTests
                     200,
                     false)
                 {
-                    SessionLeaseDurationMilliseconds = 150_000,
+                    SessionLeaseEpoch = isSyntheticBot ? null : 1,
                     IsSyntheticBot = isSyntheticBot,
                     Appearance = isSyntheticBot ? null : CharacterStateTestData.Appearance,
                     TransportKey = RealtimeTestTickets.TransportKeyOf("test-join-ticket")
@@ -687,10 +687,7 @@ public sealed class RealtimeSimulationServiceTests
                     0,
                     0,
                     200,
-                    true)
-                {
-                    LeaseDurationMilliseconds = 30_000
-                }));
+                    true)));
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -739,7 +736,7 @@ public sealed class RealtimeSimulationServiceTests
                         200,
                         false)
                     {
-                        SessionLeaseDurationMilliseconds = 150_000,
+                        SessionLeaseEpoch = 1,
                         Appearance = CharacterStateTestData.Appearance,
                         TransportKey = RealtimeTestTickets.TransportKeyOf("unavailable-release-ticket")
                     })
@@ -797,7 +794,7 @@ public sealed class RealtimeSimulationServiceTests
                     200,
                     false)
                 {
-                    SessionLeaseDurationMilliseconds = 150_000,
+                    SessionLeaseEpoch = 1,
                     Appearance = CharacterStateTestData.Appearance,
                     TransportKey = RealtimeTestTickets.TransportKeyOf("item-operation-ticket")
                 });
@@ -848,10 +845,7 @@ public sealed class RealtimeSimulationServiceTests
                     1,
                     0,
                     200,
-                    true)
-                {
-                    LeaseDurationMilliseconds = 30_000
-                });
+                    true));
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);

@@ -1,17 +1,21 @@
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameProtocol;
+using Mmorpg.SimulationWorker.Combat;
+using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Realtime;
+using Mmorpg.SimulationWorker.Registry;
 using Mmorpg.SimulationWorker.Sessions;
+using Mmorpg.Testing.Content;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
 // When the account session of a simulation session ends, by a logout, a new login, or its expiry,
-// the session goes on: GameService says so in the session heartbeat and refuses what a client asks
-// for. The worker then ends the connection with the disconnect the client got before, and the
+// the session goes on: GameService says so in the answer to the registry heartbeat and refuses what a
+// client asks for. The worker then ends the connection with the disconnect the client got before, and the
 // character stays in the world as a lingering body for its full time, which a reconnect of the
 // new account session resumes. Nothing removes the entity or invalidates the session.
 [Collection(nameof(RealtimeAccountSessionEndTests))]
@@ -30,7 +34,8 @@ public sealed class RealtimeAccountSessionEndTests
         var observerCharacter = harness.AddCharacter("End Watcher");
         var character = harness.AddCharacter("Logged Out Hero") with
         {
-            SavedState = Saved(harness, 1.5f, 2f, yaw: 30f, health: 61, mana: 17)
+            SavedState = Saved(harness, 1.5f, 2f, yaw: 30f, health: 61, mana: 17),
+            SessionGeneration = 3
         };
         harness.GameService.AddCharacter(character);
         await harness.StartAsync();
@@ -40,10 +45,17 @@ public sealed class RealtimeAccountSessionEndTests
         await harness.PollUntilAsync(
             () => observer.Spawns.Any(spawn => spawn.EntityId == entityId),
             "the observer to see the hero");
-        harness.GameService.OnSessionHeartbeat = sessionId => harness.GameService.DefaultSessionHeartbeat(
-            sessionId,
-            sessionId == character.SimulationSessionId ? accountSessionEnd : null);
+        harness.GameService.SessionChanges =
+        [
+            new SimulationSessionChange(
+                character.SimulationSessionId,
+                Revision: 5,
+                character.SessionGeneration,
+                new SimulationSessionFacts(accountSessionEnd, null, null, 0, null))
+        ];
 
+        // The rule set of the combat rules that the heartbeat service checks the answer against.
+        harness.GameService.WorkerRuleSet = "mvp-open-risk";
         using var heartbeats = Heartbeats(harness);
         await heartbeats.StartAsync(TestContext.Current.CancellationToken);
         await harness.PollUntilAsync(() => client.ServerDisconnect is not null, "the disconnect");
@@ -59,6 +71,10 @@ public sealed class RealtimeAccountSessionEndTests
         Assert.False(harness.SessionStore.TryTakeInvalidation(character.SimulationSessionId, out _));
         Assert.DoesNotContain(observer.Despawns, despawn => despawn.EntityId == entityId);
         Assert.Empty(harness.GameService.Releases);
+        await harness.PollUntilAsync(
+            () => harness.GameService.Heartbeats.Any(heartbeat => heartbeat.ConfirmedSessionChanges is { } confirmed
+                && confirmed.Contains(new SimulationSessionChangeConfirmation(character.SimulationSessionId, 5))),
+            "the worker to confirm the change");
 
         await harness.PollUntilAsync(
             () => observer.Despawns.Any(despawn => despawn.EntityId == entityId),
@@ -268,17 +284,23 @@ public sealed class RealtimeAccountSessionEndTests
         });
     }
 
-    // The worker's session heartbeat over the harness's GameService, every 100 milliseconds.
-    // Disposing it stops the loop without the releases that a stop sends.
-    private static SimulationSessionHeartbeatService Heartbeats(RealtimeServerHarness harness)
+    // The worker's registry heartbeat over the harness's GameService, every 100 milliseconds.
+    // Disposing it stops the loop without going offline.
+    private static SimulationWorkerHeartbeatService Heartbeats(RealtimeServerHarness harness)
     {
-        return new SimulationSessionHeartbeatService(
+        return new SimulationWorkerHeartbeatService(
             harness.GameServiceClient,
-            harness.ReleaseService,
+            harness.Config with { RegistryHeartbeatInterval = TimeSpan.FromMilliseconds(100) },
+            harness.Identity,
             harness.SessionStore,
-            harness.CharacterItemStateStore,
-            harness.Config with { SimulationSessionHeartbeatInterval = TimeSpan.FromMilliseconds(100) },
-            NullLogger<SimulationSessionHeartbeatService>.Instance);
+            harness.Readiness,
+            harness.StaticCollisionWorld,
+            ItemCatalogTestData.CompileFixture(),
+            RealtimeServerHarness.QuestCatalog,
+            AbilityCatalogTestData.Compile(),
+            CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
+            harness.ShardRules,
+            NullLogger<SimulationWorkerHeartbeatService>.Instance);
     }
 
     private static (RecordedRealtimePacket Packet, RealtimeEntityDespawn Value) Despawn(RealtimeRecordingClient client, ulong entityId)

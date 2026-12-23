@@ -193,7 +193,7 @@ public sealed class BenchmarkDashboardTests : IDisposable
             "server.playing-500" => Values(tick: 40, input: 200),
             "server.login-burst-2000" => new() { ["burst_median_seconds"] = 10, ["burst_longest_seconds"] = 20 },
             "server.shards-5x2000" or "server.shards-10x2000" =>
-                new() { ["item_move_p95_ms"] = 100, ["item_move_p99_ms"] = 200, ["session_check_p99_ms"] = 20 },
+                new() { ["item_move_p95_ms"] = 100, ["item_move_p99_ms"] = 200, ["registry_heartbeat_p95_ms"] = 20 },
             _ => Values(tick: 16, input: 70, rate: 12)
         };
         var observations = Observe(Measured);
