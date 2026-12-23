@@ -23,6 +23,11 @@
           "SQLitePCLRaw.config.e_sqlite3": "3.0.5"
         }
       },
+      "BCrypt.Net-Next": {
+        "type": "Transitive",
+        "resolved": "4.2.1",
+        "contentHash": "cJ1Zaad8sBSQJq3QBSPmFuLq0XDi9ys0Dk5S11gakZ2qdFWC1aaRLZ7sqOLQjGJYhgIK3LW3TixJswM6+CVbyw=="
+      },
       "Dapper": {
         "type": "Transitive",
         "resolved": "2.1.89",
@@ -555,6 +560,7 @@
       "mmorpg.tools.stackstressgenerator": {
         "type": "Project",
         "dependencies": {
+          "BCrypt.Net-Next": "[4.2.1, )",
           "Mmorpg.GameProtocol": "[1.0.0, )",
           "Mmorpg.GameService.Characters": "[1.0.0, )",
           "Mmorpg.GameService.Items": "[1.0.0, )",
