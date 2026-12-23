@@ -755,9 +755,10 @@ operation id and the request it had, whichever process answers.
   that may be repeated then go on, once another process has answered meanwhile,
   so a pause that hits all of them moves nothing. Those that still waited for a
   connection go on too, whatever their rule. The others fail at the caller's
-  timeout, 5 seconds for a worker. PostgreSQL ends the transactions of that machine after
-  `Database:AbandonedTransactionSeconds`, 10, and its idle connections after 30
-  seconds, so a row lock that it held is free again after at most 10 seconds.
+  timeout, 5 seconds for a worker. PostgreSQL ends the transactions of that
+  machine after `Database:AbandonedTransactionSeconds`, 10, and its idle
+  connections after 30 seconds, so a row lock that it held is free again after at
+  most 10 seconds.
 - **A process that freezes and goes on.** It may finish a call that the caller
   has long repeated elsewhere. An item operation is safe: while the frozen one
   holds the operation, the other process rolls back, and the worker takes that

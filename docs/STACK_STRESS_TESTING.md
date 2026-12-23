@@ -2877,6 +2877,68 @@ What the profiles show:
   machine, measured 3,015 ms with 1,507 route plans, no failed walk, and 117
   kills.
 
+## One And Two GameService Processes
+
+What [several GameService processes](SERVICE_FEATURES.md#several-gameservice-processes)
+change under load, measured on 2026-12-23 with
+[Several GameService Processes](#several-gameservice-processes) on the
+development computer (Core Ultra 7 270K Plus, 24 logical processors). Everything
+shares that computer: the generator, both processes, PostgreSQL and Redis in
+Docker Desktop, and other programs, whose use is in the last column.
+
+**The same load on one and on two processes.** `shards-5x2000`, 10,000 players for
+60 seconds, everyone joined, no failed call, a clean economy audit:
+
+| Processes | Calls per second | Item move p50 | p95 | p99 | GameService, of one processor | Other programs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 582 | 9.2 ms | 17 ms | 26 ms | 130 % | 1.4 processors |
+| 2 | 582 | 9.5 ms | 17 ms | 26 ms | 158 % | 2.6 processors |
+| 2 | 582 | 9.1 ms | 16 ms | 21 ms | 142 % | 1.5 processors |
+| 1 | 582 | 8.3 ms | 14 ms | 21 ms | 127 % | 1.4 processors |
+
+Two processes are not faster than one. They cost 10 to 25 percent more processor
+time, and they may open twice the connections to a database that does the same
+work. With 20,000 players in 10 Shards the database, reached through Docker
+Desktop's port, is the edge with one process and with two: no call failed in
+either, and the p95 of an item move was 57, 2,178 and 2,473 ms in three runs with
+one process and 3,531 ms in the one with two, during which other programs filled
+the computer. What two processes give is the next table.
+
+**One of two processes stops under load,** 20 s into the steady interval, and is
+back about 22 s later. The operations are those that were under way at the stop or
+due until 5 s after the return:
+
+| Scenario | Stop | Operations | Failed | Moved, nothing sent | Sent once more | Longest |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `shards-5x2000` | orderly | 15,769 | 0 | 0 | 0 | 356 ms |
+| `shards-5x2000` | killed | 15,629 | 0 | 2 | 10 | 2,114 ms |
+| `playing-200` | orderly | 937 | 0 | 0 | 0 | 204 ms |
+| `playing-200` | killed | 854 | 0 | 0 | 2 | 801 ms |
+
+In `playing-200` the players are bots with a real worker. All 200 played to the
+end of both runs, as in the run with one process beside them. Every economy audit
+was clean, so nothing was lost or doubled, and every returned process served calls
+again.
+
+- An orderly stop costs nothing that a player can see. The drain of ten seconds
+  is longer than the callers need to notice.
+- After a kill the longest call is one that asked the dead process for a
+  connection. Windows takes two seconds to report that nobody listens there. Linux
+  says so at once.
+
+**A computer that is full.** A process that is slow must not be taken for one that
+is gone, or its calls flee to the other one, open new connections and do the same
+work twice. The first version did that: a call gave up a connection after one
+second and shunned the process. In a run with 20,000 players, while builds of other
+projects used the processors, 22,893 calls failed with two processes. With the
+rules of [Which Process A Call Goes To](SERVICE_FEATURES.md#which-process-a-call-goes-to)
+none failed in a run with 20,000 players and as full a computer. When every
+GameService process had to share one processor, and the database two, for 15
+seconds at 10,000 players, about 3,000 to 4,200 calls timed out with one process
+and 5,700 to 6,400 with two. So two processes on one computer that is too small
+are worse than one: the second one belongs on a computer with room for it, or on
+another one.
+
 ## What Limits The Next Tier
 
 Each entry is a measured limit or defect with its evidence. None of them is
