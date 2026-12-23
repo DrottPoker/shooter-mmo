@@ -99,6 +99,44 @@ public sealed class SeveralGameServiceProcessesTests
         Assert.Contains(changes.SeedChanges, change => change.StartsWith("Quest catalog", StringComparison.Ordinal));
     }
 
+    // No seeder mirrors the ability catalog, and every join to a worker with another one is refused,
+    // so a build with a new one waits until the workers have stopped too.
+    [PostgresIntegrationFact]
+    public async Task ABuildWithAnotherAbilityCatalogThanTheWorkersDoesNotStartBesideAProcess()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        await using var running = new Process(context.ConnectionString);
+        await running.ConnectAsync();
+        await using var starting = new Process(context.ConnectionString);
+        await starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken);
+
+        await context.ExecuteAsync($"update simulation_workers set ability_catalog_revision = '{new string('a', 64)}';");
+        var migrating = await Assert.ThrowsAsync<GameServicePeerException>(
+            () => starting.Initializer.MigrateAsync(TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<GameServicePeerException>(
+            () => starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("runs another ability catalog", migrating.Message, StringComparison.Ordinal);
+
+        await context.ExecuteAsync("update simulation_workers set is_online = false;");
+        await starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task WhatLivesInTheMemoryOfOneProcessRefusesASecondOne()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        await using var starting = new Process(context.ConnectionString);
+        await starting.Peers.EnsureAloneAsync("it keeps something", TestContext.Current.CancellationToken);
+
+        await using var running = new Process(context.ConnectionString);
+        await running.ConnectAsync();
+
+        var refusal = await Assert.ThrowsAsync<GameServicePeerException>(
+            () => starting.Peers.EnsureAloneAsync("it keeps something", TestContext.Current.CancellationToken));
+        Assert.Equal([running.Peer], refusal.Peers);
+        Assert.Contains("it keeps something", refusal.Message, StringComparison.Ordinal);
+    }
+
     // While one process replaces another, the older one keeps running on the newer schema and must
     // stop judging what the newer release writes.
     [PostgresIntegrationFact]

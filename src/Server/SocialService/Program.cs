@@ -51,10 +51,8 @@ builder.Services.AddSingleton(services => new ServiceEndpointPool(
 builder.Services.AddSingleton(services =>
 {
     // The endpoint handler replaces the origin when there are several.
-    var http = new HttpClient(new ServiceEndpointHandler(services.GetRequiredService<ServiceEndpointPool>())
-    {
-        InnerHandler = ServiceEndpointPool.CreatePrimaryHandler()
-    })
+    var pool = services.GetRequiredService<ServiceEndpointPool>();
+    var http = new HttpClient(new ServiceEndpointHandler(pool) { InnerHandler = pool.CreatePrimaryHandler() })
     {
         BaseAddress = new Uri(gameServices[0], "/internal/social/"),
         Timeout = TimeSpan.FromSeconds(4)

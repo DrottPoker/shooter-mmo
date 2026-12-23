@@ -7,7 +7,8 @@ namespace Mmorpg.Server.Common.Networking;
 //     only a call whose repeat rule allows it goes on, and only once.
 //
 // An answer is an answer, whatever its status, and so is the caller's own timeout: neither is
-// repeated here. It sits right above the primary handler, below everything that adds headers.
+// repeated here. The caller can ask the request whether it was repeated, because the first process
+// may still be at work when the second one answers. It sits right above the primary handler, below everything that adds headers.
 public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -23,7 +24,6 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
         pool.EnsureProbing();
         var path = request.RequestUri!.PathAndQuery;
         var rule = request.GetRepeatRule();
-        var repeated = false;
         var tried = new List<PooledEndpoint>(pool.Endpoints.Count);
         var endpoint = pool.Choose(tried)!;
         while (true)
@@ -51,7 +51,7 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                 pool.CouldNotConnect(endpoint);
             }
 
-            var next = wasSent && (repeated || rule == RepeatRule.Never) ? null : pool.Choose(tried);
+            var next = wasSent && (request.WasRepeated() || rule == RepeatRule.Never) ? null : pool.Choose(tried);
             if (next is null)
             {
                 throw failure as HttpRequestException
@@ -61,7 +61,11 @@ public sealed class ServiceEndpointHandler(ServiceEndpointPool pool) : Delegatin
                         failure);
             }
 
-            repeated |= wasSent;
+            if (wasSent)
+            {
+                request.MarkRepeated();
+            }
+
             pool.RecordMove(endpoint, next, wasSent, rule);
             endpoint = next;
         }

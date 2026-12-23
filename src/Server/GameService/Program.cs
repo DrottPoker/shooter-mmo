@@ -3,6 +3,7 @@ using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
+using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.Server.Common.Configuration;
@@ -98,8 +99,15 @@ if (commandExitCode is not null)
     return;
 }
 
-if (await app.Services.GetRequiredService<GameServicePeers>().FindConnectionShortageAsync(CancellationToken.None)
-    is { } shortage)
+var peers = app.Services.GetRequiredService<GameServicePeers>();
+if (app.Services.GetRequiredService<DevelopmentSimulationBotOptions>().Enabled)
+{
+    await peers.EnsureAloneAsync(
+        "DevelopmentSimulationBots:Enabled is true, and the tickets and sessions of the development bots live in the memory of one process",
+        CancellationToken.None);
+}
+
+if (await peers.FindConnectionShortageAsync(CancellationToken.None) is { } shortage)
 {
     app.Logger.LogWarning("{DatabaseConnectionShortage}", shortage);
 }

@@ -185,8 +185,10 @@ public sealed class ShardRowLockIntegrationTests
         Assert.Equal(1, await CountSuccessorsAsync(context));
     }
 
+    // The last heartbeat of a worker can arrive after it went offline, through another GameService
+    // process. It neither renews nor registers; only a restarted worker gets the Shard.
     [PostgresIntegrationFact]
-    public async Task AHeartbeatAfterGoingOfflineRegistersAgain()
+    public async Task AHeartbeatAfterGoingOfflineNeitherRenewsNorRegisters()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var offline = await context.SimulationWorkerRegistryService.MarkOfflineAsync(
@@ -197,9 +199,17 @@ public sealed class ShardRowLockIntegrationTests
         Assert.Equal(0, await context.ExecuteScalarIntAsync(
             "select count(*) from simulation_assignments where released_at is null;"));
 
-        var heartbeat = await HeartbeatAsync(context);
+        var late = await HeartbeatAsync(context);
 
-        Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
+        Assert.Equal("worker_runtime_changed", late.Error?.Code);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            "select count(*) from simulation_assignments where released_at is null;"));
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            "select count(*) from simulation_workers where is_online;"));
+
+        var restarted = await HeartbeatAsync(context, "restarted-runtime");
+
+        Assert.True(restarted.Succeeded, restarted.Error?.Message);
         Assert.Equal(1, await context.ExecuteScalarIntAsync(
             "select count(*) from simulation_assignments where released_at is null and worker_id = 'local-simulation-worker-1';"));
         Assert.Equal(1, await context.ExecuteScalarIntAsync(

@@ -24,6 +24,7 @@ public sealed class GameServiceDatabaseInitializer(
     GameServiceSchema schema,
     DatabaseMigrationRunner migrationRunner,
     IEnumerable<IDatabaseSeeder> seeders,
+    IEnumerable<IRunningCatalogCheck> runningCatalogChecks,
     GameServicePeers peers)
 {
     // What a start with migrations runs. A database that is ahead of this build is migrated and
@@ -65,7 +66,7 @@ public sealed class GameServiceDatabaseInitializer(
         GameServiceDatabaseChanges plan;
         try
         {
-            await peers.EnsureMayRunBesideAsync(_ => Task.FromResult<IReadOnlyList<string>>([]), cancellationToken);
+            await peers.EnsureMayRunBesideAsync(FindWorkerDifferencesAsync, cancellationToken);
             var migrationPlan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
             unknown = migrationPlan.Unknown;
             plan = await PlanSeedersAsync(migrationPlan, cancellationToken);
@@ -161,7 +162,19 @@ public sealed class GameServiceDatabaseInitializer(
             changes.AddRange(await seeder.PlanAsync(cancellationToken));
         }
 
+        changes.AddRange(await FindWorkerDifferencesAsync(cancellationToken));
         return changes;
+    }
+
+    private async Task<IReadOnlyList<string>> FindWorkerDifferencesAsync(CancellationToken cancellationToken)
+    {
+        var differences = new List<string>();
+        foreach (var check in runningCatalogChecks)
+        {
+            differences.AddRange(await check.FindDifferencesAsync(cancellationToken));
+        }
+
+        return differences;
     }
 
     private async Task<GameServiceDatabaseChanges> PlanAsync(bool refuseWhenAhead, CancellationToken cancellationToken)

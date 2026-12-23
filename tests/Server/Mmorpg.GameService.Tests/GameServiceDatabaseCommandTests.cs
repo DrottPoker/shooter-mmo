@@ -430,6 +430,7 @@ public sealed class GameServiceDatabaseCommandTests
             schema,
             context.Services.GetRequiredService<DatabaseMigrationRunner>(),
             context.Services.GetServices<IDatabaseSeeder>(),
+            context.Services.GetServices<IRunningCatalogCheck>(),
             context.Services.GetRequiredService<GameServicePeers>());
     }
 

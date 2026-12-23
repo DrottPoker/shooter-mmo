@@ -62,6 +62,10 @@ public sealed class SteadyScenario(SmokeOptions options, StackApi api, SmokeRepo
         }
 
         report.Check(
+            "asked to the end",
+            File.Exists(stopFile),
+            $"the caller ended the questions, not the limit of {options.Timeout.TotalSeconds:0} s");
+        report.Check(
             "every question answered",
             failures.Count == 0 && asked > 2,
             failures.Count == 0

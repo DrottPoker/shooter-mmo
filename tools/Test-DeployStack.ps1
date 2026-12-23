@@ -228,24 +228,27 @@ try {
     if (-not $KeepRunning) {
         Write-DeployStep "One GameService process at a time goes away."
         $stopFile = Join-Path $ResultsDirectory "steady.stop"
-        $steady = Start-SmokeProcess "steady" "steady" @("--timeout-seconds", "300", "--stop-file", "`"$stopFile`"")
+        $steady = Start-SmokeProcess "steady" "steady" @("--timeout-seconds", "900", "--stop-file", "`"$stopFile`"")
         $asking = Wait-Marker $steady "ASKING" 90
         Add-Result "player asking" $asking "a player asks GameService for lists without a pause"
 
+        # The proxy keeps the player on one process and nothing outside says on which, so each of
+        # them is both stopped and killed.
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        $replaced = (Invoke-DeployCompose @("stop", "game-service") -Telemetry:$Telemetry) -eq 0 -and
-            (Invoke-DeployCompose @("up", "-d", "--no-deps", "--no-build", "--wait", "game-service") -Telemetry:$Telemetry) -eq 0
-        Add-Result "first process replaced" $replaced ("game-service stopped in order and was healthy again after {0:N1} s" -f $watch.Elapsed.TotalSeconds)
+        foreach ($way in "stop", "kill") {
+            foreach ($service in "game-service", "game-service-2") {
+                $watch.Restart()
+                $gone = (Invoke-DeployCompose @($way, $service) -Telemetry:$Telemetry) -eq 0
+                if ($way -eq "kill") { Start-Sleep -Seconds 4 }
+                $returned = (Invoke-DeployCompose @("up", "-d", "--no-deps", "--no-build", "--wait", $service) -Telemetry:$Telemetry) -eq 0
+                $what = if ($way -eq "stop") { "stopped in order" } else { "was killed" }
+                Add-Result "$service $way" ($gone -and $returned) ("$service $what and was healthy again after {0:N1} s" -f $watch.Elapsed.TotalSeconds)
 
-        # The proxy gives the returned process requests again within one interval of its health check.
-        Start-Sleep -Seconds 4
-        $watch.Restart()
-        $killed = (Invoke-DeployCompose @("kill", "game-service-2") -Telemetry:$Telemetry) -eq 0
-        Start-Sleep -Seconds 8
-        $returned = (Invoke-DeployCompose @("up", "-d", "--no-deps", "--no-build", "--wait", "game-service-2") -Telemetry:$Telemetry) -eq 0
-        Add-Result "second process killed" ($killed -and $returned) ("game-service-2 was killed and was healthy again after {0:N1} s" -f $watch.Elapsed.TotalSeconds)
+                # The proxy gives the returned process requests again within one interval of its health check.
+                Start-Sleep -Seconds 4
+            }
+        }
 
-        Start-Sleep -Seconds 4
         [IO.File]::WriteAllText($stopFile, "")
         $null = $steady.Process.WaitForExit(30000)
         $answered = [regex]::Match((Read-LogText $steady.Log), "every question answered: ([^\r\n]*)")

@@ -79,6 +79,16 @@ public sealed class GameServicePeers(NpgsqlDataSource dataSource, PlatformOption
         }
     }
 
+    // Refuses to run beside any other process, for what lives in the memory of one.
+    public async Task EnsureAloneAsync(string reason, CancellationToken cancellationToken)
+    {
+        var peers = await ReadAsync(cancellationToken);
+        if (peers.Count > 0)
+        {
+            throw new GameServicePeerException(peers, reason);
+        }
+    }
+
     // Says so when PostgreSQL allows fewer connections than the processes that run now may open
     // together, each a pool as large as this one's; null when they fit.
     public async Task<string?> FindConnectionShortageAsync(CancellationToken cancellationToken)

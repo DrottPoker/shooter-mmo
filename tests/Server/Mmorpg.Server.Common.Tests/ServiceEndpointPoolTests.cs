@@ -126,6 +126,44 @@ public sealed class ServiceEndpointPoolTests
         Assert.Empty(alive.Calls);
     }
 
+    // The first process may still be at work when the second one answers, which the caller must
+    // know. A call that found no connection was sent once.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheRequestSaysWhetherItWasSentTwice(bool wasSent)
+    {
+        await using var first = new Service { Behavior = Behavior.CutOffBeforeTheAnswer };
+        await using var second = new Service();
+        if (!wasSent)
+        {
+            await first.DisposeAsync();
+        }
+
+        using var caller = new Caller(probing: false, first.Address, second.Address);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/work") { Content = JsonContent.Create("work") };
+        request.SetRepeatRule(RepeatRule.OperationId);
+
+        await caller.Http.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Single(second.Calls);
+        Assert.Equal((wasSent ? 0 : 1, wasSent ? 1 : 0), (caller.Pool.CallsNotConnected, caller.Pool.CallsRepeated));
+        Assert.Equal(wasSent, request.WasRepeated());
+    }
+
+    // Nobody else can be asked, so a connection that opens slowly has the caller's whole timeout.
+    [Fact]
+    public void OnlyACallWithAnotherProcessToAskGivesUpOnASlowConnection()
+    {
+        using var alone = new Caller(new Uri("http://127.0.0.1:1"));
+        using var several = new Caller(new Uri("http://127.0.0.1:1"), new Uri("http://127.0.0.1:2"));
+        using var patient = alone.Pool.CreatePrimaryHandler();
+        using var hurried = several.Pool.CreatePrimaryHandler();
+
+        Assert.Equal(Timeout.InfiniteTimeSpan, patient.ConnectTimeout);
+        Assert.Equal(ServiceEndpointPool.ConnectTimeout, hurried.ConnectTimeout);
+    }
+
     [Fact]
     public async Task ACallIsRepeatedOnlyOnce()
     {
@@ -397,7 +435,7 @@ public sealed class ServiceEndpointPoolTests
             {
                 ProbesByItself = probing
             };
-            var primary = ServiceEndpointPool.CreatePrimaryHandler();
+            var primary = Pool.CreatePrimaryHandler();
             primary.ConnectCallback = connect;
             Http = new HttpClient(new ServiceEndpointHandler(Pool) { InnerHandler = primary })
             {

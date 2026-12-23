@@ -29,7 +29,7 @@ internal sealed class TwoGameServices : IAsyncDisposable
     private const string WorkerSecret = "test-simulation-worker-secret-at-least-32-characters";
 
     private readonly List<(WebApplication Application, NpgsqlDataSource DataSource, Uri Address)> hosts = [];
-    private readonly Wire wire = new() { InnerHandler = ServiceEndpointPool.CreatePrimaryHandler() };
+    private readonly Wire wire = new();
     private ServiceEndpointPool? pool;
     private HttpClient? httpClient;
 
@@ -51,6 +51,7 @@ internal sealed class TwoGameServices : IAsyncDisposable
                 "GameService",
                 [.. services.hosts.Select(host => host.Address)],
                 NullLogger<ServiceEndpointPool>.Instance);
+            services.wire.InnerHandler = services.pool.CreatePrimaryHandler();
             services.httpClient = new HttpClient(new ServiceEndpointHandler(services.pool) { InnerHandler = services.wire })
             {
                 BaseAddress = services.hosts[0].Address,

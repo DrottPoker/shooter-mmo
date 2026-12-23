@@ -22,6 +22,7 @@ public enum RepeatRule
 public static class RepeatRules
 {
     private static readonly HttpRequestOptionsKey<RepeatRule> Key = new("Mmorpg.RepeatRule");
+    private static readonly HttpRequestOptionsKey<bool> RepeatedKey = new("Mmorpg.Repeated");
 
     public static void SetRepeatRule(this HttpRequestMessage request, RepeatRule rule)
     {
@@ -33,5 +34,18 @@ public static class RepeatRules
     {
         ArgumentNullException.ThrowIfNull(request);
         return request.Options.TryGetValue(Key, out var rule) ? rule : RepeatRule.Never;
+    }
+
+    // Whether the call was cut off after it was sent and went to another process, so the answer is
+    // that of the second one and the first one may still be doing the work.
+    public static bool WasRepeated(this HttpRequestMessage request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.Options.TryGetValue(RepeatedKey, out var repeated) && repeated;
+    }
+
+    internal static void MarkRepeated(this HttpRequestMessage request)
+    {
+        request.Options.Set(RepeatedKey, true);
     }
 }

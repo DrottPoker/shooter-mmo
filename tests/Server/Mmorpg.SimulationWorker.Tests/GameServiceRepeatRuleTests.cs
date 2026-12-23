@@ -1,5 +1,8 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.Server.Common.Networking;
 using Mmorpg.SimulationWorker.GameServiceApi;
 
@@ -56,6 +59,52 @@ public sealed partial class GameServiceRepeatRuleTests
             .Distinct()
             .Order(StringComparer.Ordinal);
         Assert.Equal(calls, actual.Keys.Order(StringComparer.Ordinal));
+    }
+
+    // The first process still holds the operation when the second one gives up waiting for it, and
+    // may commit it afterwards. So the rollback of the second one is no answer, and the caller asks
+    // again with the same operation id. Without a repeat a rollback is what it says.
+    [Theory]
+    [InlineData(true, "auth_service_timeout", true)]
+    [InlineData(false, "item_transaction_timeout", false)]
+    public async Task ARollbackAfterARepeatLeavesTheOutcomeOpen(bool cutOff, string code, bool mayHaveCommitted)
+    {
+        using var pool = new ServiceEndpointPool(
+            "GameService",
+            [new Uri("http://first.test"), new Uri("http://second.test")],
+            NullLogger<ServiceEndpointPool>.Instance,
+            probeHandler: new Answers(_ => new HttpResponseMessage(HttpStatusCode.OK)));
+        var calls = 0;
+        using var http = new HttpClient(new ServiceEndpointHandler(pool)
+        {
+            InnerHandler = new Answers(_ => cutOff && ++calls == 1
+                ? throw new HttpRequestException(HttpRequestError.ResponseEnded, "The process went silent.")
+                : new HttpResponseMessage(HttpStatusCode.Conflict)
+                {
+                    Content = JsonContent.Create(new { code = "item_transaction_timeout", detail = "Try again." })
+                })
+        })
+        {
+            BaseAddress = new Uri("http://first.test")
+        };
+
+        var result = await new GameServiceClient(http).ConsumeAmmunitionAsync(
+            Guid.NewGuid(),
+            new SimulationAmmunitionConsumptionRequest(
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "worker-1", "runtime-1", "local-shard-1", "token", 12, Guid.NewGuid(), 3, 1),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(code, result.Error?.Code);
+        Assert.Equal(mayHaveCommitted, GameServiceOutcome.MayHaveCommitted(result.Error!.Code, result.StatusCode));
+        Assert.Equal(cutOff ? 1 : 0, pool.CallsRepeated);
+    }
+
+    private sealed class Answers(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(answer(request));
+        }
     }
 
     // A public method and the first rule it names, before the next public method starts.

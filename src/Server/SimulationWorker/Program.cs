@@ -210,7 +210,8 @@ builder.Services.AddHttpClient<GameServiceClient>(httpClient =>
         httpClient.BaseAddress = config.GameServiceAddresses[0];
         httpClient.Timeout = config.GameServiceTimeout;
     })
-    .ConfigurePrimaryHttpMessageHandler(ServiceEndpointPool.CreatePrimaryHandler)
+    .ConfigurePrimaryHttpMessageHandler(services =>
+        services.GetRequiredService<ServiceEndpointPool>().CreatePrimaryHandler())
     .AddHttpMessageHandler<GameServiceAuthenticationHandler>()
     .AddHttpMessageHandler<ServiceEndpointHandler>();
 builder.Services.AddSingleton<SimulationJoinService>();

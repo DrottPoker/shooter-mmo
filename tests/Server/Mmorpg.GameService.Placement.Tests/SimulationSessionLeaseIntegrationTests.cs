@@ -265,10 +265,11 @@ public sealed class SimulationSessionLeaseIntegrationTests
         Assert.Equal("shard_assignment_conflict", silent.Error!.Code);
     }
 
-    // A worker that shuts down ends its lease with its sessions, and the same runtime would begin
-    // another one.
+    // A worker that shuts down ends its lease with its sessions, and its runtime is over: its last
+    // heartbeat, late in another GameService process, does not take the Shard back, not even when
+    // the runtime's registration ran out. A new runtime begins another lease at once.
     [PostgresIntegrationFact]
-    public async Task AWorkerThatWentOfflineBeginsANewLeaseWhenItRegistersAgain()
+    public async Task ARuntimeThatWentOfflineNeverComesBackAndANewOneBeginsANewLease()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var session = await JoinedPlayers.JoinAsync(context, "stopped");
@@ -280,7 +281,25 @@ public sealed class SimulationSessionLeaseIntegrationTests
 
         Assert.True(offline.Succeeded, offline.Error?.Message);
         Assert.Equal("released", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
-        Assert.Equal(session.SessionLeaseEpoch + 1, (await context.HeartbeatWorkerAsync()).SessionLeaseEpoch);
+        foreach (var silence in new[] { "0 seconds", "1 hour" })
+        {
+            await context.ExecuteAsync(
+                $"update simulation_workers set last_heartbeat_at = last_heartbeat_at - interval '{silence}';");
+            var late = await context.SimulationWorkerRegistryService.HeartbeatAsync(
+                WorkerId,
+                PostgresIntegrationTestContext.CreateHeartbeatRequest(),
+                CancellationToken.None);
+            Assert.Equal("worker_runtime_changed", late.Error?.Code);
+        }
+
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            "select count(*) from simulation_assignments where released_at is null;"));
+
+        var replacement = await context.SimulationWorkerRegistryService.HeartbeatAsync(
+            WorkerId,
+            PostgresIntegrationTestContext.CreateHeartbeatRequest("replacement-runtime"),
+            CancellationToken.None);
+        Assert.Equal(session.SessionLeaseEpoch + 1, replacement.Value?.SessionLeaseEpoch);
         Assert.Equal("released", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
     }
 

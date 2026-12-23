@@ -88,13 +88,14 @@ public sealed class ServiceEndpointPool : IDisposable
     public long CallsRepeated => Interlocked.Read(ref callsRepeated);
 
     // The handler that a client of the service sends with. Connections are renewed now and then, so
-    // a changed DNS answer is followed.
-    public static SocketsHttpHandler CreatePrimaryHandler()
+    // a changed DNS answer is followed. With one address nobody else can be asked, so a connection
+    // that opens slowly has the caller's whole timeout.
+    public SocketsHttpHandler CreatePrimaryHandler()
     {
         return new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
-            ConnectTimeout = ConnectTimeout,
+            ConnectTimeout = HasOneAddress ? Timeout.InfiniteTimeSpan : ConnectTimeout,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2)
         };
     }

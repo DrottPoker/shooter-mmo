@@ -566,7 +566,10 @@ public sealed class GameServiceClient(
                     : InvalidResponse<TResponse>();
             }
 
-            return await ReadFailureAsync<TResponse>(response, cancellationToken);
+            var failure = await ReadFailureAsync<TResponse>(response, cancellationToken);
+            return request.WasRepeated() && GameServiceOutcome.IsRolledBack(failure.Error!.Code)
+                ? Unanswered<TResponse>()
+                : failure;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -574,13 +577,7 @@ public sealed class GameServiceClient(
         }
         catch (TaskCanceledException)
         {
-            return GameServiceResult<TResponse>.Failure(
-                (int)HttpStatusCode.GatewayTimeout,
-                "auth_service_timeout",
-                "GameService did not respond before the timeout.") with
-            {
-                FailureReason = GameServiceCallMetrics.TimeoutReason
-            };
+            return Unanswered<TResponse>();
         }
         catch (HttpRequestException)
         {
@@ -600,6 +597,20 @@ public sealed class GameServiceClient(
         {
             return InvalidResponse<TResponse>();
         }
+    }
+
+    // The outcome is unknown: no answer came in time, or the call was cut off in one process and
+    // the other one rolled back, which happens while the first one still holds the operation and
+    // may commit it. Asking again with the same operation id tells.
+    private static GameServiceResult<T> Unanswered<T>()
+    {
+        return GameServiceResult<T>.Failure(
+            (int)HttpStatusCode.GatewayTimeout,
+            "auth_service_timeout",
+            "GameService did not respond before the timeout.") with
+        {
+            FailureReason = GameServiceCallMetrics.TimeoutReason
+        };
     }
 
     private async Task<GameServiceResult<TResponse>> SendGetAsync<TResponse>(
@@ -632,13 +643,7 @@ public sealed class GameServiceClient(
         }
         catch (TaskCanceledException)
         {
-            return GameServiceResult<TResponse>.Failure(
-                (int)HttpStatusCode.GatewayTimeout,
-                "auth_service_timeout",
-                "GameService did not respond before the timeout.") with
-            {
-                FailureReason = GameServiceCallMetrics.TimeoutReason
-            };
+            return Unanswered<TResponse>();
         }
         catch (HttpRequestException)
         {
