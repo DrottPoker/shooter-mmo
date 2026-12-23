@@ -658,8 +658,9 @@ Each slice is playable by itself. The first three need no new process.
 
 - The next priorities are guilds, guild chat and Looking for Group.
   SocialService owns guild membership, ranks and group listings. A group
-  forms on its Shard through normal party invitations. GameService owns
-  guild banks, money and item transfers.
+  forms on its Shard through normal party invitations. Guild banks, with their
+  money and items, get a service and a database of their own, as
+  [Rules For New Systems](SCALING_DESIGN.md#rules-for-new-systems) says.
 - Custom channels across Shards, such as trade or language channels, follow.
 - Guild alliances and social events come later.
 - Raids, or parties of more than four.

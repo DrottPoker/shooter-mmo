@@ -2023,6 +2023,9 @@ A Shard grows up to the [Scale Target](#scale-target) inside one process, and
 the game grows beyond it with more Shards and more Fleets. A shard is never
 presented as partially distributed.
 
+[Scaling Design](SCALING_DESIGN.md) describes how the services behind the Shards
+grow with them.
+
 Keep the [service boundaries](#repository-boundaries) as the game grows.
 
 - SimulationWorker never permanently owns player inventory, the future auction

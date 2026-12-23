@@ -18,6 +18,9 @@ Follow these rules for all future work in this repository.
 - Design every new system for server-side updates. Follow
   [Server-First Updates](docs/PROJECT_ARCHITECTURE.md#server-first-updates)
   and document which changes need a new client and why.
+- Design every new system by the
+  [Rules For New Systems](docs/SCALING_DESIGN.md#rules-for-new-systems), so it
+  keeps working when the Shards are split into groups.
 - Prefer small, focused changes that match the existing project structure.
 - Verify backend changes with lint and compile checks when practical.
 - Verify frontend changes with typecheck when practical.

@@ -32,7 +32,7 @@ lists design decisions, technical references and guides by task.
 | Area | Implemented | Next or deferred |
 | --- | --- | --- |
 | [Accounts and characters](GAME_FEATURES.md#account-entry-flow) | Registration, login, character creation, saved position and vitals, lingering bodies and reconnects | Account recovery, rule-specific body times and a decision on character deletion |
-| [Topology and placement](PROJECT_ARCHITECTURE.md#topology-model) | Worker leases, failover, join tickets, protected UDP sessions and offline World changes | Production orchestration |
+| [Topology and placement](PROJECT_ARCHITECTURE.md#topology-model) | Worker leases, failover, join tickets, protected UDP sessions and offline World changes | Production orchestration and [Shard Groups](SCALING_DESIGN.md) |
 | [Updates](PROJECT_ARCHITECTURE.md#server-first-updates) | Catalog and text refresh at World entry, downloadable asset and World releases, explicit wire compatibility | Support beyond Windows x64 and the source locale |
 | [Movement and exploration](GAME_FEATURES.md#player-movement) | Predicted routes, collision, wading, day and night, building cutaways, underground transitions and a silhouette when hidden | Dynamic collision and tunnels with fading terrain |
 | [World building](DEVELOPMENT_WORLDS.md#world-builder) | Terrain, water, props, spawns, rooms and connections | Tools for further environments |

@@ -1,0 +1,535 @@
+# Scaling Design
+
+This document is the source of truth for how the game grows beyond one
+GameService and one game database: what is split, what stays shared, how a
+character moves between the parts, and which rules every new system follows so
+that it scales too. How many players one Shard holds is another question, in
+[Scale Target](PROJECT_ARCHITECTURE.md#scale-target).
+
+## Status
+
+The design is decided, and nothing of it is implemented. It is built in the order
+of [Delivery Steps](#delivery-steps). The [rules for new
+systems](#rules-for-new-systems) already apply.
+
+Postponed: the second copy of every database and the choice of a
+[managed database service](#managed-databases). Nothing is built for them now,
+and both are settled before a second group opens. Until then a broken database
+machine means a restore of the last backup, as today.
+
+## Goals
+
+- 100,000 players online on 100 Shards of 1,000, and later 1,000,000 on 1,000
+  Shards, by adding servers and not by redesigning.
+- The world rules of [Game Design](GAME_DESIGN.md#world-structure) stay:
+  accounts, characters and items are global, there are no realms, and a
+  character can play on every Shard, one at a time.
+- An item or a coin is never lost or doubled, also when a process, a database
+  or the network fails in the middle of something.
+- A failure stops as few players as possible.
+- Europe and North America have servers of their own, and a player uses the same
+  character on both. More regions can follow in the same way.
+- One developer computer still runs the whole game.
+
+## What Limits The Game Today
+
+SimulationWorkers already scale: every Shard is a process of its own. Behind
+them, all Shards share one GameService database and one SocialService.
+
+The load grows with the players. These rates follow from the intervals in the
+configuration, and the item operations from the mix that the `playing-1000`
+load scenario measured, 3.45 per player and minute:
+
+| Per second | 20,000 players | 100,000 | 1,000,000 |
+| --- | ---: | ---: | ---: |
+| Session checks by clients, one per player every 5 s | 4,000 | 20,000 | 200,000 |
+| Simulation lease renewals, one row per player every 10 s | 2,000 | 10,000 | 100,000 |
+| Checkpoint rows, at most one per player every 30 s | 667 | 3,333 | 33,333 |
+| Item operations | 1,150 | 5,750 | 57,500 |
+
+- The first two rows are not gameplay. They repeat every few seconds that
+  nothing changed, and [step 1](#delivery-steps) removes them.
+- Item operations are the real work. Each one is a transaction with row locks
+  and an audit trail in one database. More GameService processes do not help
+  when that database is full, so the data itself must be split.
+- [Known limit 18](STACK_STRESS_TESTING.md#what-limits-the-next-tier) holds
+  the measurements: 10,000 players stay within the limits on the development
+  computer, and at 20,000 calls stall together for seconds.
+- SocialService keeps its connections in the memory of a single instance.
+
+## Shard Groups
+
+A Shard Group is a set of Shards with a GameService and a game database of
+their own. A new service, DirectoryService, holds the little that must be the
+same for everyone. Players never see a Shard Group.
+
+```text
+                 DirectoryService --- directory database
+                 accounts, login sessions, names,
+                 the home of every character, the Shard list
+                    |                 |                 |
+              Shard Group 1     Shard Group 2     Shard Group 3 ...
+              GameService (n)   GameService (n)   GameService (n)
+              game database     game database     game database
+              Shards 1..10      Shards 11..20     Shards 21..30
+```
+
+- Every character has one home: the Shard Group whose database holds its
+  items, gold, quests and progression. Nobody else has a live copy.
+- Everyone on a Shard has their home in that Shard's group. Fighting, looting,
+  trading face to face and dying therefore stay one transaction in one
+  database, exactly as today.
+- A player who joins a Shard of another group brings the character along. The
+  [move](#moving-a-character) is part of the join.
+- A Shard Group stands in one region, with its workers close to its database. A
+  Fleet belongs to one Shard Group. A region that needs several groups has
+  several Fleets with the same region code.
+- The number of Shards in a group is configuration. The first size is 10
+  Shards of 1,000. 10,000 players in one GameService passed on the development
+  computer, in a load without deaths, corpses, quests and vendors. 100,000
+  players then need 10 groups and 1,000,000 need 100. A group that holds more
+  makes the game cheaper to run, which is why [step 1](#delivery-steps) comes
+  first.
+- The directory does not become the next bottleneck, because it only works when
+  somebody logs in or joins. If a player stays for an hour, 1,000,000 players
+  are about 280 joins per second.
+
+### Regions
+
+Europe and North America each have Shard Groups of their own, with the workers
+and the databases in that region. A character that last played in Europe and
+joins a North American Shard moves there with everything it owns, and back the
+same way. It is one character with one set of items, never a copy per region.
+
+- Gameplay saves to the database beside the Shard, so an item move never
+  crosses the ocean. Only the player's own distance to the Shard is felt.
+- DirectoryService runs in one region first. A login, a join or a move from the
+  other region crosses the ocean a few times and takes up to about a second
+  longer. When the connection between the regions breaks, everyone who plays
+  goes on, but the region without the directory has no new logins or joins until
+  it is back. A copy of the directory database in the other region can take over
+  when the first region is lost, with the
+  [opening check](#backups-and-restores).
+- An email address and a password hash never leave the directory.
+- The Shard list shows the region, and the client can measure the distance to
+  each. Shards near the player come first.
+- Friends, names, messages and the marketplace are the same in all regions.
+
+### Who Owns What
+
+| Data | Owner | Why |
+| --- | --- | --- |
+| Accounts, passwords, login sessions, social tickets | Directory | One login for the whole game |
+| Chat mutes, block filters, account age and account-wide rights | Directory | They follow the account. A group gets them with each join, and changes as [notes](#notes-to-a-group) |
+| Character id, account, unique name, home group and home number | Directory | Names are unique in the whole game, and every service must find a character |
+| A preview of each character: level, look and worn equipment | Directory, as a copy | Character select works without asking every group. The home sends it at each release and after each offline change |
+| Which character an account plays now, and where | Directory | One active character per account in the whole game. Friends see the Shard from it |
+| The public list of Shards with players and status | Directory, as a copy | Groups report it every few seconds |
+| Items, gold with its ledger, quests, progression, bars, place and vitals | Home group | Changed by gameplay |
+| Shards, workers, assignments, join tickets, simulation sessions | Group | Fenced together with the item operations |
+| Corpses, death events, item operations and their audit | Group of the Shard | They belong to the place and to the history |
+| Friends, blocks, messages | SocialService | As today. It sends block filters to the directory instead of to GameService |
+| Item, quest and ability catalogs, and texts | Content, mirrored and served by each group | Groups are updated one at a time. A client that joins a group with other content [refreshes](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start) from that group first, as today |
+
+Redis stays a cache. Each group and the directory have one of their own.
+
+### What Every Gameplay Operation Keeps
+
+- No gameplay operation waits for anything outside its group.
+- The item transaction kernel, its lock order, its idempotency and its results
+  stay as they are. A group is today's GameService with fewer duties.
+- A character is changed only in its home group. A character that moved away
+  counts as absent in every fragment of `CharactersSql` that finds a character
+  to change, and the row lock that every change starts with checks it.
+
+## Joining A Shard
+
+A play is one visit of one character to one Shard, from the join to the moment
+its body leaves. DirectoryService leads the join, because it alone knows where a
+character lives and whether the account already plays. An account has at most one
+open play, with the one exception below.
+
+1. The client asks DirectoryService to join a Shard with one of its characters.
+2. When the account has an open play, DirectoryService asks its group to close
+   it unless it has a living session. The group decides in one transaction:
+   - No session: it closes the play, also one that it never heard of, and a late
+     request for it is refused. The join goes on.
+   - A session of the same character on the same Shard: it becomes a reconnect
+     to the exact worker, as today.
+   - Any other session: the join is refused, as today.
+3. DirectoryService locks the account, checks that the login is valid and that
+   no play is open, and writes the new play.
+4. The target group checks versions and capacity and reserves a place for the
+   play.
+5. When the character lives in another group, it [moves](#moving-a-character).
+6. The target group issues the join ticket in its own transaction, which checks
+   the character and the play as today. DirectoryService returns the ticket and
+   the worker's endpoint.
+
+DirectoryService holds no lock while it waits for a group.
+
+**How a play ends.** The group ends it in the same transaction that releases the
+session or that finds a reservation or a ticket expired. That transaction also
+uses up every ticket of the play, and a ticket counts only while its play is
+open. The group reports the end until DirectoryService confirms it.
+DirectoryService closes a play whose join has not finished within a minute, in
+the same way as in step 2.
+
+**When the group does not answer:**
+
+- When the character does not live in that group and no move to it is open, the
+  group cannot have it. DirectoryService closes the play at once, and the player
+  can pick another Shard. The start of a move checks that its play is open.
+- Otherwise the character stays locked, because only its group knows what
+  happened. The account's other characters are free again after the session
+  lease, 150 seconds, when no worker of a group that is down can still play.
+- If only the line between the two is broken, the old character can still be in
+  its World during that time. This is the one exception: an account can then have
+  two characters in play. They share no items. When the line is back, the group
+  ends the old one's connection as for an ended login.
+
+## New Characters
+
+DirectoryService creates a character alone, in one transaction: its id, account,
+name and look, and home number 0, which means that it has no home yet. That
+birth record is the package of its first move. The first join picks the group,
+and that group creates the starting items and gold when it unpacks the record.
+Until then the character has a name and a look to show, and no bank to open.
+
+Deleting a character does not exist today. When it comes, it starts in the
+directory, which refuses it while a play or a move is open.
+
+## Moving A Character
+
+A move copies nothing that stays alive on both sides. The source group first
+takes the character out of play and seals its belongings in a package. Only
+then can the target group unpack it. Every step is one local transaction with
+the move id as its key, so each step can be repeated without a second effect.
+
+| Step | Where | What one transaction does |
+| --- | --- | --- |
+| 1. Start | Directory | Locks the character's entry, checks that no move is open, and records the move with the next home number |
+| 2. Seal | Source group | Locks the character, checks that it has no session, no open play and the expected home number, stores the package, marks the character as moved away, and removes the live rows |
+| 3. Unpack | Target group | Stores the package under the move id, creates the live rows with the same ids and the new home number, and checks the totals |
+| 4. Switch | Directory | Sets the new home and its number and ends the move |
+| 5. Confirm | Source group | Marks the package as delivered |
+
+Both groups keep the package for the [recovery window](#backups-and-restores).
+
+**What a failure does:**
+
+- Before the seal committed, the move can be cancelled. The source group
+  records the cancelled move id, so a late seal request is refused.
+- After the seal committed, the package must arrive somewhere. DirectoryService
+  resumes every open move by itself, also after a restart.
+- When the target group is down, the character waits in its package and the
+  player is told to try again soon.
+- When the target refuses the package for good, or confirms a cancel, the same
+  package goes home as a new move with the next home number. Without that
+  confirmation it goes nowhere else.
+- While every database keeps what it committed, two groups never hold live rows
+  of one character. At worst it is not playable for a while.
+
+**What moves:** the character's items with their containers and policies,
+Recovery Storage, gold, level and experience, quest log, look, bars, place and
+vitals. The saved place counts only in the same World, as today. Characters,
+items, containers and deliveries have UUIDs, so nothing is renumbered.
+
+**What stays in the source group:** corpses with what lies in them, the history
+of item operations and of gold, and the character's row with its name and look,
+which its corpses still show. A corpse belongs to its Shard: whoever wants
+something from it must go there, as today.
+
+**The audit:** the ledger of the source ends with a `transfer_out` row that
+brings the balance to zero, and the ledger of the target starts with a
+`transfer_in` row of the same amount and move id. Items leave and arrive with a
+transfer kind of their own in the journal, so an item that comes back later is
+not taken for one that was destroyed. Each group's economy audit stays complete
+by itself, and a check across groups compares the items and the gold of every
+package where it left and where it arrived. A birth record counts as a side that
+was left.
+
+**Old requests:** a client names the home number with every offline item move. A
+request from before the move is refused with `character_moved`, and the client
+reads the state again, as it does today after an unknown outcome.
+
+**Different versions:** groups are updated one at a time. The package has a
+format version. Before the seal, and before a first move, the target checks that
+it reads the format, that it offers the character's look, and that every item and
+quest has the same structure in its catalogs, by the fingerprints that the
+catalogs already have. Otherwise the Shard answers that it is being updated, and
+the character stays where it is. The checks that stop a release from breaking
+stored looks, items and quests also read the kept packages.
+
+**How often:** DirectoryService limits the moves of each character. A change of
+Shard within a group is not a move and has only the limit of joins.
+
+A move needs two more database transactions than a join today. A character
+holds at most some hundred rows, with 20 inventory and 40 bank slots, its bags
+and its quests. The target is a join of at most two seconds at p99 with a move,
+to be measured in [step 4](#delivery-steps).
+
+## Logins And Sessions
+
+A login must end the old login everywhere. Today one database transaction does
+that. With groups it takes two:
+
+1. The login commits in the directory, together with a [note](#notes-to-a-group)
+   for every group with a play of the account that has not ended. The note names
+   the login that ended.
+2. The group stores the ended login, uses up its tickets, and marks its
+   simulation session. Everything after that works as
+   [Account Session End](SERVICE_FEATURES.md#account-session-end) describes. From
+   then on the group reserves, issues and accepts nothing for that login, also
+   when the note came before the join.
+
+Between the two, the old client can still act for a moment. Normally that is
+well under a second. While the services can reach each other it is at most about
+20 seconds: 10 until the group has asked for missed notes, and 10 until its
+worker has renewed its lease. Nothing can be doubled in that time, because both
+logins would play the same character in the same session.
+
+A login never ends by the clock while its account has an open play, so nobody is
+thrown out of the World by it, as today.
+
+A group checks the login of a direct client request, such as opening the bank at
+character select, with DirectoryService. It may reuse an answer for 10 seconds
+for a read, and never for a change.
+
+The client learns the address of a character's group from DirectoryService and
+never builds it itself. All groups can stand behind one public name, with the
+group in the path.
+
+### Notes To A Group
+
+A note tells a group about something that changed for an account that plays
+there: an ended login, a mute or a block filter. It commits with the change,
+goes out at once, and is repeated until the group confirms it. Each group also
+asks every 10 seconds for notes that it missed. A note names the login or the
+revision that it is about, so a late or repeated one changes nothing.
+
+## Less Repeated Traffic
+
+These changes come first. They help at any size, and they decide how many
+players a group can hold.
+
+- **Client session check.** In a World, the worker already ends the connection
+  when the login ends, and SocialService does the same for its connection.
+  The client then stops its own check every 5 seconds while either connection
+  is alive, and keeps a slow one for when neither is.
+- **Simulation leases.** The lease of a session becomes the lease of its worker
+  runtime: one row per Shard is renewed instead of one per player. It lasts as
+  long as today's, 150 seconds, so a worker that was cut off for up to its
+  [outage tolerance](SERVICE_FEATURES.md#gameservice-outage) still holds every
+  player. It is separate from the 30 seconds after which another worker may take
+  over. Whoever finds it expired, a join or the late worker itself, releases the
+  sessions in that transaction, so they cannot come alive again.
+- **What the worker must know.** The answer to a renewal names only what changed:
+  an ended login, a mute, a block filter. It is repeated until the worker
+  confirms it.
+- **The full comparison.** Once a minute the worker sends the list of its
+  sessions with the revisions of what it knows about them. GameService reads,
+  repairs what differs, and releases a session that is missing from two lists in
+  a row, so a join whose answer is on its way is left alone.
+- **Social session check.** SocialService hears about changes instead of
+  asking for every connection every 15 seconds, and asks for missed ones in one
+  request, as the groups do.
+- **Checkpoints** stay. They are saved in batches of up to 500 players, and they
+  bound what a crash can cost.
+
+## Backups And Restores
+
+A database that goes back in time is the one thing that can double items. If X
+took a sword from Y and then moved to another group, a source group from before
+that moment gives the sword back to Y while X still has it. The first rule is
+therefore that a database does not go back in time.
+
+- Every database has a second copy in the same region that has every commit
+  before it is confirmed. A broken machine or disk loses nothing. While only one
+  of the two is left, the game goes on and an alarm asks for a new second one.
+  This must work before a second group opens.
+- The two copies of a database stand on different machines, but a machine can
+  hold copies of several databases, workers and GameService processes. Two
+  machines can carry several groups and be each other's reserve. How many is
+  measured, with room left for one machine to carry both parts.
+- Every database also sends its log to another region, a few seconds behind, for
+  the case that both copies are lost.
+- Going back in time on purpose, for example after a bug that destroyed data, is
+  done for the whole game to the same moment, as today for the two databases.
+  Damage in one group alone is repaired with corrections, not with a restore of
+  that group.
+
+**The opening check.** A database that may be behind the others starts closed
+and is checked before players come in. It is the same procedure after the loss
+of a region, after a restore of the whole game, and for a directory that takes
+over in the other region.
+
+- It starts when every group has reported its characters with home numbers, its
+  packages and its open plays. What a group that is still missing may have stays
+  closed until it reports.
+- Nothing is deleted. What does not count is set aside, where support can see it.
+- **Characters:** the highest home number that somebody really has wins, as rows
+  or as a package, and rows win over a package with the same number. The
+  directory is corrected to it, with a new and higher number. A package that
+  wins is unpacked again. For a character that never moved, that is its birth
+  record. A move that is open is finished when its package exists, and cancelled
+  otherwise.
+- **Items:** every item counts its moves between groups. An item that ends, because
+  it was used up, sold, merged or destroyed, leaves an end record with its count.
+  The highest count in any rows, end record or package wins, and a copy with a
+  lower count is set aside, wherever it lies, also in a corpse. With the same
+  count, rows and end records win over a package, so an item that was destroyed
+  after a move does not come back from the package of that move.
+- **Gold and stacks that were split or merged** cannot be followed that way. The
+  audit across groups compares every package with what its source group holds
+  after the check, and names the characters whose amounts do not add up. Those
+  characters stay closed until the difference is corrected, with a record of the
+  reason, and everyone else can play. An amount that such a character already
+  passed on is followed through the ledger and the item journal, and whoever holds
+  it is corrected in the same way. The audit itself changes nothing.
+- **Logins:** a directory that was behind ends every login except those that a
+  group reports in a living session, so a login that had been replaced does not
+  work again and whoever is in a World plays on.
+- What only the lost seconds held is lost. A new account registers again, and
+  its characters wait in their group for support to connect them.
+
+Packages are kept at least as long as backups reach back, and the end records of
+items at least as long as the packages. Today `item_destructions` holds such
+records without a move count, and [step 4](#delivery-steps) makes them complete
+for every way an item can end.
+
+### Managed Databases
+
+The databases will probably run at a managed PostgreSQL service in production,
+with Supabase as the first candidate. The services therefore use plain PostgreSQL
+only and nothing that belongs to one provider, so the provider can be chosen
+late and changed. It must offer:
+
+- A second copy that has every commit before it is confirmed, with automatic
+  takeover, and approved by the provider for production. Copies that lag behind,
+  such as ordinary read replicas, do not count.
+- Restore to a chosen moment.
+- Direct connections or a pool per session. GameService keeps prepared statements
+  and takes locks that belong to a session, which a pool per transaction breaks.
+- The same region and cloud as the group's GameService. An item move takes 9
+  round trips, so every millisecond between them costs 9.
+
+A managed database usually has a machine of its own, so groups then share
+machines only for GameService and the workers.
+
+## When A Part Is Down
+
+| Down | Effect |
+| --- | --- |
+| One worker | Its Shard, as today |
+| One GameService process of a group | Nothing, once a group runs two or more |
+| A group's database | A few seconds until its second copy takes over. If both are gone, the Shards of that group stop after the [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and characters that live there cannot play until it is back. The account's other characters can after 150 seconds |
+| DirectoryService | It runs as several processes with a second copy of its database. If all of it is gone, whoever is in a World plays on. Nobody can log in, join, change Shard, come back after a lost connection, or open the bank at character select |
+| SocialService | No friends and private messages, as today |
+
+## Rules For New Systems
+
+These rules apply now, before the split exists. They keep the marketplace,
+guilds, trading and mail from depending on one database.
+
+1. A gameplay transaction changes data of one Shard Group only.
+2. Every new table is owned either by the directory or by a group. No foreign
+   key and no SQL statement crosses between the two.
+3. Every table with a character in it says whether it moves, stays, or can be
+   computed again. A guard test fails for a table without an answer.
+4. Value that leaves a group, such as an item for the marketplace, is taken out
+   with a note in the same transaction, delivered with an id that counts once,
+   and never held by two owners. It is the same pattern as a move.
+5. The marketplace, mail and guild banks become services with databases of
+   their own, because their users live in different groups. They own what is
+   handed to them until they hand it on.
+6. Nothing polls a shared service once per player. Ask per Shard in one batch,
+   or send what changed.
+7. Something for an offline character goes to its current home, which the
+   directory names. The home refuses it with `character_moved` when it is out of
+   date, and the sender looks up the home again.
+
+## Security
+
+- Each group has credentials of its own at DirectoryService and can act only
+  for characters whose home it is and for plays that were given to it.
+- A client only names a Shard and a character. DirectoryService decides whether
+  a move is needed and limits how often.
+- A package travels only between services, on the private network, and carries
+  a checksum. It holds no password, session token or email address.
+
+## SocialService
+
+SocialService must run as several instances before it can hold 1,000,000
+connections. Accounts are divided over the instances, and a message to an
+account on another instance travels between them. That needs a design of its
+own in [Social System Design](SOCIAL_SYSTEM_DESIGN.md#socialservice). It does
+not depend on the Shard Groups and can wait until after them.
+
+## Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| A bigger database server | Helps for a while and is still used within a group. 57,500 item transactions per second with their audit are not a plan for one server, and a failure stops everyone |
+| Only more GameService processes | They share the database that is full |
+| A database that spreads itself over servers | An item operation holds its locks over several round trips. With rows on different servers every step waits for the network, and hot rows of one fight end up on several servers |
+| Dividing characters by id, whatever Shard they are on | Two players at one corpse would often be in different databases, so every fight and trade would need a transaction across databases |
+| Realms that lock a character to a group | The simplest one. It gives up the decided rule that a character can play on every Shard, and friends in different realms could not play together |
+| Letting the worker own the items while a player is online | Fewer database writes, but a worker crash could lose or double items. It gives up the [durable item boundary](PROJECT_ARCHITECTURE.md#durable-item-boundary) |
+
+## Delivery Steps
+
+The game stays playable after every step, and each one is one or more pull
+requests of its own.
+
+| Step | Result | Proven by |
+| --- | --- | --- |
+| 1. Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
+| 2. Several GameService processes on one database | A process can stop without stopping players | A load run with two processes in which one is stopped |
+| 3. The directory as a module inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that reads accounts or logins together with game data gets a replacement | The seam exists, with one process and one database | Guard tests for table ownership, and unchanged gameplay tests |
+| 4. Plays, notes, the package and the move between two test databases, and the opening check | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
+| 5. DirectoryService as a process with a database | The split is real, still with one group | The whole game and the smoke test on the new stack |
+| 6. A second copy of every database, then a second group | Two groups carry about twice the players of one | A load scenario with two groups and moves between them |
+| 7. SocialService on several instances | Friends and messages scale too | Its own design and load runs |
+| 8. A test on rented servers | The large numbers are measured, not calculated | 100,000 simulated players |
+
+Steps 1 and 2 are useful even if the rest changes. The development computer
+cannot carry 100,000 players, so it proves correctness and that two groups do
+about twice the work of one. Step 8 costs money and gets an approval of its own.
+
+## Compatibility And Release
+
+- **Client.** Step 1 ships a new client that checks its session less often. An
+  older one still works. Step 5 needs a new client, because login and join move
+  to DirectoryService and the client uses the addresses it is given. Adding a
+  group or a region later needs no client.
+- **Services.** GameService changes in steps 1 to 6, SimulationWorker and
+  SocialService in steps 1 and 5. Workers keep talking only to the GameService
+  of their group.
+- **Data.** Step 3 adds tables and fills them in short batches. Step 5 copies
+  the directory's tables to their own database while the game is stopped.
+- **Going back.** Steps 1 to 4 can be rolled back like any release. After
+  step 5 the way back is the backup from before it. After step 6 a group is
+  emptied by moving its characters before it is removed.
+- **Contracts.** Accounts, placement and item custody are Foundations. Their
+  contracts change in four places: a login ends the old one in two
+  transactions instead of one, a lease belongs to the worker runtime instead of
+  to each session, a new character gets its items at its first join, and the
+  tables of a group no longer refer to accounts and login sessions with foreign
+  keys.
+
+## Decisions
+
+1. **Shard Groups with moving characters**, not realms. Europe and North
+   America get groups of their own, and the same character plays on both.
+2. **The directory** is the only shared part. Whoever is in a World plays on
+   without it.
+3. **Two rules get softer** when the directory is split off. A login elsewhere
+   normally takes effect at once, and in the worst case after about 20 seconds.
+   And while the line to a group is broken, one account can have two characters
+   in play, which [Game Design](GAME_DESIGN.md#account-and-character-rules) does
+   not allow today.
+4. **Two copies of every database, on different machines**, before a second
+   group opens and not earlier. Machines are shared between groups.
+5. **The rules for new systems** apply from now on.
+6. **The order of the steps**, starting with less repeated traffic.
