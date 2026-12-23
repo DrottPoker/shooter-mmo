@@ -6,7 +6,7 @@ namespace Mmorpg.SimulationWorker.Items;
 // The committed item state of every active character, keyed by character and fenced by
 // its simulation session. Item-state revisions only move forward: an older state is
 // stale, and a different state at the same revision is a conflict. Join, session
-// heartbeats, and committed operations write from any thread; the realtime loop reads.
+// comparisons, and committed operations write from any thread; the realtime loop reads.
 public sealed class CharacterItemStateStore : ICharacterSessionStore
 {
     private readonly object syncRoot = new();

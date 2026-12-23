@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "6745a7fe048f71f61212cc3072f0bfc8234a06cec2b530bbcd989db4dd5940ef",
+  "revision": "7faae51fc5c5a225af01e1fa9660578f4fcaa6434b5f67059f080d4fdac0a1a0",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -715,6 +715,10 @@
     {
       "key": "message/simulation_worker_item_catalog_mismatch",
       "text": "This shard is being updated, and its items do not match the game service yet. Try again in a few minutes, or pick another shard."
+    },
+    {
+      "key": "message/simulation_worker_lease_expired",
+      "text": "This shard lost its connection to the game service for a while. Try again in a moment."
     },
     {
       "key": "message/simulation_worker_quest_catalog_mismatch",

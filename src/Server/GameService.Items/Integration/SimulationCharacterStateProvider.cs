@@ -7,7 +7,7 @@ using Npgsql;
 namespace Mmorpg.GameService.Items.Integration;
 
 // Reads a character's carry state and equipment in one statement, so both belong to the
-// same item-state revision. Placement uses it for session start, heartbeats, and releases, and
+// same item-state revision. Placement uses it for session start, comparisons, and releases, and
 // the simulation item endpoints return it after every operation.
 internal sealed class SimulationCharacterStateProvider : ISimulationCharacterStateProvider
 {
