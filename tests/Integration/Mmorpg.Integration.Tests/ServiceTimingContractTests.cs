@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.Testing;
 
@@ -15,16 +16,7 @@ public sealed class ServiceTimingContractTests
     [Fact]
     public void TheRevocationDeadlineIsWellBelowTheWorkersCallTimeout()
     {
-        using var worker = JsonDocument.Parse(File.ReadAllText(Path.Combine(
-            RepositoryPaths.Root,
-            "src",
-            "Server",
-            "SimulationWorker",
-            "Config",
-            "appsettings.json")));
-        var callTimeout = TimeSpan.FromSeconds(
-            worker.RootElement.GetProperty("SimulationWorker").GetProperty("GameServiceTimeoutSeconds").GetInt32());
-
+        var callTimeout = ReadWorkerCallTimeout();
         var deadline = RedisAccelerationOptions
             .FromConfiguration(new ConfigurationBuilder().Build())
             .SessionRevocationDeadline;
@@ -32,5 +24,31 @@ public sealed class ServiceTimingContractTests
         Assert.True(
             deadline * 2 <= callTimeout,
             $"The revocation deadline of {deadline} is not well below the worker's call timeout of {callTimeout}.");
+    }
+
+    // While the directory hangs, the comparison of a worker's sessions goes on with what the group
+    // knows, so the group must give up on it while the worker still waits for the answer.
+    [Fact]
+    public void AHangingDirectoryLeavesTimeForTheComparison()
+    {
+        var limit = DirectoryCalls.ReportPlayingLogins.TimeLimit;
+        var callTimeout = ReadWorkerCallTimeout();
+
+        Assert.True(
+            limit + TimeSpan.FromSeconds(1) <= callTimeout,
+            $"The group waits {limit} for the directory, and the worker only {callTimeout} for the group.");
+    }
+
+    private static TimeSpan ReadWorkerCallTimeout()
+    {
+        using var worker = JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            RepositoryPaths.Root,
+            "src",
+            "Server",
+            "SimulationWorker",
+            "Config",
+            "appsettings.json")));
+        return TimeSpan.FromSeconds(
+            worker.RootElement.GetProperty("SimulationWorker").GetProperty("GameServiceTimeoutSeconds").GetInt32());
     }
 }

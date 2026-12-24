@@ -262,8 +262,10 @@ of plays, moves and the opening check already run over it.
   account when one of its characters lives in the group or has an open play
   there. A preview counts only for a character with that home, and a play that
   the directory did not give to the group is taken only for one. Anything else
-  that a group says changes nothing. `OwnShardGroup` holds the id of the group
-  that the service is.
+  that a group says changes nothing. The exception is
+  [the login of a request](#the-login-of-a-request-to-a-group), whose token is the
+  proof: every group may ask whose it is, and the question counts as activity of
+  the login. `OwnShardGroup` holds the id of the group that the service is.
 - **An answer about several plays may leave some out**, because the group could
   not settle them now. The sweep asks about them again later. The opening check
   asks again at once, and the databases stay closed when nothing new comes.
@@ -347,8 +349,7 @@ checks it there, with the hash of the token:
 
 | Request | How the group knows the login |
 | --- | --- |
-| A `GET` of a player in the World | From its own tables: the open play has the hash, and the simulation session has the same login, which has not ended. The directory is not asked, so whoever plays can read items, bank and quests while it is gone |
-| Any other `GET` | It asks the directory, and this process may use a good answer again for 10 seconds, counted from the question |
+| A `GET` | From a good answer that the directory gave this process at most 10 seconds ago, counted from the question. Else from the group's own tables when the player is in the World: the open play has the hash, and the simulation session has the same login, which has not ended. So whoever plays can read items, bank and quests while the directory is gone. Else it asks the directory |
 | Every other method | It always asks the directory |
 
 An answer that the login is over is never kept, and it removes the one that a
@@ -794,9 +795,10 @@ are safe to repeat and to run in two processes at once:
 - The entries of older characters are filled in batches. An entry that exists is
   skipped, and the step is recorded after its last batch, so a fill that stopped
   runs again.
-- The comparison goes on when the directory does not answer. It then uses the
-  group's own copies and marks, so whoever is in the World plays on, and it leaves
-  out a session whose account has no copy. The next one asks again.
+- The comparison goes on when the directory does not answer within 4 seconds,
+  which is less than the worker waits. It then uses the group's own copies and
+  marks, so whoever is in the World plays on, and it leaves out a session whose
+  account has no copy. The next one asks again.
 - A note is stored by the group and then deleted by the directory, as
   [Notes To A Group](#notes-to-a-group) lists stop by stop.
 - A missing copy of an account is fetched and stored when a session or a ticket
@@ -2024,6 +2026,7 @@ topology names.
 | 84 | `202612251422_moved_item_end_index` | Items |
 | 85 | `202612251500_shard_group_reports` | Accounts |
 | 86 | `202612251510_play_logins` | Placement |
+| 87 | `202612251511_play_login_index` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2331,12 +2334,13 @@ transaction. Both are empty until a character moves, but building one reads its
 whole table. The version before runs beside this one, because no database is
 closed before a second group exists.
 
-The migrations `202612251500_shard_group_reports` and `202612251510_play_logins`
-add the table of [the Shard list](#the-shard-list) and two empty columns with an
-index for [the login check of a group](#the-login-of-a-request-to-a-group). The
-version before runs beside this one and may come back. It answers the Shard list
-from the group's own tables, and its tickets leave the columns as they are, so the
-group asks the directory about the players that they let in.
+The migrations `202612251500_shard_group_reports`, `202612251510_play_logins` and
+`202612251511_play_login_index` add the table of [the Shard list](#the-shard-list)
+and, for [the login check of a group](#the-login-of-a-request-to-a-group), two
+empty columns and an index that is built beside play. The version before runs
+beside this one and may come back. It answers the Shard list from the group's
+own tables, and its tickets leave the columns as they are, so the group asks the
+directory about the players that they let in.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed

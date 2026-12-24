@@ -6478,8 +6478,9 @@ describes. With the stack from [Start The Stack](#start-the-stack) running:
 3. Leave Play Mode and enter it again. Expected result: the log and the F2
    `Content` section say `Cache` and `cache` for every file.
 4. Leave Play Mode, stop GameService, and enter Play Mode again. Expected
-   result: after at most about 3 seconds the login form shows, the Console
-   warns `The client runs with its bundled content [content_unavailable]: The
+   result: after at most about 6 seconds the login form shows, the Console
+   warns `The Shard list could not be read: ...` and `The client runs with its
+   bundled content [content_unavailable]: The
    content manifest could not be fetched: ...`, and a login attempt shows the
    unreachable GameService text as before. Start GameService again, log in,
    and join: F2 lists every file as `bundled`, and `Fell back to bundled` says
@@ -7037,6 +7038,46 @@ describes. Expected result: every test passes.
 Then create a character and try its name again, in other letters such as
 `ASTRID` for `Astrid`, on the same and on another account. Expected result:
 CharacterSelect refuses the second one, because the name is taken.
+
+### The Shard List And The Login Of A Group
+
+A Shard Group reports its Shards to the directory and asks it whose login a request
+is, as [The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) and
+[The Login Of A Request To A Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group)
+describe. With the stack from [Start The Stack](#start-the-stack) running:
+
+1. Read the list and the report behind it, the second one as
+   [Look Into The Database](#look-into-the-database) describes:
+
+   ```powershell
+   Invoke-RestMethod http://localhost:5000/api/shards | Format-Table id, isOnline, gameServiceAddress
+   ```
+
+   ```text
+   select group_id, session_lease_seconds, now() - reported_at as age from shard_group_reports;
+   ```
+
+   Expected result: the Shards of the local stack are online and
+   `gameServiceAddress` is empty, because the group has the address that the client
+   uses already. The report of `group-1` is less than about 6 seconds old.
+2. Stop the worker of one Shard and read the list again until it changes. Expected
+   result: that Shard is offline soon after its worker has lost its place, as in
+   [Shard Topology And Registration](#shard-topology-and-registration). Start the
+   worker again.
+3. Log in, open the bank and the quests at character select, and join. Move an item
+   in the World. Expected result: everything works as before.
+4. Log in with the same account in a second client while the first one is at
+   character select. Move an item in the first client. Expected result: it is
+   logged out with the notice about the other login, and the item did not move.
+
+What happens while the directory is closed or does not answer runs in tests only:
+
+```powershell
+dotnet test tests/Server/Mmorpg.GameService.Placement.Tests --configuration Release --filter "FullyQualifiedName~GroupLogin|FullyQualifiedName~ShardReport"
+dotnet test tests/Server/Mmorpg.GameService.Tests --configuration Release --filter "FullyQualifiedName~ClosedDirectory"
+```
+
+Expected result: every test passes.
 
 ### The Migrate Command And A Start Without Migrations
 

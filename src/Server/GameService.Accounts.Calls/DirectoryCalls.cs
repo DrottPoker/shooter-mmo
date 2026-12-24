@@ -19,7 +19,13 @@ internal static class DirectoryCalls
 
     public static readonly ServiceCall<IReadOnlyCollection<PlayingLogin>, IReadOnlyList<PlayingLoginAnswer>>
         ReportPlayingLogins = Of<IReadOnlyCollection<PlayingLogin>, IReadOnlyList<PlayingLoginAnswer>>(
-            nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPlayingLoginsAsync), RepeatRule.Idempotent);
+            nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPlayingLoginsAsync), RepeatRule.Idempotent)
+        with
+        {
+            // A worker waits for the comparison that asks this, 5 seconds by default. The group must
+            // have given up on the directory by then, so it still compares with what it knows itself.
+            TimeLimit = TimeSpan.FromSeconds(4)
+        };
 
     public static readonly ServiceCall<IReadOnlyCollection<RegisteredCharacter>, Nothing> RegisterCharacters =
         Of<IReadOnlyCollection<RegisteredCharacter>, Nothing>(
