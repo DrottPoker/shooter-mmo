@@ -416,7 +416,7 @@ that request takes.
 | --- | --- | --- |
 | The process stops before the birth is committed | Nothing happened, and the name is free | The player tries again |
 | It stops after that, or the group does not answer | The character exists, with its name and its look. Its creation succeeds | The next join, or the resume below |
-| The answer of the unpack is lost | The group has the character and the directory does not know | The same. The group answers a repeated unpack with the character as it is now |
+| The answer of the unpack is lost | The group has the character and the directory does not know | The same. The group answers a repeated unpack with the character as it is now, also when the row of the arrival is deleted, because the character then has the home number of the move |
 | Two joins, or a join and the resume, bring the character at once | One move is open for each character, so both go on with the same one | Nobody has to |
 | The Shard is full, or the versions do not fit | The group refuses before anything moves | The player picks another Shard |
 

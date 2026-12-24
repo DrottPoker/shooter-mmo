@@ -4,7 +4,8 @@ using Mmorpg.GameService.Platform.Retention;
 
 namespace Mmorpg.GameService.Characters.Retention;
 
-// The moves to the group that are decided. No call for such a move comes as late as the window ends.
+// The moves to the group that are decided. A call for such a move that comes later than the window
+// finds the character with its home number.
 internal sealed class CharacterArrivalRetentionTask : IRetentionTask
 {
     public string Name => "character_arrivals";

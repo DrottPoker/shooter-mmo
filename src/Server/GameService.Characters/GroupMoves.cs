@@ -9,7 +9,8 @@ namespace Mmorpg.GameService.Characters;
 
 // The group's part of the moves, as docs/GAME_SERVICE_MODULES.md describes under Moves. The row of
 // character_arrivals decides each move once: whoever stores it does the work in the same
-// transaction, and everyone after it reads what came of it.
+// transaction, and everyone after it reads what came of it. When a call comes so late that the row
+// is deleted, the home number of the character says that it arrived.
 internal sealed class GroupMoves(
     NpgsqlDataSource dataSource,
     ICharacterLifecycleHandler lifecycleHandler,
@@ -67,7 +68,8 @@ internal sealed class GroupMoves(
             : null;
     }
 
-    // False when the move was decided before. One that is being decided right now is waited for.
+    // False when the move was decided before, or when the character lives here with its number or a
+    // later one. A move that is being decided right now is waited for.
     private static async Task<bool> StoreAsync(
         PostgresTransactionScope scope,
         CharacterArrival arrival,
@@ -78,8 +80,10 @@ internal sealed class GroupMoves(
             """
             insert into character_arrivals (
                 move_id, character_id, home_number, kind, format, content, checksum, refusal_code, refusal_reason)
-            values (
-                @MoveId, @CharacterId, @HomeNumber, @Kind, @Format, @Content, @Checksum, @RefusalCode, @RefusalReason)
+            select
+                @MoveId, @CharacterId, @HomeNumber, @Kind, @Format, @Content, @Checksum, @RefusalCode, @RefusalReason
+            where not exists (
+                select 1 from characters where id = @CharacterId and home_number >= @HomeNumber)
             on conflict (move_id) do nothing;
             """,
             new
@@ -98,12 +102,13 @@ internal sealed class GroupMoves(
             cancellationToken: cancellationToken)) == 1;
     }
 
+    // Null when the character arrived, also when that was so long ago that no row is left.
     private static async Task<ErrorResponse?> ReadRefusalAsync(
         PostgresTransactionScope scope,
         Guid moveId,
         CancellationToken cancellationToken)
     {
-        var (code, reason) = await scope.Connection.QuerySingleAsync<(string? Code, string? Reason)>(new CommandDefinition(
+        var (code, reason) = await scope.Connection.QuerySingleOrDefaultAsync<(string? Code, string? Reason)>(new CommandDefinition(
             "select refusal_code, refusal_reason from character_arrivals where move_id = @MoveId;",
             new { MoveId = moveId },
             scope.Transaction,

@@ -135,6 +135,28 @@ public sealed class FirstJoinIntegrationTests
         await AssertWholeAsync(game);
     }
 
+    // The directory was away for so long that the group has forgotten the move.
+    [PostgresIntegrationFact]
+    public async Task AMoveThatTheGroupForgotIsStillConfirmed()
+    {
+        await using var game = await CreateGameAsync();
+        var account = await game.RegisterAsync("forgotten");
+        var character = await game.CreateCharacterAsync(account, "Forgotten");
+        var line = game.First.FromDirectory;
+        line.Choose = call => call.Method == nameof(IGroupMoves.UnpackAsync) ? LineFault.LosesTheAnswer : null;
+        await game.JoinAsync(account, game.First, character);
+        line.Choose = null;
+        await game.First.Context.ExecuteAsync("delete from character_arrivals;");
+        await AgeMovesAsync(game);
+
+        Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
+
+        Assert.Equal("group-1 1", await HomeAsync(game));
+        Assert.Equal(1, await CharactersAsync(game));
+        await game.EnterAsync(account, game.First, character);
+        await AssertWholeAsync(game);
+    }
+
     // A package that was damaged on its way leaves nothing behind, so the same move still arrives.
     [PostgresIntegrationFact]
     public async Task ADamagedPackageIsNotUnpacked()
