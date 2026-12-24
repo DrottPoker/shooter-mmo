@@ -128,7 +128,11 @@ internal sealed class AccountDirectory(
 
         var entries = characters.OrderBy(character => character.Id).ToArray();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(
+
+        // Another process may insert the same entries at the same moment. With a target of the id
+        // alone PostgreSQL can still fail on the name of such an entry, so every conflict is
+        // passed over here, and the second statement finds a name that belongs to someone else.
+        var missing = await connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
             """
             insert into account_characters (
                 id, account_id, name, normalized_name, home_group, home_number, created_at, deleted_at)
@@ -139,7 +143,12 @@ internal sealed class AccountDirectory(
                 @CreatedAts::timestamptz[], @DeletedAts::timestamptz[])
                 as registered(id, account_id, name, normalized_name, created_at, deleted_at)
             order by registered.id
-            on conflict (id) do nothing;
+            on conflict do nothing;
+
+            select registered.id
+            from unnest(@Ids::uuid[]) as registered(id)
+            where not exists (select 1 from account_characters where id = registered.id)
+            limit 1;
             """,
             new
             {
@@ -153,6 +162,11 @@ internal sealed class AccountDirectory(
                 CharacterHome.HomeNumber
             },
             cancellationToken: cancellationToken));
+        if (missing is not null)
+        {
+            throw new InvalidOperationException(
+                $"Character '{missing}' has no entry in the directory, because its name belongs to another character.");
+        }
     }
 
     public Task ReportPreviewsAsync(
