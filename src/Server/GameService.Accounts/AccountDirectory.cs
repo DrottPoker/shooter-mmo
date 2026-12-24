@@ -11,7 +11,18 @@ internal sealed class AccountDirectory(
     AccountsModuleOptions options,
     CharacterPreviews previews)
 {
+    // The accounts that a group may ask about: one of their characters lives there or plays there.
+    private const string IsOfGroupSql = """
+        (exists (
+            select 1 from account_characters character
+            where character.account_id = account.id and character.home_group = @GroupId)
+         or exists (
+            select 1 from account_plays play
+            where play.account_id = account.id and play.group_id = @GroupId and play.ended_at is null))
+        """;
+
     public async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken)
     {
@@ -22,10 +33,19 @@ internal sealed class AccountDirectory(
         }
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return await AccountFactsSql.ReadAsync(connection, transaction: null, accountIds, cancellationToken);
+        var rows = await connection.QueryAsync<AccountFactsRow>(new CommandDefinition(
+            $"""
+            select {AccountFactsSql.Columns}
+            from {AccountFactsSql.From}
+            where account.id = any(@AccountIds) and {IsOfGroupSql};
+            """,
+            new { GroupId = groupId, AccountIds = accountIds.Distinct().ToArray() },
+            cancellationToken: cancellationToken));
+        return rows.Select(row => row.ToFacts()).ToArray();
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> ReadUsernamesAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken)
     {
@@ -37,13 +57,14 @@ internal sealed class AccountDirectory(
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var rows = await connection.QueryAsync<(Guid Id, string Username)>(new CommandDefinition(
-            "select id, username from accounts where id = any(@AccountIds);",
-            new { AccountIds = accountIds.Distinct().ToArray() },
+            $"select account.id, account.username from accounts account where account.id = any(@AccountIds) and {IsOfGroupSql};",
+            new { GroupId = groupId, AccountIds = accountIds.Distinct().ToArray() },
             cancellationToken: cancellationToken));
         return rows.ToDictionary(row => row.Id, row => row.Username);
     }
 
     public async Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
+        string groupId,
         IReadOnlyCollection<PlayingLogin> logins,
         CancellationToken cancellationToken)
     {
@@ -60,7 +81,9 @@ internal sealed class AccountDirectory(
             with extended_session as materialized (
                 select account_session.id
                 from account_sessions account_session
+                join accounts account on account.id = account_session.account_id
                 where account_session.id = any(@AccountSessionIds)
+                  and {IsOfGroupSql}
                   and {AccountSessionActivity.ExtendsSql("account_session")}
                 order by account_session.id
                 for no key update of account_session skip locked
@@ -83,7 +106,8 @@ internal sealed class AccountDirectory(
             join {AccountFactsSql.From} on account.id = playing.account_id
             left join account_sessions account_session
               on account_session.id = playing.account_session_id
-             and account_session.account_id = playing.account_id;
+             and account_session.account_id = playing.account_id
+            where {IsOfGroupSql};
             """;
         var reported = logins.ToArray();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -91,6 +115,7 @@ internal sealed class AccountDirectory(
             sql,
             AccountSessionActivity.EndParameters(options, new
             {
+                GroupId = groupId,
                 AccountIds = reported.Select(login => login.AccountId).ToArray(),
                 AccountSessionIds = reported.Select(login => login.AccountSessionId).ToArray(),
                 BlockRevisions = reported.Select(login => login.KnownBlockRevision).ToArray()
@@ -117,6 +142,7 @@ internal sealed class AccountDirectory(
     }
 
     public async Task RegisterCharactersAsync(
+        string groupId,
         IReadOnlyCollection<RegisteredCharacter> characters,
         CancellationToken cancellationToken)
     {
@@ -158,7 +184,7 @@ internal sealed class AccountDirectory(
                 NormalizedNames = entries.Select(character => character.NormalizedName).ToArray(),
                 CreatedAts = entries.Select(character => character.CreatedAt).ToArray(),
                 DeletedAts = entries.Select(character => character.DeletedAt).ToArray(),
-                CharacterHome.HomeGroup,
+                HomeGroup = groupId,
                 CharacterHome.HomeNumber
             },
             cancellationToken: cancellationToken));
@@ -170,10 +196,11 @@ internal sealed class AccountDirectory(
     }
 
     public Task ReportPreviewsAsync(
+        string groupId,
         IReadOnlyCollection<CharacterPreview> reported,
         CancellationToken cancellationToken)
     {
-        return previews.StoreAsync(reported, cancellationToken);
+        return previews.StoreAsync(groupId, reported, cancellationToken);
     }
 
     private sealed class PlayingLoginRow : AccountFactsRow

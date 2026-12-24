@@ -11,7 +11,8 @@ namespace Mmorpg.GameService.Characters;
 // step that stopped halfway runs again and skips the entries that exist.
 internal sealed class CharacterRegistration(
     NpgsqlDataSource dataSource,
-    IAccountDirectory directory) : IDatabaseSeeder
+    IAccountDirectory directory,
+    OwnShardGroup group) : IDatabaseSeeder
 {
     private const string StepId = "directory_entries";
     private const string Revision = "1";
@@ -38,7 +39,7 @@ internal sealed class CharacterRegistration(
         var characters = await ReadBatchAsync(Guid.Empty, cancellationToken);
         while (characters.Length > 0)
         {
-            await directory.RegisterCharactersAsync(characters, cancellationToken);
+            await directory.RegisterCharactersAsync(group.Id, characters, cancellationToken);
             registered += characters.Length;
             characters = await ReadBatchAsync(characters[^1].Id, cancellationToken);
         }

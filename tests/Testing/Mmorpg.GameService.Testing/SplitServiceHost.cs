@@ -13,8 +13,9 @@ using Mmorpg.GameService.Platform.Http;
 
 namespace Mmorpg.GameService.Testing;
 
-// One side of a split GameService behind a real socket, as the other side reaches it in the live
-// game: the same routes, credentials and clients, with the services of the side's own context.
+// One side of a split GameService behind a real socket: the routes, credentials and clients of the
+// live game, with the services of the side's own context. The clients share a plain HttpClient, so
+// nothing here repeats a call or chooses between processes, as ServiceEndpointHandler does.
 internal sealed class SplitServiceHost : IAsyncDisposable
 {
     private readonly WebApplication application;

@@ -9,7 +9,10 @@ namespace Mmorpg.GameService.Placement;
 // facts from the directory, so play reads and locks these rows instead of the directory's. The row
 // of an account is the first that a transaction of play locks: whoever joins with a character of
 // the account, or changes what the account may do there, holds it.
-internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDirectory directory)
+internal sealed class SimulationAccounts(
+    NpgsqlDataSource dataSource,
+    IAccountDirectory directory,
+    OwnShardGroup group)
 {
     // The columns of SimulationAccountRow, over the copy with the alias account.
     public const string Columns = """
@@ -94,7 +97,7 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
     // answer and the insert has stored its own copy, which stays.
     public async Task EnsureAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken)
     {
-        var facts = await directory.ReadFactsAsync(accountIds, cancellationToken);
+        var facts = await directory.ReadFactsAsync(group.Id, accountIds, cancellationToken);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await InsertMissingAsync(connection, facts, cancellationToken);
     }

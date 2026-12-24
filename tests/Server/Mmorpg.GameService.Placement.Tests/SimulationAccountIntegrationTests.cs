@@ -159,7 +159,7 @@ public sealed class SimulationAccountIntegrationTests
         var session = await JoinedPlayers.JoinAsync(context, "newer");
         var directory = context.Services.GetRequiredService<IAccountDirectory>();
         var known = await RevisionAsync(context, session.AccountId);
-        var answer = Assert.Single(await directory.ReadFactsAsync([session.AccountId], CancellationToken.None));
+        var answer = Assert.Single(await directory.ReadFactsAsync(ShardGroups.First, [session.AccountId], CancellationToken.None));
         var blocked = Guid.NewGuid();
         await MuteAsync(context, session.AccountId);
         await BlockAsync(context, session.AccountId, blocked);
@@ -194,7 +194,7 @@ public sealed class SimulationAccountIntegrationTests
         var directory = context.Services.GetRequiredService<IAccountDirectory>();
         var login = new PlayingLogin(session.AccountId, player.Registration.SessionId, 0);
 
-        var lost = Assert.Single(await directory.ReportPlayingLoginsAsync([login], CancellationToken.None));
+        var lost = Assert.Single(await directory.ReportPlayingLoginsAsync(ShardGroups.First, [login], CancellationToken.None));
         Assert.Equal(AccountSessionRevocationReason.SessionReplaced, lost.EndReason);
         Assert.Equal("unmarked", await EndReasonAsync(context, session.SimulationSessionId));
 

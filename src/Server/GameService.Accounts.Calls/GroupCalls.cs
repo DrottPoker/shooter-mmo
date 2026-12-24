@@ -22,7 +22,10 @@ internal static class GroupCalls
     public static readonly ServiceCall<IReadOnlyCollection<PlayAttempt>, IReadOnlyList<PlayReport>> Settle =
         Of<IReadOnlyCollection<PlayAttempt>, IReadOnlyList<PlayReport>>(
             nameof(IGroupPlays), nameof(IGroupPlays.SettleAsync), RepeatRule.Idempotent)
-        with { TimeLimit = TimeSpan.FromSeconds(15) };
+        with
+        {
+            TimeLimit = TimeSpan.FromSeconds(15)
+        };
 
     public static readonly ServiceCall<PlayAttempt, Nothing> Disconnect =
         Of<PlayAttempt, Nothing>(nameof(IGroupPlays), nameof(IGroupPlays.DisconnectAsync), RepeatRule.Idempotent);
@@ -54,10 +57,18 @@ internal static class GroupCalls
     // The moves have their own id as the key of every change.
     public static readonly ServiceCall<DescribeCharacterRequest, PackageNeeds?> Describe =
         Of<DescribeCharacterRequest, PackageNeeds?>(
-            nameof(IGroupMoves), nameof(IGroupMoves.DescribeAsync), RepeatRule.Read);
+            nameof(IGroupMoves), nameof(IGroupMoves.DescribeAsync), RepeatRule.Read)
+        with
+        {
+            MayAnswerNone = true
+        };
 
     public static readonly ServiceCall<PackageNeeds, ErrorResponse?> Check =
-        Of<PackageNeeds, ErrorResponse?>(nameof(IGroupMoves), nameof(IGroupMoves.CheckAsync), RepeatRule.Read);
+        Of<PackageNeeds, ErrorResponse?>(nameof(IGroupMoves), nameof(IGroupMoves.CheckAsync), RepeatRule.Read)
+        with
+        {
+            MayAnswerNone = true
+        };
 
     public static readonly ServiceCall<SealOrder, SealAnswer> Seal =
         Of<SealOrder, SealAnswer>(nameof(IGroupMoves), nameof(IGroupMoves.SealAsync), RepeatRule.OperationId);
@@ -83,7 +94,11 @@ internal static class GroupCalls
 
     public static readonly ServiceCall<SealOrder, ErrorResponse?> SetAsideCharacter =
         Of<SealOrder, ErrorResponse?>(
-            nameof(IGroupMoves), nameof(IGroupMoves.SetAsideAsync), RepeatRule.OperationId);
+            nameof(IGroupMoves), nameof(IGroupMoves.SetAsideAsync), RepeatRule.OperationId)
+        with
+        {
+            MayAnswerNone = true
+        };
 
     public static readonly ServiceCall<MovedItemsRequest, IReadOnlyList<ItemCopy>> ReadMovedItems =
         Of<MovedItemsRequest, IReadOnlyList<ItemCopy>>(
@@ -93,9 +108,14 @@ internal static class GroupCalls
         Of<IReadOnlyCollection<Guid>, IReadOnlyList<ItemCopy>>(
             nameof(IGroupItems), nameof(IGroupItems.FindAsync), RepeatRule.Read);
 
+    // Each item is a transaction of its own, and only the opening check waits for them.
     public static readonly ServiceCall<IReadOnlyCollection<ItemCopy>, int> SetAsideItems =
         Of<IReadOnlyCollection<ItemCopy>, int>(
-            nameof(IGroupItems), nameof(IGroupItems.SetAsideOlderAsync), RepeatRule.Idempotent);
+            nameof(IGroupItems), nameof(IGroupItems.SetAsideOlderAsync), RepeatRule.Idempotent)
+        with
+        {
+            TimeLimit = TimeSpan.FromMinutes(1)
+        };
 
     public static readonly ServiceCall<IReadOnlyCollection<Guid>, IReadOnlyList<PackageContents>> ReadPackages =
         Of<IReadOnlyCollection<Guid>, IReadOnlyList<PackageContents>>(

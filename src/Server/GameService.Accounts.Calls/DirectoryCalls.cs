@@ -43,7 +43,11 @@ internal static class DirectoryCalls
 
     public static readonly ServiceCall<IReadOnlyCollection<PlayReport>, IReadOnlyCollection<Guid>> ReportPlays =
         Of<IReadOnlyCollection<PlayReport>, IReadOnlyCollection<Guid>>(
-            nameof(IDirectoryPlays), nameof(IDirectoryPlays.ReportAsync), RepeatRule.Idempotent);
+            nameof(IDirectoryPlays), nameof(IDirectoryPlays.ReportAsync), RepeatRule.Idempotent)
+        with
+        {
+            TimeLimit = TimeSpan.FromSeconds(15)
+        };
 
     private static ServiceCall<TRequest, TAnswer> Of<TRequest, TAnswer>(string contract, string method, RepeatRule rule)
     {

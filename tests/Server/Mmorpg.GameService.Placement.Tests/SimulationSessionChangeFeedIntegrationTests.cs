@@ -205,7 +205,7 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
         Assert.Equal(0, await ChatAsync(context, "chat-mute", player.Registration.AccountId.ToString(), "60", "spam"));
         var muted = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
         var facts = Assert.Single(await context.Services.GetRequiredService<IAccountDirectory>()
-            .ReadFactsAsync([player.Registration.AccountId], CancellationToken.None));
+            .ReadFactsAsync(ShardGroups.First, [player.Registration.AccountId], CancellationToken.None));
         Task change;
         await using (var note = await HeldRowLock.SessionNoteAsync(context, session.SimulationSessionId))
         {

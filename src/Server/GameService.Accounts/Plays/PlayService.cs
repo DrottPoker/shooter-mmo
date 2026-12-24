@@ -159,7 +159,7 @@ internal sealed class PlayService(
 
                     return answer.Result!;
                 case JoinOutcome.PlayEnded:
-                    await plays.ReportAsync(group.Id, [new PlayReport(order.Play, PlayState.Ended)], cancellationToken);
+                    await plays.ReportAsync(group.Id, [new PlayReport(order.Play, PlayState.Ended)], isAwaited: true, cancellationToken);
                     if (order.Attempt == 1)
                     {
                         return Overtaken();
@@ -167,7 +167,7 @@ internal sealed class PlayService(
 
                     break;
                 case JoinOutcome.OtherPlay:
-                    await plays.ReportAsync(group.Id, [answer.Other!], cancellationToken);
+                    await plays.ReportAsync(group.Id, [answer.Other!], isAwaited: true, cancellationToken);
                     break;
                 case JoinOutcome.Outdated:
                     break;

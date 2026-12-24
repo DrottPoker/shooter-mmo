@@ -18,30 +18,38 @@ internal sealed class DirectoryClient(ServiceCaller caller, string ownGroupId)
     }
 
     public Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken)
     {
+        EnsureOwn(groupId);
         return caller.CallAsync(DirectoryCalls.ReadFacts, accountIds, cancellationToken);
     }
 
     public Task<IReadOnlyDictionary<Guid, string>> ReadUsernamesAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken)
     {
+        EnsureOwn(groupId);
         return caller.CallAsync(DirectoryCalls.ReadUsernames, accountIds, cancellationToken);
     }
 
     public Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
+        string groupId,
         IReadOnlyCollection<PlayingLogin> logins,
         CancellationToken cancellationToken)
     {
+        EnsureOwn(groupId);
         return caller.CallAsync(DirectoryCalls.ReportPlayingLogins, logins, cancellationToken);
     }
 
     public Task RegisterCharactersAsync(
+        string groupId,
         IReadOnlyCollection<RegisteredCharacter> characters,
         CancellationToken cancellationToken)
     {
+        EnsureOwn(groupId);
         return caller.CallAsync(DirectoryCalls.RegisterCharacters, characters, cancellationToken);
     }
 
@@ -50,8 +58,12 @@ internal sealed class DirectoryClient(ServiceCaller caller, string ownGroupId)
         return caller.CallAsync(DirectoryCalls.ReadLooksWithoutHome, Nothing.Value, cancellationToken);
     }
 
-    public Task ReportPreviewsAsync(IReadOnlyCollection<CharacterPreview> previews, CancellationToken cancellationToken)
+    public Task ReportPreviewsAsync(
+        string groupId,
+        IReadOnlyCollection<CharacterPreview> previews,
+        CancellationToken cancellationToken)
     {
+        EnsureOwn(groupId);
         return caller.CallAsync(DirectoryCalls.ReportPreviews, previews, cancellationToken);
     }
 

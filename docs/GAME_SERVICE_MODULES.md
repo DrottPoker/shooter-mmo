@@ -239,21 +239,35 @@ of plays, moves and the opening check already run over it.
   `/internal/directory/<contract>/<method>`. A test fails when a method of a
   contract has no call, or when a call reaches another method.
 - **No answer means that nobody knows.** A lost connection, a timeout after 10
-  seconds (15 for a batch of plays to settle), an error, a refusal, and a body
+  seconds (15 for a batch of plays to settle or report, 60 for the older item
+  copies that the opening check sets aside), an error, a refusal, and a body
   that cannot be read are the same to the caller. The directory gets
   `ShardGroupUnavailableException`, and a group gets a 503 with
   `directory_unavailable`, or `directory_closed` when the directory says that
   it is closed. The reason is in the log of the caller and never in the text
   that a player sees.
-- **An answer that says "none" is still an answer.** Every body carries the
-  version of the calls, so an empty body or one from something else is never read
-  as "the character does not live here".
+- **An answer that says "none" is still an answer.** Every body names the
+  version of the calls and the value, so an empty body or one from something else
+  is never read as "the character does not live here". Only the calls whose
+  contract allows it may answer "none" (`MayAnswerNone`).
 - **Only a join is never repeated.** `ServiceEndpointHandler` may send any other
   call once more to another process of the service.
 - **Each group has a secret of its own**, in the headers `X-Shard-Group-ID` and
   `X-Shard-Group-Secret`, in both directions. The directory takes the group from
   the credentials and never from the body. A group accepts only its own id, so a
   wrong address never reaches the wrong group.
+- **A group reaches only its own players.** The directory answers about an
+  account when one of its characters lives in the group or has an open play
+  there, and a preview counts only for a character with that home. Anything else
+  that a group says changes nothing. `OwnShardGroup` holds the id of the group
+  that the service is.
+- **An answer about several plays may leave some out**, because the group could
+  not settle them now. The sweep asks about them again later. The opening check
+  asks again at once, and the databases stay closed when nothing new comes.
+- **A group that hangs costs no other group its answer.** A reported play may
+  need to know how another play of the account stands. The directory waits 3
+  seconds for each such answer and 8 for one report, and the group reports the
+  rest again.
 - **Another version of the calls is refused** with `service_contract_mismatch`.
   `ServiceCalls.Version` follows the rules of `ServiceContract`.
 

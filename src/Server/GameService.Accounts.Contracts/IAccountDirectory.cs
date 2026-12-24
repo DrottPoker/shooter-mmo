@@ -19,17 +19,20 @@ public sealed record RegisteredCharacter(
     DateTime? DeletedAt);
 
 // What a group asks the directory, each question in a transaction of the directory's own. The
-// caller holds no lock and no connection while it asks. Every method may be repeated. Exactly one
-// implementation is registered.
+// caller holds no lock and no connection while it asks. Every method may be repeated. A group hears
+// only of its own accounts, those with a character that lives in it or with an open play there, and
+// what it says about any other changes nothing. Exactly one implementation is registered.
 public interface IAccountDirectory
 {
-    // The facts of the accounts that exist, in no order.
+    // The facts of the group's accounts, in no order.
     Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken);
 
-    // The usernames of the accounts that exist.
+    // The usernames of the group's accounts.
     Task<IReadOnlyDictionary<Guid, string>> ReadUsernamesAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken);
 
@@ -39,12 +42,14 @@ public interface IAccountDirectory
     // An end moves only when that makes a difference of more than an hour, so a repeated report
     // writes nothing. Never waits for a login or a logout under way.
     Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
+        string groupId,
         IReadOnlyCollection<PlayingLogin> logins,
         CancellationToken cancellationToken);
 
     // Keeps an entry for each character that has none, with this group as its home. An entry that
     // exists stays as it is.
     Task RegisterCharactersAsync(
+        string groupId,
         IReadOnlyCollection<RegisteredCharacter> characters,
         CancellationToken cancellationToken);
 
@@ -53,6 +58,10 @@ public interface IAccountDirectory
     Task<IReadOnlyList<CharacterLook>> ReadLooksWithoutHomeAsync(CancellationToken cancellationToken);
 
     // Keeps the previews for character select, which shows them when the group does not answer. One
-    // that is older than the preview that the directory has changes nothing.
-    Task ReportPreviewsAsync(IReadOnlyCollection<CharacterPreview> previews, CancellationToken cancellationToken);
+    // that is older than the preview that the directory has changes nothing, nor does one from a
+    // home that the character does not have now.
+    Task ReportPreviewsAsync(
+        string groupId,
+        IReadOnlyCollection<CharacterPreview> previews,
+        CancellationToken cancellationToken);
 }

@@ -936,6 +936,33 @@ public sealed class OpeningCheckIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // The group settles one of the two plays, so its answer leaves the other one out. Nobody would
+    // ask about that one later, so the databases stay closed until the group says how it stands.
+    [PostgresIntegrationFact]
+    public async Task ThePlayThatAnAnswerLeavesOutKeepsTheDatabasesClosed()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (stuck, stuckHero) = await MovingHeroes.CreateHeroAsync(game, "leftout");
+        var (other, otherHero) = await MovingHeroes.CreateHeroAsync(game, "answered");
+        Assert.True((await game.JoinAsync(stuck, game.First, stuckHero)).Succeeded);
+        Assert.True((await game.JoinAsync(other, game.First, otherHero)).Succeeded);
+        await game.Databases.CloseAsync([ClosedDatabases.Directory], CancellationToken.None);
+
+        await using (var held = await HeldRowLock.BeginAsync(game.First.Context))
+        {
+            await held.ExecuteAsync(
+                $"select 1 from simulation_accounts where account_id = '{stuck.AccountId}' for update;");
+            var report = await game.Opening.RunAsync(CancellationToken.None);
+
+            Assert.False(report.IsOpen);
+            Assert.Contains(report.Problems, problem => problem.Contains("did not settle 1 plays", StringComparison.Ordinal));
+        }
+
+        await OpenAsync(game);
+        Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync(
+            "select count(*) from account_plays where ended_at is null;"));
+    }
+
     // Players who move, trade, throw away and die on lines that lose calls, and one database that
     // goes back to some moment in between. Every item is there once, and only a stack may be missing
     // that no hold names, because a hold counts stacks. Whatever ended in a database that did not go

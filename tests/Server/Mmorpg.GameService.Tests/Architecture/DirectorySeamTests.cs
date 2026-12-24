@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Routing;
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -171,7 +172,7 @@ public sealed partial class DirectorySeamTests
 
         // The trigger gives a character the same home as the directory's own code.
         var home = triggers.Single(trigger => trigger.Function == "register_account_character").Source;
-        Assert.Contains($"'{CharacterHome.HomeGroup}', {CharacterHome.HomeNumber},", home, StringComparison.Ordinal);
+        Assert.Contains($"'{ShardGroups.First}', {CharacterHome.HomeNumber},", home, StringComparison.Ordinal);
     }
 
     // Stricter than TableOwnershipTests, which reads what follows from, join, into and update: here

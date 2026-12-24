@@ -580,6 +580,45 @@ public sealed class PlayIntegrationTests
         await AssertBothSidesAgreeAsync(game);
     }
 
+    // The same while the other group takes the request and says nothing. The report comes back in
+    // time with what the directory could take, and once the group was silent for longer than its
+    // lease the account goes on without it.
+    [PostgresIntegrationFact]
+    public async Task AGroupThatHangsKeepsNoReportOfAnotherOne()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("hangs");
+        var first = await game.CreateCharacterAsync(account, game.First, "Hangsone");
+        var second = await game.CreateCharacterAsync(account, game.Second, "Hangstwo");
+        await EnterWithoutTheDirectoryAsync(game, account, game.First, first);
+        await CollectNotesAsync(game.Second);
+        await game.JoinAsync(account, game.Second, second);
+        var other = await game.RegisterAsync("beside");
+        var beside = await game.CreateCharacterAsync(other, game.First, "Beside");
+        game.Second.FromDirectory.OnTheWay = call => call.Method == nameof(IGroupPlays.SettleAsync)
+            ? Task.Delay(Timeout.Infinite, call.Arguments.OfType<CancellationToken>().Single())
+            : Task.CompletedTask;
+
+        // Both plays of the first group go in the report that this ends with.
+        await game.EnterAsync(other, game.First, beside);
+        Assert.Equal(1, await UnreportedAsync(game.First));
+        Assert.Equal("open attempt 1, in world attempt 1", await DirectoryPlaysAsync(game));
+
+        await game.Directory.ExecuteAsync("update shard_group_contacts set heard_at = heard_at - interval '81 seconds';");
+        await game.First.Context.ReportPlaysAsync();
+        Assert.Equal(0, await UnreportedAsync(game.First));
+        Assert.Equal(1, await game.Directory.ExecuteScalarIntAsync(
+            $"select count(*) from account_plays where group_id = '{game.Second.Id}' and left_behind_at is not null;"));
+    }
+
+    // Otherwise a group that hangs costs another one the whole answer.
+    [Fact]
+    public void AReportIsAnsweredWithinItsCallWhenAnotherGroupHangs()
+    {
+        Assert.True(AccountPlays.AdoptionTime > AccountPlays.AdoptionAnswerTime);
+        Assert.True(DirectoryCalls.ReportPlays.TimeLimit >= AccountPlays.AdoptionTime + TimeSpan.FromSeconds(5));
+    }
+
     // The directory is storing that the play began when it hears that the play ended.
     [PostgresIntegrationFact]
     public async Task AnEndThatMeetsTheBeginningIsReportedAgain()

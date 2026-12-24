@@ -20,6 +20,7 @@ internal sealed class SimulationSessionComparisonService(
     ISimulationCharacterStateProvider characterStateProvider,
     DevelopmentSimulationBotAuthority developmentBotAuthority,
     IAccountDirectory directory,
+    OwnShardGroup group,
     SimulationPlaySignal playSignal,
     ILogger<SimulationSessionComparisonService> logger)
 {
@@ -62,6 +63,7 @@ internal sealed class SimulationSessionComparisonService(
         // Play in the World is activity of the account session, and the directory answers with what
         // it says about each of them now. No connection is held while it is asked.
         var answers = (await directory.ReportPlayingLoginsAsync(
+                group.Id,
                 live.Values.Select(row => row.ToPlayingLogin()).DistinctBy(login => login.AccountId).ToArray(),
                 cancellationToken))
             .ToDictionary(answer => (answer.AccountId, answer.AccountSessionId));

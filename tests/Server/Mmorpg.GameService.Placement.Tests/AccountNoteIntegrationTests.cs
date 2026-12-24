@@ -134,7 +134,7 @@ public sealed class AccountNoteIntegrationTests
         var player = await JoinedPlayers.RegisterAsync(context, "ended");
         var other = await JoinedPlayers.RegisterAsync(context, "other");
         var facts = Assert.Single(await context.Services.GetRequiredService<IAccountDirectory>()
-            .ReadFactsAsync([player.Registration.AccountId], CancellationToken.None));
+            .ReadFactsAsync(ShardGroups.First, [player.Registration.AccountId], CancellationToken.None));
         var group = context.Services.GetRequiredService<IGroupNotes>();
         await group.StoreAsync(
             [new AccountNote(Guid.NewGuid(), facts, new EndedLogin(player.Registration.SessionId, reason))],

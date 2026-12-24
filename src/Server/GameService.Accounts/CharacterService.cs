@@ -50,11 +50,13 @@ internal sealed class CharacterService(
             .Select(entry => entry.LastPreview)
             .OfType<CharacterPreview>()
             .ToDictionary(preview => preview.CharacterId);
-        var current = await ReadFromHomesAsync(entries, cancellationToken);
-        await previews.StoreAsync(current, cancellationToken);
-        foreach (var preview in current)
+        foreach (var (groupId, current) in await ReadFromHomesAsync(entries, cancellationToken))
         {
-            shown[preview.CharacterId] = preview;
+            await previews.StoreAsync(groupId, current, cancellationToken);
+            foreach (var preview in current)
+            {
+                shown[preview.CharacterId] = preview;
+            }
         }
 
         foreach (var entry in entries.Where(entry => !shown.ContainsKey(entry.Id)))
@@ -232,15 +234,14 @@ internal sealed class CharacterService(
         }
     }
 
-    private async Task<IReadOnlyList<CharacterPreview>> ReadFromHomesAsync(
+    private async Task<IReadOnlyList<(string GroupId, IReadOnlyList<CharacterPreview> Previews)>> ReadFromHomesAsync(
         IReadOnlyCollection<CharacterEntry> entries,
         CancellationToken cancellationToken)
     {
-        var answers = await Task.WhenAll(entries
+        return await Task.WhenAll(entries
             .Where(entry => entry.HomeGroup is not null)
             .GroupBy(entry => entry.HomeGroup!, entry => entry.Id, StringComparer.Ordinal)
-            .Select(home => ReadFromHomeAsync(home.Key, home.ToArray(), cancellationToken)));
-        return answers.SelectMany(answer => answer).ToArray();
+            .Select(async home => (home.Key, await ReadFromHomeAsync(home.Key, home.ToArray(), cancellationToken))));
     }
 
     private async Task<IReadOnlyList<CharacterPreview>> ReadFromHomeAsync(

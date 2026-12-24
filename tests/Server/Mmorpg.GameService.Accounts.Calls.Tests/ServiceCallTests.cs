@@ -69,6 +69,8 @@ public sealed class ServiceCallTests
     [InlineData(HttpStatusCode.OK, "null")]
     [InlineData(HttpStatusCode.OK, "<html></html>")]
     [InlineData(HttpStatusCode.OK, "{\"version\":999,\"value\":null}")]
+    [InlineData(HttpStatusCode.OK, "{\"version\":1}")]
+    [InlineData(HttpStatusCode.OK, "{\"value\":null}")]
     [InlineData(HttpStatusCode.NotFound, "")]
     [InlineData(HttpStatusCode.BadGateway, "<html></html>")]
     public async Task AnythingElseIsNoAnswer(HttpStatusCode status, string body)
@@ -78,6 +80,26 @@ public sealed class ServiceCallTests
 
         await Assert.ThrowsAsync<ShardGroupUnavailableException>(
             () => group.DescribeAsync(Guid.NewGuid(), 1, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ThatThereIsNoneIsNoAnswerWhereThereMustBeOne()
+    {
+        await using var host = await CallTestHost.StartAsync();
+        var group = host.CreateGroupClient(handler: new FixedAnswer(HttpStatusCode.OK, "{\"version\":1,\"value\":null}"));
+
+        Assert.Null(await group.DescribeAsync(Guid.NewGuid(), 1, CancellationToken.None));
+        await Assert.ThrowsAsync<ShardGroupUnavailableException>(() => group.SealAsync(Order, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AnAnswerInAnUnknownEncodingIsNoAnswer()
+    {
+        await using var host = await CallTestHost.StartAsync();
+        var answer = new FixedAnswer(HttpStatusCode.OK, "{\"version\":1,\"value\":null}", "no-such-encoding");
+
+        await Assert.ThrowsAsync<ShardGroupUnavailableException>(
+            () => host.CreateGroupClient(handler: answer).DescribeAsync(Guid.NewGuid(), 1, CancellationToken.None));
     }
 
     [Fact]
@@ -103,8 +125,11 @@ public sealed class ServiceCallTests
         Assert.Empty(host.Received);
     }
 
-    [Fact]
-    public async Task ACallOfAnotherContractVersionNeverArrives()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("999")]
+    [InlineData("one")]
+    public async Task ACallOfAnotherContractVersionNeverArrives(string? version)
     {
         await using var host = await CallTestHost.StartAsync();
         using var client = new HttpClient { BaseAddress = host.Address };
@@ -114,6 +139,10 @@ public sealed class ServiceCallTests
         };
         request.Headers.Add(ShardGroupAuthentication.GroupIdHeader, CallTestHost.GroupId);
         request.Headers.Add(ShardGroupAuthentication.SecretHeader, CallTestHost.Secret);
+        if (version is not null)
+        {
+            request.Headers.Add(ServiceCalls.VersionHeader, version);
+        }
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
@@ -155,6 +184,8 @@ public sealed class ServiceCallTests
         Assert.Equal(CallTestHost.GroupId, Assert.Single(host.Received).Arguments[0]);
         await Assert.ThrowsAsync<ArgumentException>(
             () => directory.ConfirmAsync("group-2", [Guid.NewGuid()], CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => directory.ReadFactsAsync("group-2", [Guid.NewGuid()], CancellationToken.None));
     }
 
     // The text reaches a player, so it never says what the network said.
@@ -168,7 +199,7 @@ public sealed class ServiceCallTests
             _ => throw new ServiceUnavailableException(given, "10.0.0.7:5432 refused");
 
         var exception = await Assert.ThrowsAsync<ServiceUnavailableException>(
-            () => host.CreateDirectoryClient().ReadFactsAsync([Guid.NewGuid()], CancellationToken.None));
+            () => host.CreateDirectoryClient().ReadFactsAsync(CallTestHost.GroupId, [Guid.NewGuid()], CancellationToken.None));
 
         Assert.Equal((code, message), (exception.Code, exception.Message));
     }
@@ -181,14 +212,13 @@ public sealed class ServiceCallTests
             new JoinShardRequest(play.CharacterId, 1));
     }
 
-    private sealed class FixedAnswer(HttpStatusCode status, string body) : HttpMessageHandler
+    private sealed class FixedAnswer(HttpStatusCode status, string body, string charset = "utf-8") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            return Task.FromResult(new HttpResponseMessage(status)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
+            var content = new StringContent(body, Encoding.UTF8, "application/json");
+            content.Headers.ContentType!.CharSet = charset;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = content });
         }
     }
 }

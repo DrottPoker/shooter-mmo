@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -14,7 +15,8 @@ using Mmorpg.GameService.Platform.Http;
 namespace Mmorpg.GameService.Accounts.Calls.Tests;
 
 // Both sides of the seam behind a real socket, with a stand-in for each contract. The stand-ins
-// keep what reached them and answer with what the test says, or with the default of the answer.
+// keep what reached them and answer with what the test says, or with the least that the contract
+// allows: none where it may be none, and otherwise something empty.
 internal sealed class CallTestHost : IAsyncDisposable
 {
     public const string GroupId = "group-1";
@@ -81,9 +83,35 @@ internal sealed class CallTestHost : IAsyncDisposable
         return new GroupClient(CreateCaller(groupId, secret, GroupClient.Unavailable, handler));
     }
 
-    public DirectoryClient CreateDirectoryClient()
+    public DirectoryClient CreateDirectoryClient(HttpMessageHandler? handler = null)
     {
-        return new DirectoryClient(CreateCaller(GroupId, Secret, DirectoryClient.Unavailable, handler: null), GroupId);
+        return new DirectoryClient(CreateCaller(GroupId, Secret, DirectoryClient.Unavailable, handler), GroupId);
+    }
+
+    // Whether the answer of a contract's method may be null.
+    public static bool MayAnswerNone(MethodInfo method)
+    {
+        return new NullabilityInfoContext().Create(method.ReturnParameter).GenericTypeArguments
+            is [{ ReadState: NullabilityState.Nullable }];
+    }
+
+    // Something that a method can take or give: empty, but never null.
+    public static object EmptyOf(Type type)
+    {
+        if (type.IsValueType)
+        {
+            return Activator.CreateInstance(type)!;
+        }
+
+        if (!type.IsInterface)
+        {
+            return RuntimeHelpers.GetUninitializedObject(type);
+        }
+
+        var elements = type.GetGenericArguments();
+        return elements.Length == 1
+            ? Array.CreateInstance(elements[0], 0)
+            : Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(elements))!;
     }
 
     public async ValueTask DisposeAsync()
@@ -117,15 +145,16 @@ internal sealed class CallTestHost : IAsyncDisposable
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            return answer(targetMethod!, args ?? []) ?? DefaultOf(targetMethod!.ReturnType);
+            return answer(targetMethod!, args ?? []) ?? DefaultOf(targetMethod!);
         }
 
-        private static Task DefaultOf(Type task)
+        private static Task DefaultOf(MethodInfo method)
         {
+            var task = method.ReturnType;
             return task.IsGenericType
                 ? (Task)typeof(Task).GetMethod(nameof(Task.FromResult))!
                     .MakeGenericMethod(task.GetGenericArguments()[0])
-                    .Invoke(null, [null])!
+                    .Invoke(null, [MayAnswerNone(method) ? null : EmptyOf(task.GetGenericArguments()[0])])!
                 : Task.CompletedTask;
         }
     }

@@ -22,19 +22,38 @@ internal sealed class AccountPlays(
     // it asks for its notes every 10 seconds, and one of its requests may be lost.
     private static readonly TimeSpan SilenceMargin = TimeSpan.FromSeconds(20);
 
-    // Takes the reports of a group and answers with the plays whose report it took.
+    // How long the reports of a group wait for what other groups say, in all and for one answer. A
+    // group that hangs must not keep the answer about the others beyond DirectoryCalls.ReportPlays.
+    public static readonly TimeSpan AdoptionTime = TimeSpan.FromSeconds(8);
+    public static readonly TimeSpan AdoptionAnswerTime = TimeSpan.FromSeconds(3);
+
+    // Takes the reports of a group and answers with the plays whose report it took. IsAwaited says
+    // that a group or a player waits for the answer: what could not be decided in time comes again.
     public async Task<IReadOnlyCollection<Guid>> ReportAsync(
         string groupId,
         IReadOnlyCollection<PlayReport> reports,
+        bool isAwaited,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reports);
+        using var adoption = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (isAwaited)
+        {
+            adoption.CancelAfter(AdoptionTime);
+        }
+
         var taken = await StoreAsync(groupId, reports, cancellationToken);
         foreach (var report in reports
             .Where(report => report.State == PlayState.InWorld && !taken.Contains(report.Play.PlayId))
             .ToArray())
         {
-            if (await AdoptAsync(groupId, report, cancellationToken))
+            if (isAwaited && adoption.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var answerTime = isAwaited ? AdoptionAnswerTime : Timeout.InfiniteTimeSpan;
+            if (await AdoptAsync(groupId, report, answerTime, adoption.Token, cancellationToken))
             {
                 taken.Add(report.Play.PlayId);
             }
@@ -51,7 +70,17 @@ internal sealed class AccountPlays(
         IReadOnlyCollection<PlayAttempt> plays,
         CancellationToken cancellationToken)
     {
-        if (await AskAsync(groupId, plays, cancellationToken) is not { } reports)
+        return await SettleAsync(groupId, plays, cancellationToken, cancellationToken);
+    }
+
+    // Patience ends the wait for the group and nothing else: then no answer came.
+    private async Task<IReadOnlyList<PlayReport>?> SettleAsync(
+        string groupId,
+        IReadOnlyCollection<PlayAttempt> plays,
+        CancellationToken patience,
+        CancellationToken cancellationToken)
+    {
+        if (await AskAsync(groupId, plays, patience, cancellationToken) is not { } reports)
         {
             return null;
         }
@@ -60,25 +89,26 @@ internal sealed class AccountPlays(
         return reports;
     }
 
-    // Asks the same and stores only what has ended. False when no answer came.
-    public async Task<bool> EndFinishedAsync(
+    // Asks the same, stores only what has ended, and answers the same.
+    public async Task<IReadOnlyList<PlayReport>?> EndFinishedAsync(
         string groupId,
         IReadOnlyCollection<PlayAttempt> plays,
         CancellationToken cancellationToken)
     {
-        if (await AskAsync(groupId, plays, cancellationToken) is not { } reports)
+        if (await AskAsync(groupId, plays, cancellationToken, cancellationToken) is not { } reports)
         {
-            return false;
+            return null;
         }
 
         await StoreAsync(
             groupId, reports.Where(report => report.State == PlayState.Ended).ToArray(), cancellationToken);
-        return true;
+        return reports;
     }
 
     private async Task<IReadOnlyList<PlayReport>?> AskAsync(
         string groupId,
         IReadOnlyCollection<PlayAttempt> plays,
+        CancellationToken patience,
         CancellationToken cancellationToken)
     {
         if (groups.Find(groupId) is not { } group)
@@ -89,9 +119,11 @@ internal sealed class AccountPlays(
 
         try
         {
-            return await group.Plays.SettleAsync(plays, cancellationToken);
+            return await group.Plays.SettleAsync(plays, patience);
         }
-        catch (ShardGroupUnavailableException exception)
+        catch (Exception exception) when (
+            exception is ShardGroupUnavailableException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             logger.LogWarning(exception, "Shard Group {GroupId} did not settle {PlayCount} plays.", groupId, plays.Count);
             return null;
@@ -333,12 +365,19 @@ internal sealed class AccountPlays(
     // settled first. One that goes on in another group is the one that the account plays, so the
     // reported one counts as left behind. While nobody knows how another one stands, the report
     // waits, and so does a character that another play still holds.
-    private async Task<bool> AdoptAsync(string groupId, PlayReport report, CancellationToken cancellationToken)
+    private async Task<bool> AdoptAsync(
+        string groupId,
+        PlayReport report,
+        TimeSpan answerTime,
+        CancellationToken adoption,
+        CancellationToken cancellationToken)
     {
         var play = report.Play;
         foreach (var other in (await ReadOpenAsync(play.AccountId, cancellationToken)).Where(other => other.Id != play.PlayId))
         {
-            var isKnown = await SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken) is [var answer]
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(adoption);
+            patience.CancelAfter(answerTime);
+            var isKnown = await SettleAsync(other.GroupId, [other.AsOfNow], patience.Token, cancellationToken) is [var answer]
                 && answer.State != PlayState.OnItsWay;
             if (!isKnown && !other.LeftBehind && !await LeaveBehindAsync(other.GroupId, other.Id, cancellationToken))
             {

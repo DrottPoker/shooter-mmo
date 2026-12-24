@@ -331,6 +331,7 @@ public sealed class DevelopmentItemToolIntegrationTests
             context.Services.GetRequiredService<ICharacterWallet>(),
             context.Services.GetRequiredService<ICharacterProgression>(),
             context.Services.GetRequiredService<IAccountDirectory>(),
+            context.Services.GetRequiredService<OwnShardGroup>(),
             new DevelopmentHostEnvironment());
     }
 

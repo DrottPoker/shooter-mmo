@@ -71,17 +71,17 @@ internal static class ServiceCallEndpoints
     public static void MapDirectoryCalls(this IEndpointRouteBuilder endpoints)
     {
         Map<IAccountDirectory, IReadOnlyCollection<Guid>, IReadOnlyList<AccountFacts>>(endpoints, DirectoryCalls.ReadFacts,
-            (directory, _, ids, ct) => directory.ReadFactsAsync(ids, ct));
+            (directory, groupId, ids, ct) => directory.ReadFactsAsync(groupId, ids, ct));
         Map<IAccountDirectory, IReadOnlyCollection<Guid>, IReadOnlyDictionary<Guid, string>>(endpoints, DirectoryCalls.ReadUsernames,
-            (directory, _, ids, ct) => directory.ReadUsernamesAsync(ids, ct));
+            (directory, groupId, ids, ct) => directory.ReadUsernamesAsync(groupId, ids, ct));
         Map<IAccountDirectory, IReadOnlyCollection<PlayingLogin>, IReadOnlyList<PlayingLoginAnswer>>(endpoints, DirectoryCalls.ReportPlayingLogins,
-            (directory, _, logins, ct) => directory.ReportPlayingLoginsAsync(logins, ct));
+            (directory, groupId, logins, ct) => directory.ReportPlayingLoginsAsync(groupId, logins, ct));
         Map<IAccountDirectory, IReadOnlyCollection<RegisteredCharacter>, Nothing>(endpoints, DirectoryCalls.RegisterCharacters,
-            (directory, _, characters, ct) => Done(directory.RegisterCharactersAsync(characters, ct)));
+            (directory, groupId, characters, ct) => Done(directory.RegisterCharactersAsync(groupId, characters, ct)));
         Map<IAccountDirectory, Nothing, IReadOnlyList<CharacterLook>>(endpoints, DirectoryCalls.ReadLooksWithoutHome,
             (directory, _, _, ct) => directory.ReadLooksWithoutHomeAsync(ct));
         Map<IAccountDirectory, IReadOnlyCollection<CharacterPreview>, Nothing>(endpoints, DirectoryCalls.ReportPreviews,
-            (directory, _, previews, ct) => Done(directory.ReportPreviewsAsync(previews, ct)));
+            (directory, groupId, previews, ct) => Done(directory.ReportPreviewsAsync(groupId, previews, ct)));
 
         Map<IDirectoryNotes, UnconfirmedNotesRequest, IReadOnlyList<AccountNote>>(endpoints, DirectoryCalls.ReadNotes,
             (notes, groupId, asked, ct) => notes.ReadAsync(groupId, asked.ExceptAccountIds, asked.Maximum, ct));

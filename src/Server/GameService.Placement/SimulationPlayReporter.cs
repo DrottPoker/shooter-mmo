@@ -89,7 +89,7 @@ internal sealed class SimulationPlayReporter(
                 cancellationToken);
             if (previews.Count > 0)
             {
-                await accountDirectory.ReportPreviewsAsync(previews, cancellationToken);
+                await accountDirectory.ReportPreviewsAsync(options.ShardGroupId, previews, cancellationToken);
             }
 
             var taken = (await directoryPlays.ReportAsync(

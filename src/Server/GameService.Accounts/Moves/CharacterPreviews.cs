@@ -11,12 +11,29 @@ internal sealed class CharacterPreviews(NpgsqlDataSource dataSource)
 {
     // A preview without news still moves the time, or one that was read before it could come late and
     // count as the newest.
-    private const string StoreSql = """
+    private const string StoreSql = $"""
+        {InsertSql}
+        {KeepNewestSql}
+        """;
+
+    // What a group says counts only for a character that lives there, as the home that it is now. A
+    // move stores the first preview of the new home itself.
+    private const string StoreOfHomeSql = $"""
+        {InsertSql}
+          and character.home_group = @GroupId
+          and character.home_number = reported.home_number
+        {KeepNewestSql}
+        """;
+
+    private const string InsertSql = """
         insert into account_character_previews as stored (character_id, home_number, read_at, preview)
         select reported.character_id, reported.home_number, reported.read_at, reported.preview::jsonb
         from unnest(@CharacterIds::uuid[], @HomeNumbers::bigint[], @ReadAts::timestamptz[], @Previews::text[])
             as reported(character_id, home_number, read_at, preview)
         join account_characters character on character.id = reported.character_id
+        """;
+
+    private const string KeepNewestSql = """
         order by reported.character_id
         on conflict (character_id) do update
         set home_number = excluded.home_number,
@@ -25,7 +42,10 @@ internal sealed class CharacterPreviews(NpgsqlDataSource dataSource)
         where (stored.home_number, stored.read_at) < (excluded.home_number, excluded.read_at);
         """;
 
-    public async Task StoreAsync(IReadOnlyCollection<CharacterPreview> previews, CancellationToken cancellationToken)
+    public async Task StoreAsync(
+        string groupId,
+        IReadOnlyCollection<CharacterPreview> previews,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(previews);
         if (previews.Count == 0)
@@ -36,7 +56,7 @@ internal sealed class CharacterPreviews(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
-        AddStore(batch, previews);
+        AddStore(batch, StoreOfHomeSql, groupId, previews);
         await batch.ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -46,14 +66,24 @@ internal sealed class CharacterPreviews(NpgsqlDataSource dataSource)
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(previews);
+        AddStore(batch, StoreSql, groupId: null, previews);
+    }
+
+    private static void AddStore(
+        PostgresBatch batch,
+        string sql,
+        string? groupId,
+        IReadOnlyCollection<CharacterPreview> previews)
+    {
         var newest = previews
             .GroupBy(preview => preview.CharacterId)
             .Select(group => group.MaxBy(preview => (preview.HomeNumber, preview.ReadAt))!)
             .ToArray();
         batch.Execute(
-            StoreSql,
+            sql,
             new
             {
+                GroupId = groupId,
                 CharacterIds = newest.Select(preview => preview.CharacterId).ToArray(),
                 HomeNumbers = newest.Select(preview => preview.HomeNumber).ToArray(),
                 ReadAts = newest.Select(preview => preview.ReadAt).ToArray(),

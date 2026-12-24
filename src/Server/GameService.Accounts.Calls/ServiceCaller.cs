@@ -49,14 +49,20 @@ internal sealed class ServiceCaller(
             }
 
             var answer = await response.Content.ReadFromJsonAsync<ServiceAnswer<TAnswer>>(ServiceCalls.Json, limit.Token);
-            return answer?.Version == ServiceCalls.Version
-                ? answer.Value!
-                : throw Failed(new CallFailure(
+            if (answer?.Version != ServiceCalls.Version)
+            {
+                throw Failed(new CallFailure(
                     $"{call.Path} was answered in another contract version.",
                     ServiceContract.MismatchCode));
+            }
+
+            return answer.Value is not null || call.MayAnswerNone
+                ? answer.Value!
+                : throw Failed(new CallFailure($"{call.Path} was answered without a value."));
         }
+        // ReadFromJsonAsync throws InvalidOperationException for an encoding that it does not know.
         catch (Exception exception) when (
-            exception is HttpRequestException or IOException or JsonException
+            exception is HttpRequestException or IOException or JsonException or InvalidOperationException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             throw Failed(new CallFailure($"{call.Path} got no answer.", Cause: exception));

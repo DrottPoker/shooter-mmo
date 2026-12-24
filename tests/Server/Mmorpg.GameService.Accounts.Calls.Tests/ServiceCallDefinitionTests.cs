@@ -1,5 +1,6 @@
+using System.Net;
 using System.Reflection;
-using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Mmorpg.GameService.Accounts.Contracts;
@@ -32,6 +33,46 @@ public sealed class ServiceCallDefinitionTests
         Assert.Equal([GroupCalls.Join.Path], never.Select(call => call.Path));
     }
 
+    // A null that the contract does not allow would reach a caller that never looks for it, and one
+    // that it does allow must not count as a lost answer.
+    [Fact]
+    public void OnlyTheCallsWhoseContractSaysSoMayAnswerNone()
+    {
+        var contracts = CallTestHost.GroupContracts.Concat(CallTestHost.DirectoryContracts);
+        var expected = contracts
+            .SelectMany(contract => contract.GetMethods())
+            .Where(CallTestHost.MayAnswerNone)
+            .Select(method => $"{method.DeclaringType!.Name}/{method.Name}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, AllCalls()
+            .Where(call => call.MayAnswerNone)
+            .Select(call => $"{call.Contract}/{call.Method}")
+            .Order(StringComparer.Ordinal));
+    }
+
+    // ServiceEndpointHandler reads the rule from the request, so one that is missing there would
+    // repeat a join or never repeat a read.
+    [Fact]
+    public async Task EveryRequestCarriesTheRuleOfItsCall()
+    {
+        await using var host = await CallTestHost.StartAsync();
+        var requests = new RecordingHandler();
+        var group = host.CreateGroupClient(handler: requests);
+        var directory = host.CreateDirectoryClient(requests);
+
+        foreach (var (method, client) in Methods(group, directory))
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => CallAsync(method, client, ArgumentsFor(method)));
+        }
+
+        Assert.Equal(
+            AllCalls().Select(call => (call.Path, call.Rule)).OrderBy(call => call.Path, StringComparer.Ordinal),
+            requests.Seen.OrderBy(call => call.Path, StringComparer.Ordinal));
+    }
+
     [Fact]
     public void EveryCallOutlivesASlowConnectionToOneProcess()
     {
@@ -60,36 +101,57 @@ public sealed class ServiceCallDefinitionTests
         var group = host.CreateGroupClient();
         var directory = host.CreateDirectoryClient();
 
-        foreach (var contract in CallTestHost.GroupContracts.Concat(CallTestHost.DirectoryContracts))
+        foreach (var (method, client) in Methods(group, directory))
         {
-            object client = CallTestHost.GroupContracts.Contains(contract) ? group : directory;
-            foreach (var method in contract.GetMethods())
-            {
-                host.Received.Clear();
-                await (Task)method.Invoke(client, method.GetParameters().Select(ArgumentFor).ToArray())!;
+            var arguments = ArgumentsFor(method);
+            host.Received.Clear();
+            await CallAsync(method, client, arguments);
 
-                var received = Assert.Single(host.Received);
-                Assert.Equal($"{contract.Name}.{method.Name}", $"{received.Method.DeclaringType!.Name}.{received.Method.Name}");
-            }
+            var received = Assert.Single(host.Received);
+            var name = $"{method.DeclaringType!.Name}.{method.Name}";
+            Assert.Equal(name, $"{received.Method.DeclaringType!.Name}.{received.Method.Name}");
+            Assert.Equal($"{name} {Describe(method, arguments)}", $"{name} {Describe(method, received.Arguments)}");
         }
     }
 
+    private static IEnumerable<(MethodInfo Method, object Client)> Methods(GroupClient group, DirectoryClient directory)
+    {
+        return CallTestHost.GroupContracts.SelectMany(contract => contract.GetMethods()).Select(method => (method, (object)group))
+            .Concat(CallTestHost.DirectoryContracts.SelectMany(contract => contract.GetMethods()).Select(method => (method, (object)directory)));
+    }
+
+    private static Task CallAsync(MethodInfo method, object client, object?[] arguments)
+    {
+        return (Task)method.Invoke(client, BindingFlags.DoNotWrapExceptions, null, arguments, null)!;
+    }
+
+    private static object?[] ArgumentsFor(MethodInfo method)
+    {
+        return method.GetParameters().Select(ArgumentFor).ToArray();
+    }
+
+    // Simple values differ, so two that change places are seen.
     private static object? ArgumentFor(ParameterInfo parameter)
     {
         var type = parameter.ParameterType;
-        if (type == typeof(string))
+        return type switch
         {
-            return CallTestHost.GroupId;
-        }
+            _ when type == typeof(string) => CallTestHost.GroupId,
+            _ when type == typeof(Guid) => Guid.NewGuid(),
+            _ when type == typeof(int) => Random.Shared.Next(1, int.MaxValue),
+            _ when type == typeof(long) => Random.Shared.NextInt64(1, long.MaxValue),
+            _ when type.IsInterface && type.GetGenericArguments() is [var element] && element == typeof(Guid) =>
+                new[] { Guid.NewGuid(), Guid.NewGuid() },
+            _ => CallTestHost.EmptyOf(type)
+        };
+    }
 
-        if (type.IsValueType)
-        {
-            return Activator.CreateInstance(type);
-        }
-
-        return type.IsInterface
-            ? Array.CreateInstance(type.GetGenericArguments()[0], 0)
-            : RuntimeHelpers.GetUninitializedObject(type);
+    private static string Describe(MethodInfo method, object?[] arguments)
+    {
+        return string.Join(", ", method.GetParameters()
+            .Where(parameter => parameter.ParameterType != typeof(CancellationToken))
+            .Select(parameter => JsonSerializer.Serialize(
+                arguments[parameter.Position], parameter.ParameterType, ServiceCalls.Json)));
     }
 
     private static IEnumerable<ServiceCall> AllCalls()
@@ -100,5 +162,16 @@ public sealed class ServiceCallDefinitionTests
     private static IEnumerable<ServiceCall> CallsOf(Type definitions)
     {
         return definitions.GetFields(BindingFlags.Public | BindingFlags.Static).Select(field => (ServiceCall)field.GetValue(null)!);
+    }
+
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public List<(string Path, RepeatRule Rule)> Seen { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Seen.Add((request.RequestUri!.AbsolutePath, request.GetRepeatRule()));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        }
     }
 }

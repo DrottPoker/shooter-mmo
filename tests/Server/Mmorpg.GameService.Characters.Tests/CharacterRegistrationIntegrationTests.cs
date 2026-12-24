@@ -11,6 +11,8 @@ public sealed class CharacterRegistrationIntegrationTests
 {
     private const int Characters = 2_500;
 
+    private static readonly OwnShardGroup Group = new(ShardGroups.First);
+
     [PostgresIntegrationFact]
     public async Task AFillThatStoppedHalfwayGoesOnAndKeepsTheEntriesThatExist()
     {
@@ -19,14 +21,14 @@ public sealed class CharacterRegistrationIntegrationTests
         var stopping = new StoppingDirectory(directory, batches: 1);
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            new CharacterRegistration(context.DataSource, stopping).SeedAsync(CancellationToken.None));
+            new CharacterRegistration(context.DataSource, stopping, Group).SeedAsync(CancellationToken.None));
 
         Assert.Equal(1_000, await EntriesAsync(context));
         Assert.Equal(0, await StepsAsync(context));
         await context.ExecuteAsync(
             "update account_characters set home_number = 7 where id = (select id from account_characters order by id limit 1);");
 
-        var registration = new CharacterRegistration(context.DataSource, directory);
+        var registration = new CharacterRegistration(context.DataSource, directory, Group);
         Assert.Single(await registration.PlanAsync(CancellationToken.None));
         Assert.Single(await registration.SeedAsync(CancellationToken.None));
 
@@ -44,7 +46,7 @@ public sealed class CharacterRegistrationIntegrationTests
         var directory = context.Services.GetRequiredService<IAccountDirectory>();
 
         await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
-            new CharacterRegistration(context.DataSource, directory).SeedAsync(CancellationToken.None)));
+            new CharacterRegistration(context.DataSource, directory, Group).SeedAsync(CancellationToken.None)));
 
         Assert.Equal(Characters, await EntriesAsync(context));
         Assert.Equal(0, await DifferencesAsync(context));
@@ -66,7 +68,7 @@ public sealed class CharacterRegistrationIntegrationTests
                 .Select(index => Character(player.Registration.AccountId, $"Hero {round} {index}"))
                 .ToArray();
             await Task.WhenAll(Enumerable.Range(0, 4)
-                .Select(_ => directory.RegisterCharactersAsync(characters, CancellationToken.None)));
+                .Select(_ => directory.RegisterCharactersAsync(ShardGroups.First, characters, CancellationToken.None)));
         }
 
         Assert.Equal(before + 1_000, await EntriesAsync(context));
@@ -81,10 +83,10 @@ public sealed class CharacterRegistrationIntegrationTests
         var first = Character(player.Registration.AccountId, "Same Hero");
         var second = Character(player.Registration.AccountId, "Same Hero");
         var before = await EntriesAsync(context);
-        await directory.RegisterCharactersAsync([first], CancellationToken.None);
+        await directory.RegisterCharactersAsync(ShardGroups.First, [first], CancellationToken.None);
 
         var stopped = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            directory.RegisterCharactersAsync([first, second], CancellationToken.None));
+            directory.RegisterCharactersAsync(ShardGroups.First, [first, second], CancellationToken.None));
 
         Assert.Contains(second.Id.ToString(), stopped.Message, StringComparison.Ordinal);
         Assert.Equal(before + 1, await EntriesAsync(context));
@@ -187,15 +189,17 @@ public sealed class CharacterRegistrationIntegrationTests
         private int remaining = batches;
 
         public Task RegisterCharactersAsync(
+            string groupId,
             IReadOnlyCollection<RegisteredCharacter> characters,
             CancellationToken cancellationToken)
         {
             return remaining-- > 0
-                ? inner.RegisterCharactersAsync(characters, cancellationToken)
+                ? inner.RegisterCharactersAsync(groupId, characters, cancellationToken)
                 : throw new OperationCanceledException("The process stops here.");
         }
 
         public Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+            string groupId,
             IReadOnlyCollection<Guid> accountIds,
             CancellationToken cancellationToken)
         {
@@ -203,6 +207,7 @@ public sealed class CharacterRegistrationIntegrationTests
         }
 
         public Task<IReadOnlyDictionary<Guid, string>> ReadUsernamesAsync(
+            string groupId,
             IReadOnlyCollection<Guid> accountIds,
             CancellationToken cancellationToken)
         {
@@ -210,6 +215,7 @@ public sealed class CharacterRegistrationIntegrationTests
         }
 
         public Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
+            string groupId,
             IReadOnlyCollection<PlayingLogin> logins,
             CancellationToken cancellationToken)
         {
@@ -222,6 +228,7 @@ public sealed class CharacterRegistrationIntegrationTests
         }
 
         public Task ReportPreviewsAsync(
+            string groupId,
             IReadOnlyCollection<CharacterPreview> previews,
             CancellationToken cancellationToken)
         {

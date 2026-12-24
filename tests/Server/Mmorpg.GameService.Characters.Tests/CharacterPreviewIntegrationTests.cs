@@ -36,7 +36,9 @@ public sealed class CharacterPreviewIntegrationTests
         Assert.Equal("Integration Hero 9, Older Hero 4", await LevelsAsync(context));
     }
 
-    // Reports overtake each other, and one from a home that the character left comes late.
+    // Reports overtake each other, and one from a home that the character left comes late. So does
+    // one that comes before the directory knows the new home, which has its first preview from the
+    // move itself.
     [PostgresIntegrationFact]
     public async Task ThePreviewOfTheNewestHomeCountsAndOfOneHomeTheLatest()
     {
@@ -45,11 +47,16 @@ public sealed class CharacterPreviewIntegrationTests
         var directory = context.Services.GetRequiredService<IAccountDirectory>();
         var read = DateTime.UtcNow.AddMinutes(1);
 
+        var first = await LevelsAsync(context);
+        await ReportAsync(home: 2, read, level: 20);
+        Assert.Equal(first, await LevelsAsync(context));
+        await MoveHomeAsync(2);
         await ReportAsync(home: 2, read, level: 20);
         Assert.Equal("Integration Hero 20", await LevelsAsync(context));
         await ReportAsync(home: 2, read.AddSeconds(-1), level: 19);
         await ReportAsync(home: 1, read.AddSeconds(5), level: 30);
         Assert.Equal("Integration Hero 20", await LevelsAsync(context));
+        await MoveHomeAsync(3);
         await ReportAsync(home: 3, read.AddSeconds(-5), level: 21);
         Assert.Equal("Integration Hero 21", await LevelsAsync(context));
 
@@ -58,9 +65,15 @@ public sealed class CharacterPreviewIntegrationTests
         await ReportAsync(home: 3, read.AddSeconds(15), level: 22);
         Assert.Equal("Integration Hero 21", await LevelsAsync(context));
 
+        Task MoveHomeAsync(int home)
+        {
+            return context.ExecuteAsync($"update account_characters set home_number = {home};");
+        }
+
         Task ReportAsync(long home, DateTime readAt, int level)
         {
             return directory.ReportPreviewsAsync(
+                ShardGroups.First,
                 [new CharacterPreview(player.Character.Id, home, readAt, 0, level, "human_male", [], false, [])],
                 CancellationToken.None);
         }
