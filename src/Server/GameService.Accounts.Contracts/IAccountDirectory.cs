@@ -46,8 +46,8 @@ public interface IAccountDirectory
         IReadOnlyCollection<PlayingLogin> logins,
         CancellationToken cancellationToken);
 
-    // Keeps an entry for each character that has none, with this group as its home. An entry that
-    // exists stays as it is.
+    // Keeps an entry for each character from before the directory that has none, with this group as
+    // its home. An entry that exists stays as it is. Only the first group has such characters.
     Task RegisterCharactersAsync(
         string groupId,
         IReadOnlyCollection<RegisteredCharacter> characters,

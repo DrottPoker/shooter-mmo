@@ -80,7 +80,10 @@ internal sealed class OpeningCheck(
             new OpeningRun(await databases.ReadAsync(cancellationToken), Corrects: false), cancellationToken);
     }
 
-    // The items come after the characters, because a character brings its items.
+    // The logins and the items are right only when every character and every play is where it belongs.
+    // The login of a play that the directory could not take in yet looks as if nobody used it, and a
+    // character that its group could not set aside yet must keep its items, because what it had is
+    // compared with what it arrived with. So they wait for the run that finds no such problem.
     private async Task<IReadOnlyList<string>> RunAsync(OpeningRun run, CancellationToken cancellationToken)
     {
         try
@@ -88,9 +91,13 @@ internal sealed class OpeningCheck(
             await plays.EndInClosedGroupsAsync(run, cancellationToken);
             await characters.RunAsync(run, cancellationToken);
             await plays.CompareAsync(run, cancellationToken);
-            await logins.RunAsync(run, cancellationToken);
-            await facts.RunAsync(run, cancellationToken);
-            await items.RunAsync(run, cancellationToken);
+            if (!run.Corrects || run.Problems.Count == 0)
+            {
+                await logins.RunAsync(run, cancellationToken);
+                await facts.RunAsync(run, cancellationToken);
+                await items.RunAsync(run, cancellationToken);
+            }
+
             await plays.EndHeldAsync(run, cancellationToken);
         }
         catch (ShardGroupUnavailableException exception)

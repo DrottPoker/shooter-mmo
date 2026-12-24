@@ -261,8 +261,9 @@ of plays, moves and the opening check already run over it.
 - **A group reaches only its own players.** The directory answers about an
   account when one of its characters lives in the group or has an open play
   there. A preview counts only for a character with that home, and a play that
-  the directory did not give to the group is taken only for one. Anything else
-  that a group says changes nothing. The exception is
+  the directory did not give to the group is taken only for one. Only the first
+  group registers characters, those from before the directory. Anything else that
+  a group says changes nothing. The exception is
   [the login of a request](#the-login-of-a-request-to-a-group), whose token is the
   proof: every group may ask whose it is, and the question counts as activity of
   the login. `OwnShardGroup` holds the id of the group that the service is.
@@ -663,7 +664,10 @@ move read the table in their own transaction, and the check begins by locking
 **What it does.** `OpeningCheck.RunAsync` goes over everything once and corrects,
 then goes over everything again with the same code and corrects nothing. It opens
 the databases only when the second pass finds nothing. It may stop anywhere, run
-again, and run in two processes at once.
+again, and run in two processes at once. While a character or a play is not yet
+where it belongs, the first pass leaves the logins, the facts and the items as they
+are: it would take the login of a player that the directory does not know yet for
+an idle one, and take the items from a character before they were compared.
 
 Each closing has an id, and a database that is closed again gets a new one. The
 check reads something, asks whether the same closings still stand, and only then
@@ -712,6 +716,9 @@ whether it is over:
 - A group, or the session cache in Redis, does not answer.
 - Players are still in a closed group, or a held character is still in a World.
   They leave when their sessions run out.
+- A character plays in an open group, and the directory still has its older home,
+  because the closed group there has not let it go. The player stays in the World
+  and keeps the login.
 - A database was closed again meanwhile.
 - One character has the same home number in two groups, an older home is in a group
   that nobody closed, or one item has the same count in two groups. No lost seconds
