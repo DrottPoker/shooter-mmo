@@ -227,6 +227,42 @@ public sealed class GameServiceDatabaseCommandTests
             await context.ExecuteScalarStringAsync("select revision from quest_catalogs where catalog_id = 'core';"));
     }
 
+    // A connection string that names the database of DirectoryService. Its history has none of this
+    // service's migrations, so it is not the database of a newer release either.
+    [PostgresIntegrationFact]
+    public async Task TheDatabaseOfAnotherServiceIsRefusedBeforeAnythingChanges()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(initializeDatabase: false);
+        await context.ExecuteAsync(
+            """
+            create table schema_migrations (id text primary key, applied_at timestamptz not null default now());
+            insert into schema_migrations (id) values ('202612260900_directory_baseline');
+            """);
+
+        var migrate = await RunAsync(context, ServiceDatabaseCommand.Migrate);
+        var plan = await RunAsync(context, ServiceDatabaseCommand.Plan);
+        var starts = new List<string>();
+        foreach (var runsMigrations in new[] { true, false })
+        {
+            starts.Add((await Assert.ThrowsAsync<DatabaseOfAnotherServiceException>(
+                () => context.DatabaseInitializer.PrepareForStartAsync(
+                    runsMigrations, new RecordingLogger(), CancellationToken.None))).Message);
+        }
+
+        var auditError = new StringWriter();
+        Assert.Equal(2, await ServiceDatabaseCommandLine.RunAsync(
+            ServiceDatabaseCommand.Audit, context.Services, new StringWriter(), auditError, CancellationToken.None));
+        Assert.Equal((1, "", 1, ""), (migrate.ExitCode, migrate.Output, plan.ExitCode, plan.Output));
+        Assert.All([migrate.Error, plan.Error, auditError.ToString(), .. starts], refusal =>
+        {
+            Assert.Contains("ConnectionStrings:Postgres belongs to another service", refusal, StringComparison.Ordinal);
+            Assert.Contains("GameService has none of them", refusal, StringComparison.Ordinal);
+            Assert.DoesNotContain("Password", refusal, StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from pg_tables where schemaname = 'public';"));
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from schema_migrations;"));
+    }
+
     // Two releases migrate at once: the older build must not seed after the newer one finished.
     // A migrate-and-seed holds the operation lock, so the older build waits for the newer release
     // and then reads its ids, instead of deciding from a read it made before.

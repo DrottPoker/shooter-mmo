@@ -1,4 +1,5 @@
 using Mmorpg.DirectoryService.Commands;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 
@@ -38,6 +39,10 @@ public sealed class DirectoryCommandTests
     [InlineData("--urls http://127.0.0.1:5000")]
     [InlineData("/urls http://127.0.0.1:5000")]
     [InlineData("urls=http://127.0.0.1:5000")]
+    [InlineData("--Audit:Enabled=false")]
+    [InlineData("--Audit:Enabled false --urls http://127.0.0.1:5000")]
+    [InlineData("--environment audit")]
+    [InlineData("/environment close")]
     public void SettingsStartTheService(string line)
     {
         var args = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -72,6 +77,28 @@ public sealed class DirectoryCommandTests
         Assert.DoesNotContain("hidden-word", refusal.Message, StringComparison.Ordinal);
     }
 
+    // The service would start with these, and open or migrate what somebody wanted to close or see.
+    [Theory]
+    [InlineData("--close directory", "close")]
+    [InlineData("--plan import", "plan")]
+    [InlineData("-opening-check", "opening-check")]
+    [InlineData("/holds", "holds")]
+    [InlineData("--Migrate=true", "Migrate")]
+    [InlineData("audit=hidden-word", "audit")]
+    [InlineData("--urls http://127.0.0.1:5000 --import", "import")]
+    [InlineData("--urls=http://127.0.0.1:5000 close directory", "close")]
+    [InlineData("-x chat-mute", "chat-mute")]
+    [InlineData("---release-character", "release-character")]
+    [InlineData("--chat-unmute", "chat-unmute")]
+    public void ACommandThatIsWrittenLikeASettingIsRefused(string line, string word)
+    {
+        var refusal = Assert.Throws<DirectoryCommandLineException>(() => DirectoryCommandLine.Parse(line.Split(' ')));
+
+        Assert.StartsWith($"'{word}' is no setting.", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("close <name>...", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden-word", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ANoteOfOnlySpaceIsNoNote()
     {
@@ -94,6 +121,46 @@ public sealed class DirectoryCommandTests
         Assert.Contains("202612260910_directory_imports", plan.Output, StringComparison.Ordinal);
         Assert.NotEqual("0", await directory.DataSource.ReadTextAsync(tables));
         Assert.Equal(0, (await directory.RunAsync("holds")).ExitCode);
+    }
+
+    // A connection string that names the game's database. A start with migrations would fill it with
+    // the directory's tables.
+    [PostgresIntegrationFact]
+    public async Task TheDatabaseOfAGameIsRefusedBeforeAnythingChanges()
+    {
+        await using var game = await PostgresIntegrationTestContext.CreateAsync(
+            SplitGameService.GroupTemplate, configuration => configuration, _ => { });
+        const string state = """
+            select string_agg(relname::text, ',' order by oid)
+                || (select string_agg(id || applied_at, ',' order by id) from schema_migrations)
+            from pg_class;
+            """;
+        var before = await game.DataSource.ReadTextAsync(state);
+
+        foreach (var runsMigrations in new[] { "true", "false" })
+        {
+            await using var directory = await DirectoryTestService.CreateAsync(new()
+            {
+                ["ConnectionStrings:Postgres"] = game.ConnectionString,
+                ["Database:RunMigrationsOnStartup"] = runsMigrations
+            });
+            var start = await Assert.ThrowsAsync<DatabaseOfAnotherServiceException>(directory.StartAsync);
+            List<string> refusals = [start.Message];
+            foreach (var line in new[] { "migrate", "migrate --plan", "holds", "close directory" })
+            {
+                var (exitCode, output, error) = await directory.RunAsync(line.Split(' '));
+                Assert.Equal((1, ""), (exitCode, output));
+                refusals.Add(error);
+            }
+
+            Assert.All(refusals, refusal =>
+            {
+                Assert.Contains("ConnectionStrings:Postgres belongs to another service", refusal, StringComparison.Ordinal);
+                Assert.DoesNotContain("Password", refusal, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        Assert.Equal(before, await game.DataSource.ReadTextAsync(state));
     }
 
     [PostgresIntegrationFact]
@@ -207,6 +274,67 @@ public sealed class DirectoryCommandTests
         Assert.Contains("The databases stay closed.", check.Output, StringComparison.Ordinal);
         Assert.Contains("Findings: ", audit.Output, StringComparison.Ordinal);
         Assert.Equal("directory", await directory.DataSource.ReadTextAsync("select name from closed_databases;"));
+    }
+
+    // Everything that names a Shard Group in the directory's database, with one that the settings lack.
+    // The group that they have answers, so nothing else keeps the databases closed.
+    [PostgresIntegrationFact]
+    public async Task AGroupThatTheSettingsLackStopsTheCheckBeforeItDoesAnything()
+    {
+        await using var group = await TestShardGroup.StartAsync();
+        await using var directory = await DirectoryTestService.CreateAsync(group.DirectorySettings);
+        await directory.StartAsync();
+        await group.ReportToAsync(directory);
+        await directory.DataSource.ExecuteAsync(
+            $"""
+            insert into accounts (id, email, normalized_email, username, normalized_username, password_hash)
+            values ('{Source}', 'a', 'a', 'a', 'a', 'a');
+            """);
+        const string character = $"""
+            insert into account_characters (id, account_id, name, normalized_name, home_group, home_number)
+            values ('{Character}', '{Source}', 'Hero', 'HERO',
+            """;
+        (string Names, string Setup)[] cases =
+        [
+            ("group-2", "insert into closed_databases (name) values ('group-2');"),
+            ("group-2", $"{character} 'group-2', 1);"),
+            ("group-2", $"{character} null, 0); insert into character_moves (id, character_id, from_number, to_group, to_number) values (gen_random_uuid(), '{Character}', 0, 'group-2', 1);"),
+            ("group-2", $"{character} null, 0); insert into character_moves (id, character_id, from_group, from_number, to_group, to_number) values (gen_random_uuid(), '{Character}', 'group-2', 1, 'group-1', 2);"),
+            ("group-2", $"{character} null, 0); insert into account_plays (id, account_id, character_id, group_id, shard_id, attempt) values (gen_random_uuid(), '{Source}', '{Character}', 'group-2', 'another-shard', 1);"),
+            ("group-2 group-3", "insert into shard_group_contacts (group_id, heard_at) values ('group-3', now()), ('group-2', now());")
+        ];
+
+        foreach (var (names, setup) in cases)
+        {
+            await directory.DataSource.ExecuteAsync(
+                "delete from account_characters; delete from closed_databases; delete from shard_group_contacts where group_id <> 'group-1';"
+                + "insert into closed_databases (name) values ('directory');" + setup);
+            var before = await ReadAsync(directory);
+
+            var audit = await directory.RunAsync("opening-check", "--audit");
+            var check = await directory.RunAsync("opening-check");
+
+            Assert.Equal((1, 1, ""), (audit.ExitCode, check.ExitCode, check.Error));
+            var expected = string.Concat(names.Split(' ').Select(name =>
+                $"The directory's database names the Shard Group {name}, and the settings of this service do not, so nothing was checked."
+                    + Environment.NewLine));
+            Assert.Equal(expected + $"Findings: {names.Split(' ').Length}" + Environment.NewLine, audit.Output);
+            Assert.StartsWith(expected + "The databases stay closed.", check.Output, StringComparison.Ordinal);
+            Assert.Equal(before, await ReadAsync(directory));
+            Assert.Equal("0", await directory.DataSource.ReadTextAsync("select count(*)::text from character_holds;"));
+        }
+    }
+
+    private static Task<string[]> ReadAsync(DirectoryTestService directory)
+    {
+        return directory.DataSource.ReadTextsAsync(
+            """
+            select 'closed ' || closed::text from closed_databases closed
+            union all select 'character ' || entry::text from account_characters entry
+            union all select 'move ' || move::text from character_moves move
+            union all select 'play ' || play::text from account_plays play
+            order by 1;
+            """);
     }
 
     [PostgresIntegrationFact]

@@ -20,6 +20,9 @@ namespace Mmorpg.GameService.Platform.Database;
 // Other processes of the service may be running meanwhile, of this release or of the one before that
 // this one replaces a process at a time. What they cannot go on with is refused before anything is
 // applied, as ServicePeers decides.
+//
+// Every path first refuses the database of another service, before it applies, seeds or reads
+// anything else there.
 public sealed class ServiceDatabaseInitializer(
     ServiceSchema schema,
     DatabaseMigrationRunner migrationRunner,
@@ -70,9 +73,9 @@ public sealed class ServiceDatabaseInitializer(
         try
         {
             await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
-            await peers.EnsureMayRunBesideAsync(FindWorkerDifferencesAsync, cancellationToken);
-            var migrationPlan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
+            var migrationPlan = await PlanMigrationsAsync(cancellationToken);
             unknown = migrationPlan.Unknown;
+            await peers.EnsureMayRunBesideAsync(FindWorkerDifferencesAsync, cancellationToken);
             plan = await PlanSeedersAsync(migrationPlan, cancellationToken);
         }
         catch (NpgsqlException exception)
@@ -145,6 +148,7 @@ public sealed class ServiceDatabaseInitializer(
         CancellationToken cancellationToken)
     {
         await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
+        await PlanMigrationsAsync(cancellationToken);
         await peers.EnsureMayRunBesideAsync(PlanCatalogChangesAsync, cancellationToken);
         var run = refuseWhenAhead
             ? await migrationRunner.ApplyUnlessAheadAsync(schema.Migrations, cancellationToken)
@@ -183,13 +187,22 @@ public sealed class ServiceDatabaseInitializer(
 
     private async Task<ServiceDatabaseChanges> PlanAsync(bool refuseWhenAhead, CancellationToken cancellationToken)
     {
-        var migrationPlan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
+        var migrationPlan = await PlanMigrationsAsync(cancellationToken);
         if (refuseWhenAhead && migrationPlan.IsAhead)
         {
             throw new DatabaseAheadOfBuildException(migrationPlan.Unknown);
         }
 
         return await PlanSeedersAsync(migrationPlan, cancellationToken);
+    }
+
+    // A database that is ahead of this build has recorded the migrations of this build too.
+    private async Task<MigrationPlan> PlanMigrationsAsync(CancellationToken cancellationToken)
+    {
+        var plan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
+        return plan.IsAhead && plan.Pending.Count == schema.Migrations.Count
+            ? throw new DatabaseOfAnotherServiceException(options.Service)
+            : plan;
     }
 
     private async Task<ServiceDatabaseChanges> PlanSeedersAsync(

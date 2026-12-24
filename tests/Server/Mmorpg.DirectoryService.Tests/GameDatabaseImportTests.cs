@@ -12,10 +12,18 @@ namespace Mmorpg.DirectoryService.Tests;
 // The import command on the database of a GameService and an empty directory.
 public sealed class GameDatabaseImportTests
 {
-    // The first of the tables that move aside. A table with its name in the way stops an import between
-    // its two commits.
-    private const string BlockTheMove = "create schema moved_to_directory; create table moved_to_directory.accounts (id int);";
-    private const string UnblockTheMove = "drop schema moved_to_directory cascade;";
+    // Moving the last sequence aside arms a trigger that fails when the game commits. By then the
+    // directory has committed.
+    private const string BlockTheCommitOfTheGame = """
+        create schema stopped;
+        create table stopped.commits (id int);
+        create function stopped.refuse() returns trigger language plpgsql as $$ begin raise exception 'stopped by the test'; end $$;
+        create constraint trigger refuse after insert on stopped.commits deferrable initially deferred
+            for each row execute function stopped.refuse();
+        create function stopped.arm() returns event_trigger language plpgsql as $$ begin insert into stopped.commits values (1); end $$;
+        create event trigger stop_the_commit on ddl_command_end when tag in ('ALTER SEQUENCE') execute function stopped.arm();
+        """;
+    private const string UnblockTheCommitOfTheGame = "drop event trigger stop_the_commit; drop schema stopped cascade;";
 
     // Fails at the last table, when every other one is copied.
     private const string BlockTheCopy = """
@@ -66,21 +74,29 @@ public sealed class GameDatabaseImportTests
 
         Assert.Equal((0, ""), (exitCode, error));
         Assert.Contains("nothing to import", output, StringComparison.Ordinal);
+        Assert.Equal(0, (await directory.RunAsync("import", "--plan")).ExitCode);
         Assert.Equal(before, await ReadEverythingAsync(game, directory));
+
+        // GameService's next migration drops the old tables, and the directory still knows the game.
+        await game.ExecuteAsync($"drop schema {GameDatabaseImport.MovedSchema} cascade;");
+        Assert.Equal(0, (await directory.RunAsync("import")).ExitCode);
+        await using var other = await DirectoryForAsync(game);
+        await AssertRefusedAsync(game, other, "this directory has taken nothing in from it");
     }
 
+    // An operator who names the wrong database must not hear that everything is done.
     [PostgresIntegrationFact]
-    public async Task ADatabaseOfAGroupHasNothingToImport()
+    public async Task ADatabaseWithoutTheTablesOfTheDirectoryIsRefused()
     {
         await using var game = await PostgresIntegrationTestContext.CreateAsync(
             SplitGameService.GroupTemplate, configuration => configuration, _ => { });
         await using var directory = await DirectoryForAsync(game);
 
-        var (exitCode, output, _) = await directory.RunAsync("import");
+        await AssertRefusedAsync(game, directory, "this directory has taken nothing in from it");
+        var plan = await directory.RunAsync("import", "--plan");
 
-        Assert.Equal(0, exitCode);
-        Assert.Contains("nothing to import", output, StringComparison.Ordinal);
-        Assert.Equal("0", await directory.DataSource.ReadTextAsync("select count(*)::text from directory_imports;"));
+        Assert.Equal((1, ""), (plan.ExitCode, plan.Output));
+        Assert.Contains("this directory has taken nothing in from it", plan.Error, StringComparison.Ordinal);
     }
 
     // A game that never ran the release that gave every character its entry.
@@ -136,6 +152,78 @@ public sealed class GameDatabaseImportTests
         await directory.DataSource.ExecuteAsync(UnblockTheCopy);
         Assert.Equal(before, await ReadEverythingAsync(game, directory));
         await AssertImportsAsync(game, directory);
+    }
+
+    // The sequence is the last thing that moves aside, and somebody still reads it.
+    [PostgresIntegrationFact]
+    public async Task AMoveThatHasToWaitLeavesBothSidesAsTheyWere()
+    {
+        await using var game = await GameWithEveryTableAsync();
+        await using var directory = await DirectoryForAsync(game);
+        await using var connection = await ConnectAsync(game.ConnectionString, "somebody");
+        await using (var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await using var command = new NpgsqlCommand(
+                "select last_value from account_facts_revisions;", connection, transaction);
+            await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+
+            await AssertRefusedAsync(game, directory, "somebody still uses the directory's tables or their sequences");
+        }
+
+        await AssertImportsAsync(game, directory);
+    }
+
+    // It owns every table, so nothing but the new schema is out of its reach.
+    [PostgresIntegrationFact]
+    public async Task ARoleThatMayNotCreateASchemaIsRefusedBeforeAnythingIsCopied()
+    {
+        await using var game = await GameWithEveryTableAsync();
+        var role = $"import_{Guid.NewGuid():N}";
+        await game.ExecuteAsync(
+            $"""
+            create role {role} login password '{role}';
+            grant usage on schema public to {role};
+            do $$
+            declare owned text;
+            begin
+                for owned in select format('%I', tablename) from pg_tables where schemaname = 'public' loop
+                    execute 'alter table ' || owned || ' owner to {role}';
+                end loop;
+            end $$;
+            alter sequence account_facts_revisions owner to {role};
+            """);
+        try
+        {
+            await using var directory = await DirectoryTestService.CreateAsync(new()
+            {
+                [ImportSettings.GameDatabaseKey] = new NpgsqlConnectionStringBuilder(game.ConnectionString)
+                {
+                    Username = role,
+                    Password = role
+                }.ConnectionString
+            });
+
+            await AssertRefusedAsync(game, directory, "may not create a schema in the game database");
+            var plan = await directory.RunAsync("import", "--plan");
+
+            Assert.Equal((1, ""), (plan.ExitCode, plan.Output));
+            Assert.Contains("may not create a schema", plan.Error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await game.ExecuteAsync($"reassign owned by {role} to current_user; drop owned by {role}; drop role {role};");
+        }
+    }
+
+    // The next part takes these tables out of GameService's history. It then changes this test to the
+    // migration before the one that does.
+    [Fact]
+    public void TheLastSharedMigrationIsTheLastOneOfTheGame()
+    {
+        using var game = GameServiceTestComposition.BuildServiceProvider(NpgsqlDataSource.Create("Host=127.0.0.1"));
+
+        Assert.Equal(
+            GameDatabaseImport.LastSharedMigration, game.GetRequiredService<ServiceSchema>().Migrations[^1].Id);
     }
 
     // The directory has every row and the game still has its tables. The entries that the import made
@@ -394,9 +482,11 @@ public sealed class GameDatabaseImportTests
 
     private static async Task StopBetweenTheCommitsAsync(PostgresIntegrationTestContext game, DirectoryTestService directory)
     {
-        await game.ExecuteAsync(BlockTheMove);
-        Assert.Equal(1, (await directory.RunAsync("import")).ExitCode);
-        await game.ExecuteAsync(UnblockTheMove);
+        await game.ExecuteAsync(BlockTheCommitOfTheGame);
+        var (exitCode, _, error) = await directory.RunAsync("import");
+        Assert.Equal(1, exitCode);
+        Assert.Contains("stopped by the test", error, StringComparison.Ordinal);
+        await game.ExecuteAsync(UnblockTheCommitOfTheGame);
         Assert.Equal("1", await directory.DataSource.ReadTextAsync("select count(*)::text from directory_imports;"));
         Assert.Equal(GameDatabaseImport.Tables.Order(StringComparer.Ordinal), await RemainingAsync(game));
     }

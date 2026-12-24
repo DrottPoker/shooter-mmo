@@ -50,6 +50,8 @@ internal sealed class ShardGroupSettings(
                 $"{Section}:<groupId>:{ServiceAddressesKey} and {SecretSection}:<groupId> must name at least one Shard Group.");
         }
 
+        ValidateSecretsDiffer(secrets, errors);
+
         return [.. ids.Select(id =>
         {
             ValidateId(id, errors);
@@ -73,6 +75,20 @@ internal sealed class ShardGroupSettings(
         }
     }
 
+    // The secret is all that tells one group from another, so with a shared one a group could speak
+    // for another.
+    private static void ValidateSecretsDiffer(Dictionary<string, string?> secrets, ICollection<string> errors)
+    {
+        foreach (var shared in secrets
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Value))
+            .GroupBy(entry => entry.Value, StringComparer.Ordinal)
+            .Where(entries => entries.Count() > 1))
+        {
+            var keys = shared.Select(entry => $"{SecretSection}:{entry.Key}").Order(StringComparer.Ordinal);
+            errors.Add($"{string.Join(" and ", keys)} have the same secret. Every Shard Group needs one of its own.");
+        }
+    }
+
     private static string ReadSecret(
         string id,
         Dictionary<string, string?> secrets,
@@ -87,6 +103,11 @@ internal sealed class ShardGroupSettings(
         else if (string.IsNullOrWhiteSpace(secret) || secret.Length < MinimumSecretLength)
         {
             errors.Add($"{key} must be at least {MinimumSecretLength} characters.");
+        }
+        else if (secret.Any(character => character is < '!' or > '~'))
+        {
+            // It is sent in a header, which takes nothing else.
+            errors.Add($"{key} may hold only printable ASCII characters without white space.");
         }
         else if (ConfigurationValidation.IsPlaceholderSecret(secret))
         {

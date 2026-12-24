@@ -35,6 +35,21 @@ internal static class DirectoryCommandLine
         "chat-mute <account-id> <positive-minutes> <reason_code>",
         "chat-unmute <account-id>");
 
+    // The words that no setting has as its whole key.
+    private static readonly string[] CommandWords =
+    [
+        ServiceDatabaseCommandLine.MigrateVerb,
+        "import",
+        "opening-check",
+        "close",
+        "holds",
+        "release-character",
+        "chat-mute",
+        "chat-unmute",
+        "plan",
+        "audit"
+    ];
+
     // The command that the first argument names, or none, and the arguments for the configuration.
     // Only migrate and a start take those, so a word of another command is never read as a setting.
     // A first word that names no command is refused, because the service would start instead.
@@ -83,7 +98,10 @@ internal static class DirectoryCommandLine
             case [var word, ..] when !IsConfiguration(word):
                 throw new DirectoryCommandLineException($"DirectoryService has no command '{word}'. {AllUsages}");
             default:
-                return (null, args);
+                return FindCommandWord(args) is { } commandWord
+                    ? throw new DirectoryCommandLineException(
+                        $"'{commandWord}' is no setting. A command is the first word and has no dash. {AllUsages}")
+                    : (null, args);
         }
     }
 
@@ -161,6 +179,29 @@ internal static class DirectoryCommandLine
     private static bool IsConfiguration(string argument)
     {
         return argument.StartsWith('-') || argument.StartsWith('/') || argument.Contains('=', StringComparison.Ordinal);
+    }
+
+    // A command that is written like a setting, such as --close or --plan. The configuration
+    // takes it for a key that nobody reads, so the service would start instead.
+    private static string? FindCommandWord(IReadOnlyList<string> args)
+    {
+        for (var index = 0; index < args.Count; index++)
+        {
+            var key = args[index].TrimStart('-', '/').Split('=')[0];
+            if (CommandWords.Contains(key, StringComparer.OrdinalIgnoreCase))
+            {
+                return key;
+            }
+
+            // The configuration reads the next argument as the value.
+            if ((args[index].StartsWith("--", StringComparison.Ordinal) || args[index].StartsWith('/'))
+                && !args[index].Contains('=', StringComparison.Ordinal))
+            {
+                index++;
+            }
+        }
+
+        return null;
     }
 
     private static DirectoryCommandLineException Refused(string verb, string usage)

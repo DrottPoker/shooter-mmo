@@ -11,9 +11,11 @@ internal sealed record ImportReport(IReadOnlyList<string> Lines, string? Refusal
 
 // Takes the directory's tables of a game from before the directory had a database of its own, once,
 // while the game is stopped, as docs/GAME_SERVICE_MODULES.md describes under The Import Of A Game. It
-// copies every row in one transaction, compares both sides, commits, and then moves the old tables
-// out of GameService's way. It may stop anywhere and run again: a copy that was committed is known by
-// its row in directory_imports, and then it compares both sides once more and does the last step.
+// copies every row in a transaction of the directory, compares both sides, and moves the old tables
+// out of GameService's way in a transaction of the game. Only then does it commit, first the directory
+// and then the game, so whatever fails before leaves both as they were. It may stop anywhere and run
+// again: a copy that was committed is known by its row in directory_imports, and then it compares
+// both sides once more and moves the old tables.
 //
 // It holds the operation lock of the directory's database, so no DirectoryService starts and no
 // second import runs meanwhile.
@@ -89,7 +91,7 @@ internal sealed class GameDatabaseImport(
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
         {
-            return Refuse("somebody still uses the directory's tables in the game database. Stop the game first");
+            return Refuse("somebody still uses the directory's tables or their sequences in the game database. Stop the game first");
         }
     }
 
@@ -122,10 +124,15 @@ internal sealed class GameDatabaseImport(
         var earlier = await ReadImportAsync(target, transaction, cancellationToken);
         if (!await HasTableAsync(game, gameTransaction, "public.accounts", cancellationToken))
         {
-            return earlier != origin
-                && await HasTableAsync(game, gameTransaction, $"{MovedSchema}.accounts", cancellationToken)
-                    ? Refuse("the tables of this game were already taken in by a directory with another database")
-                    : new ImportReport(["The game database has no tables of the directory, so there is nothing to import."]);
+            // Only the directory that took this game in may say that it is done.
+            if (earlier == origin)
+            {
+                return new ImportReport(["This directory took in this game before, so there is nothing to import."]);
+            }
+
+            return Refuse(await HasTableAsync(game, gameTransaction, $"{MovedSchema}.accounts", cancellationToken)
+                ? "the tables of this game were already taken in by a directory with another database"
+                : "the game database has no tables of the directory, and this directory has taken nothing in from it");
         }
 
         if (await FindRefusalAsync(game, gameTransaction, cancellationToken) is { } refusal)
@@ -213,8 +220,10 @@ internal sealed class GameDatabaseImport(
             return new ImportReport(lines);
         }
 
+        await MoveAsideAsync(game, gameTransaction, cancellationToken);
         if (earlier is null)
         {
+            // No rollback takes a sequence back, so nothing that can wait or fail comes after them.
             foreach (var sequence in Sequences)
             {
                 await CopySequenceAsync(game, gameTransaction, target, transaction, sequence, cancellationToken);
@@ -228,14 +237,14 @@ internal sealed class GameDatabaseImport(
                 origin,
                 transaction,
                 cancellationToken: cancellationToken));
-            await transaction.CommitAsync(cancellationToken);
         }
         else
         {
             lines.Insert(0, "An earlier import copied every row, and both sides are still the same.");
         }
 
-        await MoveAsideAsync(game, gameTransaction, cancellationToken);
+        // Only a stop between the two commits leaves work for another run.
+        await transaction.CommitAsync(cancellationToken);
         await gameTransaction.CommitAsync(cancellationToken);
         lines.Add($"The old tables of the game database are in the schema {MovedSchema} until GameService's next migration drops them.");
         return new ImportReport(lines);
@@ -291,13 +300,24 @@ internal sealed class GameDatabaseImport(
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
-        return await game.ExecuteScalarAsync<bool>(new CommandDefinition(
+        if (!await game.ExecuteScalarAsync<bool>(new CommandDefinition(
             "select exists (select 1 from schema_migrations where id = @LastSharedMigration);",
             new { LastSharedMigration },
             transaction,
-            cancellationToken: cancellationToken))
-            ? await FindServicesAsync(game, transaction, cancellationToken)
-            : $"the game database is older than {LastSharedMigration}. Run GameService's migrate command first";
+            cancellationToken: cancellationToken)))
+        {
+            return $"the game database is older than {LastSharedMigration}. Run GameService's migrate command first";
+        }
+
+        if (!await game.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "select has_database_privilege(current_database(), 'create');",
+            transaction: transaction,
+            cancellationToken: cancellationToken)))
+        {
+            return "its role may not create a schema in the game database, and the old tables have to move to one";
+        }
+
+        return await FindServicesAsync(game, transaction, cancellationToken);
     }
 
     private static Task<bool> HasTableAsync(
@@ -503,6 +523,7 @@ internal sealed class GameDatabaseImport(
         }
     }
 
+    // The game's sequences have moved aside with their tables by now.
     private static async Task CopySequenceAsync(
         NpgsqlConnection game,
         NpgsqlTransaction gameTransaction,
@@ -512,7 +533,7 @@ internal sealed class GameDatabaseImport(
         CancellationToken cancellationToken)
     {
         var (lastValue, isCalled) = await game.QuerySingleAsync<(long LastValue, bool IsCalled)>(new CommandDefinition(
-            $"select last_value, is_called from {sequence};",
+            $"select last_value, is_called from {MovedSchema}.{sequence};",
             transaction: gameTransaction,
             cancellationToken: cancellationToken));
         await target.ExecuteAsync(new CommandDefinition(

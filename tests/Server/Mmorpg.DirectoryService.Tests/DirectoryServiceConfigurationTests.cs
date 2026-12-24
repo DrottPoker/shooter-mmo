@@ -19,7 +19,7 @@ public sealed class DirectoryServiceConfigurationTests
         settings["ServiceAuthentication:ShardGroups:group-2"] = Secret;
         settings["ShardGroups:group-2:ServiceAddresses"] = "http://10.0.0.1:5020; http://10.0.0.2:5020";
         settings["ShardGroups:group-2:PublicAddress"] = "/groups/group-2";
-        settings["ServiceAuthentication:ShardGroups:Group-3"] = Secret;
+        settings["ServiceAuthentication:ShardGroups:Group-3"] = Secret + "-3";
         settings["ShardGroups:Group-3:ServiceAddresses"] = "https://three.internal";
 
         var groups = DirectoryTestService.Load(settings).ShardGroups;
@@ -71,6 +71,49 @@ public sealed class DirectoryServiceConfigurationTests
     public void ASecretThatProtectsNothingIsRefusedWithoutItsValue(string? secret, string expected)
     {
         Assert.Contains(expected, RefusalWith(secret, (SecretKey, secret)), StringComparison.Ordinal);
+    }
+
+    // A header takes nothing else, so the service would start and never reach the group.
+    [Theory]
+    [InlineData(Secret + "\n")]
+    [InlineData(Secret + " ")]
+    [InlineData(" " + Secret)]
+    [InlineData(Secret + "\u007f")]
+    [InlineData(Secret + "\u00e5")]
+    public void ASecretThatCannotBeSentIsRefusedWithoutItsValue(string secret)
+    {
+        Assert.Contains(
+            $"- {SecretKey} may hold only printable ASCII characters without white space.",
+            RefusalWith(Secret, (SecretKey, secret)),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryPrintableCharacterMayBeInASecret()
+    {
+        var secret = string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(code => (char)code));
+
+        Assert.Equal(secret, LoadWith(SecretKey, secret).ShardGroups.Single().Secret);
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public void TwoGroupsNeverHaveTheSameSecret(string environment)
+    {
+        var settings = DirectoryTestService.Settings();
+        settings[SecretKey] = Secret;
+        settings["ServiceAuthentication:ShardGroups:group-2"] = Secret;
+        settings["ShardGroups:group-2:ServiceAddresses"] = "http://two";
+
+        var refusal = Assert.Throws<InvalidOperationException>(
+            () => DirectoryTestService.Load(settings, environment)).Message;
+
+        Assert.Contains(
+            $"- {SecretKey} and ServiceAuthentication:ShardGroups:group-2 have the same secret.",
+            refusal,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, refusal, StringComparison.Ordinal);
     }
 
     [Fact]

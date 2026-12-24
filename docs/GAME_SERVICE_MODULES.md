@@ -697,6 +697,13 @@ where it belongs, the first pass leaves the logins, the facts and the items as t
 are: it would take the login of a player that the directory does not know yet for
 an idle one, and take the items from a character before they were compared.
 
+A group that the settings lack is never asked, so all its characters would look lost.
+Each pass, and the audit, therefore first reads every group that the directory's
+database names: the closed ones, the homes of characters, the groups of moves and plays
+that have not ended, and every group that was ever heard from. When the settings lack one
+of them, the check names it and does nothing else: nothing is corrected, nobody is held
+and nothing opens.
+
 Each closing has an id, and a database that is closed again gets a new one. The
 check reads something, asks whether the same closings still stand, and only then
 corrects it. A correction that names what it saw, such as a home number, a move or
@@ -741,6 +748,7 @@ items there can be moved.
 **What stops the opening.** The check names each of these, and the next run finds
 whether it is over:
 
+- The settings lack a group that the directory's database names.
 - A group, or the session cache in Redis, does not answer.
 - Players are still in a closed group, or a held character is still in a World.
   They leave when their sessions run out.
@@ -894,7 +902,7 @@ lists every problem of every part and never shows a value. These keys are its ow
 
 | Key | Meaning |
 | --- | --- |
-| `ServiceAuthentication:ShardGroups:<groupId>` | The secret of the calls between the directory and the group, in both directions: at least 32 characters, no placeholder, and outside Development no secret that the repository publishes |
+| `ServiceAuthentication:ShardGroups:<groupId>` | The secret of the calls between the directory and the group, in both directions: at least 32 characters, no placeholder, and outside Development no secret that the repository publishes. It may hold only printable ASCII characters without white space, because it is sent in a header, and no two groups may have the same one, because it is all that tells them apart |
 | `ShardGroups:<groupId>:ServiceAddresses` | Where the processes of the group answer, separated by `;` |
 | `ShardGroups:<groupId>:PublicAddress` | Where players reach the group: an absolute HTTP or HTTPS URL without user, query and fragment, or a path that begins with exactly one `/`. Without it the group has the address that the client already uses |
 | `Import:GameDatabase` | The connection string of the game that the `import` command reads. Only that command needs it |
@@ -914,12 +922,13 @@ twin in this history, and `DirectorySchemaTests` fails without it.
 **Commands.** They run instead of the web host, with settings from `.env`, the
 environment and the `Config` files. Only `migrate` also takes settings as arguments, so
 no other command line can hold a secret. A wrong argument prints the usage and exits
-with 1. Every command but `migrate` refuses a database that is not current.
+with 1, and so does a command that is written like a setting, such as `--close directory`
+or `--plan import`, which would otherwise start the service. Every command but `migrate` refuses a database that is not current.
 
 | Command | What it does | Exit code |
 | --- | --- | --- |
 | `migrate`, `migrate --plan` | As [Running Migrations](#running-migrations) describes. There is nothing to seed | As there |
-| `import`, `import --plan` | [The import of a game](#the-import-of-a-game) | 0 when it is done or there was nothing to do, 1 when it was refused |
+| `import`, `import --plan` | [The import of a game](#the-import-of-a-game) | 0 when it is done, also when this directory took in the game before, and 1 when it was refused |
 | `close <name>...` | Closes `directory` or the groups with these ids | 0 |
 | `opening-check` | Runs [the opening check](#the-opening-check) and prints every problem that is left | 0 when the databases are open, 1 while they stay closed |
 | `opening-check --audit` | Prints what the check would find and changes nothing | 0 without findings, else 1 |
@@ -937,21 +946,26 @@ changes nothing.
 1. It refuses what it cannot take in: a game from before
    `202612251511_play_login_index`, a database that a service still uses, the
    directory's own database, a directory that has rows or took in another game, a game
-   that another directory took in, and tables that are not alike on both sides.
+   that another directory took in, a database without the directory's tables, a role that
+   may not create a schema in the game's database, and tables that are not alike on both
+   sides.
 2. It locks the tables in the game and gives a character from before the directory the
    entry that it is missing.
 3. It copies every table in one transaction, compares the number of rows and a hash over
-   them on both sides, sets the three sequences to where they stood, writes the game into
-   `directory_imports`, and commits.
+   them on both sides.
 4. It moves the old tables into the schema `moved_to_directory` of the game's database.
    They stay there for GameService's contract migration to drop. The tables of the
    group are not touched.
+5. It sets the three sequences to where they stood, writes the game into
+   `directory_imports`, and commits, first the directory and then the game.
 
-It may stop anywhere and run again. Before the commit of step 3 nothing has happened on
-either side. After it the next run finds the game in `directory_imports`, makes the entries
-of step 2 again, compares both sides once more and does step 4. It refuses when they differ,
-because then somebody played in between. When step 4 is done, the next run finds nothing to
-import.
+It may stop anywhere and run again. Whatever fails before the first commit, such as a lock
+that somebody holds in the game's database, leaves both databases as they were. Only a stop
+between the two commits leaves work: the next run finds the game in `directory_imports`,
+makes the entries of step 2 again, compares both sides once more and moves the old tables.
+It refuses when they differ, because then somebody played in between. After the second
+commit the next run says that this directory took the game in, also when the old tables are
+dropped.
 
 The way back is the backup from before the import, because a GameService that runs the
 directory itself finds no accounts in the game's database any more.
@@ -2221,6 +2235,12 @@ dash, and a near miss of the option, such as `--Plan`, `--plan=true`, or
 connects to anything, with one line that names the argument and the usage. A
 plan therefore never falls through to a migration.
 
+A database that has recorded migrations, and none of this service's own, belongs to another
+service, such as the game's database in the settings of DirectoryService. Every path of
+`ServiceDatabaseInitializer` refuses it before it applies, seeds or compares anything: a
+start with either setting, `migrate`, its plan, `audit`, and the commands of
+DirectoryService. The message names `ConnectionStrings:Postgres` and never its value.
+
 A database can be ahead of the build: it records migrations that the build does
 not contain, because a newer release migrated it. `migrate` and `migrate --plan`
 refuse it with exit code 1 and a message that names the unknown ids and says
@@ -2259,8 +2279,9 @@ checks, and that build would serve with the catalog it has. So a start waits for
 as long as a `migrate` runs, also when that builds an index concurrently.
 `migrate --plan` only reads and does not take the lock.
 
-The runner then reads the recorded ids, so a database without a pending
-migration sees one read. Each pending migration runs in its own transaction: it
+The initializer then reads the recorded ids to see whose database it is, and the runner
+reads them to see what is pending, so a database without a pending migration sees two
+reads. Each pending migration runs in its own transaction: it
 takes the transaction form of the advisory lock, then sets the transaction's
 `lock_timeout` to `Database:MigrationLockTimeoutMilliseconds`, checks that no
 other process recorded the migration meanwhile, runs its SQL with the command
