@@ -14,7 +14,7 @@ and the check before every push in
 
 | Project | Path | Covers |
 | --- | --- | --- |
-| `Mmorpg.Testing` | `Testing/Mmorpg.Testing` | Library: repository paths, the PostgreSQL and Redis fact attributes, a fake Redis that answers GameService's readiness probe, per-test databases copied from templates, golden files, trait names, and the metric names that the files in `observability` reference |
+| `Mmorpg.Testing` | `Testing/Mmorpg.Testing` | Library: repository paths, the PostgreSQL and Redis fact attributes, a fake Redis that answers DirectoryService's readiness probe, per-test databases copied from templates, golden files, trait names, and the metric names that the files in `observability` reference |
 | `Mmorpg.Testing.Content` | `Testing/Mmorpg.Testing.Content` | Library: item catalog, world actor, quest catalog, ability catalog, and collision world loaders that use the content tools |
 | `Mmorpg.GameService.Testing` | `Testing/Mmorpg.GameService.Testing` | Library, the GameService test kit: the PostgreSQL test context, the test composition and its offline variant, the API test hosts, services that issue policy and quest item commands as the system actor, the item scenario world, `EconomyAudit`, which runs the economy audit with every module's checks and which scenario tests end with, the traced item transaction service with its SQL trace recorder, and the GameService source map and assembly list |
 | `Mmorpg.Shared.Tests` | `Shared/Mmorpg.Shared.Tests` | GameProtocol, GameSimulation, WorldData, and the item catalog, world actor, quest catalog, and ability catalog compilers; links the Unity EditMode movement scenario, realtime protocol golden cases, and content hash coverage helper |
@@ -33,7 +33,7 @@ and the check before every push in
 | `Mmorpg.DirectoryService.Tests` | `Server/Mmorpg.DirectoryService.Tests` | The DirectoryService host: its configuration, routes and operator commands, the service on a real socket with a Shard Group on another, its database against the one that GameService's history makes, and the import of a game with a stop between any two of its commits |
 | `Mmorpg.SocialService.Tests` | `Server/Mmorpg.SocialService.Tests` | Account relations, filter acknowledgements, visibility, Shard invitations, private history and receipts, change exchange and check deadlines, bounded writers and [social load](../docs/STACK_STRESS_TESTING.md#private-message-workload) |
 | `Mmorpg.SimulationWorker.Tests` | `Server/Mmorpg.SimulationWorker.Tests` | SimulationWorker; socket and in-memory tests of `Mmorpg.SimulationWorker.Realtime` and their shared harness under `Realtime` |
-| `Mmorpg.Integration.Tests` | `Integration/Mmorpg.Integration.Tests` | Flows across GameService modules or across GameService and SimulationWorker, two GameService hosts on one database with calls that are cut off between them, the stall of Redis against the pool that the worker's heartbeat needs, the timing settings of both processes that must hold together, the load tool's checks that read GameService's database, the test output guard, and the test database isolation guard |
+| `Mmorpg.Integration.Tests` | `Integration/Mmorpg.Integration.Tests` | Flows across GameService modules or across GameService and SimulationWorker, DirectoryService and GameService as they run in a stack, two GameService hosts on one database with calls that are cut off between them, the stall of Redis against the pool that the worker's heartbeat needs, the timing settings of both processes that must hold together, the load tool's checks that read the databases of both services, the test output guard, and the test database isolation guard |
 | `Mmorpg.Tools.Tests` | `Tools/Mmorpg.Tools.Tests` | The tools in `tools`, through their public types |
 
 A project is a test project exactly when its name ends in `.Tests`. The folder
@@ -413,7 +413,7 @@ job counts as passed. Rename a job only together with that ruleset.
 `LiveStackPlayModeTests` in `src/Client/Assets/Tests/PlayMode/LiveStack` is the
 one client test that runs against the real local stack: the client's own
 `ApiClient` and `RealtimeSimulationClient` on the real LiteNetLib transport, a
-GameService, and the default SimulationWorker. `tools/Test-LiveStack.ps1` starts
+DirectoryService, a GameService, and the default SimulationWorker. `tools/Test-LiveStack.ps1` starts
 the stack, runs it, and stops the stack again, as
 [Run The Live Stack Test](../docs/LOCAL_DEVELOPMENT.md#run-the-live-stack-test)
 describes. Its one scenario asserts, step by step:

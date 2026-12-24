@@ -67,7 +67,7 @@ ActiveSimulationBots -- protected loopback HTTP --> GameService
 ActiveSimulationBots -------- LiteNetLib UDP ----> SimulationWorker
 Unity client ----------------- LiteNetLib UDP ----> SimulationWorker
 
-GameService and SimulationWorker: normal local processes
+DirectoryService, GameService and SimulationWorker: normal local processes
 PostgreSQL: topology and real players only
 Development bot identities, tickets, and sessions: GameService memory only
 ```
@@ -148,7 +148,7 @@ of `tools/ActiveSimulationBots/appsettings.json`:
 
 | Setting | Default | Allowed | Behavior |
 | --- | ---: | --- | --- |
-| `AuthorityUrl` | `http://127.0.0.1:5000` | Loopback HTTP URL | Real local GameService URL |
+| `AuthorityUrl` | `http://127.0.0.1:5020` | Loopback HTTP URL | Real local GameService URL |
 | `AuthoritySecret` | empty | At least 32 characters | Optional local override; prefer the ignored `.env` value of `ACTIVE_SIMULATION_BOTS_SECRET` |
 | `ShardId` | `local-shard-2` | Shard id | Shard requested for every bot: the stress arena. Use `local-shard-1` for a population spread over Development World 2 |
 | `MinimumActiveBots` | `300` | 0 to 10,000 | Lower bound for randomly selected population targets |
@@ -279,7 +279,7 @@ waits up to `ShutdownTimeoutSeconds`, prints its final status, and exits.
 No Unity scene, prefab, package, Inspector, or build-setting changes are
 required.
 
-1. Start GameService, the stress arena SimulationWorker, and ActiveSimulationBots
+1. Start DirectoryService, GameService, the stress arena SimulationWorker, and ActiveSimulationBots
    as described above.
 2. Open `src/Client` in Unity.
 3. Enter Play Mode from `Assets/Scenes/LoginMenu.unity`.

@@ -1676,7 +1676,7 @@ with fixed prices. The currency and vendor rules are in
 Implemented, except character deletion and changing a look in the game.
 
 - Accounts support multiple characters from the beginning. The MVP allows at
-  most 5 characters per account, a GameService setting.
+  most 5 characters per account, a DirectoryService setting.
 - Character data is persistent.
 - Each character owns its inventory, equipment, Bag custody, bank, Recovery
   Storage, currency, profession progress, quest state, and reputation state.

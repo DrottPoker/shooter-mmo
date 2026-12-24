@@ -17,7 +17,8 @@ find each location. For a playtest with many bots, use the
 
 ## How It Fits Together
 
-The Unity client connects to GameService for account and character data, to
+The Unity client connects to DirectoryService for its account, characters and the join, to
+GameService for items and content, to
 a SimulationWorker for play on a Shard and to SocialService for friends and
 private messages. Parties and Shard chat stay with the worker.
 [System Context](PROJECT_ARCHITECTURE.md#system-context) shows the connections
@@ -95,8 +96,8 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | Retention and scheduled maintenance | Provisional | Not measured at a table that holds 14 days of history: the soak judges two tables at four minutes of depth. Retention deletes and has no archive, and nothing covers vacuum for the history tables |
 | The economy audit: its checks, the scheduled run, the `audit` command, and its use in the load tool and the tests | Provisional | It reports discrepancies. Repair tools, admin screens and a history browser remain open. Conservation is checked only per retained operation and only for the operation kinds of Items |
 | Worker and GameService resilience: lease durations, heartbeats, and backpressure | Provisional | Reviewed with the findings fixed, but only one fault is measured: a GameService outage of 60 seconds at 100 players. At 500 players the generator fell behind, so the run does not count, and a PostgreSQL restart, a Redis stall, a worker kill with players, a partition, and a slow GameService have no scenario. A replaced runtime can evict its live replacement under gross clock skew, as [Architecture](PROJECT_ARCHITECTURE.md) describes |
-| [Several GameService processes](SERVICE_FEATURES.md#several-gameservice-processes) on one database: the choice of a process per call, the repeat rules, and the check beside running processes | Provisional | Measured with two processes on one machine. A machine that goes away is covered by tests of its parts, not by a run. |
-| [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) | Provisional | Runs in tests only. The live game still has accounts, logins and character names inside GameService. |
+| [Several GameService processes](SERVICE_FEATURES.md#several-processes-of-a-service) on one database: the choice of a process per call, the repeat rules, and the check beside running processes | Provisional | Measured with two processes on one machine. A machine that goes away is covered by tests of its parts, not by a run. |
+| [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) | Provisional | One Shard Group in every stack. Moves between groups and the opening check with several groups run in tests only. |
 | [World places and transitions](GAME_FEATURES.md#moving-between-places) | Provisional | Startup checks every arrival. Lighting still needs tuning, Examine lacks an opening name and client measurements count transitions as unexplained jumps. |
 | World actors, interaction, and capabilities | Provisional | |
 | [Day and night](GAME_FEATURES.md#day-and-night) | Provisional | One surface palette and cycle across Worlds. Weather and seasonal variation are outside this first version. |
@@ -120,7 +121,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | Monitoring, the client measurements, stress tools, the network impairment proxy, and bots | Provisional | |
 | [Server images, production-like stack and smoke test](DEPLOYMENT.md) | Provisional | Local topology and certificate authority. See [deployment gaps](DEPLOYMENT.md#not-there-yet). |
 | The game menu | Provisional | [Graphics](GAME_FEATURES.md#graphics) is the first functional Settings category |
-| The client's player build, its environments, and the build stamp | Provisional | Windows x64 with IL2CPP, one GameService address per environment and a local publication folder. Signing, installer and automatic updates remain open. The F2 Debug menu is available in release builds. |
+| The client's player build, its environments, and the build stamp | Provisional | Windows x64 with IL2CPP, one DirectoryService address per environment and a local publication folder. Signing, installer and automatic updates remain open. The F2 Debug menu is available in release builds. |
 | The panels named `Temporary` | Temporary | Move onto the UI kit |
 | The development Worlds | Temporary | Test maps, replaced by the first real World |
 | Missing item art fallback | Temporary | A grey cube when an item has no available icon |

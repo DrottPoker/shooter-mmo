@@ -96,7 +96,7 @@ run still records any crash or completed judgment. Keep service logs private.
 | `server.playing-500`, `-1000`, `-1500`, `-2000` | The reference mix spread over the World for 300 seconds | How far one worker is from its limit as its Shard fills to the connection ceiling |
 | `server.battle-500` | 500 fighters and 200 wolves on one field of 40 m | Whether everyone still moves smoothly when everyone sees everyone |
 | `server.login-burst-2000` | A full Shard logs in at the same moment | How long players wait after a restart |
-| `server.shards-5x2000`, `-10x2000` | The calls of 5 and 10 full Shards, 10,000 and 20,000 players, for 180 seconds | How many Shards one GameService and its database can serve |
+| `server.shards-5x2000`, `-10x2000` | The calls of 5 and 10 full Shards, 10,000 and 20,000 players, for 180 seconds | How many Shards one GameService and its database can serve, with DirectoryService beside it |
 
 The first three rows score the tick p99, the input acknowledgement and the
 update rate of nearby players. The login burst scores the median and the
@@ -106,7 +106,7 @@ The last row runs no worker and no World. Synthetic Shards send
 [what full workers and their players would send](STACK_STRESS_TESTING.md#game-service-mode),
 on schedule also when answers are late, and the task scores how long
 GameService takes to answer. A failed call or a session that loses its lease
-fails the task. The load, PostgreSQL and GameService share the computer, so the
+fails the task. The load, PostgreSQL and the services share the computer, so the
 result compares builds and is not a capacity promise for a server host.
 
 ## Client Tasks
@@ -300,7 +300,7 @@ and peers. Churn also requires both types of rejoin with no state mismatch.
 Use three separate Windows machines with matching clean checkouts and
 synchronized clocks on a trusted private test network. Build the benchmark
 player once on the client host. Keep ports private. Arrange loopback forwards
-to the server for TCP 5500 and UDP 27035 (27025 for `none`) on both remote
+to the server for TCP 5500, TCP 5520 and UDP 27035 (27025 for `none`) on both remote
 hosts, plus TCP 56432 and 56379 on the generator. Preserve distinct UDP
 flows. Share only the disposable server run folder with those hosts, with
 read/write access and no offline caching. Service logs are private.
@@ -332,7 +332,8 @@ for 15 seconds cancels the run. Each surviving host stops its own processes.
 The server tears down the named Compose project. After a server power loss,
 check that project on the recovered host before starting another run.
 
-The server records GameService working set samples in `game-memory.json`.
+The server records working set samples of GameService in `game-memory.json` and of
+DirectoryService in `directory-memory.json`.
 The final judge combines them with worker intervals and the generator's
 own heap measurements for the [memory rule](STACK_STRESS_TESTING.md#memory-and-gc-trend).
 The remote generator never searches for server processes on its own host.

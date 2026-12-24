@@ -28,7 +28,8 @@ The following terms are architectural contracts. Do not use `WorldServer`,
 
 | Term | Definition |
 | --- | --- |
-| Global Services | Durable services shared by every region and shard |
+| Global Services | Durable services shared by every region and shard: DirectoryService and SocialService |
+| Shard Group | One GameService with its database, and the Fleets and Shards that belong to it |
 | World | Shared game content and world data, not a server or process |
 | Fleet | A regional or operational compute group, such as EU or US |
 | Node | One machine or container host inside a fleet |
@@ -50,14 +51,16 @@ crowded areas, as [Scale Target](#scale-target) describes. The two words name
 nothing else either; areas with their own gameplay rules are rule areas, as
 [Game Design](GAME_DESIGN.md#gameplay-rule-areas) describes.
 
-Accounts, characters, progression and the economy are global. A Fleet
-controls compute placement. The same character can play on different
-Shards subject to the one-active-session rules.
+Accounts and the names of characters are global. A character with its
+progression, items and quests lives in one Shard Group, its home, and can play
+on every Shard of that group, subject to the one-active-session rules. To play on
+a Shard of another group it [moves](GAME_SERVICE_MODULES.md#moves) there. A Fleet
+controls compute placement. There is one Shard Group today, `group-1`.
 
 ## Naming
 
 `Mmorpg` is the internal codename until the game has a product name. It is the
-root of every namespace (`Mmorpg.GameService`, `Mmorpg.SimulationWorker`,
+root of every namespace (`Mmorpg.GameService`, `Mmorpg.DirectoryService`, `Mmorpg.SimulationWorker`,
 `Mmorpg.SocialService`, `Mmorpg.Server.Common`, `Mmorpg.GameProtocol`, `Mmorpg.GameSimulation`,
 `Mmorpg.WorldData`, `Mmorpg.Client`, `Mmorpg.Tools`), of the project and Unity
 assembly names, and of the Unity packages (`com.mmorpg.*`). Type names, file
@@ -65,8 +68,10 @@ names, and Addressables addresses never contain the codename, so a later rename
 only touches namespaces, project and package names, and the test environment
 variables (`MMORPG_TEST_POSTGRES`, `MMORPG_TEST_REDIS`).
 
-`GameService` is the backend process for accounts, characters, items, corpses,
-and Shard placement.
+`DirectoryService` is the backend process for accounts, logins, the names and homes of
+characters, and the Shard list. `GameService` is the backend process of a Shard Group,
+for its characters, items, corpses, and Shard placement. The modules of both have the
+prefix `Mmorpg.GameService`.
 
 Database identifiers use snake_case, such as `character_item_states`, and JSON
 over HTTP and in content files uses camelCase, such as `sessionToken` and
@@ -83,10 +88,15 @@ such as `auth_service_timeout`.
 
 ```text
 Global Services
-  GameService
+  DirectoryService
+    PostgreSQL (the directory's database)
+    Redis
   SocialService
-  PostgreSQL (separate game and social databases)
-  Redis
+    PostgreSQL (the social database)
+
+Shard Group: group-1
+  GameService
+    PostgreSQL (the group's database)
 
 World: development-world-1
   stress arena: 64 m, everything inside one interest radius
@@ -103,10 +113,12 @@ Fleet: local-fleet
       SimulationAssignment: worker -> local-shard-2
 
 Shard: local-shard-1
+  Shard Group: group-1
   World: development-world-2
   Fleet: local-fleet
 
 Shard: local-shard-2 (Local Stress Arena)
+  Shard Group: group-1
   World: development-world-1
   Fleet: local-fleet
 ```
@@ -143,10 +155,14 @@ both sides. How many players one shard should hold is in
 ## System Context
 
 ```text
-Unity client --HTTPS--> GameService --> PostgreSQL (game), Redis
+Unity client --HTTPS--> DirectoryService --> PostgreSQL (directory), Redis
+     |                       ^
+     |                       +--authenticated HTTP, both ways--> GameService
+     |
+     +--HTTPS---------> GameService of the Shard's group --> PostgreSQL (group)
      |
      +--WSS-----------> SocialService --> PostgreSQL (social)
-     |                       +--authenticated HTTP--> GameService
+     |                       +--authenticated HTTP--> DirectoryService
      |
      +--sealed UDP----> SimulationWorker --authenticated HTTP--> GameService
 ```
@@ -158,17 +174,40 @@ assigned worker directly over LiteNetLib UDP. GameService and the worker
 load their own copies of the shared catalogs and check their revisions at
 [World entry](#client-and-server-agreement).
 
+The client logs in at DirectoryService. The Shard list and the answer of a join name
+where the group of a Shard answers, and the client asks there for content, items, bank,
+Recovery and quests, with the token of the same login.
+
 ## Repository Boundaries
+
+### DirectoryService
+
+DirectoryService is an ASP.NET Core process with a PostgreSQL database and a Redis of
+its own. It owns:
+
+- Accounts, password hashes, revocable account sessions, chat mutes, social tickets
+  and the [private API for SocialService](SERVICE_FEATURES.md#social-api).
+- Which characters exist: the account, the unique name and the home of each. The group
+  has everything else of a character.
+- Which character of an account plays, and on which Shard, as its
+  [play](GAME_SERVICE_MODULES.md#plays), and the [moves](GAME_SERVICE_MODULES.md#moves)
+  of characters between groups.
+- [The Shard list](GAME_SERVICE_MODULES.md#the-shard-list), from what every group reports.
+- Bounded Redis cache-aside account-session validation and distributed
+  authentication rate limits. PostgreSQL remains the durable session authority.
+
+It decides nothing about a World. A group decides whether a character may enter one of
+its Shards. [The Directory Seam](GAME_SERVICE_MODULES.md#the-directory-seam) describes the
+split and the calls between the two, and
+[The Directory Service](GAME_SERVICE_MODULES.md#the-directory-service) the process.
 
 ### GameService
 
-GameService hosts the ASP.NET Core game API and owns the following data
-and operations.
+GameService is the service of one Shard Group. It hosts the ASP.NET Core game API and
+owns the following data and operations.
 
-- Accounts, password hashes, revocable account sessions, social tickets
-  and the [private API for SocialService](SERVICE_FEATURES.md#social-api).
-- Characters, ownership, character looks, levels, currency with its ledger,
-  and every character's saved place and vitals.
+- The characters whose home the group is, with their looks, levels, currency with its
+  ledger, and every character's saved place and vitals.
 - World, Fleet, Node, Shard, SimulationWorker, and SimulationAssignment records.
 - Worker heartbeats, online status, capacity, runtime fencing, and failover.
 - Capacity-aware shard placement and short-lived join tickets.
@@ -184,22 +223,19 @@ and operations.
   SimulationWorker of the same build run with.
 - Every durable item mutation, durable corpses, the death partition, Recovery
   Storage, and item maintenance.
-- HTTP authentication, policies, rate limiting, Problem Details, correlation
-  ids, sensitive response caching rules, health routes, and OpenTelemetry
-  export of its metrics, request traces, and logs.
-- Bounded Redis cache-aside account-session validation and distributed
-  authentication rate limits. PostgreSQL remains the durable session authority.
 - PostgreSQL schema migrations plus idempotent topology and item bootstrap.
 
-The host and its modules deploy together. [GameService Modules](GAME_SERVICE_MODULES.md#modules)
+DirectoryService and GameService are hosts on the same platform, which gives both HTTP
+authentication, policies, rate limiting, Problem Details, correlation ids, sensitive
+response caching rules, health routes, and OpenTelemetry export of metrics, request
+traces, and logs. A host and its modules deploy together.
+[GameService Modules](GAME_SERVICE_MODULES.md#modules)
 defines the dependency order, public contracts, table ownership, lock order
 and guard tests.
 
-GameService owns one bounded Npgsql pool per process, sized by
-`Database:MaximumPoolSize` to leave headroom on a default 100-connection
-PostgreSQL server for worker traffic, health probes, stress sampling,
-administration, and shutdown. It runs as one process or as
-[several](SERVICE_FEATURES.md#several-gameservice-processes) that share the
+Each of the two owns one bounded Npgsql pool per process, sized by
+`Database:MaximumPoolSize`. It runs as one process or as
+[several](SERVICE_FEATURES.md#several-processes-of-a-service) that share the
 database, whose combined pools must fit PostgreSQL's connection limit. A module
 therefore keeps nothing in memory that another process must know. Each connection keeps its frequent statements
 prepared, up to `Database:MaximumPreparedStatements`, and PostgreSQL holds their
@@ -718,7 +754,7 @@ more than one backend consumer:
 
 It must not become a dumping ground for feature logic. `src/Server/Telemetry`
 (`Mmorpg.Server.Telemetry`) builds the OpenTelemetry pipeline for
-GameService and SimulationWorker,
+DirectoryService, GameService and SimulationWorker,
 as [Monitoring](MONITORING.md) describes.
 
 ### GameProtocol
@@ -1240,9 +1276,14 @@ transaction protocol stay authoritative for corpse contents.
 
 ## Durable Data Model
 
+The directory's database and the database of a Shard Group each have a
+`schema_migrations` with their applied migrations. SocialService's own database is in
+[Social System Design](SOCIAL_SYSTEM_DESIGN.md).
+
+The directory's database:
+
 | Table | Responsibility |
 | --- | --- |
-| `schema_migrations` | Applied migration history |
 | `accounts` | Global account identity, password hash, and chat mute |
 | `account_sessions` | Account login sessions with their token hash, login time, the end that activity moves, and revocation reason |
 | `account_characters` | The directory's entry of every character: its account, its name, which is unique in the whole game, and the Shard Group that is its home |
@@ -1251,7 +1292,14 @@ transaction protocol stay authoritative for corpse contents.
 | `character_moves` | The [moves](GAME_SERVICE_MODULES.md#moves) of characters to a home, each with the home number that it gives, and whether it arrived or was refused |
 | `closed_databases`, `character_holds` | For [the opening check](GAME_SERVICE_MODULES.md#the-opening-check): the databases that went back in time and are not checked yet, and the characters that wait for support after it |
 | `account_plays`, `shard_group_contacts` | The [plays](GAME_SERVICE_MODULES.md#plays) of the accounts, each the visit of one character to one Shard, and when each Shard Group was last heard of |
+| `shard_group_reports` | The last report of every Shard Group about its Shards, for [the Shard list](GAME_SERVICE_MODULES.md#the-shard-list) |
 | `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
+| `directory_imports` | The game that [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game) took in |
+
+The database of a Shard Group:
+
+| Table | Responsibility |
+| --- | --- |
 | `characters` | A character in its Shard Group, with copies of its account, name and home number, its level, and its currency balance |
 | `character_departures` | The package of each character that left the group, and the moves that the group refused or that were cancelled before the character left |
 | `character_arrivals` | What each character brought along when it moved to the group, and the moves that the group refused |
@@ -1270,7 +1318,7 @@ transaction protocol stay authoritative for corpse contents.
 | `simulation_accounts` | What the Shard Group keeps of an account that joined: its creation time, chat mute, and block filter |
 | `simulation_ended_logins` | The logins that the directory told the Shard Group are over |
 | `simulation_join_tickets` | Short-lived admission credentials tied to one runtime and wire version |
-| `character_simulation_sessions` | Global active simulation leases |
+| `character_simulation_sessions` | The group's active simulation leases |
 | `simulation_plays` | How the plays that the directory gave the Shard Group stand, and which of them the directory must still hear about |
 | `item_catalog_revisions` | Applied deterministic catalog revisions and the current one |
 | `item_system_settings` | Base carry capacity and the inventory and bank slot counts from the catalog's character settings, and the starting balance from its economy settings |
@@ -1303,14 +1351,14 @@ transaction protocol stay authoritative for corpse contents.
 Every table belongs to exactly one GameService module, as
 [Table Ownership](GAME_SERVICE_MODULES.md#table-ownership) lists. Only the owner
 writes or locks its rows; [Access Rules](GAME_SERVICE_MODULES.md#access-rules)
-describes how other modules reach them. Accounts, logins, names, and social
-tables are the directory's, and all others the Shard Group's. No statement and no
-foreign key crosses between the two, as
+describes how other modules reach them. No statement and no
+foreign key crosses between the two databases, as
 [The Directory Seam](GAME_SERVICE_MODULES.md#the-directory-seam) describes.
 
-Active account login sessions are unique by account. Active simulation sessions
-are unique by both character and account. This prevents one account token from
-running multiple characters simultaneously, even if the token is copied to a
+Active account login sessions and open plays are unique by account in the directory's
+database. Active simulation sessions
+are unique by both character and account in the group's. This prevents one account token
+from running multiple characters simultaneously, even if the token is copied to a
 second client.
 
 Every service-created character has exactly one active permanent inventory,
@@ -1437,9 +1485,12 @@ that holds an older generation is refused whatever its clock says.
 
 ### Player Authentication
 
-Registration and login issue opaque account tokens. PostgreSQL stores only a
-SHA-256 hash. Protected routes use the `AccountSession` ASP.NET authentication
-scheme and policy. A token lasts 14 days without activity and 90 days after its
+Registration and login at DirectoryService issue opaque account tokens. PostgreSQL stores
+only a SHA-256 hash. Protected routes require an account session, in both services. The
+client sends its token to the GameService of a group too, which asks the directory about
+the hash and never passes the token on, as
+[The Login Of A Request To A Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group)
+describes. A token lasts 14 days without activity and 90 days after its
 login at most, but never ends by the clock while its player is in the World;
 requests and play extend it, as
 [Account Session Lifetime](SERVICE_FEATURES.md#account-session-lifetime)
@@ -1463,8 +1514,19 @@ valid account session clears the mark, as
 
 ### Service Authentication
 
-SocialService authenticates on its own [private routes](SERVICE_FEATURES.md#social-api)
-with a shared service key. Its credentials grant no worker authority.
+No `/internal/*` route is for players, and the proxy of a deployment
+[answers none of them](DEPLOYMENT.md#ports-and-what-faces-the-internet).
+
+DirectoryService and the GameService of a Shard Group call each other with the group's id
+and secret, which both have in their settings. Every group has a secret of its own. The
+directory takes the group from the credentials and never from the body of a call, so a
+group acts only for the characters whose home it is and for the plays that were given to
+it. [The Calls Between Two Services](GAME_SERVICE_MODULES.md#the-calls-between-two-services)
+describes the routes.
+
+SocialService authenticates on [private routes](SERVICE_FEATURES.md#social-api) of
+DirectoryService with a shared service key. Its credentials grant no worker and no group
+authority.
 
 SimulationWorker sends `X-Simulation-Worker-ID` and
 `X-Simulation-Worker-Secret`. GameService validates the configured secret with a
@@ -1553,19 +1615,22 @@ adds a production code path:
 ### Shard Discovery And Placement
 
 1. Unity calls `GET /api/shards`, which also names where each Shard's group answers.
-2. GameService lists logical shards and reconciles worker-reported connections
+2. DirectoryService answers from the last report of each group. The group's GameService
+   reports every few seconds: it reconciles worker-reported connections
    with authoritative unexpired simulation sessions while aggregating fresh
    assigned-worker capacity.
 3. Worker host and UDP port are not exposed in this public list.
-4. Unity requests `POST /api/shards/{shardId}/join` for an owned character.
+4. Unity checks its content against the manifest of the Shard's group, and then requests
+   `POST /api/shards/{shardId}/join` from DirectoryService for an owned character.
 5. The directory locks the account, applies the rule of one active character and
    opens a [play](GAME_SERVICE_MODULES.md#plays). The Shard's group then locks
    the character, reserves authoritative session and pending-ticket capacity
    under a worker row lock, checks the
    [client and server agreements](#client-and-server-agreement)
    and issues a ticket bound to the selected protocol.
-6. The response contains the selected shard plus an exact worker runtime
-   endpoint and compatibility metadata.
+6. DirectoryService passes on the answer of the group. It contains the selected shard, an
+   exact worker runtime endpoint, compatibility metadata and the group's address, where
+   the client asks for the character's items and quests from then on.
 
 The rules of each step are in
 [Shard Discovery And Placement](SERVICE_FEATURES.md#shard-discovery-and-placement).
@@ -1609,10 +1674,15 @@ every operation it waited for when its session ends, and a result for an
 operation it does not know makes it report a mismatch and read its whole
 inventory again.
 
+Every reconnect asks DirectoryService for a new ticket, with the same request as the first
+join. While DirectoryService does not answer, a player whose connection breaks cannot come
+back, and one whose connection holds plays on.
+
 A lingering body keeps its session active, so the reconnect path is how a player
 comes back to it:
 
-1. GameService finds the active session of the character and places the ticket
+1. The directory finds the open play of the character and asks its group for a ticket
+   there. GameService finds the active session of the character and places the ticket
    on the exact worker runtime that holds it, without a capacity check; a ticket
    for another character of the account is refused with
    `account_character_already_active`. This holds also after a logout or a new
@@ -1932,10 +2002,11 @@ The implemented combat rules, timings, and failure handling are in
 ## Configuration Ownership
 
 - `src/Server/GameService/Config` owns GameService defaults and topology
-  bootstrap. Each GameService module validates the keys it owns; the host loads
+  bootstrap, and `src/Server/DirectoryService/Config` those of DirectoryService with the
+  addresses of the Shard Groups. Each module validates the keys it owns; the host loads
   them all before any service starts, as described in
   [GameService Modules](GAME_SERVICE_MODULES.md#configuration).
-- SocialService reads its database and GameService connection settings at
+- SocialService reads its database and DirectoryService connection settings at
   startup. See [Social API](SERVICE_FEATURES.md#social-api).
 - `src/Server/SimulationWorker/Config` owns worker identity, endpoint,
   networking, simulation, collision streaming, quotas, interest, and corpse
@@ -1943,32 +2014,45 @@ The implemented combat rules, timings, and failure handling are in
 - [Game Content](../content/README.md#layout) owns authored definitions and
   text. GameService and SimulationWorker validate the files they load.
 - [Client environments](UNITY_CLIENT_ARCHITECTURE.md#environment-and-build-stamp)
-  select the GameService address. The client configuration asset supplies
+  select the DirectoryService address. The client configuration asset supplies
   timeouts and the reconnect window.
 - The ignored root `.env` owns local secrets and machine overrides, and
   `.env.example` is the committed environment contract, as
   [Local Development](LOCAL_DEVELOPMENT.md#local-environment-file) describes.
 - Root Compose, solution, SDK, and build files are repository-wide concerns.
 
-GameService and SimulationWorker load owned JSON, the environment-specific JSON, the
-optional root `.env`, real environment variables, and command-line values in
-increasing precedence. Invalid application configuration fails before work is
-accepted. Running processes keep configured values until restart. The only
-late addition is a missing [social service key](SERVICE_FEATURES.md#social-api)
-in Development. The options and their defaults are in
-[Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults).
+DirectoryService, GameService and SimulationWorker load owned JSON, the
+environment-specific JSON, the optional root `.env`, real environment variables,
+and command-line values in increasing precedence. Invalid application
+configuration fails before work is accepted. Running processes keep configured
+values until restart. The only late addition is a missing [social service
+key](SERVICE_FEATURES.md#social-api) in Development. The options and their
+defaults are in [Configuration
+Defaults](SERVICE_FEATURES.md#configuration-defaults).
 
 ## Health And Operations
 
-GameService exposes `/health/live` and `/health/ready`, and `/` redirects to
-readiness. The health routes carry no rate limit, so a prober is never answered
+DirectoryService and GameService expose `/health/live` and `/health/ready`, and `/`
+redirects to readiness. The health routes carry no rate limit, so a prober is never answered
 429 and taken for a service that is down, and readiness shares one dependency
 check among the callers that ask within a second. Liveness confirms the process.
-Readiness runs a real PostgreSQL `select 1` query and Redis `PING`, after `AUTH`
-when Redis has a password, within `HealthChecks:TimeoutMilliseconds`, and returns
-HTTP 503 when an obligatory dependency fails, and from the stop signal on, so a
-proxy drains GameService before it stops, as
-[Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) describes. Redis
+Readiness runs a real PostgreSQL `select 1` query, in DirectoryService also a Redis
+`PING`, after `AUTH` when Redis has a password, within `HealthChecks:TimeoutMilliseconds`,
+and returns HTTP 503 when an obligatory dependency fails, and from the stop signal on, so a
+proxy drains the process before it stops, as
+[Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) describes. Neither service checks
+the other, because each can work without it for a while:
+
+- While DirectoryService does not answer, nobody can register, log in, see the characters
+  or join. Players in a World play on, and can still read their items, bank and quests,
+  because the group knows who plays there. SocialService closes its connections after a
+  while.
+- While the GameService of a group does not answer, the login and character select work,
+  with the last known preview of each character. Its Shards count as offline after a few
+  seconds and cannot be joined. The worker plays on, as
+  [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes.
+
+Redis
 accelerates account-session validation and authentication rate limits, as
 [Redis Account-Session Acceleration](SERVICE_FEATURES.md#redis-account-session-acceleration)
 describes, but it never decides item custody, simulation authority, or durable
@@ -1986,11 +2070,11 @@ as
 [Container Health Checks](SERVICE_FEATURES.md#container-health-checks) describes.
 
 SocialService checks its own database for readiness. Only Development exposes
-a separate check of the GameService connection. See the
+a separate check of the DirectoryService connection. See the
 [health routes](SERVICE_FEATURES.md#social-api).
 
 See [Deployment](DEPLOYMENT.md) for network exposure, TLS, updates and
-backups. GameService and SimulationWorker send metrics, traces and logs
+backups. DirectoryService, GameService and SimulationWorker send metrics, traces and logs
 through the shared OpenTelemetry pipeline. Export is off unless
 `Telemetry:OtlpEndpoint` is set. The fixed tick never starts a span, and
 hot-path metric recording does not allocate. The catalog, the stack,
@@ -2001,8 +2085,8 @@ dashboards, alerts, and operating guidance are in [Monitoring](MONITORING.md).
 The target is 1,000 active players on one Shard, spread over a World that is
 large enough to hold them. One worker process simulates the whole Shard, and
 that stays so: Zones and Layers are not planned. More players than one Shard
-holds play on more Shards, and because accounts, characters, and items are
-global, a character can play on any of them. It is a target and not a supported
+holds play on more Shards, and a character can play on every Shard of its group.
+It is a target and not a supported
 tier: a tier counts as supported only when it passes the
 [Quality Boundary](STACK_STRESS_TESTING.md#quality-boundary), and
 [Stack Stress Testing](STACK_STRESS_TESTING.md) records the tiers that did.
@@ -2057,7 +2141,7 @@ Keep the [service boundaries](#repository-boundaries) as the game grows.
   economy modules. Extending it to crafting, an auction house or trades, or
   extracting a separate service, must preserve authority and idempotency.
 - (planned) Early online tests run on a single Linux VPS with Docker Compose,
-  Caddy as the HTTPS and WSS reverse proxy, GameService, SocialService, one or
+  Caddy as the HTTPS and WSS reverse proxy, DirectoryService, GameService, SocialService, one or
   more SimulationWorker containers, PostgreSQL, and Redis. Only SSH on TCP 22,
   HTTP, HTTPS, and WSS on TCP 80 and 443, and the world UDP ports, such as 27015
   and 27016, are exposed; PostgreSQL and Redis are never public.

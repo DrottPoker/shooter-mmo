@@ -1,7 +1,7 @@
 # Scaling Design
 
 This document is the source of truth for how the game grows beyond one
-GameService and one game database: what is split, what stays shared, how a
+game database: what is split, what stays shared, how a
 character moves between the parts, and which rules every new system follows so
 that it scales too. How many players one Shard holds is another question, in
 [Scale Target](PROJECT_ARCHITECTURE.md#scale-target).
@@ -9,13 +9,13 @@ that it scales too. How many players one Shard holds is another question, in
 ## Status
 
 The design is decided and built in the order of
-[Delivery Steps](#delivery-steps). Steps 1 to 4 are implemented: [less repeated
+[Delivery Steps](#delivery-steps). Steps 1 to 5 are implemented: [less repeated
 traffic](#less-repeated-traffic), [several GameService
-processes](#several-gameservice-processes), the [directory as a
-module](#the-directory-inside-gameservice), and the
+processes](#several-gameservice-processes), the [directory as a service of its
+own](#the-directory), and the
 [moves](GAME_SERVICE_MODULES.md#moves) with the [opening
 check](GAME_SERVICE_MODULES.md#the-opening-check). The live game has one Shard
-Group in one database, so characters move between groups only in the tests. The
+Group, so characters move between groups only in the tests. The
 [rules for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
@@ -40,7 +40,8 @@ machine means a restore of the last backup, as today.
 ## What Limits The Game Today
 
 SimulationWorkers already scale: every Shard is a process of its own. Behind
-them, all Shards share one GameService database and one SocialService.
+them, all Shards share one Shard Group with its one game database, and one
+SocialService.
 
 The load grows with the players. These rates follow from the intervals in the
 configuration, and the item operations from the mix that the `playing-1000`
@@ -70,7 +71,7 @@ load scenario measured, 3.45 per player and minute:
 ## Shard Groups
 
 A Shard Group is a set of Shards with a GameService and a game database of
-their own. A new service, DirectoryService, holds the little that must be the
+their own. DirectoryService holds the little that must be the
 same for everyone. Players never see a Shard Group.
 
 ```text
@@ -138,15 +139,15 @@ same way. It is one character with one set of items, never a copy per region.
 | Items, gold with its ledger, quests, progression, bars, place and vitals | Home group | Changed by gameplay |
 | Shards, workers, assignments, join tickets, simulation sessions | Group | Fenced together with the item operations |
 | Corpses, death events, item operations and their audit | Group of the Shard | They belong to the place and to the history |
-| Friends, blocks, messages | SocialService | As today. It sends block filters to the directory instead of to GameService |
+| Friends, blocks, messages | SocialService | It sends block filters to the directory and asks it about accounts |
 | Item, quest and ability catalogs, and texts | Content, mirrored and served by each group | Groups are updated one at a time. A client that joins a group with other content [refreshes](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start) from that group first, as today |
 
-Redis stays a cache. Each group and the directory have one of their own.
+Redis is a cache of the directory. A group uses none, and one that needs a cache
+later gets its own.
 
-What the directory owns is its own already, in tables that no statement of the
-game reads. Of the two copies, the preview exists: character select asks the homes
-and shows the copy of a home that does not answer. The Shard list exists too:
-every group reports its Shards every 5 seconds, as
+What the directory owns is in a database that only DirectoryService uses. Both
+copies exist: character select asks the homes and shows the preview of a home that
+does not answer, and every group reports its Shards every 5 seconds, as
 [The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) describes.
 
 ### What Every Gameplay Operation Keeps
@@ -160,8 +161,8 @@ every group reports its Shards every 5 seconds, as
 
 ## Joining A Shard
 
-**Implemented** for one group, as [Plays](GAME_SERVICE_MODULES.md#plays)
-describes in detail, all but step 5.
+**Implemented**, as [Plays](GAME_SERVICE_MODULES.md#plays) describes in detail.
+The live game has one group, so no join there moves a character that has a home.
 
 A play is one visit of one character to one Shard, from the join to the moment
 its body leaves. DirectoryService leads the join, because it alone knows where a
@@ -217,10 +218,8 @@ Until then the character has a name and a look to show, and no bank to open.
 
 **Implemented**, as [Moves](GAME_SERVICE_MODULES.md#moves) describes in detail,
 with one addition: while the game has one group there is nothing to pick, so a
-character gets its home right after its creation, in the same request. The
-version before step 4 refuses to join a character without a home and does not
-list it, and both versions run beside each other during an update. Players also
-keep the bank of a new character, as today.
+character gets its home right after its creation, in the same request, and with it
+its bank.
 
 Deleting a character does not exist today. When it comes, it starts in the
 directory, which refuses it while a play or a move is open.
@@ -329,9 +328,9 @@ who is in the World. **Implemented**, as
 [The Login Of A Request To A Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group)
 describes.
 
-The client learns the address of a character's group from DirectoryService and
-never builds it itself. All groups can stand behind one public name, with the
-group in the path.
+The client learns the address of a group from DirectoryService and never builds it
+itself. All groups can stand behind one public name, with the group in the path, as
+in the [production-like stack](DEPLOYMENT.md#ports-and-what-faces-the-internet).
 
 ### Notes To A Group
 
@@ -380,7 +379,7 @@ decide how many players a group can hold.
 ## Several GameService Processes
 
 **Implemented**, as [Service
-Features](SERVICE_FEATURES.md#several-gameservice-processes) describes in detail.
+Features](SERVICE_FEATURES.md#several-processes-of-a-service) describes in detail.
 A group runs two or more processes on its database, so that one can stop, crash
 or be replaced while everyone plays on. It is not a way to more players: the
 database is shared, and it is what fills up.
@@ -401,12 +400,13 @@ database is shared, and it is what fills up.
 - **For later steps:** the package of a move, the notes and the plays are calls
   between services of the same kind. Each needs an id of its own and a repeat rule.
 
-## The Directory Inside GameService
+## The Directory
 
 **Implemented**, as [The Directory
 Seam](GAME_SERVICE_MODULES.md#the-directory-seam) describes in detail. The
-directory is a module beside the modules of the group, in the same process and
-the same database, and the two meet only in a project of interfaces.
+directory is a service of its own, DirectoryService, with a database of its own. It
+and the groups meet only in a project of interfaces, whose methods are calls between
+services.
 
 - **Each side owns its tables**, and neither names the other's in a statement or
   a foreign key.
@@ -414,12 +414,9 @@ the same database, and the two meet only in a project of interfaces.
   filter, from the join on. A ticket consume, a lease renewal and an item
   operation ask nothing of the directory.
 - **No call shares a transaction** with the other side, which a guard test
-  checks. The last one was the creation of a new character, until step 4.
-- **Three database triggers cross as well**, only for the version before, so
-  that the two can run side by side. A later release drops them, step 5 at the
-  latest.
-- **Everything else asks in a transaction of its own**, so it can become a call
-  between services as it is.
+  checks. Whoever asks holds no connection and no lock meanwhile.
+- **Each side starts and stops alone.** A group starts and stays ready while the
+  directory is down, and the directory while a group is.
 
 ## Backups And Restores
 
@@ -439,7 +436,7 @@ therefore that a database does not go back in time.
 - Every database also sends its log to another region, a few seconds behind, for
   the case that both copies are lost.
 - Going back in time on purpose, for example after a bug that destroyed data, is
-  done for the whole game to the same moment, as today for the two databases.
+  done for the whole game to the same moment, with every database.
   Damage in one group alone is repaired with corrections, not with a restore of
   that group.
 
@@ -479,7 +476,8 @@ over in the other region.
   taken.
 
 [The Opening Check](GAME_SERVICE_MODULES.md#the-opening-check) describes how it is
-built, and how to restore each database.
+built, and [Restoring A Database](GAME_SERVICE_MODULES.md#restoring-a-database) the
+steps for each database.
 
 Packages are kept at least as long as backups reach back, and the end records of
 items at least as long as the packages. [Item
@@ -517,7 +515,7 @@ machines only for GameService and the workers.
 
 ## Rules For New Systems
 
-These rules apply now, before the split exists. They keep the marketplace,
+These rules apply now, before a second group exists. They keep the marketplace,
 guilds, trading and mail from depending on one database.
 
 1. A gameplay transaction changes data of one Shard Group only.
@@ -578,9 +576,9 @@ requests of its own.
 | --- | --- | --- |
 | 1. **Done.** Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
 | 2. **Done.** Several GameService processes on one database | A process can stop without stopping players | Load runs with two processes in which one is [stopped or killed](STACK_STRESS_TESTING.md#one-and-two-gameservice-processes) and returns |
-| 3. **Done.** [The directory as a module](#the-directory-inside-gameservice) inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that read accounts or logins together with game data got a replacement | The seam exists, with one process and one database | [Guard tests](GAME_SERVICE_MODULES.md#guard-tests) for tables, statements, foreign keys and shared transactions, and unchanged gameplay tests |
+| 3. **Done.** The directory as a module inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that read accounts or logins together with game data got a replacement | The seam exists, with one process and one database | [Guard tests](GAME_SERVICE_MODULES.md#guard-tests) for tables, statements, foreign keys and shared transactions, and unchanged gameplay tests |
 | 4. **Done.** [Plays](GAME_SERVICE_MODULES.md#plays), [notes](GAME_SERVICE_MODULES.md#notes-to-a-group), the package and the [move](GAME_SERVICE_MODULES.md#moves) between two test databases, and the [opening check](GAME_SERVICE_MODULES.md#the-opening-check) | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
-| 5. DirectoryService as a process with a database | The split is real, still with one group | The whole game and the smoke test on the new stack |
+| 5. **Done.** [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) as a process with a database, and the [import](GAME_SERVICE_MODULES.md#the-import-of-a-game) of an existing game | The split is real, still with one group | The whole game and the [smoke test](DEPLOYMENT.md#the-smoke-test) on the new stack |
 | 6. A second copy of every database, then a second group | Two groups carry about twice the players of one | A load scenario with two groups and moves between them |
 | 7. SocialService on several instances | Friends and messages scale too | Its own design and load runs |
 | 8. A test on rented servers | The large numbers are measured, not calculated | 100,000 simulated players |
@@ -591,18 +589,18 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
 
 ## Compatibility And Release
 
-- **Client.** Step 1 shipped a new client that checks its session less often. An
-  older one still works. Step 5 needs a new client, because login and join move
-  to DirectoryService and the client uses the addresses it is given. Adding a
-  group or a region later needs no client.
+- **Client.** Step 5 shipped a new client, because the login and the join are at
+  DirectoryService and the client uses the group's address that it is given. An
+  older one tells the player to update. Adding a group or a region later needs no
+  client.
 - **Services.** GameService changes in steps 1 to 6, SimulationWorker and
   SocialService in steps 1, 2 and 5. Workers keep talking only to the GameService
   of their group.
-- **Data.** Step 3 added tables and fills them in short batches. Step 5 copies
-  the directory's tables to their own database while the game is stopped.
-- **Going back.** Steps 1 to 4 can be rolled back like any release. After
-  step 5 the way back is the backup from before it. After step 6 a group is
-  emptied by moving its characters before it is removed.
+- **Data.** An existing game gives its directory's tables to their own database
+  while it is stopped, as [Moving An Existing
+  Game](DEPLOYMENT.md#moving-an-existing-game-to-two-services) describes.
+- **Going back.** From step 5 the way back is the backup from before it. After step 6
+  a group is emptied by moving its characters before it is removed.
 - **Contracts.** Accounts, placement and item custody are Foundations. Their
   contracts changed in four places: a lease belongs to the worker runtime
   instead of to each session (step 1), the tables of a group no longer refer
@@ -616,11 +614,11 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
    America get groups of their own, and the same character plays on both.
 2. **The directory** is the only shared part. Whoever is in a World plays on
    without it.
-3. **Two rules get softer** when the directory is split off. A login elsewhere
+3. **Two rules are softer** with a directory of its own. A login elsewhere
    normally takes effect at once, and in the worst case after about 20 seconds.
    And while the line to a group is broken, one account can have two characters
    in play, which [Game Design](GAME_DESIGN.md#account-and-character-rules) does
-   not allow today.
+   not allow otherwise.
 4. **Two copies of every database, on different machines**, before a second
    group opens and not earlier. Machines are shared between groups.
 5. **The rules for new systems** apply from now on.
