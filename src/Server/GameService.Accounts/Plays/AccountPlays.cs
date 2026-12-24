@@ -22,19 +22,40 @@ internal sealed class AccountPlays(
     // it asks for its notes every 10 seconds, and one of its requests may be lost.
     private static readonly TimeSpan SilenceMargin = TimeSpan.FromSeconds(20);
 
-    // Takes the reports of a group and answers with the plays whose report it took.
+    // How long the reports of a group wait for what other groups say, in all and for one answer. A
+    // group that hangs must not keep the answer about the others beyond DirectoryCalls.ReportPlays.
+    public static readonly TimeSpan AdoptionTime = TimeSpan.FromSeconds(8);
+    public static readonly TimeSpan AdoptionAnswerTime = TimeSpan.FromSeconds(3);
+
+    // Takes the reports of a group and answers with the plays whose report it took. IsAwaited says
+    // that a group or a player waits for the answer: what could not be decided in time comes again.
     public async Task<IReadOnlyCollection<Guid>> ReportAsync(
         string groupId,
         IReadOnlyCollection<PlayReport> reports,
+        bool isAwaited,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reports);
-        var taken = await StoreAsync(groupId, reports, cancellationToken);
+        using var adoption = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (isAwaited)
+        {
+            adoption.CancelAfter(AdoptionTime);
+        }
+
+        var (taken, homeless) = await StoreAsync(groupId, reports, cancellationToken);
         foreach (var report in reports
-            .Where(report => report.State == PlayState.InWorld && !taken.Contains(report.Play.PlayId))
+            .Where(report => report.State == PlayState.InWorld
+                && !taken.Contains(report.Play.PlayId)
+                && !homeless.Contains(report.Play.PlayId))
             .ToArray())
         {
-            if (await AdoptAsync(groupId, report, cancellationToken))
+            if (isAwaited && adoption.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var answerTime = isAwaited ? AdoptionAnswerTime : Timeout.InfiniteTimeSpan;
+            if (await AdoptAsync(groupId, report, answerTime, adoption.Token, cancellationToken))
             {
                 taken.Add(report.Play.PlayId);
             }
@@ -51,7 +72,17 @@ internal sealed class AccountPlays(
         IReadOnlyCollection<PlayAttempt> plays,
         CancellationToken cancellationToken)
     {
-        if (await AskAsync(groupId, plays, cancellationToken) is not { } reports)
+        return await SettleAsync(groupId, plays, cancellationToken, cancellationToken);
+    }
+
+    // Patience ends the wait for the group and nothing else: then no answer came.
+    private async Task<IReadOnlyList<PlayReport>?> SettleAsync(
+        string groupId,
+        IReadOnlyCollection<PlayAttempt> plays,
+        CancellationToken patience,
+        CancellationToken cancellationToken)
+    {
+        if (await AskAsync(groupId, plays, patience, cancellationToken) is not { } reports)
         {
             return null;
         }
@@ -60,25 +91,26 @@ internal sealed class AccountPlays(
         return reports;
     }
 
-    // Asks the same and stores only what has ended. False when no answer came.
-    public async Task<bool> EndFinishedAsync(
+    // Asks the same, stores only what has ended, and answers the same.
+    public async Task<IReadOnlyList<PlayReport>?> EndFinishedAsync(
         string groupId,
         IReadOnlyCollection<PlayAttempt> plays,
         CancellationToken cancellationToken)
     {
-        if (await AskAsync(groupId, plays, cancellationToken) is not { } reports)
+        if (await AskAsync(groupId, plays, cancellationToken, cancellationToken) is not { } reports)
         {
-            return false;
+            return null;
         }
 
         await StoreAsync(
             groupId, reports.Where(report => report.State == PlayState.Ended).ToArray(), cancellationToken);
-        return true;
+        return reports;
     }
 
     private async Task<IReadOnlyList<PlayReport>?> AskAsync(
         string groupId,
         IReadOnlyCollection<PlayAttempt> plays,
+        CancellationToken patience,
         CancellationToken cancellationToken)
     {
         if (groups.Find(groupId) is not { } group)
@@ -89,9 +121,11 @@ internal sealed class AccountPlays(
 
         try
         {
-            return await group.Plays.SettleAsync(plays, cancellationToken);
+            return await group.Plays.SettleAsync(plays, patience);
         }
-        catch (ShardGroupUnavailableException exception)
+        catch (Exception exception) when (
+            exception is ShardGroupUnavailableException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             logger.LogWarning(exception, "Shard Group {GroupId} did not settle {PlayCount} plays.", groupId, plays.Count);
             return null;
@@ -186,18 +220,21 @@ internal sealed class AccountPlays(
     }
 
     // Stores the reports that need no decision and returns their plays: those of plays that the
-    // directory knows, and those of others where the account and the character have no open play.
+    // directory gave to the group, and those of others where the character lives in the group and
+    // neither it nor its account has an open play. What the group says of any other character
+    // changes nothing. One that has no home yet may still come to live there, so those plays are
+    // returned as homeless and their reports come again.
     // A play that ended before the directory heard of it is stored too, so a late report that it
     // began changes nothing. A play that another transaction stores right now is not returned, so
     // its report comes again.
-    private async Task<HashSet<Guid>> StoreAsync(
+    private async Task<(HashSet<Guid> Taken, HashSet<Guid> Homeless)> StoreAsync(
         string groupId,
         IReadOnlyCollection<PlayReport> reports,
         CancellationToken cancellationToken)
     {
         if (reports.Count == 0)
         {
-            return [];
+            return ([], []);
         }
 
         var reported = reports.DistinctBy(report => report.Play.PlayId).ToArray();
@@ -220,7 +257,7 @@ internal sealed class AccountPlays(
         var batch = new PostgresBatch(scope);
         var known = batch.Query<StoredRow>(UpdateReportedSql, parameters);
         var added = batch.Query<StoredRow>(AddReportedSql, parameters);
-        var foreign = batch.Query<Guid>(ForeignSql, parameters);
+        var foreign = batch.Query<ForeignRow>(ForeignSql, parameters);
         await batch.ExecuteAsync(cancellationToken);
         StoredRow[] stored = [.. known.Value, .. added.Value];
         await SocialAccountChanges.NoteAsync(
@@ -231,12 +268,14 @@ internal sealed class AccountPlays(
         if (foreign.Value.Count > 0)
         {
             logger.LogError(
-                "Shard Group {GroupId} reported {PlayCount} plays of characters that the directory does not know.",
+                "Shard Group {GroupId} reported {PlayCount} plays of characters that do not live there.",
                 groupId,
                 foreign.Value.Count);
         }
 
-        return [.. stored.Select(play => play.PlayId), .. foreign.Value];
+        return (
+            [.. stored.Select(play => play.PlayId), .. foreign.Value.Where(play => play.HasHome).Select(play => play.PlayId)],
+            [.. foreign.Value.Where(play => !play.HasHome).Select(play => play.PlayId)]);
     }
 
     // The reports as rows with the alias report.
@@ -308,7 +347,9 @@ internal sealed class AccountPlays(
                    case when report.ended then clock_timestamp() end
             from {Reported}
             join account_characters character
-              on character.id = report.character_id and character.account_id = report.account_id
+              on character.id = report.character_id
+             and character.account_id = report.account_id
+             and character.home_group = @GroupId
             where (report.in_world or report.ended)
               and not exists (select 1 from account_plays play where play.id = report.id)
             order by report.id
@@ -319,13 +360,17 @@ internal sealed class AccountPlays(
         from added;
         """;
 
-    // The plays that the directory can never have.
+    // The plays that the directory does not take from this group. A character that the directory
+    // does not have counts as one that lives elsewhere.
     private const string ForeignSql = $"""
-        select report.id
+        select report.id as "PlayId", character.id is null or character.home_group is not null as "HasHome"
         from {Reported}
-        where not exists (
-            select 1 from account_characters character
-            where character.id = report.character_id and character.account_id = report.account_id);
+        left join account_characters character
+          on character.id = report.character_id and character.account_id = report.account_id
+        where character.home_group is distinct from @GroupId
+          and not exists (
+                select 1 from account_plays play
+                where play.id = report.id and play.group_id = @GroupId);
         """;
 
     // Takes over a play that began without the directory: GameService from before the plays began
@@ -333,12 +378,19 @@ internal sealed class AccountPlays(
     // settled first. One that goes on in another group is the one that the account plays, so the
     // reported one counts as left behind. While nobody knows how another one stands, the report
     // waits, and so does a character that another play still holds.
-    private async Task<bool> AdoptAsync(string groupId, PlayReport report, CancellationToken cancellationToken)
+    private async Task<bool> AdoptAsync(
+        string groupId,
+        PlayReport report,
+        TimeSpan answerTime,
+        CancellationToken adoption,
+        CancellationToken cancellationToken)
     {
         var play = report.Play;
         foreach (var other in (await ReadOpenAsync(play.AccountId, cancellationToken)).Where(other => other.Id != play.PlayId))
         {
-            var isKnown = await SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken) is [var answer]
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(adoption);
+            patience.CancelAfter(answerTime);
+            var isKnown = await SettleAsync(other.GroupId, [other.AsOfNow], patience.Token, cancellationToken) is [var answer]
                 && answer.State != PlayState.OnItsWay;
             if (!isKnown && !other.LeftBehind && !await LeaveBehindAsync(other.GroupId, other.Id, cancellationToken))
             {
@@ -356,13 +408,17 @@ internal sealed class AccountPlays(
             insert into account_plays (
                 id, account_id, character_id, account_session_id, group_id, shard_id, shard_name, attempt,
                 started_at, left_behind_at)
-            select @PlayId, @AccountId, @CharacterId, @AccountSessionId, @GroupId, @ShardId, @ShardName, @Attempt,
+            select @PlayId, character.account_id, character.id, @AccountSessionId, @GroupId, @ShardId, @ShardName, @Attempt,
                    clock_timestamp(),
                    case when exists (
                        select 1 from account_plays other
                        where other.account_id = @AccountId and other.ended_at is null and other.left_behind_at is null)
                        then clock_timestamp()
                    end
+            from account_characters character
+            where character.id = @CharacterId
+              and character.account_id = @AccountId
+              and character.home_group = @GroupId
             on conflict do nothing
             returning id;
             """,
@@ -442,6 +498,8 @@ internal sealed class AccountPlays(
     }
 
     private sealed record StoredRow(Guid PlayId, Guid? MovedAccountId);
+
+    private sealed record ForeignRow(Guid PlayId, bool HasHome);
 }
 
 // A play that has not ended, as the directory knows it.

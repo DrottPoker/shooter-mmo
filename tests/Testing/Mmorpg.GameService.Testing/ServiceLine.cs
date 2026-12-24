@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
-using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Calls;
 
 namespace Mmorpg.GameService.Testing;
 
@@ -19,10 +19,11 @@ internal enum LineFault
 // One call as it went over a line. A test sends it again as a repeated or a late request.
 internal sealed record LineCall(string Method, object?[] Arguments, Func<Task> SendAgainAsync);
 
-// The network between the directory and a Shard Group in one direction, as a test sees it. It copies
-// every argument and every answer as JSON, so a contract that could not go over a real network fails
-// here, and the test chooses what gets through.
-internal sealed class ServiceLine
+// The network between the directory and a Shard Group in one direction, as a test sees it. It sits
+// above the real client, and the test chooses what gets through. It copies every argument, so a
+// call that is sent again carries what it carried the first time. A lost call fails as the client
+// of that direction says it.
+internal sealed class ServiceLine(Func<CallFailure, Exception> unavailable)
 {
     private readonly ConcurrentQueue<LineCall> calls = new();
 
@@ -58,7 +59,7 @@ internal sealed class ServiceLine
         var fault = Choose?.Invoke(call) ?? Fault;
         if (fault == LineFault.LosesTheRequest)
         {
-            throw new ShardGroupUnavailableException("The test lost the request.");
+            throw unavailable(new CallFailure("The test lost the request."));
         }
 
         if (OnTheWay is { } onTheWay)
@@ -68,7 +69,7 @@ internal sealed class ServiceLine
 
         var answer = await CallAsync<TAnswer>(method, service, sent);
         return fault == LineFault.LosesTheAnswer
-            ? throw new ShardGroupUnavailableException("The test lost the answer.")
+            ? throw unavailable(new CallFailure("The test lost the answer."))
             : Copy(answer);
     }
 

@@ -34,6 +34,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton(options.SimulationWorkerCredentials);
         services.AddSingleton(options);
         services.AddSingleton(options.Worlds);
+        services.AddSingleton(new OwnShardGroup(options.ShardGroupId));
         services.AddSingleton(options.DevelopmentSimulationBots);
         services.AddSingleton(options.WorkerLeasePolicy);
         services.AddSingleton<IGroupNotes, SimulationAccountNotes>();

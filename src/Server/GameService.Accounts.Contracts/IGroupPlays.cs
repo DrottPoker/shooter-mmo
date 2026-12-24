@@ -11,7 +11,8 @@ public interface IGroupPlays
 
     // Ends every given play whose character is not in the World and that no later join renewed, with
     // its tickets, and answers how each one stands. A play that the group never heard of ends too,
-    // so an order for it that is still on its way is refused. May be repeated.
+    // so an order for it that is still on its way is refused. Leaves out the plays that it could not
+    // settle now. May be repeated.
     Task<IReadOnlyList<PlayReport>> SettleAsync(
         IReadOnlyCollection<PlayAttempt> plays,
         CancellationToken cancellationToken);

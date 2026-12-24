@@ -13,7 +13,8 @@ namespace Mmorpg.GameService.Characters;
 internal sealed class CharacterPreviewReport(
     NpgsqlDataSource dataSource,
     ICharacterPreviews previews,
-    IAccountDirectory directory) : IDatabaseSeeder
+    IAccountDirectory directory,
+    OwnShardGroup group) : IDatabaseSeeder
 {
     private const string StepId = "directory_previews";
     private const string Revision = "1";
@@ -41,6 +42,7 @@ internal sealed class CharacterPreviewReport(
         while (characterIds.Length > 0)
         {
             await directory.ReportPreviewsAsync(
+                group.Id,
                 await previews.ReadAsync(characterIds, cancellationToken),
                 cancellationToken);
             reported += characterIds.Length;

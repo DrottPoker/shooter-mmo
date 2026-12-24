@@ -22,6 +22,7 @@ and the check before every push in
 | `Mmorpg.Server.Telemetry.Tests` | `Server/Mmorpg.Server.Telemetry.Tests` | `Mmorpg.Server.Telemetry`: export options, metric views, resource, sampling, and provider registration |
 | `Mmorpg.GameService.Platform.Tests` | `Server/Mmorpg.GameService.Platform.Tests` | GameService Platform |
 | `Mmorpg.GameService.Accounts.Tests` | `Server/Mmorpg.GameService.Accounts.Tests` | Accounts, including PostgreSQL and Redis tests |
+| `Mmorpg.GameService.Accounts.Calls.Tests` | `Server/Mmorpg.GameService.Accounts.Calls.Tests` | The calls between the directory and a Shard Group over a real socket, with a stand-in for each contract: that every method has a call and reaches the same method, the credentials, the contract version, and what counts as no answer |
 | `Mmorpg.GameService.Characters.Tests` | `Server/Mmorpg.GameService.Characters.Tests` | Characters, including PostgreSQL tests of character looks, saved character states, and experience grants |
 | `Mmorpg.GameService.Placement.Tests` | `Server/Mmorpg.GameService.Placement.Tests` | Placement, including PostgreSQL tests of the session lease of a worker, of the changes and the comparison of its sessions, of the character states that the simulation session API reads and saves, and of what the end of an account session does to its simulation session |
 | `Mmorpg.GameService.Items.Tests` | `Server/Mmorpg.GameService.Items.Tests` | Items unit and PostgreSQL tests; the item transaction kernel tests, their goldens, and the kernel and corpse area boundary tests under `ItemTransactions`; the worker item route and its operation handler SPI |
@@ -215,9 +216,10 @@ prefix and the `.Tests` suffix, lowercased, with dots mapped to underscores.
   `CreateAsync(initializeDatabase: false)` copies the `empty` template, an empty
   `public` schema, for tests that run the initializer themselves.
 - `SplitGameService` leases three databases, one for the directory and one for
-  each of two Shard Groups. Each has only the tables of its side, and every call
-  between them goes as JSON over a `ServiceLine`, which a test can cut before a
-  request arrives or before its answer does. Use it for whatever the
+  each of two Shard Groups. Each has only the tables of its side. Every call
+  between them goes over a `ServiceLine`, which a test can cut before a request
+  arrives or before its answer does, and then over HTTP to a `SplitServiceHost`
+  with the live routes, clients and credentials. Use it for whatever the
   [directory seam](../docs/GAME_SERVICE_MODULES.md#the-directory-seam) separates.
 - A copy takes a few tens of milliseconds, while migrating a fresh schema takes
   most of a second. Every template starts from an empty `public` schema that the

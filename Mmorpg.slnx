@@ -5,6 +5,7 @@
     <Project Path="src/Server/GameService.Platform/Mmorpg.GameService.Platform.csproj" />
     <Project Path="src/Server/GameService.Accounts/Mmorpg.GameService.Accounts.csproj" />
     <Project Path="src/Server/GameService.Accounts.Contracts/Mmorpg.GameService.Accounts.Contracts.csproj" />
+    <Project Path="src/Server/GameService.Accounts.Calls/Mmorpg.GameService.Accounts.Calls.csproj" />
     <Project Path="src/Server/GameService.Characters/Mmorpg.GameService.Characters.csproj" />
     <Project Path="src/Server/GameService.Placement/Mmorpg.GameService.Placement.csproj" />
     <Project Path="src/Server/GameService.Quests/Mmorpg.GameService.Quests.csproj" />
@@ -39,6 +40,7 @@
     <Project Path="tests/Server/Mmorpg.GameService.Tests/Mmorpg.GameService.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Platform.Tests/Mmorpg.GameService.Platform.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Accounts.Tests/Mmorpg.GameService.Accounts.Tests.csproj" />
+    <Project Path="tests/Server/Mmorpg.GameService.Accounts.Calls.Tests/Mmorpg.GameService.Accounts.Calls.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Characters.Tests/Mmorpg.GameService.Characters.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Placement.Tests/Mmorpg.GameService.Placement.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Quests.Tests/Mmorpg.GameService.Quests.Tests.csproj" />

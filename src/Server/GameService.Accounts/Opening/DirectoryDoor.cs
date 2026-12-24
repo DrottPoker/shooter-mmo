@@ -13,27 +13,30 @@ internal sealed class DirectoryDoor(
     AccountPlays plays) : IAccountDirectory, IDirectoryNotes, IDirectoryPlays
 {
     public async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken)
     {
         await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        return await directory.ReadFactsAsync(accountIds, cancellationToken);
+        return await directory.ReadFactsAsync(groupId, accountIds, cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> ReadUsernamesAsync(
+        string groupId,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken cancellationToken)
     {
         await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        return await directory.ReadUsernamesAsync(accountIds, cancellationToken);
+        return await directory.ReadUsernamesAsync(groupId, accountIds, cancellationToken);
     }
 
     public async Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
+        string groupId,
         IReadOnlyCollection<PlayingLogin> logins,
         CancellationToken cancellationToken)
     {
         await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        return await directory.ReportPlayingLoginsAsync(logins, cancellationToken);
+        return await directory.ReportPlayingLoginsAsync(groupId, logins, cancellationToken);
     }
 
     // Asked by a process that starts with new appearance content. The opening check needs that
@@ -46,19 +49,21 @@ internal sealed class DirectoryDoor(
     // This and the previews belong to the update from before the directory, which a directory that
     // came back has behind it.
     public async Task RegisterCharactersAsync(
+        string groupId,
         IReadOnlyCollection<RegisteredCharacter> characters,
         CancellationToken cancellationToken)
     {
         await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        await directory.RegisterCharactersAsync(characters, cancellationToken);
+        await directory.RegisterCharactersAsync(groupId, characters, cancellationToken);
     }
 
     public async Task ReportPreviewsAsync(
+        string groupId,
         IReadOnlyCollection<CharacterPreview> previews,
         CancellationToken cancellationToken)
     {
         await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        await directory.ReportPreviewsAsync(previews, cancellationToken);
+        await directory.ReportPreviewsAsync(groupId, previews, cancellationToken);
     }
 
     public async Task<IReadOnlyList<AccountNote>> ReadAsync(
@@ -86,6 +91,6 @@ internal sealed class DirectoryDoor(
         CancellationToken cancellationToken)
     {
         await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        return await plays.ReportAsync(groupId, reports, cancellationToken);
+        return await plays.ReportAsync(groupId, reports, isAwaited: true, cancellationToken);
     }
 }

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Routing;
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -171,7 +172,7 @@ public sealed partial class DirectorySeamTests
 
         // The trigger gives a character the same home as the directory's own code.
         var home = triggers.Single(trigger => trigger.Function == "register_account_character").Source;
-        Assert.Contains($"'{CharacterHome.HomeGroup}', {CharacterHome.HomeNumber},", home, StringComparison.Ordinal);
+        Assert.Contains($"'{ShardGroups.First}', {CharacterHome.HomeNumber},", home, StringComparison.Ordinal);
     }
 
     // Stricter than TableOwnershipTests, which reads what follows from, join, into and update: here
@@ -273,6 +274,7 @@ public sealed partial class DirectorySeamTests
 
         const string directory = "Mmorpg.GameService.Accounts";
         const string contracts = "Mmorpg.GameService.Accounts.Contracts";
+        const string calls = "Mmorpg.GameService.Accounts.Calls";
         var group = SideOfModule
             .Where(pair => pair.Value == Group)
             .Select(pair => $"Mmorpg.GameService.{pair.Key}")
@@ -281,6 +283,10 @@ public sealed partial class DirectorySeamTests
         Assert.Empty(Reached(directory).Intersect(group, StringComparer.Ordinal));
         Assert.Empty(Reached(contracts).Intersect([directory, .. group], StringComparer.Ordinal));
         Assert.All(group, project => Assert.DoesNotContain(directory, Reached(project)));
+
+        // Only a host decides that the other side runs in another process.
+        Assert.Empty(Reached(calls).Intersect([directory, .. group], StringComparer.Ordinal));
+        Assert.All([directory, contracts, .. group], project => Assert.DoesNotContain(calls, Reached(project)));
 
         HashSet<string> Reached(string project)
         {

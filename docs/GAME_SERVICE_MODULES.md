@@ -2,7 +2,7 @@
 
 GameService is one ASP.NET Core process and one deployable whose code is a
 compiler-enforced modular monolith: a host, eight module projects, and the
-contracts between the directory and a Shard Group. This document owns the module
+contracts between the directory and a Shard Group with their calls. This document owns the module
 projects, their public surface and composition, the directory seam, table
 ownership with the foreign key rule, the access rules, the contracts between
 modules, the items transaction kernel, the lock order, the migrations,
@@ -19,7 +19,7 @@ the item rules that the kernel enforces in
 ## Modules
 
 GameService keeps its process and assembly name `Mmorpg.GameService`. Its code
-is split into ten projects whose references enforce one dependency order:
+is split into eleven projects whose references enforce one dependency order:
 
 ```text
 Platform <- Accounts.Contracts <- Accounts ----------------------------------------------+
@@ -29,11 +29,14 @@ Platform <- Accounts.Contracts <- Accounts -------------------------------------
 
 Accounts is the directory, and Characters to Content are the Shard Group. Neither
 references the other, as [The Directory Seam](#the-directory-seam) describes.
+`Accounts.Calls` stands beside them: it references Accounts.Contracts and
+Platform, and no module references it.
 
 | Project | Path | References | Owns |
 | --- | --- | --- | --- |
 | `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common` | Problem Details results and the HTTP pipeline, token hashing, the Redis connection, `PostgresTransactionScope`, the migration runner, `IDatabaseSeeder`, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
 | `Mmorpg.GameService.Accounts.Contracts` | `src/Server/GameService.Accounts.Contracts` | Platform, `Mmorpg.WorldData` for the choices of a look | What the directory and the group know of each other: interfaces and records, no SQL |
+| `Mmorpg.GameService.Accounts.Calls` | `src/Server/GameService.Accounts.Calls` | Platform, Accounts.Contracts, `Mmorpg.Server.Common` | The contracts as [calls between two services](#the-calls-between-two-services): their definitions, credentials, routes and clients. No SQL |
 | `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration, chat mutes, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
 | `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts.Contracts | A character's part in the group: ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, every character's saved place and vitals, and what character select shows of it |
 | `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts.Contracts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, worker authentication, the worker registry, SimulationAssignments, the group's copies of the accounts that play there, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
@@ -223,6 +226,53 @@ the implementations of these interfaces with calls between services.
 | `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
 | `IGroupItems` | Items | For the opening check: which items here have moved between groups, what is in a package, and taking older copies of items out of the game |
 
+### The Calls Between Two Services
+
+`Mmorpg.GameService.Accounts.Calls` carries the contracts over HTTP, for a
+directory that runs as a process of its own. The live game does not use it yet:
+both sides run in GameService, and the host connects them in memory. The tests
+of plays, moves and the opening check already run over it.
+
+- **One definition per call.** `GroupCalls` and `DirectoryCalls` name the path,
+  the shapes, the repeat rule and the time limit of each method, and both ends
+  use the same definition. The path is `/internal/group/<contract>/<method>` or
+  `/internal/directory/<contract>/<method>`. A test fails when a method of a
+  contract has no call, or when a call reaches another method.
+- **No answer means that nobody knows.** A lost connection, a timeout after 10
+  seconds (15 for a batch of plays to settle or report, 60 for the older item
+  copies that the opening check sets aside), an error, a refusal, and a body
+  that cannot be read are the same to the caller. The directory gets
+  `ShardGroupUnavailableException`, and a group gets a 503 with
+  `directory_unavailable`, or `directory_closed` when the directory says that
+  it is closed. The reason is in the log of the caller and never in the text
+  that a player sees.
+- **An answer that says "none" is still an answer.** Every body names the
+  version of the calls and the value, so an empty body or one from something else
+  is never read as "the character does not live here". Only the calls whose
+  contract allows it may answer "none" (`MayAnswerNone`).
+- **Only a join is never repeated.** `ServiceEndpointHandler` may send any other
+  call once more to another process of the service.
+- **Each group has a secret of its own**, in the headers `X-Shard-Group-ID` and
+  `X-Shard-Group-Secret`, in both directions. The directory takes the group from
+  the credentials and never from the body. A group accepts only its own id, so a
+  wrong address never reaches the wrong group.
+- **A group reaches only its own players.** The directory answers about an
+  account when one of its characters lives in the group or has an open play
+  there. A preview counts only for a character with that home, and a play that
+  the directory did not give to the group is taken only for one. Only the first
+  group registers characters, those from before the directory. Anything else that
+  a group says changes nothing. `OwnShardGroup` holds the id of the group that the
+  service is.
+- **An answer about several plays may leave some out**, because the group could
+  not settle them now. The sweep asks about them again later. The opening check
+  asks again at once, and the databases stay closed when nothing new comes.
+- **A group that hangs costs no other group its answer.** A reported play may
+  need to know how another play of the account stands. The directory waits 3
+  seconds for each such answer and 8 for one report, and the group reports the
+  rest again.
+- **Another version of the calls is refused** with `service_contract_mismatch`.
+  `ServiceCalls.Version` follows the rules of `ServiceContract`.
+
 ### What A Side Keeps Of The Other
 
 - **The group keeps a copy of what it must know about an account that plays
@@ -325,11 +375,12 @@ number than the last, so one that comes late or twice changes nothing.
 **When another play is in the way**, the directory asks that play's group to
 settle it. The group ends every play whose character is not in the World,
 together with its tickets, also a play that it never heard of, so an order that
-is still on its way finds it ended. One that is in the World stays, and the join
-answers `account_character_already_active` or `character_already_active`. The
-question carries the number of the last order that the directory knew, and the
-group leaves a play alone that a later order renewed. A question that comes late
-therefore never takes away a newer ticket.
+is still on its way finds it ended. Such an order uses up the tickets of its own
+play only, because the join that ended it may have a ticket already. A play that
+is in the World stays, and the join answers `account_character_already_active` or
+`character_already_active`. The question carries the number of the last order that
+the directory knew, and the group leaves a play alone that a later order renewed.
+A question that comes late therefore never takes away a newer ticket.
 
 **Of two joins at once** the later one wins. A join whose new play was ended before
 its order arrived gives up with `account_character_already_active`, because the join
@@ -368,12 +419,12 @@ seconds, which the start of GameService checks. An open play also holds its logi
 past its end, so a login whose time ran out can still ask for its character but
 never makes an unfinished play last longer.
 
-**A play that the directory does not know** is taken over from the report. That
-is how a character gets one that a GameService from before the plays let into the
-World, and how a directory that went back in time hears of those who play. When
-the account has another open play, that one is settled first. If it is in the
-World too, the reported one is left behind, and while its group does not say how
-it stands, the report waits.
+**A play that the directory does not know** is taken over from the report when
+its character lives in the group. That is how a character gets one that a
+GameService from before the plays let into the World, and how a directory that
+went back in time hears of those who play. When the account has another open
+play, that one is settled first. If it is in the World too, the reported one is
+left behind, and while its group does not say how it stands, the report waits.
 
 `PlayIntegrationTests` runs the directory and two groups on a database each and
 joins them by a line that a test can cut: before a request arrives, and before
@@ -560,7 +611,10 @@ move read the table in their own transaction, and the check begins by locking
 **What it does.** `OpeningCheck.RunAsync` goes over everything once and corrects,
 then goes over everything again with the same code and corrects nothing. It opens
 the databases only when the second pass finds nothing. It may stop anywhere, run
-again, and run in two processes at once.
+again, and run in two processes at once. While a character or a play is not yet
+where it belongs, the first pass leaves the logins, the facts and the items as they
+are: it would take the login of a player that the directory does not know yet for
+an idle one, and take the items from a character before they were compared.
 
 Each closing has an id, and a database that is closed again gets a new one. The
 check reads something, asks whether the same closings still stand, and only then
@@ -609,6 +663,9 @@ whether it is over:
 - A group, or the session cache in Redis, does not answer.
 - Players are still in a closed group, or a held character is still in a World.
   They leave when their sessions run out.
+- A character plays in an open group, and the directory still has its older home,
+  because the closed group there has not let it go. The player stays in the World
+  and keeps the login.
 - A database was closed again meanwhile.
 - One character has the same home number in two groups, an older home is in a group
   that nobody closed, or one item has the same count in two groups. No lost seconds

@@ -21,6 +21,9 @@ public sealed record ShardGroup(
     public required TimeSpan SessionLease { get; init; }
 }
 
+// The Shard Group that this service is. Exactly one instance is registered.
+public sealed record OwnShardGroup(string Id);
+
 // The Shard Groups that the directory knows. Exactly one instance is registered.
 public sealed class ShardGroups
 {

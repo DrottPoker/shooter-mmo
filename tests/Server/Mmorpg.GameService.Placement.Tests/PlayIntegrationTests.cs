@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Placement.Contracts;
+using Mmorpg.GameService.Placement.Integration;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -170,11 +172,11 @@ public sealed class PlayIntegrationTests
         var line = game.First.ToDirectory;
         line.Fault = LineFault.LosesTheRequest;
         var session = await game.First.ConsumeAsync(ticket.Value!);
-        await Assert.ThrowsAsync<ShardGroupUnavailableException>(game.First.Context.ReportPlaysAsync);
+        await Assert.ThrowsAsync<ServiceUnavailableException>(game.First.Context.ReportPlaysAsync);
         Assert.Equal("open attempt 1", await DirectoryPlaysAsync(game));
 
         line.Fault = LineFault.LosesTheAnswer;
-        await Assert.ThrowsAsync<ShardGroupUnavailableException>(game.First.Context.ReportPlaysAsync);
+        await Assert.ThrowsAsync<ServiceUnavailableException>(game.First.Context.ReportPlaysAsync);
         Assert.Equal("in world attempt 1", await DirectoryPlaysAsync(game));
         Assert.Equal(1, await UnreportedAsync(game.First));
         var began = line.Calls[^1];
@@ -239,6 +241,40 @@ public sealed class PlayIntegrationTests
         await AssertBothSidesAgreeAsync(game);
     }
 
+    // Something in the group holds the account of the play that is first in line. The others are
+    // settled in the same round, and that one in the next.
+    [PostgresIntegrationFact]
+    public async Task APlayThatCannotBeSettledDoesNotKeepTheOthers()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var stuck = await game.RegisterAsync("stuck");
+        await game.JoinAsync(stuck, game.First, await game.CreateCharacterAsync(stuck, game.First, "Stuck"));
+        var other = await game.RegisterAsync("other");
+        await game.JoinAsync(other, game.First, await game.CreateCharacterAsync(other, game.First, "Other"));
+        await game.Directory.ExecuteAsync("update account_plays set attempted_at = attempted_at - interval '61 seconds';");
+
+        await using (var held = await HeldRowLock.BeginAsync(game.First.Context))
+        {
+            await held.ExecuteAsync(
+                $"select 1 from simulation_accounts where account_id = '{stuck.AccountId}' for update;");
+            Assert.Equal(2, await game.Plays.SweepAsync(CancellationToken.None));
+            Assert.Equal("open attempt 1, ended attempt 1", await DirectoryPlaysAsync(game));
+        }
+
+        Assert.Equal(1, await game.Plays.SweepAsync(CancellationToken.None));
+        Assert.Equal("ended attempt 1, ended attempt 1", await DirectoryPlaysAsync(game));
+        await AssertBothSidesAgreeAsync(game);
+    }
+
+    // Otherwise the directory hears nothing about the plays that the group did settle.
+    [Fact]
+    public void ABatchOfPlaysIsAnsweredWithinItsCall()
+    {
+        Assert.True(
+            GroupCalls.Settle.TimeLimit > SimulationPlays.SettleBatchTime + SimulationPlays.SettleTimeInBatch);
+        Assert.True(GroupCalls.Settle.TimeLimit > SimulationPlays.SettleTime);
+    }
+
     // The directory has not heard that the character is in the World, and the sweep asks before the
     // report comes.
     [PostgresIntegrationFact]
@@ -282,6 +318,33 @@ public sealed class PlayIntegrationTests
         var session = await game.Second.ConsumeAsync(later!.Value!);
         Assert.True(session.Succeeded, session.Error?.Message);
         await game.Second.Context.ReportPlaysAsync();
+        await AssertBothSidesAgreeAsync(game);
+    }
+
+    // The same on one Shard: the order of the earlier join arrives after the later one got its ticket.
+    [PostgresIntegrationFact]
+    public async Task AnOvertakenOrderLeavesTheTicketOfTheLaterJoinAlone()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("sameshard");
+        var first = await game.CreateCharacterAsync(account, game.First, "Heldback");
+        var second = await game.CreateCharacterAsync(account, game.First, "Comesafter");
+        ServiceResult<JoinShardResponse>? later = null;
+        game.First.FromDirectory.OnTheWay = async call =>
+        {
+            if (call.Method == nameof(IGroupPlays.JoinAsync))
+            {
+                game.First.FromDirectory.OnTheWay = null;
+                later = await game.JoinAsync(account, game.First, second);
+            }
+        };
+
+        var earlier = await game.JoinAsync(account, game.First, first);
+
+        Assert.Equal("account_character_already_active", earlier.Error!.Code);
+        var session = await game.First.ConsumeAsync(later!.Value!);
+        Assert.True(session.Succeeded, session.Error?.Message);
+        await game.First.Context.ReportPlaysAsync();
         await AssertBothSidesAgreeAsync(game);
     }
 
@@ -544,6 +607,100 @@ public sealed class PlayIntegrationTests
         await AssertBothSidesAgreeAsync(game);
     }
 
+    // The same while the other group takes the request and says nothing. The report comes back in
+    // time with what the directory could take, and once the group was silent for longer than its
+    // lease the account goes on without it.
+    [PostgresIntegrationFact]
+    public async Task AGroupThatHangsKeepsNoReportOfAnotherOne()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("hangs");
+        var first = await game.CreateCharacterAsync(account, game.First, "Hangsone");
+        var second = await game.CreateCharacterAsync(account, game.Second, "Hangstwo");
+        await EnterWithoutTheDirectoryAsync(game, account, game.First, first);
+        await CollectNotesAsync(game.Second);
+        await game.JoinAsync(account, game.Second, second);
+        var other = await game.RegisterAsync("beside");
+        var beside = await game.CreateCharacterAsync(other, game.First, "Beside");
+        game.Second.FromDirectory.OnTheWay = call => call.Method == nameof(IGroupPlays.SettleAsync)
+            ? Task.Delay(Timeout.Infinite, call.Arguments.OfType<CancellationToken>().Single())
+            : Task.CompletedTask;
+
+        // Both plays of the first group go in the report that this ends with.
+        await game.EnterAsync(other, game.First, beside);
+        Assert.Equal(1, await UnreportedAsync(game.First));
+        Assert.Equal("open attempt 1, in world attempt 1", await DirectoryPlaysAsync(game));
+
+        await game.Directory.ExecuteAsync("update shard_group_contacts set heard_at = heard_at - interval '81 seconds';");
+        await game.First.Context.ReportPlaysAsync();
+        Assert.Equal(0, await UnreportedAsync(game.First));
+        Assert.Equal(1, await game.Directory.ExecuteScalarIntAsync(
+            $"select count(*) from account_plays where group_id = '{game.Second.Id}' and left_behind_at is not null;"));
+    }
+
+    // A group that says it has somebody else's character neither blocks its player nor hears of the
+    // account, whether the play is new or the directory gave it to the other group.
+    [PostgresIntegrationFact]
+    public async Task AGroupCannotReportAPlayOfACharacterThatLivesElsewhere()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("elsewhere");
+        var character = await game.CreateCharacterAsync(account, game.First, "Elsewhere");
+        var directory = game.Second.Context.Services.GetRequiredService<IDirectoryPlays>();
+
+        await ReportAsync(Guid.NewGuid(), PlayState.InWorld);
+        await ReportAsync(Guid.NewGuid(), PlayState.Ended);
+        Assert.Equal("", await DirectoryPlaysAsync(game));
+        Assert.Empty(await game.Second.Context.Services.GetRequiredService<IAccountDirectory>()
+            .ReadFactsAsync(game.Second.Id, [account.AccountId], CancellationToken.None));
+
+        await game.EnterAsync(account, game.First, character);
+        var played = await DirectoryPlaysAsync(game);
+        var playId = Guid.Parse((await game.Directory.ExecuteScalarStringAsync("select id::text from account_plays;"))!);
+        await ReportAsync(playId, PlayState.InWorld);
+        await ReportAsync(playId, PlayState.Ended);
+        Assert.Equal(played, await DirectoryPlaysAsync(game));
+
+        Task ReportAsync(Guid id, PlayState state) => directory.ReportAsync(
+            game.Second.Id,
+            [new PlayReport(new PlayKey(id, account.AccountId, character, game.Second.ShardId), state, Attempt: 9)],
+            CancellationToken.None);
+    }
+
+    // The directory does not know yet where such a character will live. So it takes nothing, and does
+    // not ask about the account's other plays either, but the group is not told that it is settled.
+    [PostgresIntegrationFact]
+    public async Task AReportOfACharacterWithoutAHomeComesAgain()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("homeless");
+        var character = await game.CreateCharacterAsync(account, game.First, "Homeless");
+        var other = await game.CreateCharacterAsync(account, game.First, "Athome");
+        await game.Directory.ExecuteAsync(
+            $"update account_characters set home_group = null, home_number = 0 where id = '{character}';");
+        Assert.True((await game.JoinAsync(account, game.First, other)).Succeeded);
+        var directory = game.First.Context.Services.GetRequiredService<IDirectoryPlays>();
+        var report = new PlayReport(
+            new PlayKey(Guid.NewGuid(), account.AccountId, character, game.First.ShardId), PlayState.InWorld, Attempt: 1);
+
+        Assert.Empty(await directory.ReportAsync(
+            game.First.Id, [report, report with { Play = report.Play with { PlayId = Guid.NewGuid() }, State = PlayState.Ended }],
+            CancellationToken.None));
+        Assert.Equal("open attempt 1", await DirectoryPlaysAsync(game));
+
+        await game.Directory.ExecuteAsync(
+            $"update account_characters set home_group = '{game.First.Id}', home_number = 1 where id = '{character}';");
+        Assert.Equal([report.Play.PlayId], await directory.ReportAsync(game.First.Id, [report], CancellationToken.None));
+    }
+
+    // Otherwise a group that hangs costs another one the whole answer.
+    [Fact]
+    public void AReportIsAnsweredWithinItsCallWhenAnotherGroupHangs()
+    {
+        Assert.True(AccountPlays.AdoptionTime > AccountPlays.AdoptionAnswerTime);
+        Assert.True(DirectoryCalls.ReportPlays.TimeLimit >= AccountPlays.AdoptionTime + TimeSpan.FromSeconds(5));
+    }
+
     // The directory is storing that the play began when it hears that the play ended.
     [PostgresIntegrationFact]
     public async Task AnEndThatMeetsTheBeginningIsReportedAgain()
@@ -737,7 +894,7 @@ public sealed class PlayIntegrationTests
                 {
                     await round();
                 }
-                catch (ShardGroupUnavailableException)
+                catch (Exception exception) when (exception is ShardGroupUnavailableException or ServiceUnavailableException)
                 {
                 }
             }

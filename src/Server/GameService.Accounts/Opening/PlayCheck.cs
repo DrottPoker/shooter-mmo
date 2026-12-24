@@ -53,8 +53,10 @@ internal sealed class PlayCheck(
                 async page =>
                 {
                     await databases.EnsureUnchangedAsync(run.Closings, cancellationToken);
-                    RequireAnswer(group, await plays.EndFinishedAsync(
-                        group.Id, page.Select(play => play.AsOfNow).ToArray(), cancellationToken));
+                    await AskAboutAllAsync(
+                        group,
+                        page.Select(play => play.AsOfNow).ToArray(),
+                        waiting => plays.EndFinishedAsync(group.Id, waiting, cancellationToken));
                 });
         }
 
@@ -128,7 +130,10 @@ internal sealed class PlayCheck(
         var waiting = page.Where(report => report.State != PlayState.InWorld).Select(AttemptOf).ToArray();
         if (waiting.Length > 0)
         {
-            await group.Plays.SettleAsync(waiting, cancellationToken);
+            await AskAboutAllAsync(
+                group,
+                waiting,
+                async open => await group.Plays.SettleAsync(open, cancellationToken));
         }
 
         foreach (var report in page.Where(report => report.State == PlayState.InWorld))
@@ -139,7 +144,8 @@ internal sealed class PlayCheck(
 
     // The group told the directory of these plays before the directory went back, so it does not
     // tell it again. A play whose character the directory cannot have ends, because that character
-    // is held.
+    // is held. One whose character has another home there goes on, and the databases stay closed: that
+    // home is older, and a later run corrects it when the group that went back lets the character go.
     private async Task AdoptAsync(
         OpeningRun run,
         ShardGroup group,
@@ -158,40 +164,54 @@ internal sealed class PlayCheck(
             }
 
             await logins.TakeInAsync(run, inWorld, cancellationToken);
-            await plays.ReportAsync(group.Id, inWorld, cancellationToken);
+            await plays.ReportAsync(group.Id, inWorld, isAwaited: false, cancellationToken);
         }
 
         var unknown = await FindUnknownAsync(inWorld, cancellationToken);
-        if (!run.Corrects)
+        if (run.Corrects)
         {
-            if (unknown.Count > 0)
+            foreach (var play in unknown.Where(play => !play.HasCharacter))
             {
-                run.Report($"The directory does not know {unknown.Count} plays in the World of {group.Id}.");
+                await group.Plays.DisconnectAsync(
+                    AttemptOf(inWorld.First(report => report.Play.PlayId == play.PlayId)), cancellationToken);
             }
 
-            return;
+            unknown = unknown.Where(play => play.HasCharacter).ToArray();
         }
 
-        foreach (var play in unknown.Where(play => !play.HasCharacter))
+        if (unknown.Count > 0)
         {
-            await group.Plays.DisconnectAsync(
-                AttemptOf(inWorld.First(report => report.Play.PlayId == play.PlayId)), cancellationToken);
+            run.Report($"The directory does not know {unknown.Count} plays in the World of {group.Id}.");
         }
     }
 
-    private async Task SettleAsync(
+    private Task SettleAsync(
         ShardGroup group,
         IReadOnlyCollection<PlayAttempt> open,
         CancellationToken cancellationToken)
     {
-        RequireAnswer(group, await plays.SettleAsync(group.Id, open, cancellationToken) is not null);
+        return AskAboutAllAsync(
+            group, open, waiting => plays.SettleAsync(group.Id, waiting, cancellationToken));
     }
 
-    private static void RequireAnswer(ShardGroup group, bool isAnswered)
+    // Asks again about the plays that an answer leaves out. A play that nobody asks about later must
+    // not stay unknown when the databases open, so an answer that brings nothing new ends the check.
+    private static async Task AskAboutAllAsync(
+        ShardGroup group,
+        IReadOnlyCollection<PlayAttempt> open,
+        Func<IReadOnlyCollection<PlayAttempt>, Task<IReadOnlyList<PlayReport>?>> askAsync)
     {
-        if (!isAnswered)
+        var waiting = open;
+        while (waiting.Count > 0)
         {
-            throw new ShardGroupUnavailableException($"Shard Group {group.Id} did not settle its plays.");
+            var answered = (await askAsync(waiting) ?? []).Select(report => report.Play.PlayId).ToHashSet();
+            var left = waiting.Where(play => !answered.Contains(play.Play.PlayId)).ToArray();
+            if (left.Length == waiting.Count)
+            {
+                throw new ShardGroupUnavailableException($"Shard Group {group.Id} did not settle {left.Length} plays.");
+            }
+
+            waiting = left;
         }
     }
 

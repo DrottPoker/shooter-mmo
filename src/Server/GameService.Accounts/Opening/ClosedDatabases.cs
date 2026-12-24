@@ -1,4 +1,5 @@
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Npgsql;
@@ -13,7 +14,7 @@ internal sealed class ClosedDatabases(NpgsqlDataSource dataSource, TimeProvider 
     // The name of the directory's own database. The others have the names of their groups.
     public const string Directory = "directory";
 
-    public const string ClosedCode = "directory_closed";
+    public const string ClosedCode = DirectoryAvailability.ClosedCode;
 
     // The conditions over closed_databases for statements of the directory.
     public const string IsAnyClosedSql = "exists (select 1 from closed_databases)";
@@ -33,8 +34,7 @@ internal sealed class ClosedDatabases(NpgsqlDataSource dataSource, TimeProvider 
     {
         if ((await ReadCachedAsync(cancellationToken)).Contains(Directory))
         {
-            throw new ServiceUnavailableException(
-                ClosedCode, "The game is being checked and opens again in a while.");
+            throw new ServiceUnavailableException(ClosedCode, DirectoryAvailability.ClosedMessage);
         }
     }
 

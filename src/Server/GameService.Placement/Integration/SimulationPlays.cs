@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Dapper;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameService.Accounts.Contracts;
@@ -25,8 +26,13 @@ internal sealed class SimulationPlays(
     ILogger<SimulationPlays> logger,
     DevelopmentSimulationBotAuthority? developmentBotAuthority = null) : IGroupPlays
 {
-    // How long one play waits for a row that something else holds, so it hardly delays the others.
+    // How long a play that is settled alone waits for a row that something else holds. One among
+    // many waits shorter, so it hardly delays the others.
     public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan SettleTimeInBatch = TimeSpan.FromSeconds(1);
+
+    // After this long no more plays of a batch begin, so the answer about the others still arrives.
+    public static readonly TimeSpan SettleBatchTime = TimeSpan.FromSeconds(10);
 
     public async Task<JoinAnswer> JoinAsync(JoinOrder order, CancellationToken cancellationToken)
     {
@@ -56,14 +62,22 @@ internal sealed class SimulationPlays(
             return JoinAnswer.Refused(LoginIsOver(endReason));
         }
 
+        // Another join of the account ended the play while this order was on its way. That join may
+        // have its ticket already, so only the tickets of the ended play go.
+        if (knownPlay.Value is { Ended: true })
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                UseUpTicketsSql,
+                play,
+                transaction,
+                cancellationToken: cancellationToken));
+            await transaction.CommitAsync(cancellationToken);
+            signal.Raise();
+            return new JoinAnswer(JoinOutcome.PlayEnded);
+        }
+
         if (ownedCharacter.Value is null && !order.Arriving)
         {
-            // Another join of the account took the character elsewhere.
-            if (knownPlay.Value is { Ended: true })
-            {
-                return new JoinAnswer(JoinOutcome.PlayEnded);
-            }
-
             return JoinAnswer.Refused(ServiceResult<JoinShardResponse>.NotFound(
                 "character_not_found",
                 "Character was not found."));
@@ -107,7 +121,7 @@ internal sealed class SimulationPlays(
 
         // A play that began is over once its session is, also when that session was released here,
         // because its worker was gone for longer than its lease.
-        if (knownPlay.Value is { Ended: true } || (knownPlay.Value is { Started: true } && activeSession is null))
+        if (knownPlay.Value is { Started: true } && activeSession is null)
         {
             await transaction.CommitAsync(cancellationToken);
             signal.Raise();
@@ -248,12 +262,22 @@ internal sealed class SimulationPlays(
     {
         ArgumentNullException.ThrowIfNull(plays);
         var reports = new List<PlayReport>(plays.Count);
+        var began = Stopwatch.GetTimestamp();
+        var asked = 0;
         foreach (var play in plays)
         {
+            if (Stopwatch.GetElapsedTime(began) > SettleBatchTime)
+            {
+                logger.LogWarning(
+                    "{PlayCount} plays could not be settled in time. The directory asks again.", plays.Count - asked);
+                break;
+            }
+
+            asked++;
             try
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                limit.CancelAfter(SettleTime);
+                limit.CancelAfter(plays.Count == 1 ? SettleTime : SettleTimeInBatch);
                 reports.Add(await SettleAsync(play, limit.Token));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)

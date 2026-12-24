@@ -17,6 +17,7 @@ internal sealed class DevelopmentItemToolService(
     ICharacterWallet characterWallet,
     ICharacterProgression characterProgression,
     IAccountDirectory directory,
+    OwnShardGroup group,
     IHostEnvironment environment)
 {
     private const string ToolName = "development item tool";
@@ -236,6 +237,7 @@ internal sealed class DevelopmentItemToolService(
     {
         var (characters, definitions) = await ReadRowsAsync(cancellationToken);
         var usernames = await directory.ReadUsernamesAsync(
+            group.Id,
             characters.Select(row => row.AccountId).ToArray(),
             cancellationToken);
         return new DevelopmentItemToolData(
