@@ -2,7 +2,7 @@
 
 GameService is one ASP.NET Core process and one deployable whose code is a
 compiler-enforced modular monolith: a host, eight module projects, and the
-contracts between the directory and a Shard Group. This document owns the module
+contracts between the directory and a Shard Group with their calls. This document owns the module
 projects, their public surface and composition, the directory seam, table
 ownership with the foreign key rule, the access rules, the contracts between
 modules, the items transaction kernel, the lock order, the migrations,
@@ -19,7 +19,7 @@ the item rules that the kernel enforces in
 ## Modules
 
 GameService keeps its process and assembly name `Mmorpg.GameService`. Its code
-is split into ten projects whose references enforce one dependency order:
+is split into eleven projects whose references enforce one dependency order:
 
 ```text
 Platform <- Accounts.Contracts <- Accounts ----------------------------------------------+
@@ -29,11 +29,14 @@ Platform <- Accounts.Contracts <- Accounts -------------------------------------
 
 Accounts is the directory, and Characters to Content are the Shard Group. Neither
 references the other, as [The Directory Seam](#the-directory-seam) describes.
+`Accounts.Calls` stands beside them: it references Accounts.Contracts and
+Platform, and no module references it.
 
 | Project | Path | References | Owns |
 | --- | --- | --- | --- |
 | `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common` | Problem Details results and the HTTP pipeline, token hashing, the Redis connection, `PostgresTransactionScope`, the migration runner, `IDatabaseSeeder`, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
 | `Mmorpg.GameService.Accounts.Contracts` | `src/Server/GameService.Accounts.Contracts` | Platform, `Mmorpg.WorldData` for the choices of a look | What the directory and the group know of each other: interfaces and records, no SQL |
+| `Mmorpg.GameService.Accounts.Calls` | `src/Server/GameService.Accounts.Calls` | Platform, Accounts.Contracts, `Mmorpg.Server.Common` | The contracts as [calls between two services](#the-calls-between-two-services): their definitions, credentials, routes and clients. No SQL |
 | `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration, chat mutes, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
 | `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts.Contracts | A character's part in the group: ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, every character's saved place and vitals, and what character select shows of it |
 | `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts.Contracts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, worker authentication, the worker registry, SimulationAssignments, the group's copies of the accounts that play there, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
@@ -222,6 +225,36 @@ the implementations of these interfaces with calls between services.
 | `IGroupCharacters` | Characters | Checks the look of a new character, says what it starts with, and shows the characters that live in the group |
 | `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
 | `IGroupItems` | Items | For the opening check: which items here have moved between groups, what is in a package, and taking older copies of items out of the game |
+
+### The Calls Between Two Services
+
+`Mmorpg.GameService.Accounts.Calls` carries the contracts over HTTP, for a
+directory that runs as a process of its own. The live game does not use it yet:
+both sides run in GameService, and the host connects them in memory. The tests
+of plays, moves and the opening check already run over it.
+
+- **One definition per call.** `GroupCalls` and `DirectoryCalls` name the path,
+  the shapes, the repeat rule and the time limit of each method, and both ends
+  use the same definition. The path is `/internal/group/<contract>/<method>` or
+  `/internal/directory/<contract>/<method>`. A test fails when a method of a
+  contract has no call, or when a call reaches another method.
+- **No answer means that nobody knows.** A lost connection, a timeout after 10
+  seconds, an error, a refusal, and a body that cannot be read are the same to
+  the caller. The directory gets `ShardGroupUnavailableException`, and a group
+  gets a 503 with `directory_unavailable`, or `directory_closed` when the
+  directory says that it is closed. The reason is in the log of the caller and
+  never in the text that a player sees.
+- **An answer that says "none" is still an answer.** Every body carries the
+  version of the calls, so an empty body or one from something else is never read
+  as "the character does not live here".
+- **Only a join is never repeated.** `ServiceEndpointHandler` may send any other
+  call once more to another process of the service.
+- **Each group has a secret of its own**, in the headers `X-Shard-Group-ID` and
+  `X-Shard-Group-Secret`, in both directions. The directory takes the group from
+  the credentials and never from the body. A group accepts only its own id, so a
+  wrong address never reaches the wrong group.
+- **Another version of the calls is refused** with `service_contract_mismatch`.
+  `ServiceCalls.Version` follows the rules of `ServiceContract`.
 
 ### What A Side Keeps Of The Other
 

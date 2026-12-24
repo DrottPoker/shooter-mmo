@@ -12,6 +12,8 @@ public sealed class ModuleDependencyGraphTests
         {
             ["Mmorpg.GameService.Platform"] = [],
             ["Mmorpg.GameService.Accounts.Contracts"] = ["Mmorpg.GameService.Platform"],
+            ["Mmorpg.GameService.Accounts.Calls"] =
+                ["Mmorpg.GameService.Accounts.Contracts", "Mmorpg.GameService.Platform"],
             ["Mmorpg.GameService.Accounts"] =
                 ["Mmorpg.GameService.Accounts.Contracts", "Mmorpg.GameService.Platform"],
             ["Mmorpg.GameService.Characters"] =

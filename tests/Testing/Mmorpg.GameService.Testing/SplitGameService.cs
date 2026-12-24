@@ -2,6 +2,7 @@ using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Accounts.Opening;
@@ -15,9 +16,9 @@ using Npgsql;
 namespace Mmorpg.GameService.Testing;
 
 // The directory and two Shard Groups with a database each, as docs/SCALING_DESIGN.md plans them.
-// Each database has only the tables of its side, so a statement that crosses the seam fails, and
-// every call between the sides goes over a ServiceLine. The live game runs the same code with one
-// database. Background services do not run, so a test decides when each side does its rounds.
+// Each database has only the tables of its side, so a statement that crosses the seam fails. Every
+// call between the sides goes over a ServiceLine and then over HTTP to a SplitServiceHost, with the
+// routes, the clients and the credentials of the live game. Background services do not run, so a test decides when each side does its rounds.
 internal sealed class SplitGameService : IAsyncDisposable
 {
     // The tables of the directory. DirectorySeamTests compares them with the owners of the tables.
@@ -54,8 +55,15 @@ internal sealed class SplitGameService : IAsyncDisposable
         "shardgroup",
         connectionString => InitializeSideAsync(connectionString, keepDirectory: false));
 
-    private SplitGameService(PostgresIntegrationTestContext directory, SplitShardGroup first, SplitShardGroup second)
+    private readonly SplitServiceHost directoryHost;
+
+    private SplitGameService(
+        PostgresIntegrationTestContext directory,
+        SplitServiceHost directoryHost,
+        SplitShardGroup first,
+        SplitShardGroup second)
     {
+        this.directoryHost = directoryHost;
         Directory = directory;
         First = first;
         Second = second;
@@ -85,13 +93,16 @@ internal sealed class SplitGameService : IAsyncDisposable
     // holds that connection meanwhile.
     public static async Task<SplitGameService> CreateAsync(bool withOneConnection = false)
     {
-        PostgresIntegrationTestContext directory = null!;
+        PostgresIntegrationTestContext? directory = null;
+        SplitServiceHost? directoryHost = null;
         var groups = new List<SplitShardGroup>();
         try
         {
             foreach (var (groupId, shardId) in new[] { (ShardGroups.First, "first-shard-1"), ("group-2", "second-shard-1") })
             {
-                var toDirectory = new ServiceLine();
+                var toDirectory = new ServiceLine(DirectoryClient.Unavailable);
+                DirectoryClient? client = null;
+                DirectoryClient ToDirectory() => client ??= directoryHost!.CreateDirectoryClient(groupId);
                 var context = await PostgresIntegrationTestContext.CreateAsync(
                     GroupTemplate,
                     configuration => configuration with
@@ -100,12 +111,18 @@ internal sealed class SplitGameService : IAsyncDisposable
                     },
                     services =>
                     {
-                        Connect<IAccountDirectory>(services, toDirectory, () => directory);
-                        Connect<IDirectoryNotes>(services, toDirectory, () => directory);
-                        Connect<IDirectoryPlays>(services, toDirectory, () => directory);
+                        Connect<IAccountDirectory>(services, toDirectory, ToDirectory);
+                        Connect<IDirectoryNotes>(services, toDirectory, ToDirectory);
+                        Connect<IDirectoryPlays>(services, toDirectory, ToDirectory);
                     },
                     withOneConnection);
-                groups.Add(new SplitShardGroup(groupId, shardId, context, new ServiceLine(), toDirectory));
+                groups.Add(new SplitShardGroup(
+                    groupId,
+                    shardId,
+                    context,
+                    await SplitServiceHost.StartGroupAsync(groupId, context.Services),
+                    new ServiceLine(GroupClient.Unavailable),
+                    toDirectory));
                 await context.AddShardAsync(shardId);
             }
 
@@ -115,6 +132,8 @@ internal sealed class SplitGameService : IAsyncDisposable
                 services => services.Replace(ServiceDescriptor.Singleton(new ShardGroups(
                     groups.Select(group => group.AsSeenByTheDirectory()).ToArray()))),
                 withOneConnection);
+            directoryHost = await SplitServiceHost.StartDirectoryAsync(
+                groups.Select(group => group.Id).ToArray(), directory.Services);
             if (withOneConnection)
             {
                 foreach (var group in groups)
@@ -131,13 +150,23 @@ internal sealed class SplitGameService : IAsyncDisposable
                 await group.Context.HeartbeatShardAsync(group.ShardId);
             }
 
-            return new SplitGameService(directory, groups[0], groups[1]);
+            return new SplitGameService(directory, directoryHost, groups[0], groups[1]);
         }
         catch
         {
+            if (directoryHost is not null)
+            {
+                await directoryHost.DisposeAsync();
+            }
+
+            if (directory is not null)
+            {
+                await directory.DisposeAsync();
+            }
+
             foreach (var group in groups)
             {
-                await group.Context.DisposeAsync();
+                await group.DisposeAsync();
             }
 
             throw;
@@ -233,9 +262,10 @@ internal sealed class SplitGameService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await directoryHost.DisposeAsync();
         await Directory.DisposeAsync();
-        await First.Context.DisposeAsync();
-        await Second.Context.DisposeAsync();
+        await First.DisposeAsync();
+        await Second.DisposeAsync();
     }
 
     private async Task<AuthenticatedAccount> AuthenticateAsync(AuthResponse login)
@@ -248,11 +278,10 @@ internal sealed class SplitGameService : IAsyncDisposable
     private static void Connect<T>(
         IServiceCollection services,
         ServiceLine line,
-        Func<PostgresIntegrationTestContext> directory)
+        Func<T> client)
         where T : class
     {
-        services.Replace(ServiceDescriptor.Singleton(
-            line.Connect(() => directory().Services.GetRequiredService<T>())));
+        services.Replace(ServiceDescriptor.Singleton(line.Connect(client)));
     }
 
     // Every migration, and then without the tables of the other side.
@@ -274,8 +303,9 @@ internal sealed class SplitShardGroup(
     string id,
     string shardId,
     PostgresIntegrationTestContext context,
+    SplitServiceHost host,
     ServiceLine fromDirectory,
-    ServiceLine toDirectory)
+    ServiceLine toDirectory) : IAsyncDisposable
 {
     public string Id => id;
 
@@ -291,16 +321,23 @@ internal sealed class SplitShardGroup(
 
     public ServiceLine ToDirectory => toDirectory;
 
+    public async ValueTask DisposeAsync()
+    {
+        await host.DisposeAsync();
+        await context.DisposeAsync();
+    }
+
     public ShardGroup AsSeenByTheDirectory()
     {
+        var client = host.CreateGroupClient(id);
         return new ShardGroup(
             id,
-            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupNotes>()),
-            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupPlays>()),
-            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupCharacters>()),
-            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupMoves>()),
-            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupItems>()),
-            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupShards>()))
+            fromDirectory.Connect<IGroupNotes>(() => client),
+            fromDirectory.Connect<IGroupPlays>(() => client),
+            fromDirectory.Connect<IGroupCharacters>(() => client),
+            fromDirectory.Connect<IGroupMoves>(() => client),
+            fromDirectory.Connect<IGroupItems>(() => client),
+            fromDirectory.Connect<IGroupShards>(() => client))
         {
             ShardIds = [shardId],
             SessionLease = TimeSpan.FromSeconds(context.GameServiceConfiguration.Placement.SessionLeaseLifetimeSeconds)

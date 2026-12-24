@@ -150,6 +150,14 @@
           "StackExchange.Redis": "[3.4.5, )"
         }
       },
+      "mmorpg.gameservice.accounts.calls": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
+          "Mmorpg.GameService.Platform": "[1.0.0, )",
+          "Mmorpg.Server.Common": "[1.0.0, )"
+        }
+      },
       "mmorpg.gameservice.accounts.contracts": {
         "type": "Project",
         "dependencies": {

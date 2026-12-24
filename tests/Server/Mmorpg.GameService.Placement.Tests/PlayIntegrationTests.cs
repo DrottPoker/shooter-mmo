@@ -170,11 +170,11 @@ public sealed class PlayIntegrationTests
         var line = game.First.ToDirectory;
         line.Fault = LineFault.LosesTheRequest;
         var session = await game.First.ConsumeAsync(ticket.Value!);
-        await Assert.ThrowsAsync<ShardGroupUnavailableException>(game.First.Context.ReportPlaysAsync);
+        await Assert.ThrowsAsync<ServiceUnavailableException>(game.First.Context.ReportPlaysAsync);
         Assert.Equal("open attempt 1", await DirectoryPlaysAsync(game));
 
         line.Fault = LineFault.LosesTheAnswer;
-        await Assert.ThrowsAsync<ShardGroupUnavailableException>(game.First.Context.ReportPlaysAsync);
+        await Assert.ThrowsAsync<ServiceUnavailableException>(game.First.Context.ReportPlaysAsync);
         Assert.Equal("in world attempt 1", await DirectoryPlaysAsync(game));
         Assert.Equal(1, await UnreportedAsync(game.First));
         var began = line.Calls[^1];
@@ -737,7 +737,7 @@ public sealed class PlayIntegrationTests
                 {
                     await round();
                 }
-                catch (ShardGroupUnavailableException)
+                catch (Exception exception) when (exception is ShardGroupUnavailableException or ServiceUnavailableException)
                 {
                 }
             }

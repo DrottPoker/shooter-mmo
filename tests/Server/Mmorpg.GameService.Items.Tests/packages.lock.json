@@ -242,6 +242,14 @@
           "StackExchange.Redis": "[3.4.5, )"
         }
       },
+      "mmorpg.gameservice.accounts.calls": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.GameService.Accounts.Contracts": "[1.0.0, )",
+          "Mmorpg.GameService.Platform": "[1.0.0, )",
+          "Mmorpg.Server.Common": "[1.0.0, )"
+        }
+      },
       "mmorpg.gameservice.accounts.contracts": {
         "type": "Project",
         "dependencies": {
@@ -333,6 +341,7 @@
         "dependencies": {
           "Mmorpg.GameProtocol": "[1.0.0, )",
           "Mmorpg.GameService": "[1.0.0, )",
+          "Mmorpg.GameService.Accounts.Calls": "[1.0.0, )",
           "Mmorpg.GameSimulation": "[1.0.0, )",
           "Mmorpg.Testing": "[1.0.0, )",
           "xunit.v3.assert": "[4.0.2, )",
