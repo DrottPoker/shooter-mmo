@@ -43,6 +43,7 @@ internal sealed class GameTestService(string connectionString, Uri directoryAddr
             ["Directory:ServiceAddresses"] = directoryAddress.ToString(),
             ["Directory:Secret"] = SplitServiceHost.SecretOf(ShardGroups.First),
             [$"ServiceAuthentication:SimulationWorkers:{WorkerId}"] = WorkerSecret,
+            ["Audit:Enabled"] = "true",
             ["Http:ShutdownDrainSeconds"] = "0",
             ["WorldData:WorldsPath"] = RepositoryPaths.Worlds,
             ["Characters:AppearancePath"] = RepositoryPaths.CharacterAppearancePath,
@@ -57,7 +58,7 @@ internal sealed class GameTestService(string connectionString, Uri directoryAddr
 
     private static WebApplication Build(Dictionary<string, string?> settings, int port)
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = DirectoryTestService.OnATestDatabase });
         builder.Logging.ClearProviders();
         builder.Host.UseDefaultServiceProvider(options =>
         {
