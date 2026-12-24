@@ -1,26 +1,23 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Mmorpg.DirectoryService;
 using Mmorpg.DirectoryService.Commands;
 using Mmorpg.DirectoryService.Config;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
-using Mmorpg.GameService.Platform.Hosting;
-using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 using Npgsql;
 
-namespace Mmorpg.DirectoryService.Tests;
+namespace Mmorpg.GameService.Testing;
 
 // DirectoryService as Program.cs builds it, with the settings that it ships, on a database of its
-// own. A test starts it on a loopback port or runs its commands.
-internal sealed class DirectoryTestService : IAsyncDisposable
+// own. A test starts it or runs its commands.
+internal sealed class DirectoryTestService : TestServiceProcess
 {
     // The directory's database as its own migrations make it.
     public static readonly PostgresTestTemplate Migrated = new("directorydb", async connectionString =>
@@ -30,38 +27,38 @@ internal sealed class DirectoryTestService : IAsyncDisposable
     });
 
     private readonly PostgresTestDatabaseLease lease;
-    private readonly WebApplication application;
 
-    private DirectoryTestService(PostgresTestDatabaseLease lease, WebApplication application)
+    private DirectoryTestService(PostgresTestDatabaseLease lease, Dictionary<string, string?> settings)
+        : base(FreeAddress(), port => Build(settings, port: port))
     {
         this.lease = lease;
-        this.application = application;
         DataSource = NpgsqlDataSource.Create(lease.ConnectionString);
     }
-
-    public IServiceProvider Services => application.Services;
 
     public string ConnectionString => lease.ConnectionString;
 
     public NpgsqlDataSource DataSource { get; }
 
-    public Uri Address => new(application.Services.GetRequiredService<IServer>()
-        .Features.Get<IServerAddressesFeature>()!.Addresses.Single());
-
     // Every setting that has no default, with one Shard Group that does not answer.
     public static Dictionary<string, string?> Settings(string? connectionString = null)
     {
-        return new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["AllowedHosts"] = "localhost;127.0.0.1",
-            ["ConnectionStrings:Postgres"] = connectionString
+            ["ConnectionStrings:Directory"] = connectionString
                 ?? "Host=127.0.0.1;Port=1;Database=directory_test;Username=test;Password=a-real-postgres-secret",
             ["ConnectionStrings:Redis"] = "127.0.0.1:1,password=a-real-redis-secret",
             ["RedisAcceleration:Enabled"] = "false",
-            ["Http:ShutdownDrainSeconds"] = "0",
-            [$"ServiceAuthentication:ShardGroups:{ShardGroups.First}"] = SplitServiceHost.SecretOf(ShardGroups.First),
-            [$"ShardGroups:{ShardGroups.First}:ServiceAddresses"] = "http://127.0.0.1:1"
+            ["Http:ShutdownDrainSeconds"] = "0"
         };
+        AddShardGroup(settings, ShardGroups.First, "http://127.0.0.1:1");
+        return settings;
+    }
+
+    public static void AddShardGroup(Dictionary<string, string?> settings, string groupId, string serviceAddress)
+    {
+        settings[$"ServiceAuthentication:ShardGroups:{groupId}"] = SplitServiceHost.SecretOf(groupId);
+        settings[$"ShardGroups:{groupId}:ServiceAddresses"] = serviceAddress;
     }
 
     public static DirectoryServiceConfiguration Load(
@@ -91,20 +88,13 @@ internal sealed class DirectoryTestService : IAsyncDisposable
                 settings[ImportSettings.GameDatabaseKey] = lease.ConnectionString;
             }
 
-            return new DirectoryTestService(lease, Build(settings));
+            return new DirectoryTestService(lease, settings);
         }
         catch
         {
             await lease.DisposeAsync();
             throw;
         }
-    }
-
-    // As Program.cs starts it.
-    public async Task StartAsync()
-    {
-        await application.PrepareDatabaseAsync(TestContext.Current.CancellationToken);
-        await application.StartAsync(TestContext.Current.CancellationToken);
     }
 
     // As Program.cs runs a command.
@@ -117,21 +107,24 @@ internal sealed class DirectoryTestService : IAsyncDisposable
         return (exitCode, output.ToString(), error.ToString());
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
-        await application.DisposeAsync();
+        await base.DisposeAsync();
         await DataSource.DisposeAsync();
         await lease.DisposeAsync();
     }
 
     // The application with its routes, connected to nothing.
-    public static WebApplication Build(Dictionary<string, string?> settings, string environment = "Production")
+    public static WebApplication Build(
+        Dictionary<string, string?> settings,
+        string environment = "Production",
+        int port = 0)
     {
         var builder = CreateBuilder(settings, environment);
         var configuration = DirectoryServiceConfiguration.Load(builder.Configuration, builder.Environment);
         builder.AddDirectoryServiceTelemetry(configuration);
         builder.ConfigureDirectoryServiceHost(configuration);
-        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port));
         builder.Services.AddDirectoryService(configuration);
 
         var application = builder.Build();

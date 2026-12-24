@@ -4,10 +4,28 @@ using Mmorpg.Server.Common.Social;
 
 namespace Mmorpg.SocialService;
 
-// Each call says whether it may be sent once more to another GameService process when the first one
-// was cut off. A ticket works once, so its call may not: the client asks for a new one instead.
-internal sealed class GameGateway(HttpClient http)
+// Each call says whether it may be sent once more to another DirectoryService process when the first
+// one was cut off. A ticket works once, so its call may not: the client asks for a new one instead.
+internal sealed class DirectoryGateway(HttpClient http)
 {
+    private const string AddressKey = "Social:DirectoryServiceBaseUrl";
+    private const string FormerAddressKey = "Social:GameServiceBaseUrl";
+
+    // The former key is an error, because the default would hide that its address is not used.
+    public static IReadOnlyList<Uri> ReadAddresses(IConfiguration configuration)
+    {
+        if (configuration[FormerAddressKey] is not null)
+        {
+            throw new InvalidOperationException(
+                $"{FormerAddressKey} is no longer used. Set {AddressKey} to the address of DirectoryService instead.");
+        }
+
+        return ServiceAddresses.TryParse(
+            configuration[AddressKey] ?? "http://localhost:5000", out var addresses, out var problem)
+            ? addresses
+            : throw new InvalidOperationException($"{AddressKey} {problem}");
+    }
+
     public async Task<SocialAccount?> ConsumeAsync(string ticket, CancellationToken ct)
     {
         using var response = await PostAsync("consume", RepeatRule.Never, new SocialTicket(ticket), ct);
@@ -49,5 +67,5 @@ internal sealed class GameGateway(HttpClient http)
 
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct) =>
         await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<T>(ct)
-        ?? throw new InvalidDataException("GameService returned no data.");
+        ?? throw new InvalidDataException("DirectoryService returned no data.");
 }

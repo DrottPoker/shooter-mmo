@@ -1,11 +1,12 @@
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Retention;
+using Mmorpg.Server.Common.Networking;
 
 namespace Mmorpg.GameService;
 
 // What GameService gives ServiceTelemetry: its service name, and its meters, which are Platform's,
-// those that every module declares, and Npgsql's.
+// those that every module declares, that of the calls to the directory, and Npgsql's.
 internal static class GameServiceTelemetry
 {
     public const string ServiceName = "game-service";
@@ -19,6 +20,7 @@ internal static class GameServiceTelemetry
             .. GameServiceComposition.CreateModules(configuration)
                 .SelectMany(module => module.MeterNames)
                 .Distinct(StringComparer.Ordinal),
+            ServiceEndpointPool.MeterName,
             ServiceTelemetry.NpgsqlInstrumentationName
         ];
     }

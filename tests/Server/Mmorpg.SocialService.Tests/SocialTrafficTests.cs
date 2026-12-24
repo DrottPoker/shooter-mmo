@@ -22,7 +22,7 @@ public sealed class SocialTrafficTests(ITestOutputHelper output)
         await using var db = NpgsqlDataSource.Create(settings.ConnectionString);
         var store = new SocialStore(db);
         using var http = new HttpClient();
-        var hub = new SocialHub(store, new GameGateway(http));
+        var hub = new SocialHub(store, new DirectoryGateway(http));
         var accounts = Enumerable.Range(0, count).Select(i =>
             new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), [$"Hero{i}"], $"Hero{i}", $"Shard{i % 10}", null, 1)
             { CharacterIds = [Guid.NewGuid()] }).ToArray();

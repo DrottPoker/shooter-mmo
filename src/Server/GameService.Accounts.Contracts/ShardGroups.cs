@@ -44,8 +44,7 @@ public sealed class ShardGroups
     }
 }
 
-// The other service did not answer, so nobody knows whether it did what it was asked. A call to a
-// service in the same process never throws it.
+// The other service did not answer, so nobody knows whether it did what it was asked.
 public sealed class ShardGroupUnavailableException : Exception
 {
     public ShardGroupUnavailableException()

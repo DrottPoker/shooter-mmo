@@ -1,4 +1,4 @@
-using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Characters.Contracts;
@@ -21,15 +21,15 @@ using Mmorpg.GameService.Quests;
 
 namespace Mmorpg.GameService;
 
-// Composes the platform services, the seven modules, and the schema and account rate limits that
-// the host owns in one place, so Program.cs and the tests build the same graph.
+// Composes the platform services, the six modules of a Shard Group, the calls with the directory in
+// another process, and the schema and account rate limits that the host owns in one place, so
+// Program.cs and the tests build the same graph.
 internal static class GameServiceComposition
 {
     // Module SPIs that run inside a caller's transaction or startup. Each needs exactly one
     // implementation, because a missing one would silently skip required work.
     private static readonly Type[] SingleImplementationSpis =
     [
-        typeof(ShardGroups),
         typeof(IGroupNotes),
         typeof(IAccountDirectory),
         typeof(IDirectoryNotes),
@@ -60,7 +60,6 @@ internal static class GameServiceComposition
         ArgumentNullException.ThrowIfNull(configuration);
         return
         [
-            new AccountsModule(configuration.Accounts),
             new CharactersModule(configuration.Characters),
             new PlacementModule(configuration.Placement),
             new ItemsModule(configuration.Items),
@@ -70,13 +69,17 @@ internal static class GameServiceComposition
         ];
     }
 
+    // The migrations of no module: those from before the modules, and those of the directory's tables.
+    public static IReadOnlyList<DatabaseMigration> HostMigrations { get; } =
+        [.. LegacyBaselineMigrations.All, .. DirectoryMigrations.All];
+
     public static ServiceSchema CreateSchema(GameServiceConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         return ServiceSchema.Create(
             configuration.Platform.Service,
             GameServiceSchema.FrozenHistory,
-            LegacyBaselineMigrations.All,
+            HostMigrations,
             CreateModules(configuration));
     }
 
@@ -95,21 +98,31 @@ internal static class GameServiceComposition
             module.AddServices(services);
         }
 
-        // The directory and the one Shard Group run in this process, so what the directory asks of
-        // the group is a call of a method.
-        services.AddSingleton(provider => new ShardGroups(
-        [
-            new ShardGroup(
-                configuration.Placement.ShardGroupId,
-                provider.GetRequiredService<IGroupNotes>(),
-                provider.GetRequiredService<IGroupPlays>(),
-                provider.GetRequiredService<IGroupCharacters>(),
-                provider.GetRequiredService<IGroupMoves>(),
-                provider.GetRequiredService<IGroupItems>(),
-                provider.GetRequiredService<IGroupShards>())
-        ]));
+        services.AddDirectoryCalls(configuration.Directory, configuration.Placement.ShardGroupId);
         ValidateSpis(services);
         return services;
+    }
+
+    // The directory in another process, in both directions. Nothing connects before the first call,
+    // and neither a start nor readiness makes one, so a directory that is down stops no player who
+    // is in a World.
+    private static void AddDirectoryCalls(this IServiceCollection services, DirectorySettings directory, string groupId)
+    {
+        services.AddShardGroupAuthentication(new ShardGroupSecrets([KeyValuePair.Create(groupId, directory.Secret)]));
+        services.AddSingleton(provider => new ServiceConnection(
+            "DirectoryService",
+            directory.ServiceAddresses,
+            groupId,
+            directory.Secret,
+            DirectoryClient.Unavailable,
+            provider.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton(provider => new DirectoryClient(
+            provider.GetRequiredService<ServiceConnection>().Caller, groupId));
+        services.AddSingleton<IAccountDirectory>(provider => provider.GetRequiredService<DirectoryClient>());
+        services.AddSingleton<IDirectoryNotes>(provider => provider.GetRequiredService<DirectoryClient>());
+        services.AddSingleton<IDirectoryPlays>(provider => provider.GetRequiredService<DirectoryClient>());
+        services.AddSingleton<IDirectoryShards>(provider => provider.GetRequiredService<DirectoryClient>());
+        services.AddSingleton<IAccountLogins>(provider => provider.GetRequiredService<DirectoryClient>());
     }
 
     public static void ValidateSpis(IServiceCollection services)
@@ -132,15 +145,14 @@ internal static class GameServiceComposition
         }
     }
 
-    // UseRouting stays implicit, so WebApplication inserts it first and the endpoint is
-    // known to the distributed rate limiter and the sensitive response middleware. The
-    // forwarded headers come first, so everything after them sees the client's address. The
-    // in-process limiter runs after authorization, so the account limits know the account.
+    // UseRouting stays implicit, so WebApplication inserts it first and the endpoint is known to the
+    // sensitive response middleware. The forwarded headers come first, so everything after them sees
+    // the client's address. The limiter runs after authorization, so the account limits know the
+    // account.
     public static WebApplication UseGameServicePipeline(this WebApplication app)
     {
         app.UseForwardedClientAddresses();
         app.UseApiPipeline();
-        AccountsModule.UseDistributedAuthenticationRateLimiting(app);
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -172,6 +184,7 @@ internal static class GameServiceComposition
             module.MapEndpoints(app);
         }
 
+        app.MapGroupCalls();
         return app;
     }
 }

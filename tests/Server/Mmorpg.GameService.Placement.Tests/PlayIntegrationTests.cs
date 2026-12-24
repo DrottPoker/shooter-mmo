@@ -508,8 +508,7 @@ public sealed class PlayIntegrationTests
         await AssertBothSidesAgreeAsync(game);
     }
 
-    // GameService from before the plays issued the ticket or consumed it, so the group begins the
-    // play and the directory takes it over.
+    // The group has a play that the directory does not know, and the directory takes it over.
     [PostgresIntegrationFact]
     public async Task APlayThatBeganWithoutTheDirectoryIsTakenOver()
     {
@@ -936,7 +935,8 @@ public sealed class PlayIntegrationTests
         return group.Context.Services.GetRequiredService<DirectoryNoteInbox>().CollectAsync(CancellationToken.None);
     }
 
-    // Enters with a ticket that names no play, as one of GameService from before the plays does.
+    // Enters while the directory forgets the play, as when its database goes back in time. The play has
+    // the attempt of one that began before the directory led them.
     private static async Task<ConsumedSimulationJoinTicketResponse> EnterWithoutTheDirectoryAsync(
         SplitGameService game,
         AuthenticatedAccount account,
@@ -947,8 +947,8 @@ public sealed class PlayIntegrationTests
         Assert.True(ticket.Succeeded, ticket.Error?.Message);
         await group.Context.ExecuteAsync(
             $"""
-            update simulation_join_tickets set play_id = null where id = '{ticket.Value!.JoinTicketId}';
-            delete from simulation_plays where account_id = '{account.AccountId}';
+            update simulation_plays set attempt = 0
+            where id = (select play_id from simulation_join_tickets where id = '{ticket.Value!.JoinTicketId}');
             """);
         await game.Directory.ExecuteAsync($"delete from account_plays where account_id = '{account.AccountId}';");
         var session = await group.ConsumeAsync(ticket.Value);

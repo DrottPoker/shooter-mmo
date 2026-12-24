@@ -2147,7 +2147,7 @@ topology names.
 | 42 | `202611141220_item_foreign_keys_and_indexes` | Items |
 | 43 | `202611141300_item_retention_indexes` | Items |
 | 44 | `202611141310_placement_retention_indexes` | Placement |
-| 45 | `202611141320_account_session_retention_index` | Accounts |
+| 45 | `202611141320_account_session_retention_index` | host directory |
 | 46 | `202611141400_character_data_steps` | Characters |
 | 47 | `202611141410_item_data_steps` | Items |
 | 48 | `202611141420_character_item_state_backfill` | Items |
@@ -2159,42 +2159,46 @@ topology names.
 | 54 | `202612131300_character_ability_bars` | Characters |
 | 55 | `202612141200_character_action_bars` | Characters |
 | 56 | `202612151200_mob_kill_currency` | Characters |
-| 57 | `202612160900_account_chat_mute` | Accounts |
+| 57 | `202612160900_account_chat_mute` | host directory |
 | 58 | `202612161500_social_access` | Placement |
 | 59 | `202612181200_worker_ability_catalog_revision` | Placement |
 | 60 | `202612181800_join_ticket_protocol` | Placement |
 | 61 | `202612231200_worker_session_lease` | Placement |
-| 62 | `202612240900_account_characters` | Accounts |
+| 62 | `202612240900_account_characters` | host directory |
 | 63 | `202612240910_character_directory_entries` | Characters |
 | 64 | `202612240920_simulation_accounts` | Placement |
 | 65 | `202612240930_item_operation_actor_account` | Items |
 | 66 | `202612240940_ended_login_tickets` | Placement |
-| 67 | `202612250900_account_notes` | Accounts |
+| 67 | `202612250900_account_notes` | host directory |
 | 68 | `202612250910_simulation_ended_logins` | Placement |
-| 69 | `202612251000_account_plays` | Accounts |
+| 69 | `202612251000_account_plays` | host directory |
 | 70 | `202612251005_join_ticket_plays` | Placement |
 | 71 | `202612251010_simulation_plays` | Placement |
-| 72 | `202612251100_character_births` | Accounts |
+| 72 | `202612251100_character_births` | host directory |
 | 73 | `202612251110_character_homes` | Characters |
 | 74 | `202612251120_play_reservations` | Placement |
 | 75 | `202612251200_item_ends` | Items |
 | 76 | `202612251300_character_departures` | Characters |
 | 77 | `202612251305_currency_transfer_kinds` | Characters |
-| 78 | `202612251310_character_move_confirmations` | Accounts |
+| 78 | `202612251310_character_move_confirmations` | host directory |
 | 79 | `202612251320_open_play_characters` | Placement |
-| 80 | `202612251400_opening_checks` | Accounts |
+| 80 | `202612251400_opening_checks` | host directory |
 | 81 | `202612251410_set_aside_departures` | Characters |
 | 82 | `202612251420_set_aside_items` | Items |
 | 83 | `202612251421_moved_item_index` | Items |
 | 84 | `202612251422_moved_item_end_index` | Items |
-| 85 | `202612251500_shard_group_reports` | Accounts |
+| 85 | `202612251500_shard_group_reports` | host directory |
 | 86 | `202612251510_play_logins` | Placement |
 | 87 | `202612251511_play_login_index` | Placement |
+| 88 | `202612260800_directory_moved_out` | host directory |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
+The migrations of the directory's tables stay there too, in `DirectoryMigrations`: the
+directory has its own database and history now, and #88 drops what GameService still held
+of it.
 Each module lists its own migrations in `IGameServiceModule.Migrations`, from
-its `AccountsSchemaMigrations`, `CharactersSchemaMigrations`, `PlacementSchemaMigrations`,
+its `CharactersSchemaMigrations`, `PlacementSchemaMigrations`,
 `QuestsSchemaMigrations`, or `ItemsSchemaMigrations` list. `ServiceSchema` of Platform merges the host list
 with every module's list, sorted by ordinal id. Startup fails when an id repeats or
 when the merged list does not start with the shipped history, so every new

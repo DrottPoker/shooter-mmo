@@ -13,7 +13,7 @@ using Npgsql;
 
 namespace Mmorpg.SocialService.Tests;
 
-// Only GameService is simulated. The socket, writers, maintenance and database are real.
+// Only DirectoryService is simulated. The socket, writers, maintenance and database are real.
 internal sealed class SocialSocketLoad(SocialAccount[] accounts) : HttpMessageHandler
 {
     private readonly Dictionary<Guid, SocialAccount> sessions = accounts.ToDictionary(a => a.SessionId);
@@ -48,9 +48,9 @@ internal sealed class SocialSocketLoad(SocialAccount[] accounts) : HttpMessageHa
         builder.Services.AddSingleton(db);
         builder.Services.AddSingleton(_ => new HttpClient(this, disposeHandler: false)
         {
-            BaseAddress = new Uri("http://game.test/")
+            BaseAddress = new Uri("http://directory.test/")
         });
-        builder.Services.AddSingleton<GameGateway>();
+        builder.Services.AddSingleton<DirectoryGateway>();
         builder.Services.AddSingleton<SocialStore>();
         builder.Services.AddSingleton<SocialHub>();
         builder.Services.AddSingleton<SocialSocket>();

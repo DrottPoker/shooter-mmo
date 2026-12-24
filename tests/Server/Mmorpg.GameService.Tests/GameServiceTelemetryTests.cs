@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Reflection;
+using Mmorpg.DirectoryService;
 using Mmorpg.GameService;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Redis;
@@ -10,6 +11,7 @@ using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Retention;
 using Mmorpg.GameService.Testing;
+using Mmorpg.Server.Common.Networking;
 using Mmorpg.Server.Telemetry;
 using Mmorpg.Testing;
 
@@ -26,6 +28,7 @@ public sealed class GameServiceTelemetryTests
             .ToDictionary(module => module.GetType().Assembly, module => module.MeterNames);
         declaredByAssembly[GameServiceAssemblies.Platform] = PlatformMeters.Names;
         var meterOwners = GameServiceAssemblies.All
+            .Except([GameServiceAssemblies.Accounts])
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => type
                 .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
@@ -46,8 +49,9 @@ public sealed class GameServiceTelemetryTests
         }
 
         Assert.Equal(
-            meterOwners.Length + 1,
+            meterOwners.Length + 2,
             GameServiceTelemetry.MeterNames(configuration).Count);
+        Assert.Contains(ServiceEndpointPool.MeterName, GameServiceTelemetry.MeterNames(configuration));
         Assert.Contains(
             ServiceTelemetry.NpgsqlInstrumentationName,
             GameServiceTelemetry.MeterNames(configuration));
@@ -56,7 +60,10 @@ public sealed class GameServiceTelemetryTests
     [Fact]
     public void DashboardsAndAlertsReferenceOnlyPublishedGameServiceMetrics()
     {
-        var meterNames = GameServiceTelemetry.MeterNames(TestConfiguration());
+        // The metrics of accounts have the name of GameService, and DirectoryService publishes them.
+        var meterNames = GameServiceTelemetry.MeterNames(TestConfiguration())
+            .Union(DirectoryServiceTelemetry.MeterNames(DirectoryTestService.Load(DirectoryTestService.Settings())))
+            .ToArray();
         var published = new HashSet<string>(StringComparer.Ordinal);
         using var listener = new MeterListener
         {

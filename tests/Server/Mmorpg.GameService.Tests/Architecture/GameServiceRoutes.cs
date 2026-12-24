@@ -35,13 +35,11 @@ internal static class GameServiceRoutes
         {
             ["ConnectionStrings:Postgres"] =
                 "Host=localhost;Port=5432;Database=route_snapshot_test;Username=test;Password=test",
-            ["ConnectionStrings:Redis"] = "localhost:6379",
             ["HealthChecks:TimeoutMilliseconds"] = "1000",
             ["Database:RunMigrationsOnStartup"] = "false",
             ["Database:MaximumPoolSize"] = "8",
-            ["Auth:SessionIdleLifetimeDays"] = "14",
-            ["Auth:SessionMaximumLifetimeDays"] = "90",
-            ["Game:MaxCharactersPerAccount"] = "5",
+            ["Directory:ServiceAddresses"] = "http://127.0.0.1:1",
+            ["Directory:Secret"] = "the-secret-of-group-1-in-the-host-tests",
             ["Simulation:JoinTicketLifetimeSeconds"] = "30",
             ["Simulation:SessionLeaseLifetimeSeconds"] = "30",
             ["Simulation:WorkerHeartbeatTimeoutSeconds"] = "30",
@@ -55,8 +53,6 @@ internal static class GameServiceRoutes
             ["Simulation:Topology:Shards:0:FleetId"] = "local-fleet",
             ["Simulation:Topology:Shards:0:DisplayName"] = "Local Shard 1",
             ["Simulation:Topology:Shards:0:RuleSet"] = "mvp-open-risk",
-            ["RateLimiting:Authentication:PermitLimit"] = "5",
-            ["RateLimiting:Authentication:WindowSeconds"] = "60",
             ["ServiceAuthentication:SimulationWorkers:local-simulation-worker-1"] =
                 "test-simulation-worker-secret-at-least-32-characters",
             ["WorldData:WorldsPath"] = RepositoryPaths.Worlds,

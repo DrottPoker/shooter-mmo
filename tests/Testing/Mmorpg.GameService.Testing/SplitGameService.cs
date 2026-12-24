@@ -1,4 +1,3 @@
-using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mmorpg.GameService.Accounts;
@@ -7,18 +6,16 @@ using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.Plays;
-using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Http;
-using Mmorpg.Testing;
-using Npgsql;
 
 namespace Mmorpg.GameService.Testing;
 
 // The directory and two Shard Groups with a database each, as docs/SCALING_DESIGN.md plans them.
-// Each database has only the tables of its side, so a statement that crosses the seam fails. Every
-// call between the sides goes over a ServiceLine and then over HTTP to a SplitServiceHost, with the
-// routes, the clients and the credentials of the live game. Background services do not run, so a test decides when each side does its rounds.
+// Each side is the service as it runs live, on the schema of its own migrations, so a statement that
+// crosses the seam fails. Every call between the sides goes over a ServiceLine and then over HTTP to
+// a SplitServiceHost, with the routes, the clients and the credentials of the live game. Background
+// services do not run, so a test decides when each side does its rounds.
 internal sealed class SplitGameService : IAsyncDisposable
 {
     // The tables of the directory. DirectorySeamTests compares them with the owners of the tables.
@@ -40,26 +37,10 @@ internal sealed class SplitGameService : IAsyncDisposable
         "social_tickets"
     ];
 
-    // The functions that write to the other side for GameService from before the directory. No such
-    // process can run on separate databases.
-    private const string DropCrossingFunctions = """
-        drop function register_account_character() cascade;
-        drop function use_up_tickets_with_login() cascade;
-        drop function use_up_ticket_of_ended_login() cascade;
-        """;
-
-    private static readonly PostgresTestTemplate DirectoryTemplate = new(
-        "directory",
-        connectionString => InitializeSideAsync(connectionString, keepDirectory: true));
-
-    public static readonly PostgresTestTemplate GroupTemplate = new(
-        "shardgroup",
-        connectionString => InitializeSideAsync(connectionString, keepDirectory: false));
-
     private readonly SplitServiceHost directoryHost;
 
     private SplitGameService(
-        PostgresIntegrationTestContext directory,
+        DirectoryTestContext directory,
         SplitServiceHost directoryHost,
         SplitShardGroup first,
         SplitShardGroup second)
@@ -70,7 +51,7 @@ internal sealed class SplitGameService : IAsyncDisposable
         Second = second;
     }
 
-    public PostgresIntegrationTestContext Directory { get; }
+    public DirectoryTestContext Directory { get; }
 
     public SplitShardGroup First { get; }
 
@@ -94,7 +75,7 @@ internal sealed class SplitGameService : IAsyncDisposable
     // holds that connection meanwhile.
     public static async Task<SplitGameService> CreateAsync(bool withOneConnection = false)
     {
-        PostgresIntegrationTestContext? directory = null;
+        DirectoryTestContext? directory = null;
         SplitServiceHost? directoryHost = null;
         var groups = new List<SplitShardGroup>();
         try
@@ -104,8 +85,7 @@ internal sealed class SplitGameService : IAsyncDisposable
                 var toDirectory = new ServiceLine(DirectoryClient.Unavailable);
                 DirectoryClient? client = null;
                 DirectoryClient ToDirectory() => client ??= directoryHost!.CreateDirectoryClient(groupId);
-                var context = await PostgresIntegrationTestContext.CreateAsync(
-                    GroupTemplate,
+                var context = await PostgresIntegrationTestContext.CreateShardGroupAsync(
                     configuration => configuration with
                     {
                         Placement = configuration.Placement with { ShardGroupId = groupId }
@@ -129,12 +109,8 @@ internal sealed class SplitGameService : IAsyncDisposable
                 await context.AddShardAsync(shardId);
             }
 
-            directory = await PostgresIntegrationTestContext.CreateAsync(
-                DirectoryTemplate,
-                configuration => configuration,
-                services => services.Replace(ServiceDescriptor.Singleton(new ShardGroups(
-                    groups.Select(group => group.AsSeenByTheDirectory()).ToArray()))),
-                withOneConnection);
+            directory = await DirectoryTestContext.CreateAsync(
+                [.. groups.Select(group => group.AsSeenByTheDirectory())], withOneConnection);
             directoryHost = await SplitServiceHost.StartDirectoryAsync(
                 groups.Select(group => group.Id).ToArray(), directory.Services);
             if (withOneConnection)
@@ -243,9 +219,9 @@ internal sealed class SplitGameService : IAsyncDisposable
     }
 
     // The database that the directory calls by this name.
-    public PostgresIntegrationTestContext ContextOf(string database)
+    public PostgresTestContext ContextOf(string database)
     {
-        return Groups.FirstOrDefault(group => group.Id == database)?.Context ?? Directory;
+        return Groups.FirstOrDefault(group => group.Id == database) is { } group ? group.Context : Directory;
     }
 
     // Puts one database back to when it was saved, as DEPLOYMENT.md describes: a directory is closed
@@ -287,19 +263,6 @@ internal sealed class SplitGameService : IAsyncDisposable
         where T : class
     {
         services.Replace(ServiceDescriptor.Singleton(line.Connect(client)));
-    }
-
-    // Every migration, and then without the tables of the other side.
-    private static async Task InitializeSideAsync(string connectionString, bool keepDirectory)
-    {
-        await PostgresIntegrationTestContext.InitializeTemplateAsync(connectionString);
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
-        var tables = await connection.QueryAsync<string>(
-            "select tablename::text from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations';");
-        var otherSide = tables.Where(table => DirectoryTables.Contains(table) != keepDirectory).ToArray();
-        await connection.ExecuteAsync(
-            $"drop table {string.Join(", ", otherSide)} cascade;{Environment.NewLine}{DropCrossingFunctions}");
     }
 }
 

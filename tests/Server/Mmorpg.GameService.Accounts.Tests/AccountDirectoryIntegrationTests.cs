@@ -64,28 +64,6 @@ public sealed class AccountDirectoryIntegrationTests
         Assert.Equal(1, await context.ExecuteScalarIntAsync(shown));
     }
 
-    [PostgresIntegrationFact]
-    public async Task AGroupTakesNoCharacterOfAnotherOneByRegisteringIt()
-    {
-        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
-        var player = await context.RegisterPlayerAsync();
-        var directory = context.Services.GetRequiredService<IAccountDirectory>();
-        var known = new RegisteredCharacter(
-            player.Character.Id, player.Registration.AccountId, "Taken", "TAKEN", DateTime.UtcNow, null);
-        var unknown = known with { Id = Guid.NewGuid(), Name = "Older", NormalizedName = "OLDER" };
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            directory.RegisterCharactersAsync(Stranger, [known, unknown], CancellationToken.None));
-        Assert.Equal($"{player.Character.Name} {ShardGroups.First}", await EntriesAsync());
-
-        // The first group had characters before the directory, and changes no entry that is there.
-        await directory.RegisterCharactersAsync(ShardGroups.First, [known, unknown], CancellationToken.None);
-        Assert.Equal($"{player.Character.Name} {ShardGroups.First}, Older {ShardGroups.First}", await EntriesAsync());
-
-        Task<string?> EntriesAsync() => context.ExecuteScalarStringAsync(
-            "select string_agg(name || ' ' || home_group, ', ' order by created_at) from account_characters;");
-    }
-
     private static async Task<(int Facts, int Usernames, int Logins)> HeardAsync(
         IAccountDirectory directory,
         string groupId,

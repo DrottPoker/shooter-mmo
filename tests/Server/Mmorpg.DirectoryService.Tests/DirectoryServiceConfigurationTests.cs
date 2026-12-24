@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Mmorpg.DirectoryService.Config;
+using Mmorpg.GameService.Testing;
 
 namespace Mmorpg.DirectoryService.Tests;
 
@@ -181,7 +182,7 @@ public sealed class DirectoryServiceConfigurationTests
     {
         var refusal = RefusalWith(
             Secret,
-            ("ConnectionStrings:Postgres", null),
+            ("ConnectionStrings:Directory", null),
             ("AllowedHosts", "*"),
             ("Auth:SessionIdleLifetimeDays", "0"),
             ("RateLimiting:AccountReads:PermitLimit", "none"),
@@ -193,7 +194,7 @@ public sealed class DirectoryServiceConfigurationTests
         Assert.StartsWith("DirectoryService configuration is invalid:", refusal, StringComparison.Ordinal);
         Assert.All(
             [
-                "- ConnectionStrings:Postgres is required.",
+                "- ConnectionStrings:Directory is required.",
                 "- AllowedHosts must name the host names of DirectoryService",
                 "- Auth:SessionIdleLifetimeDays",
                 "- RateLimiting:AccountReads:PermitLimit",
@@ -216,7 +217,7 @@ public sealed class DirectoryServiceConfigurationTests
             .AddJsonFile(DirectoryTestService.ConfigurationFile("appsettings.Development.json"))
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Postgres"] =
+                ["ConnectionStrings:Directory"] =
                     "Host=127.0.0.1;Port=5432;Database=shooter_directory;Username=shooter_mmo;Password=stack_stress_local_only",
                 ["ConnectionStrings:Redis"] = "127.0.0.1:6379",
                 [SecretKey] = Secret
@@ -225,7 +226,9 @@ public sealed class DirectoryServiceConfigurationTests
         var configuration = DirectoryServiceConfiguration.Load(builder.Configuration, builder.Environment);
 
         var group = Assert.Single(configuration.ShardGroups);
-        Assert.Equal(("group-1", new Uri("http://localhost:5020")), (group.Id, group.ServiceAddresses.Single()));
+        Assert.Equal(
+            ("group-1", new Uri("http://localhost:5020"), "http://localhost:5020"),
+            (group.Id, group.ServiceAddresses.Single(), group.PublicAddress));
         Assert.Null(configuration.Import.GameDatabase);
         Assert.True(configuration.Platform.RunMigrationsOnStartup);
         Assert.DoesNotContain("SECRET", File.ReadAllText(DirectoryTestService.ConfigurationFile("appsettings.json")).ToUpperInvariant());

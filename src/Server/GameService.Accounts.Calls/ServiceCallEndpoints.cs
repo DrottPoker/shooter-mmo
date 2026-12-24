@@ -78,10 +78,6 @@ public static class ServiceCallEndpoints
             (directory, groupId, ids, ct) => directory.ReadUsernamesAsync(groupId, ids, ct));
         Map<IAccountDirectory, IReadOnlyCollection<PlayingLogin>, IReadOnlyList<PlayingLoginAnswer>>(endpoints, DirectoryCalls.ReportPlayingLogins,
             (directory, groupId, logins, ct) => directory.ReportPlayingLoginsAsync(groupId, logins, ct));
-        Map<IAccountDirectory, IReadOnlyCollection<RegisteredCharacter>, Nothing>(endpoints, DirectoryCalls.RegisterCharacters,
-            (directory, groupId, characters, ct) => Done(directory.RegisterCharactersAsync(groupId, characters, ct)));
-        Map<IAccountDirectory, Nothing, IReadOnlyList<CharacterLook>>(endpoints, DirectoryCalls.ReadLooksWithoutHome,
-            (directory, _, _, ct) => directory.ReadLooksWithoutHomeAsync(ct));
         Map<IAccountDirectory, IReadOnlyCollection<CharacterPreview>, Nothing>(endpoints, DirectoryCalls.ReportPreviews,
             (directory, groupId, previews, ct) => Done(directory.ReportPreviewsAsync(groupId, previews, ct)));
 

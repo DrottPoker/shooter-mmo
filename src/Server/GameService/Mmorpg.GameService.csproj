@@ -3,7 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Common\Mmorpg.Server.Common.csproj" />
     <ProjectReference Include="..\GameService.Platform\Mmorpg.GameService.Platform.csproj" />
-    <ProjectReference Include="..\GameService.Accounts\Mmorpg.GameService.Accounts.csproj" />
+    <ProjectReference Include="..\GameService.Accounts.Calls\Mmorpg.GameService.Accounts.Calls.csproj" />
     <ProjectReference Include="..\GameService.Accounts.Contracts\Mmorpg.GameService.Accounts.Contracts.csproj" />
     <ProjectReference Include="..\GameService.Characters\Mmorpg.GameService.Characters.csproj" />
     <ProjectReference Include="..\GameService.Placement\Mmorpg.GameService.Placement.csproj" />

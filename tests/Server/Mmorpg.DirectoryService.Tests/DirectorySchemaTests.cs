@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Dapper;
 using Mmorpg.DirectoryService.Database;
+using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 using Npgsql;
@@ -13,6 +15,9 @@ public sealed class DirectorySchemaTests
     // Writes to a table of a group, for GameService from before the directory, so it stays behind.
     private const string TriggerOfTheOldRelease = "use_up_tickets_with_login";
 
+    private static readonly ServiceSchema Schema =
+        DirectorySchema.Create(new AccountsModule(DirectoryInOneDatabase.CreateOptions()));
+
     // Tables that every service has.
     private static readonly string[] PlatformTables = ["schema_migrations"];
 
@@ -22,7 +27,7 @@ public sealed class DirectorySchemaTests
     [InlineData("202612260910_directory_imports", "9bd8f1a7d350c8739b82c74eecdf71ec3e7e4ad53997b25e7c9bacedbc5397ed")]
     public void AShippedMigrationNeverChanges(string id, string expected)
     {
-        var migration = DirectorySchema.Create().Migrations.Single(migration => migration.Id == id);
+        var migration = Schema.Migrations.Single(migration => migration.Id == id);
 
         var text = migration.Sql.ReplaceLineEndings("\n");
         Assert.Equal(expected, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
@@ -31,7 +36,7 @@ public sealed class DirectorySchemaTests
     [Fact]
     public void TheHistoryIsTheOneThatShipped()
     {
-        Assert.Equal(DirectorySchema.FrozenHistory, DirectorySchema.Create().Migrations.Select(migration => migration.Id));
+        Assert.Equal(DirectorySchema.FrozenHistory, Schema.Migrations.Select(migration => migration.Id));
     }
 
     // Whatever GameService's migrations made of the directory's tables is what the baseline makes,
@@ -39,7 +44,7 @@ public sealed class DirectorySchemaTests
     [PostgresIntegrationFact]
     public async Task TheBaselineMakesTheTablesThatTheHistoryOfTheGameLeft()
     {
-        await using var game = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        await using var game = await PostgresIntegrationTestContext.CreateOldGameAsync();
         await using var directory = await DirectoryTestService.CreateAsync();
 
         var tables = await directory.DataSource.ReadTextsAsync(

@@ -17,73 +17,73 @@ internal sealed class HeldRowLock : IAsyncDisposable
     }
 
     // A transaction that holds what ExecuteAsync does in it.
-    public static Task<HeldRowLock> BeginAsync(PostgresIntegrationTestContext context)
+    public static Task<HeldRowLock> BeginAsync(PostgresTestContext context)
     {
         return TakeAsync(context, "select 1;");
     }
 
     // The session lock of a release in flight.
-    public static Task<HeldRowLock> SessionAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
+    public static Task<HeldRowLock> SessionAsync(PostgresTestContext context, Guid simulationSessionId)
     {
         return TakeAsync(context, $"select 1 from character_simulation_sessions where id = '{simulationSessionId}' for no key update;");
     }
 
     // The note lock of a change for the session's worker in flight.
-    public static Task<HeldRowLock> SessionNoteAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
+    public static Task<HeldRowLock> SessionNoteAsync(PostgresTestContext context, Guid simulationSessionId)
     {
         return TakeAsync(context, $"select 1 from simulation_session_notes where simulation_session_id = '{simulationSessionId}' for update;");
     }
 
     // The worker lock of a registry heartbeat in flight.
-    public static Task<HeldRowLock> WorkerAsync(PostgresIntegrationTestContext context, string workerId)
+    public static Task<HeldRowLock> WorkerAsync(PostgresTestContext context, string workerId)
     {
         return TakeAsync(context, $"select 1 from simulation_workers where id = '{workerId}' for no key update;");
     }
 
     // The Shard lock of a worker that starts or stops.
-    public static Task<HeldRowLock> ShardAsync(PostgresIntegrationTestContext context, string shardId)
+    public static Task<HeldRowLock> ShardAsync(PostgresTestContext context, string shardId)
     {
         return TakeAsync(context, $"select 1 from shards where id = '{shardId}' for no key update;");
     }
 
     // The character lock of a join in flight.
-    public static Task<HeldRowLock> CharacterAsync(PostgresIntegrationTestContext context, Guid characterId)
+    public static Task<HeldRowLock> CharacterAsync(PostgresTestContext context, Guid characterId)
     {
         return TakeAsync(context, $"select 1 from characters where id = '{characterId}' for update;");
     }
 
     // The account lock of a login or a logout in flight.
-    public static Task<HeldRowLock> AccountAsync(PostgresIntegrationTestContext context, Guid accountId)
+    public static Task<HeldRowLock> AccountAsync(PostgresTestContext context, Guid accountId)
     {
         return TakeAsync(context, $"select 1 from accounts where id = '{accountId}' for no key update;");
     }
 
     // The lock of a character's item state, which a ticket consume takes after its ticket.
-    public static Task<HeldRowLock> ItemStateAsync(PostgresIntegrationTestContext context, Guid characterId)
+    public static Task<HeldRowLock> ItemStateAsync(PostgresTestContext context, Guid characterId)
     {
         return TakeAsync(context, $"select 1 from character_item_states where character_id = '{characterId}' for update;");
     }
 
     // Whether another transaction holds the session in any mode that an item operation waits for.
-    public static async Task<bool> IsSessionHeldAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
+    public static async Task<bool> IsSessionHeldAsync(PostgresTestContext context, Guid simulationSessionId)
     {
         return await IsHeldAsync(context, $"select 1 from character_simulation_sessions where id = '{simulationSessionId}' for update nowait;");
     }
 
     // Whether another transaction holds the character in any mode that a join waits for.
-    public static async Task<bool> IsCharacterHeldAsync(PostgresIntegrationTestContext context, Guid characterId)
+    public static async Task<bool> IsCharacterHeldAsync(PostgresTestContext context, Guid characterId)
     {
         return await IsHeldAsync(context, $"select 1 from characters where id = '{characterId}' for update nowait;");
     }
 
     // Whether another transaction holds the account, as a login, a logout and a join do.
-    public static async Task<bool> IsAccountHeldAsync(PostgresIntegrationTestContext context, Guid accountId)
+    public static async Task<bool> IsAccountHeldAsync(PostgresTestContext context, Guid accountId)
     {
         return await IsHeldAsync(context, $"select 1 from accounts where id = '{accountId}' for no key update nowait;");
     }
 
     // Whether another transaction holds the group's copy of the account, as a ticket consume does.
-    public static async Task<bool> IsSimulationAccountHeldAsync(PostgresIntegrationTestContext context, Guid accountId)
+    public static async Task<bool> IsSimulationAccountHeldAsync(PostgresTestContext context, Guid accountId)
     {
         return await IsHeldAsync(
             context,
@@ -91,7 +91,7 @@ internal sealed class HeldRowLock : IAsyncDisposable
     }
 
     // Whether another transaction holds an unused join ticket of the account, as its consume does.
-    public static async Task<bool> IsTicketHeldAsync(PostgresIntegrationTestContext context, Guid accountId)
+    public static async Task<bool> IsTicketHeldAsync(PostgresTestContext context, Guid accountId)
     {
         return await IsHeldAsync(
             context,
@@ -99,7 +99,7 @@ internal sealed class HeldRowLock : IAsyncDisposable
     }
 
     // Whether a statement in the test's database waits for a lock.
-    public static async Task<bool> IsWaitedForAsync(PostgresIntegrationTestContext context)
+    public static async Task<bool> IsWaitedForAsync(PostgresTestContext context)
     {
         return await context.ExecuteScalarIntAsync(
             "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock';") > 0;
@@ -133,7 +133,7 @@ internal sealed class HeldRowLock : IAsyncDisposable
         await connection.DisposeAsync();
     }
 
-    private static async Task<HeldRowLock> TakeAsync(PostgresIntegrationTestContext context, string sql)
+    private static async Task<HeldRowLock> TakeAsync(PostgresTestContext context, string sql)
     {
         var connection = await context.DataSource.OpenConnectionAsync();
         var transaction = await connection.BeginTransactionAsync();
@@ -143,7 +143,7 @@ internal sealed class HeldRowLock : IAsyncDisposable
         return held;
     }
 
-    private static async Task<bool> IsHeldAsync(PostgresIntegrationTestContext context, string sql)
+    private static async Task<bool> IsHeldAsync(PostgresTestContext context, string sql)
     {
         await using var command = context.DataSource.CreateCommand(sql);
         try

@@ -50,7 +50,7 @@ public sealed class SocialTests
         Assert.Empty(await store.PendingAsync(default));
         Assert.False((await store.LoadAsync(a, default)).Pending);
 
-        // GameService's database went back to before the filter, so the player's next connection
+        // DirectoryService's database went back to before the filter, so the player's next connection
         // sends it again. One that has it, or does not say, changes nothing.
         Assert.False((await store.LoadAsync(a, default, blockRevision: 2)).Pending);
         Assert.False((await store.LoadAsync(a, default, blockRevision: 3)).Pending);
@@ -86,7 +86,7 @@ public sealed class SocialTests
         await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
         var store = new SocialStore(db);
         using var http = new HttpClient();
-        var hub = new SocialHub(store, new GameGateway(http));
+        var hub = new SocialHub(store, new DirectoryGateway(http));
         var account = new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), ["Alt"], "Alt", "Shard", null, 1);
         var edge = new Contact(Guid.NewGuid(), account.AccountId, "Hero", "friend", DateTime.UtcNow.AddDays(-1));
         var now = Environment.TickCount64;
@@ -144,7 +144,7 @@ public sealed class SocialTests
         await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
         var store = new SocialStore(db);
         using var http = new HttpClient();
-        var hub = new SocialHub(store, new GameGateway(http));
+        var hub = new SocialHub(store, new DirectoryGateway(http));
         using var reader = new SocialFrameReader();
         using var owner = new CancellationTokenSource();
         using var first = new CancellationTokenSource();

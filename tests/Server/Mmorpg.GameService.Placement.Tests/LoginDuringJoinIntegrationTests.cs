@@ -43,9 +43,10 @@ public sealed class LoginDuringJoinIntegrationTests
         Assert.Equal(0, await SessionsAsync(context, "true"));
     }
 
-    // The consume waits for the character and has not come to its ticket, so the login goes first.
+    // The consume holds the group's copy of the account and waits for the character. The login is done
+    // in the directory, and what it tells the group waits for the consume and marks what it created.
     [PostgresIntegrationFact]
-    public async Task ALoginBeforeAConsumeHoldsItsTicketUsesTheTicketUp()
+    public async Task ALoginBeforeAConsumeHoldsItsTicketMarksTheSessionThatItCreates()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await JoinedPlayers.RegisterAsync(context, "consuming");
@@ -60,8 +61,16 @@ public sealed class LoginDuringJoinIntegrationTests
             await character.CommitAsync();
         }
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, (await consume.WaitAsync(MustFinishWithin)).StatusCode);
-        Assert.Equal(0, await SessionsAsync(context, "true"));
+        var consumed = await consume.WaitAsync(MustFinishWithin);
+        Assert.True(consumed.Succeeded, consumed.Error?.Message);
+
+        // A note that met the consume for longer than it waits comes again within seconds.
+        await context.Services.GetRequiredService<DirectoryNoteInbox>().CollectAsync(CancellationToken.None);
+        Assert.Equal(1, await SessionsAsync(
+            context,
+            $"account_session_ended_at is not null and account_session_end_reason = '{AccountSessionRevocationReason.SessionReplaced}'"));
+        var change = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
+        Assert.Equal(SimulationAccountSessionEndCodes.Replaced, change.Facts.AccountSessionEnded);
     }
 
     // The consume holds its ticket and has not committed its session, so the login waits for it and

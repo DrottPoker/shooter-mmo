@@ -121,8 +121,8 @@ internal sealed class ShardService(
             return validationError;
         }
 
-        // A ticket that GameService from before the directory issued may be the first that the group
-        // hears of its account. The copy is fetched outside the transaction, once.
+        // The join that issued the ticket stored the copy of the account. A group that lost it fetches
+        // it outside the transaction, once.
         var (result, unknownAccountId) = await TryConsumeJoinTicketAsync(request, cancellationToken);
         if (unknownAccountId is { } accountId)
         {
@@ -293,8 +293,7 @@ internal sealed class ShardService(
         // A play begins once. The ticket of a reconnect whose play ended meanwhile is refused, and
         // the player's next join opens a new one.
         if (!isReconnect
-            && joinTicket.PlayId is { } playId
-            && !await StartPlayAsync(connection, transaction, playId, cancellationToken))
+            && !await StartPlayAsync(connection, transaction, joinTicket.PlayId, cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
             return (InvalidTicket(), null);
@@ -440,6 +439,7 @@ internal sealed class ShardService(
               and ticket.expires_at > clock_timestamp()
               and ticket.simulation_worker_id is not null
               and ticket.worker_runtime_id is not null
+              and ticket.play_id is not null
             for update of ticket;
             """;
 
@@ -640,9 +640,7 @@ internal sealed class ShardService(
         string WorkerRuntimeId,
         Guid? TargetSimulationSessionId,
         bool LoginPastItsEnd,
-        // Null in a ticket that GameService from before the plays issued. A trigger gives its
-        // session a play.
-        Guid? PlayId,
+        Guid PlayId,
         byte[] TransportKey);
 
     private sealed record SimulationTicketOwnerRow(

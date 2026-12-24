@@ -10,20 +10,16 @@ internal sealed class ShardReportHostedService(
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
-    // The first report goes before the process answers anyone, so nobody is shown an old list.
-    public override async Task StartAsync(CancellationToken cancellationToken)
-    {
-        await ReportAsync(cancellationToken);
-        await base.StartAsync(cancellationToken);
-    }
-
+    // The first report goes at once. The start does not wait for it, so a group starts also while the
+    // directory is down.
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Interval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        do
         {
             await ReportAsync(stoppingToken);
         }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
     private async Task ReportAsync(CancellationToken cancellationToken)

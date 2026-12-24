@@ -40,31 +40,27 @@ if (string.IsNullOrWhiteSpace(db.Database) || string.IsNullOrWhiteSpace(db.Usern
     throw new InvalidOperationException("SocialService requires a dedicated database and login.");
 }
 
-if (!ServiceAddresses.TryParse(
-        config["Social:GameServiceBaseUrl"] ?? "http://localhost:5000", out var gameServices, out var problem))
-{
-    throw new InvalidOperationException($"Social:GameServiceBaseUrl {problem}");
-}
+var directoryServices = DirectoryGateway.ReadAddresses(config);
 
 builder.Services.AddSingleton(new PlatformOptions(identity, db.ConnectionString, TimeSpan.FromSeconds(2), true));
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(db.ConnectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddSingleton<PostgresHealthProbe>();
 builder.Services.AddSingleton(services => new ServiceEndpointPool(
-    "GameService", gameServices, services.GetRequiredService<ILogger<ServiceEndpointPool>>()));
+    "DirectoryService", directoryServices, services.GetRequiredService<ILogger<ServiceEndpointPool>>()));
 builder.Services.AddSingleton(services =>
 {
     // The endpoint handler replaces the origin when there are several.
     var pool = services.GetRequiredService<ServiceEndpointPool>();
     var http = new HttpClient(new ServiceEndpointHandler(pool) { InnerHandler = pool.CreatePrimaryHandler() })
     {
-        BaseAddress = new Uri(gameServices[0], "/internal/social/"),
+        BaseAddress = new Uri(directoryServices[0], "/internal/social/"),
         Timeout = TimeSpan.FromSeconds(4)
     };
     http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Social", key);
     return http;
 });
-builder.Services.AddSingleton<GameGateway>();
+builder.Services.AddSingleton<DirectoryGateway>();
 builder.Services.AddSingleton<SocialStore>();
 builder.Services.AddSingleton<SocialHub>();
 builder.Services.AddSingleton<SocialSocket>();
@@ -89,11 +85,11 @@ app.MapGet("/health/ready", async (PostgresHealthProbe probe, CancellationToken 
 if (app.Environment.IsDevelopment())
 {
     // Test the real credentials separately from readiness, without a player session.
-    app.MapGet("/health/game", async (GameGateway game, CancellationToken ct) =>
+    app.MapGet("/health/game", async (DirectoryGateway directory, CancellationToken ct) =>
     {
         try
         {
-            await game.ValidateAsync([Guid.Empty], ct);
+            await directory.ValidateAsync([Guid.Empty], ct);
             return Results.Ok();
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException

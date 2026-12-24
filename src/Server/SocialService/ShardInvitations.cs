@@ -3,7 +3,7 @@ using Mmorpg.Server.Common.Social;
 namespace Mmorpg.SocialService;
 
 // An offer is a short-lived pointer to a friend's confirmed location. It never
-// grants admission. Only the normal GameService join can make a ticket.
+// grants admission. Only the normal DirectoryService join can make a ticket.
 internal sealed record ShardOffer(Guid Id, Guid Friendship, SocialPeer Source, string Character,
     string ShardId, string Shard, long Expires)
 {
@@ -126,7 +126,7 @@ internal sealed partial class SocialHub
             SocialAccount[]? fresh = null;
             try
             {
-                fresh = await game.ValidateAsync([source.Account.SessionId, recipient.Account.SessionId], ct);
+                fresh = await directory.ValidateAsync([source.Account.SessionId, recipient.Account.SessionId], ct);
             }
             catch (Exception failure) when (!ct.IsCancellationRequested &&
                 failure is HttpRequestException or OperationCanceledException)

@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Mmorpg.GameService;
 using Mmorpg.GameService.Database;
-using Mmorpg.GameService.Database.Migrations;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Modules;
 using Mmorpg.GameService.Testing;
@@ -462,7 +461,7 @@ public sealed class GameServiceDatabaseCommandTests
         var schema = ServiceSchema.Create(
             GameServiceIdentity.Value,
             GameServiceSchema.FrozenHistory,
-            LegacyBaselineMigrations.All,
+            GameServiceComposition.HostMigrations,
             [.. GameServiceComposition.CreateModules(context.GameServiceConfiguration), new TestModule(migration)]);
         return new ServiceDatabaseInitializer(
             schema,

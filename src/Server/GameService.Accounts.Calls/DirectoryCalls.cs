@@ -27,14 +27,6 @@ internal static class DirectoryCalls
             TimeLimit = TimeSpan.FromSeconds(4)
         };
 
-    public static readonly ServiceCall<IReadOnlyCollection<RegisteredCharacter>, Nothing> RegisterCharacters =
-        Of<IReadOnlyCollection<RegisteredCharacter>, Nothing>(
-            nameof(IAccountDirectory), nameof(IAccountDirectory.RegisterCharactersAsync), RepeatRule.Idempotent);
-
-    public static readonly ServiceCall<Nothing, IReadOnlyList<CharacterLook>> ReadLooksWithoutHome =
-        Of<Nothing, IReadOnlyList<CharacterLook>>(
-            nameof(IAccountDirectory), nameof(IAccountDirectory.ReadLooksWithoutHomeAsync), RepeatRule.Read);
-
     public static readonly ServiceCall<IReadOnlyCollection<CharacterPreview>, Nothing> ReportPreviews =
         Of<IReadOnlyCollection<CharacterPreview>, Nothing>(
             nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPreviewsAsync), RepeatRule.Idempotent);

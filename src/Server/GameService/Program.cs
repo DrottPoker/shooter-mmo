@@ -1,5 +1,4 @@
 using Mmorpg.GameService;
-using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement.Development;
@@ -65,8 +64,7 @@ app.UseGameServicePipeline();
 
 await app.PrepareDatabaseAsync(CancellationToken.None);
 
-var commandExitCode = await ChatCommandLine.TryRunAsync(app.Services, args)
-    ?? await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);
+var commandExitCode = await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);
 if (commandExitCode is not null)
 {
     Environment.ExitCode = commandExitCode.Value;

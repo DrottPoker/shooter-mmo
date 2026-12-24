@@ -9,5 +9,9 @@ internal static class DirectoryServiceIdentity
         "DirectoryService",
         "Mmorpg.DirectoryService",
         "src/Server/DirectoryService",
-        ServiceCalls.Version);
+        ServiceCalls.Version)
+    {
+        // Both services can read one .env, so the directory's database has a setting of its own.
+        ConnectionStringName = "Directory"
+    };
 }

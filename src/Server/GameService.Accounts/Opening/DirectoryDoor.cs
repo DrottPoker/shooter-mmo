@@ -39,24 +39,6 @@ internal sealed class DirectoryDoor(
         return await directory.ReportPlayingLoginsAsync(groupId, logins, cancellationToken);
     }
 
-    // Asked by a process that starts with new appearance content. The opening check needs that
-    // process, so the answer does not wait for it.
-    public Task<IReadOnlyList<CharacterLook>> ReadLooksWithoutHomeAsync(CancellationToken cancellationToken)
-    {
-        return directory.ReadLooksWithoutHomeAsync(cancellationToken);
-    }
-
-    // This and the previews belong to the update from before the directory, which a directory that
-    // came back has behind it.
-    public async Task RegisterCharactersAsync(
-        string groupId,
-        IReadOnlyCollection<RegisteredCharacter> characters,
-        CancellationToken cancellationToken)
-    {
-        await databases.EnsureDirectoryOpenAsync(cancellationToken);
-        await directory.RegisterCharactersAsync(groupId, characters, cancellationToken);
-    }
-
     public async Task ReportPreviewsAsync(
         string groupId,
         IReadOnlyCollection<CharacterPreview> previews,

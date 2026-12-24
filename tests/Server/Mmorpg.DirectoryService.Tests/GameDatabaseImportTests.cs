@@ -9,7 +9,7 @@ using Npgsql;
 
 namespace Mmorpg.DirectoryService.Tests;
 
-// The import command on the database of a GameService and an empty directory.
+// The import command on the database of a game from before the switch and an empty directory.
 public sealed class GameDatabaseImportTests
 {
     // Moving the last sequence aside arms a trigger that fails when the game commits. By then the
@@ -88,8 +88,7 @@ public sealed class GameDatabaseImportTests
     [PostgresIntegrationFact]
     public async Task ADatabaseWithoutTheTablesOfTheDirectoryIsRefused()
     {
-        await using var game = await PostgresIntegrationTestContext.CreateAsync(
-            SplitGameService.GroupTemplate, configuration => configuration, _ => { });
+        await using var game = await PostgresIntegrationTestContext.CreateShardGroupAsync();
         await using var directory = await DirectoryForAsync(game);
 
         await AssertRefusedAsync(game, directory, "this directory has taken nothing in from it");
@@ -215,15 +214,17 @@ public sealed class GameDatabaseImportTests
         }
     }
 
-    // The next part takes these tables out of GameService's history. It then changes this test to the
-    // migration before the one that does.
+    // The next one drops what the import moved aside, so a game that has it was imported.
     [Fact]
-    public void TheLastSharedMigrationIsTheLastOneOfTheGame()
+    public void TheLastSharedMigrationIsTheOneBeforeTheDirectoryMovedOut()
     {
         using var game = GameServiceTestComposition.BuildServiceProvider(NpgsqlDataSource.Create("Host=127.0.0.1"));
 
+        var migrations = game.GetRequiredService<ServiceSchema>().Migrations.Select(migration => migration.Id).ToArray();
+
         Assert.Equal(
-            GameDatabaseImport.LastSharedMigration, game.GetRequiredService<ServiceSchema>().Migrations[^1].Id);
+            GameDatabaseImport.LastSharedMigration,
+            migrations[Array.IndexOf(migrations, "202612260800_directory_moved_out") - 1]);
     }
 
     // The directory has every row and the game still has its tables. The entries that the import made
@@ -418,7 +419,7 @@ public sealed class GameDatabaseImportTests
     // A game with a row in every table of the directory, and with values that a copy could bend.
     private static async Task<PostgresIntegrationTestContext> GameWithEveryTableAsync()
     {
-        var game = await PostgresIntegrationTestContext.CreateAsync();
+        var game = await PostgresIntegrationTestContext.CreateOldGameAsync();
         try
         {
             var player = await game.RegisterPlayerAsync();

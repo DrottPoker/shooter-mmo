@@ -1,4 +1,5 @@
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Platform.Configuration;
 
 namespace Mmorpg.DirectoryService.Config;
@@ -19,8 +20,6 @@ internal sealed class ShardGroupSettings(
     public const string Section = "ShardGroups";
     public const string ServiceAddressesKey = "ServiceAddresses";
     public const string PublicAddressKey = "PublicAddress";
-
-    private const int MinimumSecretLength = 32;
 
     public string Id { get; } = id;
 
@@ -100,23 +99,9 @@ internal sealed class ShardGroupSettings(
         {
             errors.Add($"{key} is required, because {Section}:{id} is configured.");
         }
-        else if (string.IsNullOrWhiteSpace(secret) || secret.Length < MinimumSecretLength)
+        else
         {
-            errors.Add($"{key} must be at least {MinimumSecretLength} characters.");
-        }
-        else if (secret.Any(character => character is < '!' or > '~'))
-        {
-            // It is sent in a header, which takes nothing else.
-            errors.Add($"{key} may hold only printable ASCII characters without white space.");
-        }
-        else if (ConfigurationValidation.IsPlaceholderSecret(secret))
-        {
-            errors.Add($"{key} still has a placeholder value.");
-        }
-        else if (!isDevelopment && ConfigurationValidation.IsRepositorySecret(secret))
-        {
-            errors.Add(
-                $"{key} is a secret that the repository publishes; outside the Development environment it needs a real secret.");
+            ShardGroupSecretSetting.Validate(key, secret, isDevelopment, errors);
         }
 
         return secret ?? string.Empty;

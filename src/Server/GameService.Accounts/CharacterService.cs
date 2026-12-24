@@ -87,8 +87,7 @@ internal sealed class CharacterService(
 
     // The directory creates the character alone: its name, its look, and no home. The group of its
     // first join gives it a home with what a new character starts with. While there is only one
-    // group there is nothing to choose, so the character gets its home at once, and GameService
-    // from before this, which knows no character without one, can run beside this release.
+    // group there is nothing to choose, so the character gets its home at once.
     public async Task<ServiceResult<CharacterResponse>> CreateAsync(
         Guid accountId,
         CreateCharacterRequest request,

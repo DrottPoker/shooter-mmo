@@ -149,7 +149,10 @@ public sealed class ItemPersistenceIntegrationTests
                 new { AccountId = accountId, CharacterId = characterId });
         }
 
-        var applied = (await runner.ApplyAsync(schema.Migrations, CancellationToken.None)).Applied;
+        // The import of DirectoryService takes the accounts away before the last migration.
+        var applied = (await runner.ApplyAsync(
+            DirectoryInOneDatabase.SchemaOfAnOldGame().Migrations, CancellationToken.None)).Applied;
+        await context.ExecuteAsync("truncate accounts cascade;");
         var first = await LoadBootstrapSnapshotAsync(context, characterId);
 
         Assert.Equal(0, first.Revision);

@@ -376,8 +376,8 @@ internal sealed class AccountPlays(
                 where play.id = report.id and play.group_id = @GroupId);
         """;
 
-    // Takes over a play that began without the directory: GameService from before the plays began
-    // it, or the directory's database went back in time. The other open plays of the account are
+    // Takes over a play that the directory does not know: it began before the directory led the
+    // plays, or the directory's database went back in time. The other open plays of the account are
     // settled first. One that goes on in another group is the one that the account plays, so the
     // reported one counts as left behind. While nobody knows how another one stands, the report
     // waits, and so does a character that another play still holds.

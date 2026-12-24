@@ -4,7 +4,7 @@ using System.Threading.RateLimiting;
 
 namespace Mmorpg.SocialService;
 
-internal sealed class SocialSocket(SocialHub hub, GameGateway game, IHostApplicationLifetime host,
+internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IHostApplicationLifetime host,
     ILogger<SocialSocket> log) : IDisposable
 {
     private readonly ConcurrencyLimiter handshakes = new(new ConcurrencyLimiterOptions { PermitLimit = 128 });
@@ -40,7 +40,7 @@ internal sealed class SocialSocket(SocialHub hub, GameGateway game, IHostApplica
             }
 
             var verified = Environment.TickCount64;
-            var account = await game.ConsumeAsync(hello.Value, lifetime.Token);
+            var account = await directory.ConsumeAsync(hello.Value, lifetime.Token);
             if (account is null)
             {
                 return;

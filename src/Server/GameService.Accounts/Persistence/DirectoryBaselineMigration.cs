@@ -1,4 +1,4 @@
-namespace Mmorpg.DirectoryService.Database.Migrations;
+namespace Mmorpg.GameService.Accounts.Persistence;
 
 // The first migration of the directory's own database: its tables as GameService's history left them
 // when the directory moved out. GameDatabaseImport copies the rows of an existing game into them.

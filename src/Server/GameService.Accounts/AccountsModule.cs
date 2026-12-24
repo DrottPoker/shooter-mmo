@@ -128,7 +128,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
     }
 
     // Runs before the in-process rate limiter so login and registration share one
-    // distributed window across GameService replicas.
+    // distributed window across the processes of the directory.
     public static void UseDistributedAuthenticationRateLimiting(IApplicationBuilder app)
     {
         app.UseMiddleware<RedisAuthenticationRateLimitMiddleware>();

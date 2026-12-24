@@ -5,23 +5,23 @@ using Mmorpg.Server.Common.Social;
 
 namespace Mmorpg.SocialService.Tests;
 
-// Which of the questions to GameService may be asked once more of another process when the first
+// Which of the questions to DirectoryService may be asked once more of another process when the first
 // one was cut off. A ticket works once, so a repeat would refuse a player who was let in.
-public sealed class GameGatewayRepeatRuleTests
+public sealed class DirectoryGatewayRepeatRuleTests
 {
     [Fact]
     public async Task EveryCallHasTheRuleThatWasDecidedForIt()
     {
         var calls = new RecordingHandler();
-        using var http = new HttpClient(calls) { BaseAddress = new Uri("http://game-service.test/internal/social/") };
-        var game = new GameGateway(http);
+        using var http = new HttpClient(calls) { BaseAddress = new Uri("http://directory-service.test/internal/social/") };
+        var directory = new DirectoryGateway(http);
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        await game.ConsumeAsync("ticket", cancellationToken);
-        await game.LookupAsync("Name", cancellationToken);
-        await game.ValidateAsync([Guid.NewGuid()], cancellationToken);
-        await game.ChangesAsync([], cancellationToken);
-        await game.PublishAsync(new BlockFilter(Guid.NewGuid(), 1, []), cancellationToken);
+        await directory.ConsumeAsync("ticket", cancellationToken);
+        await directory.LookupAsync("Name", cancellationToken);
+        await directory.ValidateAsync([Guid.NewGuid()], cancellationToken);
+        await directory.ChangesAsync([], cancellationToken);
+        await directory.PublishAsync(new BlockFilter(Guid.NewGuid(), 1, []), cancellationToken);
 
         Assert.Equal(
             [

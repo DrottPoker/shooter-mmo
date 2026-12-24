@@ -128,8 +128,7 @@ public sealed class DirectoryCommandTests
     [PostgresIntegrationFact]
     public async Task TheDatabaseOfAGameIsRefusedBeforeAnythingChanges()
     {
-        await using var game = await PostgresIntegrationTestContext.CreateAsync(
-            SplitGameService.GroupTemplate, configuration => configuration, _ => { });
+        await using var game = await PostgresIntegrationTestContext.CreateShardGroupAsync();
         const string state = """
             select string_agg(relname::text, ',' order by oid)
                 || (select string_agg(id || applied_at, ',' order by id) from schema_migrations)
@@ -141,7 +140,7 @@ public sealed class DirectoryCommandTests
         {
             await using var directory = await DirectoryTestService.CreateAsync(new()
             {
-                ["ConnectionStrings:Postgres"] = game.ConnectionString,
+                ["ConnectionStrings:Directory"] = game.ConnectionString,
                 ["Database:RunMigrationsOnStartup"] = runsMigrations
             });
             var start = await Assert.ThrowsAsync<DatabaseOfAnotherServiceException>(directory.StartAsync);
@@ -155,7 +154,7 @@ public sealed class DirectoryCommandTests
 
             Assert.All(refusals, refusal =>
             {
-                Assert.Contains("ConnectionStrings:Postgres belongs to another service", refusal, StringComparison.Ordinal);
+                Assert.Contains("ConnectionStrings:Directory belongs to another service", refusal, StringComparison.Ordinal);
                 Assert.DoesNotContain("Password", refusal, StringComparison.OrdinalIgnoreCase);
             });
         }

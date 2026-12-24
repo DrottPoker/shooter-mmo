@@ -1,6 +1,4 @@
-using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Items;
@@ -19,7 +17,7 @@ namespace Mmorpg.GameService.Config;
 // Configuration keys are unchanged; each module owns the keys it reads.
 internal sealed record GameServiceConfiguration(
     PlatformOptions Platform,
-    AccountsModuleOptions Accounts,
+    DirectorySettings Directory,
     AccountRateLimits AccountRateLimits,
     CharactersModuleOptions Characters,
     PlacementModuleOptions Placement,
@@ -57,7 +55,6 @@ internal sealed record GameServiceConfiguration(
             core.Platform.PostgresConnectionString);
         var npcItemLifecycle = NpcItemLifecycleOptions.FromConfiguration(configuration);
         var itemOperations = ItemOperationsOptions.FromConfiguration(configuration);
-        var redisAcceleration = RedisAccelerationOptions.FromConfiguration(configuration);
         var itemCatalog = ItemCatalogSource.FromConfiguration(configuration);
         var questCatalog = QuestCatalogSource.FromConfiguration(configuration);
         var telemetry = TelemetryOptions.FromConfiguration(configuration);
@@ -71,7 +68,7 @@ internal sealed record GameServiceConfiguration(
 
         return new GameServiceConfiguration(
             core.Platform with { Audit = audit },
-            core.Accounts with { RedisAcceleration = redisAcceleration },
+            core.Directory,
             core.AccountRateLimits,
             CharactersModuleOptions.FromConfiguration(configuration),
             core.Placement with
@@ -99,8 +96,8 @@ internal sealed record GameServiceConfiguration(
     }
 
     // The rules that differ outside the Development environment: retention windows that only a
-    // soak may shorten, real host names, real PostgreSQL and Redis passwords, and one secret
-    // per worker. Development keeps today's local settings.
+    // soak may shorten, real host names, a real PostgreSQL password, a real secret for
+    // the calls with the directory, and one secret per worker. Development keeps today's local settings.
     internal static IReadOnlyList<string> EnvironmentErrors(
         GameServiceCoreConfiguration core,
         bool isDevelopment)
@@ -109,7 +106,7 @@ internal sealed record GameServiceConfiguration(
         if (!isDevelopment)
         {
             errors.AddRange(core.Platform.ErrorsOutsideDevelopment());
-            errors.AddRange(core.Accounts.Redis.ErrorsOutsideDevelopment());
+            errors.AddRange(core.Directory.ErrorsOutsideDevelopment());
             errors.AddRange(core.Placement.SimulationWorkerCredentials.ErrorsOutsideDevelopment());
         }
 
@@ -121,7 +118,7 @@ internal sealed record GameServiceConfiguration(
 // lists every missing or invalid key.
 internal sealed record GameServiceCoreConfiguration(
     PlatformOptions Platform,
-    AccountsModuleOptions Accounts,
+    DirectorySettings Directory,
     AccountRateLimits AccountRateLimits,
     PlacementModuleOptions Placement)
 {
@@ -131,7 +128,7 @@ internal sealed record GameServiceCoreConfiguration(
 
         var errors = new List<string>();
         var platform = PlatformOptions.Read(GameServiceIdentity.Value, configuration, errors);
-        var accounts = AccountsModuleOptions.ReadCore(configuration, errors);
+        var directory = DirectorySettings.Read(configuration, errors);
         var accountRateLimits = AccountRateLimits.Read(configuration, errors);
         var placement = PlacementModuleOptions.ReadCore(configuration, errors);
         if (errors.Count > 0)
@@ -141,6 +138,6 @@ internal sealed record GameServiceCoreConfiguration(
                 + string.Join(Environment.NewLine, errors.Select(error => $"- {error}")));
         }
 
-        return new GameServiceCoreConfiguration(platform, accounts, accountRateLimits, placement);
+        return new GameServiceCoreConfiguration(platform, directory, accountRateLimits, placement);
     }
 }

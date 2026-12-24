@@ -64,8 +64,8 @@ public sealed class SocialSocketBenchmarkTests(ITestOutputHelper output)
         };
         await using var db = NpgsqlDataSource.Create(settings.ConnectionString);
         var accounts = await SocialSocketLoad.SeedAsync(db, players, group, ct);
-        using var game = new SocialSocketLoad(accounts);
-        await using var app = game.Host(db);
+        using var directory = new SocialSocketLoad(accounts);
+        await using var app = directory.Host(db);
         await app.StartAsync(ct);
         var endpoint = new UriBuilder(app.Urls.Single()) { Scheme = "ws", Path = "/social" }.Uri;
         var clients = Enumerable.Range(0, players).Select(_ => new SocialLoadClient()).ToArray();
@@ -148,7 +148,7 @@ public sealed class SocialSocketBenchmarkTests(ITestOutputHelper output)
             var checks = new double[players];
             timer = new Measurement();
             var changed = Stopwatch.GetTimestamp();
-            game.MuteAll();
+            directory.MuteAll();
             await Task.WhenAll(clients.Select(async (client, i) =>
             {
                 await client.SendAsync(new("hint"), ct);

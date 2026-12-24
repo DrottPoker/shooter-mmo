@@ -5,36 +5,10 @@ using Mmorpg.Testing;
 
 namespace Mmorpg.GameService.Characters.Tests;
 
-// The previews that the directory keeps of the characters: those from before it kept any, and which
-// of two counts.
+// Which of two previews of a character the directory keeps.
 public sealed class CharacterPreviewIntegrationTests
 {
     private static readonly TimeSpan Day = TimeSpan.FromDays(1);
-
-    [PostgresIntegrationFact]
-    public async Task AnUpgradeGivesTheDirectoryThePreviewOfEveryCharacterOnce()
-    {
-        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
-        var kept = await context.RegisterPlayerAsync();
-        var older = await context.RegisterPlayerAsync("older@example.com", "older_player", "Older Hero");
-        await context.ExecuteAsync(
-            $"""
-            update characters set level = 4;
-            update account_character_previews
-            set read_at = read_at + interval '1 hour', preview = jsonb_set(preview, array['level'], '9')
-            where character_id = '{kept.Character.Id}';
-            delete from account_character_previews where character_id = '{older.Character.Id}';
-            delete from character_data_steps where id = 'directory_previews';
-            """);
-        await using var process = context.WithOneConnection();
-
-        await process.InitializeDatabaseAsync();
-        Assert.Equal("Integration Hero 9, Older Hero 4", await LevelsAsync(context));
-
-        await context.ExecuteAsync("update characters set level = 5;");
-        await process.InitializeDatabaseAsync();
-        Assert.Equal("Integration Hero 9, Older Hero 4", await LevelsAsync(context));
-    }
 
     // Reports overtake each other, and one from a home that the character left comes late. So does
     // one that comes before the directory knows the new home, which has its first preview from the
