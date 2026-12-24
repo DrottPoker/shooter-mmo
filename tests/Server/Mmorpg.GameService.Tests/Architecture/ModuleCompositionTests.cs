@@ -17,7 +17,8 @@ public sealed class ModuleCompositionTests
     private static readonly (Type Spi, string ImplementingModule)[] Spis =
     [
         (typeof(IGroupNotes), "Mmorpg.GameService.Placement"),
-        (typeof(IGroupPlaces), "Mmorpg.GameService.Placement"),
+        (typeof(IGroupPlays), "Mmorpg.GameService.Placement"),
+        (typeof(IGroupShards), "Mmorpg.GameService.Placement"),
         (typeof(IGroupCharacters), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterLifecycleHandler), "Mmorpg.GameService.Items"),
         (typeof(ICharacterPreviewEquipment), "Mmorpg.GameService.Items"),
@@ -33,7 +34,6 @@ public sealed class ModuleCompositionTests
     private static readonly (Type Contract, string ImplementingModule)[] Contracts =
     [
         (typeof(IAccountDirectory), "Mmorpg.GameService.Accounts"),
-        (typeof(IDirectoryTransactions), "Mmorpg.GameService.Accounts"),
         (typeof(ICharacterLocks), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterWallet), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterProgression), "Mmorpg.GameService.Characters"),

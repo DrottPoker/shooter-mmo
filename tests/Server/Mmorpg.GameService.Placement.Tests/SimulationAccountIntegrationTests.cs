@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Testing;
@@ -70,6 +71,7 @@ public sealed class SimulationAccountIntegrationTests
         await context.ExecuteAsync("delete from simulation_accounts;");
         var consumed = await JoinedPlayers.ConsumeAsync(context, ticket);
         Assert.True(consumed.Succeeded, consumed.Error?.Message);
+        await context.ReportPlaysAsync();
         await MuteAsync(context, account);
         await BlockAsync(context, account, Guid.NewGuid());
         await context.ExecuteAsync("delete from simulation_accounts;");
@@ -95,9 +97,12 @@ public sealed class SimulationAccountIntegrationTests
             AccountSessionRevocationReason.Logout,
             CancellationToken.None);
         Assert.True(logout.Succeeded, logout.Error?.Message);
+        await JoinedPlayers.ReleaseAsync(context, consumed.Value!);
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from account_plays where ended_at is not null;"));
+        Assert.Equal(0, await context.Services.GetRequiredService<AccountPlays>().SweepAsync(CancellationToken.None));
     }
 
-    // What SocialService asks about the login, which has the place of its character from the group.
+    // What SocialService asks about the login, which has the place of its character.
     private static async Task<IReadOnlyList<SocialAccount>> ValidateAsync(
         PostgresIntegrationTestContext context,
         Guid sessionId)
@@ -105,7 +110,6 @@ public sealed class SimulationAccountIntegrationTests
         var result = await SocialEndpoints.Validate(
             new SocialSessions([sessionId]),
             context.DataSource,
-            context.Services.GetRequiredService<IGroupPlaces>(),
             CancellationToken.None);
         return Assert.IsType<Ok<IReadOnlyList<SocialAccount>>>(result).Value!;
     }

@@ -20,7 +20,7 @@ internal sealed class SimulationSessionComparisonService(
     ISimulationCharacterStateProvider characterStateProvider,
     DevelopmentSimulationBotAuthority developmentBotAuthority,
     IAccountDirectory directory,
-    IDirectoryTransactions directoryTransactions,
+    SimulationPlaySignal playSignal,
     ILogger<SimulationSessionComparisonService> logger)
 {
     public const string InvalidComparisonCode = "invalid_simulation_session_comparison";
@@ -326,8 +326,7 @@ internal sealed class SimulationSessionComparisonService(
             return 0;
         }
 
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        var releasedAccountIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
+        var released = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"""
             with missing_session as materialized (
                 select simulation_session.id, simulation_session.missing_since
@@ -348,9 +347,9 @@ internal sealed class SimulationSessionComparisonService(
                     end
                 from missing_session
                 where simulation_session.id = missing_session.id
-                returning simulation_session.account_id, simulation_session.released_at
+                returning simulation_session.released_at
             )
-            select distinct account_id from settled_session where released_at is not null;
+            select count(released_at)::integer from settled_session;
             """,
             new
             {
@@ -359,14 +358,13 @@ internal sealed class SimulationSessionComparisonService(
                 parameters.WorkerRuntimeId,
                 parameters.MissingSeconds
             },
-            transaction,
-            cancellationToken: cancellationToken))).AsList();
-        await directoryTransactions.NotePlacesChangedAsync(
-            new PostgresTransactionScope(connection, transaction),
-            releasedAccountIds,
-            cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return releasedAccountIds.Count;
+            cancellationToken: cancellationToken));
+        if (released > 0)
+        {
+            playSignal.Raise();
+        }
+
+        return released;
     }
 
     private static ServiceResult<SimulationSessionComparisonResponse>? Validate(

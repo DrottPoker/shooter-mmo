@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Persistence;
+using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Accounts.Retention;
 using Mmorpg.GameService.Accounts.Social;
@@ -45,18 +46,23 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<SessionRevocationBulkhead>();
         services.AddSingleton<RedisAuthenticationRateLimiter>();
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
-        services.AddSingleton<IDirectoryTransactions, DirectoryTransactions>();
         services.AddSingleton<AccountNotes>();
         services.AddSingleton<IDirectoryNotes>(provider => provider.GetRequiredService<AccountNotes>());
+        services.AddSingleton<AccountPlays>();
+        services.AddSingleton<IDirectoryPlays>(provider => provider.GetRequiredService<AccountPlays>());
         services.AddSingleton(provider => new SocialServiceKey(
             provider.GetRequiredService<IConfiguration>()[SocialServiceKey.Setting],
             provider.GetRequiredService<IHostEnvironment>().IsDevelopment(),
             TimeProvider.System, Directory.GetCurrentDirectory(), AppContext.BaseDirectory));
+        // Plays go first in a pass: a login waits for the plays that name it.
+        services.AddSingleton<IRetentionTask, AccountPlayRetentionTask>();
         services.AddSingleton<IRetentionTask, AccountSessionRetentionTask>();
         services.AddScoped<AccountService>();
         services.AddScoped<SessionService>();
         services.AddScoped<CharacterService>();
+        services.AddScoped<PlayService>();
         services.AddHostedService<RedisAccelerationMetricsReporterService>();
+        services.AddHostedService<PlaySweepHostedService>();
         services
             .AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, AccountSessionAuthenticationHandler>(
@@ -85,6 +91,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
     {
         endpoints.MapAccountEndpoints();
         endpoints.MapCharacterEndpoints();
+        endpoints.MapPlayEndpoints();
         endpoints.MapSocialEndpoints();
     }
 

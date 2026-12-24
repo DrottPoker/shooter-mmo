@@ -123,7 +123,7 @@ public sealed class ItemApiIntegrationTests
         item = Assert.Single(moveResult.ItemRevisions);
         character = Assert.Single(moveResult.CharacterRevisions);
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

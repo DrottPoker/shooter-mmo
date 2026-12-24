@@ -679,6 +679,10 @@
       "text": "The character is no longer in the world."
     },
     {
+      "key": "message/shard_group_unavailable",
+      "text": "This shard is not answering right now. Try again in a moment."
+    },
+    {
       "key": "message/shard_not_found",
       "text": "That shard was not found."
     },

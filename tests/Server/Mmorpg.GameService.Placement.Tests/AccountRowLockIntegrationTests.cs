@@ -26,16 +26,16 @@ public sealed class AccountRowLockIntegrationTests
     public Task AnItemOperationInFlightNeverMeetsALogin() => CheckAsync("login");
 
     [PostgresIntegrationFact]
-    public Task AnItemOperationInFlightNeverWaitsForAJoin() => CheckAsync("join");
+    public Task AnItemOperationInFlightNeverMeetsAJoin() => CheckAsync("join");
 
-    // A login and a logout have committed in the directory when the group hears of them, so only
-    // the group's note waits for the item operation. A join still holds the account.
+    // A login, a logout and a join have committed in the directory when the group hears of them, so
+    // only the group's part waits for the item operation.
     private static async Task CheckAsync(string change)
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
         var accountId = player.Registration.AccountId;
-        var ticket = await context.ShardService.CreateJoinTicketAsync(
+        var ticket = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -57,14 +57,15 @@ public sealed class AccountRowLockIntegrationTests
         };
         if (change == "join")
         {
-            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsAccountHeldAsync(context, accountId));
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsSimulationAccountHeldAsync(context, accountId));
         }
         else
         {
             await HeldRowLock.ReachedAsync(async () => await context.ExecuteScalarIntAsync(
                 $"select count(*) from account_sessions where id = '{player.Registration.SessionId}' and revoked_at is not null;") == 1);
-            Assert.False(await HeldRowLock.IsAccountHeldAsync(context, accountId));
         }
+
+        Assert.False(await HeldRowLock.IsAccountHeldAsync(context, accountId));
 
         // The foreign key lock of the log row.
         await itemOperation.ExecuteAsync(
@@ -98,7 +99,7 @@ public sealed class AccountRowLockIntegrationTests
 
         async Task JoinAsync()
         {
-            var result = await context.ShardService.CreateJoinTicketAsync(
+            var result = await context.PlayService.JoinAsync(
                 player.Account,
                 ShardId,
                 PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

@@ -259,7 +259,7 @@ internal sealed class ItemScenarioWorld(PostgresIntegrationTestContext context)
 
     public async Task<ConsumedSimulationJoinTicketResponse> JoinAsync(IntegrationPlayer player)
     {
-        var join = await Context.ShardService.CreateJoinTicketAsync(
+        var join = await Context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

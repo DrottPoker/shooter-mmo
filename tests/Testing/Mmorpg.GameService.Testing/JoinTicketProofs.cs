@@ -1,4 +1,5 @@
 using Mmorpg.GameProtocol;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Development;
 

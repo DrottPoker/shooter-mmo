@@ -38,9 +38,11 @@ public sealed record PlacementModuleOptions(
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(errors);
 
-        var joinTicketLifetimeSeconds = ConfigurationValidation.ValidatePositiveInt(
+        var joinTicketLifetimeSeconds = ConfigurationValidation.ValidateIntRange(
             configuration,
             "Simulation:JoinTicketLifetimeSeconds",
+            1,
+            PlayKey.UnfinishedJoinSeconds - 1,
             errors);
         var sessionLeaseLifetimeSeconds = ConfigurationValidation.ValidatePositiveInt(
             configuration,

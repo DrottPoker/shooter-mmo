@@ -1,0 +1,293 @@
+using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Plays;
+using Mmorpg.GameService.Config;
+using Mmorpg.GameService.Placement;
+using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Http;
+using Mmorpg.Testing;
+using Npgsql;
+
+namespace Mmorpg.GameService.Testing;
+
+// The directory and two Shard Groups with a database each, as docs/SCALING_DESIGN.md plans them.
+// Each database has only the tables of its side, so a statement that crosses the seam fails, and
+// every call between the sides goes over a ServiceLine. The live game runs the same code with one
+// database. Background services do not run, so a test decides when each side does its rounds.
+internal sealed class SplitGameService : IAsyncDisposable
+{
+    // The tables of the directory. DirectorySeamTests compares them with the owners of the tables.
+    public static readonly string[] DirectoryTables =
+    [
+        "account_characters",
+        "account_notes",
+        "account_plays",
+        "account_sessions",
+        "accounts",
+        "shard_group_contacts",
+        "social_account_changes",
+        "social_block_filters",
+        "social_tickets"
+    ];
+
+    // The functions that write to the other side for GameService from before the directory. No such
+    // process can run on separate databases.
+    private const string DropCrossingFunctions = """
+        drop function register_account_character() cascade;
+        drop function use_up_tickets_with_login() cascade;
+        drop function use_up_ticket_of_ended_login() cascade;
+        """;
+
+    private static readonly PostgresTestTemplate DirectoryTemplate = new(
+        "directory",
+        connectionString => InitializeSideAsync(connectionString, keepDirectory: true));
+
+    private static readonly PostgresTestTemplate GroupTemplate = new(
+        "shardgroup",
+        connectionString => InitializeSideAsync(connectionString, keepDirectory: false));
+
+    private SplitGameService(PostgresIntegrationTestContext directory, SplitShardGroup first, SplitShardGroup second)
+    {
+        Directory = directory;
+        First = first;
+        Second = second;
+    }
+
+    public PostgresIntegrationTestContext Directory { get; }
+
+    public SplitShardGroup First { get; }
+
+    public SplitShardGroup Second { get; }
+
+    public IReadOnlyList<SplitShardGroup> Groups => [First, Second];
+
+    public AccountPlays Plays => Directory.Services.GetRequiredService<AccountPlays>();
+
+    public static async Task<SplitGameService> CreateAsync()
+    {
+        PostgresIntegrationTestContext directory = null!;
+        var groups = new List<SplitShardGroup>();
+        try
+        {
+            foreach (var (groupId, shardId) in new[] { (ShardGroups.First, "first-shard-1"), ("group-2", "second-shard-1") })
+            {
+                var toDirectory = new ServiceLine();
+                var context = await PostgresIntegrationTestContext.CreateAsync(
+                    GroupTemplate,
+                    configuration => configuration with
+                    {
+                        Placement = configuration.Placement with { ShardGroupId = groupId }
+                    },
+                    services =>
+                    {
+                        Connect<IAccountDirectory>(services, toDirectory, () => directory);
+                        Connect<IDirectoryNotes>(services, toDirectory, () => directory);
+                        Connect<IDirectoryPlays>(services, toDirectory, () => directory);
+                    });
+                groups.Add(new SplitShardGroup(groupId, shardId, context, new ServiceLine(), toDirectory));
+                await context.AddShardAsync(shardId);
+            }
+
+            directory = await PostgresIntegrationTestContext.CreateAsync(
+                DirectoryTemplate,
+                configuration => configuration,
+                services => services.Replace(ServiceDescriptor.Singleton(new ShardGroups(
+                    groups.Select(group => group.AsSeenByTheDirectory()).ToArray()))));
+
+            // The first test of a run also builds the databases that the others copy, which can take
+            // longer than a worker may be silent.
+            foreach (var group in groups)
+            {
+                await group.Context.HeartbeatShardAsync(group.ShardId);
+            }
+
+            return new SplitGameService(directory, groups[0], groups[1]);
+        }
+        catch
+        {
+            foreach (var group in groups)
+            {
+                await group.Context.DisposeAsync();
+            }
+
+            throw;
+        }
+    }
+
+    // Registers an account that has no character yet.
+    public async Task<AuthenticatedAccount> RegisterAsync(string name)
+    {
+        var registration = await Directory.AccountService.RegisterAsync(
+            new RegisterAccountRequest($"{name}@example.com", $"{name}_player", "TestPass123!"),
+            CancellationToken.None);
+        Assert.True(registration.Succeeded, registration.Error?.Message);
+        return await AuthenticateAsync(registration.Value!);
+    }
+
+    // Logs the account in from somewhere else, which ends the login that it had.
+    public async Task<AuthenticatedAccount> LogInAsync(string name)
+    {
+        var login = await Directory.AccountService.LoginAsync(
+            new LoginAccountRequest($"{name}@example.com", "TestPass123!"),
+            CancellationToken.None);
+        Assert.True(login.Succeeded, login.Error?.Message);
+        return await AuthenticateAsync(login.Value!);
+    }
+
+    // A character whose home is the group. Each side gets its part in a transaction of its own,
+    // because the live creation is still one transaction of both.
+    public async Task<Guid> CreateCharacterAsync(AuthenticatedAccount account, SplitShardGroup home, string name)
+    {
+        var groupCharacters = home.Context.Services.GetRequiredService<IGroupCharacters>();
+        var look = groupCharacters.ResolveLook(null, null);
+        var character = new NewCharacter(
+            Guid.NewGuid(), account.AccountId, name, name.ToUpperInvariant(), look.BodyModel, look.Choices);
+        await using (var connection = await Directory.DataSource.OpenConnectionAsync())
+        {
+            await connection.ExecuteAsync(
+                """
+                insert into account_characters (id, account_id, name, normalized_name, home_group, home_number)
+                values (@Id, @AccountId, @Name, @NormalizedName, @HomeGroup, @HomeNumber);
+                """,
+                new
+                {
+                    character.Id,
+                    character.AccountId,
+                    character.Name,
+                    character.NormalizedName,
+                    HomeGroup = home.Id,
+                    CharacterHome.HomeNumber
+                });
+        }
+
+        await using (var connection = await home.Context.DataSource.OpenConnectionAsync())
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            await groupCharacters.CreateAsync(
+                new PostgresTransactionScope(connection, transaction), character, CancellationToken.None);
+            await transaction.CommitAsync();
+        }
+
+        return character.Id;
+    }
+
+    public Task<ServiceResult<JoinShardResponse>> JoinAsync(
+        AuthenticatedAccount account,
+        SplitShardGroup group,
+        Guid characterId)
+    {
+        return Directory.PlayService.JoinAsync(
+            account,
+            group.ShardId,
+            PostgresIntegrationTestContext.CreateJoinRequest(characterId),
+            CancellationToken.None);
+    }
+
+    // The join up to the World, with the group's report to the directory.
+    public async Task<ConsumedSimulationJoinTicketResponse> EnterAsync(
+        AuthenticatedAccount account,
+        SplitShardGroup group,
+        Guid characterId)
+    {
+        var ticket = await JoinAsync(account, group, characterId);
+        Assert.True(ticket.Succeeded, ticket.Error?.Message);
+        var session = await group.ConsumeAsync(ticket.Value!);
+        Assert.True(session.Succeeded, session.Error?.Message);
+        await group.Context.ReportPlaysAsync();
+        return session.Value!;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Directory.DisposeAsync();
+        await First.Context.DisposeAsync();
+        await Second.Context.DisposeAsync();
+    }
+
+    private async Task<AuthenticatedAccount> AuthenticateAsync(AuthResponse login)
+    {
+        var account = await Directory.SessionService.AuthenticateTokenAsync(login.SessionToken, CancellationToken.None);
+        Assert.NotNull(account);
+        return account;
+    }
+
+    private static void Connect<T>(
+        IServiceCollection services,
+        ServiceLine line,
+        Func<PostgresIntegrationTestContext> directory)
+        where T : class
+    {
+        services.Replace(ServiceDescriptor.Singleton(
+            line.Connect(() => directory().Services.GetRequiredService<T>())));
+    }
+
+    // Every migration, and then without the tables of the other side.
+    private static async Task InitializeSideAsync(string connectionString, bool keepDirectory)
+    {
+        await PostgresIntegrationTestContext.InitializeTemplateAsync(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        var tables = await connection.QueryAsync<string>(
+            "select tablename::text from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations';");
+        var otherSide = tables.Where(table => DirectoryTables.Contains(table) != keepDirectory).ToArray();
+        await connection.ExecuteAsync(
+            $"drop table {string.Join(", ", otherSide)} cascade;{Environment.NewLine}{DropCrossingFunctions}");
+    }
+}
+
+// One Shard Group with its Shard, its worker, and the lines to and from the directory.
+internal sealed class SplitShardGroup(
+    string id,
+    string shardId,
+    PostgresIntegrationTestContext context,
+    ServiceLine fromDirectory,
+    ServiceLine toDirectory)
+{
+    public string Id => id;
+
+    public string ShardId => shardId;
+
+    public string WorkerId => $"worker-{shardId}";
+
+    public string RuntimeId => $"runtime-{shardId}";
+
+    public PostgresIntegrationTestContext Context => context;
+
+    public ServiceLine FromDirectory => fromDirectory;
+
+    public ServiceLine ToDirectory => toDirectory;
+
+    public ShardGroup AsSeenByTheDirectory()
+    {
+        return new ShardGroup(
+            id,
+            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupNotes>()),
+            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupPlays>()),
+            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupShards>()))
+        {
+            ShardIds = [shardId],
+            SessionLease = TimeSpan.FromSeconds(context.GameServiceConfiguration.Placement.SessionLeaseLifetimeSeconds)
+        };
+    }
+
+    public Task<ServiceResult<ConsumedSimulationJoinTicketResponse>> ConsumeAsync(JoinShardResponse ticket)
+    {
+        return context.ShardService.ConsumeJoinTicketAsync(
+            JoinTicketProofs.Consume(ticket, WorkerId, RuntimeId, shardId),
+            CancellationToken.None);
+    }
+
+    // Takes the character's body out of the World, without a report.
+    public async Task ReleaseAsync(ConsumedSimulationJoinTicketResponse session)
+    {
+        var release = await context.SimulationSessionService.ReleaseAsync(
+            session.SimulationSessionId,
+            WorkerId,
+            new SimulationSessionReleaseRequest(RuntimeId, session.SimulationSessionToken),
+            CancellationToken.None);
+        Assert.True(release.Succeeded, release.Error?.Message);
+    }
+}

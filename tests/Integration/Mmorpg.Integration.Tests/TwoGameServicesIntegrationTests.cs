@@ -208,7 +208,7 @@ public sealed class TwoGameServicesIntegrationTests
         Guid characterId,
         CancellationToken cancellationToken)
     {
-        var ticket = await context.ShardService.CreateJoinTicketAsync(
+        var ticket = await context.PlayService.JoinAsync(
             account,
             TwoGameServices.ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),

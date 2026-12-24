@@ -503,7 +503,9 @@ takes. Between step 2 and 4 the old process runs on the new schema, and its hour
 A release can bring its own short differences for that time, which
 [Compatible Migrations](GAME_SERVICE_MODULES.md#compatible-migrations) names. In the one that gave
 the directory its own tables, a chat mute or a block that the old process stores can take up to a
-minute to reach a player in the World.
+minute to reach a player in the World. In the one that brought the
+[plays](GAME_SERVICE_MODULES.md#plays), a character that enters the World through the old process shows
+up to 10 seconds late at its friends.
 A client whose requests move to a process with new texts gets the new content the next time it
 enters the World.
 
@@ -712,7 +714,7 @@ checks and what they cannot answer are in
 What a crash leaves behind, what repairs itself and after how long, what to check, and what is
 lost. The leases are the clocks: the registry lease, `Simulation:WorkerHeartbeatTimeoutSeconds`, 30
 seconds; the one session lease of a worker, `Simulation:SessionLeaseLifetimeSeconds`, 150 seconds; the join ticket,
-`Simulation:JoinTicketLifetimeSeconds`, 30 seconds; the checkpoint interval,
+`Simulation:JoinTicketLifetimeSeconds`, 30 seconds; a join that never finished, 60 seconds; the checkpoint interval,
 `SimulationWorker:CharacterCheckpointSeconds`, 30 seconds; the outage tolerance,
 `SimulationWorker:GameServiceOutageToleranceSeconds`, 120 seconds; and the retry horizon of a durable
 operation, `SimulationWorker:UncertainOperationRetryHorizonSeconds`, 600 seconds. The facts are owned

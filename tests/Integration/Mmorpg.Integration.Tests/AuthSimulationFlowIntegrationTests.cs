@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Database;
@@ -9,6 +10,7 @@ using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Development;
+using Mmorpg.GameService.Placement.Integration;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -46,7 +48,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Single(characters.Value!);
         Assert.Equal(player.Character.Id, characters.Value!.Single().Id);
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -136,7 +138,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             "revoke_victim",
             "Revoke Victim");
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             victim.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(victim.Character.Id),
@@ -247,7 +249,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal("bag", worn.EquipmentSlotId);
         Assert.Equal("fixture.pack", worn.DefinitionId);
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -288,7 +290,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal(committedCarry.CarryCapacity, missed.CarryCapacity);
         Assert.Equal(consumed.Value.Equipment, missed.Equipment);
 
-        var reconnectTicket = await context.ShardService.CreateJoinTicketAsync(
+        var reconnectTicket = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -349,7 +351,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(mismatched.Succeeded, mismatched.Error?.Message);
         Assert.Equal("another-item-catalog-revision", mismatched.Value!.ItemCatalogRevision);
 
-        var rejected = await context.ShardService.CreateJoinTicketAsync(
+        var rejected = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -367,7 +369,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal(
             PostgresIntegrationTestContext.FixtureItemCatalogRevision,
             matching.Value!.ItemCatalogRevision);
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -385,7 +387,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             },
             CancellationToken.None);
         Assert.True(changed.Succeeded, changed.Error?.Message);
-        var reconnect = await context.ShardService.CreateJoinTicketAsync(
+        var reconnect = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -422,7 +424,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(mismatched.Succeeded, mismatched.Error?.Message);
         Assert.Equal("another-quest-catalog-revision", mismatched.Value!.QuestCatalogRevision);
 
-        var rejected = await context.ShardService.CreateJoinTicketAsync(
+        var rejected = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -440,7 +442,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal(
             PostgresIntegrationTestContext.FixtureQuestCatalogRevision,
             matching.Value!.QuestCatalogRevision);
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -476,7 +478,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(mismatched.Succeeded, mismatched.Error?.Message);
         Assert.Equal("another-ability-catalog-revision", mismatched.Value!.AbilityCatalogRevision);
 
-        var rejected = await context.ShardService.CreateJoinTicketAsync(
+        var rejected = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -494,7 +496,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal(
             PostgresIntegrationTestContext.FixtureAbilityCatalogRevision,
             matching.Value!.AbilityCatalogRevision);
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -530,7 +532,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
         var player = await context.RegisterPlayerAsync();
 
-        var firstAttempt = await context.ShardService.CreateJoinTicketAsync(
+        var firstAttempt = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -538,7 +540,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(firstAttempt.Succeeded, firstAttempt.Error?.Message);
 
         // The UDP join failed and the player clicks Join again on the full worker.
-        var retry = await context.ShardService.CreateJoinTicketAsync(
+        var retry = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -573,9 +575,14 @@ public sealed class AuthSimulationFlowIntegrationTests
                 "Active Bot",
                 1),
             TimeProvider.System);
-        var shardService = ActivatorUtilities.CreateInstance<ShardService>(
+        var groups = new ShardGroups([context.Services.GetRequiredService<ShardGroups>().All[0] with
+        {
+            Plays = ActivatorUtilities.CreateInstance<SimulationPlays>(context.Services, botAuthority)
+        }]);
+        var playService = ActivatorUtilities.CreateInstance<PlayService>(
             context.Services,
-            botAuthority);
+            groups,
+            ActivatorUtilities.CreateInstance<AccountPlays>(context.Services, groups));
         var botPlacement = await context.Services
             .GetRequiredService<DevelopmentSimulationBotPlacementService>()
             .SelectPlacementAsync(LocalShardId, CancellationToken.None);
@@ -591,7 +598,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         }
 
         var firstPlayer = await context.RegisterPlayerAsync();
-        var firstJoin = await shardService.CreateJoinTicketAsync(
+        var firstJoin = await playService.JoinAsync(
             firstPlayer.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(firstPlayer.Character.Id),
@@ -602,7 +609,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             "bot-capacity@example.com",
             "bot_capacity",
             "Bot Capacity");
-        var secondJoin = await shardService.CreateJoinTicketAsync(
+        var secondJoin = await playService.JoinAsync(
             secondPlayer.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(secondPlayer.Character.Id),
@@ -630,7 +637,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
 
         var firstPlayer = await context.RegisterPlayerAsync();
-        var firstJoin = await context.ShardService.CreateJoinTicketAsync(
+        var firstJoin = await context.PlayService.JoinAsync(
             firstPlayer.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(firstPlayer.Character.Id),
@@ -644,7 +651,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             "capacity@example.com",
             "capacity_player",
             "Capacity Hero");
-        var rejectedJoin = await context.ShardService.CreateJoinTicketAsync(
+        var rejectedJoin = await context.PlayService.JoinAsync(
             secondPlayer.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(secondPlayer.Character.Id),
@@ -672,7 +679,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             "Concurrency Hero");
 
         var ticketTasks = Enumerable.Range(0, 2)
-            .Select(_ => context.ShardService.CreateJoinTicketAsync(
+            .Select(_ => context.PlayService.JoinAsync(
                 player.Account,
                 LocalShardId,
                 PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -705,7 +712,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             CancellationToken.None);
         Assert.True(secondCharacter.Succeeded, secondCharacter.Error?.Message);
 
-        var secondCharacterJoin = await context.ShardService.CreateJoinTicketAsync(
+        var secondCharacterJoin = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(secondCharacter.Value!.Id),
@@ -713,7 +720,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.False(secondCharacterJoin.Succeeded);
         Assert.Equal("account_character_already_active", secondCharacterJoin.Error!.Code);
 
-        var reconnectTicket = await context.ShardService.CreateJoinTicketAsync(
+        var reconnectTicket = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -733,7 +740,7 @@ public sealed class AuthSimulationFlowIntegrationTests
 
         await context.AddShardAsync("local-shard-2");
 
-        var crossShardWhileActive = await context.ShardService.CreateJoinTicketAsync(
+        var crossShardWhileActive = await context.PlayService.JoinAsync(
             player.Account,
             "local-shard-2",
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -756,7 +763,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             CancellationToken.None);
         Assert.True(release.Succeeded, release.Error?.Message);
 
-        var crossShardAfterRelease = await context.ShardService.CreateJoinTicketAsync(
+        var crossShardAfterRelease = await context.PlayService.JoinAsync(
             player.Account,
             "local-shard-2",
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -817,7 +824,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
 
-        var firstJoin = await context.ShardService.CreateJoinTicketAsync(
+        var firstJoin = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -836,7 +843,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(secondCharacter.Succeeded, secondCharacter.Error?.Message);
         var secondCharacterId = secondCharacter.Value!.Id;
 
-        var pendingTicket = await context.ShardService.CreateJoinTicketAsync(
+        var pendingTicket = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -865,7 +872,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             CancellationToken.None);
         Assert.NotNull(replacementAccount);
 
-        var blockedJoin = await context.ShardService.CreateJoinTicketAsync(
+        var blockedJoin = await context.PlayService.JoinAsync(
             replacementAccount!,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(secondCharacterId),
@@ -879,7 +886,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             Release(firstSimulationSession.Value.SimulationSessionToken),
             CancellationToken.None);
         Assert.True(released.Succeeded, released.Error?.Message);
-        var replacementJoin = await context.ShardService.CreateJoinTicketAsync(
+        var replacementJoin = await context.PlayService.JoinAsync(
             replacementAccount!,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(secondCharacterId),
@@ -1140,7 +1147,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             "active-rebind@example.com",
             "active_rebind_player",
             "Active Rebind Hero");
-        var activeJoin = await context.ShardService.CreateJoinTicketAsync(
+        var activeJoin = await context.PlayService.JoinAsync(
             activePlayer.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(activePlayer.Character.Id),
@@ -1153,7 +1160,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             "pending-rebind@example.com",
             "pending_rebind_player",
             "Pending Rebind Hero");
-        var pendingJoin = await context.ShardService.CreateJoinTicketAsync(
+        var pendingJoin = await context.PlayService.JoinAsync(
             pendingPlayer.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(pendingPlayer.Character.Id),
@@ -1309,7 +1316,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.True(firstHeartbeat.Succeeded, firstHeartbeat.Error?.Message);
 
         var player = await context.RegisterPlayerAsync();
-        var firstJoin = await context.ShardService.CreateJoinTicketAsync(
+        var firstJoin = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -1325,7 +1332,7 @@ public sealed class AuthSimulationFlowIntegrationTests
             CancellationToken.None);
         Assert.True(firstSession.Succeeded, firstSession.Error?.Message);
 
-        var reconnectTicket = await context.ShardService.CreateJoinTicketAsync(
+        var reconnectTicket = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "7faae51fc5c5a225af01e1fa9660578f4fcaa6434b5f67059f080d4fdac0a1a0",
+  "revision": "b6ec4ea50bd7ab0c90509da9e38185be54ec107d005417c051d52c80681027cd",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -679,6 +679,10 @@
     {
       "key": "message/session_revoked",
       "text": "The character is no longer in the world."
+    },
+    {
+      "key": "message/shard_group_unavailable",
+      "text": "This shard is not answering right now. Try again in a moment."
     },
     {
       "key": "message/shard_not_found",

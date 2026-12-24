@@ -13,7 +13,6 @@ internal sealed class SessionService(
     NpgsqlDataSource dataSource,
     AccountsModuleOptions options,
     AccountNotes notes,
-    IGroupPlaces places,
     IAccountSessionCache? configuredSessionCache = null,
     RedisAccelerationMetrics? redisMetrics = null,
     SessionRevocationBulkhead? revocationBulkhead = null)
@@ -200,6 +199,11 @@ internal sealed class SessionService(
                    s.id as "SessionId",
                    coalesce((select extended_session.expires_at from extended_session), s.expires_at) as "ExpiresAt",
                    s.expires_at > now() as "Lasts",
+                   exists (
+                       select 1 from account_plays play
+                       where play.account_id = s.account_id
+                         and play.account_session_id = s.id
+                         and play.ended_at is null) as "Plays",
                    s.revoked_at as "RevokedAt",
                    s.revocation_reason as "RevocationReason"
             from account_sessions s
@@ -232,12 +236,11 @@ internal sealed class SessionService(
                 : AccountSessionAuthenticationResult.Invalid();
         }
 
-        // Only the group knows whether a character of the session is in the World, which holds the
-        // session past its end, so only a session past its end asks.
+        // An open play holds the session past its end, because its character is in the World.
         var expiresAt = session.ExpiresAt;
         if (!session.Lasts)
         {
-            if ((await places.ReadPlacesAsync([session.SessionId], cancellationToken)).Count == 0)
+            if (!session.Plays)
             {
                 return AccountSessionAuthenticationResult.Invalid();
             }
@@ -443,6 +446,7 @@ internal sealed class SessionService(
         Guid SessionId,
         DateTime ExpiresAt,
         bool Lasts,
+        bool Plays,
         DateTime? RevokedAt,
         string? RevocationReason);
 

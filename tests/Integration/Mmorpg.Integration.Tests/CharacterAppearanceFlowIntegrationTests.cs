@@ -185,7 +185,7 @@ public sealed class CharacterAppearanceFlowIntegrationTests
         PostgresIntegrationTestContext context,
         IntegrationPlayer player)
     {
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             LocalShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

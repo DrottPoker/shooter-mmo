@@ -1247,6 +1247,7 @@ transaction protocol stay authoritative for corpse contents.
 | `account_sessions` | Account login sessions with their token hash, login time, the end that activity moves, and revocation reason |
 | `account_characters` | The directory's entry of every character: its account, its name, which is unique in the whole game, and the Shard Group that is its home |
 | `account_notes` | What a Shard Group must still hear about an account: a login that ended, or a changed mute or block filter |
+| `account_plays`, `shard_group_contacts` | The [plays](GAME_SERVICE_MODULES.md#plays) of the accounts, each the visit of one character to one Shard, and when each Shard Group was last heard of |
 | `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
 | `characters` | A character in its Shard Group, with copies of its account and name, its level, and its currency balance |
 | `character_currency_ledger` | Append-only record of every currency change with source kind, source id, item operation, signed delta, and balance after |
@@ -1265,6 +1266,7 @@ transaction protocol stay authoritative for corpse contents.
 | `simulation_ended_logins` | The logins that the directory told the Shard Group are over |
 | `simulation_join_tickets` | Short-lived admission credentials tied to one runtime and wire version |
 | `character_simulation_sessions` | Global active simulation leases |
+| `simulation_plays` | How the plays that the directory gave the Shard Group stand, and which of them the directory must still hear about |
 | `item_catalog_revisions` | Applied deterministic catalog revisions and the current one |
 | `item_system_settings` | Base carry capacity and the inventory and bank slot counts from the catalog's character settings, and the starting balance from its economy settings |
 | `item_categories`, `item_tags`, `item_tool_kinds`, `equipment_slots` | Catalog vocabulary, kept separate by domain meaning, with display order, slot maximum quantity, and active state |
@@ -1437,8 +1439,9 @@ requests and play extend it, as
 [Account Session Lifetime](SERVICE_FEATURES.md#account-session-lifetime)
 describes. The server's `401` is the only truth about a token's end.
 
-A later login replaces the prior account session in one transaction, consumes
-its tickets, and marks its active simulation sessions instead of releasing
+A later login replaces the prior account session in one transaction, and a
+[note](GAME_SERVICE_MODULES.md#notes-to-a-group) has the Shard Group consume its
+tickets and mark its active simulation sessions instead of releasing
 them, so the character's body stays in the world its full time. Logout and
 manual revocation perform the same dependent cleanup with distinct reason
 codes. A marked session runs only the body's own work: its death, its spent
@@ -1549,9 +1552,11 @@ adds a production code path:
    assigned-worker capacity.
 3. Worker host and UDP port are not exposed in this public list.
 4. Unity requests `POST /api/shards/{shardId}/join` for an owned character.
-5. GameService locks the account and character, applies global active-session
-   rules, reserves authoritative session and pending-ticket capacity under a
-   worker row lock, checks the [client and server agreements](#client-and-server-agreement)
+5. The directory locks the account, applies the rule of one active character and
+   opens a [play](GAME_SERVICE_MODULES.md#plays). The Shard's group then locks
+   the character, reserves authoritative session and pending-ticket capacity
+   under a worker row lock, checks the
+   [client and server agreements](#client-and-server-agreement)
    and issues a ticket bound to the selected protocol.
 6. The response contains the selected shard plus an exact worker runtime
    endpoint and compatibility metadata.

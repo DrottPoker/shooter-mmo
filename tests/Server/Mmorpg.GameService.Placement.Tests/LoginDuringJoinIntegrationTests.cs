@@ -16,7 +16,8 @@ public sealed class LoginDuringJoinIntegrationTests
 {
     private static readonly TimeSpan MustFinishWithin = TimeSpan.FromSeconds(20);
 
-    // The join holds the account and has not written its ticket yet, so the login waits for it.
+    // The join holds the group's copy of the account and has not written its ticket yet, so what
+    // the login tells the group waits for it.
     [PostgresIntegrationFact]
     public async Task ALoginDuringTheIssueOfATicketUsesTheTicketUp()
     {
@@ -27,8 +28,7 @@ public sealed class LoginDuringJoinIntegrationTests
         await using (var character = await HeldRowLock.CharacterAsync(context, player.Character.Id))
         {
             issue = JoinedPlayers.TicketAsync(context, player);
-            await HeldRowLock.ReachedAsync(
-                () => HeldRowLock.IsAccountHeldAsync(context, player.Registration.AccountId));
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsWaitedForAsync(context));
             login = LogInAsync(context, "issuing");
             await Task.WhenAny(login, Task.Delay(TimeSpan.FromMilliseconds(500)));
             Assert.False(login.IsCompleted, "The login did not wait for the join that holds its account.");
@@ -137,12 +137,12 @@ public sealed class LoginDuringJoinIntegrationTests
         for (var round = 0; round < 10; round++)
         {
             var tickets = await Task.WhenAll(
-                context.ShardService.CreateJoinTicketAsync(
+                context.PlayService.JoinAsync(
                     player.Account,
                     JoinedPlayers.ShardId,
                     PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
                     CancellationToken.None),
-                context.ShardService.CreateJoinTicketAsync(
+                context.PlayService.JoinAsync(
                     player.Account,
                     JoinedPlayers.ShardId,
                     PostgresIntegrationTestContext.CreateJoinRequest(second.Value!.Id),
@@ -151,6 +151,9 @@ public sealed class LoginDuringJoinIntegrationTests
                 .Where(ticket => ticket.Succeeded)
                 .Select(ticket => JoinedPlayers.ConsumeAsync(context, ticket.Value!))).WaitAsync(MustFinishWithin);
 
+            Assert.All(
+                tickets.Where(ticket => !ticket.Succeeded),
+                ticket => Assert.Equal("account_character_already_active", ticket.Error!.Code));
             var entered = Assert.Single(consumed, result => result.Succeeded);
             Assert.Equal(1, await SessionsAsync(context, "released_at is null"));
             await JoinedPlayers.ReleaseAsync(context, entered.Value!);
@@ -175,7 +178,7 @@ public sealed class LoginDuringJoinIntegrationTests
                     return;
                 }
 
-                var ticket = await context.ShardService.CreateJoinTicketAsync(
+                var ticket = await context.PlayService.JoinAsync(
                     account,
                     JoinedPlayers.ShardId,
                     PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

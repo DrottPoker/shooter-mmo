@@ -214,6 +214,11 @@ prefix and the `.Tests` suffix, lowercased, with dots mapped to underscores.
   worker heartbeat still runs per test, because it records the current time.
   `CreateAsync(initializeDatabase: false)` copies the `empty` template, an empty
   `public` schema, for tests that run the initializer themselves.
+- `SplitGameService` leases three databases, one for the directory and one for
+  each of two Shard Groups. Each has only the tables of its side, and every call
+  between them goes as JSON over a `ServiceLine`, which a test can cut before a
+  request arrives or before its answer does. Use it for whatever the
+  [directory seam](../docs/GAME_SERVICE_MODULES.md#the-directory-seam) separates.
 - A copy takes a few tens of milliseconds, while migrating a fresh schema takes
   most of a second. Every template starts from an empty `public` schema that the
   test role recreated, then runs its initializer.

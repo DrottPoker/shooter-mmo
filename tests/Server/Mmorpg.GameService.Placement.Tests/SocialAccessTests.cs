@@ -17,11 +17,10 @@ public sealed class SocialAccessTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await context.InitializeDatabaseAsync();
         var db = context.DataSource;
-        var places = context.Services.GetRequiredService<IGroupPlaces>();
         var player = await context.RegisterPlayerAsync();
         var session = player.Account.SessionId;
         Task<SocialTicket> Issue() => SocialEndpoints.IssueAsync(player.Account.AccountId, session, db, default);
-        Task<IResult> Consume(SocialTicket ticket) => SocialEndpoints.Consume(ticket, db, places, default);
+        Task<IResult> Consume(SocialTicket ticket) => SocialEndpoints.Consume(ticket, db, default);
         var old = await Issue();
         var fresh = await Issue();
         Assert.Equal(1, await context.ExecuteScalarIntAsync(
@@ -48,8 +47,8 @@ public sealed class SocialAccessTests
             await command.ExecuteNonQueryAsync();
         }
         Assert.Equal(401, Status(await Consume(revoked)));
-        Assert.Empty(Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(new([session]), db, places, default)));
-        Assert.Equal(400, Status(await SocialEndpoints.Validate(new(new Guid[251]), db, places, default)));
+        Assert.Empty(Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(new([session]), db, default)));
+        Assert.Equal(400, Status(await SocialEndpoints.Validate(new(new Guid[251]), db, default)));
     }
 
     [PostgresIntegrationFact]
@@ -61,7 +60,6 @@ public sealed class SocialAccessTests
         var db = context.DataSource;
         var blocked = Guid.NewGuid();
         var filter = new BlockFilter(player.Account.AccountId, 1, [blocked]);
-        var places = context.Services.GetRequiredService<IGroupPlaces>();
         var notes = context.Services.GetRequiredService<AccountNotes>();
         Assert.Equal(200, Status(await SocialEndpoints.Project(filter, notes, db, default)));
         Assert.Equal(200, Status(await SocialEndpoints.Project(filter, notes, db, default)));
@@ -73,7 +71,7 @@ public sealed class SocialAccessTests
         Assert.Equal(blocked, Assert.Single(joined.BlockedAccounts!));
         Assert.Equal(1, joined.BlockRevision);
         var online = Assert.Single(Value<IEnumerable<SocialAccount>>(
-            await SocialEndpoints.Validate(new([player.Account.SessionId]), db, places, default)));
+            await SocialEndpoints.Validate(new([player.Account.SessionId]), db, default)));
         Assert.Equal(player.Character.Name, online.Character);
         Assert.NotEmpty(online.Shard!);
         Assert.Equal(JoinedPlayers.ShardId, online.ShardId);
@@ -153,13 +151,13 @@ public sealed class SocialAccessTests
 
             await ChangesAsync(context, (await ChangesAsync(context)).Changes);
             await endAsync();
+            await context.ReportPlaysAsync();
             var changes = (await ChangesAsync(context)).Changes;
             Assert.Equal(accounts, changes.Select(change => change.AccountId).Order());
             Assert.All(
                 Value<IEnumerable<SocialAccount>>(await SocialEndpoints.Validate(
                     new([.. players.Select(player => player.Account.SessionId)]),
                     context.DataSource,
-                    context.Services.GetRequiredService<IGroupPlaces>(),
                     default)),
                 online => Assert.Null(online.Character));
         }
@@ -200,12 +198,12 @@ public sealed class SocialAccessTests
     public async Task AMalformedConfirmationOfChangesIsRefused()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
-        var places = context.Services.GetRequiredService<IGroupPlaces>();
+        var groups = context.Services.GetRequiredService<ShardGroups>();
         var tooMany = Enumerable.Repeat(new SocialAccountChange(Guid.NewGuid(), 1), SocialChanges.MaximumChanges + 1).ToArray();
 
         foreach (var confirmed in new SocialAccountChange[]?[] { null, tooMany, [null!] })
         {
-            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, places, default)));
+            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, groups, default)));
         }
     }
 
@@ -216,7 +214,7 @@ public sealed class SocialAccessTests
         return Value<SocialChanges>(await SocialEndpoints.Changes(
             new(confirmed),
             context.DataSource,
-            context.Services.GetRequiredService<IGroupPlaces>(),
+            context.Services.GetRequiredService<ShardGroups>(),
             default));
     }
 

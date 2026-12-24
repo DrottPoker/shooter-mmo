@@ -79,7 +79,7 @@ internal sealed class InProcessWorkerSessions : IDisposable
         Guid characterId,
         CancellationToken cancellationToken)
     {
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),

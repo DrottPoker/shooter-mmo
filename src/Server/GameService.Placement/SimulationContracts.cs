@@ -4,27 +4,6 @@ using Mmorpg.GameService.Platform.Http;
 
 namespace Mmorpg.GameService.Placement;
 
-internal sealed record ShardResponse(
-    string Id,
-    string DisplayName,
-    string WorldId,
-    string FleetId,
-    string FleetDisplayName,
-    string RegionCode,
-    string RuleSet,
-    bool IsOnline,
-    int ActivePlayers,
-    int Capacity);
-
-internal sealed record SimulationEndpointResponse(
-    string WorkerId,
-    string RuntimeId,
-    string Host,
-    int UdpPort,
-    int ProtocolVersion,
-    string SimulationRevision,
-    string CollisionRevision);
-
 internal sealed record SimulationWorkerHeartbeatRequest(
     string? FleetId,
     string? NodeId,
@@ -111,31 +90,6 @@ internal sealed record SimulationWorkerOfflineResponse(
     string WorkerId,
     string RuntimeId,
     DateTime OfflineAt);
-
-// The join of a character, with the versions of the client that asks: its realtime protocol
-// version and simulation revision, the content revision it resolved, and the World data.
-// GameService checks the content it serves and the versions of the Shard's worker before it
-// issues a ticket. A request without versions requires a client update.
-internal sealed record JoinShardRequest(
-    Guid CharacterId,
-    int? ProtocolVersion = null,
-    string? SimulationRevision = null,
-    string? WorldId = null,
-    string? CollisionRevision = null,
-    string? ContentRevision = null);
-
-// A join ticket: its public id, which travels over UDP in clear, and the transport key, which
-// never does. The key travels only in this HTTPS response and, once the join proved it, in the
-// consume response to the worker.
-internal sealed record JoinShardResponse(
-    ShardResponse Shard,
-    SimulationEndpointResponse Endpoint,
-    Guid CharacterId,
-    Guid JoinTicketId,
-    byte[] TransportKey,
-    DateTime ExpiresAt,
-    long ServerTimeUnixMilliseconds,
-    bool IsReconnect);
 
 // The worker forwards the ticket id, the client's nonce, and its proof from the join request,
 // with the protocol version of the request and the worker's own identity.

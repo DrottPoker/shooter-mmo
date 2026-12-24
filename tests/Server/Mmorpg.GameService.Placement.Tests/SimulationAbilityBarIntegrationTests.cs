@@ -119,7 +119,7 @@ public sealed class SimulationAbilityBarIntegrationTests
         AuthenticatedAccount account,
         Guid characterId)
     {
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),

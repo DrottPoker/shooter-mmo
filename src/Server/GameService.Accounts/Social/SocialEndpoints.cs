@@ -59,7 +59,7 @@ internal static class SocialEndpoints
     }
 
     internal static async Task<IResult> Consume(
-        SocialTicket request, NpgsqlDataSource db, IGroupPlaces places, CancellationToken ct)
+        SocialTicket request, NpgsqlDataSource db, CancellationToken ct)
     {
         if (request.Ticket is not { Length: 43 })
         {
@@ -74,12 +74,12 @@ internal static class SocialEndpoints
             {SessionQuery("consumed.generation")}
             join consumed on consumed.session_id = session.id and consumed.account_id = session.account_id
             where session.revoked_at is null;
-            """, new { Hash = TokenGenerator.HashToken(request.Ticket) }, db, places, ct);
+            """, new { Hash = TokenGenerator.HashToken(request.Ticket) }, db, ct);
         return accounts.Count == 0 ? Results.Unauthorized() : Results.Ok(accounts.Single());
     }
 
     internal static async Task<IResult> Validate(
-        SocialSessions request, NpgsqlDataSource db, IGroupPlaces places, CancellationToken ct)
+        SocialSessions request, NpgsqlDataSource db, CancellationToken ct)
     {
         if (request.Sessions is not { Length: > 0 and <= 250 })
         {
@@ -89,13 +89,13 @@ internal static class SocialEndpoints
         return Results.Ok(await ReadAccountsAsync($"""
             {SessionQuery("0::bigint")}
             where session.id = any(@Sessions) and session.revoked_at is null;
-            """, new { request.Sessions }, db, places, ct));
+            """, new { request.Sessions }, db, ct));
     }
 
     // Forgets the changes that SocialService confirms and names the ones that remain. A change that
     // a producer holds is getting a new revision, so the confirmation of the old one skips it.
     internal static async Task<IResult> Changes(
-        SocialChangesRequest request, NpgsqlDataSource db, IGroupPlaces places, CancellationToken ct)
+        SocialChangesRequest request, NpgsqlDataSource db, ShardGroups groups, CancellationToken ct)
     {
         if (request.Confirmed is not { Length: <= SocialChanges.MaximumChanges } || request.Confirmed.Any(change => change is null))
         {
@@ -129,11 +129,29 @@ internal static class SocialEndpoints
             }, cancellationToken: ct))).ToArray();
         }
 
-        return Results.Ok(new SocialChanges(changes, [.. await places.ReadOnlineShardIdsAsync(ct)]));
+        return Results.Ok(new SocialChanges(changes, await ReadOnlineShardIdsAsync(groups, ct)));
     }
 
-    // The directory's part of a session, over the alias session: its account with the characters
-    // that it has. Lasts says whether its end has not passed.
+    // The Shards of a group that does not answer are not online: nobody can reach them.
+    private static async Task<string[]> ReadOnlineShardIdsAsync(ShardGroups groups, CancellationToken ct)
+    {
+        var ofGroups = await Task.WhenAll(groups.All.Select(async group =>
+        {
+            try
+            {
+                return await group.Shards.ReadOnlineIdsAsync(ct);
+            }
+            catch (ShardGroupUnavailableException)
+            {
+                return [];
+            }
+        }));
+        return ofGroups.SelectMany(ids => ids).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    // A session, over the alias session: its account with the characters that it has, and where
+    // its character is in the World, or its body when the player just left it. Lasts says whether
+    // its end has not passed.
     private static string SessionQuery(string generation) => $"""
         select session.id as "SessionId", session.account_id as "AccountId",
                array(select name from account_characters owned
@@ -143,36 +161,33 @@ internal static class SocialEndpoints
                      where owned.account_id = session.account_id and owned.deleted_at is null
                      order by name, id) as "CharacterIds",
                account.chat_muted_until as "ChatMutedUntil", {generation} as "Generation",
-               session.expires_at > now() as "Lasts"
+               session.expires_at > now() as "Lasts",
+               place.name as "CharacterName", place.shard_id as "ShardId", place.shard_name as "ShardName"
         from account_sessions session
         join accounts account on account.id = session.account_id
+        left join lateral (
+            select character.name, play.shard_id, play.shard_name
+            from account_plays play
+            join account_characters character on character.id = play.character_id and character.deleted_at is null
+            where play.account_id = session.account_id
+              and play.account_session_id = session.id
+              and play.ended_at is null
+              and play.started_at is not null
+            order by play.left_behind_at is not null, play.started_at desc
+            limit 1
+        ) place on true
         """;
 
-    // Adds where the group has each session's character. A session past its end is active only
-    // while it has such a place. The place is where the character's session lives, also while its
-    // worker does not answer: SocialService shows it only while the Shard is among the online ones
-    // of Changes.
+    // A session past its end is active only while it has a place. The place counts also while the
+    // Shard's worker does not answer: SocialService shows it only while the Shard is among the
+    // online ones of Changes.
     private static async Task<IReadOnlyList<SocialAccount>> ReadAccountsAsync(
-        string sql, object parameters, NpgsqlDataSource db, IGroupPlaces groupPlaces, CancellationToken ct)
+        string sql, object parameters, NpgsqlDataSource db, CancellationToken ct)
     {
-        SessionRow[] sessions;
-        await using (var connection = await db.OpenConnectionAsync(ct))
-        {
-            sessions = (await connection.QueryAsync<SessionRow>(
-                new CommandDefinition(sql, parameters, cancellationToken: ct))).ToArray();
-        }
-
-        if (sessions.Length == 0)
-        {
-            return [];
-        }
-
-        var places = (await groupPlaces.ReadPlacesAsync(sessions.Select(session => session.SessionId).ToArray(), ct))
-            .ToDictionary(place => place.AccountSessionId);
-        return sessions
-            .Select(session => (Session: session, Place: places.GetValueOrDefault(session.SessionId)))
-            .Where(entry => entry.Session.Lasts || entry.Place is not null)
-            .Select(entry => entry.Session.ToAccount(entry.Place))
+        await using var connection = await db.OpenConnectionAsync(ct);
+        return (await connection.QueryAsync<SessionRow>(new CommandDefinition(sql, parameters, cancellationToken: ct)))
+            .Where(session => session.Lasts || session.ShardId is not null)
+            .Select(session => session.ToAccount())
             .ToArray();
     }
 
@@ -257,12 +272,18 @@ internal static class SocialEndpoints
 
         public bool Lasts { get; init; }
 
-        public SocialAccount ToAccount(CharacterPlace? place)
+        public string? CharacterName { get; init; }
+
+        public string? ShardId { get; init; }
+
+        public string? ShardName { get; init; }
+
+        public SocialAccount ToAccount()
         {
             return new SocialAccount(
-                SessionId, AccountId, Names, place?.CharacterName, place?.ShardName, ChatMutedUntil, Generation)
+                SessionId, AccountId, Names, CharacterName, ShardName, ChatMutedUntil, Generation)
             {
-                ShardId = place?.ShardId,
+                ShardId = ShardId,
                 CharacterIds = CharacterIds
             };
         }

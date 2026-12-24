@@ -237,7 +237,8 @@ public sealed class GameServiceConfigurationValidationTests
     [InlineData("Auth:SessionLifetimeHours", "24", "Auth:SessionLifetimeHours was removed")]
     [InlineData("RateLimiting:Authentication:WindowSeconds", "0", "from 1 to 3600")]
     [InlineData("RateLimiting:Authentication:PermitLimit", "1001", "from 1 to 1000")]
-    public void GameServiceRejectsOutOfRangeAuthenticationLimits(
+    [InlineData("Simulation:JoinTicketLifetimeSeconds", "60", "from 1 to 59")]
+    public void GameServiceRejectsOutOfRangeAccessLimits(
         string key,
         string value,
         string expectedMessage)

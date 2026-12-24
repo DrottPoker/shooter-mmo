@@ -199,9 +199,9 @@ Content are the group. Platform and the host belong to neither.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
-| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/social/tickets`, `/internal/social/*` | Every other route, also the join, the Shard list, the content and the look options of character creation |
-| Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, and where their home is | Everything about play |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*` | Every other route, also the Shard list, the content and the look options of character creation |
+| Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
 
 Neither side names a table of the other in a statement or a foreign key, and
 neither side's project references the other's. They meet in one project,
@@ -213,11 +213,12 @@ the implementations of these interfaces with calls between services.
 | Contract | Implemented by | What it is for |
 | --- | --- | --- |
 | `IAccountDirectory` | Accounts | The questions of a group: the facts of accounts, their usernames, the logins that play right now, and the entries of characters from before the directory had them |
-| `IDirectoryTransactions` | Accounts | What the directory still does in a group's transaction |
 | `IGroupNotes` | Placement | Stores what the directory [notes](#notes-to-a-group) about an account: a login that ended, a mute, a block filter |
 | `IDirectoryNotes` | Accounts | Where a group asks for the notes that it missed, and confirms them |
+| `IGroupPlays` | Placement | What the group does with the [plays](#plays) that the directory gives it: issues a join ticket, ends one that is not in the World, and ends a player's connection |
+| `IDirectoryPlays` | Accounts | Where a group reports which plays began and ended |
 | `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached. Today there is one, in the same process |
-| `IGroupPlaces` | Placement | Where the characters of logins play, which logins the group still names, and which Shards answer |
+| `IGroupShards` | Placement | Which Shards of the group answer |
 | `IGroupCharacters` | Characters | A character's part in the group: its look, its creation, and what character select shows of it |
 
 ### What A Side Keeps Of The Other
@@ -239,9 +240,13 @@ the implementations of these interfaces with calls between services.
   id, account, unique name, home group and home number. The group's
   `characters` row keeps the account and the name as its copy. Every character
   has the home `group-1` with number 1 while there is one group.
+- **The directory keeps an entry for every play** in `account_plays`, with the
+  login and the Shard's display name. Whether a login may end by the clock,
+  whether it may be deleted, and where a player is online are therefore
+  questions to its own table.
 - **An id across the seam is only an id.** `item_operations.actor_account_id`,
-  the account of a character, a ticket and a session, and the login of a ticket
-  and a session have no foreign key.
+  the account of a character, a ticket, a session and a play, and the login of a
+  ticket and a session have no foreign key.
 
 The directory keeps no preview of a character and no copy of the Shard list
 yet. A preview needs the reports of [step 4](SCALING_DESIGN.md#delivery-steps),
@@ -251,8 +256,9 @@ group for level, look, equipment and gold.
 ### Notes To A Group
 
 When a login ends, or a mute or a block filter changes, the directory commits
-the change together with a row in `account_notes` for each Shard Group, and then
-tells the groups:
+the change together with a row in `account_notes` for each Shard Group where the
+account has an open [play](#plays), and then tells those groups. Another group
+needs none: a later join brings it the facts and a login that counts.
 
 1. After its commit, and without a connection, the request that made the change
    sends the notes and waits at most 2 seconds for the group. A login or logout
@@ -287,20 +293,97 @@ worker's next [registry heartbeat](SERVICE_FEATURES.md#session-changes).
 `AccountNoteIntegrationTests` loses the request and the answer of every kind of
 note, repeats them and changes their order.
 
+### Plays
+
+A play is one visit of one character to one Shard, from the join until the body
+leaves the World. The directory opens it, because it alone knows every character
+of the account. The Shard's group ends it, because it alone knows whether the
+character is in the World. An account has one open play, and so has a character,
+which two unique indexes hold.
+
+**A join** is one transaction of the directory and one of the group:
+
+1. The directory locks the account, checks the login, the character and the open
+   plays, and writes the play. It commits before it asks anyone.
+2. It sends the group an order with the play, its number, and the
+   [facts of the account](#what-a-side-keeps-of-the-other). The group checks the
+   versions and the room, stores the order and the ticket, and answers.
+3. The first order of a play that the group refuses leaves nothing behind: the
+   directory deletes the play again.
+
+A reconnect, and a join whose ticket was not used, go on with the open play and
+raise the number of its order. The group takes only an order with a higher
+number than the last, so one that comes late or twice changes nothing.
+
+**When another play is in the way**, the directory asks that play's group to
+settle it. The group ends every play whose character is not in the World,
+together with its tickets, also a play that it never heard of, so an order that
+is still on its way finds it ended. One that is in the World stays, and the join
+answers `account_character_already_active` or `character_already_active`. The
+question carries the number of the last order that the directory knew, and the
+group leaves a play alone that a later order renewed. A question that comes late
+therefore never takes away a newer ticket.
+
+**Of two joins at once** the later one wins. A join whose new play was ended before
+its order arrived gives up with `account_character_already_active`, because the join
+that ended it goes on. If it began again, the two would end each other's plays until
+both had given up.
+
+**A play ends** in the statement that releases its simulation session: the
+trigger `follow_simulation_session` ends it whoever releases the session, so no
+release can forget it. The group's process then reports it at once, and every
+process of the group repeats every report that the directory has not taken every
+10 seconds. A play is reported when it began, when another login took its session
+over, and when it ended. A report carries the whole state of the play and an
+ended play stays ended, so reports may come twice and in any order.
+
+SocialService hears of a player's place from the directory, which notes the
+account in `social_account_changes` in the transaction that stores such a
+report. The directory confirms a report only when it stored it: one that meets
+another transaction that is storing the same play comes again.
+
+| What goes wrong | What happens | Who finishes it |
+| --- | --- | --- |
+| The process stops before the play is committed | Nothing happened | The player tries again |
+| It stops after that, or the order is lost | A play without a ticket is open. The player is told to try again | The next join goes on with it, or settles it at once for another character. Otherwise the sweep, within 70 seconds |
+| The group's answer with the ticket is lost | As above, with a ticket that nobody can use | As above. The next order uses the ticket up |
+| An order comes after the play was settled, or twice | It is refused, or changes nothing | Nobody has to |
+| The process stops after a release, or the report is lost | The World and the group are right. The directory still has the play | The next join of the account settles it. Otherwise the report is repeated within 10 seconds |
+| Two processes report or settle the same play | Both come to the same result | Nobody has to |
+| A worker is gone for longer than its [lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker) | Its characters are out of the World, and their sessions are still open | Any process of the group releases them within 10 seconds, which ends their plays, or the next join of the account does |
+| The group does not answer | The join answers `503` `shard_group_unavailable`, and today's client tries a reconnect again by itself | The player, when the group is back |
+| The group does not answer for longer than its lease and 20 seconds more | The account's other characters may play again. The play is left behind, and its own character stays with it, because only the group knows what became of it | When the group answers, the sweep ends the connection there as a login elsewhere does |
+
+**The sweep** runs in every process of the directory every 10 seconds. It
+settles the plays whose last order is more than 60 seconds old and that never
+began, and those that were left behind. Every ticket lasts shorter than those 60
+seconds, which the start of GameService checks. An open play also holds its login
+past its end, so a login whose time ran out can still ask for its character but
+never makes an unfinished play last longer.
+
+**A play that the directory does not know** is taken over from the report. That
+is how a character gets one that a GameService from before the plays let into the
+World, and how a directory that went back in time hears of those who play. When
+the account has another open play, that one is settled first. If it is in the
+World too, the reported one is left behind, and while its group does not say how
+it stands, the report waits.
+
+`PlayIntegrationTests` runs the directory and two groups on a database each and
+joins them by a line that a test can cut: before a request arrives, and before
+its answer does.
+
 ### Transactions That Still Cross
 
 A contract method that takes a transaction of the other side is a crossing that
-two databases cannot have. These are all of them. `DirectorySeamTests` holds the
-same list and fails for a method that is not on it, and for an entry whose
+two databases cannot have. This is the last of them. `DirectorySeamTests` holds
+the same list and fails for a method that is not on it, and for an entry whose
 method is gone.
 
 | Method | Transaction | Why it is still one | Removed by |
 | --- | --- | --- | --- |
 | `IGroupCharacters.CreateAsync` | A new character gets its row, look and starting items | A character must never be without them, and step 4 creates them at the first join instead | Step 4, birth record |
-| `IDirectoryTransactions.AdmitJoinAsync` | A join locks the account, checks the login and reads the facts before the ticket is written | A login during the join must either be seen by it or use up its ticket | Step 4, plays |
-| `IDirectoryTransactions.NotePlacesChangedAsync` | A join, a release and a lost lease note for SocialService that the place of an account changed | The place is read from the group, so the note must not come before the change | Step 4, plays |
 
-Beside them, three triggers cross. They do for GameService from before the
+Beside it, three triggers cross. They do for GameService from before the
 directory, which runs beside this release while it is rolled out and after a
 rollback, what this release does by itself:
 
@@ -317,10 +400,10 @@ Everything else asks in a transaction of its own:
 
 | Question | Before | Now |
 | --- | --- | --- |
-| Is this login active, when its end has passed | A condition over simulation sessions in the statement | The directory answers from its own row, and asks the group for a held login only when the end has passed |
-| May this ended login be deleted | The same | Retention asks the group which of the due logins it still names |
+| Is this login active, when its end has passed | A condition over simulation sessions in the statement | The directory asks its own plays |
+| May this ended login be deleted | The same | The same |
 | Which logins ended, and which facts changed, once a minute | A join in the comparison's statement | The group reports the logins that play and gets the ended ones and the facts in the answer. The report is also what keeps them from ending by the clock |
-| Who is online where, for SocialService | A join over both | The directory reads its logins and names, and asks the group for their places |
+| Who is online where, for SocialService | A join over both | The directory reads its logins, names and plays, and asks the group only which Shards answer |
 | Whose operation is this | A lookup of the account in the claim | The id is stored as it is |
 
 Whoever asks holds no connection meanwhile, because the other side opens its
@@ -360,9 +443,9 @@ login that is gone from the table reads as ended, too.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
+| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session`, and while the version before may still run `give_simulation_session_a_play`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
@@ -468,8 +551,9 @@ caller keeps its own check order, error codes, and messages.
 | `IAccountDirectory` | Accounts, in Accounts.Contracts | Characters, Placement, Items | What a group asks the directory, each question in a transaction of the directory's own: the facts and the usernames of accounts, the logins that play right now, and the entries of characters from before the directory |
 | `IGroupNotes` | Accounts.Contracts (SPI) | implemented by Placement | Store what the directory notes about accounts, in one transaction of the group: end the tickets and mark the sessions of logins that ended, and renew the copies of accounts whose mute or block filter changed |
 | `IDirectoryNotes` | Accounts, in Accounts.Contracts | Placement | Read the notes that a group has not confirmed, and confirm them |
-| `IDirectoryTransactions` | Accounts, in Accounts.Contracts | Placement | What the directory still does in a group's transaction: admit a join, and note for SocialService that places changed |
-| `IGroupPlaces` | Accounts.Contracts (SPI) | implemented by Placement | Where the characters of logins play, which logins the group still names, and which Shards answer |
+| `IGroupPlays` | Accounts.Contracts (SPI) | implemented by Placement | Issue the join ticket of a play, settle the plays whose character is not in the World, and end the connection of one |
+| `IDirectoryPlays` | Accounts, in Accounts.Contracts | Placement | Take the group's reports of how its plays stand, and answer which ones the directory took |
+| `IGroupShards` | Accounts.Contracts (SPI) | implemented by Placement | The Shards whose worker answers |
 | `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | A character's part in the group: check its look, create it, and read what character select shows of it |
 | `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch, and the `FOR KEY SHARE` lock of a character that a row refers to |
 | `ICharacterWallet` | Characters | Items, Quests, Economy | Debit or credit character currency with a `CurrencyChangeSource` and one ledger row, for insurance, vendor trades, the starting balance, quest rewards, and the Development item tool |
@@ -1251,22 +1335,22 @@ codes and their HTTP statuses are in
 Every transaction that spans modules takes locks in this order:
 
 ```text
-Directory: accounts -> account_sessions -> account_characters
+Directory: accounts -> account_sessions -> account_characters -> account_plays
   -> Group: simulation_accounts -> characters (ascending id)
-    -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments -> simulation_session_notes)
+    -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments -> simulation_plays -> simulation_session_notes)
     -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
   -> Directory: social_account_changes (ascending account id)
 ```
 
-Only the transactions that the [seam](#transactions-that-still-cross) lists hold
+Only the transaction that the [seam](#transactions-that-still-cross) lists holds
 locks of both sides. In a database each, the directory's part and the group's
 part keep their own order.
 
 The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`, and so is
 its copy in `simulation_accounts`. Two transactions of one account still wait for
 each other. In the directory, a login, a logout, a mute, a block filter, a
-character creation, and the issue of a join ticket lock the account. In the
-group, the issue, a ticket consume, and the
+character creation, and the opening of a [play](#plays) lock the account. In the
+group, the issue of a join ticket, the settling of a play, a ticket consume, and the
 [note](#notes-to-a-group) of a login, a logout, a mute or a block filter lock the
 copy, so they follow each other there. The note of an ended login then uses up
 its tickets and marks its simulation sessions after that, in a statement of its
@@ -1288,6 +1372,11 @@ An item operation touches no account at all: it writes the id of its actor and
 no key refers to it. `AccountRowLockIntegrationTests` holds the locks of such an
 operation and checks that it never waits for a login, a logout or a join of the
 same player.
+
+A report of plays locks no account: it changes only the plays that it names, in
+ascending id order, and the unique indexes refuse a second open play. The
+trigger that ends a play runs after the lock of its session, and nothing locks a
+session while it holds a play.
 
 The Shard row is the one row that every join, session, corpse, and worker
 heartbeat of a Shard touches, so its lock modes are fixed:
@@ -1507,6 +1596,9 @@ topology names.
 | 66 | `202612240940_ended_login_tickets` | Placement |
 | 67 | `202612250900_account_notes` | Accounts |
 | 68 | `202612250910_simulation_ended_logins` | Placement |
+| 69 | `202612251000_account_plays` | Accounts |
+| 70 | `202612251005_join_ticket_plays` | Placement |
+| 71 | `202612251010_simulation_plays` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1750,6 +1842,24 @@ change back in the copy. The next join repairs it, because it also replaces
 facts of the same revision that differ, and the session comparison does within a
 minute.
 
+The migrations `202612251000_account_plays`, `202612251005_join_ticket_plays` and
+`202612251010_simulation_plays` add the tables of the [plays](#plays), a column
+`play_id` on tickets and sessions, and two triggers, and give every living
+simulation session a play. The tickets and the sessions change in a transaction
+each, because joins lock both tables. The version before runs beside this one and
+may come back, although it reads and writes none of them:
+
+| The version before | What makes up for it |
+| --- | --- |
+| Creates a simulation session, also from a ticket of the new version | The trigger `give_simulation_session_a_play` gives it the play of its ticket, or a new one |
+| Releases a session, or gives it another login | The trigger `follow_simulation_session` ends the play or notes the new login, as it does for the new version |
+| Joins a character while the new version opened a play for another one that has not begun | The new version's ticket is used up, as by a second join. When both come into the World in turn, the group still allows one session for each account |
+| Reports no play | A process of the new version reports it within 10 seconds. Until then a friend sees the old place, a login or a mute of the new version reaches the player with the next session comparison within a minute, and a join finds the session in the group anyway |
+
+After a rollback nobody reads the plays, and the triggers go on. The new version
+reports what changed meanwhile when it comes back. `give_simulation_session_a_play`
+goes in step 5 together with the triggers of the version before the directory.
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -1871,7 +1981,9 @@ whether they are empty in the next statement.
 | `simulation_sessions` | Placement | SessionHistory | Released and expired simulation sessions | the release, or the lease's expiry | it is live, or a join ticket names it |
 | `simulation_assignments` | Placement | SessionHistory | Released SimulationAssignments | `released_at` | it is active |
 | `ended_logins` | Placement | SessionHistory | Logins that the directory said are over | when the group heard so | |
-| `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a simulation session or a join ticket names it |
+| `simulation_plays` | Placement | SessionHistory | The group's plays that ended or never began | its end, or its first order | the directory has not taken its report |
+| `account_plays` | Accounts | SessionHistory | The directory's plays | `ended_at` | it is open |
+| `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a play names it |
 
 The gold ledger, `character_currency_ledger`, is never trimmed.
 
@@ -1890,23 +2002,17 @@ unnoticed.
 A row that another task's rows name waits for them. Inside a module the task
 whose rows name the others runs first: closed corpses before item operations,
 whose death event the corpse takes along, and join tickets before simulation
-sessions, so both go in one pass. Across modules the tasks run in module order,
-so an account session goes in the pass after the one that deleted the last
-simulation session or join ticket naming it. The directory cannot read the
-group's tables, so its task asks through `IGroupPlaces.FindNamedLoginsAsync`
-which of the due logins the group still names, and reads on past those until it
-has a batch. It asks in `FindCandidatesAsync`, before the batch opens its
-connection, which is enough: no new row can name an ended login, so one that
-nothing names stays unnamed. Without it, an ended login could not be looked up as long as its
-simulation session. An account
+sessions, and the directory's plays before the account sessions, so both go in
+one pass. The two sides keep their plays for the same window and never look at
+each other's: a login that the directory deleted is only an id in the group. An account
 session counts from the stored end of its token, `expires_at`, so a replaced
 token answers `account_session_replaced` for its whole lifetime and the window
 after it, and the session cache never holds an entry for a deleted row.
 Activity moves that end only while the session is active, so it never moves a
 session that is due, and an extension never revives a deleted row. A session
 that a live simulation session holds past its stored end ends later, when that
-simulation session is released, but it stays as long as the simulation session
-names it, so it is kept a window after its real end too.
+simulation session is released, but it stays as long as the play of it, so it is
+kept a window after its real end too.
 
 A retried item operation id is answered from `item_operations` while its row
 exists; once retention deleted it, the same id runs again. Players' ids are
@@ -2142,8 +2248,8 @@ one of their own.
 | S4 | The group confirms the notes that it stored | Acc W, from Plc | `IDirectoryNotes.ConfirmAsync` in `DirectoryNoteInbox` |
 | S5 | Character create gives the character its row, its look and what S6 and S47 add | Chr W, from Acc | `IGroupCharacters.CreateAsync`, shared |
 | S6 | Character create bootstraps item state | Itm W | `ICharacterLifecycleHandler`, implemented by Items |
-| S7 | The issue of a join ticket locks the account, checks its login and reads its facts, which it stores in `simulation_accounts` | Acc L, R, from Plc | `IDirectoryTransactions.AdmitJoinAsync` in `ShardService`, shared; a ticket consume locks the stored copy |
-| S8 | Join locks the owned active character | Chr L | `ICharacterLocks.AddLockOwnedActiveForUpdate`, in one batch with the copy of S7 |
+| S7 | A join asks the group for a ticket and gives it the facts of the account, which the group stores in `simulation_accounts` | Plc W, from Acc | `IGroupPlays.JoinAsync` in `PlayService`, after the play committed; a ticket consume locks the stored copy |
+| S8 | Join locks the owned active character | Chr L | `ICharacterLocks.AddLockOwnedActiveForUpdate` in `SimulationPlays`, in one batch with the copy of S7 |
 | S9 | Ticket consume locks the character | Chr L | `ICharacterLocks.LockForUpdateAsync` |
 | S10 | Ticket consume reads the character name | Chr R | `CharactersSql` fragment |
 | S11 | Ticket consume locks carry state | Itm L | `ISimulationCharacterStateProvider.LockForSessionStartAsync` |
@@ -2174,7 +2280,7 @@ one of their own.
 | S40 | Baseline migrations #1 and #6 | mixed DDL | R4, frozen |
 | S41 | Equipment checks the level requirement against the character level | Chr R | `CharactersSql.LevelOf` in `ItemSlotPlacement` |
 | S42 | The Development item tool sets a character's level | Chr L, W | `ICharacterProgression.SetLevelAsync` in `DevelopmentItemToolService` |
-| S43 | Join and reconnect compare the worker's item catalog revision with the mirrored one | Itm R | `IItemCatalogRevisionProvider.GetCurrentRevisionAsync` in `ShardService` |
+| S43 | Join and reconnect compare the worker's item catalog revision with the mirrored one | Itm R | `IItemCatalogRevisionProvider.GetCurrentRevisionAsync` in `SimulationPlays` |
 | S44 | Ticket consume, session comparison, and session release read the equipment with the carry state | Itm R | the same `ISimulationCharacterStateProvider` statement as S11, S12, and S14 |
 | S45 | A vendor purchase debits character currency | Chr L, W | `ICharacterWallet.DebitAsync` in Economy's `VendorCommandHandler` |
 | S46 | A vendor sale credits character currency | Chr L, W | `ICharacterWallet.CreditAsync` in Economy's `VendorCommandHandler` |
@@ -2191,7 +2297,7 @@ one of their own.
 | S57 | A quest command's result reports the quests it changed | Itm W | `ItemChangeJournal.SetSection` through `QuestLogSection` in `QuestLogChanges`; the kernel stores the section with the result |
 | S58 | A gathering yield counts for the gather objectives of current steps | Qst R, W | Quests' `IQuestGatherCredit` in Economy's `GatherResourceCommandHandler`, implemented by `QuestGatherCredit` |
 | S59 | A quest turn-in credits its Gold reward | Chr L, W | `ICharacterWallet.CreditAsync` with a `quest_reward` ledger row in `QuestCommandHandler` |
-| S60 | Join and reconnect compare the worker's quest catalog revision with the mirrored one | Qst R | `IQuestCatalogRevisionProvider.GetCurrentRevisionAsync` in `ShardService` |
+| S60 | Join and reconnect compare the worker's quest catalog revision with the mirrored one | Qst R | `IQuestCatalogRevisionProvider.GetCurrentRevisionAsync` in `SimulationPlays` |
 | S61 | The worker quest log read checks session, worker, and assignment | Plc R | `ISimulationSessionAuthority.GetReadAuthorityAsync` in `SimulationQuestLogService` |
 | S62 | A corpse's quest drop asks what its quest asks for | Qst R | `IQuestDropDemand` in `CorpseQuestDrops`, implemented by Quests' `QuestDropDemand` with `IQuestDefinitions` and `ICharacterQuestLog.ReadAsync` |
 | S63 | The worker quest drop read checks session, worker, and assignment, and reads what the quests still need and what the owner already has | Plc R, Itm R | `ISimulationSessionAuthority.GetReadAuthorityAsync`, then `QuestDropDemand` and Items' `LineageNeedPlan`, in `SimulationQuestDropService` |
@@ -2201,9 +2307,8 @@ one of their own.
 | S67 | Ticket consume reads the character's saved place and vitals | Chr R | `ICharacterSimulationStates.ReadAsync` in `ShardService` |
 | S68 | A session release with a final state locks the character and saves the state in the release's transaction | Chr L, W | `ICharacterSimulationStates.LockForSaveAsync` and `SaveManyAsync` in `SimulationSessionService` |
 | S69 | A checkpoint locks the free characters of the worker runtime's active sessions and saves their states in one statement, and waits for the held ones one at a time | Chr L, W | `ICharacterSimulationStates.LockAvailableForSaveAsync`, `LockForSaveAsync`, and `SaveManyAsync` in `SimulationSessionService` |
-| S70 | The retention of account sessions keeps every account session that a simulation session or join ticket names | Plc R, from Acc | `IGroupPlaces.FindNamedLoginsAsync` in `AccountSessionRetentionTask` |
-| S71 | A token resolve and the SocialService routes ask whether a character of a login is in the World, which holds a login past its end; the token resolve only for a login past its end | Plc R, from Acc | `IGroupPlaces.ReadPlacesAsync` in `SessionService` and `SocialEndpoints` |
-| S72 | A join, a release, and the end of a worker's lease or a missed session note for SocialService that the places of accounts changed | Acc W, from Plc | `IDirectoryTransactions.NotePlacesChangedAsync`, shared |
+| S70 | The directory asks the group to end the plays that are in the way of a join or never began, and to end the connection of one that was left behind | Plc W, from Acc | `IGroupPlays.SettleAsync` and `DisconnectAsync` in `AccountPlays` |
+| S72 | The group reports the plays that began and ended, and the directory notes for SocialService that the places of accounts changed | Acc W, from Plc | `IDirectoryPlays.ReportAsync` in `SimulationPlayReporter` |
 | S73 | The economy audit reads the gold ledger rows that name an item operation, to check that each belongs to a committed operation of the same character | Chr R | `CharactersSql.CurrencyLedgerItemOperations` in Items' `ItemHistoryAuditChecks` |
 | S74 | A Mob kill credit grants the kill's experience | Chr L, W | `ICharacterProgression.GrantKillExperienceAsync` in `QuestCommandHandler` |
 | S75 | A quest turn-in grants its experience reward | Chr L, W | `ICharacterProgression.GrantExperienceAsync` in `QuestCommandHandler` |
@@ -2214,7 +2319,7 @@ one of their own.
 | S80 | The worker ability bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterAbilityBars.SaveAsync` in `SimulationAbilityBarService`, through the shared `SimulationCharacterBarChange` |
 | S81 | Ticket consume reads the character's stored action bar | Chr R | `ICharacterActionBars.ReadAsync` in `ShardService` |
 | S82 | The worker action bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterActionBars.SaveAsync` in `SimulationActionBarService`, through the shared `SimulationCharacterBarChange` |
-| S83 | The SocialService changes route names the Shards whose worker answers | Plc R, from Acc | `IGroupPlaces.ReadOnlineShardIdsAsync` in `SocialEndpoints` |
+| S83 | The SocialService changes route names the Shards whose worker answers | Plc R, from Acc | `IGroupShards.ReadOnlineIdsAsync` in `SocialEndpoints` |
 | S84 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
 | S85 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
 | S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IGroupNotes.StoreAsync`, after the change committed |

@@ -138,6 +138,36 @@ public sealed class PlacementRetentionIntegrationTests
         Assert.Equal(1, due.Task("simulation_sessions").Deleted);
     }
 
+    // A play goes on both sides once it is over. One that is open stays however old it is, and so
+    // does one whose end the directory has not heard of.
+    [PostgresIntegrationFact]
+    public async Task APlayGoesOnlyWhenItIsOverAndReported()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        await JoinedPlayers.JoinAsync(context, "open");
+        await JoinedPlayers.ReleaseAsync(context, await JoinedPlayers.JoinAsync(context, "over"));
+        await JoinedPlayers.TicketAsync(context, await JoinedPlayers.RegisterAsync(context, "waiting"));
+        var unheard = await JoinedPlayers.JoinAsync(context, "unheard");
+        var release = await context.SimulationSessionService.ReleaseAsync(
+            unheard.SimulationSessionId,
+            WorkerId,
+            new SimulationSessionReleaseRequest(RuntimeId, unheard.SimulationSessionToken),
+            CancellationToken.None);
+        Assert.True(release.Succeeded, release.Error?.Message);
+
+        // The play of the ticket never began, so in the group it is over with its ticket.
+        var pass = await RetentionPasses.RunAsync(context, Day, TimeSpan.Zero);
+
+        Assert.Equal(1, pass.Task("account_plays").Deleted);
+        Assert.Equal(2, pass.Task("simulation_plays").Deleted);
+        Assert.Equal(3, await context.ExecuteScalarIntAsync("select count(*) from account_plays where ended_at is null;"));
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from simulation_plays where unreported;"));
+
+        await context.ReportPlaysAsync();
+        Assert.Equal(1, (await RetentionPasses.RunAsync(context, Day, TimeSpan.Zero)).Task("simulation_plays").Deleted);
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from simulation_plays;"));
+    }
+
     [PostgresIntegrationFact]
     public async Task AReleasedAssignmentGoesAndTheActiveOneStays()
     {
@@ -166,7 +196,7 @@ public sealed class PlacementRetentionIntegrationTests
         AuthenticatedAccount account,
         Guid characterId)
     {
-        return context.ShardService.CreateJoinTicketAsync(
+        return context.PlayService.JoinAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),
