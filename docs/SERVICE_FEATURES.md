@@ -3289,9 +3289,9 @@ Seen from outside:
   Durable Mob corpses use the lifetime their content selects.
 - `CorpseExpiryHostedService` scans database-time deadlines in bounded batches.
   Each corpse owns one durable expiry operation id. Cleanup locks the corpse,
-  records one `item_destructions` and item-operation audit entry per remaining
-  instance, deletes children before Bag roots, closes remaining section
-  containers, and marks the corpse expired. Empty player corpses are not closed
+  [ends](GAME_SERVICE_MODULES.md#item-ends) every remaining item with an audit
+  entry of its own, closes the remaining section containers, and marks the corpse
+  expired. Empty player corpses are not closed
   early. A request that arrives after expiry receives `corpse_expired`.
 - After obtaining a current registration lease, SimulationWorker restores only
   open, unexpired corpses for its exact runtime and Shard assignment, and checks

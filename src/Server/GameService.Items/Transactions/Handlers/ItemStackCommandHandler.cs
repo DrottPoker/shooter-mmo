@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Items.Contracts;
+using Mmorpg.GameService.Items.Transactions.Domain;
 using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.GameService.Items.Transactions.Handlers;
@@ -278,21 +279,23 @@ internal sealed class ItemStackCommandHandler
                       updated_at = now()
                   where id = @SourceItemInstanceId;
                   """
-                : """
+                : $"""
                   update item_instances
                   set quantity = quantity + @MovedQuantity,
                       revision = revision + 1,
                       updated_at = now()
                   where id = @TargetItemInstanceId;
 
-                  delete from item_instances
-                  where id = @SourceItemInstanceId;
+                  {ItemDestructions.EndSql}
                   """,
             new
             {
                 MovedQuantity = moved,
                 TargetItemInstanceId = target.ItemInstanceId,
-                SourceItemInstanceId = source.ItemInstanceId
+                SourceItemInstanceId = source.ItemInstanceId,
+                EndedItemIds = new[] { source.ItemInstanceId },
+                context.OperationId,
+                EndReason = "stack_merged"
             },
             context.Transaction,
             cancellationToken: cancellationToken));

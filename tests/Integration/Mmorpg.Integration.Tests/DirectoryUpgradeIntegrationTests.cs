@@ -21,6 +21,8 @@ public sealed class DirectoryUpgradeIntegrationTests
     // What the migrations from that release on did, undone, so the rows are as GameService from
     // before it wrote them.
     private const string UndoRelease = """
+        alter table item_destructions drop column move_count;
+        alter table item_instances drop column move_count;
         drop table character_arrivals;
         alter table characters drop column home_number;
         drop table character_moves;

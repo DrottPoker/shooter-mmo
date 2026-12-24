@@ -31,6 +31,22 @@ internal static class EconomyAudit
     {
         var report = await RunAsync(context);
         Assert.True(report.Outcome == AuditOutcome.Clean, AuditReportWriter.ToText(report));
+        await AssertEveryEndIsRecordedAsync(context);
+    }
+
+    // An item that the journal knows and that is gone has an end record. The service's own audit
+    // cannot check it yet, because the version before stored none for a used up or merged item.
+    private static async Task AssertEveryEndIsRecordedAsync(PostgresIntegrationTestContext context)
+    {
+        Assert.Null(await context.ExecuteScalarStringAsync(
+            """
+            select string_agg(distinct change.change_kind || ' ' || change.item_instance_id, ', ')
+            from item_operation_changes change
+            where change.item_instance_id is not null
+              and not exists (select 1 from item_instances item where item.id = change.item_instance_id)
+              and not exists (
+                  select 1 from item_destructions ended where ended.item_instance_id = change.item_instance_id);
+            """));
     }
 
     // Requires that every check ran and that exactly the named check found violations, and

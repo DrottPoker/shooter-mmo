@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Items.Contracts;
+using Mmorpg.GameService.Items.Transactions.Domain;
 using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.GameService.Items.Transactions.Handlers;
@@ -72,34 +73,11 @@ internal sealed class ItemDestructionCommandHandler
         var beforeState = await context.Journal.CaptureItemStateJsonAsync(
             item.ItemInstanceId,
             cancellationToken);
-        await context.Connection.ExecuteAsync(new CommandDefinition(
-            """
-            insert into item_destructions (
-                item_instance_id,
-                definition_id,
-                source_operation_id,
-                quantity,
-                reason)
-            values (
-                @ItemInstanceId,
-                @DefinitionId,
-                @OperationId,
-                @Quantity,
-                @Reason);
-
-            delete from item_instances
-            where id = @ItemInstanceId;
-            """,
-            new
-            {
-                item.ItemInstanceId,
-                item.DefinitionId,
-                context.OperationId,
-                item.Quantity,
-                Reason = command.Reason.Trim()
-            },
-            context.Transaction,
-            cancellationToken: cancellationToken));
+        await ItemDestructions.EndAsync(
+            context,
+            [item.ItemInstanceId],
+            command.Reason.Trim(),
+            cancellationToken);
         context.Journal.AddItemAudit(
             "item_destroyed",
             item.ItemInstanceId,

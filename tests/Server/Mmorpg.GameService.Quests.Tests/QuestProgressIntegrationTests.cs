@@ -142,7 +142,7 @@ public sealed class QuestProgressIntegrationTests
         var quest = Assert.Single(QuestLogSection.Read(turnedIn)!.Quests);
         Assert.Equal(((string?)null, 1), (quest.StepId, quest.CompletionCount));
         Assert.Empty(await LineageItemsAsync(context, characterId, Errand));
-        Assert.Null(await DestructionReasonAsync(context, carried.ItemInstanceId));
+        Assert.Equal("quest_item_turned_in_taken", await DestructionReasonAsync(context, carried.ItemInstanceId));
         Assert.Equal("quest_completed", await DestructionReasonAsync(context, banked));
         Assert.Equal(before + 5, await CurrencyAsync(context, characterId));
         var ledger = await LastLedgerRowAsync(context, characterId);

@@ -1284,7 +1284,7 @@ transaction protocol stay authoritative for corpse contents.
 | `item_instance_policies` | Protected-on-death and one-death insurance lifecycle records |
 | `recovery_deliveries`, `recovery_delivery_items` | Per-character system deliveries with source, availability, expiry, and claim state, and their items |
 | `item_operations` | Global idempotency id, canonical request hash, status, and replayable result |
-| `item_operation_changes`, `item_destructions` | The append-only change audit and the destruction records |
+| `item_operation_changes`, `item_destructions` | The append-only change audit and the [end records](GAME_SERVICE_MODULES.md#item-ends) of items |
 | `corpses` | Durable player and persistent Mob corpses: the source, as the name of the dead character or the actor definition of the dead Mob, Shard transform, presentation key, revision, absolute expiry, close lifecycle, the owner of a Mob's corpse, and the loot group that the corpses of one Mob death share |
 | `corpse_sections` | Bindings of the general inventory, equipment, and Bag sections to real item containers |
 | `corpse_snapshots` | Non-interactive insured equipment and protected or insured Bag presentation metadata |

@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Items.Contracts;
+using Mmorpg.GameService.Items.Transactions.Domain;
 
 namespace Mmorpg.GameService.Items.Transactions.Handlers;
 
@@ -108,16 +109,11 @@ internal sealed class CorpseExpiryCommandHandler
 
         var expiringItems = directItemIds.Length == 0
             ? []
-            : (await context.Connection.QueryAsync<ExpiringCorpseItemRow>(new CommandDefinition(
+            : (await context.Connection.QueryAsync<Guid>(new CommandDefinition(
                 """
                 -- One list of containers is an indexed lookup; an OR with a subquery scans every item.
-                select
-                    item.id as "ItemInstanceId",
-                    item.definition_id as "DefinitionId",
-                    item.quantity as "Quantity",
-                    (bag.definition_id is not null) as "IsBag"
+                select item.id
                 from item_instances item
-                left join bag_definitions bag on bag.definition_id = item.definition_id
                 where item.container_id in (
                     select unnest(@ContainerIds::uuid[])
                     union
@@ -135,52 +131,22 @@ internal sealed class CorpseExpiryCommandHandler
                 context.Transaction,
                 cancellationToken: cancellationToken))).ToArray();
 
-        foreach (var item in expiringItems)
+        foreach (var itemId in expiringItems)
         {
             var beforeState = await context.Journal.CaptureItemStateJsonAsync(
-                item.ItemInstanceId,
+                itemId,
                 cancellationToken);
-            await context.Connection.ExecuteAsync(new CommandDefinition(
-                """
-                insert into item_destructions (
-                    item_instance_id,
-                    definition_id,
-                    source_operation_id,
-                    quantity,
-                    reason)
-                values (
-                    @ItemInstanceId,
-                    @DefinitionId,
-                    @OperationId,
-                    @Quantity,
-                    'corpse_expired');
-                """,
-                new
-                {
-                    item.ItemInstanceId,
-                    item.DefinitionId,
-                    OperationId = context.OperationId,
-                    item.Quantity
-                },
-                context.Transaction,
-                cancellationToken: cancellationToken));
             context.Journal.AddItemAudit(
                 "corpse_item_expired",
-                item.ItemInstanceId,
+                itemId,
                 beforeState,
                 null);
         }
 
-        var ordinaryItemIds = expiringItems
-            .Where(item => !item.IsBag)
-            .Select(item => item.ItemInstanceId)
-            .ToArray();
-        var bagItemIds = expiringItems
-            .Where(item => item.IsBag)
-            .Select(item => item.ItemInstanceId)
-            .ToArray();
-        await DeleteItemsAsync(context, ordinaryItemIds, cancellationToken);
-        await DeleteItemsAsync(context, bagItemIds, cancellationToken);
+        if (expiringItems.Length > 0)
+        {
+            await ItemDestructions.EndAsync(context, expiringItems, "corpse_expired", cancellationToken);
+        }
 
         await context.Connection.ExecuteAsync(new CommandDefinition(
             """
@@ -219,26 +185,6 @@ internal sealed class CorpseExpiryCommandHandler
             });
     }
 
-    private static async Task DeleteItemsAsync(
-        ItemTransactionContext context,
-        Guid[] itemIds,
-        CancellationToken cancellationToken)
-    {
-        if (itemIds.Length == 0)
-        {
-            return;
-        }
-
-        await context.Connection.ExecuteAsync(new CommandDefinition(
-            """
-            delete from item_instances
-            where id = any(@ItemIds);
-            """,
-            new { ItemIds = itemIds },
-            context.Transaction,
-            cancellationToken: cancellationToken));
-    }
-
     private sealed class ExpiringCorpseRow
     {
         public Guid CorpseId { get; set; }
@@ -250,16 +196,5 @@ internal sealed class CorpseExpiryCommandHandler
         public string? CloseReason { get; set; }
 
         public Guid ExpiryOperationId { get; set; }
-    }
-
-    private sealed class ExpiringCorpseItemRow
-    {
-        public Guid ItemInstanceId { get; set; }
-
-        public string DefinitionId { get; set; } = string.Empty;
-
-        public int Quantity { get; set; }
-
-        public bool IsBag { get; set; }
     }
 }

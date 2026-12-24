@@ -88,20 +88,7 @@ internal sealed class RecoveryExpiryCommandHandler
                 item.ItemInstanceId,
                 cancellationToken);
             await context.Connection.ExecuteAsync(new CommandDefinition(
-                """
-                insert into item_destructions (
-                    item_instance_id,
-                    definition_id,
-                    source_operation_id,
-                    quantity,
-                    reason)
-                values (
-                    @ItemInstanceId,
-                    @DefinitionId,
-                    @OperationId,
-                    @Quantity,
-                    'recovery_expired');
-
+                $"""
                 delete from recovery_delivery_items
                 where recovery_delivery_id = @DeliveryId
                   and item_instance_id = @ItemInstanceId;
@@ -110,15 +97,14 @@ internal sealed class RecoveryExpiryCommandHandler
                 where container_id = @ContainerId
                   and slot_index = @SlotIndex;
 
-                delete from item_instances
-                where id = @ItemInstanceId;
+                {ItemDestructions.EndSql}
                 """,
                 new
                 {
                     item.ItemInstanceId,
-                    item.DefinitionId,
-                    OperationId = context.OperationId,
-                    item.Quantity,
+                    EndedItemIds = new[] { item.ItemInstanceId },
+                    context.OperationId,
+                    EndReason = "recovery_expired",
                     DeliveryId = delivery.DeliveryId,
                     ContainerId = delivery.RecoveryStorageContainerId,
                     SlotIndex = deliveryItem.ContainerSlotIndex

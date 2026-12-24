@@ -1125,7 +1125,7 @@ those that they call are public in Items' `Contracts`:
 | `ItemLineage` and `LineageItems` | An item's lineage is the source kind and id of its active `protected_on_death` policy, such as `quest_grant` and a quest. `LineageItems` counts the items of a definition with a lineage that a character owns anywhere, computes the part of an offer that a character still lacks toward a wanted total, and removes every lineage item of the quest item category with a destruction reason |
 | `LineageNeedPlan` | Shares what a character still lacks between the offers of one transaction, so two drops of one item never take more than is wanted |
 | `CarriedStacks` | Counts and takes the carried stacks of a definition that count for a lineage: stacks without an active policy, or with the lineage for an item of the quest item category |
-| `ItemQuantityConsumption.RemoveForReasonAsync` | Removes a quantity of an item; a whole item leaves an `item_destructions` row with the reason, which `ItemDestructions` writes |
+| `ItemQuantityConsumption.RemoveForReasonAsync` | Removes a quantity of an item; a whole item [ends](#item-ends) with the reason |
 | `ItemPolicyStates.ToPolicyStates` | Turns an item's policies, which `ItemStateReader.LoadPoliciesAsync` loads, into the inputs of the shared policy rules |
 | `ItemStateReader.HasEquippedToolKindAsync` | Whether the character has an item of an active tool kind in the `tool` slot |
 | `ItemSlotPlacement.LoadCharacterLevelAsync` | The character's level |
@@ -1151,6 +1151,24 @@ lineage policies, which corpse a drop may leave, the need of one drop, the
 shared plan, and the Loot all plan. Economy's `GatherResourceCommandHandler`
 credits quests through Quests' contract `IQuestGatherCredit`, which
 `QuestGatherCredit` implements.
+
+### Item Ends
+
+An item ends when it is used up, sold, merged into another stack, destroyed, or
+expires with its corpse or Recovery delivery. `ItemDestructions` is the only code
+that deletes a row of `item_instances`, and the same statement writes the end
+record in `item_destructions` from the deleted row: the item's id, definition and
+quantity, the operation, a reason, and `move_count`, how often the item had moved
+between Shard Groups. `ItemEndBoundaryTests` fails for another statement that
+deletes items, writes end records, or deletes the containers or characters that
+items go with, also in a migration. Every scenario test that audits the economy
+checks that each item that its journal knows either exists or has an end record.
+
+The records are complete for a reason. When a database comes back from an earlier
+moment, items that ended after it exist again. The [opening
+check](SCALING_DESIGN.md#backups-and-restores) between groups tells such a copy
+from the true item by the highest `move_count`, and by the end record when the
+counts are equal.
 
 ### Worker Item Operations
 
@@ -1348,10 +1366,9 @@ sale, so GameService and Unity charge and show the same price.
   through carried acquisition.
 - `SellToVendorCommand` checks the expected character and item revisions, takes
   all or part of one carried, unequipped stack through
-  `ItemQuantityConsumption.RemoveForReasonAsync`, which deletes a whole stack
-  with an `item_destructions` row with reason `vendor_sale` or reduces a partial
-  one, and credits the wallet with a `vendor_sale` ledger row when the price is
-  positive.
+  `ItemQuantityConsumption.RemoveForReasonAsync`, which [ends](#item-ends) a whole
+  stack with the reason `vendor_sale` or reduces a partial one, and credits the
+  wallet with a `vendor_sale` ledger row when the price is positive.
 - `GatherResourceCommand` requires the SimulationWorker actor, checks with
   `ItemStateReader.HasEquippedToolKindAsync` that an item with the required
   active tool kind is equipped in the `tool` slot, refuses a Bag or quest item
@@ -1660,6 +1677,7 @@ topology names.
 | 72 | `202612251100_character_births` | Accounts |
 | 73 | `202612251110_character_homes` | Characters |
 | 74 | `202612251120_play_reservations` | Placement |
+| 75 | `202612251200_item_ends` | Items |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1942,6 +1960,12 @@ of the new version runs and the group answers.
 select count(*) from account_characters where home_number = 0 and deleted_at is null;
 ```
 
+The migration `202612251200_item_ends` adds `move_count` with the default 0 to
+the items and their [end records](#item-ends). The version before stores no end
+record for an item that is used up or merged, so the records are complete from the
+moment when its last process has stopped. Nothing reads them before characters
+move between groups.
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -2057,7 +2081,7 @@ whether they are empty in the next statement.
 | --- | --- | --- | --- | --- | --- |
 | `closed_corpses` | Items | ItemHistory | Closed corpses with their death events, sections, snapshots, and closed section containers | `closed_at` | a section holds an item |
 | `item_operations` | Items | ItemHistory | Completed item operations with their journal rows, by cascade | `completed_at` | it is pending, or a death event names it |
-| `item_destructions` | Items | ItemHistory | Destruction records | `destroyed_at` | |
+| `item_destructions` | Items | ItemHistory | [End records](#item-ends) | `destroyed_at` | |
 | `claimed_recovery_deliveries` | Items | ItemHistory | Claimed Recovery deliveries | `claimed_at` | it is unclaimed; Recovery expiry ends those |
 | `live_mob_loot_grants` | Items | ItemHistory | Live Mob loot grants | `granted_at` | |
 | `join_tickets` | Placement | SessionHistory | Consumed and expired join tickets | the consume, or the expiry | it is pending |

@@ -8,7 +8,8 @@ namespace Mmorpg.GameService.Items.Contracts;
 // smaller stack with a new revision. Every consumption and sale path shares these writes.
 public static class ItemQuantityConsumption
 {
-    internal static async Task ApplyAsync(
+    // A whole item ends with its audit kind as the reason.
+    internal static Task ApplyAsync(
         ItemTransactionContext context,
         LockedItem item,
         int quantity,
@@ -23,48 +24,28 @@ public static class ItemQuantityConsumption
                 "The consume quantity exceeds the current item quantity.");
         }
 
-        var consume = new PostgresBatch(context.Scope);
-        var beforeState = context.Journal.CaptureItemStateJson(consume, item.ItemInstanceId);
-        if (quantity == item.Quantity)
-        {
-            consume.Execute(
-                "delete from item_instances where id = @ItemInstanceId;",
-                new { item.ItemInstanceId });
-            await consume.ExecuteAsync(cancellationToken);
-            context.Journal.AddItemAudit(
-                consumedAuditKind,
-                item.ItemInstanceId,
-                beforeState.Value,
-                null);
-        }
-        else
-        {
-            await ReduceAsync(context, consume, item, quantity, beforeState, partlyConsumedAuditKind, cancellationToken);
-        }
-
-        context.Journal.TouchContainer(item.ContainerId);
+        return RemoveForReasonAsync(
+            context, item, quantity, consumedAuditKind, consumedAuditKind, partlyConsumedAuditKind, cancellationToken);
     }
 
     // Removes a quantity of a locked item that the caller already checked against the item, for
-    // a reason that a whole item records in item_destructions, such as a vendor sale. A part
-    // leaves a smaller stack with a new revision.
+    // a reason that the end record of a whole item keeps, such as a vendor sale. A part leaves a
+    // smaller stack with a new revision.
     public static async Task RemoveForReasonAsync(
         ItemTransactionContext context,
         LockedItem item,
         int quantity,
-        string destructionReason,
+        string endReason,
         string removedAuditKind,
         string partlyRemovedAuditKind,
         CancellationToken cancellationToken)
     {
-        ItemDestructions.EnsureReason(destructionReason);
         var remove = new PostgresBatch(context.Scope);
         var beforeState = context.Journal.CaptureItemStateJson(remove, item.ItemInstanceId);
         if (quantity == item.Quantity)
         {
-            // The destruction is one command of two statements and keeps its own round trip.
+            ItemDestructions.AddEnd(remove, context, item.ItemInstanceId, endReason);
             await remove.ExecuteAsync(cancellationToken);
-            await ItemDestructions.DestroyAsync(context, item, destructionReason, cancellationToken);
             context.Journal.AddItemAudit(
                 removedAuditKind,
                 item.ItemInstanceId,
