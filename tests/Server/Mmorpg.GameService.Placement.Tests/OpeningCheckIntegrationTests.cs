@@ -369,6 +369,55 @@ public sealed class OpeningCheckIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // A group, alone or with the directory, went back to before a character moved on, and there it is
+    // still in play. The player who is in the World of the open group stays there with the login and
+    // everything the character has, until the old play has run out and the check can open.
+    [PostgresIntegrationFact]
+    public Task APlayerWhoMovedOnStaysInTheWorldWhenTheOldHomeGoesBack() => StayAfterMovingOnAsync(ShardGroups.First);
+
+    [PostgresIntegrationFact]
+    public Task APlayerWhoMovedOnStaysInTheWorldWhenTheDirectoryGoesBackToo() =>
+        StayAfterMovingOnAsync(ShardGroups.First, ClosedDatabases.Directory);
+
+    private static async Task StayAfterMovingOnAsync(params string[] databases)
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "movedon");
+        var old = await game.EnterAsync(account, game.First, hero);
+        foreach (var database in databases)
+        {
+            await game.ContextOf(database).SaveDatabaseAsync();
+        }
+
+        await MovingHeroes.LeaveAsync(game.First, old);
+        var before = await MovingHeroes.InventoryAsync(game);
+        var session = await game.EnterAsync(account, game.Second, hero);
+        foreach (var database in databases)
+        {
+            await game.RestoreAsync(database);
+        }
+
+        // A directory that went back does not know that the group is closed.
+        await game.Databases.CloseAsync(databases, CancellationToken.None);
+        for (var run = 0; run < 2; run++)
+        {
+            Assert.False((await game.Opening.RunAsync(CancellationToken.None)).IsOpen);
+            Assert.Equal(1, await game.Second.Context.ExecuteScalarIntAsync(
+                "select count(*) from character_simulation_sessions where released_at is null and account_session_end_reason is null;"));
+            Assert.Equal("1", await LoginsAsync(game, account.SessionId));
+        }
+
+        await game.First.ReleaseAsync(old);
+        await OpenAsync(game);
+        Assert.Equal(0, await HoldsAsync(game));
+        Assert.Null(await DifferenceAsync(game.Second, session));
+        Assert.Equal("1", await LoginsAsync(game, account.SessionId));
+        await MovingHeroes.LeaveAsync(game.Second, session);
+        Assert.StartsWith("group-2", await MovingHeroes.HomeAsync(game, hero), StringComparison.Ordinal);
+        Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
+        await MovingHeroes.AssertAtHomeAsync(game);
+    }
+
     // A mute after the restore reaches a group that had already taken newer facts.
     [PostgresIntegrationFact]
     public async Task AGroupTakesTheFactsOfADirectoryThatWentBack()

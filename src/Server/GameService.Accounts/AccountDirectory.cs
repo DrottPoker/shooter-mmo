@@ -152,6 +152,14 @@ internal sealed class AccountDirectory(
             return;
         }
 
+        // An entry makes the account one of the group's own. Every other group came after the
+        // directory, so all of its characters have one already.
+        if (groupId != ShardGroups.First)
+        {
+            throw new InvalidOperationException(
+                $"Shard Group '{groupId}' has no characters from before the directory to register.");
+        }
+
         var entries = characters.OrderBy(character => character.Id).ToArray();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
 

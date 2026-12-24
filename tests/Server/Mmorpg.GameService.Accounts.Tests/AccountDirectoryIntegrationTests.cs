@@ -74,12 +74,16 @@ public sealed class AccountDirectoryIntegrationTests
             player.Character.Id, player.Registration.AccountId, "Taken", "TAKEN", DateTime.UtcNow, null);
         var unknown = known with { Id = Guid.NewGuid(), Name = "Older", NormalizedName = "OLDER" };
 
-        await directory.RegisterCharactersAsync(Stranger, [known, unknown], CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.RegisterCharactersAsync(Stranger, [known, unknown], CancellationToken.None));
+        Assert.Equal($"{player.Character.Name} {ShardGroups.First}", await EntriesAsync());
 
-        Assert.Equal(
-            $"{player.Character.Name} {ShardGroups.First}, Older {Stranger}",
-            await context.ExecuteScalarStringAsync(
-                "select string_agg(name || ' ' || home_group, ', ' order by home_group) from account_characters;"));
+        // The first group had characters before the directory, and changes no entry that is there.
+        await directory.RegisterCharactersAsync(ShardGroups.First, [known, unknown], CancellationToken.None);
+        Assert.Equal($"{player.Character.Name} {ShardGroups.First}, Older {ShardGroups.First}", await EntriesAsync());
+
+        Task<string?> EntriesAsync() => context.ExecuteScalarStringAsync(
+            "select string_agg(name || ' ' || home_group, ', ' order by created_at) from account_characters;");
     }
 
     private static async Task<(int Facts, int Usernames, int Logins)> HeardAsync(
