@@ -22,10 +22,14 @@ namespace Mmorpg.DirectoryService.Tests;
 // own. A test starts it on a loopback port or runs its commands.
 internal sealed class DirectoryTestService : IAsyncDisposable
 {
+    // Only Development takes a password that the repository publishes, and the database of the tests
+    // in CI has one.
+    private static readonly string OnATestDatabase = Environments.Development;
+
     // The directory's database as its own migrations make it.
     public static readonly PostgresTestTemplate Migrated = new("directorydb", async connectionString =>
     {
-        await using var application = Build(Settings(connectionString));
+        await using var application = Build(Settings(connectionString), OnATestDatabase);
         await application.Services.GetRequiredService<ServiceDatabaseInitializer>().MigrateAsync(CancellationToken.None);
     });
 
@@ -91,7 +95,7 @@ internal sealed class DirectoryTestService : IAsyncDisposable
                 settings[ImportSettings.GameDatabaseKey] = lease.ConnectionString;
             }
 
-            return new DirectoryTestService(lease, Build(settings));
+            return new DirectoryTestService(lease, Build(settings, OnATestDatabase));
         }
         catch
         {
