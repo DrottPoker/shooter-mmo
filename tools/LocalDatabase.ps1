@@ -236,7 +236,8 @@ function Save-LocalDatabaseDump([hashtable]$Server, [string]$Database, [string]$
 #   ReadState         the state that Get-DirectoryImportDecision takes
 #   FindRunning       the names of what may still use the game
 #   Dump              writes the dump and returns its path
-#   MigrateGame       brings an older game to the last migration that the import takes
+#   MigrateGame       brings an older game to the last migration that the import takes, and returns
+#                     the path of its log
 #   MigrateDirectory  brings the directory's schema up to date
 #   Import            DirectoryService's import command
 function Invoke-DirectoryImport([hashtable]$Steps) {
@@ -262,8 +263,8 @@ function Invoke-DirectoryImport([hashtable]$Steps) {
     try {
         if (-not $state.IsRecent) {
             Write-Step "Bringing the game's database to the version that the import takes."
-            $null = & $Steps.MigrateGame
-            if (-not (& $Steps.ReadState).IsRecent) { throw "The game's database did not reach $($script:LastSharedMigration)." }
+            $log = & $Steps.MigrateGame
+            if (-not (& $Steps.ReadState).IsRecent) { throw "The game's database did not reach $($script:LastSharedMigration). See $log." }
         }
         Write-Step "Preparing the directory's database."
         $null = & $Steps.MigrateDirectory

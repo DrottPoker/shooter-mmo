@@ -142,7 +142,7 @@ function Import-LocalAccounts {
             # It ends with an error at the migration that drops the accounts, which waits for the
             # import. Invoke-DirectoryImport checks how far it came.
             $null = Build-LocalService $gameService
-            $null = Invoke-LocalServiceCommand $gameService "migrate"
+            (Invoke-LocalServiceCommand $gameService "migrate").Log
         }
         MigrateDirectory = {
             $null = Build-LocalService $directoryService
