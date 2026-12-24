@@ -3330,6 +3330,36 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     players gave no answer that evening: a compiler of another project ran
     during three of the four, and both versions stalled for seconds.
 
+    [Plays](GAME_SERVICE_MODULES.md#plays), [notes](GAME_SERVICE_MODULES.md#notes-to-a-group)
+    and the first [move](GAME_SERVICE_MODULES.md#moves) of a character cost a
+    millisecond in a join and nothing in an item operation. Measured on
+    2026-12-24 in the same way, with the order of the two versions changed every
+    round, on a computer where other programs used less than two processors. The
+    median of the four rounds, with no failed call among 341,000 and a clean
+    audit after every run:
+
+    | Call | p50 before | p50 after | p95 before | p95 after | p99 before | p99 after |
+    | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+    | Item move | 7.8 ms | 7.9 ms | 10.1 ms | 10.2 ms | 13.0 ms | 13.3 ms |
+    | Mob loot grant | 8.5 ms | 8.5 ms | 11.1 ms | 11.2 ms | 14.2 ms | 14.4 ms |
+    | Join ticket | 7.8 ms | 9.1 ms | 10.8 ms | 13.2 ms | 24.6 ms | 29.7 ms |
+    | Ticket consume | 7.5 ms | 7.5 ms | 10.2 ms | 10.5 ms | 22.0 ms | 24.0 ms |
+    | Character creation | 38.1 ms | 59.8 ms | 53.1 ms | 80.9 ms | 71.1 ms | 99.8 ms |
+    | Session release | 8.2 ms | 6.9 ms | 12.4 ms | 10.2 ms | 18.3 ms | 13.6 ms |
+
+    GameService used 77 to 85 percent of a processor after and 73 to 78 before.
+    A creation takes longer because the character gets its home at once while
+    there is only one group: the directory stores it, and its first move runs in
+    transactions of its own. 4,000 characters were created as fast as possible
+    here, and a player creates one at a time.
+
+    Two versions that run at the same time also disturb each other when their
+    phases differ. The version that created its characters faster finished first
+    and released its 4,000 players while the other was still measured, which
+    looked like a p99 of 20.5 instead of 14.6 ms for an item move in every round.
+    So the table counts joins only while both versions let players in, and item
+    calls only while both were steady.
+
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
 [The Client On A Bad Network](LOCAL_DEVELOPMENT.md#the-client-on-a-bad-network).
