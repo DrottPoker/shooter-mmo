@@ -21,7 +21,8 @@ internal static class GroupCalls
 
     public static readonly ServiceCall<IReadOnlyCollection<PlayAttempt>, IReadOnlyList<PlayReport>> Settle =
         Of<IReadOnlyCollection<PlayAttempt>, IReadOnlyList<PlayReport>>(
-            nameof(IGroupPlays), nameof(IGroupPlays.SettleAsync), RepeatRule.Idempotent);
+            nameof(IGroupPlays), nameof(IGroupPlays.SettleAsync), RepeatRule.Idempotent)
+        with { TimeLimit = TimeSpan.FromSeconds(15) };
 
     public static readonly ServiceCall<PlayAttempt, Nothing> Disconnect =
         Of<PlayAttempt, Nothing>(nameof(IGroupPlays), nameof(IGroupPlays.DisconnectAsync), RepeatRule.Idempotent);

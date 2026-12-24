@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Placement.Contracts;
+using Mmorpg.GameService.Placement.Integration;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -237,6 +239,40 @@ public sealed class PlayIntegrationTests
         Assert.Equal("invalid_ticket", (await game.First.ConsumeAsync(ticket.Value!)).Error!.Code);
         Assert.Equal(0, await game.Plays.SweepAsync(CancellationToken.None));
         await AssertBothSidesAgreeAsync(game);
+    }
+
+    // Something in the group holds the account of the play that is first in line. The others are
+    // settled in the same round, and that one in the next.
+    [PostgresIntegrationFact]
+    public async Task APlayThatCannotBeSettledDoesNotKeepTheOthers()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var stuck = await game.RegisterAsync("stuck");
+        await game.JoinAsync(stuck, game.First, await game.CreateCharacterAsync(stuck, game.First, "Stuck"));
+        var other = await game.RegisterAsync("other");
+        await game.JoinAsync(other, game.First, await game.CreateCharacterAsync(other, game.First, "Other"));
+        await game.Directory.ExecuteAsync("update account_plays set attempted_at = attempted_at - interval '61 seconds';");
+
+        await using (var held = await HeldRowLock.BeginAsync(game.First.Context))
+        {
+            await held.ExecuteAsync(
+                $"select 1 from simulation_accounts where account_id = '{stuck.AccountId}' for update;");
+            Assert.Equal(2, await game.Plays.SweepAsync(CancellationToken.None));
+            Assert.Equal("open attempt 1, ended attempt 1", await DirectoryPlaysAsync(game));
+        }
+
+        Assert.Equal(1, await game.Plays.SweepAsync(CancellationToken.None));
+        Assert.Equal("ended attempt 1, ended attempt 1", await DirectoryPlaysAsync(game));
+        await AssertBothSidesAgreeAsync(game);
+    }
+
+    // Otherwise the directory hears nothing about the plays that the group did settle.
+    [Fact]
+    public void ABatchOfPlaysIsAnsweredWithinItsCall()
+    {
+        Assert.True(
+            GroupCalls.Settle.TimeLimit > SimulationPlays.SettleBatchTime + SimulationPlays.SettleTimeInBatch);
+        Assert.True(GroupCalls.Settle.TimeLimit > SimulationPlays.SettleTime);
     }
 
     // The directory has not heard that the character is in the World, and the sweep asks before the

@@ -239,11 +239,12 @@ of plays, moves and the opening check already run over it.
   `/internal/directory/<contract>/<method>`. A test fails when a method of a
   contract has no call, or when a call reaches another method.
 - **No answer means that nobody knows.** A lost connection, a timeout after 10
-  seconds, an error, a refusal, and a body that cannot be read are the same to
-  the caller. The directory gets `ShardGroupUnavailableException`, and a group
-  gets a 503 with `directory_unavailable`, or `directory_closed` when the
-  directory says that it is closed. The reason is in the log of the caller and
-  never in the text that a player sees.
+  seconds (15 for a batch of plays to settle), an error, a refusal, and a body
+  that cannot be read are the same to the caller. The directory gets
+  `ShardGroupUnavailableException`, and a group gets a 503 with
+  `directory_unavailable`, or `directory_closed` when the directory says that
+  it is closed. The reason is in the log of the caller and never in the text
+  that a player sees.
 - **An answer that says "none" is still an answer.** Every body carries the
   version of the calls, so an empty body or one from something else is never read
   as "the character does not live here".
