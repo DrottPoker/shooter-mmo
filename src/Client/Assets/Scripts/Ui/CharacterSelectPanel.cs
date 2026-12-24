@@ -71,7 +71,7 @@ namespace Mmorpg.Client.Ui
             SocialWindow social,
             UiPanelStyle panelStyle,
             ShardLoadingScreen loadingScreen,
-            Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refresh)
+            Func<ShardResponse, Action<long, long>, Action<ApiError>, IEnumerator> refresh)
         {
             panels = panelStyle ?? UiPanelStyle.Default;
             loading = loadingScreen;
