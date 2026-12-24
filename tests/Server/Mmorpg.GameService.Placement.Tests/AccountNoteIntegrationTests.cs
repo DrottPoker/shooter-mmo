@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Database;
@@ -194,6 +195,86 @@ public sealed class AccountNoteIntegrationTests
         Assert.True(Stopwatch.GetElapsedTime(started) < 3 * AccountNotes.DeliveryTime);
         Assert.Equal(1, await CollectAsync(context));
         AssertNames("login", Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges).Facts);
+    }
+
+    // One player's session is held by a slow operation. The notes of everyone else arrive, and that
+    // player's own once the operation ends.
+    [PostgresIntegrationFact]
+    public async Task APlayerWhoseSessionIsHeldDelaysOnlyTheirOwnNotes()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var held = await JoinedPlayers.RegisterAsync(context, "held");
+        var other = await JoinedPlayers.RegisterAsync(context, "other");
+        var heldSession = await JoinedPlayers.JoinAsync(context, held);
+        var otherSession = await JoinedPlayers.JoinAsync(context, other);
+        var (_, notes) = UnreliableGroupNotes.Create(context, Line.LosesTheRequest);
+        await ChangeAsync(context, notes, held.Registration, "logout");
+        await ChangeAsync(context, notes, other.Registration, "logout");
+
+        await using (await HeldRowLock.SessionAsync(context, heldSession.SimulationSessionId))
+        {
+            Assert.Equal(1, await CollectAsync(context).WaitAsync(MustFinishWithin));
+            Assert.Equal(otherSession.SimulationSessionId.ToString(), await MarkedAsync());
+        }
+
+        Assert.Equal(1, await CollectAsync(context));
+        Assert.Equal(0, await WaitingAsync(context));
+        Assert.Equal(2, await context.ExecuteScalarIntAsync(
+            "select count(*) from character_simulation_sessions where account_session_ended_at is not null;"));
+
+        Task<string?> MarkedAsync() => context.ExecuteScalarStringAsync(
+            "select string_agg(id::text, ',') from character_simulation_sessions where account_session_ended_at is not null;");
+    }
+
+    // The slots bound how many callers write to Redis inside their transaction. One that waits for
+    // the group has given its slot back.
+    [PostgresIntegrationFact]
+    public async Task ALogoutThatWaitsForTheGroupHoldsNoSlotOfTheOthers()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await JoinedPlayers.RegisterAsync(context, "slot");
+        var (line, notes) = UnreliableGroupNotes.Create(context, Line.Hangs);
+        using var bulkhead = new SessionRevocationBulkhead(new RedisAccelerationOptions(
+            true, "slot-test", true, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60), true, TimeSpan.FromSeconds(30))
+        {
+            SessionRevocationMaxConcurrency = 1,
+            SessionRevocationWait = TimeSpan.Zero
+        });
+        var sessions = new SessionService(
+            context.DataSource,
+            context.Services.GetRequiredService<AccountsModuleOptions>(),
+            notes,
+            context.Services.GetRequiredService<IGroupPlaces>(),
+            revocationBulkhead: bulkhead);
+
+        var logout = sessions.RevokeAsync(
+            player.Registration.AccountId,
+            player.Registration.SessionId,
+            AccountSessionRevocationReason.Logout,
+            CancellationToken.None);
+        await HeldRowLock.ReachedAsync(() => Task.FromResult(line.Sent.Count == 1));
+
+        Assert.False(logout.IsCompleted);
+        Assert.Equal(1, bulkhead.Available);
+        Assert.True((await logout.WaitAsync(MustFinishWithin)).Succeeded);
+    }
+
+    // GameService from before the revisions unmutes the player and leaves the revision as it is. A
+    // note of the mute that comes late takes the copy back, and the next join repairs it.
+    [PostgresIntegrationFact]
+    public async Task AJoinRepairsACopyThatDiffersAtTheSameRevision()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await JoinedPlayers.RegisterAsync(context, "repair");
+        var (line, notes) = UnreliableGroupNotes.Create(context, Line.LosesTheRequest);
+        await ChangeAsync(context, notes, player.Registration, "mute");
+        await context.ExecuteAsync("update accounts set chat_muted_until = null, chat_mute_reason = null;");
+        await context.Services.GetRequiredService<IGroupNotes>().StoreAsync(line.Sent, CancellationToken.None);
+        Assert.Equal("spam", await context.ExecuteScalarStringAsync("select chat_mute_reason from simulation_accounts;"));
+
+        var session = await JoinedPlayers.JoinAsync(context, player);
+
+        Assert.Null(session.ChatMuteReason);
     }
 
     private static Task<int> CollectAsync(PostgresIntegrationTestContext context)

@@ -20,9 +20,14 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
                account.blocked_accounts as "BlockedAccounts"
         """;
 
-    // Newer facts replace the ones of the copy. The row stays locked also when they are not newer,
-    // which writes nothing.
-    private const string RenewSql = """
+    // Facts with a newer revision replace the ones of the copy. The row stays locked also when
+    // nothing is written.
+    private const string StoreNewerSql = """
+        insert into simulation_accounts as stored (
+            account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
+            facts_revision)
+        values (
+            @AccountId, @CreatedAt, @ChatMutedUntil, @ChatMuteReason, @BlockRevision, @BlockedAccounts, @Revision)
         on conflict (account_id) do update
         set chat_muted_until = excluded.chat_muted_until,
             chat_mute_reason = excluded.chat_mute_reason,
@@ -30,44 +35,33 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
             blocked_accounts = excluded.blocked_accounts,
             facts_revision = excluded.facts_revision,
             revision = default
-        where stored.facts_revision < excluded.facts_revision;
+        where stored.facts_revision < excluded.facts_revision
         """;
 
-    // Stores what the directory answered, unless the copy has newer facts.
-    public static void AddStore(PostgresBatch batch, AccountFacts facts)
+    // Stores the facts that a note brought, which may be older than the ones of the copy.
+    public static void AddStoreNewer(PostgresBatch batch, AccountFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(facts);
+        batch.Execute(StoreNewerSql + ";", facts);
+    }
+
+    // Stores the facts that the directory answered to this join. GameService from before the
+    // revisions changes facts without raising theirs, so a join also repairs a copy that differs
+    // at the same revision.
+    public static void AddStoreForJoin(PostgresBatch batch, AccountFacts facts)
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(facts);
         batch.Execute(
             $"""
-            insert into simulation_accounts as stored (
-                account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
-                facts_revision)
-            values (
-                @AccountId, @CreatedAt, @ChatMutedUntil, @ChatMuteReason, @BlockRevision, @BlockedAccounts, @Revision)
-            {RenewSql}
+            {StoreNewerSql}
+               or (stored.facts_revision = excluded.facts_revision
+                   and (stored.chat_muted_until, stored.chat_mute_reason, stored.block_revision, stored.blocked_accounts)
+                       is distinct from
+                       (excluded.chat_muted_until, excluded.chat_mute_reason, excluded.block_revision, excluded.blocked_accounts));
             """,
             facts);
-    }
-
-    // Stores the facts of several accounts, whose copies it locks in ascending account id order.
-    public static void AddStoreMany(PostgresBatch batch, IReadOnlyCollection<AccountFacts> facts)
-    {
-        ArgumentNullException.ThrowIfNull(batch);
-        var (sql, parameters) = Listed(facts, knownRevisions: null);
-        batch.Execute(
-            $"""
-            {sql}
-            insert into simulation_accounts as stored (
-                account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
-                facts_revision)
-            select account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
-                   facts_revision
-            from listed
-            order by account_id
-            {RenewSql}
-            """,
-            parameters);
     }
 
     // Why the directory says that a login is over, and null while it says nothing. The caller holds

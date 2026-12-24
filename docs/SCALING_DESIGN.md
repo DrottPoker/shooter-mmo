@@ -285,8 +285,8 @@ to be measured in [step 4](#delivery-steps).
 
 ## Logins And Sessions
 
-A login must end the old login everywhere. Today one database transaction does
-that. With groups it takes two:
+A login must end the old login everywhere. One database transaction cannot do
+that for two databases, so it takes two:
 
 1. The login commits in the directory, together with a [note](#notes-to-a-group)
    for every group with a play of the account that has not ended. The note names

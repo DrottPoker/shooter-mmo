@@ -156,7 +156,7 @@ internal sealed class ShardService(
         if (admission is not null)
         {
             var batch = new PostgresBatch(scope);
-            SimulationAccounts.AddStore(batch, admission.Facts);
+            SimulationAccounts.AddStoreForJoin(batch, admission.Facts);
             endedLogin = SimulationAccounts.AddReadEndedLogin(batch, account.SessionId);
             ownedCharacter = characterLocks.AddLockOwnedActiveForUpdate(batch, account.AccountId, request.CharacterId);
             await batch.ExecuteAsync(cancellationToken);

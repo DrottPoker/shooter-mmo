@@ -255,8 +255,10 @@ the change together with a row in `account_notes` for each Shard Group, and then
 tells the groups:
 
 1. After its commit, and without a connection, the request that made the change
-   sends the notes and waits at most 2 seconds for the group. It answers its
-   caller as it would have whether the group answered or not.
+   sends the notes and waits at most 2 seconds for the group. A login or logout
+   has given back its
+   [slot](SERVICE_FEATURES.md#redis-account-session-acceleration) by then. The
+   caller gets the same answer whether the group answered or not.
 2. The group stores the notes in one transaction. It renews its copy of the
    account when the facts are newer, remembers the ended login, uses up that
    login's ticket, marks its simulation session, and notes the session for its
@@ -264,8 +266,10 @@ tells the groups:
 3. The directory deletes the notes that the group confirmed.
 
 Every process of a group also asks every 10 seconds for the notes that wait, and
-stores and confirms them the same way. A note holds only what it is about. The
-facts are read when it goes out, so a late one brings the newest.
+stores and confirms them the same way, one account at a time and at most 2
+seconds each, so a player whose row is held hardly delays the others. A note
+holds only what it is about. The facts are read when it goes out, so a late one
+brings the newest.
 
 | What goes wrong | What happens | Who finishes it |
 | --- | --- | --- |
@@ -1741,7 +1745,10 @@ the login or the mute, so it needs no note, and it ignores the ones that wait:
 the triggers above have used up the ticket of the ended login, and its session
 comparison marks the session and renews the copy within a minute. It changes a
 mute or a filter without raising `facts_revision`, and writes the copy in the
-same transaction, so the two still agree.
+same transaction. A note that was on its way in that moment can take such a
+change back in the copy. The next join repairs it, because it also replaces
+facts of the same revision that differ, and the session comparison does within a
+minute.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed

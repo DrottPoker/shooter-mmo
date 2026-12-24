@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Mmorpg.GameService.Placement.Integration;
 
-// Stores what the directory notes about accounts that play in this group, in one transaction.
+// Stores what the directory notes about an account that plays in this group, in one transaction.
 //
 // Every note brings the facts of its account, which renew the group's copy when they are newer. A
 // login that ended is remembered, its pending join ticket is used up, and its simulation session is
@@ -28,26 +28,29 @@ internal sealed class SimulationAccountNotes(NpgsqlDataSource dataSource) : IGro
             return;
         }
 
-        var facts = notes
-            .GroupBy(note => note.Facts.AccountId)
-            .Select(account => account.Select(note => note.Facts).MaxBy(fact => fact.Revision)!)
-            .ToArray();
+        var facts = notes.Select(note => note.Facts).MaxBy(fact => fact.Revision)!;
+        if (notes.Any(note => note.Facts.AccountId != facts.AccountId))
+        {
+            throw new ArgumentException("The notes must be about one account.", nameof(notes));
+        }
+
         var ended = notes
-            .Where(note => note.EndedLogin is not null)
-            .DistinctBy(note => note.EndedLogin!.AccountSessionId)
+            .Select(note => note.EndedLogin)
+            .OfType<EndedLogin>()
+            .DistinctBy(login => login.AccountSessionId)
             .ToArray();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
-        SimulationAccounts.AddStoreMany(batch, facts);
+        SimulationAccounts.AddStoreNewer(batch, facts);
         if (ended.Length > 0)
         {
-            AddEndLogins(batch, ended);
+            AddEndLogins(batch, facts.AccountId, ended);
         }
 
-        // The worker asks for what is new of every one of the accounts, so a repeat costs a line in
-        // its next heartbeat and changes nothing.
-        SimulationSessionNotes.AddNoteAccounts(batch, facts.Select(fact => fact.AccountId).ToArray());
+        // The worker asks for what is new of the account, so a repeat costs a line in its next
+        // heartbeat and changes nothing.
+        SimulationSessionNotes.AddNoteAccount(batch, facts.AccountId);
         await batch.ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -55,20 +58,19 @@ internal sealed class SimulationAccountNotes(NpgsqlDataSource dataSource) : IGro
     // The mark keeps its first time and reason. A reason without a mark is left from a session that
     // a reconnect gave a new login, so it does not count. The transaction may have begun before the
     // consume that it waited for, and the mark never lies before the session.
-    private static void AddEndLogins(PostgresBatch batch, IReadOnlyCollection<AccountNote> ended)
+    private static void AddEndLogins(PostgresBatch batch, Guid accountId, IReadOnlyCollection<EndedLogin> ended)
     {
         var parameters = new
         {
-            LoginIds = ended.Select(note => note.EndedLogin!.AccountSessionId).ToArray(),
-            AccountIds = ended.Select(note => note.Facts.AccountId).ToArray(),
-            Reasons = ended.Select(note => note.EndedLogin!.Reason).ToArray()
+            AccountId = accountId,
+            LoginIds = ended.Select(login => login.AccountSessionId).ToArray(),
+            Reasons = ended.Select(login => login.Reason).ToArray()
         };
         batch.Execute(
             """
             insert into simulation_ended_logins (account_session_id, account_id, end_reason)
-            select ended.account_session_id, ended.account_id, ended.end_reason
-            from unnest(@LoginIds::uuid[], @AccountIds::uuid[], @Reasons::text[])
-                as ended(account_session_id, account_id, end_reason)
+            select ended.account_session_id, @AccountId, ended.end_reason
+            from unnest(@LoginIds::uuid[], @Reasons::text[]) as ended(account_session_id, end_reason)
             order by ended.account_session_id
             on conflict (account_session_id) do nothing;
             """,

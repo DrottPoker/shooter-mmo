@@ -19,19 +19,17 @@ internal static class SimulationSessionNotes
             """;
     }
 
-    // Adds the notes of the accounts' sessions to the caller's batch.
-    public static void AddNoteAccounts(PostgresBatch batch, IReadOnlyCollection<Guid> accountIds)
+    // Adds the note of the account's session to the caller's batch.
+    public static void AddNoteAccount(PostgresBatch batch, Guid accountId)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        ArgumentNullException.ThrowIfNull(accountIds);
         batch.Execute(
             NoteSql("""
                 select id
                 from character_simulation_sessions
-                where account_id = any(@AccountIds)
+                where account_id = @AccountId
                   and released_at is null
-                order by id
                 """) + ";",
-            new { AccountIds = accountIds.ToArray() });
+            new { AccountId = accountId });
     }
 }

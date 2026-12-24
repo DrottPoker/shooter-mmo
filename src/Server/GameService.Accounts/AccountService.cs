@@ -173,8 +173,7 @@ internal sealed class AccountService(
 
         // The revocation writes the tombstones of the replaced sessions to Redis inside the
         // transaction, so the slot that bounds how many callers may be in that section is taken
-        // before the connection. It is held until the login ends, which also bounds the cache write
-        // after the commit; that write holds no connection, since the connection goes back first.
+        // before the connection. It is given back with the connection, before the wait for the group.
         using var revocationSlot = await revocationBulkhead.TryEnterAsync(cancellationToken);
         if (revocationSlot is null)
         {
@@ -203,6 +202,8 @@ internal sealed class AccountService(
 
             await transaction.CommitAsync(cancellationToken);
         }
+
+        revocationSlot.Dispose();
 
         // The old login is over in the directory, and its character hears of it now.
         await notes.SendAsync(session.Notes);

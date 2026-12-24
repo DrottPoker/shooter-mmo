@@ -294,19 +294,25 @@ internal sealed class SessionService(
         }
 
         // The tombstones go to Redis inside the transaction, so the slot that bounds how many
-        // callers may be in that section is taken before the connection, as a login takes it.
-        using var revocationSlot = revocationBulkhead is null
+        // callers may be in that section is taken before the connection, as a login takes it. It is
+        // given back before the wait for the group.
+        ServiceResult<bool> result;
+        IReadOnlyList<PendingNotes> pendingNotes;
+        using (var revocationSlot = revocationBulkhead is null
             ? null
-            : await revocationBulkhead.TryEnterAsync(cancellationToken);
-        if (revocationBulkhead is not null && revocationSlot is null)
+            : await revocationBulkhead.TryEnterAsync(cancellationToken))
         {
-            return ServiceResult<bool>.ServiceUnavailable(
-                AccountService.AuthBusyCode,
-                "Too many logins and logouts are being processed. Try again after the Retry-After interval.",
-                SessionRevocationBulkhead.RetryAfter);
+            if (revocationBulkhead is not null && revocationSlot is null)
+            {
+                return ServiceResult<bool>.ServiceUnavailable(
+                    AccountService.AuthBusyCode,
+                    "Too many logins and logouts are being processed. Try again after the Retry-After interval.",
+                    SessionRevocationBulkhead.RetryAfter);
+            }
+
+            (result, pendingNotes) = await RevokeAndNoteAsync(accountId, sessionId, revocationReason, cancellationToken);
         }
 
-        var (result, pendingNotes) = await RevokeAndNoteAsync(accountId, sessionId, revocationReason, cancellationToken);
         await notes.SendAsync(pendingNotes);
         return result;
     }
