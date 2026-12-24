@@ -1,4 +1,5 @@
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 using Mmorpg.Tools.StackStressGenerator;
@@ -6,7 +7,7 @@ using Npgsql;
 
 namespace Mmorpg.Integration.Tests;
 
-// The load tool's checks that read GameService's database. Its drift check reads GameService's
+// The load tool's checks that read the databases of both services. Its drift check reads GameService's
 // item operations the way its retention task decides on them. The operation of a death becomes due only when its death event leaves with its
 // closed corpse, long after its own window, so its age is no retention lag; an operation that
 // retention left behind past its window is one.
@@ -39,10 +40,12 @@ public sealed class StressPostgresSamplerIntegrationTests
             delete from death_events where corpse_id = @CorpseId;
             """,
             new { OperationId = deathOperationId, CorpseId = corpseId });
-        var database = new NpgsqlConnectionStringBuilder(context.ConnectionString).Database!;
+        await using var directory = await CreateDirectoryAsync();
         await using var sampler = StressPostgresSampler.Create(
             context.ConnectionString,
-            database,
+            DatabaseOf(context.ConnectionString),
+            directory.ConnectionString,
+            DatabaseOf(directory.ConnectionString),
             retentionWindowSeconds: Day.TotalSeconds);
 
         var death = await sampler.SampleDriftAsync(0, 0, cancellationToken);
@@ -81,8 +84,12 @@ public sealed class StressPostgresSamplerIntegrationTests
         var player = await world.RegisterAsync("sampler_audit");
         var inventoryId = (await world.LoadStateAsync(player.Character.Id)).PermanentInventoryContainerId;
         var oreId = await world.GrantAsync(player.Character.Id, "fixture.ore", 4, inventoryId, 0);
-        var database = new NpgsqlConnectionStringBuilder(context.ConnectionString).Database!;
-        await using var sampler = StressPostgresSampler.Create(context.ConnectionString, database);
+        await using var directory = await CreateDirectoryAsync();
+        await using var sampler = StressPostgresSampler.Create(
+            context.ConnectionString,
+            DatabaseOf(context.ConnectionString),
+            directory.ConnectionString,
+            DatabaseOf(directory.ConnectionString));
         await sampler.SampleAsync(cancellationToken);
         await sampler.SampleAsync(cancellationToken);
 
@@ -105,4 +112,35 @@ public sealed class StressPostgresSamplerIntegrationTests
         Assert.Contains($"item_instance_id={oreId}", Assert.Single(check.Examples), StringComparison.Ordinal);
         Assert.Contains("economy audit violations: item_quantity_out_of_range 1", violated.Audit.Describe(), StringComparison.Ordinal);
     }
+
+    [PostgresIntegrationFact]
+    public async Task TheSummaryAndTheTablesNameTheDirectorysDatabaseBesideTheGames()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        await using var directory = await CreateDirectoryAsync();
+        await using var sampler = StressPostgresSampler.Create(
+            context.ConnectionString,
+            DatabaseOf(context.ConnectionString),
+            directory.ConnectionString,
+            DatabaseOf(directory.ConnectionString));
+        await sampler.InitializeAsync(cancellationToken);
+        await sampler.SampleAsync(cancellationToken);
+
+        var summary = sampler.CreateSummary()!;
+        var tables = (await sampler.CountTablesAsync(cancellationToken)).Tables.Select(table => table.Table).ToArray();
+
+        Assert.Equal(DatabaseOf(directory.ConnectionString), summary.Directory!.Database);
+        Assert.Equal(summary.Deadlocks + summary.Directory.Deadlocks, summary.DeadlocksOfBoth);
+        Assert.Contains("item_instances", tables);
+        Assert.Contains(StressDirectorySampler.TablePrefix + "accounts", tables);
+    }
+
+    // The sampler reads tables only, so the group behind this directory is never called.
+    private static Task<DirectoryTestContext> CreateDirectoryAsync() =>
+        DirectoryTestContext.CreateAsync(
+            [new ShardGroup(ShardGroups.First, null!, null!, null!, null!, null!, null!)]);
+
+    private static string DatabaseOf(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString).Database!;
 }

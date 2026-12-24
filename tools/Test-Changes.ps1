@@ -118,6 +118,7 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
 #   unity-restore    tools/ci/Test-UnityCommon.ps1
 #   crowd            tools/ci/Test-ClientCrowdCommon.ps1
 #   load-lifecycle   tools/ci/Test-LoadLifecycle.ps1
+#   local-database   tools/ci/Test-LocalDatabase.ps1
 #   art-views        tools/ci/Test-ArtViews.ps1
 #   ci-images        the integration and BuildKit manifests in the CI workflow
 #   observability    tools/Verify-Observability.ps1
@@ -138,12 +139,12 @@ $rules = @(
     @{ Pattern = '^docs/MONITORING\.md$'
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },
     @{ Pattern = '^docs/GAME_SERVICE_MODULES\.md$'
-        Checks = @("test:Mmorpg.GameService.Tests"); Reason = "the migration history test reads its migration table" },
+        Checks = @("test:Mmorpg.GameService.Tests", "local-database"); Reason = "the migration history test reads its migration table, and the local stack names its section about the import" },
     @{ Pattern = '^content/worlds/[^/]+/rooms/room-list\.md$'
         Checks = @("unity"); Reason = "the generated list of a World's rooms, which a Unity test compares with the room maps" },
     @{ Pattern = '\.md$'
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
-    @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(Initialize-SocialService|New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
+    @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
         Checks = @("deploy"); Reason = "the production-like stack: its Compose file, Dockerfile, build context, and secrets are checked without starting it; the weekly workflow starts it" },
     @{ Pattern = '^\.github/workflows/ci\.yml$'
         Checks = @("ci-images", "all-tests", "observability", "deploy"); Reason = "CI container images, integration tests and deployment checks" },
@@ -195,6 +196,8 @@ $rules = @(
         Checks = @("deps", "gate-helpers"); Reason = "the dependency policy and its fixtures" },
     @{ Pattern = '^tools/load/client-[^/]+\.json$'
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the scenarios of the client crowd measurement and the client benchmark, which a tools test loads" },
+    @{ Pattern = '^tools/(LocalStack|LocalDatabase|Initialize-ServiceDatabases|ci/Test-LocalDatabase)\.ps1$'
+        Checks = @("local-database"); Reason = "the local stack, and what it does to .env and to the local databases" },
     @{ Pattern = '^tools/(LoadLifecycle|ci/Test-LoadLifecycle)\.ps1$'
         Checks = @("load-lifecycle"); Reason = "the rules that stop and clean up a load run, and their check" },
     @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|LoadStack|Test-ClientLoad|Test-Load|Wait-QuietHost)\.ps1$)'
@@ -751,6 +754,8 @@ try {
     elseif ($scripts.Count -gt 0) { Write-Host "  PowerShell syntax of the changed scripts: $($scripts -join ', ')" }
     if ($full -or $tokens.Contains("unity-restore")) { Write-Host "  Unity file restore" }
     if ($full -or $tokens.Contains("crowd")) { Write-Host "  client crowd helpers" }
+    if ($full -or $tokens.Contains("load-lifecycle")) { Write-Host "  load run lifecycle" }
+    if ($full -or $tokens.Contains("local-database")) { Write-Host "  local database import" }
     if ($full -or $tokens.Contains("art-views")) { Write-Host "  game view helpers" }
     if ($full -or $tokens.Contains("deps")) { Write-Host "  dependency policy" }
     if ($full -or $tokens.Contains("art")) { Write-Host "  art assets" }
@@ -778,7 +783,7 @@ try {
         Write-Host "  Unity tests that hold in batchmode, as CI runs them"
         Write-Host "  Unity EditMode and PlayMode tests$unityScope"
     }
-    if (-not ($full -or $scripts.Count -gt 0 -or $runDotNet -or $runUnity -or $tokens.Contains("gate-helpers") -or $tokens.Contains("deps") -or $tokens.Contains("art") -or $tokens.Contains("blender-python") -or $tokens.Contains("observability") -or $tokens.Contains("deploy") -or $tokens.Contains("crowd") -or $tokens.Contains("art-views"))) {
+    if (-not ($full -or $scripts.Count -gt 0 -or $runDotNet -or $runUnity -or $tokens.Contains("gate-helpers") -or $tokens.Contains("deps") -or $tokens.Contains("art") -or $tokens.Contains("blender-python") -or $tokens.Contains("observability") -or $tokens.Contains("deploy") -or $tokens.Contains("crowd") -or $tokens.Contains("load-lifecycle") -or $tokens.Contains("local-database") -or $tokens.Contains("art-views"))) {
         Write-Host "  nothing else; no change can affect another check"
     }
     if ($Plan) {
@@ -812,6 +817,9 @@ try {
     }
     if ($full -or $tokens.Contains("load-lifecycle")) {
         $null = Invoke-Check "Load run lifecycle" { (Invoke-Script "ci/Test-LoadLifecycle.ps1") -eq 0 }
+    }
+    if ($full -or $tokens.Contains("local-database")) {
+        $null = Invoke-Check "Local database import" { (Invoke-Script "ci/Test-LocalDatabase.ps1") -eq 0 }
     }
     if ($full -or $tokens.Contains("art-views")) {
         $null = Invoke-Check "Game view helpers" { (Invoke-Script "ci/Test-ArtViews.ps1") -eq 0 }

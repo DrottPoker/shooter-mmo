@@ -8,30 +8,38 @@ using Mmorpg.Tools.SimulationBotClient;
 
 namespace Mmorpg.Tools.DeploySmokeTest;
 
-// What GameService answered: the status, the body, and the code of a Problem Details answer.
+// What the stack answered: the status, the body, the code of a Problem Details answer, and whether
+// a service gave the answer. The proxy names itself in the Via header of every answer that it passes
+// on, and not in one of its own.
 public sealed record StackResponse(
     HttpStatusCode Status,
     string Body,
     string? ProblemCode,
-    TimeSpan? RetryAfter)
+    TimeSpan? RetryAfter,
+    bool WasForwarded = true)
 {
     public bool IsSuccess => (int)Status is >= 200 and < 300;
 
     public T Read<T>()
     {
         return JsonSerializer.Deserialize<T>(Body, StackApi.Json)
-            ?? throw new SmokeException($"GameService returned an empty {typeof(T).Name}.");
+            ?? throw new SmokeException($"The stack returned an empty {typeof(T).Name}.");
     }
 }
 
 public sealed class SmokeException(string message) : Exception(message);
 
-// The HTTP surface of GameService as a player's client calls it, through the proxy. Each typed call
+// The HTTP surface of the stack as a player's client calls it, through the proxy: the directory at
+// the configured address, and the Shard's group where the Shard list says that it is. Each typed call
 // fails with a SmokeException that names the status and the problem code, never the request.
 public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public Uri DirectoryAddress => client.BaseAddress
+        ?? throw new InvalidOperationException("The client has no address of the directory.");
+
+    // A path of the directory, or an absolute address, such as one of the group.
     public Task<StackResponse> SendAsync(
         HttpMethod method,
         string path,
@@ -40,7 +48,25 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
         IReadOnlyDictionary<string, string>? headers = null,
         CancellationToken cancellationToken = default)
     {
-        return SendCoreAsync(method, path, body, bearerToken, headers, cancellationToken);
+        return SendAsync(
+            method, ShardGroupAddress.At(DirectoryAddress, path), body, bearerToken, headers, cancellationToken);
+    }
+
+    public Task<StackResponse> SendAsync(
+        HttpMethod method,
+        Uri address,
+        object? body = null,
+        string? bearerToken = null,
+        IReadOnlyDictionary<string, string>? headers = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SendCoreAsync(method, address, body, bearerToken, headers, cancellationToken);
+    }
+
+    // Where the group of a Shard answers, as the directory says.
+    public async Task<Uri> FindGroupAsync(string shardId, CancellationToken cancellationToken = default)
+    {
+        return ShardGroupAddress.Of(DirectoryAddress, (await FindShardAsync(shardId, cancellationToken)).GameServiceAddress);
     }
 
     public async Task<AuthAnswer> RegisterAsync(string email, string username, string password, CancellationToken cancellationToken = default)
@@ -89,12 +115,13 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
     // client does, so a worker of other versions refuses it before a ticket exists.
     public async Task<JoinAnswer> JoinAsync(string sessionToken, string shardId, Guid characterId, CancellationToken cancellationToken = default)
     {
-        var shards = await ListShardsAsync(cancellationToken);
-        var worldId = shards.SingleOrDefault(shard => shard.Id == shardId)?.WorldId
-            ?? throw new SmokeException($"Shard '{shardId}' is missing from the Shard list.");
+        var shard = await FindShardAsync(shardId, cancellationToken);
+        var worldId = shard.WorldId;
         var collisionRevision = SimulationBotNavigation.ReadCollisionRevision(
             Path.Combine(AppContext.BaseDirectory, "WorldData", "Worlds"), worldId);
-        var manifest = await SendAsync(HttpMethod.Get, "/api/content", cancellationToken: cancellationToken);
+        var group = ShardGroupAddress.Of(DirectoryAddress, shard.GameServiceAddress);
+        var manifest = await SendAsync(
+            HttpMethod.Get, ShardGroupAddress.At(group, "/api/content"), cancellationToken: cancellationToken);
         var contentRevision = Succeeded(manifest, "content manifest").Read<Manifest>().ContentRevision;
         var response = await SendAsync(
             HttpMethod.Post,
@@ -116,6 +143,12 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
     public Task<StackResponse> LogoutAsync(string sessionToken, CancellationToken cancellationToken = default)
     {
         return SendAsync(HttpMethod.Post, "/api/accounts/logout", bearerToken: sessionToken, cancellationToken: cancellationToken);
+    }
+
+    private async Task<ShardAnswer> FindShardAsync(string shardId, CancellationToken cancellationToken)
+    {
+        return (await ListShardsAsync(cancellationToken)).SingleOrDefault(shard => shard.Id == shardId)
+            ?? throw new SmokeException($"Shard '{shardId}' is missing from the Shard list.");
     }
 
     // Registering and logging in are limited per client address, and a second run within the same
@@ -141,13 +174,13 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
 
     private async Task<StackResponse> SendCoreAsync(
         HttpMethod method,
-        string path,
+        Uri address,
         object? body,
         string? bearerToken,
         IReadOnlyDictionary<string, string>? headers,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, path);
+        using var request = new HttpRequestMessage(method, address);
         if (body is not null)
         {
             request.Content = JsonContent.Create(body, options: Json);
@@ -168,7 +201,12 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
 
         using var response = await client.SendAsync(request, cancellationToken);
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
-        return new StackResponse(response.StatusCode, text, ReadProblemCode(text), response.Headers.RetryAfter?.Delta);
+        return new StackResponse(
+            response.StatusCode,
+            text,
+            ReadProblemCode(text),
+            response.Headers.RetryAfter?.Delta,
+            response.Headers.Via.Count > 0);
     }
 
     private static StackResponse Succeeded(StackResponse response, string operation)
@@ -207,7 +245,11 @@ public sealed record AuthAnswer(Guid AccountId, string Username, Guid SessionId,
 
 public sealed record CharacterAnswer(Guid Id, string Name);
 
-public sealed record ShardAnswer(string Id, string DisplayName, string WorldId, bool IsOnline, int ActivePlayers, int Capacity);
+public sealed record ShardAnswer(string Id, string DisplayName, string WorldId, bool IsOnline, int ActivePlayers, int Capacity)
+{
+    // Where the group of the Shard answers. ShardGroupAddress reads it.
+    public string? GameServiceAddress { get; init; }
+}
 
 public sealed record EndpointAnswer(
     string WorkerId,

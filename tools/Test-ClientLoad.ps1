@@ -50,6 +50,7 @@ if ($env:COMPOSE_PROJECT_NAME -cne "benchmark-$BenchmarkId" -or (Test-Path -Lite
 
 $projectPath = Join-Path $repositoryRoot "src\Client"
 $playerExe = Join-Path $projectPath "Builds\local-release-crowd\MMORPG.exe"
+$directoryServiceExe = Join-Path $repositoryRoot "src\Server\DirectoryService\bin\Release\net10.0\Mmorpg.DirectoryService.exe"
 $gameServiceExe = Join-Path $repositoryRoot "src\Server\GameService\bin\Release\net10.0\Mmorpg.GameService.exe"
 $workerExe = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Release\net10.0\Mmorpg.SimulationWorker.exe"
 $botsExe = Join-Path $repositoryRoot "tools\ActiveSimulationBots\bin\Release\net10.0\Mmorpg.Tools.ActiveSimulationBots.exe"
@@ -78,6 +79,7 @@ function Get-PlayerFailure {
 
 $exitCode = 2
 $containersStarted = $false
+$directoryService = $null
 $gameService = $null
 $worker = $null
 $botProcess = $null
@@ -122,6 +124,9 @@ try {
 
     Assert-LoadRequested $runFolder $owner
     $monitor = Start-LoadMonitor (Join-Path $runFolder "load.csv") $projectPath
+    $directoryService = Start-StackProcess "directory-service" $directoryServiceExe @() (ConvertTo-Hashtable $loadPlan.directoryServiceEnvironment) $runFolder $repositoryRoot
+    Wait-Until { Test-HttpReady "$($loadPlan.directoryServiceUrl)/health/ready" } "DirectoryService readiness" $directoryService (Join-Path $runFolder "directory-service.log") $ReadyTimeoutSeconds $runFolder
+
     $gameEnvironment = ConvertTo-Hashtable $loadPlan.gameServiceEnvironment
     $gameEnvironment["DevelopmentSimulationBots__Enabled"] = "true"
     $gameEnvironment["ACTIVE_SIMULATION_BOTS_SECRET"] = $botSecret
@@ -131,7 +136,7 @@ try {
     $workerEnvironment = ConvertTo-Hashtable $loadPlan.workerEnvironment
     $workerLog = Join-Path $runFolder "simulation-worker.log"
     $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
-    Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
+    Wait-Until { Test-ShardOnline $loadPlan.directoryServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
 
     Assert-LoadRequested $runFolder $owner
     $botSettings = Get-CrowdBotSettings $(if ($route) { "Route" } else { "Standing" }) $Bots
@@ -140,7 +145,7 @@ try {
     $botArguments = @("--ActiveSimulationBots:AuthorityUrl", $loadPlan.gameServiceUrl, "--ActiveSimulationBots:ShardId", $loadPlan.shardId) +
         @(ConvertTo-BotArguments $botSettings)
     $botProcess = Start-StackProcess "bots" $botsExe $botArguments @{ ACTIVE_SIMULATION_BOTS_SECRET = $botSecret } $runFolder $repositoryRoot
-    $services = [ordered]@{ SimulationWorker = $worker; GameService = $gameService }
+    $services = [ordered]@{ SimulationWorker = $worker; GameService = $gameService; DirectoryService = $directoryService }
     Wait-Until {
         Assert-ServicesAlive $runFolder $services "while the bots joined"
         (Get-BotStatus $botsLog).Joined -ge $Bots
@@ -226,6 +231,7 @@ finally {
         { Stop-StackProcess $botProcess "ActiveSimulationBots" },
         { Stop-StackProcess $worker "SimulationWorker" },
         { Stop-StackProcess $gameService "GameService" },
+        { Stop-StackProcess $directoryService "DirectoryService" },
         { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },
         { if ($containersStarted) { Save-ContainerLog "redis" (Join-Path $runFolder "redis.log") } },
         {

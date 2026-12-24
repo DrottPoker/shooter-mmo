@@ -1,12 +1,13 @@
 using System.Diagnostics;
 using System.Net;
+using Mmorpg.Tools.SimulationBotClient;
 
 namespace Mmorpg.Tools.DeploySmokeTest;
 
-// Watches /health/ready through the proxy while GameService stops, to see what a proxy and its
-// clients see: ready first, then the status stopping with a 503 while GameService still serves,
-// and then nothing that answers as GameService, because the proxy took it out of rotation. It
-// prints WATCHING after the first ready answer, so the caller knows when to stop GameService, and
+// Watches /health/ready of one service through the proxy while its last process stops, to see what a
+// proxy and its clients see: ready first, then the status stopping with a 503 while the service still
+// serves, and then nothing that answers as the service, because the proxy took it out of rotation. It
+// prints WATCHING after the first ready answer, so the caller knows when to stop the service, and
 // ends when the proxy no longer reaches it.
 public sealed class ReadyWatcher(SmokeOptions options, StackApi api, SmokeReport report, TextWriter output)
 {
@@ -26,6 +27,11 @@ public sealed class ReadyWatcher(SmokeOptions options, StackApi api, SmokeReport
 
     private async Task WatchAsync(CancellationToken cancellationToken)
     {
+        var address = ShardGroupAddress.At(
+            options.Service == SmokeOptions.DirectoryService
+                ? api.DirectoryAddress
+                : await api.FindGroupAsync(options.ShardId, cancellationToken),
+            "/health/ready");
         var started = Stopwatch.GetTimestamp();
         var deadline = started + (long)(options.Timeout.TotalSeconds * Stopwatch.Frequency);
         long? firstReady = null;
@@ -36,7 +42,7 @@ public sealed class ReadyWatcher(SmokeOptions options, StackApi api, SmokeReport
 
         while (Stopwatch.GetTimestamp() < deadline && gone is null)
         {
-            var seen = await ProbeAsync(cancellationToken);
+            var seen = await ProbeAsync(address, cancellationToken);
             var now = Stopwatch.GetTimestamp();
             switch (seen)
             {
@@ -55,7 +61,7 @@ public sealed class ReadyWatcher(SmokeOptions options, StackApi api, SmokeReport
                     lastStopping = now;
                     break;
                 default:
-                    // Nothing that is GameService answers: the proxy has no upstream left, or the
+                    // Nothing that is the service answers: the proxy has no upstream left, or the
                     // connection failed. Before the stop this is not the end, only not yet started.
                     if (firstStopping is not null)
                     {
@@ -71,26 +77,33 @@ public sealed class ReadyWatcher(SmokeOptions options, StackApi api, SmokeReport
         report.Check(
             "ready before the stop",
             firstReady is not null,
-            firstReady is null ? "GameService never answered ready" : "GameService answered ready through the proxy");
+            firstReady is null
+                ? $"{options.Service} never answered ready"
+                : $"{options.Service} answered ready through the proxy");
         report.Check(
             "unready first",
             firstStopping is not null,
             firstStopping is null
-                ? "GameService never answered 503 stopping"
-                : $"GameService answered 503 stopping for {Seconds(firstStopping.Value, lastStopping!.Value):0.0} s while it still served");
+                ? $"{options.Service} never answered 503 stopping"
+                : $"{options.Service} answered 503 stopping for {Seconds(firstStopping.Value, lastStopping!.Value):0.0} s while it still served");
         report.Check(
             "out of rotation after it was unready",
             gone is not null && firstStopping is not null && gone > firstStopping,
             gone is null
-                ? "GameService still answered when the time ran out"
-                : $"the proxy stopped sending requests to GameService {Seconds(firstStopping!.Value, gone.Value):0.0} s after the first 503 stopping");
+                ? $"{options.Service} still answered when the time ran out"
+                : $"the proxy stopped sending requests to {options.Service} {Seconds(firstStopping!.Value, gone.Value):0.0} s after the first 503 stopping");
     }
 
-    private async Task<Seen> ProbeAsync(CancellationToken cancellationToken)
+    private async Task<Seen> ProbeAsync(Uri address, CancellationToken cancellationToken)
     {
         try
         {
-            var response = await api.SendAsync(HttpMethod.Get, "/health/ready", cancellationToken: cancellationToken);
+            var response = await api.SendAsync(HttpMethod.Get, address, cancellationToken: cancellationToken);
+            if (StackJson.Text(response.Body, "service") != options.Service)
+            {
+                return Seen.Other;
+            }
+
             var status = StackJson.Text(response.Body, "status");
             if (response.Status == HttpStatusCode.OK && status == "ready")
             {

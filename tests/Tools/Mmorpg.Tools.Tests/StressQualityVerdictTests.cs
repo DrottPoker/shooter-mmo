@@ -1010,7 +1010,7 @@ public sealed class StressQualityVerdictTests
             RunEnd,
             70,
             new StressRunConfiguration(
-                "full-stack", "mixed-gameplay", "http://127.0.0.1:5500/", "127.0.0.1", 27025, "worker", "fleet", "node",
+                "full-stack", "mixed-gameplay", "http://127.0.0.1:5520/", "127.0.0.1", 27025, "worker", "fleet", "node",
                 "local-shard-2", "development-world-1", 10, 1, 10, 0, 5, 40, 3, 4, 1337),
             null,
             null,
@@ -1331,6 +1331,7 @@ public sealed class StressQualityVerdictTests
                     [
                         new StressMemoryTrend("worker", 660, 200, [100, 100, 110, 120, 140]),
                         new StressMemoryTrend("gameService", 660, 0, [200, 200, 200, 200, 200]),
+                        new StressMemoryTrend("directoryService", 660, 0, [150, 150, 150, 150, 150]),
                         new StressMemoryTrend("generator", 660, 0, [300, 300, 300, 300, 300], 0, [150, 150, 150, 150, 150])
                     ])
             },

@@ -1,6 +1,6 @@
-# The TLS proxy of the production-like stack. It ends TLS for GameService with a certificate that
+# The TLS proxy of the production-like stack. It ends TLS for the services with a certificate that
 # Caddy's own local certificate authority issues for localhost, so the stack needs no manual
-# step, and it forwards to the GameService processes over the private edge network. docs/DEPLOYMENT.md
+# step, and it forwards to their processes over the private edge network. docs/DEPLOYMENT.md
 # describes the stack and what changes for a real host name and certificate.
 {
 	# The admin API listens on the container's loopback only, where the health check reads it.
@@ -23,18 +23,9 @@
 	}
 }
 
-localhost:8443 {
-	tls internal
-
-	# GameService limits request bodies itself; the proxy refuses a large one earlier.
-	request_body {
-		max_size 1MB
-	}
-
-	respond /internal/* 404
-	reverse_proxy /social social-service:8080
-
-	reverse_proxy game-service:8080 game-service-2:8080 {
+# How DirectoryService and GameService are reached, each with all of its processes.
+(service) {
+	reverse_proxy {args[:]} {
 		# One client's requests go to the same process while it answers, so the rate limits that
 		# each process counts for itself hold for a client as they do with one process.
 		lb_policy client_ip_hash
@@ -51,9 +42,9 @@ localhost:8443 {
 
 		# A proxy that is not behind another one sets X-Forwarded-For to the address it saw
 		# and replaces whatever the client wrote, and sets X-Forwarded-Proto and
-		# X-Forwarded-Host. GameService trusts exactly this proxy, as Http:TrustedProxies says.
+		# X-Forwarded-Host. The services trust exactly this proxy, as Http:TrustedProxies says.
 
-		# GameService answers 503 from the stop signal on, so a stopping instance leaves
+		# A service answers 503 from the stop signal on, so a stopping instance leaves
 		# rotation within one interval; its drain is longer than the interval.
 		health_uri /health/ready
 		health_interval 3s
@@ -63,6 +54,43 @@ localhost:8443 {
 		transport http {
 			dial_timeout 1s
 			response_header_timeout 30s
+		}
+	}
+}
+
+localhost:8443 {
+	tls internal
+
+	# The services limit request bodies themselves; the proxy refuses a large one earlier.
+	request_body {
+		max_size 1MB
+	}
+
+	# What only the services say to each other. Caddy compares the decoded path without doubled
+	# slashes, so no way of writing it gets past.
+	@internal path /internal /internal/*
+
+	# A route keeps the order in which it is written.
+	route {
+		respond @internal 404
+
+		# The Shard Group group-1. Its processes do not know the prefix, so it is taken off, and
+		# what is left is checked again.
+		handle /groups/group-1/* {
+			route {
+				uri strip_prefix /groups/group-1
+				respond @internal 404
+				import service game-service:8080 game-service-2:8080
+			}
+		}
+
+		handle /social {
+			reverse_proxy social-service:8080
+		}
+
+		# Everything else belongs to the directory.
+		handle {
+			import service directory-service:8080 directory-service-2:8080
 		}
 	}
 

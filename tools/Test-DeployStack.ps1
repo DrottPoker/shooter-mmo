@@ -4,15 +4,17 @@
 #
 # The player path is tools/DeploySmokeTest, built on the bot client library. Through the TLS
 # proxy, trusting the proxy's own certificate authority explicitly, it registers accounts, logs in,
-# creates characters, lists the Shards, joins, moves for half a minute over UDP, leaves, and logs
-# out; it checks /health/ready, that a forged X-Forwarded-For is limited as the real client, that
-# the worker's routes refuse a wrong secret, and that the Development routes are absent. Then the
-# `audit` command of the GameService image must find the economy of what the players did
-# consistent.
+# creates characters, lists the Shards, asks the Shard's group for items and content, joins, moves for
+# half a minute over UDP, leaves, and logs out; it checks /health/ready of both services, that a
+# forged X-Forwarded-For is limited as the real client, that the worker's routes refuse a wrong
+# secret, that the calls between the services are not reachable from outside, and that the
+# Development routes are absent. Then the `audit` command of the GameService image must find the
+# economy of what the players did consistent, and `opening-check --audit` of the DirectoryService
+# image must find that both databases tell the same.
 #
-# Then one GameService process at a time goes away while a player stays in the world and another one
-# asks for lists without a pause: the first process is replaced in order, and the second is killed
-# and started again. Every question must be answered, and the player in the world notices nothing.
+# Then one process of DirectoryService and of GameService at a time goes away while a player stays in
+# the world and another one asks both services without a pause: each is stopped in order, and killed.
+# Every question must be answered, and the player in the world notices nothing.
 #
 # The player who stays in the world through the stop sees what the stop does:
 #
@@ -20,7 +22,7 @@
 #      and the player is told server_shutdown.
 #   2. The second GameService process stops, and then the last one while the proxy is up: readiness
 #      turns to 503 stopping first and the proxy takes it out of rotation, then it stops within its
-#      grace period.
+#      grace period. The two DirectoryService processes follow in the same way.
 #   3. Everything else stops, every container ended with exit code 0, and no service logged an
 #      error.
 #
@@ -42,8 +44,8 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
 
-$services = @("postgres", "redis", "migrate", "social-init", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
-$dotnetServices = @("migrate", "game-service", "game-service-2", "social-service", "simulation-worker")
+$services = @($script:DeploySetupJobs) + @($script:DeployLongRunningServices)
+$dotnetServices = @($services | Where-Object { $_ -notin @("postgres", "redis", "proxy", "directory-init", "social-init") })
 $workerId = "deploy-worker-1"
 
 if (-not $ResultsDirectory) {
@@ -136,7 +138,7 @@ function Get-ServiceLog([string]$Service) {
 # The lines of a log that mean an error: the console logger's fail and crit levels for the .NET
 # services; the error level of Caddy's own log, without its access log, which records every 5xx
 # answer, and without the one error that the stop provokes on purpose, the proxy's own answer
-# "no upstreams available" to the watcher after it took GameService out of rotation; and
+# "no upstreams available" to the watcher after it took a service out of rotation; and
 # PostgreSQL's ERROR, FATAL, and PANIC.
 function Get-ErrorLines([string]$Service) {
     $lines = @((Get-ServiceLog $Service) -split "`n" | Where-Object { $_ })
@@ -225,18 +227,31 @@ try {
     $consistent = (($audit.Lines -join "`n").Contains("The economy is consistent."))
     Add-Result "economy audit" ($audit.ExitCode -eq 0 -and $consistent) "audit through the GameService image exited with code $($audit.ExitCode)$(if ($consistent) { ' and found the economy consistent' } else { ' without finding the economy consistent' })"
 
+    # What both databases say about the same characters, plays and logins. A group reports the end of
+    # a play within seconds, so a difference right after the play gets a little time to go.
+    Write-DeployStep "The audit across both databases."
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        $across = Get-DeployComposeLines @("run", "--rm", "-T", "--no-deps", "directory-migrate", "opening-check", "--audit") -Telemetry:$Telemetry
+        if ($across.ExitCode -eq 0) { break }
+        Start-Sleep -Seconds 5
+    }
+
+    [IO.File]::WriteAllText((Join-Path $ResultsDirectory "opening-check.log"), (($across.Lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    $across.Lines | ForEach-Object { Write-Host "  $_" }
+    Add-Result "both databases agree" ($across.ExitCode -eq 0) "opening-check --audit through the DirectoryService image exited with code $($across.ExitCode)"
+
     if (-not $KeepRunning) {
-        Write-DeployStep "One GameService process at a time goes away."
+        Write-DeployStep "One process of DirectoryService and GameService at a time goes away."
         $stopFile = Join-Path $ResultsDirectory "steady.stop"
         $steady = Start-SmokeProcess "steady" "steady" @("--timeout-seconds", "900", "--stop-file", "`"$stopFile`"")
         $asking = Wait-Marker $steady "ASKING" 90
-        Add-Result "player asking" $asking "a player asks GameService for lists without a pause"
+        Add-Result "player asking" $asking "a player asks both services without a pause"
 
         # The proxy keeps the player on one process and nothing outside says on which, so each of
         # them is both stopped and killed.
         $watch = [Diagnostics.Stopwatch]::StartNew()
         foreach ($way in "stop", "kill") {
-            foreach ($service in "game-service", "game-service-2") {
+            foreach ($service in "directory-service", "directory-service-2", "game-service", "game-service-2") {
                 $watch.Restart()
                 $gone = (Invoke-DeployCompose @($way, $service) -Telemetry:$Telemetry) -eq 0
                 if ($way -eq "kill") { Start-Sleep -Seconds 4 }
@@ -268,21 +283,24 @@ try {
             Add-Result "player told of the stop" ($hold.Process.HasExited -and $hold.Process.ExitCode -eq 0 -and $holdLog.Contains("ENDED server_shutdown")) "the hold player ended with the worker's server_shutdown"
         }
 
-        # 2. The second GameService process, and then the last one, while the proxy is up and a
-        # watcher asks it for readiness.
-        $secondStop = Invoke-DeployCompose @("stop", "game-service-2") -Telemetry:$Telemetry
-        Add-Result "second game service stop" ($secondStop -eq 0) "docker compose stop ended game-service-2"
-        $watcher = Start-SmokeProcess "watch-ready" "watch-ready" @("--timeout-seconds", "120")
-        $watching = Wait-Marker $watcher "WATCHING" 30
-        Add-Result "readiness watched" $watching "the watcher saw GameService ready through the proxy"
-        $watch.Restart()
-        $gameServiceStop = Invoke-DeployCompose @("stop", "game-service") -Telemetry:$Telemetry
-        Add-Result "game service stop" ($gameServiceStop -eq 0 -and $watch.Elapsed.TotalSeconds -lt 45) ("docker compose stop took {0:N1} s, inside its 45 s grace period" -f $watch.Elapsed.TotalSeconds)
-        $null = $watcher.Process.WaitForExit(60000)
-        $watchLog = Read-LogText $watcher.Log
-        $unready = [regex]::Match($watchLog, "unready first: ([^\r\n]*)")
-        $rotation = [regex]::Match($watchLog, "out of rotation after it was unready: ([^\r\n]*)")
-        Add-Result "game service unready first" ($watcher.Process.HasExited -and $watcher.Process.ExitCode -eq 0) ("$($unready.Groups[1].Value); $($rotation.Groups[1].Value)")
+        # 2. The second process of a service, and then the last one, while the proxy is up and a
+        # watcher asks it for readiness: GameService first, which reports to the directory to the end.
+        foreach ($stopping in @{ Service = "game-service"; Name = "GameService" }, @{ Service = "directory-service"; Name = "DirectoryService" }) {
+            $service = $stopping.Service
+            $secondStop = Invoke-DeployCompose @("stop", "$service-2") -Telemetry:$Telemetry
+            Add-Result "$service-2 stop" ($secondStop -eq 0) "docker compose stop ended $service-2"
+            $watcher = Start-SmokeProcess "watch-ready" "watch-ready-$service" @("--timeout-seconds", "120", "--service", $stopping.Name)
+            $watching = Wait-Marker $watcher "WATCHING" 30
+            Add-Result "$service readiness watched" $watching "the watcher saw $($stopping.Name) ready through the proxy"
+            $watch.Restart()
+            $lastStop = Invoke-DeployCompose @("stop", $service) -Telemetry:$Telemetry
+            Add-Result "$service stop" ($lastStop -eq 0 -and $watch.Elapsed.TotalSeconds -lt 45) ("docker compose stop took {0:N1} s, inside its 45 s grace period" -f $watch.Elapsed.TotalSeconds)
+            $null = $watcher.Process.WaitForExit(60000)
+            $watchLog = Read-LogText $watcher.Log
+            $unready = [regex]::Match($watchLog, "unready first: ([^\r\n]*)")
+            $rotation = [regex]::Match($watchLog, "out of rotation after it was unready: ([^\r\n]*)")
+            Add-Result "$service unready first" ($watcher.Process.HasExited -and $watcher.Process.ExitCode -eq 0) ("$($unready.Groups[1].Value); $($rotation.Groups[1].Value)")
+        }
 
         # 3. The rest, in Compose's order.
         $restStop = Invoke-DeployCompose @("stop") -Telemetry:$Telemetry
@@ -312,6 +330,7 @@ if ($stackStarted -and -not $KeepRunning) {
         $(if ($checkpoint.Success) { "the worker saved $($checkpoint.Groups[1].Value) of $($checkpoint.Groups[2].Value) players in its last checkpoint" } else { "the worker logged no last checkpoint" }))
     Add-Result "worker offline" $workerLog.Contains("was marked offline") "the worker told GameService that it went offline"
     Add-Result "game service drain" (Get-ServiceLog "game-service").Contains("GameService is stopping: readiness reports stopping") "GameService logged that readiness turned to stopping and that it kept serving"
+    Add-Result "directory service drain" (Get-ServiceLog "directory-service").Contains("DirectoryService is stopping: readiness reports stopping") "DirectoryService logged that readiness turned to stopping and that it kept serving"
 
     foreach ($service in $services) {
         $errorLines = @(Get-ErrorLines $service)

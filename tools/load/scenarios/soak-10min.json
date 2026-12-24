@@ -18,6 +18,10 @@
     "Retention__SessionHistory": "00:04:00",
     "Retention__IntervalSeconds": "15"
   },
+  "directoryServiceSettings": {
+    "Retention__SessionHistory": "00:04:00",
+    "Retention__IntervalSeconds": "15"
+  },
   "playing": {
     "roles": {
       "fighter": 40,

@@ -1,6 +1,6 @@
 name: shooter-mmo-observability
 
-# Local monitoring stack for GameService and SimulationWorker. The services export OTLP
+# Local monitoring stack for DirectoryService, GameService and SimulationWorker. They export OTLP
 # to the collector on 127.0.0.1:4317 once Telemetry__OtlpEndpoint is set, and Grafana
 # serves the dashboards on http://127.0.0.1:3000. Usage is in docs/MONITORING.md.
 services:

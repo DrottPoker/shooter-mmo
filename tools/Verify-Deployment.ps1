@@ -6,17 +6,21 @@
 #
 # What it holds the files to:
 #   - every image tag is pinned to a version, so Dependabot has something to update;
-#   - no secret has a default: the Compose file does not render without each of the three;
+#   - no secret has a default: the Compose file does not render without each of them;
 #   - PostgreSQL and Redis publish no port, and every published port binds a chosen address;
-#   - the GameService processes have the same settings, every caller knows all of them, and
-#     PostgreSQL has room for their full connection pools;
-#   - every service has a health check and a restart policy, a read-only root file system, GameService
-#     and the worker a grace period at least 5 seconds longer than their shutdown timeout, which is
-#     30 seconds for GameService and 40 for the worker unless the Compose file sets it, and the
-#     services that run
-#     .NET or the proxy drop every capability;
+#   - the processes of DirectoryService and those of GameService each have the same settings, every
+#     caller knows all of them, and PostgreSQL has room for their full connection pools;
+#   - each service gets its own database and secrets only, and GameService starts without the
+#     directory;
+#   - the proxy sends a request to the right service, and answers 404 for /internal before it
+#     forwards anything, also below the prefix of the Shard Group;
+#   - every service has a health check and a restart policy, a read-only root file system, the two
+#     services and the worker a grace period at least 5 seconds longer than their shutdown timeout,
+#     which is 30 seconds for the services and 40 for the worker unless the Compose file sets it,
+#     and the containers that run .NET or the proxy drop every capability;
 #   - Git ignores the secrets file, and the build context holds no client, art, or tests;
-#   - the generator makes distinct random secrets of enough length and prints none.
+#   - the generator makes distinct random secrets of enough length and prints none, and gives a file
+#     from before what it lacks without changing what it has.
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
@@ -75,6 +79,11 @@ $dummy = @{
     WORKER_1_SECRET = "verify-only-worker-value"
     SOCIAL_SERVICE_KEY = "verify-only-social-service-value"
     SOCIAL_DB_PASSWORD = "verify-only-social-database-value"
+    DIRECTORY_DB_PASSWORD = "verify-only-directory-database-value"
+    GROUP_1_SECRET = "verify-only-shard-group-value"
+}
+if ((($dummy.Keys | Sort-Object) -join ",") -ne (($script:DeploySecretNames | Sort-Object) -join ",")) {
+    Add-Problem "The secrets of DeployStackCommon.ps1 are not the ones that these checks know."
 }
 
 # The variables of the host must not decide what is rendered: the settings with defaults are unset.
@@ -106,16 +115,23 @@ else {
     }
 
     $names = @($config.services.PSObject.Properties | ForEach-Object { $_.Name })
+    $directoryServices = @($names | Where-Object { $_ -match '^directory-service(-\d+)?$' } | Sort-Object)
     $gameServices = @($names | Where-Object { $_ -match '^game-service(-\d+)?$' } | Sort-Object)
-    foreach ($service in @("postgres", "redis", "migrate", "game-service", "game-service-2", "social-init", "social-service", "simulation-worker", "proxy")) {
-        if ($names -notcontains $service) { Add-Problem "The Compose file has no service $service." }
+    $jobs = @("directory-init", "directory-migrate", "migrate", "social-init")
+    $expected = $jobs + @("postgres", "redis", "directory-service", "directory-service-2", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
+    if ((($names | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
+        Add-Problem "The Compose file has the services $($names -join ', '), not $($expected -join ', ')."
+    }
+
+    if (((@($script:DeployLongRunningServices) + $script:DeploySetupJobs | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
+        Add-Problem "DeployStackCommon.ps1 does not wait for exactly the services of the Compose file."
     }
 
     foreach ($name in $names) {
         $service = $config.services.$name
-        $longRunning = $name -notin @("migrate", "social-init")
+        $longRunning = $name -notin $jobs
         $ports = @($service.ports | Where-Object { $_ })
-        if ($name -in (@("postgres", "redis", "migrate", "social-init", "social-service") + $gameServices) -and $ports.Count -gt 0) {
+        if ($name -notin @("simulation-worker", "proxy") -and $ports.Count -gt 0) {
             Add-Problem "$name publishes a port; it is reachable inside the stack only."
         }
 
@@ -137,7 +153,7 @@ else {
         }
 
         if ($service.read_only -ne $true) { Add-Problem "$name has a writable root file system." }
-        if ($name -in (@("social-service", "simulation-worker", "migrate", "proxy") + $gameServices) -and ($service.cap_drop -notcontains "ALL")) {
+        if ($name -notin @("postgres", "redis") -and ($service.cap_drop -notcontains "ALL")) {
             Add-Problem "$name does not drop its capabilities."
         }
 
@@ -145,10 +161,11 @@ else {
         # default of the service, which docs/SERVICE_FEATURES.md lists. The runtime must wait for the
         # whole orderly stop and then some, or it kills the process while it still saves its players.
         $shutdowns = @{
+            "directory-service" = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
             "game-service"      = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
             "simulation-worker" = @{ Key = "SimulationWorker__ShutdownTimeoutSeconds"; Default = 40 }
         }
-        $kind = $name -replace '^game-service-\d+$', 'game-service'
+        $kind = $name -replace '-\d+$', ''
         if ($shutdowns.ContainsKey($kind)) {
             $grace = [string]$service.stop_grace_period
             # Compose renders a duration as 45s, 1m0s, or 2m30s.
@@ -164,60 +181,135 @@ else {
         }
     }
 
-    # What GameService and its job need outside Development, from the rendered environment.
-    foreach ($name in ($gameServices + "migrate")) {
-        $environmentOfService = $config.services.$name.environment
-        if ($environmentOfService.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "$name does not run in the Production environment." }
-        foreach ($required in @("AllowedHosts", "Http__TrustedProxies", "ConnectionStrings__Postgres", "ConnectionStrings__Redis")) {
-            if (-not $environmentOfService.$required) { Add-Problem "$name sets no $required." }
+    # What each service and its job need outside Development, from the rendered environment, and what
+    # belongs to the other one: Redis, the social key and the accounts are the directory's.
+    $group = "group-1"
+    $services = @(
+        @{
+            Name     = "DirectoryService"
+            Members  = $directoryServices
+            Job      = "directory-migrate"
+            Required = @{
+                "ConnectionStrings__Directory"               = "*Database=shooter_directory;Username=shooter_directory;Password=$($dummy.DIRECTORY_DB_PASSWORD);*"
+                "ConnectionStrings__Redis"                   = "*password=$($dummy.REDIS_PASSWORD)"
+                "Social__ServiceKey"                         = $dummy.SOCIAL_SERVICE_KEY
+                "ServiceAuthentication__ShardGroups__$group" = $dummy.GROUP_1_SECRET
+                "ShardGroups__${group}__ServiceAddresses"    = "*"
+                "ShardGroups__${group}__PublicAddress"       = "/groups/$group"
+            }
+            Foreign  = @("ConnectionStrings__Postgres", "Directory__Secret", "SIMULATION_WORKER_SERVICE_SECRET")
+        }
+        @{
+            Name     = "GameService"
+            Members  = $gameServices
+            Job      = "migrate"
+            Required = @{
+                "ConnectionStrings__Postgres" = "*Database=shooter_mmo;Username=shooter_mmo;Password=$($dummy.POSTGRES_PASSWORD);*"
+                "Directory__ServiceAddresses" = "*"
+                "Directory__Secret"           = $dummy.GROUP_1_SECRET
+            }
+            Foreign  = @("ConnectionStrings__Directory", "ConnectionStrings__Redis", "Social__ServiceKey", "ServiceAuthentication__ShardGroups__$group", "SIMULATION_WORKER_SERVICE_SECRET")
+        }
+    )
+    $needed = 24 + 10
+    foreach ($entry in $services) {
+        foreach ($name in ($entry.Members + $entry.Job)) {
+            $values = $config.services.$name.environment
+            if ($values.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "$name does not run in the Production environment." }
+            foreach ($required in @("AllowedHosts", "Http__TrustedProxies")) {
+                if (-not $values.$required) { Add-Problem "$name sets no $required." }
+            }
+
+            if ("$($values.AllowedHosts)" -match '\*|0\.0\.0\.0|\[::\]') { Add-Problem "$name allows any host." }
+            foreach ($key in $entry.Required.Keys) {
+                if (-not $values.$key -or "$($values.$key)" -notlike $entry.Required[$key]) { Add-Problem "$name does not have the $key that belongs to it." }
+            }
+
+            foreach ($key in $entry.Foreign) {
+                if ($values.PSObject.Properties.Name -contains $key) { Add-Problem "$name has $key, which is not $($entry.Name)'s in this stack." }
+            }
         }
 
-        if ("$($environmentOfService.AllowedHosts)" -match '\*|0\.0\.0\.0|\[::\]') { Add-Problem "$name allows any host." }
-        if ("$($environmentOfService.ConnectionStrings__Postgres)" -notlike "*Password=$($dummy.POSTGRES_PASSWORD)*") { Add-Problem "$name's PostgreSQL password does not come from POSTGRES_PASSWORD." }
-        if ("$($environmentOfService.ConnectionStrings__Redis)" -notlike "*password=$($dummy.REDIS_PASSWORD)") { Add-Problem "$name's Redis password does not come from REDIS_PASSWORD." }
-        if ($environmentOfService.PSObject.Properties.Name -contains "SIMULATION_WORKER_SERVICE_SECRET") { Add-Problem "$name sets the shared worker secret, which only Development accepts." }
+        # Any process answers any call, so they share every setting: the databases, Redis and its key
+        # prefix, the secrets, the time limits. Only the name that telemetry tells them apart by may differ.
+        $settings = @($entry.Members | ForEach-Object {
+                $values = $config.services.$_.environment
+                ($values.PSObject.Properties | Where-Object { $_.Name -ne "Telemetry__ServiceInstanceId" } | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
+            } | Select-Object -Unique)
+        if ($settings.Count -ne 1) { Add-Problem "The $($entry.Name) processes do not have the same settings." }
+
+        $values = $config.services.($entry.Members[0]).environment
+        $allowed = "$($values.AllowedHosts)" -split ";"
+        foreach ($name in $entry.Members) {
+            if ($allowed -notcontains $name) { Add-Problem "AllowedHosts does not hold $name, so $($entry.Name) refuses the calls that name it." }
+        }
+
+        # Every process may fill its pool. The rest is the 24 of SocialService's pool, and 10 for
+        # an operator's commands and the connections that PostgreSQL keeps for its superuser.
+        $poolSetting = $values.PSObject.Properties["Database__MaximumPoolSize"]
+        $needed += $entry.Members.Count * $(if ($poolSetting) { [int]"$($poolSetting.Value)" } else { 64 })
     }
 
-    # Any process answers any call, so they share every setting: Redis and its key prefix, the
-    # secrets, the time limits. Only the name that telemetry tells them apart by may differ.
-    $settings = @($gameServices | ForEach-Object {
-            $values = $config.services.$_.environment
-            ($values.PSObject.Properties | Where-Object { $_.Name -ne "Telemetry__ServiceInstanceId" } | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
-        } | Select-Object -Unique)
-    if ($settings.Count -ne 1) { Add-Problem "The GameService processes do not have the same settings." }
-
-    # The names that a caller holds are all of them, and each is a host that GameService accepts.
-    $expectedAddresses = ($gameServices | ForEach-Object { "http://${_}:8080" }) -join ";"
-    $callers = @{
-        "simulation-worker" = "SimulationWorker__GameServiceBaseUrl"
-        "social-service"    = "Social__GameServiceBaseUrl"
-    }
-    foreach ($caller in $callers.Keys) {
-        $addresses = "$($config.services.$caller.environment.($callers[$caller]))"
-        if ($addresses -ne $expectedAddresses) { Add-Problem "$caller calls '$addresses', not every GameService process ($expectedAddresses)." }
-    }
-
-    $allowed = "$($config.services.'game-service'.environment.AllowedHosts)" -split ";"
-    $upstreams = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $repositoryRoot "deploy/Caddyfile") -Raw), '(?m)^\s*reverse_proxy\s+(game-service[^{\r\n]*)') |
-            ForEach-Object { $_.Groups[1].Value.Trim() })
-    if (($upstreams -join "|") -ne (($gameServices | ForEach-Object { "${_}:8080" }) -join " ")) { Add-Problem "The proxy forwards to '$($upstreams -join '|')', not to every GameService process." }
-    foreach ($name in $gameServices) {
-        if ($allowed -notcontains $name) { Add-Problem "AllowedHosts does not hold $name, so GameService refuses the calls that name it." }
-    }
-
-    # Every process may fill its pool. The rest is the 24 of SocialService's pool, and 10 for
-    # migrate, audit, and the connections that PostgreSQL keeps for its superuser.
-    $poolSetting = $config.services.'game-service'.environment.PSObject.Properties["Database__MaximumPoolSize"]
-    $pool = if ($poolSetting) { [int]"$($poolSetting.Value)" } else { 64 }
-    $needed = ($gameServices.Count * $pool) + 24 + 10
     $maximum = if (($config.services.postgres.command -join " ") -match 'max_connections=(\d+)') { [int]$Matches[1] } else { 100 }
-    if ($maximum -lt $needed) { Add-Problem "PostgreSQL allows $maximum connections, and $($gameServices.Count) GameService processes, SocialService, and an operator may need $needed." }
+    if ($maximum -lt $needed) { Add-Problem "PostgreSQL allows $maximum connections, and DirectoryService, GameService, SocialService, and an operator may need $needed." }
+
+    # The import is the only thing that reads both databases, and it runs as the directory's job.
+    foreach ($name in $names) {
+        $values = $config.services.$name.environment
+        if ($name -ne "directory-migrate" -and $values -and $values.PSObject.Properties.Name -contains "Import__GameDatabase") { Add-Problem "$name has the game database of the import, which only directory-migrate needs." }
+    }
+    if ("$($config.services.'directory-migrate'.environment.Import__GameDatabase)" -notlike $services[1].Required["ConnectionStrings__Postgres"]) { Add-Problem "directory-migrate cannot import, because it does not have the game's database." }
+
+    # A group starts and plays on while the directory is down.
+    foreach ($name in ($gameServices + "migrate")) {
+        $waitsFor = @($config.services.$name.depends_on.PSObject.Properties.Name | Where-Object { $_ -like "directory-*" -or $_ -eq "redis" })
+        if ($waitsFor.Count -gt 0) { Add-Problem "$name waits for $($waitsFor -join ', '), and a Shard Group must start without the directory." }
+    }
+
+    # The addresses that a caller holds are those of every process.
+    $callers = @(
+        @{ Caller = "simulation-worker"; Key = "SimulationWorker__GameServiceBaseUrl"; Members = $gameServices }
+        @{ Caller = "directory-service"; Key = "ShardGroups__${group}__ServiceAddresses"; Members = $gameServices }
+        @{ Caller = "game-service"; Key = "Directory__ServiceAddresses"; Members = $directoryServices }
+        @{ Caller = "social-service"; Key = "Social__DirectoryServiceBaseUrl"; Members = $directoryServices }
+    )
+    foreach ($entry in $callers) {
+        $expectedAddresses = ($entry.Members | ForEach-Object { "http://${_}:8080" }) -join ";"
+        $addresses = "$($config.services.($entry.Caller).environment.($entry.Key))"
+        if ($addresses -ne $expectedAddresses) { Add-Problem "$($entry.Caller) calls '$addresses', not every process ($expectedAddresses)." }
+    }
+
+    # The routes of the proxy, line by line without comments. The smoke test asks the running proxy.
+    $caddyfile = (@(Get-Content -LiteralPath (Join-Path $repositoryRoot "deploy/Caddyfile") | ForEach-Object { ($_ -replace '(^|\s)#.*$', '').Trim() } | Where-Object { $_ }) -join "`n")
+    $directoryUpstreams = ($directoryServices | ForEach-Object { "${_}:8080" }) -join " "
+    $gameUpstreams = ($gameServices | ForEach-Object { "${_}:8080" }) -join " "
+    $routes = @(
+        "@internal path /internal /internal/*"
+        "route {"
+        "respond @internal 404"
+        "handle /groups/$group/* {"
+        "route {"
+        "uri strip_prefix /groups/$group"
+        "respond @internal 404"
+        "import service $gameUpstreams"
+        "}"
+        "}"
+        "handle /social {"
+        "reverse_proxy social-service:8080"
+        "}"
+        "handle {"
+        "import service $directoryUpstreams"
+        "}"
+        "}"
+    ) -join "`n"
+    if (-not $caddyfile.Contains($routes)) { Add-Problem "The routes of deploy/Caddyfile are not the checked ones: 404 for /internal before anything is forwarded, the group's requests without their prefix and checked again to every GameService, and the rest to every DirectoryService." }
+    if ([regex]::Matches($caddyfile, '(?m)^(reverse_proxy|import|php_fastcgi)\s').Count -ne 4) { Add-Problem "deploy/Caddyfile forwards somewhere outside its checked routes." }
+    if (-not $caddyfile.Contains("(service) {`nreverse_proxy {args[:]} {")) { Add-Problem "The two services must share the proxy's policy, retries, health check and timeouts." }
 
     $social = $config.services.'social-service'.environment
     if ($social.Social__ServiceKey -ne $dummy.SOCIAL_SERVICE_KEY -or
-        $config.services.'game-service'.environment.Social__ServiceKey -ne $dummy.SOCIAL_SERVICE_KEY -or
         $social.ConnectionStrings__Social -notlike "*Username=shooter_social;Password=$($dummy.SOCIAL_DB_PASSWORD);*" -or
-        $social.ConnectionStrings__Postgres -or $social.SimulationWorker__GameServiceSecret) {
+        $social.ConnectionStrings__Postgres -or $social.ConnectionStrings__Directory -or $social.SimulationWorker__GameServiceSecret) {
         Add-Problem "SocialService must use its own service key and database login."
     }
 
@@ -230,13 +322,16 @@ else {
     if (-not $worker.SimulationWorker__HealthFilePath) { Add-Problem "The worker has no health file for its health check." }
     if ($worker.SimulationWorker__AdvertisedHost -in @("0.0.0.0", "::", "")) { Add-Problem "The worker advertises a wildcard address." }
 
-    # The trusted proxies are exactly the edge network, which only the proxy and the GameService
-    # processes join.
+    # The trusted proxies are exactly the edge network, which only the proxy and the processes of
+    # the two services join.
     $edge = $config.networks.edge
-    $trusted = $config.services.'game-service'.environment.Http__TrustedProxies
-    if ($edge.ipam.config[0].subnet -ne $trusted) { Add-Problem "Http:TrustedProxies is '$trusted', not the edge network $($edge.ipam.config[0].subnet)." }
+    foreach ($name in ($directoryServices + $gameServices)) {
+        $trusted = $config.services.$name.environment.Http__TrustedProxies
+        if ($edge.ipam.config[0].subnet -ne $trusted) { Add-Problem "Http:TrustedProxies of $name is '$trusted', not the edge network $($edge.ipam.config[0].subnet)." }
+    }
+
     $edgeMembers = @($names | Where-Object { $config.services.$_.networks.PSObject.Properties.Name -contains "edge" })
-    if ((($edgeMembers | Sort-Object) -join ",") -ne ((($gameServices + "proxy") | Sort-Object) -join ",")) { Add-Problem "The edge network holds $($edgeMembers -join ', '), not only the proxy and GameService." }
+    if ((($edgeMembers | Sort-Object) -join ",") -ne ((($directoryServices + $gameServices + "proxy") | Sort-Object) -join ",")) { Add-Problem "The edge network holds $($edgeMembers -join ', '), not only the proxy, DirectoryService and GameService." }
     if ($edge.internal -ne $true -or $config.networks.backend.internal -ne $true) { Add-Problem "The edge and backend networks must be internal." }
 }
 
@@ -253,11 +348,12 @@ foreach ($line in $dockerfile) {
     }
 }
 
-foreach ($target in @("game-service", "social-service", "simulation-worker")) {
+$targets = @("directory-service", "game-service", "social-service", "simulation-worker")
+foreach ($target in $targets) {
     if (-not ($dockerfile | Where-Object { $_ -match "^\s*FROM\s+\S+\s+AS\s+$target\s*$" })) { Add-Problem "The Dockerfile has no target $target." }
 }
 
-if (@($dockerfile | Where-Object { $_ -match '^\s*USER\s+' }).Count -lt 3) { Add-Problem "All runtime stages must set USER, so no service runs as root." }
+if (@($dockerfile | Where-Object { $_ -match '^\s*USER\s+' }).Count -lt $targets.Count) { Add-Problem "All runtime stages must set USER, so no service runs as root." }
 if (@($dockerfile | Where-Object { $_ -match 'dotnet restore .*--locked-mode' }).Count -eq 0) { Add-Problem "The Dockerfile must restore with --locked-mode." }
 
 Write-Host "== Build context"
@@ -279,7 +375,7 @@ try {
         if ($line -match '^([A-Z0-9_]+)=(.*)$') { $values[$Matches[1]] = $Matches[2] }
     }
 
-    foreach ($name in @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET", "SOCIAL_SERVICE_KEY", "SOCIAL_DB_PASSWORD")) {
+    foreach ($name in $dummy.Keys) {
         if (-not $values.ContainsKey($name)) { Add-Problem "The secret generator does not write $name."; continue }
         if ($values[$name].Length -lt 32) { Add-Problem "The generated $name is shorter than 32 characters." }
         if ($values[$name] -notmatch '^[0-9a-f]+$') { Add-Problem "The generated $name is not plain hexadecimal, which connection strings need." }
@@ -304,6 +400,25 @@ try {
     finally {
         $env:PROXY_HTTPS_PORT = $savedPort
         $env:WORKER_UDP_PORT = $savedUdp
+    }
+}
+finally {
+    Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue
+}
+
+# A file from before SocialService and DirectoryService keeps what it has and gets what it lacks,
+# once. The passwords of a live volume are in it.
+try {
+    [IO.File]::WriteAllText($temporary, "POSTGRES_PASSWORD=kept-1`nREDIS_PASSWORD=kept-2`nWORKER_1_SECRET=kept-3`nSOCIAL_DB_PASSWORD=kept-4")
+    $output = @(Add-DeployMissingSecrets)
+    $first = [IO.File]::ReadAllText($temporary)
+    Add-DeployMissingSecrets
+    if ([IO.File]::ReadAllText($temporary) -cne $first) { Add-Problem "A second start changes an environment file that has every secret." }
+    if ($output.Count -gt 0) { Add-Problem "Adding the missing secrets prints something." }
+    $kept = @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET", "SOCIAL_DB_PASSWORD" | ForEach-Object { Get-DeployEnvFileValue $_ }) -join ","
+    if ($kept -cne "kept-1,kept-2,kept-3,kept-4") { Add-Problem "Adding the missing secrets changes one that the file has." }
+    foreach ($name in @("SOCIAL_SERVICE_KEY", "DIRECTORY_DB_PASSWORD", "GROUP_1_SECRET")) {
+        if ("$(Get-DeployEnvFileValue $name)" -notmatch '^[0-9a-f]{32,}$') { Add-Problem "An environment file from before gets no $name." }
     }
 }
 finally {

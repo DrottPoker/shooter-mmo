@@ -21,6 +21,7 @@ function Get-LocalReleaseVersion($Service, $Process, $Record) {
 # Read the image backing the running container. A newer tag may already exist.
 function Get-DeployVersions([string]$Project) {
     $names = [ordered]@{
+        'directory-service' = 'DirectoryService'; 'directory-service-2' = 'DirectoryService'
         'game-service' = 'GameService'; 'game-service-2' = 'GameService'
         'social-service' = 'SocialService'; 'simulation-worker' = 'SimulationWorker'
     }

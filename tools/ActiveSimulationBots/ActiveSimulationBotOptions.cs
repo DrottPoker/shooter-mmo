@@ -41,7 +41,7 @@ public sealed record ActiveSimulationBotOptions(
             || !authorityUrl.IsLoopback)
         {
             errors.Add($"{SectionName}:AuthorityUrl must be an absolute loopback HTTP URL.");
-            authorityUrl = new Uri("http://127.0.0.1:5000");
+            authorityUrl = new Uri("http://127.0.0.1:5020");
         }
 
         var authoritySecret = section["AuthoritySecret"];

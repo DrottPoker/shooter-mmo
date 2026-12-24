@@ -2,19 +2,23 @@
 function Get-ServerTargets([string]$Path) {
     switch -CaseSensitive -Regex ($Path) {
         '^src/Server/SocialService/' { return 'SocialService' }
+        '^src/Server/(DirectoryService|GameService\.Accounts)/' { return 'DirectoryService' }
+        '^src/Server/GameService\.Accounts\.(Calls|Contracts)/' { return 'DirectoryService GameService' }
         '^src/Server/(SimulationWorker/|Common/Timing/)|^src/Shared/DotNet/GameSimulation/' {
             return 'SimulationWorker'
         }
         '^src/Server/Common/ChatText\.cs$' { return 'SocialService SimulationWorker' }
-        '^src/Server/(GameService\.Platform/|GameService\.Module\.props$|Common/(SocialContracts\.cs$|Networking/(Postgres|Redis)ConnectionString\.cs$))' {
-            return 'GameService SocialService'
+        '^src/Server/Common/SocialContracts\.cs$' { return 'DirectoryService SocialService' }
+        '^src/Server/(GameService\.Platform/|GameService\.Module\.props$|Common/Networking/(Postgres|Redis)ConnectionString\.cs$)' {
+            return 'DirectoryService GameService SocialService'
         }
         '^src/Server/(GameService(\.[^/]+)?/|Common/Progression/)' { return 'GameService' }
-        '^src/Server/(Telemetry/|Common/(Abilities|Characters|Contracts|Items|Quests|Worlds)/|Common/Identity/ScopedGuid\.cs$)|^src/Shared/DotNet/GameProtocol/' {
+        '^src/Server/(Telemetry|Common/Contracts)/' { return 'DirectoryService GameService SimulationWorker' }
+        '^src/Server/Common/((Abilities|Characters|Items|Quests|Worlds)/|Identity/ScopedGuid\.cs$)|^src/Shared/DotNet/GameProtocol/' {
             return 'GameService SimulationWorker'
         }
         '^src/Server/Common/|^src/Shared/DotNet/WorldData/|^deploy/Dockerfile$|^\.dockerignore$' {
-            return 'GameService SocialService SimulationWorker'
+            return 'DirectoryService GameService SocialService SimulationWorker'
         }
     }
 }
@@ -28,14 +32,16 @@ function Get-ReleaseRule([string]$Path) {
         }
         '^src/Server/|^src/Shared/DotNet/|^deploy/|^\.dockerignore$' {
             $targets = Get-ServerTargets $Path
-            if ($Path -ceq 'deploy/provision-social.sql') {
-                return 'Server Database Review', 'Check social database provisioning before deployment', 'SocialService'
+            if ($Path -cmatch '^deploy/provision-(directory|social)\.sql$') {
+                $owner = if ($Matches[1] -ceq 'directory') { 'DirectoryService' } else { 'SocialService' }
+                return 'Server Database Review', "Check $($Matches[1]) database provisioning before deployment", $owner
             }
             if ($Path -cmatch '(Migration[^/]*\.cs|Schema\.cs|\.sql)$') {
                 return 'Server Database', 'Check the migration plan and schema rollout', $targets
             }
             if (!$targets) { return 'Server Review', 'Identify affected services and infrastructure' }
-            if ($Path -cmatch '(Contracts?|Endpoints?|Request|Response|JoinVersionCheck|ContentManifest|GameGateway|SocialSocket)[^/]*\.cs$|^src/Server/GameService\.Content/') {
+            # What DirectoryService and GameService say to each other is a contract between two services.
+            if ($Path -cmatch '(Contracts?|Endpoints?|Request|Response|JoinVersionCheck|ContentManifest|DirectoryGateway|SocialSocket)[^/]*\.cs$|^src/Server/GameService\.(Content|Accounts\.(Calls|Contracts))/') {
                 return 'Server Review', 'Check API compatibility with clients and peer services', $targets
             }
             return 'Server', 'Server code, build or deployment', $targets
@@ -68,7 +74,7 @@ function Get-ReleaseRule([string]$Path) {
             return 'Server Client', 'Check protocol support before rollout', 'GameService SimulationWorker'
         }
         '^src/Shared/WorldData/Runtime/' {
-            return 'Server Client', 'Shared WorldData library', 'GameService SocialService SimulationWorker'
+            return 'Server Client', 'Shared WorldData library', 'DirectoryService GameService SocialService SimulationWorker'
         }
         '^src/Client/.*\.(cs|asmdef|asmref|dll|shader|shadergraph|hlsl|compute)(\.meta)?$' {
             return 'Client', 'Player code or shader'
@@ -82,7 +88,7 @@ function Get-ReleaseRule([string]$Path) {
         '^src/Client/' {
             return 'Client', 'Unity player, scenes, packages or build settings'
         }
-        '^(tools/|art/|observability/|docker-compose\..*yml$|\.(editorconfig|gitignore|mcp\.json|env\.example)$)' {
+        '^(tools/|art/|observability/|docker-compose\..*yml$|Mmorpg\.slnx$|\.(editorconfig|gitignore|mcp\.json|env\.example)$)' {
             return 'None', 'Development, source art or operations tooling'
         }
         default { return 'Review', 'Unclassified path. Check all release components' }
@@ -141,24 +147,25 @@ function Format-ReleaseImpact($Report) {
     if ($Report.Decision -eq 'SERVER ONLY') { $summary += " - $($Report.Services -join ', ')" }
     $summary
     "$($Report.Base) -> $($Report.Head) ($($Report.Reasons.Count) files)"
-    foreach ($component in 'Client', 'GameService', 'SocialService', 'SimulationWorker', 'Assets', 'Database') {
+    foreach ($component in 'Client', 'DirectoryService', 'GameService', 'SocialService', 'SimulationWorker', 'Assets', 'Database') {
         $state = if ($component -in $Report.Services -or $Report.$component) { 'REQUIRED' }
             elseif ($Report.Review) { 'REVIEW' } else { 'No change detected' }
         $label = if ($component -eq 'Database') { 'Migration check' } else { $component }
         '{0,-18} {1}' -f $label, $state
     }
     if ($Report.Decision -eq 'SERVER ONLY' -and $Report.Services.Count -eq 1 -and $Report.Services[0] -eq 'SocialService') {
-        'With compatible contracts, leave GameService and workers running.'
+        'With compatible contracts, leave the other services and the workers running.'
         'For local maintenance run ./tools/LocalStack.ps1 Stop Social then ./tools/LocalStack.ps1 Start Social'
     }
-    if ('GameService' -in $Report.Services) {
+    $replaced = @($Report.Services | Where-Object { $_ -in 'DirectoryService', 'GameService' }) -join ' and '
+    if ($replaced) {
         # Players notice nothing when the processes are replaced in turn, but only code that agrees
         # with the running workers can share the database with the version before it.
         if ($Report.Decision -eq 'SERVER ONLY' -and 'SimulationWorker' -notin $Report.Services) {
-            'Replace the GameService processes one at a time, so that players keep playing.'
+            "Replace the $replaced processes one at a time, so that players keep playing."
         }
         elseif ('SimulationWorker' -in $Report.Services) {
-            'Stop the workers and every GameService process, then migrate and start them again.'
+            "Stop the workers and every $replaced process, then migrate and start them again."
         }
     }
     if ($Report.Review) { 'Resolve all Review items before deciding what to publish.' }

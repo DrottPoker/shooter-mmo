@@ -7,37 +7,50 @@ namespace Mmorpg.Tools.StackStressGenerator;
 // One seeded account of a game-service run, logged in with SessionToken.
 public sealed record ShardsAccount(int Index, Guid AccountId, string SessionToken);
 
-// The two things that a game-service run does in PostgreSQL itself: it seeds logged-in accounts,
-// because hashing a password for each would take longer than the run, and it checks the leases of
-// the sessions without asking the client that renewed them.
+// The two things that a game-service run does in PostgreSQL itself: it seeds logged-in accounts into
+// the directory's database, because hashing a password for each would take longer than the run, and
+// it checks the leases of the sessions in the game's without asking the client that renewed them.
 public sealed class ShardsDatabase : IAsyncDisposable
 {
     // The days an account session lives without activity, far longer than any run.
     private const int AccountSessionDays = 14;
 
-    // The work factor of GameService's own password hashes.
+    // The work factor of DirectoryService's own password hashes.
     private const int PasswordWorkFactor = 12;
 
-    private readonly NpgsqlDataSource dataSource;
+    private readonly NpgsqlDataSource game;
+    private readonly NpgsqlDataSource directory;
 
-    private ShardsDatabase(NpgsqlDataSource dataSource)
+    private ShardsDatabase(NpgsqlDataSource game, NpgsqlDataSource directory)
     {
-        this.dataSource = dataSource;
+        this.game = game;
+        this.directory = directory;
     }
 
-    // Refuses every database but the load stack's disposable one: the generator's own guard, and
-    // then its name, because this class writes and the guard was made for a reader.
-    public static ShardsDatabase Create(string connectionString, string confirmedDisposableDatabase)
+    // Refuses every database but the load stack's disposable ones: the generator's own guard, and
+    // then the directory's name, because this class writes there and the guard was made for a reader.
+    public static ShardsDatabase Create(
+        string connectionString,
+        string confirmedDisposableDatabase,
+        string directoryConnectionString,
+        string confirmedDisposableDirectoryDatabase)
     {
-        var builder = StressPostgresSampler.ValidateConnectionString(connectionString, confirmedDisposableDatabase);
-        if (!string.Equals(builder.Database, StressLoadPlan.Database, StringComparison.Ordinal))
+        var gameBuilder = StressPostgresSampler.ValidateConnectionString(connectionString, confirmedDisposableDatabase);
+        var directoryBuilder = StressPostgresSampler.ValidateConnectionString(
+            directoryConnectionString,
+            confirmedDisposableDirectoryDatabase,
+            "--confirm-disposable-directory-database");
+        if (!string.Equals(directoryBuilder.Database, StressLoadPlan.DirectoryDatabase, StringComparison.Ordinal))
         {
             throw new StressGeneratorOptionException(
-                $"Accounts are seeded only into the disposable database '{StressLoadPlan.Database}', not into '{builder.Database}'.");
+                $"Accounts are seeded only into the disposable database '{StressLoadPlan.DirectoryDatabase}', not into '{directoryBuilder.Database}'.");
         }
 
-        builder.ApplicationName = StressPostgresSampler.ApplicationName;
-        return new ShardsDatabase(NpgsqlDataSource.Create(builder.ConnectionString));
+        gameBuilder.ApplicationName = StressPostgresSampler.ApplicationName;
+        directoryBuilder.ApplicationName = StressPostgresSampler.ApplicationName;
+        return new ShardsDatabase(
+            NpgsqlDataSource.Create(gameBuilder.ConnectionString),
+            NpgsqlDataSource.Create(directoryBuilder.ConnectionString));
     }
 
     public static string Username(string runId, int index) => $"stress_{runId}_{index}";
@@ -46,7 +59,7 @@ public sealed class ShardsDatabase : IAsyncDisposable
     // password that nobody keeps, so no seeded account can be logged into.
     public async Task<IReadOnlyList<ShardsAccount>> SeedAccountsAsync(string runId, int count, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await directory.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await RequireEmptyDisposableDatabaseAsync(connection, cancellationToken);
 
@@ -97,7 +110,7 @@ public sealed class ShardsDatabase : IAsyncDisposable
         TimeSpan longestWithoutRenewal,
         CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await game.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             select expected.id
@@ -123,7 +136,11 @@ public sealed class ShardsDatabase : IAsyncDisposable
         return lost;
     }
 
-    public ValueTask DisposeAsync() => dataSource.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await game.DisposeAsync();
+        await directory.DisposeAsync();
+    }
 
     // What the server says, checked in the transaction that writes.
     private static async Task RequireEmptyDisposableDatabaseAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
@@ -132,10 +149,10 @@ public sealed class ShardsDatabase : IAsyncDisposable
         command.CommandText = "select current_database(), exists (select 1 from accounts);";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
-        if (!string.Equals(reader.GetString(0), StressLoadPlan.Database, StringComparison.Ordinal) || reader.GetBoolean(1))
+        if (!string.Equals(reader.GetString(0), StressLoadPlan.DirectoryDatabase, StringComparison.Ordinal) || reader.GetBoolean(1))
         {
             throw new InvalidOperationException(
-                $"Accounts are seeded only into the disposable database '{StressLoadPlan.Database}' while it holds none.");
+                $"Accounts are seeded only into the disposable database '{StressLoadPlan.DirectoryDatabase}' while it holds none.");
         }
     }
 }

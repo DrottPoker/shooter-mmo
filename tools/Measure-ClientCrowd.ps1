@@ -31,9 +31,12 @@
 # GameService gets the development bot endpoint with a secret that the script makes for this run
 # and passes to GameService and the bots only, so the .env file is not read or changed. The script
 # stops everything it started, also when a run fails or it is interrupted with Ctrl+C, and refuses
-# to run while GameService or the stress arena's ports are in use or, with -Platform Player, a
+# to run while DirectoryService, GameService or the stress arena's ports are in use or, with -Platform Player, a
 # Unity Editor has the project open. The logs and the result of every run stay in a folder below
 # the system temp directory, which the script prints with the tables of crowd-summary.md.
+#
+# It measures in the databases of the local stack, and refuses while the accounts of a game from
+# before are not moved yet, which tools/LocalStack.ps1 does.
 #
 # Exit codes: 0 every measurement was made, 1 a measurement failed, 2 the stack or Unity could not
 # run it.
@@ -76,7 +79,7 @@ param(
     # The longest time within the recorded seconds that may pass without a sample of what other
     # programs use. A sample comes about every three seconds, up to seven on a busy machine.
     [double]$LoadSampleGapSeconds = 10.0,
-    # How long GameService, the worker, and the bots may take to become ready.
+    # How long the services, the worker, and the bots may take to become ready.
     [int]$ReadyTimeoutSeconds = 180,
     # A clean checkout of the same client can build the player while the main Editor stays open.
     [string]$ProjectPath = (Join-Path $PSScriptRoot "..\src\Client")
@@ -95,14 +98,16 @@ $standalone = $PlayerBuild -eq "StandaloneRelease"
 $benchmarkPlayer = Join-Path $projectPath "Builds\local-release-crowd\MMORPG.exe"
 $runUnityTests = Join-Path $PSScriptRoot "Run-UnityTests.ps1"
 $logRoot = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-client-crowd\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-$gameServiceUrl = "http://localhost:5000"
-$gameServicePort = 5000
+$directoryServiceUrl = "http://localhost:5000"
+$gameServiceUrl = "http://localhost:5020"
+$gameServicePort = 5020
 $shardId = if ($Route) { "local-shard-1" } else { "local-shard-2" }
 $worldId = if ($Route) { "development-world-2" } else { "development-world-1" }
 $udpPort = if ($Route) { 27015 } else { 27016 }
 $category = "ClientCrowd"
 # Release builds, so the services and the bots, which share the machine with the client, take
 # as little of it as they can.
+$directoryServiceDll = Join-Path $repositoryRoot "src\Server\DirectoryService\bin\Release\net10.0\Mmorpg.DirectoryService.dll"
 $gameServiceDll = Join-Path $repositoryRoot "src\Server\GameService\bin\Release\net10.0\Mmorpg.GameService.dll"
 $gameServiceExe = [IO.Path]::ChangeExtension($gameServiceDll, ".exe")
 $workerDll = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Release\net10.0\Mmorpg.SimulationWorker.dll"
@@ -119,6 +124,8 @@ $churnWarmLogouts = 20
 
 $StackStepPrefix = "crowd"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
+. (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
+. (Join-Path $PSScriptRoot "LocalDatabase.ps1")
 . (Join-Path $PSScriptRoot "UnityCommon.ps1")
 . (Join-Path $PSScriptRoot "ClientCrowdCommon.ps1")
 . (Join-Path $PSScriptRoot "LoadMonitor.ps1")
@@ -204,7 +211,7 @@ function Use-ArenaWorker([string]$Name, [string]$WorldDataPath) {
     $script:workerWorld = $WorldDataPath
     $log = Join-Path $logRoot "$Name.log"
     Wait-Until { (Read-SharedText $log) -match "Realtime transport listening on UDP port $udpPort" } "The worker's UDP listener" $script:worker $log $ReadyTimeoutSeconds $logRoot
-    Wait-Until { Test-ShardOnline $gameServiceUrl $shardId } "The registration of $shardId" $script:worker $log $ReadyTimeoutSeconds $logRoot
+    Wait-Until { Test-ShardOnline $directoryServiceUrl $shardId } "The registration of $shardId" $script:worker $log $ReadyTimeoutSeconds $logRoot
 }
 
 function Stop-ArenaWorker {
@@ -558,6 +565,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 Write-Step "Logs: $logRoot"
 $exitCode = 2
+$directoryService = $null
 $gameService = $null
 $script:worker = $null
 $script:workerWorld = $null
@@ -624,8 +632,10 @@ try {
         }
     }
 
-    if (Get-TcpListener $gameServicePort) {
-        throw "A process already listens on port $gameServicePort. Stop the GameService that runs, then measure again."
+    foreach ($port in ([Uri]$directoryServiceUrl).Port, $gameServicePort) {
+        if (Get-TcpListener $port) {
+            throw "A process already listens on port $port. Stop the local stack that runs, then measure again."
+        }
     }
 
     if (Get-UdpListener $udpPort) {
@@ -643,8 +653,9 @@ try {
         Write-LogTail (Join-Path $logRoot "docker-compose-up.log")
         throw "docker compose up failed."
     }
+    Confirm-LocalDatabases $repositoryRoot
 
-    $builds = @("src\Server\GameService\Mmorpg.GameService.csproj", "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj")
+    $builds = @("src\Server\DirectoryService\Mmorpg.DirectoryService.csproj", "src\Server\GameService\Mmorpg.GameService.csproj", "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj")
     if ($needsBots) {
         $builds += "tools\ActiveSimulationBots\Mmorpg.Tools.ActiveSimulationBots.csproj"
     }
@@ -661,6 +672,13 @@ try {
             throw "Building $build failed."
         }
     }
+
+    Write-Step "Starting DirectoryService."
+    $directoryService = Start-StackProcess "directory-service" "dotnet" @("`"$directoryServiceDll`"") @{
+        ASPNETCORE_ENVIRONMENT = "Development"
+        ASPNETCORE_URLS = $directoryServiceUrl
+    } $logRoot $repositoryRoot
+    Wait-Until { Test-HttpReady "$directoryServiceUrl/health/ready" } "DirectoryService readiness" $directoryService (Join-Path $logRoot "directory-service.log") $ReadyTimeoutSeconds $logRoot
 
     Write-Step "Starting GameService with the development bot endpoint."
     $gameService = Start-StackProcess "game-service" "dotnet" @("`"$gameServiceDll`"") @{
@@ -746,6 +764,7 @@ finally {
     Stop-Bots
     Stop-ArenaWorker
     Stop-StackProcess $gameService "GameService"
+    Stop-StackProcess $directoryService "DirectoryService"
     if ($containersToStop.Count -gt 0) {
         $nowRunning = Get-NativeLines "docker" @("compose", "ps", "--status", "running", "--services")
         $toStop = @($containersToStop | Where-Object { $nowRunning.Lines -contains $_ })

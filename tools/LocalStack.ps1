@@ -4,10 +4,10 @@
 param(
     [ValidateSet("Start", "Stop", "Status", "Versions")]
     [string]$Action = "Start",
-    [ValidateSet("All", "Social", "GameService", "GameService-2")]
+    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2")]
     [string]$Target = "All",
-    # Two starts a second GameService on the same database, which the workers and SocialService
-    # know, so either of them can stop while the World plays on. The client knows the first only.
+    # Two starts a second GameService on the same database, which the workers and DirectoryService
+    # know, so either of them can stop while the World plays on. The client gets the first only.
     [ValidateRange(1, 2)]
     [int]$GameServices = 1
 )
@@ -16,19 +16,26 @@ $ErrorActionPreference = "Stop"
 $StackStepPrefix = "local"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
+. (Join-Path $PSScriptRoot "LocalDatabase.ps1")
 . (Join-Path $PSScriptRoot "ci/ReleaseVersions.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $run = Join-Path $root "artifacts/local-stack"
-$gameUrl = "http://localhost:5000"
-$secondGameUrl = "http://localhost:5001"
+$directoryUrl = "http://localhost:5000"
 $socialUrl = "http://localhost:5010"
 $services = @(
-    @{ Name = "GameService"; Project = "GameService"; Port = 5000; Url = $gameUrl }
-    @{ Name = "GameService-2"; Project = "GameService"; Port = 5001; Url = $secondGameUrl }
+    @{ Name = "DirectoryService"; Project = "DirectoryService"; Port = 5000; Url = $directoryUrl }
+    @{ Name = "GameService"; Project = "GameService"; Port = 5020; Url = "http://localhost:5020" }
+    @{ Name = "GameService-2"; Project = "GameService"; Port = 5021; Url = "http://localhost:5021" }
     @{ Name = "SimulationWorker"; Project = "SimulationWorker"; Port = 27015; Shard = "local-shard-1" }
     @{ Name = "StressArena"; Project = "SimulationWorker"; Port = 27016; Shard = "local-shard-2" }
     @{ Name = "SocialService"; Project = "SocialService"; Port = 5010; Url = $socialUrl }
 )
+foreach ($service in $services) {
+    $service.Output = Join-Path $run $service.Name
+    $service.Exe = Join-Path $service.Output "Mmorpg.$($service.Project).exe"
+    $service.Record = Join-Path $run "$($service.Name).json"
+}
+$everyService = $services
 # The second GameService belongs to the stack when it is asked for, and from then until it is stopped.
 if ($GameServices -lt 2 -and $Target -ne "GameService-2" -and
     -not (Test-Path -LiteralPath (Join-Path $run "GameService-2.json"))) {
@@ -74,11 +81,80 @@ function Get-LocalListener($Service) {
 }
 
 function Test-LocalReady($Service) {
-    if ($Service.Shard) {
-        # Any GameService that answers knows the Shard.
-        return [bool]($gameUrls | Where-Object { Test-ShardOnline $_ $Service.Shard } | Select-Object -First 1)
-    }
+    # The directory hears of a Shard from its group, so its list says that all three work together.
+    if ($Service.Shard) { return Test-ShardOnline $directoryUrl $Service.Shard }
     Test-HttpReady "$($Service.Url)/health/ready"
+}
+
+# Builds a service into its own folder of the run and returns the commit that it is from.
+function Build-LocalService($Service) {
+    Write-Step "Building $($Service.Name)."
+    $buildLog = Join-Path $run "$($Service.Name).build.log"
+    $revision = Get-CleanReleaseCommit $root
+    if ((Invoke-Logged "dotnet" @("build", "src/Server/$($Service.Project)", "-o", $Service.Output, "-v", "q") $buildLog) -ne 0) {
+        throw "Building $($Service.Name) failed. See $buildLog."
+    }
+    if ($revision -cne (Get-CleanReleaseCommit $root)) { $revision = 'unknown' }
+    $revision
+}
+
+# Runs a command of a service that was built, such as migrate, and returns its exit code and its log.
+function Invoke-LocalServiceCommand($Service, [string]$Command, [hashtable]$Environment = @{}) {
+    $log = Join-Path $run "$($Service.Name).$Command.log"
+    $all = @{ DOTNET_ENVIRONMENT = "Development"; ASPNETCORE_ENVIRONMENT = "Development" } + $Environment
+    $exitCode = Invoke-WithEnvironment $all { Invoke-Logged $Service.Exe @($Command) $log }
+    [pscustomobject]@{ ExitCode = $exitCode; Log = $log }
+}
+
+# The services of the stack that run, and whoever else holds one of its ports. A GameService from
+# before DirectoryService holds port 5000.
+function Get-LocalRunningNames {
+    foreach ($service in $everyService) {
+        $process = Get-LocalProcess $service
+        $listener = Get-LocalListener $service
+        if ($process) { "$($service.Name) (PID $($process.Id))" }
+        elseif ($listener) { "the process $($listener.OwningProcess) on port $($service.Port)" }
+    }
+}
+
+# Moves the accounts of a game from before into the directory's database, before any service starts.
+function Import-LocalAccounts {
+    $settings = [IO.File]::ReadAllText((Join-Path $root ".env"))
+    $connections = Get-LocalConnections $settings
+    $game = $connections.Game
+    $directory = $connections.Directory
+    if (-not $game -or -not $directory) {
+        Write-Step "A custom database is configured, so nobody checks here whether the game's accounts have moved. GameService refuses to start when they have not. $ImportHelp"
+        return
+    }
+
+    $server = New-LocalServer $root
+    $directoryService = $everyService | Where-Object { $_.Name -eq "DirectoryService" }
+    $gameService = $everyService | Where-Object { $_.Name -eq "GameService" }
+    Invoke-DirectoryImport @{
+        ReadState = { Read-DirectoryImportState $server $game $directory }
+        FindRunning = { Get-LocalRunningNames }
+        Dump = {
+            Save-LocalDatabaseDump $server $game (Join-Path $root "artifacts/database-backups") `
+                "$game-before-directory-$([DateTime]::Now.ToString('yyyyMMdd-HHmmss')).dump"
+        }
+        MigrateGame = {
+            # It ends with an error at the migration that drops the accounts, which waits for the
+            # import. Invoke-DirectoryImport checks how far it came.
+            $null = Build-LocalService $gameService
+            $null = Invoke-LocalServiceCommand $gameService "migrate"
+        }
+        MigrateDirectory = {
+            $null = Build-LocalService $directoryService
+            $result = Invoke-LocalServiceCommand $directoryService "migrate"
+            if ($result.ExitCode -ne 0) { throw "DirectoryService migrate exited with code $($result.ExitCode). See $($result.Log)." }
+        }
+        Import = {
+            $result = Invoke-LocalServiceCommand $directoryService "import" @{ Import__GameDatabase = $connections.Postgres }
+            Write-LogTail $result.Log
+            if ($result.ExitCode -ne 0) { throw "DirectoryService import exited with code $($result.ExitCode). See $($result.Log)." }
+        }
+    }
 }
 
 function Start-LocalService($Service) {
@@ -90,27 +166,19 @@ function Start-LocalService($Service) {
             throw "$name port $($Service.Port) belongs to unmanaged process $($listener.OwningProcess). It was left running."
         }
 
-        Write-Step "Building $name."
-        $buildLog = Join-Path $run "$name.build.log"
-        $project = "src/Server/$($Service.Project)"
-        $revision = Get-CleanReleaseCommit $root
-        if ((Invoke-Logged "dotnet" @("build", $project, "-o", $Service.Output, "-v", "q") $buildLog) -ne 0) {
-            throw "Building $name failed. See $buildLog."
-        }
-        if ($revision -cne (Get-CleanReleaseCommit $root)) { $revision = 'unknown' }
-
+        $revision = Build-LocalService $Service
         $environment = @{ DOTNET_ENVIRONMENT = "Development"; ASPNETCORE_ENVIRONMENT = "Development" }
         if ($Service.Url) { $environment.ASPNETCORE_URLS = $Service.Url }
         if ($gameUrls.Count -gt 1) {
             $environment.SimulationWorker__GameServiceBaseUrl = $gameUrls -join ";"
-            $environment.Social__GameServiceBaseUrl = $gameUrls -join ";"
+            $environment["ShardGroups__group-1__ServiceAddresses"] = $gameUrls -join ";"
             # The development bots live in the memory of one process, so GameService refuses them.
             $environment.DevelopmentSimulationBots__Enabled = "false"
             # As in a deployment, a stopping process still answers until the callers have noticed.
             $environment.Http__ShutdownDrainSeconds = "5"
         }
         if ($name -eq "StressArena") {
-            $profiles = Get-Content "$project/Properties/launchSettings.json" -Raw | ConvertFrom-Json
+            $profiles = Get-Content "src/Server/$($Service.Project)/Properties/launchSettings.json" -Raw | ConvertFrom-Json
             foreach ($setting in $profiles.profiles.StressArena.environmentVariables.PSObject.Properties) {
                 $environment[$setting.Name] = $setting.Value
             }
@@ -124,7 +192,7 @@ function Start-LocalService($Service) {
                 (Get-LocalListener $Service).OwningProcess -eq $process.Id -and (Test-LocalReady $Service)
             } "$name readiness" $process $null 150 $run
             if ($name -eq "SocialService") {
-                Wait-Until { Test-HttpReady "$socialUrl/health/game" } "SocialService authentication with GameService" $process $null 10 $run
+                Wait-Until { Test-HttpReady "$socialUrl/health/game" } "SocialService authentication with DirectoryService" $process $null 10 $run
             }
         }
         catch {
@@ -138,12 +206,12 @@ function Start-LocalService($Service) {
     elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReady $Service)) {
         throw "$name is running but not ready. See $run."
     }
-    elseif ($name -ne "GameService-2" -and $gameUrls.Count -gt 1 -and
+    elseif ($name -notin "GameService-2", "SocialService" -and $gameUrls.Count -gt 1 -and
         (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).GameServices -ne $gameUrls.Count) {
         throw "$name was started for one GameService. Stop the stack, then start it with -GameServices 2."
     }
     elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
-        throw "The running SocialService cannot authenticate with GameService. Check the shared key and $run."
+        throw "The running SocialService cannot authenticate with DirectoryService. Check the shared key and $run."
     }
     Write-Step "$name ready on $($Service.Port) (PID $($process.Id))."
 }
@@ -163,14 +231,12 @@ try {
                 throw "Check Docker Desktop and .env. See $composeLog."
             }
         }
-        & (Join-Path $PSScriptRoot "Initialize-SocialService.ps1")
+        & (Join-Path $PSScriptRoot "Initialize-ServiceDatabases.ps1")
+        Import-LocalAccounts
     }
     if ($Action -eq "Stop") { [array]::Reverse($services) }
     foreach ($service in $services) {
         $name = $service.Name
-        $service.Output = Join-Path $run $name
-        $service.Exe = Join-Path $service.Output "Mmorpg.$($service.Project).exe"
-        $service.Record = Join-Path $run "$name.json"
         if ($Action -eq "Start") {
             Start-LocalService $service
             continue
@@ -204,7 +270,7 @@ try {
         elseif ($listener.OwningProcess -ne $process.Id) { Write-Step "$name port in use by unmanaged PID $($listener.OwningProcess)." }
         elseif (-not (Test-LocalReady $service)) { Write-Step "$name not ready." }
         elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
-            Write-Step "SocialService cannot authenticate with GameService."
+            Write-Step "SocialService cannot authenticate with DirectoryService."
         }
         else {
             $record = Get-Content -Raw -LiteralPath $service.Record | ConvertFrom-Json

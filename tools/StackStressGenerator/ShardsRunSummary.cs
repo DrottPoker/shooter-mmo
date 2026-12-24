@@ -55,6 +55,12 @@ public sealed record ShardsRunSummary(
             ["gameServiceCpuAverageSingleCorePercent"] = report.GameServiceProcess?.AverageSingleCoreCpuPercent,
             ["steadyCallsPerSecond"] = Calls.Values.Sum(call => call.SteadyCalls) / report.Configuration.SteadyDurationSeconds
         };
+        // Absent for a report from before the directory was a service, so its baseline still compares.
+        if (report.DirectoryServiceProcess is { } directory)
+        {
+            numbers["directoryServiceCpuAverageSingleCorePercent"] = directory.AverageSingleCoreCpuPercent;
+        }
+
         foreach (var (kind, call) in Calls.Where(call => call.Value.Latency is not null))
         {
             numbers[$"callP95Ms.{kind}"] = call.Latency!.P95Ms;

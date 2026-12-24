@@ -14,13 +14,17 @@ public sealed record SmokeOptions(
     TimeSpan Walk,
     TimeSpan Timeout,
     string RunId,
-    string? StopFile)
+    string? StopFile,
+    string Service)
 {
+    public const string DirectoryService = "DirectoryService";
+    public const string GameService = "GameService";
+
     public const string Usage =
         "Usage: DeploySmokeTest <play|hold|steady|watch-ready> --url https://localhost:8443 --ca <root.crt>"
         + " [--shard local-shard-1] [--worker-id deploy-worker-1] [--expected-endpoint 127.0.0.1:28015]"
         + " [--accounts 3] [--walk-seconds 30] [--timeout-seconds 600] [--run-id <letters and digits>]"
-        + " [--stop-file <path>]";
+        + " [--stop-file <path>] [--service GameService|DirectoryService]";
 
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -49,6 +53,12 @@ public sealed record SmokeOptions(
             throw new ArgumentException("--run-id must be 1 to 12 letters and digits.");
         }
 
+        var service = values.GetValueOrDefault("service") ?? GameService;
+        if (service is not (GameService or DirectoryService))
+        {
+            throw new ArgumentException($"--service must be {GameService} or {DirectoryService}.");
+        }
+
         return new SmokeOptions(
             baseUrl,
             Required(values, "ca"),
@@ -59,7 +69,8 @@ public sealed record SmokeOptions(
             TimeSpan.FromSeconds(Integer(values, "walk-seconds", 30, 1, 600)),
             TimeSpan.FromSeconds(Integer(values, "timeout-seconds", 600, 1, 3600)),
             runId.ToLowerInvariant(),
-            values.GetValueOrDefault("stop-file"));
+            values.GetValueOrDefault("stop-file"),
+            service);
     }
 
     private static string Required(Dictionary<string, string> values, string name)

@@ -77,10 +77,13 @@ internal sealed record Receipt(int ExitCode, string Evidence)
             string path = Path.Combine(raw, n);
             return File.Exists(path) ? Files.Hash(path) : "missing";
         });
-        var memory = Path.Combine(raw, "game-memory.json");
-        if (File.Exists(memory))
+        foreach (var (file, _) in StressServerMemory.Files)
         {
-            files.Add("game-memory.json", Files.Hash(memory));
+            string memory = Path.Combine(raw, file);
+            if (File.Exists(memory))
+            {
+                files.Add(file, Files.Hash(memory));
+            }
         }
         return new(exitCode, Files.Fingerprint(new { exitCode, files }));
     }

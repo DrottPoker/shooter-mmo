@@ -234,6 +234,9 @@ public sealed record StressRunReport(
             && burst.Completed == burst.Accounts;
     }
 
+    // DirectoryService, or null for a run without a GameService.
+    public StressProcessSummary? DirectoryServiceProcess { get; init; }
+
     // The steady interval, in which the worker's steady intervals and the remote cadence count.
     public DateTime? SteadyStartedAt { get; init; }
 
@@ -399,6 +402,7 @@ public sealed record StressRunReport(
             aggregate,
             providerReport.Authority)
         {
+            DirectoryServiceProcess = providerReport.DirectoryServiceProcess,
             GameServiceProcesses = options.Mode == StressRunMode.WorkerOnly ? 0 : options.GameServiceAddresses.Count,
             GameServiceStop = providerReport.GameServiceStop,
             Network = options.Network is { } profile ? StressNetworkSummary.Create(profile, options.Seed) : null

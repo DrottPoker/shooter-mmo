@@ -3,36 +3,55 @@ using Mmorpg.Server.Common.Networking;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
-// The HTTP client of all players of a run, who reach GameService through the proxy: a call goes to
-// a process that answers, and only what the proxy sends again is sent again.
+// The HTTP clients of all players of a run. They log in at the directory and reach the Shard Group
+// through the proxy: a call goes to a process that answers, and only what the proxy sends again is
+// sent again.
 public sealed class StressPlayersClient : IDisposable
 {
+    private readonly ServiceEndpointPool directoryPool;
     private readonly ServiceEndpointPool pool;
 
     public StressPlayersClient(StressGeneratorOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        pool = new ServiceEndpointPool("GameService", options.GameServiceAddresses, NullLogger<ServiceEndpointPool>.Instance);
-        Http = new HttpClient(new StressProxyRepeatRuleHandler
-        {
-            InnerHandler = new ServiceEndpointHandler(pool) { InnerHandler = pool.CreatePrimaryHandler() }
-        })
-        {
-            BaseAddress = options.AuthorityUrl,
-            Timeout = options.HttpTimeout
-        };
+        directoryPool = CreatePool("DirectoryService", [options.DirectoryServiceUrl]);
+        pool = CreatePool("GameService", options.GameServiceAddresses);
+        DirectoryHttp = CreateClient(directoryPool, options.DirectoryServiceUrl, options.HttpTimeout);
+        GroupHttp = CreateClient(pool, options.AuthorityUrl, options.HttpTimeout);
     }
 
-    public HttpClient Http { get; }
+    public HttpClient DirectoryHttp { get; }
 
+    public HttpClient GroupHttp { get; }
+
+    // Of the calls to GameService, the only service that a run stops.
     public long CallsNotConnected => pool.CallsNotConnected;
 
     public long CallsRepeated => pool.CallsRepeated;
 
     public void Dispose()
     {
-        Http.Dispose();
+        DirectoryHttp.Dispose();
+        GroupHttp.Dispose();
+        directoryPool.Dispose();
         pool.Dispose();
+    }
+
+    private static ServiceEndpointPool CreatePool(string service, IReadOnlyList<Uri> addresses)
+    {
+        return new ServiceEndpointPool(service, addresses, NullLogger<ServiceEndpointPool>.Instance);
+    }
+
+    private static HttpClient CreateClient(ServiceEndpointPool pool, Uri address, TimeSpan timeout)
+    {
+        return new HttpClient(new StressProxyRepeatRuleHandler
+        {
+            InnerHandler = new ServiceEndpointHandler(pool) { InnerHandler = pool.CreatePrimaryHandler() }
+        })
+        {
+            BaseAddress = address,
+            Timeout = timeout
+        };
     }
 }
 

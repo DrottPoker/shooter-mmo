@@ -7,7 +7,7 @@ using Mmorpg.Tools.NetworkImpairmentProxy;
 namespace Mmorpg.Tools.StackStressGenerator;
 
 // A load scenario of tools/load/scenarios: the stack boundary, the workload, the World and
-// Shard, the generator arguments, and extra worker and GameService settings. Adding a scenario
+// Shard, the generator arguments, and extra settings of the services. Adding a scenario
 // needs no code change; an unknown property, generator option, or reserved setting is an error.
 public sealed record StressLoadScenario(
     string Name,
@@ -20,6 +20,8 @@ public sealed record StressLoadScenario(
     IReadOnlyDictionary<string, string> WorkerSettings,
     IReadOnlyDictionary<string, string> GameServiceSettings)
 {
+    public IReadOnlyDictionary<string, string> DirectoryServiceSettings { get; init; } = new Dictionary<string, string>();
+
     // The file the scenario came from, which the playing bots read again.
     public string? SourcePath { get; init; }
 
@@ -168,6 +170,7 @@ public sealed record StressLoadScenario(
                 "generator",
                 "workerSettings",
                 "gameServiceSettings",
+                StressDirectoryServicePlan.SettingsSection,
                 "playing",
                 "worldVariant",
                 "network",
@@ -253,6 +256,13 @@ public sealed record StressLoadScenario(
                     $"'{source}': worker-only mode starts no GameService, so it takes no gameServiceSettings.");
             }
 
+            var directoryServiceSettings = ReadSettings(root, StressDirectoryServicePlan.SettingsSection, source);
+            if (mode == StressRunMode.WorkerOnly && directoryServiceSettings.Count > 0)
+            {
+                throw new StressGeneratorOptionException(
+                    $"'{source}': worker-only mode starts no DirectoryService, so it takes no {StressDirectoryServicePlan.SettingsSection}.");
+            }
+
             return new StressLoadScenario(
                 name,
                 StrictJson.RequireString(root, "description", source, "the scenario"),
@@ -264,6 +274,7 @@ public sealed record StressLoadScenario(
                 workerSettings,
                 gameServiceSettings)
             {
+                DirectoryServiceSettings = directoryServiceSettings,
                 Playing = playing,
                 WorldVariant = worldVariant,
                 Network = network,
@@ -388,6 +399,12 @@ public sealed record StressLoadPlan(
     // generator, or null for none.
     public StressOutagePlan? Outage { get; init; }
 
+    // DirectoryService, which tools/Test-Load.ps1 starts before GameService, and its settings;
+    // null and empty for a run without a GameService.
+    public string? DirectoryServiceUrl { get; init; }
+
+    public IReadOnlyDictionary<string, string> DirectoryServiceEnvironment { get; init; } = new Dictionary<string, string>();
+
     // Every GameService process of the run, the one at GameServiceUrl first. Each gets
     // GameServiceEnvironment with its own address in ASPNETCORE_URLS.
     public IReadOnlyList<StressGameServiceProcess> GameServices { get; init; } = [];
@@ -401,7 +418,7 @@ public sealed record StressLoadPlan(
     // The rules that judge the run, which tools/Test-Load.ps1 hands to the judge.
     public string QualityBoundaryPath { get; init; } = string.Empty;
 
-    // The console format of both services in a run with an outage: every entry starts with its
+    // The console format of every service in a run with an outage: every entry starts with its
     // UTC time, so the judge can tell the outage's own log lines from the others. The console
     // logger reads the formatter options only for a formatter named explicitly.
     public const string LogFormatterSetting = "Logging__Console__FormatterName";
@@ -409,8 +426,11 @@ public sealed record StressLoadPlan(
     public const string LogTimestampUtcSetting = "Logging__Console__FormatterOptions__UseUtcTimestamp";
     public const string LogTimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ ";
 
-    public const string FullStackGameServiceUrl = "http://127.0.0.1:5500";
-    public const int FullStackGameServicePort = 5500;
+    // The one address that a client is started with, as port 5000 is in the local stack.
+    public const string FullStackDirectoryServiceUrl = "http://127.0.0.1:5500";
+    public const int FullStackDirectoryServicePort = 5500;
+    public const string FullStackGameServiceUrl = "http://127.0.0.1:5520";
+    public const int FullStackGameServicePort = 5520;
     public const int FullStackWorkerUdpPort = 27025;
     public const string WorkerOnlyAuthorityUrl = "http://127.0.0.1:5099";
     public const int WorkerOnlyAuthorityPort = 5099;
@@ -418,6 +438,7 @@ public sealed record StressLoadPlan(
     public const int PostgresPort = 56432;
     public const int RedisPort = 56379;
     public const string Database = "shooter_mmo_stack_stress_test";
+    public const string DirectoryDatabase = "shooter_mmo_stack_stress_directory_test";
     public const string WorkerId = "local-simulation-worker-2";
     public const string MetricsIntervalSetting = "SimulationWorker__NetworkMetricsLogSeconds";
     public const string WorldVariantFolderName = "world-variant";
@@ -437,16 +458,25 @@ public sealed record StressLoadPlan(
 
     internal const string PostgresConnection =
         "Host=127.0.0.1;Port=56432;Database=shooter_mmo_stack_stress_test;Username=shooter_mmo_stack_stress;Password=stack_stress_local_only";
+    internal const string DirectoryPostgresConnection =
+        "Host=127.0.0.1;Port=56432;Database=shooter_mmo_stack_stress_directory_test;Username=shooter_mmo_stack_stress;Password=stack_stress_local_only";
     internal const string RedisConnection = "127.0.0.1:56379";
     internal const string FullStackWorkerSecret = "stack-stress-local-worker-secret-2026";
     internal const string FixtureSecret = "stack-stress-local-fixture-secret-2026";
 
+    // What DirectoryService and the run's Shard Group know each other by.
+    internal const string GroupSecret = "stack-stress-local-shard-group-secret-2026";
+
     public static readonly IReadOnlyList<string> SensitiveNames =
     [
         "ConnectionStrings__Postgres",
+        "ConnectionStrings__Directory",
+        "Directory__Secret",
+        $"ServiceAuthentication__ShardGroups__{StressDirectoryServicePlan.GroupId}",
         "SIMULATION_WORKER_SERVICE_SECRET",
         StressGeneratorOptions.FixtureSecretEnvironmentVariable,
         StressGeneratorOptions.PostgresConnectionEnvironmentVariable,
+        StressGeneratorOptions.DirectoryPostgresConnectionEnvironmentVariable,
         "--worker-secret"
     ];
 
@@ -507,6 +537,7 @@ public sealed record StressLoadPlan(
             networkProfilePath = Path.Combine(StressNetworkProfiles.FolderPath(repositoryRoot), networkName + ".json");
         }
 
+        var directoryServiceEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
         var gameServiceEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
         var workerEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
         var generatorEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -516,16 +547,10 @@ public sealed record StressLoadPlan(
         if (fullStack)
         {
             AddDisposableGameService(gameServiceEnvironment);
-            // Covers the registration and login of 1,000 bots within one minute, the highest limit that
-            // GameService takes. All accounts share this address, so the logins of a burst count per
-            // second. Players with addresses of their own would not meet the limit.
-            gameServiceEnvironment["RateLimiting__Authentication__PermitLimit"] = "1000";
-            gameServiceEnvironment["RateLimiting__Authentication__WindowSeconds"] =
-                generator.GetValueOrDefault("login-burst-accounts") > 0 ? "1" : "60";
-            // Every bot reads the Shard list from the same address at its admission and at
-            // each rejoin, far more than one player's address does.
-            gameServiceEnvironment["RateLimiting__Public__PermitLimit"] = "100000";
-            gameServiceEnvironment["RateLimiting__Public__WindowSeconds"] = "60";
+            directoryServiceEnvironment = StressDirectoryServicePlan.CreateEnvironment(request.GameServices);
+            StressDirectoryServicePlan.AllowOneAddress(
+                directoryServiceEnvironment,
+                generator.GetValueOrDefault("login-burst-accounts") > 0);
             gameServiceEnvironment["ASPNETCORE_URLS"] = FullStackGameServiceUrl;
             if (gameplay)
             {
@@ -544,6 +569,7 @@ public sealed record StressLoadPlan(
             }
 
             generatorEnvironment[StressGeneratorOptions.PostgresConnectionEnvironmentVariable] = PostgresConnection;
+            generatorEnvironment[StressGeneratorOptions.DirectoryPostgresConnectionEnvironmentVariable] = DirectoryPostgresConnection;
             if (gameplay)
             {
                 generatorEnvironment[StressGeneratorOptions.FixtureSecretEnvironmentVariable] = FixtureSecret;
@@ -554,7 +580,8 @@ public sealed record StressLoadPlan(
                 "--mode", "full-stack",
                 "--workload", StressGeneratorOptions.FormatWorkload(scenario.Workload),
                 "--game-service-url", gameServiceAddresses,
-                "--confirm-disposable-database", Database
+                "--confirm-disposable-database", Database,
+                .. StressDirectoryServicePlan.GeneratorArguments
             ]);
             if (scenario.Workload == StressWorkloadProfile.Playing)
             {
@@ -625,7 +652,7 @@ public sealed record StressLoadPlan(
         StressOutagePlan? outagePlan = null;
         if (scenario.Outage is { } outage)
         {
-            foreach (var environment in new[] { workerEnvironment, gameServiceEnvironment })
+            foreach (var environment in new[] { workerEnvironment, gameServiceEnvironment, directoryServiceEnvironment })
             {
                 environment[LogFormatterSetting] = "simple";
                 environment[LogTimestampFormatSetting] = LogTimestampFormat;
@@ -652,6 +679,7 @@ public sealed record StressLoadPlan(
             generator["duration-seconds"],
             workerEnvironment[MetricsIntervalSetting]);
         Merge(gameServiceEnvironment, scenario.GameServiceSettings, "gameServiceSettings", scenario.Name);
+        Merge(directoryServiceEnvironment, scenario.DirectoryServiceSettings, StressDirectoryServicePlan.SettingsSection, scenario.Name);
 
         arguments.AddRange(
         [
@@ -722,7 +750,7 @@ public sealed record StressLoadPlan(
             scenario.ShardId,
             udpPort,
             fullStack
-                ? [.. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)]
+                ? [FullStackDirectoryServicePort, .. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)]
                 : [WorkerOnlyAuthorityPort],
             fullStack ? [PostgresPort, RedisPort] : [],
             proxy is null ? [udpPort] : [udpPort, proxy.UdpPort],
@@ -741,19 +769,22 @@ public sealed record StressLoadPlan(
             NetworkProfilePath = networkProfilePath,
             Proxy = proxy,
             Outage = outagePlan,
+            DirectoryServiceUrl = fullStack ? FullStackDirectoryServiceUrl : null,
+            DirectoryServiceEnvironment = directoryServiceEnvironment,
             GameServices = fullStack ? StressGameServicePlan.Processes(request.GameServices) : [],
             GameServiceStop = stop
         };
     }
 
-    // The disposable stack uses the published passwords of docker-compose.stack-stress.yml, a
-    // Redis without a password, and the shared worker secret, which GameService accepts only in
-    // the Development environment, so every run with a GameService uses it.
+    // The disposable stack uses the published passwords of docker-compose.stack-stress.yml, and the
+    // shared worker and group secrets, which GameService accepts only in the Development
+    // environment, so every run with a GameService uses it.
     internal static void AddDisposableGameService(Dictionary<string, string> environment)
     {
         environment["DOTNET_ENVIRONMENT"] = "Development";
         environment["ConnectionStrings__Postgres"] = PostgresConnection;
-        environment["ConnectionStrings__Redis"] = RedisConnection;
+        environment["Directory__ServiceAddresses"] = FullStackDirectoryServiceUrl;
+        environment["Directory__Secret"] = GroupSecret;
         // The disposable database starts empty; the Development settings migrate it at the start
         // already, and this keeps it so whatever they say.
         environment["Database__RunMigrationsOnStartup"] = "true";

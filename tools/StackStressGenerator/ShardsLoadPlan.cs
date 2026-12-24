@@ -4,9 +4,9 @@ using Mmorpg.Tools.NetworkImpairmentProxy;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
-// The plan of a game-service scenario: the containers and GameService with one more topology
-// entry per synthetic Shard, and the generator, which is every worker and every player. Nothing
-// here raises a limit of GameService.
+// The plan of a game-service scenario: the containers, DirectoryService, GameService with one more
+// topology entry per synthetic Shard, and the generator, which is every worker and every player.
+// Nothing here raises a limit of a service.
 public static class ShardsLoadPlan
 {
     public const string QualityBoundaryPath = "tools/load/shards-quality-boundary.json";
@@ -57,6 +57,7 @@ public static class ShardsLoadPlan
         var generatorEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [StressGeneratorOptions.PostgresConnectionEnvironmentVariable] = StressLoadPlan.PostgresConnection,
+            [StressGeneratorOptions.DirectoryPostgresConnectionEnvironmentVariable] = StressLoadPlan.DirectoryPostgresConnection,
             [StressGeneratorOptions.FixtureSecretEnvironmentVariable] = StressLoadPlan.FixtureSecret,
             [StressGeneratorOptions.WorkerSecretEnvironmentVariable] = StressLoadPlan.FullStackWorkerSecret
         };
@@ -91,6 +92,7 @@ public static class ShardsLoadPlan
             "--shard-id", scenario.ShardId,
             "--world-id", scenario.WorldId
         };
+        arguments.AddRange(StressDirectoryServicePlan.GeneratorArguments);
         foreach (var option in generator.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             arguments.Add("--" + option.Key);
@@ -133,7 +135,7 @@ public static class ShardsLoadPlan
             StressLoadPlan.FullStackGameServiceUrl,
             scenario.ShardId,
             WorkerUdpPort: 0,
-            TcpPorts: [.. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)],
+            TcpPorts: [StressLoadPlan.FullStackDirectoryServicePort, .. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)],
             ContainerTcpPorts: [StressLoadPlan.PostgresPort, StressLoadPlan.RedisPort],
             UdpPorts: [],
             gameServiceEnvironment,
@@ -146,6 +148,8 @@ public static class ShardsLoadPlan
             WorkerPerformancePath: string.Empty)
         {
             NeedsWorker = false,
+            DirectoryServiceUrl = StressLoadPlan.FullStackDirectoryServiceUrl,
+            DirectoryServiceEnvironment = StressDirectoryServicePlan.CreateEnvironment(request.GameServices),
             GameServices = StressGameServicePlan.Processes(request.GameServices),
             GameServiceStop = stop,
             QualityBoundaryPath = boundaryPath

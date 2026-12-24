@@ -1,15 +1,19 @@
-# Optional overlay of the production-like stack: GameService and the SimulationWorker export their
-# metrics, traces, and logs to the monitoring stack of docker-compose.observability.yml. Start that
-# stack first, then start this one with tools/Start-DeployStack.ps1 -Telemetry. A Compose profile
-# selects services and cannot change the settings of one, so the export is an overlay file.
+# Optional overlay of the production-like stack: DirectoryService, GameService and the SimulationWorker
+# export their metrics, traces, and logs to the monitoring stack of docker-compose.observability.yml.
+# Start that stack first, then start this one with tools/Start-DeployStack.ps1 -Telemetry. A Compose
+# profile selects services and cannot change the settings of one, so the export is an overlay file.
 # docs/MONITORING.md describes what the export carries.
 
 services:
-  game-service: &exporting
+  directory-service: &exporting
     environment:
       Telemetry__OtlpEndpoint: http://otel-collector:4317
     networks:
       - observability
+
+  directory-service-2: *exporting
+
+  game-service: *exporting
 
   game-service-2: *exporting
 

@@ -376,6 +376,8 @@ public static class StressRunJudge
 
     public static readonly IReadOnlyList<(string Service, string File, bool StandardError)> ServiceLogFiles =
     [
+        ("directory-service", "directory-service.log", false),
+        ("directory-service", "directory-service.err.log", true),
         ("game-service", "game-service.log", false),
         ("game-service", "game-service.err.log", true),
         // A run with a GameService outage starts GameService a second time, with logs of its own.

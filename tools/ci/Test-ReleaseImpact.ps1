@@ -18,17 +18,31 @@ foreach ($case in @(
     @('src/Shared/WorldData/Generated/Abilities/core.ability-catalog.json', 'Server', 'GameService SimulationWorker'),
     @('src/Shared/GameProtocol/Schema~/realtime-protocol.json', 'Server Client', 'GameService SimulationWorker'),
     @('src/Shared/GameSimulation/Runtime/Movement.cs', 'Server Client', 'SimulationWorker'),
-    @('src/Shared/WorldData/Runtime/Reader.cs', 'Server Client', 'GameService SocialService SimulationWorker'),
+    @('src/Shared/WorldData/Runtime/Reader.cs', 'Server Client', 'DirectoryService GameService SocialService SimulationWorker'),
     @('src/Server/GameService/AccountContracts.cs', 'Server Review', 'GameService'),
     @('src/Server/GameService.Placement/JoinVersionCheck.cs', 'Server Review', 'GameService'),
-    @('src/Server/GameService.Platform/Hosting/Host.cs', 'Server', 'GameService SocialService'),
+    @('src/Server/GameService.Platform/Hosting/Host.cs', 'Server', 'DirectoryService GameService SocialService'),
+    @('src/Server/DirectoryService/Program.cs', 'Server', 'DirectoryService'),
+    @('src/Server/DirectoryService/ContentManifestOfOldClients.cs', 'Server Review', 'DirectoryService'),
+    @('src/Server/DirectoryService/Database/Migrations/DirectoryImportMigration.cs', 'Server Database', 'DirectoryService'),
+    @('src/Server/GameService.Accounts/Moves/Move.cs', 'Server', 'DirectoryService'),
+    @('src/Server/GameService.Accounts/Persistence/DirectoryBaselineMigration.cs', 'Server Database', 'DirectoryService'),
+    @('src/Server/GameService.Accounts.Calls/Calls.cs', 'Server Review', 'DirectoryService GameService'),
+    @('src/Server/GameService.Accounts.Contracts/IGroupPlays.cs', 'Server Review', 'DirectoryService GameService'),
+    @('src/Server/GameService/Database/Migrations/AccountPlayMigration.cs', 'Server Database', 'GameService'),
+    @('deploy/provision-directory.sql', 'Server Database Review', 'DirectoryService'),
+    @('deploy/provision-social.sql', 'Server Database Review', 'SocialService'),
+    @('src/Server/SocialService/DirectoryGateway.cs', 'Server Review', 'SocialService'),
     @('src/Server/SocialService/SocialSchema.cs', 'Server Database', 'SocialService'),
     @('src/Server/SocialService/SocialSocket.cs', 'Server Review', 'SocialService'),
-    @('src/Server/Common/SocialContracts.cs', 'Server Review', 'GameService SocialService'),
-    @('src/Server/Common/Contracts/ServiceContract.cs', 'Server Review', 'GameService SimulationWorker'),
+    @('src/Server/Common/SocialContracts.cs', 'Server Review', 'DirectoryService SocialService'),
+    @('src/Server/Common/Contracts/ServiceContract.cs', 'Server Review', 'DirectoryService GameService SimulationWorker'),
+    @('src/Server/Common/Items/ItemCatalogFileLoader.cs', 'Server', 'GameService SimulationWorker'),
     @('src/Server/Common/ChatText.cs', 'Server', 'SocialService SimulationWorker'),
-    @('src/Server/Common/Health/ServiceHealth.cs', 'Server', 'GameService SocialService SimulationWorker'),
-    @('src/Server/Telemetry/ServerTelemetry.cs', 'Server', 'GameService SimulationWorker'),
+    @('src/Server/Common/Health/ServiceHealth.cs', 'Server', 'DirectoryService GameService SocialService SimulationWorker'),
+    @('src/Server/Telemetry/ServerTelemetry.cs', 'Server', 'DirectoryService GameService SimulationWorker'),
+    @('deploy/Dockerfile', 'Server', 'DirectoryService GameService SocialService SimulationWorker'),
+    @('Mmorpg.slnx', 'None'),
     @('content/items/definitions/item.json', 'Server', 'GameService SimulationWorker'),
     @('content/characters/appearance.json', 'Server', 'GameService SimulationWorker'),
     @('content/text/ui.json', 'Server', 'GameService'),
@@ -77,10 +91,12 @@ function Test-ImageVersions {
         [pscustomobject]@{ ExitCode = 0; Output = @($lines | Where-Object { $_ }) }
     }
     $versions = @(Get-DeployVersions 'sample')
-    if ($versions[0].Version -cne ('b' * 40) -or $versions[1].Version -ne 'offline' -or
-        $versions[2].Version -ne 'unknown') { throw 'Image, ambiguous service or stopped container misidentified.' }
-    if (($versions.Name -join ' ') -cne 'GameService GameService-2 SocialService SimulationWorker' -or
-        $versions[1].Component -cne 'GameService') { throw 'Each GameService process needs a row of its own.' }
+    if ($versions[2].Version -cne ('b' * 40) -or $versions[3].Version -ne 'offline' -or
+        $versions[4].Version -ne 'unknown') { throw 'Image, ambiguous service or stopped container misidentified.' }
+    if (($versions.Name -join ' ') -cne 'DirectoryService DirectoryService-2 GameService GameService-2 SocialService SimulationWorker' -or
+        $versions[1].Component -cne 'DirectoryService' -or $versions[3].Component -cne 'GameService') {
+        throw 'Each process of a service needs a row of its own.'
+    }
 }
 
 Test-ImageVersions
@@ -121,7 +137,7 @@ try {
     $lines = Format-ReleaseImpact $social
     if (!$social.Server -or ($social.Services -join ' ') -cne 'SocialService' -or
         $lines[0] -cne 'Release impact - SERVER ONLY - SocialService' -or
-        !($lines -match '^GameService +No change detected') -or !($lines -match '^SimulationWorker +No change detected') -or
+        !($lines -match '^GameService +No change detected') -or !($lines -match '^DirectoryService +No change detected') -or !($lines -match '^SimulationWorker +No change detected') -or
         !($lines -match 'Stop Social.*Start Social')) { throw 'Expected isolated social maintenance.' }
     Write-Fixture 'src/Server/NewService/Program.cs' 'new'
     Save-Fixture
@@ -147,10 +163,16 @@ try {
     if (!((Format-ReleaseImpact (Get-ReleaseImpact 'HEAD^' HEAD)) -match 'one at a time')) {
         throw 'GameService code alone can be replaced one process at a time.'
     }
+    Write-Fixture 'src/Server/DirectoryService/Maintenance.cs' 'code'
+    Save-Fixture
+    if (!((Format-ReleaseImpact (Get-ReleaseImpact 'HEAD^' HEAD)) -match '^Replace the DirectoryService processes one at a time') -or
+        !((Format-ReleaseImpact (Get-ReleaseImpact 'HEAD~2' HEAD)) -match '^Replace the DirectoryService and GameService processes one at a time')) {
+        throw 'DirectoryService can be replaced one process at a time, alone and with GameService.'
+    }
     Write-Fixture 'src/Server/Common/Items/Rules.cs' 'shared'
     Save-Fixture
-    $together = Format-ReleaseImpact (Get-ReleaseImpact 'HEAD~2' HEAD)
-    if (($together -match 'one at a time') -or !($together -match 'Stop the workers and every GameService')) {
+    $together = Format-ReleaseImpact (Get-ReleaseImpact 'HEAD~3' HEAD)
+    if (($together -match 'one at a time') -or !($together -match 'Stop the workers and every DirectoryService and GameService process')) {
         throw 'A change that the workers share needs everything stopped.'
     }
     Write-Fixture 'src/Client/Assets/Scripts/UI.cs' 'player'
@@ -159,7 +181,7 @@ try {
     Save-Fixture
     if ((Get-ReleaseImpact 'HEAD^' HEAD).Decision -ne 'SERVER ONLY') { throw 'Expected a server update.' }
     $both = Get-ReleaseImpact $published HEAD
-    if (($both.Services -join ' ') -cne 'GameService SimulationWorker') { throw 'Lost a service across commits.' }
+    if (($both.Services -join ' ') -cne 'DirectoryService GameService SimulationWorker') { throw 'Lost a service across commits.' }
     if (!$both.Client -or !$both.Server -or !$both.Assets -or $both.Decision -ne 'BUILD A NEW CLIENT') {
         throw 'A later server change hid a client build.'
     }

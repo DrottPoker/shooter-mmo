@@ -30,7 +30,13 @@ public sealed record StressPostgresSummary(
     long Deadlocks,
     double BlockReadMilliseconds,
     double BlockWriteMilliseconds,
-    StressItemInvariantSummary? ItemInvariants);
+    StressItemInvariantSummary? ItemInvariants)
+{
+    // DirectoryService's own database, or null for a report from before it had one.
+    public StressDirectoryPostgresSummary? Directory { get; init; }
+
+    public long DeadlocksOfBoth => Deadlocks + (Directory?.Deadlocks ?? 0);
+}
 
 // The fixture quantities that a workload expects at the end of a run, and GameService's economy
 // audit over the whole database, the same checks that the service runs.
@@ -116,11 +122,11 @@ public sealed record StressEconomyAuditCheck(
     string? Error,
     IReadOnlyList<string> Examples);
 
-// The read-only sampler of the disposable database. Once a second it reads the database
-// statistics and the simulation sessions; every report interval it runs the drift checks; at
-// both ends of the steady interval it counts every table; after the run it checks the fixture
-// quantities and runs GameService's economy audit. It keeps the first and last sample and running extremes, not the samples, so a
-// long run does not grow the generator's memory.
+// The read-only sampler of the two disposable databases. Once a second it reads their statistics
+// and the simulation sessions; every report interval it runs the drift checks of the game's; at
+// both ends of the steady interval it counts every table; after the run it checks the accounts, the
+// fixture quantities and runs GameService's economy audit. It keeps the first and last sample and
+// running extremes, not the samples, so a long run does not grow the generator's memory.
 public sealed class StressPostgresSampler : IAsyncDisposable
 {
     // The application name of the sampler's own connections, which the drift checks leave out
@@ -159,6 +165,7 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     };
 
     private readonly NpgsqlDataSource dataSource;
+    private readonly StressDirectorySampler directory;
     private readonly string expectedDatabase;
     private readonly string workerId;
     private readonly double? retentionWindowSeconds;
@@ -179,6 +186,7 @@ public sealed class StressPostgresSampler : IAsyncDisposable
 
     private StressPostgresSampler(
         NpgsqlDataSource dataSource,
+        StressDirectorySampler directory,
         string expectedDatabase,
         string workerId,
         double? workerHeartbeatTimeoutSeconds,
@@ -186,6 +194,7 @@ public sealed class StressPostgresSampler : IAsyncDisposable
         double? retentionWindowSeconds)
     {
         this.dataSource = dataSource;
+        this.directory = directory;
         this.expectedDatabase = expectedDatabase;
         this.workerId = workerId;
         this.retentionWindowSeconds = retentionWindowSeconds;
@@ -195,6 +204,8 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     public static StressPostgresSampler Create(
         string connectionString,
         string confirmedDisposableDatabase,
+        string directoryConnectionString,
+        string confirmedDisposableDirectoryDatabase,
         string workerId = "local-simulation-worker-2",
         double? workerHeartbeatTimeoutSeconds = null,
         int? databasePoolSize = null,
@@ -204,8 +215,10 @@ public sealed class StressPostgresSampler : IAsyncDisposable
             connectionString,
             confirmedDisposableDatabase);
         builder.ApplicationName = ApplicationName;
+        var directory = StressDirectorySampler.Create(directoryConnectionString, confirmedDisposableDirectoryDatabase);
         return new StressPostgresSampler(
             NpgsqlDataSource.Create(builder.ConnectionString),
+            directory,
             builder.Database!,
             workerId,
             workerHeartbeatTimeoutSeconds,
@@ -215,7 +228,8 @@ public sealed class StressPostgresSampler : IAsyncDisposable
 
     public static NpgsqlConnectionStringBuilder ValidateConnectionString(
         string connectionString,
-        string confirmedDisposableDatabase)
+        string confirmedDisposableDatabase,
+        string confirmation = "--confirm-disposable-database")
     {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -264,7 +278,7 @@ public sealed class StressPostgresSampler : IAsyncDisposable
                 StringComparison.Ordinal))
         {
             throw new StressGeneratorOptionException(
-                "--confirm-disposable-database must exactly match the PostgreSQL database name.");
+                $"{confirmation} must exactly match the PostgreSQL database name.");
         }
 
         return builder;
@@ -273,40 +287,54 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var databaseCommand = connection.CreateCommand();
-        databaseCommand.CommandText = "select current_database();";
-        var actualDatabase = (string?)await databaseCommand.ExecuteScalarAsync(cancellationToken);
-        if (!string.Equals(actualDatabase, expectedDatabase, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"PostgreSQL connected to '{actualDatabase}', expected disposable database '{expectedDatabase}'.");
-        }
-
-        await using var tableCommand = connection.CreateCommand();
-        tableCommand.CommandText = "select to_regclass('public.accounts')::text;";
-        var accountsTable = (string?)await tableCommand.ExecuteScalarAsync(cancellationToken);
-        if (accountsTable is null)
-        {
-            throw new InvalidOperationException(
-                "The disposable database has not been initialized by GameService.");
-        }
-
-        await using var accountsCommand = connection.CreateCommand();
-        accountsCommand.CommandText = "select count(*) from accounts;";
-        var accountCount = Convert.ToInt64(
-            await accountsCommand.ExecuteScalarAsync(cancellationToken),
-            CultureInfo.InvariantCulture);
-        if (accountCount != 0)
-        {
-            throw new InvalidOperationException(
-                $"The disposable database already contains {accountCount} accounts. Recreate the stress stack before running.");
-        }
-
+        await RequireEmptyDatabaseAsync(connection, expectedDatabase, "characters", "GameService", cancellationToken);
+        await directory.InitializeAsync(cancellationToken);
         await SampleAsync(cancellationToken);
+    }
+
+    // Refuses a database that is not the confirmed one, that its service has not migrated, or that
+    // already holds something of a run.
+    internal static async Task RequireEmptyDatabaseAsync(
+        NpgsqlConnection connection,
+        string expectedDatabase,
+        string table,
+        string service,
+        CancellationToken cancellationToken)
+    {
+        await using var databaseCommand = connection.CreateCommand();
+        databaseCommand.CommandText = "select current_database(), to_regclass('public.' || @Table)::text;";
+        databaseCommand.Parameters.AddWithValue("Table", table);
+        await using (var reader = await databaseCommand.ExecuteReaderAsync(cancellationToken))
+        {
+            await reader.ReadAsync(cancellationToken);
+            if (!string.Equals(reader.GetString(0), expectedDatabase, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"PostgreSQL connected to '{reader.GetString(0)}', expected disposable database '{expectedDatabase}'.");
+            }
+
+            if (reader.IsDBNull(1))
+            {
+                throw new InvalidOperationException(
+                    $"The disposable database '{expectedDatabase}' has not been initialized by {service}.");
+            }
+        }
+
+        await using var countCommand = connection.CreateCommand();
+        countCommand.CommandText = $"select count(*) from {table};";
+        var rows = Convert.ToInt64(
+            await countCommand.ExecuteScalarAsync(cancellationToken),
+            CultureInfo.InvariantCulture);
+        if (rows != 0)
+        {
+            throw new InvalidOperationException(
+                $"The disposable database '{expectedDatabase}' already contains {rows} {table}. Recreate the stress stack before running.");
+        }
     }
 
     public async Task SampleAsync(CancellationToken cancellationToken)
     {
+        await directory.SampleAsync(cancellationToken);
         const string sql = SessionLeases + """
 
             select d.datname,
@@ -485,10 +513,22 @@ public sealed class StressPostgresSampler : IAsyncDisposable
         return sample;
     }
 
+    // The tables of both databases, those of the directory behind its prefix.
+    public async Task<StressTableSnapshot> CountTablesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var game = await CountTablesAsync(connection, cancellationToken);
+        var accounts = await directory.CountTablesAsync(cancellationToken);
+        return new StressTableSnapshot(
+            accounts.TakenAt,
+            game.Milliseconds + accounts.Milliseconds,
+            [.. game.Tables, .. accounts.Tables]);
+    }
+
     // Every user table's exact row count and total size. The disposable database of a run
     // holds at most a few hundred thousand rows per table, so an exact count is cheap, unlike the
     // estimate of the statistics, which only an ANALYZE would make exact.
-    public async Task<StressTableSnapshot> CountTablesAsync(CancellationToken cancellationToken)
+    internal static async Task<StressTableSnapshot> CountTablesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         const string sql = """
             select n.nspname || '.' || c.relname,
@@ -504,7 +544,6 @@ public sealed class StressPostgresSampler : IAsyncDisposable
             """;
 
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.CommandTimeout = TableCountTimeoutSeconds;
@@ -608,21 +647,9 @@ public sealed class StressPostgresSampler : IAsyncDisposable
         return new PlayingRejoinFacts(Local(1), Local(2), saved);
     }
 
-    public async Task VerifyAccountCountAsync(
-        int expectedAccountCount,
-        CancellationToken cancellationToken)
+    public Task VerifyAccountCountAsync(int expectedAccountCount, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "select count(*) from accounts;";
-        var actualAccountCount = Convert.ToInt32(
-            await command.ExecuteScalarAsync(cancellationToken),
-            CultureInfo.InvariantCulture);
-        if (actualAccountCount != expectedAccountCount)
-        {
-            throw new InvalidOperationException(
-                $"The observed PostgreSQL database contains {actualAccountCount} accounts after the run, expected {expectedAccountCount}. GameService may be using a different database.");
-        }
+        return directory.VerifyAccountCountAsync(expectedAccountCount, cancellationToken);
     }
 
     // The workload's fixture quantities, then GameService's economy audit over the whole database:
@@ -744,12 +771,16 @@ public sealed class StressPostgresSampler : IAsyncDisposable
             NonNegativeDelta(last.Deadlocks, first.Deadlocks),
             NonNegativeDelta(last.BlockReadMilliseconds, first.BlockReadMilliseconds),
             NonNegativeDelta(last.BlockWriteMilliseconds, first.BlockWriteMilliseconds),
-            itemInvariants);
+            itemInvariants)
+        {
+            Directory = directory.CreateSummary()
+        };
     }
 
     public async ValueTask DisposeAsync()
     {
         await dataSource.DisposeAsync();
+        await directory.DisposeAsync();
     }
 
     private void Add(PostgresSample sample)

@@ -1,17 +1,18 @@
 name: shooter-mmo-deploy
 
-# The production-like stack: two GameService processes and one SimulationWorker in the Production
-# environment behind a TLS proxy, with PostgreSQL and Redis that have passwords and no published
-# ports. It runs on one machine and is not a deployment: nothing here assumes a real host. Start,
-# smoke test, and stop it with tools/Start-DeployStack.ps1, tools/Test-DeployStack.ps1, and
-# tools/Stop-DeployStack.ps1. docs/DEPLOYMENT.md describes every setting.
+# The production-like stack: two DirectoryService processes, two GameService processes that are the
+# Shard Group group-1, and one SimulationWorker in the Production environment behind a TLS proxy,
+# with PostgreSQL and Redis that have passwords and no published ports. It runs on one machine and
+# is not a deployment: nothing here assumes a real host. Start, smoke test, and stop it with
+# tools/Start-DeployStack.ps1, tools/Test-DeployStack.ps1, and tools/Stop-DeployStack.ps1.
+# docs/DEPLOYMENT.md describes every setting.
 #
-# The three secrets come from deploy/stack.env, which tools/New-DeploySecrets.ps1 makes with
+# The secrets come from deploy/stack.env, which tools/New-DeploySecrets.ps1 makes with
 # random values and Git ignores. The file has no default for any of them. Every other value that
 # a variable sets has a default that is no secret.
 #
 # Ports on the host, none of them the development stack's or the load stack's:
-#   ${PROXY_HTTPS_PORT:-8443}/tcp   the TLS proxy in front of GameService
+#   ${PROXY_HTTPS_PORT:-8443}/tcp   the TLS proxy in front of the services
 #   ${WORKER_UDP_PORT:-28015}/udp   the realtime port of the SimulationWorker
 # Both bind ${STACK_BIND_ADDRESS:-127.0.0.1}, so nothing leaves the machine unless it is asked to.
 
@@ -28,14 +29,42 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
 
-# Both GameService processes, for whoever calls them: a call goes to one that answers.
+# Both processes of each service, for whoever calls them: a call goes to one that answers.
+x-directory-service-addresses: &directory-service-addresses http://directory-service:8080;http://directory-service-2:8080
 x-game-service-addresses: &game-service-addresses http://game-service:8080;http://game-service-2:8080
 
-# The service image builds, which the migration job shares with GameService.
+# The game's database, for GameService and for the import of a game from before the directory had a
+# database of its own.
+x-game-database: &game-database Host=postgres;Port=5432;Database=shooter_mmo;Username=shooter_mmo;Password=${POSTGRES_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env};GSS Encryption Mode=Disable
+
+# The service image builds, which each migration job shares with its service.
+x-directory-service-build: &directory-service-build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  target: directory-service
+
 x-game-service-build: &game-service-build
   context: ..
   dockerfile: deploy/Dockerfile
   target: game-service
+
+# What DirectoryService and its migration job read. Outside Development it refuses to start without
+# real hosts, passwords, and one secret per Shard Group, so each of these is required.
+x-directory-service-environment: &directory-service-environment
+  DOTNET_ENVIRONMENT: Production
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__Directory: Host=postgres;Port=5432;Database=shooter_directory;Username=shooter_directory;Password=${DIRECTORY_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1};GSS Encryption Mode=Disable
+  ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
+  # The public name that the proxy passes on, which the health check uses too, and the names that
+  # GameService and SocialService use.
+  AllowedHosts: localhost;directory-service;directory-service-2
+  # The edge network holds the proxy and the two services behind it only.
+  Http__TrustedProxies: ${EDGE_SUBNET:-10.213.77.0/28}
+  Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
+  ServiceAuthentication__ShardGroups__group-1: ${GROUP_1_SECRET:?Run tools/New-DeploySecrets.ps1}
+  ShardGroups__group-1__ServiceAddresses: *game-service-addresses
+  # Where players reach the group: a path below the address of the directory, which the proxy knows.
+  ShardGroups__group-1__PublicAddress: /groups/group-1
 
 # What GameService and its migration job read. Outside Development GameService refuses to start
 # without real hosts, passwords, and one secret per worker, so each of these is required.
@@ -43,22 +72,21 @@ x-game-service-environment: &game-service-environment
   DOTNET_ENVIRONMENT: Production
   ASPNETCORE_ENVIRONMENT: Production
   Content__AssetReleaseUrl: "${CONTENT_ASSET_RELEASE_URL:-}"
-  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=shooter_mmo;Username=shooter_mmo;Password=${POSTGRES_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env};GSS Encryption Mode=Disable
-  ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
+  ConnectionStrings__Postgres: *game-database
   # The public name that the proxy passes on, which the health check uses too, and the names that
-  # the worker and SocialService use.
+  # the worker and DirectoryService use.
   AllowedHosts: localhost;game-service;game-service-2
-  # The edge network holds the proxy and GameService only, so trusting it trusts the proxy.
   Http__TrustedProxies: ${EDGE_SUBNET:-10.213.77.0/28}
-  Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
+  Directory__ServiceAddresses: *directory-service-addresses
+  Directory__Secret: ${GROUP_1_SECRET:?Run tools/New-DeploySecrets.ps1}
   ServiceAuthentication__SimulationWorkers__deploy-worker-1: ${WORKER_1_SECRET:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
 
 services:
   postgres:
     image: postgres:16.16-alpine
-    # Room for the full pools of both GameService processes, 64 each, of SocialService, and of an
-    # operator's commands. tools/Verify-Deployment.ps1 holds the sum to it.
-    command: ["postgres", "-c", "max_connections=200"]
+    # Room for the full pools of both DirectoryService and both GameService processes, 64 each, of
+    # SocialService, and of an operator's commands. tools/Verify-Deployment.ps1 holds the sum to it.
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_DB: shooter_mmo
       POSTGRES_USER: shooter_mmo
@@ -101,7 +129,78 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # Applies the migrations and the seeds, and ends. GameService starts only when it succeeded,
+  directory-init:
+    image: postgres:16.16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DIRECTORY_DB_PASSWORD: ${DIRECTORY_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1}
+    entrypoint: ["psql", "-X", "-h", "postgres", "-U", "shooter_mmo", "-d", "shooter_mmo", "-f", "/directory.sql"]
+    volumes:
+      - ./provision-directory.sql:/directory.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+    <<: *hardening
+    restart: "no"
+    logging: *logging
+
+  # Applies the directory's migrations, and ends. DirectoryService starts only when it succeeded.
+  # `run --rm directory-migrate import` takes in a game from before the directory had a database of
+  # its own, which is why this job alone also gets the game's database.
+  directory-migrate:
+    build: *directory-service-build
+    image: shooter-mmo/directory-service:local
+    command: ["migrate"]
+    environment:
+      <<: *directory-service-environment
+      Import__GameDatabase: *game-database
+    depends_on:
+      directory-init:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    restart: "no"
+    logging: *logging
+
+  # Two processes share the database and Redis, so one can stop or be replaced while the other
+  # serves. Both have the same settings: which of them answers a call makes no difference.
+  directory-service: &directory-service
+    build: *directory-service-build
+    image: shooter-mmo/directory-service:local
+    environment: *directory-service-environment
+    depends_on:
+      directory-migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    # The image has no shell and no curl, so DirectoryService answers its own health check.
+    healthcheck:
+      test: ["CMD", "dotnet", "Mmorpg.DirectoryService.dll", "probe", "http", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Http:ShutdownTimeoutSeconds is 30 and the drain 10 inside it, so the runtime must wait longer.
+    stop_grace_period: 45s
+    restart: unless-stopped
+    logging: *logging
+
+  directory-service-2:
+    <<: *directory-service
+
+  # Applies the game's migrations and the seeds, and ends. GameService starts only when it succeeded,
   # because outside Development it refuses a database that is not current.
   migrate:
     build: *game-service-build
@@ -143,7 +242,7 @@ services:
     image: shooter-mmo/social-service:local
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      Social__GameServiceBaseUrl: *game-service-addresses
+      Social__DirectoryServiceBaseUrl: *directory-service-addresses
       Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
       ConnectionStrings__Social: Host=postgres;Database=shooter_social;Username=shooter_social;Password=${SOCIAL_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1};GSS Encryption Mode=Disable
     depends_on:
@@ -163,8 +262,8 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # Two processes share the database and Redis, so one can stop or be replaced while the other
-  # serves. Both have the same settings: which of them answers a call makes no difference.
+  # The Shard Group group-1, as two processes with the same settings. Neither waits for the
+  # directory: the group starts and plays on while the directory is down.
   game-service: &game-service
     build: *game-service-build
     image: shooter-mmo/game-service:local
@@ -173,8 +272,6 @@ services:
       migrate:
         condition: service_completed_successfully
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     networks:
       - edge
@@ -239,7 +336,7 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # Ends TLS with the certificate of its own local authority and forwards to GameService.
+  # Ends TLS with the certificate of its own local authority and forwards to the services.
   proxy:
     image: caddy:2.11.9-alpine
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
@@ -251,6 +348,10 @@ services:
     ports:
       - "${STACK_BIND_ADDRESS:-127.0.0.1}:${PROXY_HTTPS_PORT:-8443}:8443"
     depends_on:
+      directory-service:
+        condition: service_healthy
+      directory-service-2:
+        condition: service_healthy
       game-service:
         condition: service_healthy
       game-service-2:
@@ -272,8 +373,8 @@ services:
     logging: *logging
 
 networks:
-  # The proxy and GameService only, with an address range of its own, so that Http:TrustedProxies
-  # can name exactly the proxy. Nothing else is on it, and it reaches nothing outside.
+  # The proxy, DirectoryService and GameService only, with an address range of its own that
+  # Http:TrustedProxies names. Nothing else is on it, and it reaches nothing outside.
   edge:
     internal: true
     ipam:

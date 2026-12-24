@@ -7,22 +7,30 @@ using Mmorpg.GameSimulation;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
+// What a player's client calls: the directory for the account, its characters, the Shards and the
+// join, and the Shard's group for everything that the character is and has.
 public sealed class FullStackStressClient(
-    HttpClient httpClient,
+    HttpClient directory,
+    HttpClient group,
     FullStackStressMetrics metrics)
 {
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
 
+    // Both services; the first one that is not ready is the answer.
     public async Task CheckReadyAsync(CancellationToken cancellationToken)
     {
-        await SendNoContentAsync(
-            "health_ready",
-            HttpMethod.Get,
-            "/health/ready",
-            null,
-            null,
-            cancellationToken);
+        foreach (var service in new[] { directory, group })
+        {
+            await SendNoContentAsync(
+                service,
+                "health_ready",
+                HttpMethod.Get,
+                "/health/ready",
+                null,
+                null,
+                cancellationToken);
+        }
     }
 
     // A paced registration or login waits out a 429 for its Retry-After and sends again, as the
@@ -30,7 +38,7 @@ public sealed class FullStackStressClient(
     public const int MaximumRateLimitWaits = 10;
     private static readonly TimeSpan LongestRateLimitWait = TimeSpan.FromSeconds(60);
 
-    // Every registration and login waits out GameService's 503 auth_busy for its Retry-After, at
+    // Every registration and login waits out DirectoryService's 503 auth_busy for its Retry-After, at
     // least a second and at most 30, five without one, and sends again, at most this often; a
     // refusal is expected under a burst, not a failure.
     public const string AuthBusyCode = "auth_busy";
@@ -48,6 +56,7 @@ public sealed class FullStackStressClient(
         Action? busyWaited = null)
     {
         return SendAsync<FullStackAuthResponse>(
+            directory,
             "account_register",
             HttpMethod.Post,
             "/api/accounts/register",
@@ -67,6 +76,7 @@ public sealed class FullStackStressClient(
         Action? busyWaited = null)
     {
         return SendAsync<FullStackAuthResponse>(
+            directory,
             "account_login",
             HttpMethod.Post,
             "/api/accounts/login",
@@ -96,6 +106,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<FullStackCharacterResponse>(
+            directory,
             "character_create",
             HttpMethod.Post,
             "/api/characters",
@@ -109,6 +120,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<IReadOnlyList<FullStackCharacterResponse>>(
+            directory,
             "character_list",
             HttpMethod.Get,
             "/api/characters",
@@ -122,6 +134,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendNoContentAsync(
+            directory,
             "account_session_validate",
             HttpMethod.Get,
             "/api/accounts/session",
@@ -134,6 +147,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<IReadOnlyList<FullStackShardResponse>>(
+            directory,
             "shard_list",
             HttpMethod.Get,
             "/api/shards",
@@ -145,7 +159,7 @@ public sealed class FullStackStressClient(
     // All players of a run use the same content. Share one public manifest read.
     private readonly Lazy<Task<string>> contentRevision = new(async () =>
     {
-        var manifest = await httpClient.GetFromJsonAsync<Manifest>("/api/content");
+        var manifest = await group.GetFromJsonAsync<Manifest>("/api/content");
         return manifest?.ContentRevision ?? throw new InvalidDataException("Missing content revision.");
     });
 
@@ -161,6 +175,7 @@ public sealed class FullStackStressClient(
     {
         var revision = await contentRevision.Value.WaitAsync(cancellationToken);
         return await SendAsync<FullStackJoinShardResponse>(
+            directory,
             "join_ticket",
             HttpMethod.Post,
             $"/api/shards/{Uri.EscapeDataString(shardId)}/join",
@@ -181,6 +196,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<FullStackCharacterInventoryResponse>(
+            group,
             "inventory_refresh",
             HttpMethod.Get,
             $"/api/characters/{characterId:D}/item-state",
@@ -198,6 +214,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<FullStackStackStressInventoryFixtureResponse>(
+            group,
             "stress_inventory_fixture",
             HttpMethod.Post,
             $"/api/development/stack-stress/characters/{characterId:D}/inventory-fixture",
@@ -216,6 +233,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<FullStackStackStressKitResponse>(
+            group,
             "stress_kit_fixture",
             HttpMethod.Post,
             $"/api/development/stack-stress/characters/{characterId:D}/kit",
@@ -232,6 +250,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendAsync<FullStackStackStressLootHotspotResponse>(
+            group,
             "stress_loot_hotspot_fixture",
             HttpMethod.Post,
             "/api/development/stack-stress/loot-hotspot",
@@ -246,6 +265,7 @@ public sealed class FullStackStressClient(
         CancellationToken cancellationToken)
     {
         return SendNoContentAsync(
+            directory,
             "account_logout",
             HttpMethod.Post,
             "/api/accounts/logout",
@@ -255,6 +275,7 @@ public sealed class FullStackStressClient(
     }
 
     private async Task<T> SendAsync<T>(
+        HttpClient service,
         string operation,
         HttpMethod method,
         string path,
@@ -270,6 +291,7 @@ public sealed class FullStackStressClient(
         try
         {
             using var response = await SendPacedAsync(
+                service,
                 operation,
                 () => CreateRequest(method, path, body, sessionToken, fixtureSecret),
                 paceRateLimit,
@@ -283,7 +305,7 @@ public sealed class FullStackStressClient(
                 var problem = await TryReadProblemAsync(response, cancellationToken);
                 var code = problem?.Code ?? $"http_{statusCode}";
                 var message = problem?.Detail
-                    ?? $"GameService returned HTTP {statusCode} {response.ReasonPhrase}.";
+                    ?? $"{NameOf(service)} returned HTTP {statusCode} {response.ReasonPhrase}.";
                 metrics.Record(operation, ElapsedMilliseconds(started), statusCode, code);
                 throw new FullStackApiException(code, message, statusCode);
             }
@@ -304,7 +326,7 @@ public sealed class FullStackStressClient(
                     "invalid_response");
                 throw new FullStackApiException(
                     "invalid_response",
-                    $"GameService returned invalid JSON: {exception.Message}",
+                    $"{NameOf(service)} returned invalid JSON: {exception.Message}",
                     statusCode);
             }
 
@@ -317,7 +339,7 @@ public sealed class FullStackStressClient(
                     "invalid_response");
                 throw new FullStackApiException(
                     "invalid_response",
-                    "GameService returned an empty JSON response.",
+                    $"{NameOf(service)} returned an empty JSON response.",
                     statusCode);
             }
 
@@ -329,7 +351,7 @@ public sealed class FullStackStressClient(
             metrics.Record(operation, ElapsedMilliseconds(started), 0, "http_timeout");
             throw new FullStackApiException(
                 "http_timeout",
-                $"GameService did not complete {operation} before the HTTP timeout.",
+                $"{NameOf(service)} did not complete {operation} before the HTTP timeout.",
                 0);
         }
         catch (HttpRequestException exception)
@@ -343,6 +365,7 @@ public sealed class FullStackStressClient(
     // minute, and is sent again, one that may retry auth_busy waits for its Retry-After as
     // BusyWait says, and only the attempt that counts is timed.
     private async Task<HttpResponseMessage> SendPacedAsync(
+        HttpClient service,
         string operation,
         Func<HttpRequestMessage> createRequest,
         bool paceRateLimit,
@@ -357,7 +380,7 @@ public sealed class FullStackStressClient(
         {
             attemptStarted(Stopwatch.GetTimestamp());
             using var request = createRequest();
-            var response = await httpClient.SendAsync(request, cancellationToken);
+            var response = await service.SendAsync(request, cancellationToken);
             if (paceRateLimit
                 && response.StatusCode == System.Net.HttpStatusCode.TooManyRequests
                 && rateLimitWaits < MaximumRateLimitWaits)
@@ -389,6 +412,7 @@ public sealed class FullStackStressClient(
     }
 
     private async Task SendNoContentAsync(
+        HttpClient service,
         string operation,
         HttpMethod method,
         string path,
@@ -406,14 +430,14 @@ public sealed class FullStackStressClient(
                 body,
                 sessionToken,
                 fixtureSecret);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
+            using var response = await service.SendAsync(request, cancellationToken);
             var statusCode = (int)response.StatusCode;
             if (!response.IsSuccessStatusCode)
             {
                 var problem = await TryReadProblemAsync(response, cancellationToken);
                 var code = problem?.Code ?? $"http_{statusCode}";
                 var message = problem?.Detail
-                    ?? $"GameService returned HTTP {statusCode} {response.ReasonPhrase}.";
+                    ?? $"{NameOf(service)} returned HTTP {statusCode} {response.ReasonPhrase}.";
                 metrics.Record(operation, ElapsedMilliseconds(started), statusCode, code);
                 throw new FullStackApiException(code, message, statusCode);
             }
@@ -425,7 +449,7 @@ public sealed class FullStackStressClient(
             metrics.Record(operation, ElapsedMilliseconds(started), 0, "http_timeout");
             throw new FullStackApiException(
                 "http_timeout",
-                $"GameService did not complete {operation} before the HTTP timeout.",
+                $"{NameOf(service)} did not complete {operation} before the HTTP timeout.",
                 0);
         }
         catch (HttpRequestException exception)
@@ -496,6 +520,8 @@ public sealed class FullStackStressClient(
         }
     }
 
+    private string NameOf(HttpClient service) => ReferenceEquals(service, directory) ? "DirectoryService" : "GameService";
+
     private static double ElapsedMilliseconds(long started)
     {
         return Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -541,7 +567,11 @@ public sealed record FullStackShardResponse(
     string RuleSet,
     bool IsOnline,
     int ActivePlayers,
-    int Capacity);
+    int Capacity)
+{
+    // Where the client reaches the Shard's group, by the rule of ShardGroupAddress.
+    public string? GameServiceAddress { get; init; }
+}
 
 // The join names the protocol version and simulation revision of this build, as a player's client
 // does, so a worker of other versions refuses it before a ticket exists.

@@ -8,16 +8,37 @@ using Mmorpg.Tools.SimulationBotClient;
 namespace Mmorpg.Tools.DeploySmokeTest;
 
 // A player's whole path through the stack as a client takes it, with no Development switch: the
-// proxy's TLS, accounts, characters, the Shard list, the join, the realtime connection with
-// movement, the leave, and the logout. Then what a stranger or a stranger's script meets: a
-// forged forwarded address, the worker's routes without the worker's secret, and the routes that
-// only Development has. Every check is one line of the report.
+// proxy's TLS, accounts, characters and the Shard list at the directory, the items and the content at
+// the Shard's group, the join, the realtime connection with movement, the leave, and the logout. Then
+// what a stranger or a stranger's script meets: a forged forwarded address, the worker's routes
+// without the worker's secret, the calls between the services, and the routes that only Development
+// has. Every check is one line of the report.
 public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport report)
 {
     private const string PasswordAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     // GameService answers an unauthorized worker route with this code, as a client of it may rely on.
     private const string InvalidServiceCredentials = "invalid_service_credentials";
+
+    // Ways of writing a path of the calls between the services, below the address of each of them.
+    private static readonly string[] InternalPaths =
+    [
+        "/internal/directory/IDirectoryShards/ReportAsync",
+        "/internal/group/IGroupShards/ReadOnlineIdsAsync",
+        "/internal/social/sessions",
+        "/internal",
+        "//internal/group/IGroupShards/ReadOnlineIdsAsync",
+        "/internal//group/IGroupShards/ReadOnlineIdsAsync",
+        "/internal%2Fgroup%2FIGroupShards%2FReadOnlineIdsAsync",
+        "/%2Finternal/group/IGroupShards/ReadOnlineIdsAsync",
+        "/api/..%2Finternal/group/IGroupShards/ReadOnlineIdsAsync",
+        "/INTERNAL/group/IGroupShards/ReadOnlineIdsAsync"
+    ];
+
+    private Uri? group;
+
+    // Known from the first step on.
+    private Uri Group => group ?? throw new SmokeException("the address of the Shard's group is not known");
 
     private sealed class Player(int index, string email, string username, string password, string characterName)
     {
@@ -60,28 +81,46 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
             await report.StepAsync("logout", () => LogoutAsync(players, cancellationToken));
         }
 
+        await report.StepAsync("internal routes", () => CheckInternalRoutesAsync(cancellationToken));
         await report.StepAsync("development routes", () => CheckDevelopmentRoutesAsync(cancellationToken));
         await report.StepAsync("forged address", () => CheckForgedAddressAsync(cancellationToken));
     }
 
+    // Each service answers for itself at its address.
     private async Task CheckHealthAsync(CancellationToken cancellationToken)
     {
-        var live = await api.SendAsync(HttpMethod.Get, "/health/live", cancellationToken: cancellationToken);
-        report.Check("health live", live.Status == HttpStatusCode.OK, $"answered {(int)live.Status}");
-
-        var ready = await api.SendAsync(HttpMethod.Get, "/health/ready", cancellationToken: cancellationToken);
-        var status = StackJson.Text(ready.Body, "status");
+        group = await api.FindGroupAsync(options.ShardId, cancellationToken);
         report.Check(
-            "health ready",
-            ready.Status == HttpStatusCode.OK && status == "ready",
-            $"answered {(int)ready.Status} with status {status ?? "none"}");
-        report.Check(
-            "health dependencies",
-            StackJson.DependenciesReachable(ready.Body, out var names),
-            $"reachable: {names}");
+            "group address",
+            group != api.DirectoryAddress,
+            $"the directory says that the group of {options.ShardId} is at {group.AbsolutePath}");
+        foreach (var (service, address) in new[]
+        {
+            (SmokeOptions.DirectoryService, api.DirectoryAddress),
+            (SmokeOptions.GameService, group)
+        })
+        {
+            var live = await api.SendAsync(HttpMethod.Get, ShardGroupAddress.At(address, "/health/live"), cancellationToken: cancellationToken);
+            var name = StackJson.Text(live.Body, "service");
+            report.Check(
+                $"{service} live",
+                live.Status == HttpStatusCode.OK && name == service && live.WasForwarded,
+                $"answered {(int)live.Status} as {name ?? "nobody"}");
 
-        var content = await api.SendAsync(HttpMethod.Get, "/api/content", cancellationToken: cancellationToken);
-        report.Check("content manifest", content.IsSuccess, $"answered {(int)content.Status}");
+            var ready = await api.SendAsync(HttpMethod.Get, ShardGroupAddress.At(address, "/health/ready"), cancellationToken: cancellationToken);
+            var status = StackJson.Text(ready.Body, "status");
+            report.Check(
+                $"{service} ready",
+                ready.Status == HttpStatusCode.OK && status == "ready",
+                $"answered {(int)ready.Status} with status {status ?? "none"}");
+            report.Check(
+                $"{service} dependencies",
+                StackJson.DependenciesReachable(ready.Body, out var names),
+                $"reachable: {names}");
+        }
+
+        var content = await api.SendAsync(HttpMethod.Get, ShardGroupAddress.At(group, "/api/content"), cancellationToken: cancellationToken);
+        report.Check("content manifest", content.IsSuccess, $"the group answered {(int)content.Status}");
     }
 
     private Player NewPlayer(int index)
@@ -133,6 +172,14 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
                 $"character {player.Index}",
                 listed.Any(character => character.Id == player.Character.Id),
                 $"{player.CharacterName} created and listed");
+
+            // The group asks the directory whose login it is.
+            var items = await api.SendAsync(
+                HttpMethod.Get,
+                ShardGroupAddress.At(Group, $"/api/characters/{player.Character.Id:D}/item-state"),
+                bearerToken: player.Token,
+                cancellationToken: cancellationToken);
+            report.Check($"items {player.Index}", items.IsSuccess, $"the group answered {(int)items.Status}");
         }
     }
 
@@ -284,7 +331,7 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
 
     private async Task CheckWorkerRoutesAsync(Player player, CancellationToken cancellationToken)
     {
-        var path = $"/api/simulation-workers/{Uri.EscapeDataString(options.WorkerId)}/offline";
+        var path = ShardGroupAddress.At(Group, $"/api/simulation-workers/{Uri.EscapeDataString(options.WorkerId)}/offline");
         var wrongSecret = RandomNumberGenerator.GetString(PasswordAlphabet, 48);
 
         var none = await api.SendAsync(HttpMethod.Post, path, cancellationToken: cancellationToken);
@@ -306,7 +353,7 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
 
         var read = await api.SendAsync(
             HttpMethod.Get,
-            $"/api/simulation-workers/{Uri.EscapeDataString(options.WorkerId)}/corpses",
+            ShardGroupAddress.At(Group, $"/api/simulation-workers/{Uri.EscapeDataString(options.WorkerId)}/corpses"),
             headers: WorkerHeaders(options.WorkerId, wrongSecret),
             cancellationToken: cancellationToken);
         report.Check("worker read with a wrong secret", IsRefused(read), Describe(read));
@@ -338,18 +385,62 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
         }
     }
 
+    // The services call each other on a network of their own. From outside, those routes are not there,
+    // however the path is written, and the proxy says so itself: nothing of it reaches a service.
+    private async Task CheckInternalRoutesAsync(CancellationToken cancellationToken)
+    {
+        foreach (var (service, address) in new[]
+        {
+            (SmokeOptions.DirectoryService, api.DirectoryAddress),
+            (SmokeOptions.GameService, Group)
+        })
+        {
+            var open = new List<string>();
+            foreach (var path in InternalPaths)
+            {
+                var response = await api.SendAsync(
+                    HttpMethod.Post, ShardGroupAddress.At(address, path), new { }, cancellationToken: cancellationToken);
+                if (response.Status != HttpStatusCode.NotFound || response.WasForwarded)
+                {
+                    open.Add($"{path} answered {(int)response.Status}{(response.WasForwarded ? " from a service" : string.Empty)}");
+                }
+            }
+
+            report.Check(
+                $"internal routes of {service}",
+                open.Count == 0,
+                open.Count == 0
+                    ? $"the proxy answers 404 to {InternalPaths.Length} ways of writing them below {address.AbsolutePath}"
+                    : string.Join(", ", open));
+        }
+
+        // The slash that ends the prefix may be written in another way too.
+        foreach (var path in new[]
+        {
+            Group.AbsolutePath + "%2Finternal/group/IGroupShards/ReadOnlineIdsAsync",
+            "/" + Group.AbsolutePath + "/internal/group/IGroupShards/ReadOnlineIdsAsync"
+        })
+        {
+            var response = await api.SendAsync(HttpMethod.Post, path, new { }, cancellationToken: cancellationToken);
+            report.Check(
+                "internal route behind another prefix",
+                response.Status == HttpStatusCode.NotFound,
+                $"{path} answered {(int)response.Status}");
+        }
+    }
+
     // Development has routes that issue tickets to bots and seed stress fixtures; a deployment has
     // none of them, so a client that asks gets 404 and no authority decision is ever made.
     private async Task CheckDevelopmentRoutesAsync(CancellationToken cancellationToken)
     {
         var bots = await api.SendAsync(
             HttpMethod.Post,
-            "/api/development/simulation-bots/join-tickets",
+            ShardGroupAddress.At(Group, "/api/development/simulation-bots/join-tickets"),
             new { },
             cancellationToken: cancellationToken);
         var fixtures = await api.SendAsync(
             HttpMethod.Post,
-            "/api/development/stack-stress/loot-hotspot",
+            ShardGroupAddress.At(Group, "/api/development/stack-stress/loot-hotspot"),
             new { },
             cancellationToken: cancellationToken);
         report.Check(

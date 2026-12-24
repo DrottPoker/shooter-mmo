@@ -11,7 +11,7 @@ internal sealed class LoadRunner(string root, string folder)
 {
     // Raise when judging or scoring changes. Saved runs only open with the engine that judged them.
     internal const string Version = "1.4";
-    private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService"];
+    private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService", "src/Server/DirectoryService"];
     private const string Social = "src/Server/SocialService";
     private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
     {

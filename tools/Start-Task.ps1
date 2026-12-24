@@ -67,7 +67,8 @@ try {
         else { Write-Host "Docker Engine $($daemon.Output)" }
     }
     if (!(Test-Path .env) -and !(Test-Path (Join-Path $main '.env'))) { Write-Warning 'No local stack environment.' }
-    foreach ($port in 5000, 5010) {
+    # DirectoryService, the GameService of the first Shard Group, and SocialService.
+    foreach ($port in 5000, 5020, 5010) {
         try {
             $response = Invoke-WebRequest "http://127.0.0.1:$port/health/ready" -UseBasicParsing -TimeoutSec 2 -MaximumRedirection 0
             Write-Host "Local port $port readiness $($response.StatusCode)"
