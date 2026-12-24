@@ -109,7 +109,7 @@ namespace Mmorpg.Client.Editor
         {
             File.WriteAllText(AssetPath, info.ToJson() + "\n");
             AssetDatabase.ImportAsset(AssetPath, ImportAssetOptions.ForceSynchronousImport);
-            Debug.Log("[BUILD] Baked " + info.Environment.Name + " (" + info.Environment.GameServiceBaseUrl + "), "
+            Debug.Log("[BUILD] Baked " + info.Environment.Name + " (" + info.Environment.DirectoryServiceBaseUrl + "), "
                 + info.Stamp.Describe() + ".");
         }
 

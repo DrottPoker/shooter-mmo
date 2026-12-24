@@ -38,14 +38,14 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 // The environment trims the URL and the configuration clamps the values.
                 Assert.That(
-                    (settings.GameServiceBaseUrl, settings.RequestTimeoutSeconds, settings.RealtimeTimeoutSeconds,
+                    (settings.DirectoryServiceBaseUrl, settings.RequestTimeoutSeconds, settings.RealtimeTimeoutSeconds,
                         settings.SessionValidationIntervalSeconds, settings.ReconnectWindowSeconds),
                     Is.EqualTo(("http://game.test:5000", 7, 120, 2, 1)));
                 Assert.That(settings.Environment.Name, Is.EqualTo("staging"));
                 Assert.That(
-                    settings.WithGameServiceBaseUrl("http://127.0.0.1:9").GameServiceBaseUrl,
+                    settings.WithDirectoryServiceBaseUrl("http://127.0.0.1:9").DirectoryServiceBaseUrl,
                     Is.EqualTo("http://127.0.0.1:9"));
-                Assert.That(settings.WithGameServiceBaseUrl("http://127.0.0.1:9").ReconnectWindowSeconds, Is.EqualTo(1));
+                Assert.That(settings.WithDirectoryServiceBaseUrl("http://127.0.0.1:9").ReconnectWindowSeconds, Is.EqualTo(1));
                 Assert.Throws<ArgumentException>(() => new ClientSettings(" ", 1, 1, 1));
                 Assert.Throws<ArgumentOutOfRangeException>(() => new ClientSettings("http://game.test", 1, 0, 1));
                 Assert.Throws<ArgumentOutOfRangeException>(() => new ClientSettings("http://game.test", 1, 1, 1, 0));

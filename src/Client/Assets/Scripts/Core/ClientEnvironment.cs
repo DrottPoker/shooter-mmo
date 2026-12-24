@@ -17,7 +17,7 @@ namespace Mmorpg.Client.Core
 
         private static readonly Regex NamePattern = new Regex("^[a-z0-9][a-z0-9-]{0,63}$");
 
-        public ClientEnvironment(string name, string gameServiceBaseUrl)
+        public ClientEnvironment(string name, string directoryServiceBaseUrl)
         {
             if (!IsValidName(name))
             {
@@ -26,21 +26,21 @@ namespace Mmorpg.Client.Core
                     nameof(name));
             }
 
-            if (!TryNormalizeAddress(gameServiceBaseUrl, out var address))
+            if (!TryNormalizeAddress(directoryServiceBaseUrl, out var address))
             {
                 throw new ArgumentException(
-                    "A GameService base URL is an absolute http or https URL.",
-                    nameof(gameServiceBaseUrl));
+                    "A DirectoryService base URL is an absolute http or https URL.",
+                    nameof(directoryServiceBaseUrl));
             }
 
             Name = name;
-            GameServiceBaseUrl = address;
+            DirectoryServiceBaseUrl = address;
         }
 
         public string Name { get; }
 
         // Without a trailing slash.
-        public string GameServiceBaseUrl { get; }
+        public string DirectoryServiceBaseUrl { get; }
 
         public static bool IsValidName(string name)
         {
@@ -111,13 +111,13 @@ namespace Mmorpg.Client.Core
                 return false;
             }
 
-            if (!TryNormalizeAddress(document.gameServiceBaseUrl, out _))
+            if (!TryNormalizeAddress(document.directoryServiceBaseUrl, out _))
             {
-                error = "The environment '" + document.name + "' has no absolute http or https gameServiceBaseUrl.";
+                error = "The environment '" + document.name + "' has no absolute http or https directoryServiceBaseUrl.";
                 return false;
             }
 
-            environment = new ClientEnvironment(document.name, document.gameServiceBaseUrl);
+            environment = new ClientEnvironment(document.name, document.directoryServiceBaseUrl);
             error = string.Empty;
             return true;
         }
@@ -127,7 +127,7 @@ namespace Mmorpg.Client.Core
             return new ClientEnvironmentDocument
             {
                 name = Name,
-                gameServiceBaseUrl = GameServiceBaseUrl
+                directoryServiceBaseUrl = DirectoryServiceBaseUrl
             };
         }
     }
@@ -137,6 +137,6 @@ namespace Mmorpg.Client.Core
     internal sealed class ClientEnvironmentDocument
     {
         public string name;
-        public string gameServiceBaseUrl;
+        public string directoryServiceBaseUrl;
     }
 }

@@ -80,7 +80,7 @@ namespace Mmorpg.Client.Networking
         public event Action Changed;
         public event Action<string> ShardAccepted;
 
-        // GameService refused a ticket because the account session ended. SocialService closes the
+        // DirectoryService refused a ticket because the account session ended. SocialService closes the
         // connection when that happens, so the ticket for the next one is what finds out.
         public event Action<ApiError> AccountSessionRefused;
         public string CurrentShardId => session?.ActiveSimulationSession?.shardId;
@@ -182,7 +182,7 @@ namespace Mmorpg.Client.Networking
         private IEnumerator Run()
         {
             retry = 1;
-            var url = session.Settings.GameServiceBaseUrl;
+            var url = session.Settings.DirectoryServiceBaseUrl;
             while (session.IsAuthenticated)
             {
                 string ticket = null;

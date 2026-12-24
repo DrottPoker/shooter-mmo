@@ -19,27 +19,27 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Tests.PlayMode
 {
-    // Draws the LoginMenu and CharacterSelect screens without a GameService.
+    // Draws the LoginMenu and CharacterSelect screens without a DirectoryService.
     public sealed class AccountEntryScreensPlayModeTests
     {
-        // Port 9 refuses connections, so no request can reach a real GameService.
-        private const string UnreachableGameServiceUrl = "http://127.0.0.1:9";
+        // Port 9 refuses connections, so no request can reach a real DirectoryService.
+        private const string UnreachableDirectoryServiceUrl = "http://127.0.0.1:9";
         private const float RequestWaitSeconds = 15f;
 
-        private IDisposable gameService;
+        private IDisposable directoryService;
 
         [SetUp]
         public void SetUp()
         {
             PlayModeClient.Session.SignOut();
-            gameService = PlayModeClient.UseGameService(UnreachableGameServiceUrl);
+            directoryService = PlayModeClient.UseDirectoryService(UnreachableDirectoryServiceUrl);
         }
 
         [TearDown]
         public void TearDown()
         {
             PlayModeClient.Session.SignOut();
-            gameService.Dispose();
+            directoryService.Dispose();
         }
 
         [UnityTest]
@@ -183,7 +183,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 panel.StatusText,
                 Is.EqualTo(BundledTexts().Format(
                     "ui/login/service-unreachable",
-                    MessageArgument.Text("url", UnreachableGameServiceUrl),
+                    MessageArgument.Text("url", UnreachableDirectoryServiceUrl),
                     MessageArgument.Text("code", "network_error"))));
             Assert.That(panel.GetComponentInChildren<CanvasGroup>().interactable, Is.True);
             Assert.That(PlayModeClient.Session.IsAuthenticated, Is.False);
@@ -209,7 +209,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 panel.StatusText,
                 Is.EqualTo(texts.Format(
                     "ui/login/service-unreachable",
-                    MessageArgument.Text("url", UnreachableGameServiceUrl),
+                    MessageArgument.Text("url", UnreachableDirectoryServiceUrl),
                     MessageArgument.Text("code", "network_error"))));
 
             var state = panel.State;

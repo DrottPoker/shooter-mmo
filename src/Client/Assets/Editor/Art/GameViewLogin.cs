@@ -29,13 +29,13 @@ namespace Mmorpg.Client.Editor
         public const string Password = "CaptureViews123!";
         public const string CharacterName = "Capture Views";
 
-        // GameService's answer to a login whose account does not exist or whose password is wrong,
+        // DirectoryService's answer to a login whose account does not exist or whose password is wrong,
         // and to a registration whose name is taken.
         private const string InvalidCredentials = "invalid_credentials";
         private const string AccountExists = "account_already_exists";
         private const float WorldSeconds = 90f;
 
-        // Whether a GameService address is on this computer: an absolute http or https address whose
+        // Whether a DirectoryService address is on this computer: an absolute http or https address whose
         // host is the loopback, by name or by number.
         internal static bool IsLocalAddress(string baseUrl)
         {
@@ -61,13 +61,13 @@ namespace Mmorpg.Client.Editor
             }
 
             var api = new ApiClient(10);
-            var baseUrl = session.Settings.GameServiceBaseUrl;
+            var baseUrl = session.Settings.DirectoryServiceBaseUrl;
             if (!IsLocalAddress(baseUrl))
             {
                 // An address override of the Editor may point the client at another stack; the
                 // capture's account and its password are for the local one only.
-                throw new InvalidOperationException("The client's GameService address " + baseUrl + " is not on this computer. The capture "
-                    + "signs in only to the local development stack; clear the GameService address override of the Editor and run it again.");
+                throw new InvalidOperationException("The client's DirectoryService address " + baseUrl + " is not on this computer. The capture "
+                    + "signs in only to the local development stack; clear the DirectoryService address override of the Editor and run it again.");
             }
 
             phase("account");
@@ -130,7 +130,7 @@ namespace Mmorpg.Client.Editor
             var shard = Array.Find(shards ?? new ShardResponse[0], candidate => candidate.id == shardId);
             if (shard == null || !shard.isOnline)
             {
-                throw new InvalidOperationException("GameService lists no online shard " + shardId + "; start the default worker.");
+                throw new InvalidOperationException("DirectoryService lists no online shard " + shardId + "; start the default worker.");
             }
 
             if (!WorldSceneCatalog.TryResolveScene(shard.worldId, out var sceneName, out var sceneError))
@@ -173,7 +173,7 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // Sends an account request, a login or a registration, and waits out GameService's
+        // Sends an account request, a login or a registration, and waits out DirectoryService's
         // auth_busy as the login screen does: the answer's Retry-After, then the request again.
         private static IEnumerator WithBusyRetry(Func<Action<AuthResponse>, Action<ApiError>, IEnumerator> send, Action<AuthResponse> done,
             Action<ApiError> failed)

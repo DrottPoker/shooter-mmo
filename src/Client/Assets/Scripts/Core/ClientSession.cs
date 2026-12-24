@@ -97,7 +97,7 @@ namespace Mmorpg.Client.Core
 
         public string GroupAddress
         {
-            get { return ShardGroupAddress.Of(SelectedShard, Settings.GameServiceBaseUrl); }
+            get { return ShardGroupAddress.Of(SelectedShard, Settings.DirectoryServiceBaseUrl); }
         }
 
         public ActiveSimulationSessionResponse ActiveSimulationSession { get; private set; }
@@ -167,7 +167,7 @@ namespace Mmorpg.Client.Core
             return true;
         }
 
-        // PlayMode tests point the running client at another GameService, such as an unreachable
+        // PlayMode tests point the running client at another DirectoryService, such as an unreachable
         // one, and back; nothing else changes the settings.
         internal void UseSettingsForTests(ClientSettings settings)
         {

@@ -5,7 +5,7 @@ using Mmorpg.Client.Api;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // GameService's join ticket call for the reconnect tests: every request waits until the test
+    // DirectoryService's join ticket call for the reconnect tests: every request waits until the test
     // grants or refuses it, and its answer arrives on the next step of the routine that asked, as
     // a request's answer arrives on a later frame.
     internal sealed class FakeJoinTickets : IJoinTicketApi
@@ -18,7 +18,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         public IEnumerator CreateJoinTicket(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string shardId,
             JoinShardRequest request,

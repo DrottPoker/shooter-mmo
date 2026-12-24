@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Core
 {
-    // One immutable publication. The GameService manifest pins the digest of this file.
+    // One immutable publication. The DirectoryService manifest pins the digest of this file.
     [Serializable]
     public sealed class AssetRelease
     {

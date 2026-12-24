@@ -125,7 +125,7 @@ namespace Mmorpg.Client.Tests.EditMode
             (Protocol, "placement_mismatch", ReconnectAttemptFailure.GiveUp)
         };
 
-        // What GameService's answer to an attempt's ticket request means.
+        // What DirectoryService's answer to an attempt's ticket request means.
         private static readonly (ApiErrorKind Kind, long Status, string Code, ReconnectAttemptFailure Failure)[] TicketFailures =
         {
             (ApiErrorKind.Network, 0, "network_error", ReconnectAttemptFailure.Retry),
@@ -142,7 +142,7 @@ namespace Mmorpg.Client.Tests.EditMode
             (ApiErrorKind.Http, 409, "simulation_worker_item_catalog_mismatch", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 409, "simulation_worker_quest_catalog_mismatch", ReconnectAttemptFailure.GiveUp),
 
-            // GameService refuses a client whose versions differ from the Shard's worker with the
+            // DirectoryService refuses a client whose versions differ from the Shard's worker with the
             // same codes that the client's own check gives, so a reconnect gives up the same way.
             (ApiErrorKind.Http, 409, "incompatible_protocol", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 409, "shard_not_updated", ReconnectAttemptFailure.GiveUp),
@@ -181,7 +181,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EqualTo(failure));
         }
 
-        // A refusal over versions is the same whether GameService gave it to the ticket request or
+        // A refusal over versions is the same whether DirectoryService gave it to the ticket request or
         // the client's own check gave it to the join: the attempt gives up, and the notice that
         // CharacterSelect shows is the refusal's own code, so the player learns which side to update.
         [TestCaseSource(nameof(VersionRefusalCodeCases))]

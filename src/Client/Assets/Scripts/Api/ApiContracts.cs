@@ -185,7 +185,7 @@ namespace Mmorpg.Client.Api
         public string collisionRevision;
     }
 
-    // GameService requires the protocol, simulation, World, collision and content fields for a ticket.
+    // DirectoryService requires the protocol, simulation, World, collision and content fields for a ticket.
     [Serializable]
     public sealed class JoinShardRequest
     {

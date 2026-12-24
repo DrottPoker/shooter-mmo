@@ -582,7 +582,7 @@ namespace Mmorpg.Client.Networking
             {
                 FailProtocol(
                     "placement_mismatch",
-                    "SimulationWorker accepted the join with topology or compatibility metadata that does not match the GameService placement.");
+                    "SimulationWorker accepted the join with topology or compatibility metadata that does not match the placement of the join ticket.");
                 return;
             }
 

@@ -3,7 +3,7 @@ using System;
 namespace Mmorpg.Client.Core
 {
     // The client settings that the bootstrap reads once at start: the environment and the build
-    // stamp of this client, where GameService is, the request and realtime timeouts from the
+    // stamp of this client, where DirectoryService is, the request and realtime timeouts from the
     // configuration, how often the client checks the account session while it has no connection
     // that would end with it, and how long the client tries to restore a lost connection. They
     // never change afterwards.
@@ -16,13 +16,13 @@ namespace Mmorpg.Client.Core
         public const string UnnamedEnvironment = "unnamed";
 
         public ClientSettings(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             int requestTimeoutSeconds,
             int realtimeTimeoutSeconds,
             int sessionValidationIntervalSeconds,
             int reconnectWindowSeconds = DefaultReconnectWindowSeconds)
             : this(
-                new ClientBuildInfo(Unnamed(gameServiceBaseUrl), ClientBuildStamp.Editor),
+                new ClientBuildInfo(Unnamed(directoryServiceBaseUrl), ClientBuildStamp.Editor),
                 string.Empty,
                 requestTimeoutSeconds,
                 realtimeTimeoutSeconds,
@@ -33,7 +33,7 @@ namespace Mmorpg.Client.Core
 
         public ClientSettings(
             ClientBuildInfo build,
-            string gameServiceOverride,
+            string directoryServiceOverride,
             int requestTimeoutSeconds,
             int realtimeTimeoutSeconds,
             int sessionValidationIntervalSeconds,
@@ -45,12 +45,12 @@ namespace Mmorpg.Client.Core
             }
 
             var overrideAddress = string.Empty;
-            if (!string.IsNullOrEmpty(gameServiceOverride)
-                && !ClientEnvironment.TryNormalizeAddress(gameServiceOverride, out overrideAddress))
+            if (!string.IsNullOrEmpty(directoryServiceOverride)
+                && !ClientEnvironment.TryNormalizeAddress(directoryServiceOverride, out overrideAddress))
             {
                 throw new ArgumentException(
-                    "A GameService override is an absolute http or https URL.",
-                    nameof(gameServiceOverride));
+                    "A DirectoryService override is an absolute http or https URL.",
+                    nameof(directoryServiceOverride));
             }
 
             if (requestTimeoutSeconds <= 0
@@ -65,8 +65,8 @@ namespace Mmorpg.Client.Core
 
             Environment = build.Environment;
             Build = build.Stamp;
-            GameServiceOverride = overrideAddress;
-            GameServiceBaseUrl = overrideAddress.Length > 0 ? overrideAddress : build.Environment.GameServiceBaseUrl;
+            DirectoryServiceOverride = overrideAddress;
+            DirectoryServiceBaseUrl = overrideAddress.Length > 0 ? overrideAddress : build.Environment.DirectoryServiceBaseUrl;
             RequestTimeoutSeconds = requestTimeoutSeconds;
             RealtimeTimeoutSeconds = realtimeTimeoutSeconds;
             SessionValidationIntervalSeconds = sessionValidationIntervalSeconds;
@@ -80,16 +80,16 @@ namespace Mmorpg.Client.Core
         public ClientBuildStamp Build { get; }
 
         // The address that replaced the environment's at start, empty without an override.
-        public string GameServiceOverride { get; }
+        public string DirectoryServiceOverride { get; }
 
-        public bool IsGameServiceOverridden
+        public bool IsDirectoryServiceOverridden
         {
-            get { return GameServiceOverride.Length > 0; }
+            get { return DirectoryServiceOverride.Length > 0; }
         }
 
         // Where the client finds the game: the override, or else the environment's address. The
         // requests to a Shard's group go to ShardGroupAddress.
-        public string GameServiceBaseUrl { get; }
+        public string DirectoryServiceBaseUrl { get; }
 
         public int RequestTimeoutSeconds { get; }
 
@@ -100,7 +100,7 @@ namespace Mmorpg.Client.Core
         // Total time since the last World packet, including the realtime timeout.
         public int ReconnectWindowSeconds { get; }
 
-        public static ClientSettings From(ClientConfig config, ClientBuildInfo build, string gameServiceOverride)
+        public static ClientSettings From(ClientConfig config, ClientBuildInfo build, string directoryServiceOverride)
         {
             if (config == null)
             {
@@ -109,18 +109,18 @@ namespace Mmorpg.Client.Core
 
             return new ClientSettings(
                 build,
-                gameServiceOverride,
+                directoryServiceOverride,
                 config.RequestTimeoutSeconds,
                 config.RealtimeTimeoutSeconds,
                 config.SessionValidationIntervalSeconds,
                 config.ReconnectWindowSeconds);
         }
 
-        // The same settings with another GameService, such as an unreachable one in a test.
-        public ClientSettings WithGameServiceBaseUrl(string gameServiceBaseUrl)
+        // The same settings with another DirectoryService, such as an unreachable one in a test.
+        public ClientSettings WithDirectoryServiceBaseUrl(string directoryServiceBaseUrl)
         {
             return new ClientSettings(
-                new ClientBuildInfo(new ClientEnvironment(Environment.Name, gameServiceBaseUrl), Build),
+                new ClientBuildInfo(new ClientEnvironment(Environment.Name, directoryServiceBaseUrl), Build),
                 string.Empty,
                 RequestTimeoutSeconds,
                 RealtimeTimeoutSeconds,
@@ -128,14 +128,14 @@ namespace Mmorpg.Client.Core
                 ReconnectWindowSeconds);
         }
 
-        private static ClientEnvironment Unnamed(string gameServiceBaseUrl)
+        private static ClientEnvironment Unnamed(string directoryServiceBaseUrl)
         {
-            if (!ClientEnvironment.TryNormalizeAddress(gameServiceBaseUrl, out _))
+            if (!ClientEnvironment.TryNormalizeAddress(directoryServiceBaseUrl, out _))
             {
-                throw new ArgumentException("A GameService base URL is required.", nameof(gameServiceBaseUrl));
+                throw new ArgumentException("A DirectoryService base URL is required.", nameof(directoryServiceBaseUrl));
             }
 
-            return new ClientEnvironment(UnnamedEnvironment, gameServiceBaseUrl);
+            return new ClientEnvironment(UnnamedEnvironment, directoryServiceBaseUrl);
         }
     }
 }

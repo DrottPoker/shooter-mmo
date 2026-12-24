@@ -62,7 +62,7 @@ namespace Mmorpg.Client.Editor
             if (crowdBenchmark)
             {
                 if (request.Stamp.Kind != ClientBuildKind.Release || request.Environment.Name != ClientEnvironment.LocalName
-                    || request.Environment.GameServiceBaseUrl != "http://localhost:5000"
+                    || request.Environment.DirectoryServiceBaseUrl != "http://localhost:5000"
                     || Path.GetFileName(outputFolder) != "local-release-crowd")
                 {
                     throw new ArgumentException("The crowd benchmark requires a separate local release build.");
@@ -174,7 +174,7 @@ namespace Mmorpg.Client.Editor
     {
         public string result;
         public string environment;
-        public string gameServiceBaseUrl;
+        public string directoryServiceBaseUrl;
         public string kind;
         public string commit;
         public bool dirty;
@@ -208,7 +208,7 @@ namespace Mmorpg.Client.Editor
             {
                 result = report.summary.result.ToString(),
                 environment = request.Environment.Name,
-                gameServiceBaseUrl = request.Environment.GameServiceBaseUrl,
+                directoryServiceBaseUrl = request.Environment.DirectoryServiceBaseUrl,
                 kind = ClientBuildInfo.KindName(request.Stamp.Kind),
                 commit = request.Stamp.Commit,
                 dirty = request.Stamp.Dirty,

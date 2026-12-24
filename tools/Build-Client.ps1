@@ -3,7 +3,7 @@
 # Mmorpg.Client.Editor.ClientPlayerBuild.BuildFromCommandLine. The build bakes the environment
 # and a build stamp (commit, whether the working tree had changes, UTC time, development or
 # release) into the player. -Development makes a development build, which has the development
-# tools and accepts an override of the GameService address; without it the build is a release
+# tools and accepts an override of the DirectoryService address; without it the build is a release
 # build. The player goes to src/Client/Builds/<environment>-<development|release>/, which Git
 # ignores, and the build summary, the build report, and the Unity log go beside that folder.
 #
@@ -15,7 +15,7 @@
 #
 # -StartCheck starts the built player once, windowed, and waits until its log shows that the
 # content check ran and the login screen was shown, without an exception, then closes it.
-# -OverrideAddress <url> starts it with -gameServiceBaseUrl <url> and checks that a development
+# -OverrideAddress <url> starts it with -directoryServiceBaseUrl <url> and checks that a development
 # build uses that address and a release build ignores it.
 #
 # Exit codes: 0 the player was built (and passed the start check), 1 the build or the start check
@@ -30,7 +30,7 @@ param(
     [switch]$CrowdBenchmark,
     # Starts the built player once and checks its log.
     [switch]$StartCheck,
-    # With -StartCheck: the address the started player gets with -gameServiceBaseUrl.
+    # With -StartCheck: the address the started player gets with -directoryServiceBaseUrl.
     [string]$OverrideAddress,
     # Prints what the script would do and runs nothing.
     [switch]$Plan,
@@ -109,8 +109,8 @@ function Read-Environment {
         Stop-WithExitCode 2 "The environment file '$environmentFile' is no JSON: $($_.Exception.Message)"
     }
 
-    if ($document.name -ne $Environment -or [string]::IsNullOrWhiteSpace($document.gameServiceBaseUrl)) {
-        Stop-WithExitCode 2 "The environment file '$environmentFile' must name '$Environment' and a gameServiceBaseUrl."
+    if ($document.name -ne $Environment -or [string]::IsNullOrWhiteSpace($document.directoryServiceBaseUrl)) {
+        Stop-WithExitCode 2 "The environment file '$environmentFile' must name '$Environment' and a directoryServiceBaseUrl."
     }
 
     return $document
@@ -153,7 +153,7 @@ function Invoke-StartCheck([string]$ExpectedAddress) {
     Remove-Item -LiteralPath $startLogPath -Force -ErrorAction SilentlyContinue
     $arguments = @("-logFile", $startLogPath, "-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720")
     if (-not [string]::IsNullOrWhiteSpace($OverrideAddress)) {
-        $arguments += @("-gameServiceBaseUrl", $OverrideAddress)
+        $arguments += @("-directoryServiceBaseUrl", $OverrideAddress)
     }
 
     Write-Step "Start check: starting $executable $($arguments -join ' ')"
@@ -218,7 +218,7 @@ function Invoke-StartCheck([string]$ExpectedAddress) {
 
     $environmentLine = @($clientLines | Where-Object { $_ -match 'Environment ' } | Select-Object -First 1)
     if ($environmentLine.Count -eq 0 -or -not $environmentLine[0].Contains($ExpectedAddress)) {
-        $failures += "The log does not show the GameService address $ExpectedAddress."
+        $failures += "The log does not show the DirectoryService address $ExpectedAddress."
     }
 
     if (-not [string]::IsNullOrWhiteSpace($OverrideAddress)) {
@@ -228,7 +228,7 @@ function Invoke-StartCheck([string]$ExpectedAddress) {
                 $failures += "The development build did not take the override $OverrideAddress."
             }
         }
-        elseif (-not ($clientLines | Where-Object { $_ -match 'release build ignores the GameService override' })) {
+        elseif (-not ($clientLines | Where-Object { $_ -match 'release build ignores the DirectoryService override' })) {
             $failures += "The release build did not report that it ignores the override."
         }
 
@@ -254,20 +254,20 @@ $expectedAddress = if ($Development -and -not [string]::IsNullOrWhiteSpace($Over
     $OverrideAddress.Trim().TrimEnd('/')
 }
 else {
-    ([string]$environmentDocument.gameServiceBaseUrl).Trim().TrimEnd('/')
+    ([string]$environmentDocument.directoryServiceBaseUrl).Trim().TrimEnd('/')
 }
 
 if ($Plan) {
     if ($Publish) { Write-Output "Publish a clean release after the start check to $publication" }
     Write-Output "Build-Client plan, nothing runs:"
-    Write-Output "  Environment:  $Environment, $($environmentDocument.gameServiceBaseUrl), from $environmentFile"
+    Write-Output "  Environment:  $Environment, $($environmentDocument.directoryServiceBaseUrl), from $environmentFile"
     Write-Output "  Kind:         $kind ($(if ($Development) { 'IL2CPP, Low stripping, OptimizeSize, C++ Release, development build' } else { 'IL2CPP, Low stripping, OptimizeSpeed, C++ Master' }))"
     Write-Output "  Unity:        $editorPath, batch mode, $buildMethod"
     Write-Output "  Stamp:        the commit of HEAD, whether git status shows changes, the UTC time, and the realtime protocol version and simulation revision of the code, which the Editor adds"
     Write-Output "  Output:       $outputFolder (emptied first), summary $summaryPath"
     Write-Output "  Afterwards:   restore the Unity-owned tracked files the build changed, then fail unless git status is as before"
     if ($StartCheck) {
-        $overrideText = if ([string]::IsNullOrWhiteSpace($OverrideAddress)) { "" } else { " with -gameServiceBaseUrl $OverrideAddress" }
+        $overrideText = if ([string]::IsNullOrWhiteSpace($OverrideAddress)) { "" } else { " with -directoryServiceBaseUrl $OverrideAddress" }
         Write-Output "  Start check:  start $executable$overrideText, wait for the content check and the login screen, expect $expectedAddress"
     }
 
@@ -383,7 +383,7 @@ $result = if ($null -ne $report) { $report.result } else { "no report (Unity exi
 $summary = @(
     "Client build $buildName",
     "  Result:              $result",
-    "  Environment:         $Environment ($($environmentDocument.gameServiceBaseUrl))",
+    "  Environment:         $Environment ($($environmentDocument.directoryServiceBaseUrl))",
     "  Kind:                $kind",
     "  Commit:              $commit$(if ($dirty) { ' with uncommitted changes' })",
     "  Built at:            $builtAt",

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "233f46b7ba4ce921c7143dd8bbbe6f1bb87963778c34d37b38384307b7dee060",
+  "revision": "b1f11b9eb903c08ec718123a8a5003232aadebdb9d2b43ff2e9d503cf905d06e",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -206,7 +206,7 @@
     },
     {
       "key": "ui/characters/join-incomplete",
-      "text": "Cannot join {shard}: GameService returned incomplete placement data."
+      "text": "Cannot join {shard}: DirectoryService returned incomplete placement data."
     },
     {
       "key": "ui/characters/join-scene-missing",
@@ -266,7 +266,7 @@
     },
     {
       "key": "ui/characters/no-body-offered",
-      "text": "GameService offers no body to create a character with."
+      "text": "DirectoryService offers no body to create a character with."
     },
     {
       "key": "ui/characters/no-character-chosen",
@@ -282,7 +282,7 @@
     },
     {
       "key": "ui/characters/no-shards",
-      "text": "GameService lists no shard. Press Refresh once a SimulationWorker runs."
+      "text": "DirectoryService lists no shard. Press Refresh once a SimulationWorker runs."
     },
     {
       "key": "ui/characters/other-body-in-world",
@@ -1718,7 +1718,7 @@
     },
     {
       "key": "ui/login/address-override",
-      "text": "The GameService address was overridden at start. The environment\u0027s address is {url}."
+      "text": "The DirectoryService address was overridden at start. The environment\u0027s address is {url}."
     },
     {
       "key": "ui/login/build-commit-dirty",
@@ -1750,7 +1750,7 @@
     },
     {
       "key": "ui/login/connection",
-      "text": "Game Service: {url}  \u00B7  Request Timeout: {request} seconds  \u00B7  Realtime Timeout: {realtime} seconds"
+      "text": "DirectoryService: {url}  \u00B7  Request Timeout: {request} seconds  \u00B7  Realtime Timeout: {realtime} seconds"
     },
     {
       "key": "ui/login/create-account",
@@ -1802,7 +1802,7 @@
     },
     {
       "key": "ui/login/service-unreachable",
-      "text": "GameService at {url} does not answer. Is it running? [{code}]"
+      "text": "DirectoryService at {url} does not answer. Is it running? [{code}]"
     },
     {
       "key": "ui/login/username",

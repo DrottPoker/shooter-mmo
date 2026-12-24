@@ -5,7 +5,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 namespace Mmorpg.Client.Core
 {
     // The configuration that every build shares. Where the client connects is not part of it:
-    // the environment owns the GameService address, as ClientBuildInfo describes.
+    // the environment owns the DirectoryService address, as ClientBuildInfo describes.
     [CreateAssetMenu(fileName = "ClientConfig", menuName = "MMORPG/Client Config")]
     public sealed class ClientConfig : ScriptableObject
     {
@@ -17,7 +17,7 @@ namespace Mmorpg.Client.Core
         [SerializeField] private int reconnectWindowSeconds = ClientSettings.DefaultReconnectWindowSeconds;
 
         // The bundled content set: the seed and fallback of the content that the client resolves
-        // from GameService at start, as ClientContentResolver describes.
+        // from DirectoryService at start, as ClientContentResolver describes.
         // The compiled item catalog, core.item-catalog.json.
         [SerializeField] private TextAsset itemGameplayCatalog;
 

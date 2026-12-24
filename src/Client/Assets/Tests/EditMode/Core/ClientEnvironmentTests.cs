@@ -41,7 +41,7 @@ namespace Mmorpg.Client.Tests.EditMode
         public void TheLocalEnvironmentIsTheLocalStack()
         {
             var local = ReadLocal();
-            Assert.That(local.GameServiceBaseUrl, Is.EqualTo("http://localhost:5000"));
+            Assert.That(local.DirectoryServiceBaseUrl, Is.EqualTo("http://localhost:5000"));
         }
 
         // The Editor needs no build step: it reads local.json itself, so the address the Editor
@@ -53,7 +53,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var local = ReadLocal();
 
             Assert.That(info.Environment.Name, Is.EqualTo(ClientEnvironment.LocalName));
-            Assert.That(info.Environment.GameServiceBaseUrl, Is.EqualTo(local.GameServiceBaseUrl));
+            Assert.That(info.Environment.DirectoryServiceBaseUrl, Is.EqualTo(local.DirectoryServiceBaseUrl));
             Assert.That(info.Stamp, Is.SameAs(ClientBuildStamp.Editor));
             Assert.That(info.Stamp.HasDevelopmentTools, Is.True);
         }
@@ -63,8 +63,8 @@ namespace Mmorpg.Client.Tests.EditMode
         public void TheClientConfigurationHoldsNoServerAddress()
         {
             var configPath = Path.Combine(Application.dataPath, "Content", "Config", "ClientConfig.asset");
-            Assert.That(File.ReadAllText(configPath), Does.Not.Contain("gameServiceBaseUrl"));
-            Assert.That(typeof(ClientConfig).GetProperty("GameServiceBaseUrl"), Is.Null);
+            Assert.That(File.ReadAllText(configPath), Does.Not.Contain("directoryServiceBaseUrl"));
+            Assert.That(typeof(ClientConfig).GetProperty("DirectoryServiceBaseUrl"), Is.Null);
         }
 
         [Test]
@@ -95,14 +95,14 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AFileMustNameTheEnvironmentItIs()
         {
-            const string json = "{\"name\":\"staging\",\"gameServiceBaseUrl\":\"https://staging.example.org\"}";
+            const string json = "{\"name\":\"staging\",\"directoryServiceBaseUrl\":\"https://staging.example.org\"}";
             Assert.That(ClientEnvironment.TryParse(json, "staging", out var environment, out _), Is.True);
-            Assert.That(environment.GameServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
+            Assert.That(environment.DirectoryServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
 
             Assert.That(ClientEnvironment.TryParse(json, "local", out _, out var error), Is.False);
             Assert.That(error, Does.Contain("staging"));
             Assert.That(
-                ClientEnvironment.TryParse("{\"name\":\"Staging\",\"gameServiceBaseUrl\":\"https://staging.example.org\"}", null, out _, out _),
+                ClientEnvironment.TryParse("{\"name\":\"Staging\",\"directoryServiceBaseUrl\":\"https://staging.example.org\"}", null, out _, out _),
                 Is.False);
             Assert.That(ClientEnvironment.TryParse("{\"name\":\"staging\"}", null, out _, out _), Is.False);
             Assert.That(ClientEnvironment.TryParse("not json", null, out _, out _), Is.False);

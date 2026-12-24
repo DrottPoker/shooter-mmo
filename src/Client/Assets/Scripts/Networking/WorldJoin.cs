@@ -13,10 +13,10 @@ namespace Mmorpg.Client.Networking
         // The worker accepted the join.
         Joined,
 
-        // GameService refused the join ticket or did not answer.
+        // DirectoryService refused the join ticket or did not answer.
         TicketRefused,
 
-        // GameService answered with a ticket that names no shard.
+        // DirectoryService answered with a ticket that names no shard.
         TicketIncomplete,
 
         // The caller's check of the ticket stopped the join.
@@ -74,9 +74,9 @@ namespace Mmorpg.Client.Networking
         }
     }
 
-    // Asks GameService for a join ticket for one character on one shard and joins the worker with
+    // Asks DirectoryService for a join ticket for one character on one shard and joins the worker with
     // it: the part of entering a World that Enter World on CharacterSelect and the reconnect
-    // share. The request names the versions of this client, so GameService refuses a client that
+    // share. The request names the versions of this client, so DirectoryService refuses a client that
     // does not fit the Shard's worker before it issues a ticket. The caller checks the ticket
     // before the join, decides what a failure means, and enters the World; nothing here changes
     // the client session.
@@ -133,7 +133,7 @@ namespace Mmorpg.Client.Networking
                 }
 
                 yield return tickets.CreateJoinTicket(
-                    clientSession.Settings.GameServiceBaseUrl,
+                    clientSession.Settings.DirectoryServiceBaseUrl,
                     token,
                     shardId,
                     request,
@@ -179,7 +179,7 @@ namespace Mmorpg.Client.Networking
 
             ClientLog.Info(
                 ClientLogCategory.Auth,
-                "GameService issued a short-lived join ticket for character '" + characterName
+                "DirectoryService issued a short-lived join ticket for character '" + characterName
                 + "' on shard '" + shardId + "'.");
 
             ActiveSimulationSessionResponse session = null;

@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // A login or registration that GameService refuses with auth_busy waits the answer's
+    // A login or registration that DirectoryService refuses with auth_busy waits the answer's
     // Retry-After and goes again by itself, a bounded number of times. The tests pass the time,
     // so nothing really waits.
     public sealed class AuthBusyRetryTests

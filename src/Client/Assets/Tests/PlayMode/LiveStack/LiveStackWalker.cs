@@ -90,7 +90,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 }
                 else if (Time.realtimeSinceStartup > deadline)
                 {
-                    throw new InvalidOperationException("GameService places the Shard on runtime " + result.endpoint.runtimeId + ".");
+                    throw new InvalidOperationException("DirectoryService places the Shard on runtime " + result.endpoint.runtimeId + ".");
                 }
                 else
                 {

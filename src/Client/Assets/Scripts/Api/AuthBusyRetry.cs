@@ -2,7 +2,7 @@ using System;
 
 namespace Mmorpg.Client.Api
 {
-    // How a login or registration waits out GameService's 503 auth_busy: the password hashing
+    // How a login or registration waits out DirectoryService's 503 auth_busy: the password hashing
     // queue is full, so the client waits the answer's Retry-After, kept between one and 30
     // seconds and five seconds without one, and sends again by itself, at most MaximumRetries
     // times. The caller passes the time, so the rules run without real waiting.

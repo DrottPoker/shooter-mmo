@@ -100,7 +100,7 @@ namespace Mmorpg.Client.Tests.PlayMode
 
         private static string BaseUrl
         {
-            get { return PlayModeClient.Session.Settings.GameServiceBaseUrl; }
+            get { return PlayModeClient.Session.Settings.DirectoryServiceBaseUrl; }
         }
 
 #if ENABLE_IL2CPP
@@ -596,7 +596,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             yield return api.GetShards(BaseUrl, value => shards = value, value => error = value);
             Assert.That(error, Is.Null, error != null ? "Listing the shards failed: " + error.ToDiagnostic() : null);
             var shard = Array.Find(shards, candidate => candidate.id == ShardId);
-            Assert.That(shard, Is.Not.Null, "GameService lists no " + ShardId + ".");
+            Assert.That(shard, Is.Not.Null, "DirectoryService lists no " + ShardId + ".");
             Assert.That(shard.isOnline, Is.True, ShardId + " is not online.");
             PlayModeClient.Session.SignIn(account);
             signedIn(shard, character);

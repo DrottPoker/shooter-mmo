@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // A development player takes the GameService address from its command line, the Editor from
+    // A development player takes the DirectoryService address from its command line, the Editor from
     // its switch, and a release build from neither.
     public sealed class ClientAddressOverrideTests
     {

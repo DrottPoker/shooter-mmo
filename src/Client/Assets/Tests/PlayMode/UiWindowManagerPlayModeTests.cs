@@ -21,9 +21,9 @@ namespace Mmorpg.Client.Tests.PlayMode
     public sealed class UiWindowManagerPlayModeTests
     {
         // Port 9 refuses connections, so no request can reach a real GameService.
-        private const string UnreachableGameServiceUrl = "http://127.0.0.1:9";
+        private const string UnreachableDirectoryServiceUrl = "http://127.0.0.1:9";
 
-        private System.IDisposable gameService;
+        private System.IDisposable directoryService;
         private UiWindowManager manager;
         private InventoryWindows inventory;
         private QuestWindows quests;
@@ -34,7 +34,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator LoadWorld()
         {
-            gameService = PlayModeClient.UseGameService(UnreachableGameServiceUrl);
+            directoryService = PlayModeClient.UseDirectoryService(UnreachableDirectoryServiceUrl);
             PlayModeClient.Session.SignOut();
             yield return PlayModeClient.WaitForContent();
             var worldLoad = ClientSceneLoader.LoadWorldScene(SceneNames.DevelopmentWorld1);
@@ -92,8 +92,8 @@ namespace Mmorpg.Client.Tests.PlayMode
 
             yield return null;
             PlayModeClient.Session.SignOut();
-            gameService?.Dispose();
-            gameService = null;
+            directoryService?.Dispose();
+            directoryService = null;
         }
 
         [UnityTest]
