@@ -92,7 +92,6 @@ public static class LineageItems
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lineage);
-        ItemDestructions.EnsureReason(destructionReason);
         var parameters = new
         {
             CharacterId = characterId,
@@ -122,7 +121,7 @@ public static class LineageItems
             var beforeState = await context.Journal.CaptureItemStateJsonAsync(
                 item.ItemInstanceId,
                 cancellationToken);
-            await ItemDestructions.DestroyAsync(context, item, destructionReason, cancellationToken);
+            await ItemDestructions.EndAsync(context, [item.ItemInstanceId], destructionReason, cancellationToken);
             if (string.Equals(item.SourceContainerType, "recovery_storage", StringComparison.Ordinal))
             {
                 // Recovery items own their slot row, and a delivery that loses its last

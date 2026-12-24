@@ -29,11 +29,10 @@ trace:
   c1 sql select item.id as "ItemInstanceId", item.definition_id as "DefinitionId", item.quantity as "Quantity", item.revision as "Revision", item.container_id as "ContainerId", item.container_slot_index as "ContainerSlotIndex", item.equipped_character_id as "EquippedCharacterId", item.equipment_slot_id as "EquipmentSlotId", container.container_type as "SourceContainerType", container.lifecycle as "SourceContainerLifecycle", container.bound_bag_item_instance_id as "SourceBagItemInstanceId", coalesce( item.equipped_character_id, container.owner_character_id, source_bag.equipped_character_id) as "OwningCharacterId", (bag.definition_id is not null) as "IsBag", bag.carry_capacity_bonus as "BagCarryCapacityBonus", bag_container.id as "BagContentsContainerId", bag_container.lifecycle as "BagContentsLifecycle", bag_container.revision as "BagContentsRevision" from item_instances item left join item_containers container on container.id = item.container_id left join item_instances source_bag on source_bag.id = container.bound_bag_item_instance_id left join bag_definitions bag on bag.definition_id = item.definition_id left join item_containers bag_container on bag_container.bound_bag_item_instance_id = item.id and bag_container.container_type = 'bag_contents' where item.id = $1
   c1 sql select id as "PolicyId", policy_kind as "PolicyKind", status as "Status", source_kind as "SourceKind", source_id as "SourceId", revision as "Revision" from item_instance_policies where item_instance_id = $1 order by policy_kind, source_kind, source_id, id
   -- round trip
-  c1 batch 4
-    > insert into item_destructions ( item_instance_id, definition_id, source_operation_id, quantity, reason) values ( $1, $2, $3, $4, 'recovery_expired')
+  c1 batch 3
     > delete from recovery_delivery_items where recovery_delivery_id = $1 and item_instance_id = $2
     > delete from item_container_slots where container_id = $1 and slot_index = $2
-    > delete from item_instances where id = $1
+    > with ended as ( delete from item_instances where id = any($1) returning id, definition_id, quantity, move_count ) insert into item_destructions ( item_instance_id, definition_id, source_operation_id, quantity, move_count, reason) select id, definition_id, $2, quantity, move_count, $3 from ended
   -- round trip
   c1 sql delete from recovery_deliveries where id = $1
   -- round trip

@@ -1,66 +1,46 @@
-using System.Collections.Concurrent;
 using Dapper;
 using Mmorpg.GameService.Items.Contracts;
+using Mmorpg.GameService.Platform.Database;
 
 namespace Mmorpg.GameService.Items.Transactions.Domain;
 
-// Deletes a whole locked item and records why in item_destructions, in one statement batch.
-// The reason is part of the statement text, so it must be a lowercase identifier.
+// How items end, for whatever reason: used up, sold, merged into another stack, expired or
+// destroyed. This is the only place that deletes an item, and the same statement writes its end
+// record from the deleted row, so an item never ends without one. A copy of the item that comes
+// back with an older database is told apart by the record, as docs/SCALING_DESIGN.md describes
+// under Backups And Restores.
 internal static class ItemDestructions
 {
-    private static readonly ConcurrentDictionary<string, string> StatementsByReason = new(StringComparer.Ordinal);
+    // For a command of several statements. The parameters are EndedItemIds, OperationId and
+    // EndReason. The ids of a bag that is not empty must come with those of everything in it, because
+    // the container of the bag goes with the bag and takes what lies there along.
+    public const string EndSql = """
+        with ended as (
+            delete from item_instances
+            where id = any(@EndedItemIds)
+            returning id, definition_id, quantity, move_count
+        )
+        insert into item_destructions (
+            item_instance_id, definition_id, source_operation_id, quantity, move_count, reason)
+        select id, definition_id, @OperationId, quantity, move_count, @EndReason
+        from ended;
+        """;
 
-    public static Task DestroyAsync(
+    public static Task EndAsync(
         ItemTransactionContext context,
-        LockedItem item,
+        Guid[] itemIds,
         string reason,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        EnsureReason(reason);
         return context.Connection.ExecuteAsync(new CommandDefinition(
-            StatementsByReason.GetOrAdd(reason, Statement),
-            new
-            {
-                item.ItemInstanceId,
-                item.DefinitionId,
-                context.OperationId,
-                item.Quantity
-            },
+            EndSql,
+            new { EndedItemIds = itemIds, context.OperationId, EndReason = reason },
             context.Transaction,
             cancellationToken: cancellationToken));
     }
 
-    public static void EnsureReason(string reason)
+    public static void AddEnd(PostgresBatch batch, ItemTransactionContext context, Guid itemId, string reason)
     {
-        ArgumentException.ThrowIfNullOrEmpty(reason);
-        if (!reason.All(character => character is (>= 'a' and <= 'z') or '_')
-            || reason[0] == '_')
-        {
-            throw new ArgumentException(
-                $"The destruction reason '{reason}' is not a lowercase identifier.",
-                nameof(reason));
-        }
-    }
-
-    private static string Statement(string reason)
-    {
-        return $"""
-            insert into item_destructions (
-                item_instance_id,
-                definition_id,
-                source_operation_id,
-                quantity,
-                reason)
-            values (
-                @ItemInstanceId,
-                @DefinitionId,
-                @OperationId,
-                @Quantity,
-                '{reason}');
-
-            delete from item_instances
-            where id = @ItemInstanceId;
-            """;
+        batch.Execute(EndSql, new { EndedItemIds = new[] { itemId }, context.OperationId, EndReason = reason });
     }
 }

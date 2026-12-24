@@ -469,8 +469,8 @@ over in the other region.
   its characters wait in their group for support to connect them.
 
 Packages are kept at least as long as backups reach back, and the end records of
-items at least as long as the packages. Today `item_destructions` holds such
-records without a move count, and [step 4](#delivery-steps) makes them complete
+items at least as long as the packages. [Item
+Ends](GAME_SERVICE_MODULES.md#item-ends) describes the records, which are complete
 for every way an item can end.
 
 ### Managed Databases

@@ -214,21 +214,22 @@ internal static class CorpseCustodyWrites
         else
         {
             await context.Connection.ExecuteAsync(new CommandDefinition(
-                """
+                $"""
                 update item_instances
                 set quantity = quantity + @Quantity,
                     revision = revision + 1,
                     updated_at = now()
                 where id = @TargetItemInstanceId;
 
-                delete from item_instances
-                where id = @SourceItemInstanceId;
+                {ItemDestructions.EndSql}
                 """,
                 new
                 {
                     Quantity = quantity,
-                    SourceItemInstanceId = source.ItemInstanceId,
-                    TargetItemInstanceId = target.ItemInstanceId
+                    TargetItemInstanceId = target.ItemInstanceId,
+                    EndedItemIds = new[] { source.ItemInstanceId },
+                    context.OperationId,
+                    EndReason = "stack_merged"
                 },
                 context.Transaction,
                 cancellationToken: cancellationToken));
