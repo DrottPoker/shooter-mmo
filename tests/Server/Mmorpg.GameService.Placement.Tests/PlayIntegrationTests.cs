@@ -321,6 +321,33 @@ public sealed class PlayIntegrationTests
         await AssertBothSidesAgreeAsync(game);
     }
 
+    // The same on one Shard: the order of the earlier join arrives after the later one got its ticket.
+    [PostgresIntegrationFact]
+    public async Task AnOvertakenOrderLeavesTheTicketOfTheLaterJoinAlone()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("sameshard");
+        var first = await game.CreateCharacterAsync(account, game.First, "Heldback");
+        var second = await game.CreateCharacterAsync(account, game.First, "Comesafter");
+        ServiceResult<JoinShardResponse>? later = null;
+        game.First.FromDirectory.OnTheWay = async call =>
+        {
+            if (call.Method == nameof(IGroupPlays.JoinAsync))
+            {
+                game.First.FromDirectory.OnTheWay = null;
+                later = await game.JoinAsync(account, game.First, second);
+            }
+        };
+
+        var earlier = await game.JoinAsync(account, game.First, first);
+
+        Assert.Equal("account_character_already_active", earlier.Error!.Code);
+        var session = await game.First.ConsumeAsync(later!.Value!);
+        Assert.True(session.Succeeded, session.Error?.Message);
+        await game.First.Context.ReportPlaysAsync();
+        await AssertBothSidesAgreeAsync(game);
+    }
+
     // The sweep read the play, and before the group hears of it the player joins again.
     [PostgresIntegrationFact]
     public async Task ASweepLeavesAJoinThatCameMeanwhileAlone()
