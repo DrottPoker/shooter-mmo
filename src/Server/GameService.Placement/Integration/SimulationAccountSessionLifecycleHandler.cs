@@ -44,7 +44,8 @@ internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSession
     }
 
     // The mark keeps its first time and reason. A reason without a mark is left from a session that
-    // a reconnect gave a new login, so it does not count.
+    // a reconnect gave a new login, so it does not count. The transaction may have begun before the
+    // consume that it waited for, and the mark never lies before the session.
     private static Task EndAccessAsync(
         PostgresTransactionScope scope,
         string condition,
@@ -66,7 +67,7 @@ internal sealed class SimulationAccountSessionLifecycleHandler : IAccountSession
             $"""
             with marked_session as (
                 update character_simulation_sessions
-                set account_session_ended_at = coalesce(account_session_ended_at, now()),
+                set account_session_ended_at = coalesce(account_session_ended_at, greatest(now(), created_at)),
                     account_session_end_reason = {SimulationAccountSessionEndSql.FirstReason("@Reason")}
                 where {condition} and released_at is null
                 returning id

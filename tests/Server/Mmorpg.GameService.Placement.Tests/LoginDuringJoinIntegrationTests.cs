@@ -96,6 +96,31 @@ public sealed class LoginDuringJoinIntegrationTests
         Assert.Equal(SimulationAccountSessionEndCodes.Replaced, change.Facts.AccountSessionEnded);
     }
 
+    // The login began before the consume and comes to its session after it. Its time is then older
+    // than the session, whose mark must not lie before the session's own beginning.
+    [PostgresIntegrationFact]
+    public async Task ALoginThatBeganBeforeAConsumeMarksTheSessionThatItCreated()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await JoinedPlayers.RegisterAsync(context, "overtaken");
+        var ticket = await JoinedPlayers.TicketAsync(context, player);
+        Task login;
+        await using (var account = await HeldRowLock.AccountAsync(context, player.Registration.AccountId))
+        {
+            login = LogInAsync(context, "overtaken");
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsWaitedForAsync(context));
+            var consumed = await JoinedPlayers.ConsumeAsync(context, ticket);
+            Assert.True(consumed.Succeeded, consumed.Error?.Message);
+            await account.CommitAsync();
+        }
+
+        await login.WaitAsync(MustFinishWithin);
+
+        Assert.Equal(1, await SessionsAsync(
+            context,
+            $"account_session_ended_at >= created_at and account_session_end_reason = '{AccountSessionRevocationReason.SessionReplaced}'"));
+    }
+
     // Two characters of one account from two devices, whose tickets reach two processes at once.
     [PostgresIntegrationFact]
     public async Task TwoCharactersOfOneAccountNeverEnterTogether()

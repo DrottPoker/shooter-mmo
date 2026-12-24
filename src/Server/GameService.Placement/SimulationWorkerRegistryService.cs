@@ -896,7 +896,9 @@ internal sealed class SimulationWorkerRegistryService(
     }
 
     // Releases the unreleased sessions that match the condition, locked in ascending id order, and
-    // returns their accounts, whose characters left the World, which SocialService must hear.
+    // returns their accounts, whose characters left the World, which SocialService must hear. The
+    // transaction may have begun before a consume that it waited for, and a release never lies
+    // before the session.
     private static string ReleaseSessionsSql(string condition) => $"""
         with locked_session as materialized (
             select id
@@ -907,7 +909,7 @@ internal sealed class SimulationWorkerRegistryService(
             for no key update
         )
         update character_simulation_sessions simulation_session
-        set released_at = now()
+        set released_at = greatest(now(), simulation_session.created_at)
         from locked_session
         where simulation_session.id = locked_session.id
         returning simulation_session.account_id;
