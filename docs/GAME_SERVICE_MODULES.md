@@ -199,7 +199,7 @@ Content are the group. Platform and the host belong to neither.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
 | Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*` | Every other route, also the Shard list, the content and the look options of character creation |
 | Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
 
@@ -212,14 +212,15 @@ the implementations of these interfaces with calls between services.
 
 | Contract | Implemented by | What it is for |
 | --- | --- | --- |
-| `IAccountDirectory` | Accounts | The questions of a group: the facts of accounts, their usernames, the logins that play right now, and the entries of characters from before the directory had them |
+| `IAccountDirectory` | Accounts | The questions of a group: the facts of accounts, their usernames, the logins that play right now, and the entries of characters from before the directory had them. Also where it reports the previews of its characters |
 | `IGroupNotes` | Placement | Stores what the directory [notes](#notes-to-a-group) about an account: a login that ended, a mute, a block filter |
 | `IDirectoryNotes` | Accounts | Where a group asks for the notes that it missed, and confirms them |
 | `IGroupPlays` | Placement | What the group does with the [plays](#plays) that the directory gives it: issues a join ticket, ends one that is not in the World, and ends a player's connection |
 | `IDirectoryPlays` | Accounts | Where a group reports which plays began and ended |
 | `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached. Today there is one, in the same process |
 | `IGroupShards` | Placement | Which Shards of the group answer |
-| `IGroupCharacters` | Characters | A character's part in the group: its look, its creation, and what character select shows of it |
+| `IGroupCharacters` | Characters | Checks the look of a new character, says what it starts with, and shows the characters that live in the group |
+| `IGroupMoves` | Characters | Unpacks a character that [moves](#moves) to the group |
 
 ### What A Side Keeps Of The Other
 
@@ -238,8 +239,15 @@ the implementations of these interfaces with calls between services.
   `account_sessions`.
 - **The directory keeps an entry for every character** in `account_characters`:
   id, account, unique name, home group and home number. The group's
-  `characters` row keeps the account and the name as its copy. Every character
-  has the home `group-1` with number 1 while there is one group.
+  `characters` row keeps the account, the name and the home number as its copy.
+  A new character has no home, which is number 0, until its [first
+  move](#moves). Every character from before has the home `group-1` with number 1.
+- **The directory keeps the last preview of every character** in
+  `account_character_previews`: level, look, equipment and gold. Character select
+  asks the homes, all at once and for two seconds at most, and shows the last
+  preview of a home that does not answer. A home reports the preview when a play
+  ends, and character select stores each answer. The preview from the higher home
+  number counts, and of one home the one that it read later.
 - **The directory keeps an entry for every play** in `account_plays`, with the
   login and the Shard's display name. Whether a login may end by the clock,
   whether it may be deleted, and where a player is online are therefore
@@ -248,10 +256,8 @@ the implementations of these interfaces with calls between services.
   the account of a character, a ticket, a session and a play, and the login of a
   ticket and a session have no foreign key.
 
-The directory keeps no preview of a character and no copy of the Shard list
-yet. A preview needs the reports of [step 4](SCALING_DESIGN.md#delivery-steps),
-and the list a directory in another process, so character select still asks the
-group for level, look, equipment and gold.
+The directory keeps no copy of the Shard list yet. The client gets the list from
+the group until the directory is a process of its own.
 
 ### Notes To A Group
 
@@ -372,18 +378,61 @@ it stands, the report waits.
 joins them by a line that a test can cut: before a request arrives, and before
 its answer does.
 
+### Moves
+
+A move brings a character to a home. The directory leads it and each step is one
+transaction of one side with the id of the move as its key, so every step may be
+repeated and whoever finds an open move can go on with it.
+
+**A new character** is born in the directory alone, in one transaction: its id,
+its unique name, its look and a preview, and no home. The group only checks the
+look before that and says what a new character starts with. Its first move is the
+one that every character makes:
+
+| Step | Where | What the transaction does |
+| --- | --- | --- |
+| 1. Start | Directory | Locks the entry, checks that no move is open, gives the character its next home number, and writes the move in `character_moves` |
+| 2. Unpack | Group | Stores the package in `character_arrivals` under the id of the move, and creates the character with its look, its starting items and its starting gold |
+| 3. Switch | Directory | Writes the home, its number and the preview, and ends the move |
+
+The package of a first move is the look that the character was created with. It
+has a format version, and a checksum over the exact text. A group that cannot
+read the format or does not offer the look refuses the move. It stores the
+refusal for good, so the same move can never arrive later. The join answers
+`409` `shard_not_updated`, and the next move gets a new number. A home number is
+never given twice.
+
+**The first join picks the home.** The group checks everything that it checks of
+any join and keeps a place for the character in `simulation_plays`, for a minute
+at most, because a ticket needs a character. Then the character moves in, and the
+same order without the reservation gets the ticket.
+
+**While there is one group there is nothing to pick**, so the character gets its
+home right after its creation, in the same request. The version before this one
+knows no character without a home, and so it never has to see one for longer than
+that request takes.
+
+| What goes wrong | What happens | Who finishes it |
+| --- | --- | --- |
+| The process stops before the birth is committed | Nothing happened, and the name is free | The player tries again |
+| It stops after that, or the group does not answer | The character exists, with its name and its look. Its creation succeeds | The next join, or the resume below |
+| The answer of the unpack is lost | The group has the character and the directory does not know | The same. The group answers a repeated unpack with the character as it is now, also when the row of the arrival is deleted, because the character then has the home number of the move |
+| Two joins, or a join and the resume, bring the character at once | One move is open for each character, so both go on with the same one | Nobody has to |
+| The Shard is full, or the versions do not fit | The group refuses before anything moves | The player picks another Shard |
+
+**The resume** runs in every process of the directory every 10 seconds. It goes on
+with every move that is older than 10 seconds, and while there is one group it
+also gives a home to every character that has waited that long for one.
+
+`FirstJoinIntegrationTests` loses the request and the answer of every step,
+repeats them, and lets joins of one character to both groups meet.
+
 ### Transactions That Still Cross
 
-A contract method that takes a transaction of the other side is a crossing that
-two databases cannot have. This is the last of them. `DirectorySeamTests` holds
-the same list and fails for a method that is not on it, and for an entry whose
-method is gone.
+No contract method takes a transaction of the other side, which two databases
+could not have, and `DirectorySeamTests` fails for one that does.
 
-| Method | Transaction | Why it is still one | Removed by |
-| --- | --- | --- | --- |
-| `IGroupCharacters.CreateAsync` | A new character gets its row, look and starting items | A character must never be without them, and step 4 creates them at the first join instead | Step 4, birth record |
-
-Beside it, three triggers cross. They do for GameService from before the
+Three triggers still cross. They do for GameService from before the
 directory, which runs beside this release while it is rolled out and after a
 rollback, what this release does by itself:
 
@@ -443,8 +492,8 @@ login that is gone from the table reads as ended, too.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
-| Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Characters | `characters`, including `currency`, `level`, and `experience`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session`, and while the version before may still run `give_simulation_session_a_play`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
@@ -554,7 +603,9 @@ caller keeps its own check order, error codes, and messages.
 | `IGroupPlays` | Accounts.Contracts (SPI) | implemented by Placement | Issue the join ticket of a play, settle the plays whose character is not in the World, and end the connection of one |
 | `IDirectoryPlays` | Accounts, in Accounts.Contracts | Placement | Take the group's reports of how its plays stand, and answer which ones the directory took |
 | `IGroupShards` | Accounts.Contracts (SPI) | implemented by Placement | The Shards whose worker answers |
-| `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | A character's part in the group: check its look, create it, and read what character select shows of it |
+| `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | Check the look of a new character, say what it starts with, and read what character select shows of the group's characters |
+| `IGroupMoves` | Accounts.Contracts (SPI) | implemented by Characters | Unpack a character that moves to the group |
+| `ICharacterPreviews` | Characters | Placement | Read what character select shows of a character, for the report at the end of a play |
 | `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch, and the `FOR KEY SHARE` lock of a character that a row refers to |
 | `ICharacterWallet` | Characters | Items, Quests, Economy | Debit or credit character currency with a `CurrencyChangeSource` and one ledger row, for insurance, vendor trades, the starting balance, quest rewards, and the Development item tool |
 | `ICharacterProgression` | Characters | Items, Quests, Placement | The highest character level from the [progression rules](../content/README.md#progression-rules), which the item and quest catalogs must fit at startup; read a character's progression for the join ticket consume; grant experience for a Mob kill, a quest reward, or the Admin menu; and set a character's level for the Development item tool and the Admin menu, as [Character Progression](#character-progression) describes |
@@ -1342,6 +1393,13 @@ Directory: accounts -> account_sessions -> account_characters -> account_plays
   -> Directory: social_account_changes (ascending account id)
 ```
 
+A step of a [move](#moves) in the directory locks `account_characters`, then
+`character_moves` and `account_character_previews`. The unpack in the group locks
+its row of `character_arrivals` before `characters`, and only it does. While both
+sides share a database, the trigger `register_account_character` then also takes
+the new character's row in `account_characters`, which no step holds while it waits
+for the group.
+
 Only the transaction that the [seam](#transactions-that-still-cross) lists holds
 locks of both sides. In a database each, the directory's part and the group's
 part keep their own order.
@@ -1599,6 +1657,9 @@ topology names.
 | 69 | `202612251000_account_plays` | Accounts |
 | 70 | `202612251005_join_ticket_plays` | Placement |
 | 71 | `202612251010_simulation_plays` | Placement |
+| 72 | `202612251100_character_births` | Accounts |
+| 73 | `202612251110_character_homes` | Characters |
+| 74 | `202612251120_play_reservations` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1860,6 +1921,27 @@ After a rollback nobody reads the plays, and the triggers go on. The new version
 reports what changed meanwhile when it comes back. `give_simulation_session_a_play`
 goes in step 5 together with the triggers of the version before the directory.
 
+The migrations `202612251100_character_births`, `202612251110_character_homes` and
+`202612251120_play_reservations` add the tables of the [moves](#moves) and the
+previews, and columns with defaults for the look that a character was created with,
+its last home number, its home number in the group and the place that a play
+keeps. The version before runs beside this one and may come back:
+
+| The version before | What makes up for it |
+| --- | --- |
+| Creates a character with its entry, row, look and items in one transaction | It writes the home `group-1` with number 1 itself, and the first look at character select stores the preview |
+| Does not list or join a character that no group has unpacked | A character gets its home in the request that creates it. When that failed, the version before does not show it until a process of the new version has brought it home, within about 20 seconds |
+| Reports no preview | Character select asks the home, and stores what it answers |
+| Counts no reserved place | Only a character without a home reserves one, and only a process of the new version joins it |
+
+Before a rollback, no character may be without a home, because the version before
+gives it none: this count must be `0`, and it gets there by itself while a process
+of the new version runs and the group answers.
+
+```text
+select count(*) from account_characters where home_number = 0 and deleted_at is null;
+```
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -1906,12 +1988,13 @@ with unchanged content reads only the row.
 | --- | --- | --- | --- |
 | `appearance_verification` | Characters | A hash of what `CharacterAppearanceCatalog.StorageError` reads: the body models, the kinds, every option that a body model offers per kind and slot, and a rule version that a change of the rule raises | Reads the looks in batches of 1,000 by character id and refuses to start, naming up to five characters, when the content no longer offers one. Every look is checked when it is stored, so only a content change can break one |
 | `directory_entries` | Characters | `1`, because it runs once | Gives every character from before the directory its entry in `account_characters`, in batches of 1,000 by character id. Each batch is a statement of the directory's own that skips the entries that exist, so a run that stopped goes on and two runs at once do no harm |
+| `directory_previews` | Characters | `1`, because it runs once | Reports the preview of every character from before the previews to the directory, in batches by character id. A preview that is newer stays, so a run that stopped goes on and two runs at once do no harm |
 | `carry_state_recompute` | Items | The mirrored item catalog revision, because the catalog decides item weights and Bag capacities | Recomputes the carried weight and carry capacity of every active character in batches of 500 by character id. Each batch is a transaction that locks its item states first and writes only the states that changed |
 
 A migration that changes what a step computes, such as one that moves items
 between containers, deletes the step's row, so the next seed runs the step
-again. Character creation bootstraps the item state in the creation
-transaction, so no character lacks one; migration
+again. The [first move](#moves) of a character bootstraps the item state in the
+transaction that creates its row, so no character lacks one; migration
 `202611141420_character_item_state_backfill` created it once for any character
 from before the item foundation, which every start used to search for.
 
@@ -1983,6 +2066,8 @@ whether they are empty in the next statement.
 | `ended_logins` | Placement | SessionHistory | Logins that the directory said are over | when the group heard so | |
 | `simulation_plays` | Placement | SessionHistory | The group's plays that ended or never began | its end, or its first order | the directory has not taken its report |
 | `account_plays` | Accounts | SessionHistory | The directory's plays | `ended_at` | it is open |
+| `character_moves` | Accounts | ItemHistory | The moves of characters | `ended_at` | it is open |
+| `character_arrivals` | Characters | ItemHistory | What characters brought along when they moved to the group, and the moves that it refused | `arrived_at` | the group refused the move, so a repeated call can never bring the character after all |
 | `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a play names it |
 
 The gold ledger, `character_currency_ledger`, is never trimmed.
@@ -2246,8 +2331,8 @@ one of their own.
 | S2 | The group marks the simulation session of that login with the time and the reason | Plc W, from Acc | the same call, after S1, in the same round trip |
 | S3 | The group asks for the notes that it missed | Acc R, from Plc | `IDirectoryNotes.ReadAsync` in `DirectoryNoteInbox` |
 | S4 | The group confirms the notes that it stored | Acc W, from Plc | `IDirectoryNotes.ConfirmAsync` in `DirectoryNoteInbox` |
-| S5 | Character create gives the character its row, its look and what S6 and S47 add | Chr W, from Acc | `IGroupCharacters.CreateAsync`, shared |
-| S6 | Character create bootstraps item state | Itm W | `ICharacterLifecycleHandler`, implemented by Items |
+| S5 | The first move of a character gives it its row, its look and what S6 and S47 add | Chr W, from Acc | `IGroupMoves.UnpackAsync` in `CharacterMoves` |
+| S6 | The first move bootstraps item state | Itm W | `ICharacterLifecycleHandler`, implemented by Items |
 | S7 | A join asks the group for a ticket and gives it the facts of the account, which the group stores in `simulation_accounts` | Plc W, from Acc | `IGroupPlays.JoinAsync` in `PlayService`, after the play committed; a ticket consume locks the stored copy |
 | S8 | Join locks the owned active character | Chr L | `ICharacterLocks.AddLockOwnedActiveForUpdate` in `SimulationPlays`, in one batch with the copy of S7 |
 | S9 | Ticket consume locks the character | Chr L | `ICharacterLocks.LockForUpdateAsync` |
@@ -2284,7 +2369,7 @@ one of their own.
 | S44 | Ticket consume, session comparison, and session release read the equipment with the carry state | Itm R | the same `ISimulationCharacterStateProvider` statement as S11, S12, and S14 |
 | S45 | A vendor purchase debits character currency | Chr L, W | `ICharacterWallet.DebitAsync` in Economy's `VendorCommandHandler` |
 | S46 | A vendor sale credits character currency | Chr L, W | `ICharacterWallet.CreditAsync` in Economy's `VendorCommandHandler` |
-| S47 | Character create credits the starting balance | Chr L, W | `ICharacterWallet.CreditAsync` in `CharacterItemStateLifecycleHandler` |
+| S47 | The first move credits the starting balance | Chr L, W | `ICharacterWallet.CreditAsync` in `CharacterItemStateLifecycleHandler` |
 | S48 | The item-state snapshot reads the balance | Chr R | `CharactersSql.CurrencyOf` in `ItemQueryService` |
 | S49 | The Development item tool grants currency | Chr L, W | `ICharacterWallet.CreditAsync` in `DevelopmentItemToolService` |
 | S50 | The Development item tool lists each character's balance | Chr R | `CharactersSql.CurrencyOf` in `DevelopmentItemToolService` |
@@ -2325,11 +2410,12 @@ one of their own.
 | S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IGroupNotes.StoreAsync`, after the change committed |
 | S87 | A ticket consume, the change feed, and the session comparison fetch the copies that are missing | Acc R, from Plc | `IAccountDirectory.ReadFactsAsync` through `SimulationAccounts.EnsureAsync` |
 | S88 | Character select reads the look, level, Gold, and worn items of an account's characters | Chr R, from Acc | `IGroupCharacters.ReadPreviewsAsync` in `CharacterService` |
-| S89 | Character create checks the requested look before it opens a connection | none | `IGroupCharacters.ResolveLook` in `CharacterService` |
+| S89 | Character create checks the requested look, and asks what a new character starts with | Itm R, from Acc | `IGroupCharacters.PrepareAsync` in `CharacterService`, `ICharacterLifecycleHandler.ReadStartingCurrencyAsync` |
 | S90 | The registration step gives the characters from before the directory their entries | Acc W, from Chr | `IAccountDirectory.RegisterCharactersAsync` in `CharacterRegistration` |
 | S91 | A character that the version before creates or deletes gets its entry | Acc W, from Chr | The trigger `register_account_character`, shared |
 | S92 | The end of a login uses up its tickets, for the version before | Plc W, from Acc | The trigger `use_up_tickets_with_login`, shared |
 | S93 | A new ticket of an ended login is stored as used up, for the version before | Acc R, from Plc | The trigger `use_up_ticket_of_ended_login`, shared |
+| S94 | The end of a play reports the preview of its character, and the preview step reports those from before | Acc W, from Plc and Chr | `IAccountDirectory.ReportPreviewsAsync` in `SimulationPlayReporter` and `CharacterPreviewReport` |
 
 Notes on specific statements:
 

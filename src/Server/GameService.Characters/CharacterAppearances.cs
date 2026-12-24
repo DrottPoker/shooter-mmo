@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Characters;
@@ -147,6 +148,17 @@ internal sealed class CharacterAppearances(CharacterAppearanceCatalog catalog) :
         return (JsonSerializer.Deserialize<StoredChoice[]>(json) ?? [])
             .Select(choice => new CharacterAppearanceChoice(choice.Kind, choice.Slot, choice.Option))
             .ToArray();
+    }
+
+    // The look between the group and the directory.
+    public static IReadOnlyList<CharacterAppearanceChoice> ToCatalog(IReadOnlyList<CharacterLookChoice> choices)
+    {
+        return choices.Select(choice => new CharacterAppearanceChoice(choice.Kind, choice.Slot, choice.Option)).ToArray();
+    }
+
+    public static IReadOnlyList<CharacterLookChoice> ToContract(IReadOnlyList<CharacterAppearanceChoice> choices)
+    {
+        return choices.Select(choice => new CharacterLookChoice(choice.Kind, choice.Slot, choice.Option)).ToArray();
     }
 
     private async Task<CharacterAppearanceChange> StoredAsync(

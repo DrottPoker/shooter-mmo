@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Characters.Contracts;
 using Npgsql;
 
 namespace Mmorpg.GameService.Placement;
@@ -38,6 +39,8 @@ internal sealed class SimulationPlaySignal
 internal sealed class SimulationPlayReporter(
     NpgsqlDataSource dataSource,
     PlacementModuleOptions options,
+    ICharacterPreviews characterPreviews,
+    IAccountDirectory accountDirectory,
     IDirectoryPlays directoryPlays)
 {
     public const int BatchSize = 500;
@@ -62,8 +65,9 @@ internal sealed class SimulationPlayReporter(
         """;
 
     // Reports every play whose change the directory has not taken, in the order of the changes, and
-    // returns how many it took. What it did not take waits for the next round. No connection is
-    // held while the directory is asked.
+    // returns how many it took. What it did not take waits for the next round. The characters whose
+    // plays ended are reported first with what character select shows of them, so a report that is
+    // lost brings them again. No connection is held while the directory is asked.
     public async Task<int> ReportAsync(CancellationToken cancellationToken)
     {
         var reported = 0;
@@ -74,6 +78,14 @@ internal sealed class SimulationPlayReporter(
             if (plays.Count == 0)
             {
                 return reported;
+            }
+
+            var previews = await characterPreviews.ReadAsync(
+                plays.Where(play => play.Ended).Select(play => play.CharacterId).Distinct().ToArray(),
+                cancellationToken);
+            if (previews.Count > 0)
+            {
+                await accountDirectory.ReportPreviewsAsync(previews, cancellationToken);
             }
 
             var taken = (await directoryPlays.ReportAsync(

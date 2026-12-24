@@ -7010,6 +7010,9 @@ select count(*) as notes_that_no_group_confirmed from account_notes where noted_
 select count(*) as unmarked_sessions_of_ended_logins from character_simulation_sessions s join account_sessions l on l.id = s.account_session_id where s.released_at is null and l.revoked_at is not null and s.account_session_ended_at is null;
 select count(*) as sessions_without_their_play from character_simulation_sessions s left join account_plays p on p.id = s.play_id and p.character_id = s.character_id and p.started_at is not null and p.ended_at is null where s.released_at is null and p.id is null;
 select count(*) as plays_that_nobody_plays from account_plays p where p.ended_at is null and p.attempted_at < now() - interval '90 seconds' and not exists (select 1 from character_simulation_sessions s where s.play_id = p.id and s.released_at is null);
+select count(*) as characters_without_a_home from account_characters where home_number = 0 and deleted_at is null;
+select count(*) as moves_that_nobody_finished from character_moves where ended_at is null and started_at < now() - interval '1 minute';
+select count(*) as characters_without_a_preview from account_characters c left join account_character_previews p on p.character_id = c.id where p.character_id is null and c.deleted_at is null;
 ```
 
 Expected result: each count is `0`. Right after an update that replaced one

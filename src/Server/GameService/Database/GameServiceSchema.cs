@@ -81,7 +81,10 @@ public sealed class GameServiceSchema
         "202612250910_simulation_ended_logins",
         "202612251000_account_plays",
         "202612251005_join_ticket_plays",
-        "202612251010_simulation_plays"
+        "202612251010_simulation_plays",
+        "202612251100_character_births",
+        "202612251110_character_homes",
+        "202612251120_play_reservations"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

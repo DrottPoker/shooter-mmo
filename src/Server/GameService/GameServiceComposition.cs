@@ -34,6 +34,7 @@ internal static class GameServiceComposition
         typeof(IDirectoryNotes),
         typeof(IDirectoryPlays),
         typeof(IGroupCharacters),
+        typeof(IGroupMoves),
         typeof(IGroupPlays),
         typeof(IGroupShards),
         typeof(ICharacterLifecycleHandler),
@@ -95,6 +96,8 @@ internal static class GameServiceComposition
                 configuration.Placement.ShardGroupId,
                 provider.GetRequiredService<IGroupNotes>(),
                 provider.GetRequiredService<IGroupPlays>(),
+                provider.GetRequiredService<IGroupCharacters>(),
+                provider.GetRequiredService<IGroupMoves>(),
                 provider.GetRequiredService<IGroupShards>())
             {
                 SessionLease = TimeSpan.FromSeconds(configuration.Placement.SessionLeaseLifetimeSeconds)

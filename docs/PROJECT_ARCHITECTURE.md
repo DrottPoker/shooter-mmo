@@ -1247,9 +1247,12 @@ transaction protocol stay authoritative for corpse contents.
 | `account_sessions` | Account login sessions with their token hash, login time, the end that activity moves, and revocation reason |
 | `account_characters` | The directory's entry of every character: its account, its name, which is unique in the whole game, and the Shard Group that is its home |
 | `account_notes` | What a Shard Group must still hear about an account: a login that ended, or a changed mute or block filter |
+| `account_character_previews` | The last preview of every character that its home reported: level, look, equipment and gold, for character select while the home does not answer |
+| `character_moves` | The [moves](GAME_SERVICE_MODULES.md#moves) of characters to a home, each with the home number that it gives, and whether it arrived or was refused |
 | `account_plays`, `shard_group_contacts` | The [plays](GAME_SERVICE_MODULES.md#plays) of the accounts, each the visit of one character to one Shard, and when each Shard Group was last heard of |
 | `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
-| `characters` | A character in its Shard Group, with copies of its account and name, its level, and its currency balance |
+| `characters` | A character in its Shard Group, with copies of its account, name and home number, its level, and its currency balance |
+| `character_arrivals` | What each character brought along when it moved to the group, and the moves that the group refused |
 | `character_currency_ledger` | Append-only record of every currency change with source kind, source id, item operation, signed delta, and balance after |
 | `character_appearances` | One row per character with its body model, its look choices, and whether its headwear is lowered |
 | `character_ability_bars` | One row per character that changed its ability bar, with its ten slots in order, each an ability id or empty; a character without a row has the default bar |

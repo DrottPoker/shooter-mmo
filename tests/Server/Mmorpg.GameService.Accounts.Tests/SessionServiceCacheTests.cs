@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
@@ -19,7 +20,16 @@ public sealed class SessionServiceCacheTests
             DateTime.UtcNow.AddMinutes(5)));
         await using var dataSource = NpgsqlDataSource.Create(
             "Host=127.0.0.1;Port=1;Database=unreachable;Username=test;Password=test;Timeout=1");
-        var group = new UnusedGroup();
+        var group = new ShardGroup(
+            ShardGroups.First,
+            Unasked<IGroupNotes>(),
+            Unasked<IGroupPlays>(),
+            Unasked<IGroupCharacters>(),
+            Unasked<IGroupMoves>(),
+            Unasked<IGroupShards>())
+        {
+            SessionLease = TimeSpan.Zero
+        };
         var service = new SessionService(
             dataSource,
             new AccountsModuleOptions(
@@ -30,7 +40,7 @@ public sealed class SessionServiceCacheTests
                 5),
             new AccountNotes(
                 dataSource,
-                new ShardGroups([new ShardGroup(ShardGroups.First, group, group, group) { SessionLease = TimeSpan.Zero }]),
+                new ShardGroups([group]),
                 NullLogger<AccountNotes>.Instance),
             cache);
 
@@ -45,21 +55,18 @@ public sealed class SessionServiceCacheTests
     }
 
     // Resolving a token never changes sessions or plays, so no group hears of anything.
-    private sealed class UnusedGroup : IGroupNotes, IGroupPlays, IGroupShards
+    private static T Unasked<T>()
+        where T : class
     {
-        public Task StoreAsync(IReadOnlyCollection<AccountNote> notes, CancellationToken cancellationToken) => throw Asked();
+        return DispatchProxy.Create<T, UnaskedGroup>();
+    }
 
-        public Task<JoinAnswer> JoinAsync(JoinOrder order, CancellationToken cancellationToken) => throw Asked();
-
-        public Task<IReadOnlyList<PlayReport>> SettleAsync(
-            IReadOnlyCollection<PlayAttempt> plays,
-            CancellationToken cancellationToken) => throw Asked();
-
-        public Task DisconnectAsync(PlayAttempt play, CancellationToken cancellationToken) => throw Asked();
-
-        public Task<IReadOnlyList<string>> ReadOnlineIdsAsync(CancellationToken cancellationToken) => throw Asked();
-
-        private static InvalidOperationException Asked() => new("Token resolution must not ask a group.");
+    private class UnaskedGroup : DispatchProxy
+    {
+        protected override object Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            throw new InvalidOperationException("Token resolution must not ask a group.");
+        }
     }
 
     private sealed class HitSessionCache(AccountSessionCacheEntry entry) : IAccountSessionCache

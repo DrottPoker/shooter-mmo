@@ -13,8 +13,8 @@ namespace Mmorpg.GameService.Tests.Architecture;
 // Guards the seam between the directory, which is Accounts, and the Shard Group, which is every
 // module that knows about play. docs/GAME_SERVICE_MODULES.md describes it under The Directory Seam.
 // The two sides must be able to live in a process and a database each, so nothing crosses the seam
-// except what the two lists here name, with the delivery step of docs/SCALING_DESIGN.md that
-// removes it.
+// except the triggers that the list here names, with the delivery step of docs/SCALING_DESIGN.md
+// that removes them.
 public sealed partial class DirectorySeamTests
 {
     private const string Directory = "directory";
@@ -31,15 +31,6 @@ public sealed partial class DirectorySeamTests
             [GameServiceSourceMap.Quests] = Group,
             [GameServiceSourceMap.Economy] = Group,
             [GameServiceSourceMap.Content] = Group
-        };
-
-    // The contract methods that run in a transaction of the other side. Two databases cannot do
-    // that, so none may be added, and each one names what removes it.
-    private static readonly IReadOnlyDictionary<string, string> SharedTransactions =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["IGroupCharacters.CreateAsync"] =
-                "Step 4, the birth record: a new character gets its row, its look and its starting items."
         };
 
     // The database functions that write to the other side, by the table whose trigger runs them.
@@ -310,8 +301,9 @@ public sealed partial class DirectorySeamTests
         }
     }
 
+    // Two databases cannot share one.
     [Fact]
-    public void OnlyTheListedContractsShareATransaction()
+    public void NoContractSharesATransaction()
     {
         var shared = GameServiceAssemblies.AccountsContracts.GetTypes()
             .Where(type => type.Namespace?.StartsWith("Mmorpg.", StringComparison.Ordinal) == true)
@@ -324,10 +316,8 @@ public sealed partial class DirectorySeamTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(SharedTransactions.Keys.Order(StringComparer.Ordinal), shared);
-        Assert.All(
-            SharedTransactions.Values.Concat(CrossingTriggers.Values),
-            reason => Assert.Matches("^Step [45]\\b", reason));
+        Assert.Empty(shared);
+        Assert.All(CrossingTriggers.Values, reason => Assert.Matches("^Step 5\\b", reason));
     }
 
     [Fact]

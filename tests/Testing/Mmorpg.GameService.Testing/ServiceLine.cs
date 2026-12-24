@@ -38,6 +38,8 @@ internal sealed class ServiceLine
     // Every call that was sent, whether it arrived or not.
     public IReadOnlyList<LineCall> Calls => [.. calls];
 
+    public IReadOnlyList<LineCall> CallsOf(string method) => [.. calls.Where(call => call.Method == method)];
+
     // The caller's end of the line. The service is looked up for each call, because the two sides
     // are built after each other.
     public T Connect<T>(Func<T> service)

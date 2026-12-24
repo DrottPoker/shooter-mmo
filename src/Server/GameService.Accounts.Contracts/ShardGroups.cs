@@ -3,7 +3,13 @@ namespace Mmorpg.GameService.Accounts.Contracts;
 // A Shard Group as the directory reaches it. Every call on it is a call between two services: the
 // caller holds no lock and no connection while it waits, and it must expect that no answer comes,
 // which ShardGroupUnavailableException says.
-public sealed record ShardGroup(string Id, IGroupNotes Notes, IGroupPlays Plays, IGroupShards Shards)
+public sealed record ShardGroup(
+    string Id,
+    IGroupNotes Notes,
+    IGroupPlays Plays,
+    IGroupCharacters Characters,
+    IGroupMoves Moves,
+    IGroupShards Shards)
 {
     // The Shards of the group. The only group has no list: it answers for every id, also for one
     // that does not exist.

@@ -56,7 +56,7 @@ internal sealed class SimulationPlays(
             return JoinAnswer.Refused(LoginIsOver(endReason));
         }
 
-        if (ownedCharacter.Value is null)
+        if (ownedCharacter.Value is null && !order.Arriving)
         {
             return JoinAnswer.Refused(ServiceResult<JoinShardResponse>.NotFound(
                 "character_not_found",
@@ -143,6 +143,7 @@ internal sealed class SimulationPlays(
             ? await JoinPlacement.SelectAsync(
                 connection,
                 transaction,
+                play.PlayId,
                 play.ShardId,
                 (int)options.WorkerHeartbeatTimeout.TotalSeconds,
                 developmentBotAuthority?.CaptureReservations() ?? [],
@@ -167,6 +168,31 @@ internal sealed class SimulationPlays(
         if (RefusePlacement(request, play.ShardId, placement, itemCatalogRevision, questCatalogRevision) is { } refusal)
         {
             return JoinAnswer.Refused(refusal);
+        }
+
+        if (order.Arriving)
+        {
+            if (await connection.ExecuteAsync(new CommandDefinition(
+                    ReserveSql,
+                    new
+                    {
+                        play.PlayId,
+                        play.AccountId,
+                        play.CharacterId,
+                        play.ShardId,
+                        order.Attempt,
+                        placement.WorkerId,
+                        WorkerRuntimeId = placement.RuntimeId,
+                        ReservationSeconds = PlayKey.UnfinishedJoinSeconds
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken)) == 0)
+            {
+                return new JoinAnswer(JoinOutcome.PlayEnded);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return new JoinAnswer(JoinOutcome.Reserved);
         }
 
         var expiresAt = await connection.QuerySingleOrDefaultAsync<DateTime?>(new CommandDefinition(
@@ -271,7 +297,10 @@ internal sealed class SimulationPlays(
             insert into simulation_plays as stored (id, account_id, character_id, shard_id, attempt)
             values (@PlayId, @AccountId, @CharacterId, @ShardId, @Attempt)
             on conflict (id) do update
-            set attempt = excluded.attempt
+            set attempt = excluded.attempt,
+                reserved_worker_id = null,
+                reserved_runtime_id = null,
+                reserved_until = null
             where stored.ended_at is null
             returning id
         )
@@ -284,6 +313,22 @@ internal sealed class SimulationPlays(
                @SimulationSessionId, @LoginPastItsEnd, ordered.id
         from ordered
         returning expires_at;
+        """;
+
+    // Keeps a place until the same order comes again without Arriving, so it is stored as the order
+    // before it. No row when the play has ended.
+    private const string ReserveSql = """
+        insert into simulation_plays as stored (
+            id, account_id, character_id, shard_id, attempt, reserved_worker_id, reserved_runtime_id, reserved_until)
+        values (
+            @PlayId, @AccountId, @CharacterId, @ShardId, @Attempt - 1, @WorkerId, @WorkerRuntimeId,
+            clock_timestamp() + make_interval(secs => @ReservationSeconds))
+        on conflict (id) do update
+        set attempt = excluded.attempt,
+            reserved_worker_id = excluded.reserved_worker_id,
+            reserved_runtime_id = excluded.reserved_runtime_id,
+            reserved_until = excluded.reserved_until
+        where stored.ended_at is null;
         """;
 
     private const string KnownPlaySql = """

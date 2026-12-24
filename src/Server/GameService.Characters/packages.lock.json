@@ -36,9 +36,7 @@
       "mmorpg.gameservice.accounts.contracts": {
         "type": "Project",
         "dependencies": {
-          "Mmorpg.GameService.Platform": "[1.0.0, )",
-          "Mmorpg.WorldData": "[1.0.0, )",
-          "Npgsql": "[10.0.3, )"
+          "Mmorpg.GameService.Platform": "[1.0.0, )"
         }
       },
       "mmorpg.gameservice.platform": {

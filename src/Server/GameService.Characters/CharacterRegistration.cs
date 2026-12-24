@@ -21,19 +21,16 @@ internal sealed class CharacterRegistration(
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await PostgresCatalog.TableExistsAsync(connection, "character_data_steps", cancellationToken)
-            && await IsDoneAsync(connection, cancellationToken)
+            && await CharacterDataSteps.IsDoneAsync(connection, StepId, Revision, cancellationToken)
             ? []
             : ["Character entries: give every existing character its entry in the directory."];
     }
 
     public async Task<IReadOnlyList<string>> SeedAsync(CancellationToken cancellationToken)
     {
-        await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
+        if (await CharacterDataSteps.IsDoneAsync(dataSource, StepId, Revision, cancellationToken))
         {
-            if (await IsDoneAsync(connection, cancellationToken))
-            {
-                return [];
-            }
+            return [];
         }
 
         // No connection is held while the directory is called, because it opens its own.
@@ -46,17 +43,7 @@ internal sealed class CharacterRegistration(
             characters = await ReadBatchAsync(characters[^1].Id, cancellationToken);
         }
 
-        await using var completion = await dataSource.OpenConnectionAsync(cancellationToken);
-        await completion.ExecuteAsync(new CommandDefinition(
-            """
-            insert into character_data_steps (id, revision, completed_at)
-            values (@StepId, @Revision, now())
-            on conflict (id) do update
-            set revision = excluded.revision,
-                completed_at = excluded.completed_at;
-            """,
-            new { StepId, Revision },
-            cancellationToken: cancellationToken));
+        await CharacterDataSteps.CompleteAsync(dataSource, StepId, Revision, cancellationToken);
         return [$"Character entries: the directory has an entry for each of {registered} existing characters."];
     }
 
@@ -74,14 +61,5 @@ internal sealed class CharacterRegistration(
             """,
             new { AfterCharacterId = afterCharacterId, BatchSize },
             cancellationToken: cancellationToken))).ToArray();
-    }
-
-    private static async Task<bool> IsDoneAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        var revision = await connection.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(
-            "select revision from character_data_steps where id = @StepId;",
-            new { StepId },
-            cancellationToken: cancellationToken));
-        return string.Equals(revision, Revision, StringComparison.Ordinal);
     }
 }

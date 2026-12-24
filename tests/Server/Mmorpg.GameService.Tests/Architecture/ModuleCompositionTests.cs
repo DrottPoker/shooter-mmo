@@ -20,6 +20,7 @@ public sealed class ModuleCompositionTests
         (typeof(IGroupPlays), "Mmorpg.GameService.Placement"),
         (typeof(IGroupShards), "Mmorpg.GameService.Placement"),
         (typeof(IGroupCharacters), "Mmorpg.GameService.Characters"),
+        (typeof(IGroupMoves), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterLifecycleHandler), "Mmorpg.GameService.Items"),
         (typeof(ICharacterPreviewEquipment), "Mmorpg.GameService.Items"),
         (typeof(ISimulationCharacterStateProvider), "Mmorpg.GameService.Items"),
@@ -35,6 +36,7 @@ public sealed class ModuleCompositionTests
     [
         (typeof(IAccountDirectory), "Mmorpg.GameService.Accounts"),
         (typeof(ICharacterLocks), "Mmorpg.GameService.Characters"),
+        (typeof(ICharacterPreviews), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterWallet), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterProgression), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterSimulationStates), "Mmorpg.GameService.Characters"),

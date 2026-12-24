@@ -1,9 +1,11 @@
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Characters.Persistence;
+using Mmorpg.GameService.Characters.Retention;
 using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Modules;
+using Mmorpg.GameService.Platform.Retention;
 using Mmorpg.Server.Common.Characters;
 using Mmorpg.Server.Common.Progression;
 
@@ -35,6 +37,7 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<CharacterAppearances>();
         services.AddSingleton<ICharacterAppearances>(provider => provider.GetRequiredService<CharacterAppearances>());
         services.AddSingleton<IDatabaseSeeder, CharacterRegistration>();
+        services.AddSingleton<IDatabaseSeeder, CharacterPreviewReport>();
         services.AddSingleton<IDatabaseSeeder, CharacterAppearanceVerifier>();
         services.AddSingleton<ICharacterAbilityBars, CharacterAbilityBars>();
         services.AddSingleton<ICharacterActionBars, CharacterActionBars>();
@@ -43,7 +46,10 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<CharacterProgressionMetrics>();
         services.AddSingleton<ICharacterProgression, CharacterProgression>();
         services.AddSingleton<ICharacterSimulationStates, CharacterSimulationStates>();
+        services.AddSingleton<ICharacterPreviews, CharacterPreviews>();
         services.AddSingleton<IGroupCharacters, GroupCharacters>();
+        services.AddSingleton<IGroupMoves, GroupMoves>();
+        services.AddSingleton<IRetentionTask, CharacterArrivalRetentionTask>();
         foreach (var check in CharactersAudit.Checks)
         {
             services.AddSingleton<IAuditCheck>(check);

@@ -106,7 +106,7 @@ public sealed class PlayIntegrationTests
         game.First.FromDirectory.Fault = LineFault.LosesTheRequest;
         await game.JoinAsync(account, game.First, character);
         game.First.FromDirectory.Fault = LineFault.None;
-        var order = Assert.Single(game.First.FromDirectory.Calls);
+        var order = Assert.Single(game.First.FromDirectory.CallsOf(nameof(IGroupPlays.JoinAsync)));
         var ticket = await game.JoinAsync(account, game.First, character);
 
         await order.SendAgainAsync();
@@ -136,7 +136,7 @@ public sealed class PlayIntegrationTests
         game.First.FromDirectory.Fault = LineFault.None;
         await game.EnterAsync(account, game.Second, second);
 
-        await game.First.FromDirectory.Calls[0].SendAgainAsync();
+        await game.First.FromDirectory.CallsOf(nameof(IGroupPlays.JoinAsync))[0].SendAgainAsync();
 
         Assert.Equal(0, await PendingTicketsAsync(game.First));
         Assert.Equal("ended attempt 1, in world attempt 1", await DirectoryPlaysAsync(game));
@@ -620,6 +620,12 @@ public sealed class PlayIntegrationTests
         const int accounts = 6;
         const int steps = 60;
         await using var game = await SplitGameService.CreateAsync();
+        var players = new List<RandomPlayer>();
+        for (var index = 0; index < accounts; index++)
+        {
+            players.Add(await CreateRandomPlayerAsync(game, $"random{(char)('a' + index)}"));
+        }
+
         foreach (var line in game.Groups.SelectMany(group => new[] { group.FromDirectory, group.ToDirectory }))
         {
             line.Choose = _ => Random.Shared.Next(8) switch
@@ -632,7 +638,7 @@ public sealed class PlayIntegrationTests
 
         using var stop = new CancellationTokenSource();
         var rounds = Task.WhenAll(game.Groups.Select(group => RoundsAsync(game, group, stop.Token)));
-        await Task.WhenAll(Enumerable.Range(0, accounts).Select(index => PlayAtRandomAsync(game, index, steps)));
+        await Task.WhenAll(players.Select(player => PlayAtRandomAsync(game, player, steps)));
         await stop.CancelAsync();
         await rounds;
 
@@ -656,15 +662,27 @@ public sealed class PlayIntegrationTests
             "select count(*) from account_plays where started_at is not null;") > accounts);
     }
 
-    private static async Task PlayAtRandomAsync(SplitGameService game, int index, int steps)
+    // An account with a character in each group.
+    private sealed record RandomPlayer(
+        string Name,
+        AuthenticatedAccount Account,
+        (SplitShardGroup Group, Guid Id)[] Characters);
+
+    private static async Task<RandomPlayer> CreateRandomPlayerAsync(SplitGameService game, string name)
     {
-        var name = $"random{(char)('a' + index)}";
         var account = await game.RegisterAsync(name);
-        var characters = new[]
-        {
-            (Group: game.First, Id: await game.CreateCharacterAsync(account, game.First, $"{name}one")),
-            (Group: game.Second, Id: await game.CreateCharacterAsync(account, game.Second, $"{name}two"))
-        };
+        return new RandomPlayer(
+            name,
+            account,
+            [
+                (game.First, await game.CreateCharacterAsync(account, game.First, $"{name}one")),
+                (game.Second, await game.CreateCharacterAsync(account, game.Second, $"{name}two"))
+            ]);
+    }
+
+    private static async Task PlayAtRandomAsync(SplitGameService game, RandomPlayer player, int steps)
+    {
+        var (name, account, characters) = player;
         var tickets = new List<(SplitShardGroup Group, JoinShardResponse Ticket)>();
         var sessions = new List<(SplitShardGroup Group, ConsumedSimulationJoinTicketResponse Session)>();
         for (var step = 0; step < steps; step++)

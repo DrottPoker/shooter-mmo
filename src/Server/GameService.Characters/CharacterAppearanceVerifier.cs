@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Characters;
 using Npgsql;
@@ -24,13 +25,19 @@ internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
     private const int ReportedCharacters = 5;
 
     private readonly NpgsqlDataSource dataSource;
+    private readonly IAccountDirectory directory;
     private readonly CharacterAppearanceCatalog catalog;
 
-    public CharacterAppearanceVerifier(NpgsqlDataSource dataSource, CharacterAppearanceCatalog catalog)
+    public CharacterAppearanceVerifier(
+        NpgsqlDataSource dataSource,
+        IAccountDirectory directory,
+        CharacterAppearanceCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(catalog);
         this.dataSource = dataSource;
+        this.directory = directory;
         this.catalog = catalog;
         StorageRevision = ComputeStorageRevision(catalog);
     }
@@ -52,18 +59,27 @@ internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
 
     public async Task<IReadOnlyList<string>> SeedAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        if (string.Equals(
-                await ReadVerifiedRevisionAsync(connection, cancellationToken),
-                StorageRevision,
-                StringComparison.Ordinal))
+        await using (var reading = await dataSource.OpenConnectionAsync(cancellationToken))
         {
-            return [];
+            if (string.Equals(
+                    await ReadVerifiedRevisionAsync(reading, cancellationToken),
+                    StorageRevision,
+                    StringComparison.Ordinal))
+            {
+                return [];
+            }
         }
 
-        var checkedLooks = 0;
-        var brokenCount = 0;
-        var broken = new List<string>();
+        // No connection is held while the directory is asked, because it opens its own.
+        var waiting = await directory.ReadLooksWithoutHomeAsync(cancellationToken);
+        var checkedLooks = waiting.Count;
+        var broken = waiting
+            .Select(look => catalog.StorageError(look.BodyModel, CharacterAppearances.ToCatalog(look.Choices)))
+            .OfType<string>()
+            .Select(error => $"a character without a home: {error}")
+            .ToList();
+        var brokenCount = broken.Count;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var afterCharacterId = Guid.Empty;
         while (true)
         {
@@ -105,7 +121,7 @@ internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
         {
             throw new InvalidOperationException(
                 $"The character appearance content does not offer the stored looks of {brokenCount} characters, such as "
-                + string.Join("; ", broken)
+                + string.Join("; ", broken.Take(ReportedCharacters))
                 + ". Migrate the stored looks before removing what they name.");
         }
 

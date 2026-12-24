@@ -120,6 +120,7 @@ public sealed class CharacterRegistrationIntegrationTests
             "select count(*) from character_data_steps where id = 'directory_entries';");
     }
 
+    // A character that moved in began in the directory, so only the others share the time.
     private static Task<int> DifferencesAsync(PostgresIntegrationTestContext context)
     {
         return context.ExecuteScalarIntAsync(
@@ -127,9 +128,11 @@ public sealed class CharacterRegistrationIntegrationTests
             select count(*)
             from account_characters entry
             full join characters character on character.id = entry.id
-            where (entry.id, entry.account_id, entry.name, entry.normalized_name, entry.created_at, entry.deleted_at)
+            where (entry.id, entry.account_id, entry.name, entry.normalized_name, entry.deleted_at)
                 is distinct from (character.id, character.account_id, character.name, character.normalized_name,
-                    character.created_at, character.deleted_at);
+                    character.deleted_at)
+               or (entry.created_at <> character.created_at
+                   and not exists (select 1 from character_arrivals where character_id = character.id));
             """);
     }
 
@@ -163,6 +166,18 @@ public sealed class CharacterRegistrationIntegrationTests
 
         public Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
             IReadOnlyCollection<PlayingLogin> logins,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<CharacterLook>> ReadLooksWithoutHomeAsync(CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ReportPreviewsAsync(
+            IReadOnlyCollection<CharacterPreview> previews,
             CancellationToken cancellationToken)
         {
             throw new NotSupportedException();

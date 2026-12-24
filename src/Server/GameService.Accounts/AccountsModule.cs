@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Persistence;
 using Mmorpg.GameService.Accounts.Plays;
@@ -48,6 +49,8 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
         services.AddSingleton<AccountNotes>();
         services.AddSingleton<IDirectoryNotes>(provider => provider.GetRequiredService<AccountNotes>());
+        services.AddSingleton<CharacterMoves>();
+        services.AddSingleton<CharacterPreviews>();
         services.AddSingleton<AccountPlays>();
         services.AddSingleton<IDirectoryPlays>(provider => provider.GetRequiredService<AccountPlays>());
         services.AddSingleton(provider => new SocialServiceKey(
@@ -57,12 +60,14 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         // Plays go first in a pass: a login waits for the plays that name it.
         services.AddSingleton<IRetentionTask, AccountPlayRetentionTask>();
         services.AddSingleton<IRetentionTask, AccountSessionRetentionTask>();
+        services.AddSingleton<IRetentionTask, CharacterMoveRetentionTask>();
         services.AddScoped<AccountService>();
         services.AddScoped<SessionService>();
         services.AddScoped<CharacterService>();
         services.AddScoped<PlayService>();
         services.AddHostedService<RedisAccelerationMetricsReporterService>();
         services.AddHostedService<PlaySweepHostedService>();
+        services.AddHostedService<CharacterMoveHostedService>();
         services
             .AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, AccountSessionAuthenticationHandler>(

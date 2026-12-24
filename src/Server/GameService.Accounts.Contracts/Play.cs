@@ -46,12 +46,18 @@ public sealed record JoinOrder(
     Guid AccountSessionId,
     // The login's time ran out, so it counts only while its character is in the World.
     bool LoginPastItsEnd,
-    JoinShardRequest Request);
+    JoinShardRequest Request,
+    // The character does not live in the group yet. The group only keeps a place for it, and the
+    // same order without this gets the ticket once the character has moved in.
+    bool Arriving = false);
 
 public enum JoinOutcome
 {
     // Result holds the ticket.
     Issued,
+
+    // The Shard keeps a place for the character that is on its way.
+    Reserved,
 
     // Result says why there is no ticket. The order changed nothing in the group.
     Refused,

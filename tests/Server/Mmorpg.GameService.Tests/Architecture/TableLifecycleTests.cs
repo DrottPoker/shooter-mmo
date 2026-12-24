@@ -56,12 +56,15 @@ public sealed class TableLifecycleTests
             ["accounts"] = AccountTable,
             ["account_sessions"] = TrimmedBy("account_sessions"),
             ["account_characters"] = AccountTable,
+            ["account_character_previews"] = AccountTable,
+            ["character_moves"] = TrimmedBy("character_moves"),
             ["account_notes"] = new(
                 TableClass.AccountState,
                 Reason: "A note leaves when its Shard Group confirmed it, within seconds."),
             ["account_plays"] = TrimmedBy("account_plays"),
             ["shard_group_contacts"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["characters"] = CharacterTable,
+            ["character_arrivals"] = TrimmedBy("character_arrivals"),
             ["character_currency_ledger"] = new(
                 TableClass.KeptOnPurpose,
                 Reason: "The ledger proves every character's balance over all time, so no row is trimmed."),

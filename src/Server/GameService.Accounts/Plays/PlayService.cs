@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
@@ -12,7 +13,11 @@ namespace Mmorpg.GameService.Accounts.Plays;
 // writes the play in a transaction of its own. Then it asks the Shard's group for a ticket, without
 // a lock or a connection. A play that was opened and got no ticket is settled by the next join of
 // the account, or within about a minute by the sweep.
-internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups groups, AccountPlays plays)
+internal sealed class PlayService(
+    NpgsqlDataSource dataSource,
+    ShardGroups groups,
+    AccountPlays plays,
+    CharacterMoves moves)
 {
     public const string ShardGroupUnavailableCode = "shard_group_unavailable";
 
@@ -50,14 +55,15 @@ internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups group
                account_session.expires_at > now() as "LoginLasts",
                account_session.revoked_at is not null as "LoginRevoked",
                account_session.revocation_reason as "RevocationReason",
-               exists (
-                   select 1 from account_characters character
-                   where character.id = @CharacterId
-                     and character.account_id = account.id
-                     and character.deleted_at is null) as "OwnsCharacter"
+               character.id is not null as "OwnsCharacter",
+               character.home_number = 0 as "HasNoHome"
         from {AccountFactsSql.From}
         left join account_sessions account_session
           on account_session.id = @AccountSessionId and account_session.account_id = account.id
+        left join account_characters character
+          on character.id = @CharacterId
+         and character.account_id = account.id
+         and character.deleted_at is null
         where account.id = @AccountId;
         """;
 
@@ -108,23 +114,37 @@ internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups group
                 continue;
             }
 
-            JoinAnswer answer;
-            try
+            // A character without a home moves in between: the Shard keeps a place for it, so nobody
+            // moves to a Shard that then has no room.
+            var answer = await AskAsync(group, order, cancellationToken);
+            var hasReservation = answer?.Outcome == JoinOutcome.Reserved;
+            if (hasReservation)
             {
-                answer = await group.Plays.JoinAsync(order, cancellationToken);
-            }
-            catch (ShardGroupUnavailableException)
-            {
-                // The ticket may exist, so the play stays open.
-                return Unavailable();
+                var move = await moves.BringAsync(request.CharacterId, group, order.Play.PlayId, cancellationToken);
+                if (move.Refusal is { } reason)
+                {
+                    await plays.SettleAsync(group.Id, [new PlayAttempt(order.Play, order.Attempt)], cancellationToken);
+                    return ServiceResult<JoinShardResponse>.Conflict(reason.Code, reason.Message);
+                }
+
+                answer = move.IsUnanswered
+                    ? null
+                    : await AskAsync(group, order with { Arriving = false }, cancellationToken);
             }
 
-            switch (answer.Outcome)
+            switch (answer?.Outcome)
             {
+                case null:
+                    // The ticket may exist, so the play stays open.
+                    return Unavailable();
                 case JoinOutcome.Issued:
                     return answer.Result!;
                 case JoinOutcome.Refused:
-                    if (order.Attempt == 1)
+                    if (hasReservation)
+                    {
+                        await plays.SettleAsync(group.Id, [new PlayAttempt(order.Play, order.Attempt)], cancellationToken);
+                    }
+                    else if (order.Attempt == 1)
                     {
                         await plays.ForgetRefusedAsync(order.Play.PlayId, cancellationToken);
                     }
@@ -149,6 +169,22 @@ internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups group
         }
 
         return Unavailable();
+    }
+
+    // Null when the group did not answer.
+    private static async Task<JoinAnswer?> AskAsync(
+        ShardGroup group,
+        JoinOrder order,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await group.Plays.JoinAsync(order, cancellationToken);
+        }
+        catch (ShardGroupUnavailableException)
+        {
+            return null;
+        }
     }
 
     // Decides under the account's lock, in one round trip and the commit. A login, a logout, a mute
@@ -199,7 +235,7 @@ internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups group
         {
             await transaction.CommitAsync(cancellationToken);
             return JoinStep.Ask(new JoinOrder(
-                play, 1, admitted.ToFacts(), account.SessionId, LoginPastItsEnd: false, request));
+                play, 1, admitted.ToFacts(), account.SessionId, LoginPastItsEnd: false, request, admitted.HasNoHome == true));
         }
 
         // The same character on the same Shard goes on with its play: a reconnect, or a join whose
@@ -237,7 +273,13 @@ internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups group
 
         await transaction.CommitAsync(cancellationToken);
         return JoinStep.Ask(new JoinOrder(
-            own.Key, attempt, admitted.ToFacts(), account.SessionId, admitted.LoginLasts != true, request));
+            own.Key,
+            attempt,
+            admitted.ToFacts(),
+            account.SessionId,
+            admitted.LoginLasts != true,
+            request,
+            admitted.HasNoHome == true));
     }
 
     // The number of the next order of the play. Null when a report or a refusal, which take no lock
@@ -357,6 +399,8 @@ internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups group
         public string? RevocationReason { get; init; }
 
         public bool OwnsCharacter { get; init; }
+
+        public bool? HasNoHome { get; init; }
 
         // The answer of the authentication, which the login passed when its end was cached or had
         // not come yet. Null while nobody ended it.

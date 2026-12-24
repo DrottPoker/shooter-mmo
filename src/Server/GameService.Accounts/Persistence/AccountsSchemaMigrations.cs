@@ -12,6 +12,7 @@ internal static class AccountsSchemaMigrations
         new(ChatMuteMigration.Id, ChatMuteMigration.Sql),
         new(AccountCharacterMigration.Id, AccountCharacterMigration.Sql),
         new(AccountNoteMigration.Id, AccountNoteMigration.Sql),
-        new(AccountPlayMigration.Id, AccountPlayMigration.Sql)
+        new(AccountPlayMigration.Id, AccountPlayMigration.Sql),
+        new(CharacterBirthMigration.Id, CharacterBirthMigration.Sql)
     ];
 }

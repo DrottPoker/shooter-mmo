@@ -1,12 +1,15 @@
+using System.Text.Json;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Moves;
 using Npgsql;
 
 namespace Mmorpg.GameService.Accounts;
 
 internal sealed class AccountDirectory(
     NpgsqlDataSource dataSource,
-    AccountsModuleOptions options) : IAccountDirectory
+    AccountsModuleOptions options,
+    CharacterPreviews previews) : IAccountDirectory
 {
     public async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
         IReadOnlyCollection<Guid> accountIds,
@@ -96,6 +99,23 @@ internal sealed class AccountDirectory(
         return rows.Select(row => row.ToAnswer()).ToArray();
     }
 
+    public async Task<IReadOnlyList<CharacterLook>> ReadLooksWithoutHomeAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var looks = await connection.QueryAsync<string>(new CommandDefinition(
+            """
+            select distinct birth_look::text
+            from account_characters
+            where home_number = 0
+              and birth_look is not null
+              and deleted_at is null;
+            """,
+            cancellationToken: cancellationToken));
+        return looks
+            .Select(look => JsonSerializer.Deserialize<CharacterLook>(look, JsonSerializerOptions.Web)!)
+            .ToArray();
+    }
+
     public async Task RegisterCharactersAsync(
         IReadOnlyCollection<RegisteredCharacter> characters,
         CancellationToken cancellationToken)
@@ -133,6 +153,13 @@ internal sealed class AccountDirectory(
                 CharacterHome.HomeNumber
             },
             cancellationToken: cancellationToken));
+    }
+
+    public Task ReportPreviewsAsync(
+        IReadOnlyCollection<CharacterPreview> reported,
+        CancellationToken cancellationToken)
+    {
+        return previews.StoreAsync(reported, cancellationToken);
     }
 
     private sealed class PlayingLoginRow : AccountFactsRow

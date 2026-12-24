@@ -1,6 +1,7 @@
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
@@ -293,31 +294,41 @@ public sealed class ItemPersistenceIntegrationTests
     }
 
     [PostgresIntegrationFact]
-    public async Task CharacterCreationRollsBackWhenItemBootstrapCannotComplete()
+    public async Task ACharacterWhoseItemsCannotBeCreatedWaitsForItsHome()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var registration = await context.AccountService.RegisterAsync(
             new RegisterAccountRequest(
-                "rollback@example.com",
-                "rollback_player",
+                "waiting@example.com",
+                "waiting_player",
                 "TestPass123!"),
             CancellationToken.None);
         Assert.True(registration.Succeeded, registration.Error?.Message);
 
+        var revision = await context.ExecuteScalarStringAsync(
+            "update item_catalog_revisions set is_current = false where is_current returning revision;");
+
+        var created = await context.CharacterService.CreateAsync(
+            registration.Value!.AccountId,
+            new CreateCharacterRequest("Waiting Hero"),
+            CancellationToken.None);
+
+        // The group keeps nothing of the character, and the directory keeps its name and look.
+        Assert.True(created.Succeeded, created.Error?.Message);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync("select count(*) from characters where name = 'Waiting Hero';"));
+        Assert.Equal(0, await context.ExecuteScalarIntAsync("select count(*) from item_containers;"));
+
         await context.ExecuteAsync(
-            "update item_catalog_revisions set is_current = false where is_current;");
+            $"""
+            update item_catalog_revisions set is_current = true where revision = '{revision}';
+            update character_moves set started_at = started_at - interval '1 minute';
+            """);
+        Assert.Equal(1, await context.Services.GetRequiredService<CharacterMoves>().ResumeAsync(CancellationToken.None));
 
-        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            context.CharacterService.CreateAsync(
-                registration.Value!.AccountId,
-                new CreateCharacterRequest("Rollback Hero"),
-                CancellationToken.None));
-
-        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
         Assert.Equal(
-            0,
+            1,
             await context.ExecuteScalarIntAsync(
-                "select count(*) from characters where name = 'Rollback Hero';"));
+                $"select count(*) from character_item_states where character_id = '{created.Value!.Id}';"));
     }
 
     [PostgresIntegrationFact]
