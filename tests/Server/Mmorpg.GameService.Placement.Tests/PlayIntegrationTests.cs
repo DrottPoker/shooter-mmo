@@ -640,6 +640,32 @@ public sealed class PlayIntegrationTests
             CancellationToken.None);
     }
 
+    // The directory does not know yet where such a character will live. So it takes nothing, and does
+    // not ask about the account's other plays either, but the group is not told that it is settled.
+    [PostgresIntegrationFact]
+    public async Task AReportOfACharacterWithoutAHomeComesAgain()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("homeless");
+        var character = await game.CreateCharacterAsync(account, game.First, "Homeless");
+        var other = await game.CreateCharacterAsync(account, game.First, "Athome");
+        await game.Directory.ExecuteAsync(
+            $"update account_characters set home_group = null, home_number = 0 where id = '{character}';");
+        Assert.True((await game.JoinAsync(account, game.First, other)).Succeeded);
+        var directory = game.First.Context.Services.GetRequiredService<IDirectoryPlays>();
+        var report = new PlayReport(
+            new PlayKey(Guid.NewGuid(), account.AccountId, character, game.First.ShardId), PlayState.InWorld, Attempt: 1);
+
+        Assert.Empty(await directory.ReportAsync(
+            game.First.Id, [report, report with { Play = report.Play with { PlayId = Guid.NewGuid() }, State = PlayState.Ended }],
+            CancellationToken.None));
+        Assert.Equal("open attempt 1", await DirectoryPlaysAsync(game));
+
+        await game.Directory.ExecuteAsync(
+            $"update account_characters set home_group = '{game.First.Id}', home_number = 1 where id = '{character}';");
+        Assert.Equal([report.Play.PlayId], await directory.ReportAsync(game.First.Id, [report], CancellationToken.None));
+    }
+
     // Otherwise a group that hangs costs another one the whole answer.
     [Fact]
     public void AReportIsAnsweredWithinItsCallWhenAnotherGroupHangs()

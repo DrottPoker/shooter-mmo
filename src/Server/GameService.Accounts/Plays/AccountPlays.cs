@@ -42,9 +42,11 @@ internal sealed class AccountPlays(
             adoption.CancelAfter(AdoptionTime);
         }
 
-        var taken = await StoreAsync(groupId, reports, cancellationToken);
+        var (taken, homeless) = await StoreAsync(groupId, reports, cancellationToken);
         foreach (var report in reports
-            .Where(report => report.State == PlayState.InWorld && !taken.Contains(report.Play.PlayId))
+            .Where(report => report.State == PlayState.InWorld
+                && !taken.Contains(report.Play.PlayId)
+                && !homeless.Contains(report.Play.PlayId))
             .ToArray())
         {
             if (isAwaited && adoption.IsCancellationRequested)
@@ -220,18 +222,19 @@ internal sealed class AccountPlays(
     // Stores the reports that need no decision and returns their plays: those of plays that the
     // directory gave to the group, and those of others where the character lives in the group and
     // neither it nor its account has an open play. What the group says of any other character
-    // changes nothing.
+    // changes nothing. One that has no home yet may still come to live there, so those plays are
+    // returned as homeless and their reports come again.
     // A play that ended before the directory heard of it is stored too, so a late report that it
     // began changes nothing. A play that another transaction stores right now is not returned, so
     // its report comes again.
-    private async Task<HashSet<Guid>> StoreAsync(
+    private async Task<(HashSet<Guid> Taken, HashSet<Guid> Homeless)> StoreAsync(
         string groupId,
         IReadOnlyCollection<PlayReport> reports,
         CancellationToken cancellationToken)
     {
         if (reports.Count == 0)
         {
-            return [];
+            return ([], []);
         }
 
         var reported = reports.DistinctBy(report => report.Play.PlayId).ToArray();
@@ -254,7 +257,7 @@ internal sealed class AccountPlays(
         var batch = new PostgresBatch(scope);
         var known = batch.Query<StoredRow>(UpdateReportedSql, parameters);
         var added = batch.Query<StoredRow>(AddReportedSql, parameters);
-        var foreign = batch.Query<Guid>(ForeignSql, parameters);
+        var foreign = batch.Query<ForeignRow>(ForeignSql, parameters);
         await batch.ExecuteAsync(cancellationToken);
         StoredRow[] stored = [.. known.Value, .. added.Value];
         await SocialAccountChanges.NoteAsync(
@@ -270,7 +273,9 @@ internal sealed class AccountPlays(
                 foreign.Value.Count);
         }
 
-        return [.. stored.Select(play => play.PlayId), .. foreign.Value];
+        return (
+            [.. stored.Select(play => play.PlayId), .. foreign.Value.Where(play => play.HasHome).Select(play => play.PlayId)],
+            [.. foreign.Value.Where(play => !play.HasHome).Select(play => play.PlayId)]);
     }
 
     // The reports as rows with the alias report.
@@ -355,15 +360,14 @@ internal sealed class AccountPlays(
         from added;
         """;
 
-    // The plays that the directory never takes from this group.
+    // The plays that the directory does not take from this group. A character that the directory
+    // does not have counts as one that lives elsewhere.
     private const string ForeignSql = $"""
-        select report.id
+        select report.id as "PlayId", character.id is null or character.home_group is not null as "HasHome"
         from {Reported}
-        where not exists (
-                select 1 from account_characters character
-                where character.id = report.character_id
-                  and character.account_id = report.account_id
-                  and character.home_group = @GroupId)
+        left join account_characters character
+          on character.id = report.character_id and character.account_id = report.account_id
+        where character.home_group is distinct from @GroupId
           and not exists (
                 select 1 from account_plays play
                 where play.id = report.id and play.group_id = @GroupId);
@@ -494,6 +498,8 @@ internal sealed class AccountPlays(
     }
 
     private sealed record StoredRow(Guid PlayId, Guid? MovedAccountId);
+
+    private sealed record ForeignRow(Guid PlayId, bool HasHome);
 }
 
 // A play that has not ended, as the directory knows it.
