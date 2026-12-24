@@ -1,9 +1,11 @@
 using Mmorpg.GameService.Platform.Audit;
+using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Hosting;
 using Npgsql;
 
-namespace Mmorpg.GameService.Database;
+namespace Mmorpg.GameService.Platform.Database;
 
-public enum GameServiceDatabaseCommand
+public enum ServiceDatabaseCommand
 {
     Migrate,
     Plan,
@@ -15,29 +17,32 @@ public enum GameServiceDatabaseCommand
 // prints them and applies nothing. `audit` runs the economy audit once and prints its report,
 // `audit --json` as JSON. All of them run instead of the web host, before anything else
 // touches the database.
-public static class GameServiceDatabaseCommandLine
+public static class ServiceDatabaseCommandLine
 {
     public const string MigrateVerb = "migrate";
     public const string PlanOption = "--plan";
     public const string AuditVerb = "audit";
     public const string JsonOption = "--json";
 
-    public const string MigrateAdvice =
-        "Run the migrate command with the same configuration first: `Mmorpg.GameService migrate` "
-        + "in the build output, or `dotnet run --project src/Server/GameService -- migrate` in a checkout. "
-        + "`migrate --plan` lists what it would apply.";
+    public static string MigrateAdvice(ServiceIdentity service)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        return $"Run the migrate command with the same configuration first: `{service.ProcessName} migrate` "
+            + $"in the build output, or `dotnet run --project {service.ProjectPath} -- migrate` in a checkout. "
+            + "`migrate --plan` lists what it would apply.";
+    }
 
     // A command verb, its one option, and the command that each form runs.
     private sealed record Verb(
         string Name,
         string Option,
-        GameServiceDatabaseCommand Plain,
-        GameServiceDatabaseCommand WithOption);
+        ServiceDatabaseCommand Plain,
+        ServiceDatabaseCommand WithOption);
 
     private static readonly Verb[] Verbs =
     [
-        new(MigrateVerb, PlanOption, GameServiceDatabaseCommand.Migrate, GameServiceDatabaseCommand.Plan),
-        new(AuditVerb, JsonOption, GameServiceDatabaseCommand.Audit, GameServiceDatabaseCommand.AuditJson)
+        new(MigrateVerb, PlanOption, ServiceDatabaseCommand.Migrate, ServiceDatabaseCommand.Plan),
+        new(AuditVerb, JsonOption, ServiceDatabaseCommand.Audit, ServiceDatabaseCommand.AuditJson)
     ];
 
     // The command, if the first argument names it, and the arguments that remain for the
@@ -48,8 +53,11 @@ public static class GameServiceDatabaseCommandLine
     // line provider really reads, because that provider silently ignores what it does not
     // understand, and a read-only command must never fall through to a writing one: anything else
     // makes the command refuse before it connects to anything.
-    public static (GameServiceDatabaseCommand? Command, string[] ConfigurationArguments) Parse(string[] args)
+    public static (ServiceDatabaseCommand? Command, string[] ConfigurationArguments) Parse(
+        ServiceIdentity service,
+        string[] args)
     {
+        ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(args);
 
         if (args.Length == 0)
@@ -69,8 +77,8 @@ public static class GameServiceDatabaseCommandLine
         var reason = ConfigurationArgumentError(verb.Option, remaining);
         if (reason is not null)
         {
-            throw new GameServiceDatabaseCommandLineException(
-                $"{verb.Name} did not run: {reason} Usage: Mmorpg.GameService {verb.Name} [{verb.Option}] "
+            throw new ServiceDatabaseCommandLineException(
+                $"{verb.Name} did not run: {reason} Usage: {service.ProcessName} {verb.Name} [{verb.Option}] "
                 + "[configuration arguments as --key=value, --key value, /key=value, /key value, or key=value]");
         }
 
@@ -149,17 +157,18 @@ public static class GameServiceDatabaseCommandLine
 
     // Runs any command with the services of the built host.
     public static Task<int> RunAsync(
-        GameServiceDatabaseCommand command,
+        ServiceDatabaseCommand command,
         IServiceProvider services,
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var initializer = services.GetRequiredService<GameServiceDatabaseInitializer>();
-        return command is GameServiceDatabaseCommand.Audit or GameServiceDatabaseCommand.AuditJson
-            ? GameServiceAuditCommand.RunAsync(
-                command == GameServiceDatabaseCommand.AuditJson,
+        var initializer = services.GetRequiredService<ServiceDatabaseInitializer>();
+        return command is ServiceDatabaseCommand.Audit or ServiceDatabaseCommand.AuditJson
+            ? AuditCommand.RunAsync(
+                command == ServiceDatabaseCommand.AuditJson,
+                services.GetRequiredService<PlatformOptions>().Service,
                 initializer,
                 services.GetRequiredService<NpgsqlDataSource>(),
                 services.GetServices<IAuditCheck>(),
@@ -173,8 +182,8 @@ public static class GameServiceDatabaseCommandLine
     // Runs migrate or migrate --plan. Returns the process exit code: 0 when the command
     // succeeded, 1 when it failed.
     public static async Task<int> RunAsync(
-        GameServiceDatabaseCommand command,
-        GameServiceDatabaseInitializer initializer,
+        ServiceDatabaseCommand command,
+        ServiceDatabaseInitializer initializer,
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken)
@@ -182,14 +191,14 @@ public static class GameServiceDatabaseCommandLine
         ArgumentNullException.ThrowIfNull(initializer);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
-        if (command is not (GameServiceDatabaseCommand.Migrate or GameServiceDatabaseCommand.Plan))
+        if (command is not (ServiceDatabaseCommand.Migrate or ServiceDatabaseCommand.Plan))
         {
             throw new ArgumentOutOfRangeException(nameof(command), command, "Only migrate and its plan run with the initializer alone.");
         }
 
         try
         {
-            if (command == GameServiceDatabaseCommand.Plan)
+            if (command == ServiceDatabaseCommand.Plan)
             {
                 var plan = await initializer.PlanUnlessAheadAsync(cancellationToken);
                 await output.WriteAsync(plan.Describe("Pending migrations", "Pending seed changes"));
@@ -207,7 +216,7 @@ public static class GameServiceDatabaseCommandLine
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             await error.WriteLineAsync(
-                (command == GameServiceDatabaseCommand.Plan ? "migrate --plan failed: " : "migrate failed: ")
+                (command == ServiceDatabaseCommand.Plan ? "migrate --plan failed: " : "migrate failed: ")
                 + Describe(exception));
             return 1;
         }
@@ -227,4 +236,4 @@ public static class GameServiceDatabaseCommandLine
 
 // A command line that names a database command but that the command refuses before it connects to
 // anything. The message is one line that names the argument and the usage.
-public sealed class GameServiceDatabaseCommandLineException(string message) : Exception(message);
+public sealed class ServiceDatabaseCommandLineException(string message) : Exception(message);

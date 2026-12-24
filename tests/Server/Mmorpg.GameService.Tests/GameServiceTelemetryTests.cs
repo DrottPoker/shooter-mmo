@@ -7,6 +7,7 @@ using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Audit;
+using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Retention;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Telemetry;
@@ -48,7 +49,7 @@ public sealed class GameServiceTelemetryTests
             meterOwners.Length + 1,
             GameServiceTelemetry.MeterNames(configuration).Count);
         Assert.Contains(
-            GameServiceTelemetry.NpgsqlInstrumentationName,
+            ServiceTelemetry.NpgsqlInstrumentationName,
             GameServiceTelemetry.MeterNames(configuration));
     }
 
@@ -91,18 +92,6 @@ public sealed class GameServiceTelemetryTests
         }
 
         Assert.Equal([], unknown);
-    }
-
-    [Fact]
-    public void InstanceIdDefaultsToTheHostNameAndCanBeOverridden()
-    {
-        Assert.Equal(
-            Environment.MachineName.ToLowerInvariant(),
-            GameServiceTelemetry.ResolveServiceInstanceId(TelemetryOptions.Disabled));
-        Assert.Equal(
-            "game-service-b",
-            GameServiceTelemetry.ResolveServiceInstanceId(
-                TelemetryOptions.Disabled with { ServiceInstanceId = "game-service-b" }));
     }
 
     private static GameServiceConfiguration TestConfiguration()

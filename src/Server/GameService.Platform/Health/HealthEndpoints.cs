@@ -1,11 +1,15 @@
+using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Http;
 
-namespace Mmorpg.GameService.Health;
+namespace Mmorpg.GameService.Platform.Health;
 
-internal static class HealthEndpoints
+public static class HealthEndpoints
 {
-    public static IEndpointRouteBuilder MapGameServiceHealthEndpoints(this IEndpointRouteBuilder app)
+    public static IEndpointRouteBuilder MapServiceHealthEndpoints(this IEndpointRouteBuilder app)
     {
+        ArgumentNullException.ThrowIfNull(app);
+
+        var serviceName = app.ServiceProvider.GetRequiredService<PlatformOptions>().Service.Name;
         app.MapGet("/", () => Results.Redirect("/health/ready"))
             .RequireRateLimiting(PublicRateLimitPolicy.PolicyName);
 
@@ -13,16 +17,16 @@ internal static class HealthEndpoints
         // come every few seconds from one address. They carry no rate limit, as the worker's routes
         // carry none, so a prober is never answered 429 and taken for a service that is down. They
         // also answer from the stop signal on, so a limit could never be what takes the service out
-        // of rotation. Readiness costs one PostgreSQL and one Redis round trip, so
-        // GameServiceHealthService shares one check among the callers that ask within a second.
+        // of rotation. Readiness costs one round trip to each dependency, so
+        // ServiceHealthService shares one check among the callers that ask within a second.
         app.MapGet("/health/live", () => Results.Ok(new
         {
-            service = "GameService",
+            service = serviceName,
             status = "live",
             checkedAt = DateTimeOffset.UtcNow
         }));
         app.MapGet("/health/ready", async (
-            GameServiceHealthService healthService,
+            ServiceHealthService healthService,
             CancellationToken cancellationToken) =>
         {
             var health = await healthService.CheckReadinessAsync(cancellationToken);

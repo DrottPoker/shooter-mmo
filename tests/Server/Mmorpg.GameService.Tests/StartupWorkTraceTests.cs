@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
-using Mmorpg.GameService.Database;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 using Npgsql;
@@ -88,14 +88,14 @@ public sealed partial class StartupWorkTraceTests
             return new TracedInitializer(context);
         }
 
-        public async Task<(GameServiceDatabaseChanges Changes, IReadOnlyList<string> Trace)> InitializeAsync()
+        public async Task<(ServiceDatabaseChanges Changes, IReadOnlyList<string> Trace)> InitializeAsync()
         {
             recorder.Start();
-            GameServiceDatabaseChanges changes;
+            ServiceDatabaseChanges changes;
             IReadOnlyList<string> trace;
             try
             {
-                changes = await services.GetRequiredService<GameServiceDatabaseInitializer>()
+                changes = await services.GetRequiredService<ServiceDatabaseInitializer>()
                     .InitializeAsync(CancellationToken.None);
             }
             finally

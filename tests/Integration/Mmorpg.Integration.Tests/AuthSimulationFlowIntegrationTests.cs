@@ -5,12 +5,12 @@ using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Config;
-using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Placement.Integration;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -1416,7 +1416,7 @@ public sealed class AuthSimulationFlowIntegrationTests
     // Every migration of the composed schema is applied exactly once.
     private static int ExpectedMigrationCount(PostgresIntegrationTestContext context)
     {
-        return context.Services.GetRequiredService<GameServiceSchema>().Migrations.Count;
+        return context.Services.GetRequiredService<ServiceSchema>().Migrations.Count;
     }
 
     private static Task<int> CountActiveTicketsAsync(PostgresIntegrationTestContext context)

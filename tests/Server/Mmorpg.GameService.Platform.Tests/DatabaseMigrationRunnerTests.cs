@@ -406,8 +406,8 @@ public sealed class DatabaseMigrationRunnerTests
         }.ConnectionString;
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
         var options = new PlatformOptions(
+            TestService.Identity,
             connectionString,
-            "127.0.0.1:6379",
             TimeSpan.FromSeconds(1),
             RunMigrationsOnStartup: true);
         var runner = new DatabaseMigrationRunner(dataSource, options, NullLogger<DatabaseMigrationRunner>.Instance);
@@ -431,8 +431,8 @@ public sealed class DatabaseMigrationRunnerTests
         await using var database = await PostgresTestDatabase.LeaseAsync(PostgresTestTemplate.Empty);
         await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
         var options = new PlatformOptions(
+            TestService.Identity,
             database.ConnectionString,
-            "127.0.0.1:6379",
             TimeSpan.FromSeconds(1),
             RunMigrationsOnStartup: true);
         var first = new DatabaseMigrationRunner(dataSource, options, NullLogger<DatabaseMigrationRunner>.Instance);
@@ -455,8 +455,8 @@ public sealed class DatabaseMigrationRunnerTests
         TimeSpan? commandTimeout = null)
     {
         var options = new PlatformOptions(
+            TestService.Identity,
             dataSource.ConnectionString,
-            "127.0.0.1:6379",
             TimeSpan.FromSeconds(1),
             RunMigrationsOnStartup: true)
         {

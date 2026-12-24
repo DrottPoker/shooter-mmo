@@ -80,7 +80,7 @@ public sealed class GameServiceConfigurationValidationTests
                 })
                 .Build()));
 
-        Assert.Equal(TimeSpan.FromSeconds(2), defaults.Platform.RedisCommandTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(2), defaults.Accounts.Redis.CommandTimeout);
         Assert.Equal(TimeSpan.FromSeconds(10), defaults.Accounts.PasswordHashing.MaxWait);
         Assert.Equal(TimeSpan.FromSeconds(2), acceleration.SessionRevocationDeadline);
         Assert.Contains("Redis:CommandTimeoutMilliseconds must be an integer from 100 to 60000", exception.Message);
@@ -159,7 +159,7 @@ public sealed class GameServiceConfigurationValidationTests
         var postgres = new NpgsqlConnectionStringBuilder(config.Platform.PostgresConnectionString);
         Assert.Equal(64, postgres.MaxPoolSize);
         Assert.Equal(PlatformOptions.DefaultMaximumPreparedStatements, postgres.MaxAutoPrepare);
-        Assert.Equal(ServiceContract.Version, GameServicePeers.Parse(postgres.ApplicationName!)?.ContractVersion);
+        Assert.Equal(ServiceContract.Version, ServicePeers.Parse(GameServiceIdentity.Value, postgres.ApplicationName!)?.ContractVersion);
         Assert.Contains("idle_in_transaction_session_timeout=10000", postgres.Options, StringComparison.Ordinal);
         Assert.Contains("tcp_user_timeout=30000", postgres.Options, StringComparison.Ordinal);
     }

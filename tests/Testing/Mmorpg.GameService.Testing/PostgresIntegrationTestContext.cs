@@ -8,7 +8,6 @@ using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Content;
-using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Configuration;
@@ -64,7 +63,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         CorpseService = Services.GetRequiredService<CorpseService>();
         ItemPolicyService = new ItemPolicyService(ItemTransactionService);
         QuestItemService = new QuestItemService(ItemTransactionService);
-        DatabaseInitializer = Services.GetRequiredService<GameServiceDatabaseInitializer>();
+        DatabaseInitializer = Services.GetRequiredService<ServiceDatabaseInitializer>();
         SessionService = Services.GetRequiredService<SessionService>();
         AccountService = Services.GetRequiredService<AccountService>();
         CharacterService = Services.GetRequiredService<CharacterService>();
@@ -85,7 +84,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     // The production service graph, built by GameServiceTestComposition.
     public IServiceProvider Services { get; }
 
-    public GameServiceDatabaseInitializer DatabaseInitializer { get; }
+    public ServiceDatabaseInitializer DatabaseInitializer { get; }
 
     public ItemCatalogSource CatalogSource { get; }
 

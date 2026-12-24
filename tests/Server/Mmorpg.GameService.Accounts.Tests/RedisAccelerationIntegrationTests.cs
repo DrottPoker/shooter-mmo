@@ -2,7 +2,6 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Redis;
-using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Networking;
@@ -18,11 +17,7 @@ public sealed class RedisAccelerationIntegrationTests
         var redisConnectionString = Environment.GetEnvironmentVariable(
             RedisIntegrationFactAttribute.ConnectionStringVariable)!;
         var prefix = $"shooter-mmo-test-{Guid.NewGuid():N}";
-        var config = new PlatformOptions(
-            "Host=127.0.0.1;Database=test;Username=test;Password=test",
-            redisConnectionString,
-            TimeSpan.FromSeconds(2),
-            RunMigrationsOnStartup: false);
+        var config = new RedisOptions(redisConnectionString, TimeSpan.FromSeconds(2));
         var options = new RedisAccelerationOptions(
             true,
             prefix,

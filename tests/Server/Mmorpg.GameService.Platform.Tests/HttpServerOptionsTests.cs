@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.Server.Common.Configuration;
 using Mmorpg.Testing;
 
@@ -64,7 +65,7 @@ public sealed partial class HttpServerOptionsTests
     {
         var options = Read(new() { [HttpServerOptions.AllowedHostsKey] = allowedHosts });
 
-        var error = Assert.Single(options.ErrorsOutsideDevelopment());
+        var error = Assert.Single(options.ErrorsOutsideDevelopment(TestService.Identity));
         Assert.Contains("AllowedHosts must name the host names", error, StringComparison.Ordinal);
     }
 
@@ -73,7 +74,7 @@ public sealed partial class HttpServerOptionsTests
     {
         var options = Read(new() { [HttpServerOptions.AllowedHostsKey] = "api.example.com;*.example.net;game-service" });
 
-        Assert.Empty(options.ErrorsOutsideDevelopment());
+        Assert.Empty(options.ErrorsOutsideDevelopment(TestService.Identity));
     }
 
     [Theory]
@@ -83,18 +84,20 @@ public sealed partial class HttpServerOptionsTests
     [InlineData("Password=a-real-postgres-secret", "127.0.0.1:6379,password=replace-with-redis-password", "ConnectionStrings:Redis")]
     public void OutsideDevelopmentConnectionPasswordsMustBeReal(string postgresPassword, string redis, string expected)
     {
-        var options = Platform(postgresPassword, redis);
+        var errors = ConnectionErrorsOutsideDevelopment(postgresPassword, redis);
 
-        var error = Assert.Single(options.ErrorsOutsideDevelopment());
+        var error = Assert.Single(errors);
         Assert.StartsWith(expected, error, StringComparison.Ordinal);
     }
 
     [Fact]
     public void RealPasswordsAndHostsPassOutsideDevelopment()
     {
-        var options = Platform("Password=a-real-postgres-secret", "redis:6379,password=a-real-redis-secret");
+        var errors = ConnectionErrorsOutsideDevelopment(
+            "Password=a-real-postgres-secret",
+            "redis:6379,password=a-real-redis-secret");
 
-        Assert.Empty(options.ErrorsOutsideDevelopment());
+        Assert.Empty(errors);
     }
 
     // Every literal password in the repository's Compose files and CI workflow is public, so
@@ -147,16 +150,21 @@ public sealed partial class HttpServerOptionsTests
         return options;
     }
 
-    private static PlatformOptions Platform(string postgresPassword, string redis)
+    private static string[] ConnectionErrorsOutsideDevelopment(string postgresPassword, string redis)
     {
-        return new PlatformOptions(
+        var platform = new PlatformOptions(
+            TestService.Identity,
             "Host=database.example;Database=game;Username=game;" + postgresPassword,
-            redis,
             TimeSpan.FromSeconds(1),
             false)
         {
             Http = HttpServerOptions.Default with { AllowedHosts = "api.example.com" }
         };
+        return
+        [
+            .. platform.ErrorsOutsideDevelopment(),
+            .. new RedisOptions(redis, TimeSpan.FromSeconds(2)).ErrorsOutsideDevelopment()
+        ];
     }
 
     private static IConfiguration Configuration(Dictionary<string, string?> settings)

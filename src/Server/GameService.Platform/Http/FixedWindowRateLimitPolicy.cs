@@ -37,7 +37,7 @@ public sealed record FixedWindowRateLimit(int PermitLimit, TimeSpan Window)
     }
 }
 
-// A fixed window per partition, rejected the way every GameService limit is: 429 with the code
+// A fixed window per partition, rejected the way every limit of the services is: 429 with the code
 // rate_limit_exceeded in Problem Details and a Retry-After that counts down to the window's end.
 // The partition key is prefixed with the policy name, so two policies never share a window.
 public sealed class FixedWindowRateLimitPolicy : IRateLimiterPolicy<string>

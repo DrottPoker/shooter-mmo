@@ -6,7 +6,7 @@ namespace Mmorpg.GameService.Platform.Audit;
 // Runs the economy audit at start and then every Audit:IntervalSeconds, one run at a time, when
 // Audit:Enabled is on. Each run logs one line, an error for every check that found a violation,
 // and a warning for every check that could not run, and updates the audit metrics. Several
-// GameService processes each run their own audit; it only reads. A database that a newer release
+// processes of a service each run their own audit; it only reads. A database that a newer release
 // migrated is not audited: a run logs a warning instead, because the checks encode this build's
 // schema and rules.
 internal sealed class AuditHostedService(

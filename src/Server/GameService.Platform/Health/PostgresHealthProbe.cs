@@ -3,11 +3,11 @@ using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Networking;
 using Npgsql;
 
-namespace Mmorpg.GameService.Platform.Hosting;
+namespace Mmorpg.GameService.Platform.Health;
 
 public sealed class PostgresHealthProbe(
     NpgsqlDataSource dataSource,
-    PlatformOptions options)
+    PlatformOptions options) : IDependencyProbe
 {
     public async Task<DependencyHealth> CheckAsync(CancellationToken cancellationToken)
     {

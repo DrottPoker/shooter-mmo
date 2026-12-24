@@ -1,4 +1,3 @@
-using Mmorpg.GameService.Platform.Configuration;
 using StackExchange.Redis;
 
 namespace Mmorpg.GameService.Platform.Redis;
@@ -12,7 +11,7 @@ public sealed class RedisConnectionProvider : IRedisConnectionProvider, IAsyncDi
 {
     private readonly Lazy<Task<ConnectionMultiplexer>> connection;
 
-    public RedisConnectionProvider(PlatformOptions options)
+    public RedisConnectionProvider(RedisOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         connection = new Lazy<Task<ConnectionMultiplexer>>(
@@ -40,10 +39,10 @@ public sealed class RedisConnectionProvider : IRedisConnectionProvider, IAsyncDi
 
     // The client's own timeout, not the readiness probe's: a probe answers within a second or
     // reports Redis unready, while a command may wait out a short stall of the process.
-    private static Task<ConnectionMultiplexer> ConnectAsync(PlatformOptions platformOptions)
+    private static Task<ConnectionMultiplexer> ConnectAsync(RedisOptions redis)
     {
-        var timeout = checked((int)platformOptions.RedisCommandTimeout.TotalMilliseconds);
-        var options = ConfigurationOptions.Parse(platformOptions.RedisConnectionString);
+        var timeout = checked((int)redis.CommandTimeout.TotalMilliseconds);
+        var options = ConfigurationOptions.Parse(redis.ConnectionString);
         options.AbortOnConnectFail = false;
         options.BacklogPolicy = BacklogPolicy.FailFast;
         options.ConnectRetry = 1;

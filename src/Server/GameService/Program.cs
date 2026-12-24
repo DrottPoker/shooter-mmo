@@ -1,12 +1,10 @@
 using Mmorpg.GameService;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Config;
-using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement.Development;
-using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Database;
-using Mmorpg.Server.Common.Configuration;
+using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.Server.Common.Health;
 
 // `probe` is the health check of a container: it runs before any host or configuration exists.
@@ -19,13 +17,13 @@ if (ContainerProbe.IsProbe(args))
 // `migrate`, `migrate --plan`, and `audit` run instead of the web host; the other arguments configure.
 // A command line that names one of them but is not one it understands is refused here, before
 // the configuration or the database is touched.
-GameServiceDatabaseCommand? databaseCommand;
+ServiceDatabaseCommand? databaseCommand;
 string[] configurationArgs;
 try
 {
-    (databaseCommand, configurationArgs) = GameServiceDatabaseCommandLine.Parse(args);
+    (databaseCommand, configurationArgs) = ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args);
 }
-catch (GameServiceDatabaseCommandLineException exception)
+catch (ServiceDatabaseCommandLineException exception)
 {
     await Console.Error.WriteLineAsync(exception.Message);
     Environment.ExitCode = 1;
@@ -37,22 +35,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     Args = configurationArgs,
     ContentRootPath = AppContext.BaseDirectory
 });
-builder.Configuration
-    .AddJsonFile(
-        Path.Combine("Config", "appsettings.json"),
-        optional: false,
-        reloadOnChange: false)
-    .AddJsonFile(
-        Path.Combine(
-            "Config",
-            $"appsettings.{builder.Environment.EnvironmentName}.json"),
-        optional: true,
-        reloadOnChange: false);
-builder.Configuration.AddOptionalDotEnvFile(
-    Directory.GetCurrentDirectory(),
-    AppContext.BaseDirectory);
-builder.Configuration.AddEnvironmentVariables();
-builder.Configuration.AddCommandLine(configurationArgs);
+builder.AddServiceConfiguration(configurationArgs);
 
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
@@ -64,11 +47,11 @@ builder.ConfigureGameServiceHost(configuration);
 builder.Services.AddGameService(configuration);
 
 var app = builder.Build();
-var databaseInitializer = app.Services.GetRequiredService<GameServiceDatabaseInitializer>();
+var databaseInitializer = app.Services.GetRequiredService<ServiceDatabaseInitializer>();
 
 if (databaseCommand is { } command)
 {
-    Environment.ExitCode = await GameServiceDatabaseCommandLine.RunAsync(
+    Environment.ExitCode = await ServiceDatabaseCommandLine.RunAsync(
         command,
         app.Services,
         Console.Out,
@@ -88,7 +71,7 @@ var unknownMigrations = await databaseInitializer.PrepareForStartAsync(
     app.Logger,
     CancellationToken.None);
 app.Services.GetRequiredService<DatabaseAheadState>().Record(
-    [.. app.Services.GetRequiredService<GameServiceSchema>().Migrations.Select(migration => migration.Id)],
+    [.. app.Services.GetRequiredService<ServiceSchema>().Migrations.Select(migration => migration.Id)],
     unknownMigrations);
 
 var commandExitCode = await ChatCommandLine.TryRunAsync(app.Services, args)
@@ -99,7 +82,7 @@ if (commandExitCode is not null)
     return;
 }
 
-var peers = app.Services.GetRequiredService<GameServicePeers>();
+var peers = app.Services.GetRequiredService<ServicePeers>();
 if (app.Services.GetRequiredService<DevelopmentSimulationBotOptions>().Enabled)
 {
     await peers.EnsureAloneAsync(
@@ -114,28 +97,6 @@ if (await peers.FindConnectionShortageAsync(CancellationToken.None) is { } short
 
 app.MapGameService(configuration);
 
-if (configuration.Platform.Http.TrustsProxies)
-{
-    app.Logger.LogInformation(
-        "Client addresses come from X-Forwarded-For of the trusted proxies {TrustedProxies}.",
-        app.Configuration[HttpServerOptions.TrustedProxiesKey]);
-}
-else
-{
-    app.Logger.LogInformation(
-        "No trusted proxies are configured: the connection's address is the client's, and forwarded headers are ignored.");
-}
-
-if (configuration.Telemetry.IsEnabled)
-{
-    app.Logger.LogInformation(
-        "Exporting metrics, traces, and logs over OTLP to {OtlpEndpoint}.",
-        configuration.Telemetry.OtlpEndpoint);
-}
-else
-{
-    app.Logger.LogInformation(
-        "Telemetry export is disabled. Set Telemetry:OtlpEndpoint to export metrics, traces, and logs.");
-}
+app.LogServiceSettings(configuration.Platform.Http, configuration.Telemetry);
 
 app.Run();

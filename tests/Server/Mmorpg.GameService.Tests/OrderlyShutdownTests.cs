@@ -25,9 +25,12 @@ public sealed class OrderlyShutdownTests
         await using var redis = FakeRedisServer.Start();
         var configuration = context.GameServiceConfiguration with
         {
+            Accounts = context.GameServiceConfiguration.Accounts with
+            {
+                Redis = context.GameServiceConfiguration.Accounts.Redis with { ConnectionString = redis.ConnectionString() }
+            },
             Platform = context.GameServiceConfiguration.Platform with
             {
-                RedisConnectionString = redis.ConnectionString(),
                 Http = HttpServerOptions.Default with
                 {
                     ShutdownDrain = TimeSpan.FromSeconds(3),

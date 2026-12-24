@@ -191,11 +191,15 @@ public sealed partial class MigrationHistoryTests
             [new DatabaseMigration("202610141900_inserted_into_history", "select 1;")]);
 
         var duplicateError = Assert.Throws<InvalidOperationException>(
-            () => GameServiceSchema.Create(
+            () => ServiceSchema.Create(
+                GameServiceIdentity.Value,
+                GameServiceSchema.FrozenHistory,
                 LegacyBaselineMigrations.All,
                 [.. ProductionModules(), duplicate]));
         var insertedError = Assert.Throws<InvalidOperationException>(
-            () => GameServiceSchema.Create(
+            () => ServiceSchema.Create(
+                GameServiceIdentity.Value,
+                GameServiceSchema.FrozenHistory,
                 LegacyBaselineMigrations.All,
                 [.. ProductionModules(), beforeLastShipped]));
 
@@ -209,7 +213,9 @@ public sealed partial class MigrationHistoryTests
         var newer = new TestModule(
             [new DatabaseMigration("209912310000_newer_than_history", "select 1;")]);
 
-        var schema = GameServiceSchema.Create(
+        var schema = ServiceSchema.Create(
+            GameServiceIdentity.Value,
+            GameServiceSchema.FrozenHistory,
             LegacyBaselineMigrations.All,
             [.. ProductionModules(), newer]);
 

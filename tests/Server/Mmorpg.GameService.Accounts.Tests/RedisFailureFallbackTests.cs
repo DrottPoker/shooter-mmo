@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Redis;
-using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Networking;
@@ -16,14 +15,7 @@ public sealed class RedisFailureFallbackTests
     [Fact]
     public async Task UnavailableRedisFallsBackForReadsAndRateLimitsButRejectsRevocationPreparation()
     {
-        var config = new PlatformOptions(
-            "Host=127.0.0.1;Database=test;Username=test;Password=test",
-            "127.0.0.1:1",
-            TimeSpan.FromMilliseconds(100),
-            RunMigrationsOnStartup: false)
-        {
-            RedisCommandTimeout = TimeSpan.FromMilliseconds(100)
-        };
+        var config = new RedisOptions("127.0.0.1:1", TimeSpan.FromMilliseconds(100));
         var options = new RedisAccelerationOptions(
             true,
             $"shooter-mmo-failure-test-{Guid.NewGuid():N}",

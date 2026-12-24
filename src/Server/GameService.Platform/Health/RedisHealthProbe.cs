@@ -1,16 +1,23 @@
 using System.Net.Sockets;
 using System.Text;
+using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Networking;
 
-namespace Mmorpg.GameService.Health;
+namespace Mmorpg.GameService.Platform.Health;
 
 // A readiness probe of its own connection: AUTH when the connection string has a password,
 // then PING, within the timeout.
-public static class RedisHealthProbe
+public sealed class RedisHealthProbe(RedisOptions redis, PlatformOptions options) : IDependencyProbe
 {
     private const int MaximumReplyLength = 512;
     private static readonly byte[] PingCommand = Encoding.ASCII.GetBytes("*1\r\n$4\r\nPING\r\n");
+
+    public Task<DependencyHealth> CheckAsync(CancellationToken cancellationToken)
+    {
+        return CheckAsync(redis.ConnectionString, options.HealthCheckTimeout, cancellationToken);
+    }
 
     public static async Task<DependencyHealth> CheckAsync(
         string connectionString,

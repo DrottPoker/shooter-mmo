@@ -1,8 +1,8 @@
 namespace Mmorpg.GameService.Platform.Retention;
 
 // Runs a retention pass at start and then every Retention:IntervalSeconds, one pass at a time. A
-// pass that outlasts the interval delays the next one instead of overlapping it. Several GameService
-// processes may run passes at once: every batch locks its rows with skip locked.
+// pass that outlasts the interval delays the next one instead of overlapping it. Several
+// processes of a service may run passes at once: every batch locks its rows with skip locked.
 internal sealed class RetentionHostedService(
     RetentionRunner runner,
     RetentionOptions options,

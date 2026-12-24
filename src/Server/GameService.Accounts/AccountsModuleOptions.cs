@@ -1,7 +1,7 @@
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Platform.Configuration;
-using Mmorpg.GameService.Platform.Http;
+using Mmorpg.GameService.Platform.Redis;
 
 namespace Mmorpg.GameService.Accounts;
 
@@ -12,30 +12,18 @@ public sealed record AccountsModuleOptions(
     TimeSpan SessionMaximumLifetime,
     int AuthenticationPermitLimit,
     TimeSpan AuthenticationRateLimitWindow,
-    int MaxCharactersPerAccount)
+    int MaxCharactersPerAccount,
+    RedisOptions Redis)
 {
     public const string SessionIdleLifetimeDaysKey = "Auth:SessionIdleLifetimeDays";
     public const string SessionMaximumLifetimeDaysKey = "Auth:SessionMaximumLifetimeDays";
     public const string RemovedSessionLifetimeHoursKey = "Auth:SessionLifetimeHours";
-    public const string AccountActionsRateLimitSection = "RateLimiting:AccountActions";
-    public const string AccountReadsRateLimitSection = "RateLimiting:AccountReads";
-    public const int MaximumAccountRateLimitPermits = 100_000;
-
-    public static FixedWindowRateLimit DefaultAccountActionsRateLimit { get; } = new(20, TimeSpan.FromSeconds(60));
-
-    public static FixedWindowRateLimit DefaultAccountReadsRateLimit { get; } = new(300, TimeSpan.FromSeconds(60));
 
     // Read by its own factory after the core settings are valid.
     public RedisAccelerationOptions RedisAcceleration { get; init; } = RedisAccelerationOptions.Disabled;
 
     // The password hashing lane; optional settings with defaults.
     public PasswordHashingOptions PasswordHashing { get; init; } = PasswordHashingOptions.Default;
-
-    // Requests per account and window of each route that creates work or state.
-    public FixedWindowRateLimit AccountActionsRateLimit { get; init; } = DefaultAccountActionsRateLimit;
-
-    // Requests per account and window of the routes that read, together.
-    public FixedWindowRateLimit AccountReadsRateLimit { get; init; } = DefaultAccountReadsRateLimit;
 
     public static AccountsModuleOptions ReadCore(
         IConfiguration configuration,
@@ -44,6 +32,7 @@ public sealed record AccountsModuleOptions(
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(errors);
 
+        var redis = RedisOptions.Read(configuration, errors);
         var sessionIdleLifetimeDays = ConfigurationValidation.ValidateIntRange(
             configuration,
             SessionIdleLifetimeDaysKey,
@@ -86,29 +75,16 @@ public sealed record AccountsModuleOptions(
             "Game:MaxCharactersPerAccount",
             errors);
         var passwordHashing = PasswordHashingOptions.Read(configuration, errors);
-        var accountActionsRateLimit = FixedWindowRateLimit.Read(
-            configuration,
-            AccountActionsRateLimitSection,
-            DefaultAccountActionsRateLimit,
-            MaximumAccountRateLimitPermits,
-            errors);
-        var accountReadsRateLimit = FixedWindowRateLimit.Read(
-            configuration,
-            AccountReadsRateLimitSection,
-            DefaultAccountReadsRateLimit,
-            MaximumAccountRateLimitPermits,
-            errors);
 
         return new AccountsModuleOptions(
             TimeSpan.FromDays(sessionIdleLifetimeDays),
             TimeSpan.FromDays(sessionMaximumLifetimeDays),
             authenticationPermitLimit,
             TimeSpan.FromSeconds(authenticationWindowSeconds),
-            maxCharactersPerAccount)
+            maxCharactersPerAccount,
+            redis)
         {
-            PasswordHashing = passwordHashing,
-            AccountActionsRateLimit = accountActionsRateLimit,
-            AccountReadsRateLimit = accountReadsRateLimit
+            PasswordHashing = passwordHashing
         };
     }
 }

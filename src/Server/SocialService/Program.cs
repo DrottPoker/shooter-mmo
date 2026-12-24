@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Health;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.Server.Common.Configuration;
 using Mmorpg.Server.Common.Health;
@@ -24,9 +25,12 @@ if (config["Social:ServiceKey"] is not { Length: >= 32 } key ||
     throw new InvalidOperationException("Configure Social:ServiceKey and ConnectionStrings:Social.");
 }
 
+// SocialService looks for no other process of its own, so nothing compares the contract version.
+var identity = new ServiceIdentity(
+    "SocialService", "Mmorpg.SocialService", "src/Server/SocialService", ContractVersion: 1);
 var db = new NpgsqlConnectionStringBuilder(connectionString)
 {
-    ApplicationName = "Mmorpg.SocialService",
+    ApplicationName = identity.ProcessName,
     MaxPoolSize = 24,
     CommandTimeout = 5,
     Timeout = 5
@@ -42,7 +46,7 @@ if (!ServiceAddresses.TryParse(
     throw new InvalidOperationException($"Social:GameServiceBaseUrl {problem}");
 }
 
-builder.Services.AddSingleton(new PlatformOptions(db.ConnectionString, string.Empty, TimeSpan.FromSeconds(2), true));
+builder.Services.AddSingleton(new PlatformOptions(identity, db.ConnectionString, TimeSpan.FromSeconds(2), true));
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(db.ConnectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddSingleton<PostgresHealthProbe>();

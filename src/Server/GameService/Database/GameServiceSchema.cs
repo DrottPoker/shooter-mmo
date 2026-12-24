@@ -1,15 +1,11 @@
-using Mmorpg.GameService.Platform.Database;
-using Mmorpg.GameService.Platform.Modules;
-
 namespace Mmorpg.GameService.Database;
 
-// The complete migration list: the host's migrations and every module's own, merged
-// by ordinal id. That reproduces the original application order exactly.
-public sealed class GameServiceSchema
+// What GameService has shipped of its schema, which ServiceSchema checks the merged migrations against.
+internal static class GameServiceSchema
 {
     // Every migration that has shipped, in application order. A new migration must sort
     // after the last one; append its id here and its SQL hash to MigrationHistoryTests.
-    internal static readonly IReadOnlyList<string> FrozenHistory =
+    public static readonly IReadOnlyList<string> FrozenHistory =
     [
         "202607071600_auth_character_world_join",
         "202607101200_character_world_sessions",
@@ -98,55 +94,4 @@ public sealed class GameServiceSchema
         "202612251500_shard_group_reports",
         "202612251510_play_logins"
     ];
-
-    private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)
-    {
-        Migrations = migrations;
-    }
-
-    public IReadOnlyList<DatabaseMigration> Migrations { get; }
-
-    public static GameServiceSchema Create(
-        IEnumerable<DatabaseMigration> hostMigrations,
-        IEnumerable<IGameServiceModule> modules)
-    {
-        ArgumentNullException.ThrowIfNull(hostMigrations);
-        ArgumentNullException.ThrowIfNull(modules);
-
-        var migrations = hostMigrations
-            .Concat(modules.SelectMany(module => module.Migrations))
-            .OrderBy(migration => migration.Id, StringComparer.Ordinal)
-            .ToArray();
-        Validate(migrations);
-        return new GameServiceSchema(migrations);
-    }
-
-    private static void Validate(IReadOnlyList<DatabaseMigration> migrations)
-    {
-        var errors = migrations
-            .GroupBy(migration => migration.Id, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1)
-            .Select(group => $"- Migration id {group.Key} is defined more than once.")
-            .ToList();
-
-        // A sorted list that starts with the frozen history also places every newer id
-        // after the last shipped migration.
-        for (var index = 0; index < FrozenHistory.Count; index++)
-        {
-            if (index >= migrations.Count
-                || !string.Equals(migrations[index].Id, FrozenHistory[index], StringComparison.Ordinal))
-            {
-                errors.Add(
-                    $"- Migration {index + 1} must be {FrozenHistory[index]}, the shipped history cannot change.");
-                break;
-            }
-        }
-
-        if (errors.Count > 0)
-        {
-            throw new InvalidOperationException(
-                "GameService migration history is invalid:" + Environment.NewLine
-                + string.Join(Environment.NewLine, errors));
-        }
-    }
 }

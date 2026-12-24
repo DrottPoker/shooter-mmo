@@ -21,8 +21,7 @@ public sealed partial class NamespaceBoundaryTests
         ("Mmorpg.GameService.Economy", GameServiceSourceMap.Economy),
         ("Mmorpg.GameService.Content", GameServiceSourceMap.Content),
         ("Mmorpg.GameService.Config", GameServiceSourceMap.Host),
-        ("Mmorpg.GameService.Database", GameServiceSourceMap.Host),
-        ("Mmorpg.GameService.Health", GameServiceSourceMap.Host)
+        ("Mmorpg.GameService.Database", GameServiceSourceMap.Host)
     ];
 
     [Fact]

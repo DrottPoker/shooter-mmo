@@ -10,8 +10,10 @@ using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Accounts.Retention;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Health;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Modules;
+using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Platform.Retention;
 
 namespace Mmorpg.GameService.Accounts;
@@ -38,6 +40,15 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton(options);
+        services.AddSingleton(options.Redis);
+        services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
+        // Redis is a dependency of readiness only while something uses it, so a Redis that is down
+        // cannot take a service out of rotation that never talks to it.
+        if (options.RedisAcceleration.Enabled)
+        {
+            services.AddSingleton<IDependencyProbe, RedisHealthProbe>();
+        }
+
         services.AddSingleton(options.RedisAcceleration);
         services.AddSingleton(options.PasswordHashing);
         services.AddSingleton<PasswordHashingMetrics>();
@@ -123,8 +134,8 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         app.UseMiddleware<RedisAuthenticationRateLimitMiddleware>();
     }
 
-    // Login and registration count per client address, each in its own window; the account
-    // routes count per account, as docs/SERVICE_FEATURES.md describes under Rate Limits.
+    // Login and registration count per client address, each in its own window, as
+    // docs/SERVICE_FEATURES.md describes under Rate Limits.
     internal static void AddRateLimitPolicies(RateLimiterOptions rateLimiterOptions, AccountsModuleOptions options)
     {
         ArgumentNullException.ThrowIfNull(rateLimiterOptions);
@@ -143,37 +154,5 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
                     ClientAddress.PartitionKey,
                     AuthenticationRejectionDetail));
         }
-
-        rateLimiterOptions.AddPolicy(
-            AccountRateLimitPolicies.Action,
-            new FixedWindowRateLimitPolicy(
-                AccountRateLimitPolicies.Action,
-                options.AccountActionsRateLimit,
-                context => $"{RouteOf(context)}:{AccountOf(context)}",
-                "Too many requests for this account. Try again later."));
-        rateLimiterOptions.AddPolicy(
-            AccountRateLimitPolicies.Read,
-            new FixedWindowRateLimitPolicy(
-                AccountRateLimitPolicies.Read,
-                options.AccountReadsRateLimit,
-                AccountOf,
-                "Too many requests for this account. Try again later."));
-    }
-
-    // The limiter runs after authorization, so an account route always has its account. A
-    // request without one would have been refused first; it counts by address all the same.
-    private static string AccountOf(HttpContext context)
-    {
-        var accountId = context.User.FindFirst(AuthenticationConstants.AccountIdClaim)?.Value;
-        return string.IsNullOrEmpty(accountId)
-            ? "address:" + ClientAddress.PartitionKey(context)
-            : "account:" + accountId;
-    }
-
-    private static string RouteOf(HttpContext context)
-    {
-        return context.GetEndpoint() is RouteEndpoint endpoint
-            ? $"{context.Request.Method} {endpoint.RoutePattern.RawText}"
-            : $"{context.Request.Method} {context.Request.Path}";
     }
 }
