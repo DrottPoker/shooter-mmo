@@ -1,3 +1,4 @@
+using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Npgsql;
@@ -53,6 +54,15 @@ internal sealed class SimulationAccountNotes(NpgsqlDataSource dataSource) : IGro
         SimulationSessionNotes.AddNoteAccount(batch, facts.AccountId);
         await batch.ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        Guid afterAccountId,
+        int maximum,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await SimulationAccounts.ReadFactsAsync(connection, afterAccountId, maximum, cancellationToken);
     }
 
     // The mark keeps its first time and reason. A reason without a mark is left from a session that

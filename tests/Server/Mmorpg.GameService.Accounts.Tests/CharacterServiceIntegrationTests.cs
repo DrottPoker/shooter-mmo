@@ -211,5 +211,16 @@ public sealed class CharacterServiceIntegrationTests
 
         public Task ConfirmAsync(IReadOnlyCollection<Guid> moveIds, CancellationToken cancellationToken) =>
             inner.ConfirmAsync(moveIds, cancellationToken);
+
+        public Task<IReadOnlyList<Guid>> ReadCharacterIdsAsync(
+            Guid afterCharacterId, int maximum, CancellationToken cancellationToken) =>
+            inner.ReadCharacterIdsAsync(afterCharacterId, maximum, cancellationToken);
+
+        public Task<IReadOnlyList<CharacterEvidence>> FindEvidenceAsync(
+            IReadOnlyCollection<Guid> characterIds, CancellationToken cancellationToken) =>
+            inner.FindEvidenceAsync(characterIds, cancellationToken);
+
+        public Task<ErrorResponse?> SetAsideAsync(SealOrder order, CancellationToken cancellationToken) =>
+            inner.SetAsideAsync(order, cancellationToken);
     }
 }

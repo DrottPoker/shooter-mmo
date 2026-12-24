@@ -22,6 +22,7 @@ internal static class CharactersSchemaMigrations
         new(CharacterDirectoryEntryMigration.Id, CharacterDirectoryEntryMigration.Sql),
         new(CharacterHomeMigration.Id, CharacterHomeMigration.Sql),
         new(CharacterDepartureMigration.Id, CharacterDepartureMigration.Sql),
-        new(CurrencyTransferKindMigration.Id, CurrencyTransferKindMigration.Sql)
+        new(CurrencyTransferKindMigration.Id, CurrencyTransferKindMigration.Sql),
+        new(SetAsideDepartureMigration.Id, SetAsideDepartureMigration.Sql)
     ];
 }

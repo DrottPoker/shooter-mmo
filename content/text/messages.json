@@ -167,6 +167,10 @@
       "text": "This character is already in the world."
     },
     {
+      "key": "message/character_closed",
+      "text": "This character is closed until support has looked at it. Your other characters can play."
+    },
+    {
       "key": "message/character_limit_reached",
       "text": "This account already has the maximum number of characters."
     },
@@ -313,6 +317,10 @@
     {
       "key": "message/death_not_saved",
       "text": "Your death could not be saved. Your character continues as it was last saved."
+    },
+    {
+      "key": "message/directory_closed",
+      "text": "The game is being checked and opens again soon. Try again in a while."
     },
     {
       "key": "message/email_already_used",

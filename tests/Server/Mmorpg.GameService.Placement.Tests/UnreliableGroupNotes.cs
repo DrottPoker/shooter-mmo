@@ -48,6 +48,10 @@ internal sealed class UnreliableGroupNotes(IGroupNotes group) : IGroupNotes
         }
     }
 
+    public Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        Guid afterAccountId, int maximum, CancellationToken cancellationToken) =>
+        group.ReadFactsAsync(afterAccountId, maximum, cancellationToken);
+
     // The directory's end of the line, on the context's database.
     public static (UnreliableGroupNotes Line, AccountNotes Notes) Create(PostgresIntegrationTestContext context, Line state)
     {

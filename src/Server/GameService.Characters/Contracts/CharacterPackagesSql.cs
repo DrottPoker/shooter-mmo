@@ -2,14 +2,22 @@ namespace Mmorpg.GameService.Characters.Contracts;
 
 // Read-only SQL fragments over the packages that the group keeps, for the checks that stop a
 // release from breaking what characters have. A package may be unpacked again, so it counts like
-// the rows of a character that lives here.
+// the rows of a character that lives here. One that was set aside never is, so it does not.
 public static class CharacterPackagesSql
 {
     // A derived table of every package that is kept, with its text.
     private const string Kept = """
-        (select content, needs from character_departures where needs is not null
+        (select content, needs from character_departures where needs is not null and not is_set_aside
          union all
          select content, needs from character_arrivals where needs is not null)
+        """;
+
+    // A derived table of every package that the group keeps for a move, with its move_id and its
+    // content as jsonb: what left, what was set aside, and what arrived.
+    public const string ByMove = """
+        (select move_id, content::jsonb as content from character_departures where content is not null
+         union all
+         select move_id, content::jsonb from character_arrivals where content is not null and kind = 'full')
         """;
 
     // A derived table of the looks in the packages, with their body_model and choices.

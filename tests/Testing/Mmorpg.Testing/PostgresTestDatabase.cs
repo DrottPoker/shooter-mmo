@@ -11,6 +11,7 @@ namespace Mmorpg.Testing;
 //   <base>_<project>             holds the run lock and nothing else
 //   <base>_<project>_tpl_<name>  one per template, rebuilt by every run
 //   <base>_<project>_<n>         leased test databases, recreated from a template per lease
+//   <base>_<project>_<n>_saved   the copy that a test puts its database back to
 // Databases are created on demand and never dropped at the end of a run.
 public static partial class PostgresTestDatabase
 {
@@ -278,10 +279,13 @@ public static partial class PostgresTestDatabase
             try
             {
                 var database = EnsureValidDatabaseName($"{prefix}_{number}", testAssemblyName);
+                var saved = EnsureValidDatabaseName($"{database}_saved", testAssemblyName);
                 await RecreateDatabaseAsync(admin, database, templateDatabase);
                 return new PostgresTestDatabaseLease(
                     ConnectionStringFor(baseConnectionString, database, pooling: true),
-                    () => ReturnNumber(number));
+                    () => ReturnNumber(number),
+                    () => RecreateDatabaseAsync(admin, saved, database),
+                    () => RecreateDatabaseAsync(admin, database, saved));
             }
             catch
             {

@@ -9,6 +9,7 @@ public sealed record ShardGroup(
     IGroupPlays Plays,
     IGroupCharacters Characters,
     IGroupMoves Moves,
+    IGroupItems Items,
     IGroupShards Shards)
 {
     // The Shards of the group. The only group has no list: it answers for every id, also for one

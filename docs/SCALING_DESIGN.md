@@ -9,13 +9,14 @@ that it scales too. How many players one Shard holds is another question, in
 ## Status
 
 The design is decided and built in the order of
-[Delivery Steps](#delivery-steps). Step 1, [Less Repeated
-Traffic](#less-repeated-traffic), step 2, [Several GameService
-Processes](#several-gameservice-processes), and step 3, the [directory as a
-module](#the-directory-inside-gameservice), are implemented. Of step 4,
-[notes](#notes-to-a-group), [plays](#joining-a-shard) and [new
-characters](#new-characters) are; nothing after them is. The [rules for new
-systems](#rules-for-new-systems) already apply.
+[Delivery Steps](#delivery-steps). Steps 1 to 4 are implemented: [less repeated
+traffic](#less-repeated-traffic), [several GameService
+processes](#several-gameservice-processes), the [directory as a
+module](#the-directory-inside-gameservice), and the
+[moves](GAME_SERVICE_MODULES.md#moves) with the [opening
+check](GAME_SERVICE_MODULES.md#the-opening-check). The live game has one Shard
+Group in one database, so characters move between groups only in the tests. The
+[rules for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
 [managed database service](#managed-databases). Nothing is built for them now,
@@ -292,10 +293,10 @@ stored looks, items and quests also read the kept packages.
 **How often:** DirectoryService limits the moves of each character. A change of
 Shard within a group is not a move and has only the limit of joins.
 
-A move needs two more database transactions than a join today. A character
-holds at most some hundred rows, with 20 inventory and 40 bank slots, its bags
-and its quests. The target is a join of at most two seconds at p99 with a move,
-to be measured in [step 4](#delivery-steps).
+A character holds at most some hundred rows, with 20 inventory and 40 bank slots,
+its bags and its quests. The target is a join of at most two seconds at p99 with a
+move. [Moves](GAME_SERVICE_MODULES.md#moves) has what was measured, which is under
+one second, also with 90 ms between the two sides.
 
 ## Logins And Sessions
 
@@ -443,16 +444,16 @@ and is checked before players come in. It is the same procedure after the loss
 of a region, after a restore of the whole game, and for a directory that takes
 over in the other region.
 
-- It starts when every group has reported its characters with home numbers, its
-  packages and its open plays. What a group that is still missing may have stays
-  closed until it reports.
+- Every group must report its characters with home numbers, its packages and its
+  open plays. While one is missing, the databases stay closed.
 - Nothing is deleted. What does not count is set aside, where support can see it.
 - **Characters:** the highest home number that somebody really has wins, as rows
-  or as a package, and rows win over a package with the same number. The
-  directory is corrected to it, with a new and higher number. A package that
-  wins is unpacked again. For a character that never moved, that is its birth
-  record. A move that is open is finished when its package exists, and cancelled
-  otherwise.
+  or as a package. A group has only one of the two for a number, and two groups
+  that have the same number keep the databases closed, because no lost seconds
+  explain that. The directory is corrected to it, with a new and higher number. A
+  package that wins is unpacked again. For a character that never moved, that is
+  its birth record. A move that is open is finished when its package exists, and
+  cancelled otherwise.
 - **Items:** every item counts its moves between groups. An item that ends, because
   it was used up, sold, merged or destroyed, leaves an end record with its count.
   The highest count in any rows, end record or package wins, and a copy with a
@@ -470,7 +471,11 @@ over in the other region.
   group reports in a living session, so a login that had been replaced does not
   work again and whoever is in a World plays on.
 - What only the lost seconds held is lost. A new account registers again, and
-  its characters wait in their group for support to connect them.
+  its characters wait in their group for support to connect them. Their names stay
+  taken.
+
+[The Opening Check](GAME_SERVICE_MODULES.md#the-opening-check) describes how it is
+built. Step 5 adds the command that runs it.
 
 Packages are kept at least as long as backups reach back, and the end records of
 items at least as long as the packages. [Item
@@ -570,7 +575,7 @@ requests of its own.
 | 1. **Done.** Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
 | 2. **Done.** Several GameService processes on one database | A process can stop without stopping players | Load runs with two processes in which one is [stopped or killed](STACK_STRESS_TESTING.md#one-and-two-gameservice-processes) and returns |
 | 3. **Done.** [The directory as a module](#the-directory-inside-gameservice) inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that read accounts or logins together with game data got a replacement | The seam exists, with one process and one database | [Guard tests](GAME_SERVICE_MODULES.md#guard-tests) for tables, statements, foreign keys and shared transactions, and unchanged gameplay tests |
-| 4. Plays, notes, the package and the move between two test databases, and the opening check | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
+| 4. **Done.** [Plays](GAME_SERVICE_MODULES.md#plays), [notes](GAME_SERVICE_MODULES.md#notes-to-a-group), the package and the [move](GAME_SERVICE_MODULES.md#moves) between two test databases, and the [opening check](GAME_SERVICE_MODULES.md#the-opening-check) | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
 | 5. DirectoryService as a process with a database | The split is real, still with one group | The whole game and the smoke test on the new stack |
 | 6. A second copy of every database, then a second group | Two groups carry about twice the players of one | A load scenario with two groups and moves between them |
 | 7. SocialService on several instances | Friends and messages scale too | Its own design and load runs |
@@ -595,11 +600,11 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
   step 5 the way back is the backup from before it. After step 6 a group is
   emptied by moving its characters before it is removed.
 - **Contracts.** Accounts, placement and item custody are Foundations. Their
-  contracts change in four places. Done: a lease belongs to the worker runtime
-  instead of to each session (step 1), and the tables of a group no longer refer
-  to accounts and login sessions with foreign keys (step 3). To come in step 4: a
-  login ends the old one in two transactions instead of one, and a new character
-  gets its items at its first join.
+  contracts changed in four places: a lease belongs to the worker runtime
+  instead of to each session (step 1), the tables of a group no longer refer
+  to accounts and login sessions with foreign keys (step 3), a login ends the old
+  one in two transactions instead of one, and a new character gets its items when
+  it gets a home (step 4).
 
 ## Decisions
 

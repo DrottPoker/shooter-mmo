@@ -162,6 +162,9 @@ internal static class SocialEndpoints
                      order by name, id) as "CharacterIds",
                account.chat_muted_until as "ChatMutedUntil", {generation} as "Generation",
                session.expires_at > now() as "Lasts",
+               coalesce((
+                   select filter.revision from social_block_filters filter
+                   where filter.account_id = session.account_id), 0) as "BlockRevision",
                place.name as "CharacterName", place.shard_id as "ShardId", place.shard_name as "ShardName"
         from account_sessions session
         join accounts account on account.id = session.account_id
@@ -272,6 +275,8 @@ internal static class SocialEndpoints
 
         public bool Lasts { get; init; }
 
+        public long BlockRevision { get; init; }
+
         public string? CharacterName { get; init; }
 
         public string? ShardId { get; init; }
@@ -284,7 +289,8 @@ internal static class SocialEndpoints
                 SessionId, AccountId, Names, CharacterName, ShardName, ChatMutedUntil, Generation)
             {
                 ShardId = ShardId,
-                CharacterIds = CharacterIds
+                CharacterIds = CharacterIds,
+                BlockRevision = BlockRevision
             };
         }
     }

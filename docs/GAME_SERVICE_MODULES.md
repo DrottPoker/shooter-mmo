@@ -199,7 +199,7 @@ Content are the group. Platform and the host belong to neither.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
 | Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*` | Every other route, also the Shard list, the content and the look options of character creation |
 | Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
 
@@ -220,7 +220,8 @@ the implementations of these interfaces with calls between services.
 | `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached. Today there is one, in the same process |
 | `IGroupShards` | Placement | Which Shards of the group answer |
 | `IGroupCharacters` | Characters | Checks the look of a new character, says what it starts with, and shows the characters that live in the group |
-| `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm |
+| `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
+| `IGroupItems` | Items | For the opening check: which items here have moved between groups, what is in a package, and taking older copies of items out of the game |
 
 ### What A Side Keeps Of The Other
 
@@ -526,6 +527,122 @@ both economies. `CharacterTableTests` fails for a table that holds something of 
 character without an answer to whether it moves, and for a column of a moving table
 that the package leaves out.
 
+### The Opening Check
+
+A database that went back in time knows an older game than the others. Whoever
+moved in the seconds that it lost is then in two groups or in none, and so are
+the items. The opening check brings the databases together again before anyone
+plays. [Backups And Restores](SCALING_DESIGN.md#backups-and-restores) holds the
+rules that it follows. The live game has one database, which cannot be behind
+itself, so today only tests run the check. Step 5 gives it a command where the
+directory runs, also for releasing a held character.
+
+**Closed.** `closed_databases` names what may be behind: `directory`, or the id of
+a group. It is written before a process uses the restored database: into the
+restored directory itself, or into the running directory before a group is put
+back. While a name is there:
+
+| Closed | What does not work |
+| --- | --- |
+| The directory | Everything that asks it: logins, character select, joins and the questions of the groups. They answer `503` `directory_closed`, as when the directory does not answer, so no client is logged out and no worker ends a session. Players in a World play on |
+| A group | A join to it answers `503`. Its players leave the World |
+| Any of them | No character moves between groups, so a join that needs a move answers `503`. A character that lives in an open group joins there, and a new one is born into an open group |
+
+`DirectoryDoor` asks this for every question of a group about play, and the two
+authentication handlers for every request of a player and of SocialService. The
+round that settles unfinished plays waits, and the command that mutes a player
+refuses. A process starts as usual, because the check needs one. A
+process goes on with an answer for a second, and with the last one while the
+database does not answer, so nobody queues at the door. A join and the start of a
+move read the table in their own transaction, and the check begins by locking
+`character_moves`, so it sees every move that began before the closing.
+
+**What it does.** `OpeningCheck.RunAsync` goes over everything once and corrects,
+then goes over everything again with the same code and corrects nothing. It opens
+the databases only when the second pass finds nothing. It may stop anywhere, run
+again, and run in two processes at once.
+
+Each closing has an id, and a database that is closed again gets a new one. The
+check reads something, asks whether the same closings still stand, and only then
+corrects it. A correction that names what it saw, such as a home number, a move or
+the attempt of a play, changes nothing once that is no longer so. The others, which
+end logins, take in facts, hold characters or open the databases, hold the rows of
+the closings in their transaction. So a check that another one overtook changes
+nothing for players who are back, and nobody opens a database that was closed again
+after the check looked.
+
+| Part | What it decides |
+| --- | --- |
+| Players | Everyone in a closed group is disconnected, and the group opens when the last one is gone. A play that the directory lost, in a group that did not go back, is taken in again |
+| Characters | `CharacterJudge` picks the home, from what every group has of the character. The highest home number that somebody really has wins. Of a home and a package of the same group and number the group has only one. The directory's entry is corrected to it. A package that wins is unpacked, by an ordinary move with a new home number. A character that is nowhere and never left its first home is born again |
+| Logins | When the directory went back, every login ends except those that play in a World. A login that such a player has and the directory lost gets a row again that nobody can log in with. A login that a group heard the end of ends again, also while its body is still in the World, and so does every login that such a login had replaced |
+| Facts | When the directory went back, it takes a mute or a block filter that a group knows better, with the group's number, and gives the next facts a higher number than any that a group has seen. A block that no group heard of comes from SocialService at the player's next connection |
+| Items | Every item counts its moves in `move_count`. The copy with the highest count wins, and an [end record](#item-ends) wins over a living copy with the same count |
+| Amounts | Gold and stacks cannot be followed one by one. A character that arrived with a package that its old group no longer remembers sending is compared with the last package that a group remembers |
+
+**Nothing is deleted.** An older home of a character is packed into
+`character_departures` as set aside, and an older copy of an item goes to
+`set_aside_items`, with everything that its row had. What is in a bag that is set
+aside goes to its owner through Recovery, or stays in the corpse where the bag lay.
+Only databases that are closed lose anything that way, with one exception: a
+package from a group that went back can bring an older copy to an open group, where
+it is set aside after it arrived.
+
+**Held characters.** What the check cannot decide holds one character, and
+everyone else plays. `character_holds` says why, with what differs:
+
+| Reason | When | Until it is released |
+| --- | --- | --- |
+| `amounts_differ` | It arrived with other gold, other stacks or without an item that its old group remembers | It cannot join: `409` `character_closed`. Whoever plays it is disconnected, and the databases open when it has left the World |
+| `character_missing` | No group has it, and it had moved before | The same |
+| `package_outdated` | Its package holds an item that a group has a newer copy of, and no group can take the package now | The same, and the package stays where it is. Support puts the item right first, because nobody compares it afterwards |
+| `character_unknown` | A group has it and the directory has no account for it, because the account was created in the lost seconds | Whoever plays it is disconnected as well. Its name stays taken, for support to connect it to a new account by hand |
+
+A hold is released with a note. The row stays, so the same difference never holds
+the character twice. A character that is still missing or unknown at a later check
+is held again. Held characters can still be seen at character select, and their
+items there can be moved.
+
+**What stops the opening.** The check names each of these, and the next run finds
+whether it is over:
+
+- A group, or the session cache in Redis, does not answer.
+- Players are still in a closed group, or a held character is still in a World.
+  They leave when their sessions run out.
+- A database was closed again meanwhile.
+- One character has the same home number in two groups, an older home is in a group
+  that nobody closed, or one item has the same count in two groups. No lost seconds
+  explain these, so the check touches none of them.
+
+A package that its group cannot take now, because the group runs a release that
+does not know an item in it, stops nothing by itself. The character waits as it
+does while the game is open, and arrives when the group can take it. The check
+compares the items of the package, because nobody does later.
+
+**What is lost** is what only the lost seconds held: an account that was created
+then, an item that was found then. An item that ended in them exists again, once.
+
+**What whoever restores a database must do.** Step 5 writes the procedure:
+
+- Stop every process of the directory before its database is put back, and clear the
+  cached logins in Redis.
+- Name the database as closed before a process uses it.
+- Restore nothing from before the release with this check, and nothing older than
+  `Retention:ItemHistory`. Packages, end records and moves are kept that long after
+  they are settled, and the check needs them.
+- A call between the sides ends within its time limit, and a restore takes longer, so no
+  call from before the restore arrives after it.
+
+`AuditAsync` is the second pass alone. It is the audit across the groups, and
+every move test ends with it.
+
+`OpeningCheckIntegrationTests` puts each of the three databases back to every step
+of a move, ends the check at every call and runs it again, runs two at once, lets
+another check overtake it at every call, and lets players move, trade, throw things
+away and die on lines that lose calls before one database goes back to any moment.
+`CharacterJudgeTests` has every way in which the directory and two groups can
+disagree about a character.
+
 ### Transactions That Still Cross
 
 No contract method takes a transaction of the other side, which two databases
@@ -591,13 +708,13 @@ login that is gone from the table reads as ended, too.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session`, and while the version before may still run `give_simulation_session_a_play`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
-| Items | every item, container, catalog, Recovery, operation, corpse, and death table, including the catalog's `item_tool_kinds`, `item_definition_tool_kinds`, `vendor_profiles`, `vendor_offers`, and `vendor_sale_categories`, `live_mob_loot_grants`, and `item_data_steps`; the `validate_character_item_state_containers` trigger function, `bootstrap_character_item_state`, and the catalog advisory lock `7104202607151230` |
+| Items | every item, container, catalog, Recovery, operation, corpse, and death table, including the catalog's `item_tool_kinds`, `item_definition_tool_kinds`, `vendor_profiles`, `vendor_offers`, and `vendor_sale_categories`, `live_mob_loot_grants`, `set_aside_items`, and `item_data_steps`; the `validate_character_item_state_containers` trigger function, `bootstrap_character_item_state`, and the catalog advisory lock `7104202607151230` |
 
 The three social tables were created by migrations of Placement, which stay
 where they shipped.
@@ -1522,6 +1639,12 @@ sides share a database, the trigger `register_account_character` then also takes
 the new character's row in `account_characters`, which no step holds while it waits
 for the group.
 
+[The opening check](#the-opening-check) takes the same locks in the same order, for
+one character or one page of 500 logins, accounts or plays in each transaction. Where
+it ends logins, takes in facts, or holds characters, it locks the rows of
+`closed_databases` before all of them, by name. Nothing else waits for these rows
+except a closing.
+
 Only the transaction that the [seam](#transactions-that-still-cross) lists holds
 locks of both sides. In a database each, the directory's part and the group's
 part keep their own order.
@@ -1787,6 +1910,11 @@ topology names.
 | 77 | `202612251305_currency_transfer_kinds` | Characters |
 | 78 | `202612251310_character_move_confirmations` | Accounts |
 | 79 | `202612251320_open_play_characters` | Placement |
+| 80 | `202612251400_opening_checks` | Accounts |
+| 81 | `202612251410_set_aside_departures` | Characters |
+| 82 | `202612251420_set_aside_items` | Items |
+| 83 | `202612251421_moved_item_index` | Items |
+| 84 | `202612251422_moved_item_end_index` | Items |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2085,6 +2213,15 @@ before runs beside this one, because nobody moves while there is one group. It
 does not know that a character can have moved away, so a second group opens only
 when no process of a version before this one can come back.
 
+The migrations `202612251400_opening_checks`,
+`202612251410_set_aside_departures` and `202612251420_set_aside_items` add what
+[the opening check](#the-opening-check) needs: three empty tables and a column with
+a default. `202612251421_moved_item_index` and
+`202612251422_moved_item_end_index` build two indexes beside play, outside a
+transaction. Both are empty until a character moves, but building one reads its
+whole table. The version before runs beside this one, because no database is
+closed before a second group exists.
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -2130,7 +2267,7 @@ with unchanged content reads only the row.
 | Step | Module | Revision | What it does |
 | --- | --- | --- | --- |
 | `appearance_verification` | Characters | A hash of what `CharacterAppearanceCatalog.StorageError` reads: the body models, the kinds, every option that a body model offers per kind and slot, and a rule version that a change of the rule raises | Reads the looks in batches of 1,000 by character id and refuses to start, naming up to five characters, when the content no longer offers one. Every look is checked when it is stored, so only a content change can break one |
-| `directory_entries` | Characters | `1`, because it runs once | Gives every character from before the directory its entry in `account_characters`, in batches of 1,000 by character id. Each batch is a statement of the directory's own that skips the entries that exist, so a run that stopped goes on and two runs at once do no harm |
+| `directory_entries` | Characters | `1`, because it runs once | Gives every character from before the directory its entry in `account_characters`, in batches of 1,000 by character id. Each batch is a statement of the directory's own that skips the entries that exist, so a run that stopped goes on and two runs at once do no harm. A name that belongs to another character stops the start and names the character |
 | `directory_previews` | Characters | `1`, because it runs once | Reports the preview of every character from before the previews to the directory, in batches by character id. A preview that is newer stays, so a run that stopped goes on and two runs at once do no harm |
 | `carry_state_recompute` | Items | The mirrored item catalog revision, because the catalog decides item weights and Bag capacities | Recomputes the carried weight and carry capacity of every active character in batches of 500 by character id. Each batch is a transaction that locks its item states first and writes only the states that changed |
 
@@ -2210,18 +2347,20 @@ whether they are empty in the next statement.
 | `simulation_plays` | Placement | SessionHistory | The group's plays that ended or never began | its end, or its first order | the directory has not taken its report |
 | `account_plays` | Accounts | SessionHistory | The directory's plays | `ended_at` | it is open |
 | `character_moves` | Accounts | ItemHistory | The moves of characters | `ended_at` | it is open |
-| `character_departures` | Characters | ItemHistory | The packages of characters that left the group | `settled_at`, when the directory confirmed that it arrived | it is not confirmed, or it says no: a move that was refused or cancelled never seals the character after all |
+| `character_departures` | Characters | ItemHistory | The packages of characters that left the group | `settled_at`, when the directory confirmed that it arrived | it is not confirmed, it says no, because a move that was refused or cancelled never seals the character after all, or [the opening check](#the-opening-check) set it aside |
 | `character_arrivals` | Characters | ItemHistory | What characters brought along when they moved to the group, and the moves that it refused | `arrived_at` | the group refused the move, so a repeated call can never bring the character after all |
 | `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a play names it |
 
-The gold ledger, `character_currency_ledger`, is never trimmed.
+The gold ledger, `character_currency_ledger`, is never trimmed. Neither are
+`character_holds` and `set_aside_items`, which only [the opening
+check](#the-opening-check) fills.
 
 `TableLifecycleTests` keeps the history bounded by giving every table a class,
 over the list of tables of `TableOwnershipTests` and over the tables of a
 migrated database: reference data, which content, configuration, and the code
 set; state of an account; state of a character; history that one of the tasks
 above trims, whose name the class carries; or history kept on purpose, with its
-reason, which today is the gold ledger. A table of character state may also
+reason. A table of character state may also
 name the task that trims the part of it that history makes, such as the
 containers of closed corpses. The test fails for a table without a class, for a
 class that names a task that no module registers, and for a registered task

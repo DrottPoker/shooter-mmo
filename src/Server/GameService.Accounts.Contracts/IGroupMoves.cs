@@ -101,4 +101,20 @@ public interface IGroupMoves
 
     // Says that the packages of these moves arrived, so the group may forget them in time.
     Task ConfirmAsync(IReadOnlyCollection<Guid> moveIds, CancellationToken cancellationToken);
+
+    // For the opening check: every character that the group has or had, by id.
+    Task<IReadOnlyList<Guid>> ReadCharacterIdsAsync(
+        Guid afterCharacterId,
+        int maximum,
+        CancellationToken cancellationToken);
+
+    // What the group knows of the characters, without those that it never had.
+    Task<IReadOnlyList<CharacterEvidence>> FindEvidenceAsync(
+        IReadOnlyCollection<Guid> characterIds,
+        CancellationToken cancellationToken);
+
+    // Takes a character out of the group whose home is somewhere newer. It is packed as for a move
+    // and the package is kept for support, but it goes nowhere. Null when that was done, and
+    // otherwise why not.
+    Task<ErrorResponse?> SetAsideAsync(SealOrder order, CancellationToken cancellationToken);
 }

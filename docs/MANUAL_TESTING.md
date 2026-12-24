@@ -7013,6 +7013,7 @@ select count(*) as plays_that_nobody_plays from account_plays p where p.ended_at
 select count(*) as characters_without_a_home from account_characters where home_number = 0 and deleted_at is null;
 select count(*) as moves_that_nobody_finished from character_moves where ended_at is null and started_at < now() - interval '1 minute';
 select (select count(*) from character_departures) + (select count(*) from characters where moved_away_at is not null) as characters_that_left_their_group;
+select (select count(*) from closed_databases) + (select count(*) from character_holds) + (select count(*) from set_aside_items) as what_an_opening_check_left;
 select count(*) as characters_without_a_preview from account_characters c left join account_character_previews p on p.character_id = c.id where p.character_id is null and c.deleted_at is null;
 ```
 
@@ -7021,12 +7022,13 @@ process at a time, the second and the fourth can be above `0` for up to a minute
 until the next [session comparison](SERVICE_FEATURES.md#session-comparison), and
 the fifth for up to 10 seconds.
 
-The last but one stays `0` while there is one Shard Group, because no character can
-leave it. The [moves](GAME_SERVICE_MODULES.md#moves) between groups run in tests only,
-with a database for the directory and one for each of two groups:
+The two before the last stay `0` while there is one Shard Group, because no character can
+leave it. The [moves](GAME_SERVICE_MODULES.md#moves) between groups and [the opening
+check](GAME_SERVICE_MODULES.md#the-opening-check) after one database went back in time
+run in tests only, with a database for the directory and one for each of two groups:
 
 ```powershell
-dotnet test tests/Server/Mmorpg.GameService.Placement.Tests --configuration Release --filter "FullyQualifiedName~CharacterMove"
+dotnet test tests/Server/Mmorpg.GameService.Placement.Tests --configuration Release --filter "FullyQualifiedName~CharacterMove|FullyQualifiedName~OpeningCheck"
 ```
 
 It needs the test containers, as [Integration Tests](../tests/README.md#integration-tests-with-the-test-containers)

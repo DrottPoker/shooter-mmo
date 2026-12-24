@@ -51,6 +51,45 @@ public sealed class CharacterRegistrationIntegrationTests
         Assert.Equal(1, await StepsAsync(context));
     }
 
+    // Rare with the two readers above, so the same batch comes many times at once here.
+    [PostgresIntegrationFact]
+    public async Task TheSameCharactersRegisteredAtOnceNeverFail()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        var player = await context.RegisterPlayerAsync();
+        var directory = context.Services.GetRequiredService<IAccountDirectory>();
+        var before = await EntriesAsync(context);
+
+        for (var round = 0; round < 40; round++)
+        {
+            var characters = Enumerable.Range(0, 25)
+                .Select(index => Character(player.Registration.AccountId, $"Hero {round} {index}"))
+                .ToArray();
+            await Task.WhenAll(Enumerable.Range(0, 4)
+                .Select(_ => directory.RegisterCharactersAsync(characters, CancellationToken.None)));
+        }
+
+        Assert.Equal(before + 1_000, await EntriesAsync(context));
+    }
+
+    [PostgresIntegrationFact]
+    public async Task ANameOfAnotherCharacterStopsTheRegistration()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        var player = await context.RegisterPlayerAsync();
+        var directory = context.Services.GetRequiredService<IAccountDirectory>();
+        var first = Character(player.Registration.AccountId, "Same Hero");
+        var second = Character(player.Registration.AccountId, "Same Hero");
+        var before = await EntriesAsync(context);
+        await directory.RegisterCharactersAsync([first], CancellationToken.None);
+
+        var stopped = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.RegisterCharactersAsync([first, second], CancellationToken.None));
+
+        Assert.Contains(second.Id.ToString(), stopped.Message, StringComparison.Ordinal);
+        Assert.Equal(before + 1, await EntriesAsync(context));
+    }
+
     [PostgresIntegrationFact]
     public async Task TheUpgradeFillsTheEntriesWithAPoolOfOneConnection()
     {
@@ -89,6 +128,12 @@ public sealed class CharacterRegistrationIntegrationTests
             new Mmorpg.GameService.Accounts.CreateCharacterRequest("older hero"),
             CancellationToken.None);
         Assert.Equal("character_name_taken", taken.Error!.Code);
+    }
+
+    private static RegisteredCharacter Character(Guid accountId, string name)
+    {
+        return new RegisteredCharacter(
+            Guid.NewGuid(), accountId, name, name.ToUpperInvariant(), DateTime.UtcNow, null);
     }
 
     private static async Task<PostgresIntegrationTestContext> CreateWithUnregisteredCharactersAsync()

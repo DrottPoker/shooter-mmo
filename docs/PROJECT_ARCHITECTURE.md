@@ -1249,6 +1249,7 @@ transaction protocol stay authoritative for corpse contents.
 | `account_notes` | What a Shard Group must still hear about an account: a login that ended, or a changed mute or block filter |
 | `account_character_previews` | The last preview of every character that its home reported: level, look, equipment and gold, for character select while the home does not answer |
 | `character_moves` | The [moves](GAME_SERVICE_MODULES.md#moves) of characters to a home, each with the home number that it gives, and whether it arrived or was refused |
+| `closed_databases`, `character_holds` | For [the opening check](GAME_SERVICE_MODULES.md#the-opening-check): the databases that went back in time and are not checked yet, and the characters that wait for support after it |
 | `account_plays`, `shard_group_contacts` | The [plays](GAME_SERVICE_MODULES.md#plays) of the accounts, each the visit of one character to one Shard, and when each Shard Group was last heard of |
 | `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
 | `characters` | A character in its Shard Group, with copies of its account, name and home number, its level, and its currency balance |
@@ -1286,6 +1287,7 @@ transaction protocol stay authoritative for corpse contents.
 | `recovery_deliveries`, `recovery_delivery_items` | Per-character system deliveries with source, availability, expiry, and claim state, and their items |
 | `item_operations` | Global idempotency id, canonical request hash, status, and replayable result |
 | `item_operation_changes`, `item_destructions` | The append-only change audit and the [end records](GAME_SERVICE_MODULES.md#item-ends) of items |
+| `set_aside_items` | The older copies of items that [the opening check](GAME_SERVICE_MODULES.md#the-opening-check) took out of the game |
 | `corpses` | Durable player and persistent Mob corpses: the source, as the name of the dead character or the actor definition of the dead Mob, Shard transform, presentation key, revision, absolute expiry, close lifecycle, the owner of a Mob's corpse, and the loot group that the corpses of one Mob death share |
 | `corpse_sections` | Bindings of the general inventory, equipment, and Bag sections to real item containers |
 | `corpse_snapshots` | Non-interactive insured equipment and protected or insured Bag presentation metadata |

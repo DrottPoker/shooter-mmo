@@ -4,8 +4,8 @@ using Mmorpg.GameService.Accounts.Contracts;
 namespace Mmorpg.GameService.Accounts.Moves;
 
 // A move that has not ended, with what the groups must know of the character. FromGroup is null for
-// a first move. PackageMoveId is the move whose package this one brings home after another group
-// refused it.
+// a first move. PackageMoveId is the earlier move whose package this one carries: home after another
+// group refused it, or where the opening check sends it.
 internal sealed record OpenMove(
     Guid MoveId,
     string? FromGroup,
@@ -38,10 +38,16 @@ internal sealed record OpenMove(
 
     public bool IsFirst => FromGroup is null;
 
-    public bool ComesBack => PackageMoveId is not null;
+    // The character left before this move began, so it has no home until it arrives.
+    public bool HasPackage => PackageMoveId is not null;
 
-    // Asks for the package of the move that sealed the character, which can be an earlier one.
-    public SealOrder ToSealOrder() => new(PackageMoveId ?? MoveId, CharacterId, FromNumber, ToGroup);
+    // The group sealed the package itself, and the character has nowhere else to go.
+    public bool ComesBack => HasPackage && string.Equals(FromGroup, ToGroup, StringComparison.Ordinal);
+
+    // The move that sealed the character, or that will.
+    public Guid SealingMoveId => PackageMoveId ?? MoveId;
+
+    public SealOrder ToSealOrder() => new(SealingMoveId, CharacterId, FromNumber, ToGroup);
 
     public CharacterPackage BirthPackage()
     {

@@ -76,7 +76,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         SocialPeer? peer = null;
         await LockedAsync(account.AccountId, account.AccountId, async () =>
         {
-            var profile = await store.LoadAsync(account.AccountId, lifetime.Token);
+            var profile = await store.LoadAsync(account.AccountId, lifetime.Token, account.BlockRevision);
             lock (sync)
             {
                 var id = account.AccountId;

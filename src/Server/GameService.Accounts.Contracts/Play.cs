@@ -26,14 +26,15 @@ public enum PlayState
     OnItsWay
 }
 
-// How a play stands in its group: its last order, and for one in the World its login and the name
-// of its Shard.
+// How a play stands in its group: its last order, and for one in the World its login, whether the
+// group heard that this login ended, and the name of its Shard.
 public sealed record PlayReport(
     PlayKey Play,
     PlayState State,
     int Attempt = 0,
     Guid? AccountSessionId = null,
-    string? ShardName = null);
+    string? ShardName = null,
+    bool LoginHasEnded = false);
 
 // What the directory asks of a group when a player joins: a ticket for a play that it opened, or
 // for one that goes on after a lost connection.

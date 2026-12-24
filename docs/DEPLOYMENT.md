@@ -675,6 +675,10 @@ against the restored social database. Check both services before reopening
 access. Test both dumps in scratch databases and compare their tables.
 Backups are currently manual.
 
+GameService has one database, so all of its parts go back to the same moment. The
+[opening check](GAME_SERVICE_MODULES.md#the-opening-check) is for several databases
+and has nothing to do here.
+
 ## The Economy Audit
 
 GameService audits its own database: whether every item is in exactly one place, whether every

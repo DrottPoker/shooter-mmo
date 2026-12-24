@@ -20,6 +20,7 @@ internal sealed class GroupMoves(
     CharacterAppearances appearances,
     CharacterPackages packages,
     ICharacterPreviews previews,
+    CharacterEvidenceReader evidence,
     ILogger<GroupMoves> logger) : IGroupMoves
 {
     private static readonly ErrorResponse MovedAway = new(
@@ -67,13 +68,38 @@ internal sealed class GroupMoves(
     public Task<SealAnswer> SealAsync(SealOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return DecideDepartureAsync(order, seals: true, cancellationToken);
+        return DecideDepartureAsync(order, Departure.Seal, cancellationToken);
     }
 
     public Task<SealAnswer> CancelAsync(SealOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return DecideDepartureAsync(order, seals: false, cancellationToken);
+        return DecideDepartureAsync(order, Departure.Cancel, cancellationToken);
+    }
+
+    public async Task<ErrorResponse?> SetAsideAsync(SealOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return (await DecideDepartureAsync(order, Departure.SetAside, cancellationToken)).Refusal;
+    }
+
+    public async Task<IReadOnlyList<Guid>> ReadCharacterIdsAsync(
+        Guid afterCharacterId,
+        int maximum,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<Guid>(new CommandDefinition(
+            "select id from characters where id > @After order by id limit @Maximum;",
+            new { After = afterCharacterId, Maximum = maximum },
+            cancellationToken: cancellationToken))).AsList();
+    }
+
+    public Task<IReadOnlyList<CharacterEvidence>> FindEvidenceAsync(
+        IReadOnlyCollection<Guid> characterIds,
+        CancellationToken cancellationToken)
+    {
+        return evidence.FindAsync(characterIds, cancellationToken);
     }
 
     public async Task<ArrivalAnswer> UnpackAsync(CharacterArrival arrival, CancellationToken cancellationToken)
@@ -121,7 +147,7 @@ internal sealed class GroupMoves(
     // it changes while it is packed, and a seal and a cancel of one move come one after the other.
     private async Task<SealAnswer> DecideDepartureAsync(
         SealOrder order,
-        bool seals,
+        Departure departure,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -150,14 +176,14 @@ internal sealed class GroupMoves(
             """,
             order);
         await batch.ExecuteAsync(cancellationToken);
-        if (decided.Value is { } departure)
+        if (decided.Value is { } stored)
         {
-            return departure.ToAnswer();
+            return stored.ToAnswer();
         }
 
         SealAnswer answer;
         PackageNeeds? needs = null;
-        if (!seals)
+        if (departure == Departure.Cancel)
         {
             answer = new SealAnswer(null, Cancelled);
         }
@@ -180,14 +206,20 @@ internal sealed class GroupMoves(
             answer = new SealAnswer(packed.Seal());
         }
 
+        // Nobody waits for the answer of a character that was not set aside, and it may be tried again.
+        if (departure == Departure.SetAside && answer.Refusal is not null)
+        {
+            return answer;
+        }
+
         await connection.ExecuteAsync(new CommandDefinition(
             """
             insert into character_departures (
                 move_id, character_id, home_number, to_group, format, content, checksum, needs,
-                refusal_code, refusal_reason)
+                refusal_code, refusal_reason, is_set_aside)
             values (
                 @MoveId, @CharacterId, @HomeNumber, @ToGroup, @Format, @Content, @Checksum, @Needs::jsonb,
-                @RefusalCode, @RefusalReason);
+                @RefusalCode, @RefusalReason, @IsSetAside);
             """,
             new
             {
@@ -200,7 +232,8 @@ internal sealed class GroupMoves(
                 answer.Package?.Checksum,
                 Needs = PackageNeedsJson.Write(needs),
                 RefusalCode = answer.Refusal?.Code,
-                RefusalReason = answer.Refusal?.Message
+                RefusalReason = answer.Refusal?.Message,
+                IsSetAside = departure == Departure.SetAside
             },
             transaction,
             cancellationToken: cancellationToken));
@@ -388,6 +421,13 @@ internal sealed class GroupMoves(
             scope,
             new CharacterCreated(arrival.CharacterId, arrival.AccountId),
             cancellationToken);
+    }
+
+    private enum Departure
+    {
+        Seal,
+        Cancel,
+        SetAside
     }
 
     private sealed record LockedCharacterRow(

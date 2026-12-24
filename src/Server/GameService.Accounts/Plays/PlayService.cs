@@ -1,6 +1,7 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
@@ -49,18 +50,21 @@ internal sealed class PlayService(
         on conflict do nothing;
         """;
 
-    private const string AdmissionSql = $"""
+    private static readonly string AdmissionSql = $"""
         select {AccountFactsSql.Columns},
                account_session.id is not null as "LoginExists",
                account_session.expires_at > now() as "LoginLasts",
                account_session.revoked_at is not null as "LoginRevoked",
                account_session.revocation_reason as "RevocationReason",
                character.id is not null as "OwnsCharacter",
+               character.home_number > 0 as "HasHome",
                character.home_number = 0
                    or character.home_group <> @GroupId
                    or exists (
                        select 1 from character_moves move
-                       where move.character_id = character.id and move.ended_at is null) as "MayHaveToMove"
+                       where move.character_id = character.id and move.ended_at is null) as "MayHaveToMove",
+               {CharacterHolds.IsHeldSql("character.id")} as "IsHeld",
+               array(select name from closed_databases) as "ClosedDatabases"
         from {AccountFactsSql.From}
         left join account_sessions account_session
           on account_session.id = @AccountSessionId and account_session.account_id = account.id
@@ -235,6 +239,21 @@ internal sealed class PlayService(
             return JoinStep.Refuse(CharacterNotFound());
         }
 
+        if (admitted.IsHeld)
+        {
+            return JoinStep.Refuse(ServiceResult<JoinShardResponse>.Conflict(
+                CharacterHolds.ClosedCode, "The character is closed until support has corrected it."));
+        }
+
+        // A character leaves no home while a database is checked, and nobody plays in one that is.
+        if (admitted.ClosedDatabases is { Length: > 0 } closed
+            && ((admitted.MayHaveToMove == true && admitted.HasHome == true)
+                || closed.Contains(ClosedDatabases.Directory, StringComparer.Ordinal)
+                || closed.Contains(group.Id, StringComparer.Ordinal)))
+        {
+            return JoinStep.Refuse(Unavailable());
+        }
+
         if (open.Value.Any(candidate => candidate.Id == play.PlayId))
         {
             await transaction.CommitAsync(cancellationToken);
@@ -404,7 +423,13 @@ internal sealed class PlayService(
 
         public bool OwnsCharacter { get; init; }
 
+        public bool? HasHome { get; init; }
+
         public bool? MayHaveToMove { get; init; }
+
+        public bool IsHeld { get; init; }
+
+        public string[]? ClosedDatabases { get; init; }
 
         // The answer of the authentication, which the login passed when its end was cached or had
         // not come yet. Null while nobody ended it.

@@ -58,6 +58,10 @@ public sealed class TableLifecycleTests
             ["account_characters"] = AccountTable,
             ["account_character_previews"] = AccountTable,
             ["character_moves"] = TrimmedBy("character_moves"),
+            ["character_holds"] = new(
+                TableClass.KeptOnPurpose,
+                Reason: "A released hold keeps the same thing from holding its character again. Only a restored database adds one."),
+            ["closed_databases"] = new(TableClass.Reference, Reason: "One row per database that is closed."),
             ["account_notes"] = new(
                 TableClass.AccountState,
                 Reason: "A note leaves when its Shard Group confirmed it, within seconds."),
@@ -71,7 +75,7 @@ public sealed class TableLifecycleTests
             ["character_departures"] = new(
                 TableClass.Trimmed,
                 "character_departures",
-                "A package stays until it arrived, and a move that never sealed the character for good."),
+                "A package stays until it arrived, and for good when the opening check set it aside or its move never sealed the character."),
             ["character_currency_ledger"] = new(
                 TableClass.KeptOnPurpose,
                 Reason: "The ledger proves every character's balance over all time, so no row is trimmed."),
@@ -125,6 +129,9 @@ public sealed class TableLifecycleTests
             ["item_operations"] = TrimmedBy("item_operations"),
             ["item_operation_changes"] = TrimmedBy("item_operations"),
             ["item_destructions"] = TrimmedBy("item_destructions"),
+            ["set_aside_items"] = new(
+                TableClass.KeptOnPurpose,
+                Reason: "Support can give back what the opening check took. Only a restored database adds one."),
             ["corpses"] = TrimmedBy("closed_corpses"),
             ["corpse_sections"] = TrimmedBy("closed_corpses"),
             ["corpse_snapshots"] = TrimmedBy("closed_corpses"),

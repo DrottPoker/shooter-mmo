@@ -368,6 +368,8 @@ A block takes precedence over every preference.
   GameService has acknowledged the copy. SocialService retries unconfirmed
   changes after an outage, including an empty list after the last unblock.
   Previously confirmed blocks stay in force on a fresh login.
+- GameService says with each connection which copy it has. When its database went
+  back to before a confirmed change, SocialService sends the change again.
 
 ### Private Messages
 

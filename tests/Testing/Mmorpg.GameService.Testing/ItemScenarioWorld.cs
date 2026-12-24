@@ -174,6 +174,19 @@ internal sealed class ItemScenarioWorld(PostgresIntegrationTestContext context)
             CancellationToken.None));
     }
 
+    public async Task DestroyAsync(Guid characterId, Guid itemInstanceId)
+    {
+        var state = await LoadStateAsync(characterId);
+        var item = await LoadItemAsync(itemInstanceId);
+        AssertCommitted(await Context.ItemTransactionService.ExecuteAsync(
+            new ItemTransactionRequest<DestroyItemCommand>(
+                Guid.NewGuid(),
+                ItemTransactionActor.ForSystem(),
+                new DestroyItemCommand(
+                    characterId, state.Revision, itemInstanceId, item.Revision, "integration_test")),
+            CancellationToken.None));
+    }
+
     public async Task ApplyPolicyAsync(Guid characterId, Guid itemInstanceId, string policyKind)
     {
         var state = await LoadStateAsync(characterId);

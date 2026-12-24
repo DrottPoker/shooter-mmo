@@ -9,10 +9,14 @@ internal sealed record Profile(string Visibility, bool Pending, Contact[] Contac
 
 internal sealed partial class SocialStore(NpgsqlDataSource db)
 {
-    public async Task<Profile> LoadAsync(Guid account, CancellationToken ct)
+    // A filter that GameService confirmed and no longer has, because its database went back in time,
+    // is pending again. A confirmation that is under way at this moment only sends it once more.
+    public async Task<Profile> LoadAsync(Guid account, CancellationToken ct, long? blockRevision = null)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition("""
+            update preferences set acknowledged = @blockRevision
+            where account_id = @account and acknowledged > @blockRevision;
             select visibility, revision > acknowledged, everyone from preferences where account_id = @account;
             with edges as (
                 select id, recipient as other, recipient_name as name,
@@ -28,7 +32,7 @@ internal sealed partial class SocialStore(NpgsqlDataSource db)
             select e.id, e.other, e.name, e.kind, p.last_visible as "LastVisible"
             from edges e left join preferences p on p.account_id = e.other and e.kind = 'friend'
             order by e.id;
-            """, new { account }, cancellationToken: ct));
+            """, new { account, blockRevision }, cancellationToken: ct));
         var settings = await rows.ReadSingleOrDefaultAsync<(string Visibility, bool Pending, bool Everyone)>();
         return new Profile(settings.Visibility ?? "visible", settings.Pending, (await rows.ReadAsync<Contact>()).ToArray(), settings.Everyone);
     }

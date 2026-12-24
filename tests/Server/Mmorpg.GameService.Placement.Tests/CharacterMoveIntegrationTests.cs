@@ -14,23 +14,11 @@ namespace Mmorpg.GameService.Placement.Tests;
 // committed. Every test compares everything that the characters have before and after.
 public sealed class CharacterMoveIntegrationTests
 {
-    // Every call that a move makes, in its order. A join asks for a place first and for the ticket
-    // last.
-    private static readonly (string Method, int Number, bool AtTheTarget)[] Steps =
-    [
-        (nameof(IGroupPlays.JoinAsync), 1, true),
-        (nameof(IGroupMoves.DescribeAsync), 1, false),
-        (nameof(IGroupMoves.CheckAsync), 1, true),
-        (nameof(IGroupMoves.SealAsync), 1, false),
-        (nameof(IGroupMoves.UnpackAsync), 1, true),
-        (nameof(IGroupPlays.JoinAsync), 2, true)
-    ];
-
     [PostgresIntegrationFact]
     public async Task AJoinInAnotherGroupBringsEverythingAlong()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "traveler");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "traveler");
         var before = await MovingHeroes.InventoryAsync(game);
 
         var session = await game.EnterAsync(account, game.Second, hero);
@@ -71,15 +59,15 @@ public sealed class CharacterMoveIntegrationTests
     public async Task AMoveNeedsOneConnectionOnEachSide()
     {
         await using var game = await SplitGameService.CreateAsync(withOneConnection: true);
-        var (account, hero) = await CreateHeroAsync(game, "single");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "single");
         var before = await MovingHeroes.InventoryAsync(game);
 
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
-        var line = Lose(game, (nameof(IGroupMoves.UnpackAsync), 1, true), LineFault.LosesTheAnswer);
-        await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        var line = MoveFaults.Lose(game, (nameof(IGroupMoves.UnpackAsync), 1, true), LineFault.LosesTheAnswer);
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, (await game.JoinAsync(account, game.Second, hero)).StatusCode);
         line.Choose = null;
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         await game.Moves.ResumeAsync(CancellationToken.None);
 
         Assert.Equal("group-2 4", await MovingHeroes.HomeAsync(game, hero));
@@ -92,18 +80,18 @@ public sealed class CharacterMoveIntegrationTests
     public async Task AMoveSurvivesTheLossOfEveryCall()
     {
         await using var game = await SplitGameService.CreateAsync();
-        foreach (var (step, fault) in Losses())
+        foreach (var (step, fault) in MoveFaults.Losses())
         {
-            var name = NameOf(step, fault);
-            var (account, hero) = await CreateHeroAsync(game, name);
+            var name = MoveFaults.NameOf(step, fault);
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, name);
             var before = await MovingHeroes.InventoryAsync(game);
-            var line = Lose(game, step, fault);
+            var line = MoveFaults.Lose(game, step, fault);
 
             var lost = await game.JoinAsync(account, game.Second, hero);
             Assert.True(lost.StatusCode == StatusCodes.Status503ServiceUnavailable, $"{name}: {lost.StatusCode}");
             line.Choose = null;
             var session = await game.EnterAsync(account, game.Second, hero);
-            await LeaveAsync(game.Second, session);
+            await MovingHeroes.LeaveAsync(game.Second, session);
 
             Assert.Equal($"{name} group-2 2", $"{name} {await MovingHeroes.HomeAsync(game, hero)}");
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
@@ -118,16 +106,16 @@ public sealed class CharacterMoveIntegrationTests
     public async Task AMoveThatNobodyGoesOnWithIsFinishedOrPutBack()
     {
         await using var game = await SplitGameService.CreateAsync();
-        foreach (var (step, fault) in Losses())
+        foreach (var (step, fault) in MoveFaults.Losses())
         {
-            var name = NameOf(step, fault);
-            var (account, hero) = await CreateHeroAsync(game, name);
+            var name = MoveFaults.NameOf(step, fault);
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, name);
             var before = await MovingHeroes.InventoryAsync(game);
-            var line = Lose(game, step, fault);
+            var line = MoveFaults.Lose(game, step, fault);
             await game.JoinAsync(account, game.Second, hero);
 
             await game.Moves.ResumeAsync(CancellationToken.None);
-            await AgeMovesAsync(game);
+            await MovingHeroes.AgeMovesAsync(game);
             line.Choose = null;
             await game.Moves.ResumeAsync(CancellationToken.None);
 
@@ -140,7 +128,7 @@ public sealed class CharacterMoveIntegrationTests
             await MovingHeroes.AssertAtHomeAsync(game);
 
             // It can go wherever the player wants afterwards.
-            await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+            await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         }
 
@@ -153,15 +141,15 @@ public sealed class CharacterMoveIntegrationTests
     public async Task CallsThatComeAgainChangeNothing()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "again");
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "again");
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         await SendMovesAgainAsync(game);
         Assert.Equal("group-2 2", await MovingHeroes.HomeAsync(game, hero));
         await MovingHeroes.AssertAtHomeAsync(game);
 
         await new ItemScenarioWorld(game.Second.Context).ExecuteSqlAsync(
             "update item_instances set quantity = 1 where definition_id = 'fixture.potion';");
-        await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         await game.Moves.ConfirmAsync(CancellationToken.None);
         var played = await MovingHeroes.InventoryAsync(game);
         await SendMovesAgainAsync(game);
@@ -180,12 +168,12 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ASealThatComesAfterItsMoveWasCancelledSealsNothing()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "late");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "late");
         var before = await MovingHeroes.InventoryAsync(game);
-        var line = Lose(game, Steps[3], LineFault.LosesTheRequest);
+        var line = MoveFaults.Lose(game, MoveFaults.Steps[3], LineFault.LosesTheRequest);
         await game.JoinAsync(account, game.Second, hero);
         line.Choose = null;
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         await game.Moves.ResumeAsync(CancellationToken.None);
         var seal = Assert.Single(line.CallsOf(nameof(IGroupMoves.SealAsync)));
 
@@ -205,12 +193,12 @@ public sealed class CharacterMoveIntegrationTests
         await using var game = await SplitGameService.CreateAsync();
         for (var round = 0; round < 10; round++)
         {
-            var (account, hero) = await CreateHeroAsync(game, $"race{(char)('a' + round)}");
-            var line = Lose(game, Steps[3], LineFault.LosesTheRequest);
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, $"race{(char)('a' + round)}");
+            var line = MoveFaults.Lose(game, MoveFaults.Steps[3], LineFault.LosesTheRequest);
             await game.JoinAsync(account, game.Second, hero);
             line.Choose = null;
             var before = await MovingHeroes.InventoryAsync(game);
-            await AgeMovesAsync(game);
+            await MovingHeroes.AgeMovesAsync(game);
 
             await Task.WhenAll(
                 line.CallsOf(nameof(IGroupMoves.SealAsync))[^1].SendAgainAsync(),
@@ -228,7 +216,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ACharacterThatTheTargetCannotTakeStays()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "newer");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "newer");
         var before = await MovingHeroes.InventoryAsync(game);
         foreach (var change in new[]
         {
@@ -249,7 +237,7 @@ public sealed class CharacterMoveIntegrationTests
 
         Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves where from_group is not null;"));
         Assert.Equal(0, await OpenPlaysAsync(game));
-        await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
@@ -267,7 +255,7 @@ public sealed class CharacterMoveIntegrationTests
         ];
         foreach (var (name, method, fault) in losses)
         {
-            var (account, hero) = await CreateHeroAsync(game, name);
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, name);
             var before = await MovingHeroes.InventoryAsync(game);
             game.Second.FromDirectory.OnTheWay = call => call.Method == nameof(IGroupMoves.UnpackAsync)
                 ? game.Second.Context.ExecuteAsync("update item_definitions set is_active = false where id = 'fixture.ring';")
@@ -286,7 +274,7 @@ public sealed class CharacterMoveIntegrationTests
             else
             {
                 Assert.Equal(StatusCodes.Status503ServiceUnavailable, refused.StatusCode);
-                await AgeMovesAsync(game);
+                await MovingHeroes.AgeMovesAsync(game);
                 Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
             }
 
@@ -298,7 +286,7 @@ public sealed class CharacterMoveIntegrationTests
             await ForgetMovesAsync(game);
             await game.Second.FromDirectory.CallsOf(nameof(IGroupMoves.UnpackAsync))[^1].SendAgainAsync();
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
-            await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+            await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         }
 
@@ -314,8 +302,8 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ACharacterThatNobodyTakesWaitsForItsHome()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "stuck");
-        var (other, waiting) = await CreateHeroAsync(game, "other");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "stuck");
+        var (other, waiting) = await MovingHeroes.CreateHeroAsync(game, "other");
         var before = await MovingHeroes.InventoryAsync(game);
         game.Second.FromDirectory.OnTheWay = async call =>
         {
@@ -329,17 +317,17 @@ public sealed class CharacterMoveIntegrationTests
         };
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, (await game.JoinAsync(account, game.Second, hero)).StatusCode);
         game.Second.FromDirectory.OnTheWay = null;
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         Assert.Equal(0, await game.Moves.ResumeAsync(CancellationToken.None));
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, (await game.JoinAsync(account, game.First, hero)).StatusCode);
         Assert.Equal(1, await game.First.Context.ExecuteScalarIntAsync(
             "select count(*) from character_departures where content is not null and settled_at is null;"));
 
         // Nobody else is kept waiting.
-        await LeaveAsync(game.First, await game.EnterAsync(other, game.First, waiting));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(other, game.First, waiting));
 
         await game.First.Context.ExecuteAsync("update item_definitions set is_active = true;");
-        await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         Assert.Equal("group-1 3", await MovingHeroes.HomeAsync(game, hero));
         Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         await MovingHeroes.AssertAtHomeAsync(game);
@@ -360,12 +348,12 @@ public sealed class CharacterMoveIntegrationTests
         ];
         foreach (var (name, release, fault) in releases)
         {
-            var (account, hero) = await CreateHeroAsync(game, name);
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, name);
             var before = await MovingHeroes.InventoryAsync(game);
             await SendOnTheWayHomeAsync(game, account, hero, fault);
 
             await game.First.Context.ExecuteAsync(release);
-            await AgeMovesAsync(game);
+            await MovingHeroes.AgeMovesAsync(game);
             Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
 
             Assert.Equal("group-1 3", await MovingHeroes.HomeAsync(game, hero));
@@ -383,7 +371,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ALateProcessNeverBringsAnOlderPackage()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "older");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "older");
         var late = new TaskCompletionSource();
         var hangs = new TaskCompletionSource();
         game.Second.FromDirectory.OnTheWay = async call =>
@@ -395,17 +383,17 @@ public sealed class CharacterMoveIntegrationTests
         };
         var hanging = game.JoinAsync(account, game.Second, hero);
         await hangs.Task;
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
 
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         await game.Second.Context.SetCurrencyAsync(hero, 777);
         var before = await MovingHeroes.InventoryAsync(game);
         await SendOnTheWayHomeAsync(game, account, hero, LineFault.LosesTheRequest, game.Second);
 
         late.SetResult();
         Assert.False((await hanging).Succeeded);
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         await game.Moves.ResumeAsync(CancellationToken.None);
 
         Assert.Equal("group-2 4", await MovingHeroes.HomeAsync(game, hero));
@@ -418,7 +406,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ALateProcessNeverBringsAnOlderPackageAfterARefusal()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "refused");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "refused");
         var late = new TaskCompletionSource();
         var hangs = new TaskCompletionSource();
         game.Second.FromDirectory.OnTheWay = async call =>
@@ -431,19 +419,19 @@ public sealed class CharacterMoveIntegrationTests
         var hanging = game.JoinAsync(account, game.Second, hero);
         await hangs.Task;
         await game.Second.Context.ExecuteAsync("update item_definitions set is_active = false where id = 'fixture.ring';");
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         await game.Moves.ResumeAsync(CancellationToken.None);
         Assert.Equal("group-1 3", await MovingHeroes.HomeAsync(game, hero));
         await game.Second.Context.ExecuteAsync("update item_definitions set is_active = true;");
 
-        await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         await game.First.Context.SetCurrencyAsync(hero, 777);
         var before = await MovingHeroes.InventoryAsync(game);
         await SendOnTheWayHomeAsync(game, account, hero, LineFault.LosesTheRequest);
 
         late.SetResult();
         Assert.False((await hanging).Succeeded);
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         await game.Moves.ResumeAsync(CancellationToken.None);
 
         Assert.Equal("group-1 5", await MovingHeroes.HomeAsync(game, hero));
@@ -458,7 +446,7 @@ public sealed class CharacterMoveIntegrationTests
         await using var game = await SplitGameService.CreateAsync();
         foreach (var method in new[] { nameof(IGroupMoves.CheckAsync), nameof(IGroupMoves.UnpackAsync), nameof(IGroupPlays.JoinAsync) })
         {
-            var (account, hero) = await CreateHeroAsync(game, $"picky{method[0]}{method[1]}".ToLowerInvariant());
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, $"picky{method[0]}{method[1]}".ToLowerInvariant());
             var second = false;
             var line = game.Second.FromDirectory;
             var isLast = line.CallsOf(method).Count + (method == nameof(IGroupPlays.JoinAsync) ? 2 : 1);
@@ -478,7 +466,7 @@ public sealed class CharacterMoveIntegrationTests
             Assert.Equal(
                 $"{method}: Another join of the account came after this one.",
                 $"{method}: {first.Error?.Message}");
-            await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+            await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         }
 
         await MovingHeroes.AssertAtHomeAsync(game);
@@ -489,7 +477,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ManyStuckMovesKeepNobodyElseWaiting()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "behind");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "behind");
         await SendOnTheWayHomeAsync(game, account, hero, LineFault.LosesTheRequest);
         await game.Directory.ExecuteAsync(
             $"""
@@ -504,7 +492,7 @@ public sealed class CharacterMoveIntegrationTests
                    gen_random_uuid()
             from stuck;
             """);
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
 
         Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
 
@@ -515,9 +503,9 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ADamagedPackageWaitsForAWholeOne()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "damaged");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "damaged");
         var before = await MovingHeroes.InventoryAsync(game);
-        var line = Lose(game, Steps[4], LineFault.LosesTheRequest);
+        var line = MoveFaults.Lose(game, MoveFaults.Steps[4], LineFault.LosesTheRequest);
         await game.JoinAsync(account, game.Second, hero);
         line.Choose = null;
         var sent = (CharacterArrival)line.CallsOf(nameof(IGroupMoves.UnpackAsync))[^1].Arguments[0]!;
@@ -527,7 +515,7 @@ public sealed class CharacterMoveIntegrationTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             game.Second.Context.Services.GetRequiredService<IGroupMoves>().UnpackAsync(damaged, CancellationToken.None));
 
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         await MovingHeroes.AssertAtHomeAsync(game);
     }
@@ -537,7 +525,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ACharacterInTheWorldDoesNotMove()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "present");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "present");
         var session = await game.EnterAsync(account, game.First, hero);
 
         var refused = await game.JoinAsync(account, game.Second, hero);
@@ -547,8 +535,8 @@ public sealed class CharacterMoveIntegrationTests
         Assert.Equal("character_already_active", sealing.Refusal?.Code);
         Assert.Equal("group-1 1", await MovingHeroes.HomeAsync(game, hero));
 
-        await LeaveAsync(game.First, session);
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.LeaveAsync(game.First, session);
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         Assert.Equal("group-2 2", await MovingHeroes.HomeAsync(game, hero));
         await MovingHeroes.AssertAtHomeAsync(game);
     }
@@ -562,7 +550,7 @@ public sealed class CharacterMoveIntegrationTests
         for (var round = 0; round < 8; round++)
         {
             var name = $"both{(char)('a' + round)}";
-            var (account, hero) = await CreateHeroAsync(game, name);
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, name);
             var before = await MovingHeroes.InventoryAsync(game);
 
             var login = game.LogInAsync(name);
@@ -574,7 +562,7 @@ public sealed class CharacterMoveIntegrationTests
 
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
             var again = await login;
-            await LeaveAsync(game.Groups[round % 2], await game.EnterAsync(again, game.Groups[round % 2], hero));
+            await MovingHeroes.LeaveAsync(game.Groups[round % 2], await game.EnterAsync(again, game.Groups[round % 2], hero));
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         }
 
@@ -587,7 +575,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ALoginDuringAMoveGetsTheCharacter()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "replaced");
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "replaced");
         var before = await MovingHeroes.InventoryAsync(game);
         AuthenticatedAccount? replacement = null;
         game.First.FromDirectory.OnTheWay = async call =>
@@ -601,7 +589,7 @@ public sealed class CharacterMoveIntegrationTests
         var join = await game.JoinAsync(account, game.Second, hero);
         Assert.False(join.Succeeded);
 
-        await LeaveAsync(game.First, await game.EnterAsync(replacement!, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(replacement!, game.First, hero));
         Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         await MovingHeroes.AssertAtHomeAsync(game);
     }
@@ -615,16 +603,16 @@ public sealed class CharacterMoveIntegrationTests
         for (var move = 0; move < CharacterMoves.MaximumMoves; move++)
         {
             var group = game.Groups[(move + 1) % 2];
-            await LeaveAsync(group, await game.EnterAsync(account, group, hero));
+            await MovingHeroes.LeaveAsync(group, await game.EnterAsync(account, group, hero));
         }
 
         var refused = await game.JoinAsync(account, game.Second, hero);
         Assert.Equal(CharacterMoves.LimitCode, refused.Error?.Code);
 
         // It still plays where it lives, and moves again when the window has passed.
-        await LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
         await game.Directory.ExecuteAsync("update character_moves set started_at = started_at - interval '11 minutes';");
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         Assert.Equal("group-2 12", await MovingHeroes.HomeAsync(game, hero));
         await MovingHeroes.AssertAtHomeAsync(game);
     }
@@ -634,8 +622,8 @@ public sealed class CharacterMoveIntegrationTests
     public async Task APackageStaysUntilItsArrivalIsConfirmed()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "kept");
-        await LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "kept");
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         const string kept = "select count(*) from character_departures;";
         await ForgetMovesAsync(game);
         Assert.Equal(1, await game.First.Context.ExecuteScalarIntAsync(kept));
@@ -659,8 +647,8 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ASilentGroupKeepsNobodyElseWaiting()
     {
         await using var game = await SplitGameService.CreateAsync();
-        var (account, hero) = await CreateHeroAsync(game, "waits");
-        var line = Lose(game, Steps[4], LineFault.LosesTheRequest);
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "waits");
+        var line = MoveFaults.Lose(game, MoveFaults.Steps[4], LineFault.LosesTheRequest);
         await game.JoinAsync(account, game.Second, hero);
         var other = await game.RegisterAsync("born");
         var born = await game.CreateCharacterAsync(other, "Born");
@@ -668,7 +656,7 @@ public sealed class CharacterMoveIntegrationTests
         first.Choose = call => call.Method == nameof(IGroupMoves.UnpackAsync) ? LineFault.LosesTheRequest : null;
         await game.JoinAsync(other, game.First, born);
         first.Choose = null;
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
 
         Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
         Assert.Equal("group-1 1", await MovingHeroes.HomeAsync(game, born));
@@ -689,7 +677,7 @@ public sealed class CharacterMoveIntegrationTests
         var players = new List<(AuthenticatedAccount Account, Guid CharacterId)>();
         for (var index = 0; index < 6; index++)
         {
-            players.Add(await CreateHeroAsync(game, $"wander{(char)('a' + index)}"));
+            players.Add(await MovingHeroes.CreateHeroAsync(game, $"wander{(char)('a' + index)}"));
         }
 
         var before = await MovingHeroes.InventoryAsync(game);
@@ -711,7 +699,7 @@ public sealed class CharacterMoveIntegrationTests
         {
             while (!Volatile.Read(ref done))
             {
-                await AgeMovesAsync(game);
+                await MovingHeroes.AgeMovesAsync(game);
                 await game.Moves.ResumeAsync(CancellationToken.None);
                 await game.Moves.ConfirmAsync(CancellationToken.None);
             }
@@ -733,7 +721,7 @@ public sealed class CharacterMoveIntegrationTests
             await KnowRingAsync(group, isKnown: true);
         }
 
-        await AgeMovesAsync(game);
+        await MovingHeroes.AgeMovesAsync(game);
         await game.Moves.ResumeAsync(CancellationToken.None);
         Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         await MovingHeroes.AssertAtHomeAsync(game);
@@ -805,52 +793,6 @@ public sealed class CharacterMoveIntegrationTests
         return await game.Directory.ExecuteScalarIntAsync("select count(*) from account_plays where ended_at is null;")
             + await game.First.Context.ExecuteScalarIntAsync("select count(*) from simulation_plays where ended_at is null;")
             + await game.Second.Context.ExecuteScalarIntAsync("select count(*) from simulation_plays where ended_at is null;");
-    }
-
-    private static IEnumerable<((string Method, int Number, bool AtTheTarget) Step, LineFault Fault)> Losses()
-    {
-        return Steps.SelectMany(step => new[] { (step, LineFault.LosesTheRequest), (step, LineFault.LosesTheAnswer) });
-    }
-
-    private static string NameOf((string Method, int Number, bool AtTheTarget) step, LineFault fault)
-    {
-        var place = Array.IndexOf(Steps, step);
-        return $"lost{(char)('a' + place)}{(fault == LineFault.LosesTheRequest ? 'q' : 'w')}";
-    }
-
-    // Loses one call of the next move, and every later one of the same kind, so nobody finishes the
-    // move meanwhile.
-    private static ServiceLine Lose(
-        SplitGameService game,
-        (string Method, int Number, bool AtTheTarget) step,
-        LineFault fault)
-    {
-        var line = (step.AtTheTarget ? game.Second : game.First).FromDirectory;
-        var first = line.CallsOf(step.Method).Count + step.Number;
-        line.Choose = call => call.Method == step.Method && line.CallsOf(step.Method).Count >= first ? fault : null;
-        return line;
-    }
-
-    // A player whose character lives in the first group and has something of everything.
-    private static async Task<(AuthenticatedAccount Account, Guid CharacterId)> CreateHeroAsync(
-        SplitGameService game,
-        string name)
-    {
-        var account = await game.RegisterAsync(name);
-        var hero = await game.CreateCharacterAsync(account, game.First, name);
-        await MovingHeroes.FurnishAsync(game.First, hero);
-        return (account, hero);
-    }
-
-    private static async Task LeaveAsync(SplitShardGroup group, ConsumedSimulationJoinTicketResponse session)
-    {
-        await group.ReleaseAsync(session);
-        await group.Context.ReportPlaysAsync();
-    }
-
-    private static Task AgeMovesAsync(SplitGameService game)
-    {
-        return game.Directory.ExecuteAsync("update character_moves set started_at = started_at - interval '11 seconds';");
     }
 
     private static Task<string?> LastEntryAsync(SplitShardGroup group, string amount)

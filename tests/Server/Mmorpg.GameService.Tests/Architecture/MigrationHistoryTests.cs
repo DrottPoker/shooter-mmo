@@ -100,7 +100,12 @@ public sealed partial class MigrationHistoryTests
         "202612251300_character_departures 4bd5411b1cdd365119d819003c0f3af90cc095a235ebceeb91b2fcf029d91e70",
         "202612251305_currency_transfer_kinds 45c7e7bc100b4b3e247276021b06f0adc10a2a4a5a2b2357c3964aaab7e31af9",
         "202612251310_character_move_confirmations 315809afcd5413272aa0c7d22dfb7d5bfa9d951bd2fbf513d6d13dfc5b737860",
-        "202612251320_open_play_characters 53d69ac102167a7a67dfe475d194721ffab9c747a13ee6a8831af40f167cefe8"
+        "202612251320_open_play_characters 53d69ac102167a7a67dfe475d194721ffab9c747a13ee6a8831af40f167cefe8",
+        "202612251400_opening_checks b9bd97f38128dc3547084c2f66eb89de91e94648708ffa67f2e7e4252993065f",
+        "202612251410_set_aside_departures 568f6d1476110924729051a1added6b67764a50b2fd7dc77868a5a381d43d0af",
+        "202612251420_set_aside_items 9d92890626f7d267f5725fb83ba69708bc88dd6efcce6e9050db7c281e986fb6",
+        "202612251421_moved_item_index d99d629b4c089167172458d85b9123a319b069cbfb3e5156e05fae1c0abb939b outside-transaction ix_item_instances_moved",
+        "202612251422_moved_item_end_index 59503126cc8700508d997fe908f6c7e0cf7e46d6e4b90416b72bf6c9641666d8 outside-transaction ix_item_destructions_moved"
     ];
 
     [Fact]

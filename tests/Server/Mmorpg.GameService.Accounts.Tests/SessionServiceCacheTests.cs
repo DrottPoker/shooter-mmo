@@ -26,6 +26,7 @@ public sealed class SessionServiceCacheTests
             Unasked<IGroupPlays>(),
             Unasked<IGroupCharacters>(),
             Unasked<IGroupMoves>(),
+            Unasked<IGroupItems>(),
             Unasked<IGroupShards>())
         {
             SessionLease = TimeSpan.Zero

@@ -376,11 +376,13 @@ internal static partial class ItemOperationKinds
 }
 
 // The kinds in the item journal that are no commands: the move of a character to another Shard Group
-// writes them, with the id of the move as the operation id.
+// writes them, with the id of the move as the operation id, and the opening check for an older copy
+// of an item.
 internal static class ItemTransferKinds
 {
     public const string Out = "transfer_out";
     public const string In = "transfer_in";
+    public const string SetAside = "set_aside";
 }
 
 internal static class ItemOperationIds

@@ -1,7 +1,12 @@
+using Mmorpg.GameService.Accounts.Opening;
+
 namespace Mmorpg.GameService.Accounts.Plays;
 
+// While the directory is closed, the opening check settles the plays: until then the directory does
+// not know which ones a player went on with.
 internal sealed class PlaySweepHostedService(
     AccountPlays plays,
+    ClosedDatabases databases,
     ILogger<PlaySweepHostedService> logger) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
@@ -13,7 +18,10 @@ internal sealed class PlaySweepHostedService(
         {
             try
             {
-                await plays.SweepAsync(stoppingToken);
+                if (!await databases.IsDirectoryClosedAsync(stoppingToken))
+                {
+                    await plays.SweepAsync(stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

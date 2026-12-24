@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
 using Npgsql;
@@ -25,6 +26,12 @@ public static class ChatCommandLine
         {
             await Console.Error.WriteLineAsync(
                 "Usage: chat-mute <account-id> <positive-minutes> <reason_code> | chat-unmute <account-id>");
+            return 1;
+        }
+
+        if (await services.GetRequiredService<ClosedDatabases>().IsDirectoryClosedAsync(CancellationToken.None))
+        {
+            await Console.Error.WriteLineAsync("The directory is closed until it has been checked. Try again afterwards.");
             return 1;
         }
 

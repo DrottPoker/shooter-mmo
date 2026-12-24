@@ -77,6 +77,29 @@ internal sealed class ApiExceptionHandler(
             return true;
         }
 
+        if (exception is ServiceUnavailableException unavailable)
+        {
+            logger.LogWarning(
+                "Service unavailable for {Method} {Path} with correlation id {CorrelationId}: {Code}.",
+                httpContext.Request.Method,
+                httpContext.Request.Path,
+                httpContext.TraceIdentifier,
+                unavailable.Code);
+            httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = httpContext,
+                Exception = exception,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = StatusCodes.Status503ServiceUnavailable,
+                    Title = ReasonPhrases.GetReasonPhrase(StatusCodes.Status503ServiceUnavailable),
+                    Detail = unavailable.Message,
+                    Extensions = { ["code"] = unavailable.Code }
+                }
+            });
+        }
+
         var isBadRequest = exception is BadHttpRequestException;
         var isDatabaseUnavailable = IsDatabaseUnavailable(exception);
         var statusCode = isBadRequest

@@ -34,6 +34,15 @@ internal static class ItemsSchemaMigrations
         new(CharacterItemStateBackfillMigration.Id, CharacterItemStateBackfillMigration.Sql),
         new(IronSwordOffHandMigration.Id, IronSwordOffHandMigration.Sql),
         new(ItemOperationActorAccountMigration.Id, ItemOperationActorAccountMigration.Sql),
-        new(ItemEndMigration.Id, ItemEndMigration.Sql)
+        new(ItemEndMigration.Id, ItemEndMigration.Sql),
+        new(SetAsideItemMigration.Id, SetAsideItemMigration.Sql),
+        DatabaseMigration.CreateIndexConcurrently(
+            MovedItemIndexMigration.Id,
+            MovedItemIndexMigration.IndexName,
+            MovedItemIndexMigration.Sql),
+        DatabaseMigration.CreateIndexConcurrently(
+            MovedItemEndIndexMigration.Id,
+            MovedItemEndIndexMigration.IndexName,
+            MovedItemEndIndexMigration.Sql)
     ];
 }
