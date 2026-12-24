@@ -611,6 +611,34 @@ public sealed class PlayIntegrationTests
             $"select count(*) from account_plays where group_id = '{game.Second.Id}' and left_behind_at is not null;"));
     }
 
+    // How long a silent group may still have its player is what the group itself said of its lease. A
+    // group that never said it keeps its player.
+    [PostgresIntegrationFact]
+    public async Task ASilentGroupKeepsItsPlayerForTheLeaseThatItReported()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("leased");
+        var first = await game.CreateCharacterAsync(account, game.First, "Leasedone");
+        var second = await game.CreateCharacterAsync(account, game.Second, "Leasedtwo");
+        await game.EnterAsync(account, game.First, first);
+        await CollectNotesAsync(game.First);
+        game.First.FromDirectory.Fault = LineFault.LosesTheRequest;
+        await game.Directory.ExecuteAsync("update shard_group_contacts set heard_at = heard_at - interval '81 seconds';");
+
+        await SetLeaseAsync("delete from shard_group_reports where group_id = 'group-1';");
+        await game.First.Context.ReportShardsAsync();
+        await SetLeaseAsync("update shard_group_reports set session_lease_seconds = 300 where group_id = 'group-1';");
+        await game.First.Context.ReportShardsAsync();
+        await game.EnterAsync(account, game.Second, second);
+
+        async Task SetLeaseAsync(string sql)
+        {
+            await game.Directory.ExecuteAsync(sql);
+            var waits = await game.JoinAsync(account, game.Second, second);
+            Assert.Equal(PlayService.ShardGroupUnavailableCode, waits.Error!.Code);
+        }
+    }
+
     // A group that says it has somebody else's character neither blocks its player nor hears of the
     // account, whether the play is new or the directory gave it to the other group.
     [PostgresIntegrationFact]

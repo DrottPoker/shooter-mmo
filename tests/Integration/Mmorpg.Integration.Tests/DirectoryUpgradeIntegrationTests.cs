@@ -37,6 +37,7 @@ public sealed class DirectoryUpgradeIntegrationTests
         drop table account_character_previews;
         drop table account_plays;
         drop table shard_group_contacts;
+        drop table shard_group_reports;
         drop trigger follow_simulation_session on character_simulation_sessions;
         drop function follow_simulation_session();
         drop trigger give_simulation_session_a_play on character_simulation_sessions;

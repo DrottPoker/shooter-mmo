@@ -34,6 +34,7 @@ internal sealed class SplitGameService : IAsyncDisposable
         "character_moves",
         "closed_databases",
         "shard_group_contacts",
+        "shard_group_reports",
         "social_account_changes",
         "social_block_filters",
         "social_tickets"
@@ -114,6 +115,8 @@ internal sealed class SplitGameService : IAsyncDisposable
                         Connect<IAccountDirectory>(services, toDirectory, ToDirectory);
                         Connect<IDirectoryNotes>(services, toDirectory, ToDirectory);
                         Connect<IDirectoryPlays>(services, toDirectory, ToDirectory);
+                        Connect<IDirectoryShards>(services, toDirectory, ToDirectory);
+                        Connect<IAccountLogins>(services, toDirectory, ToDirectory);
                     },
                     withOneConnection);
                 groups.Add(new SplitShardGroup(
@@ -144,10 +147,12 @@ internal sealed class SplitGameService : IAsyncDisposable
             }
 
             // The first test of a run also builds the databases that the others copy, which can take
-            // longer than a worker may be silent.
+            // longer than a worker may be silent. The directory finds the group of a Shard in the
+            // report of the group.
             foreach (var group in groups)
             {
                 await group.Context.HeartbeatShardAsync(group.ShardId);
+                await group.Context.ReportShardsAsync();
             }
 
             return new SplitGameService(directory, directoryHost, groups[0], groups[1]);
@@ -339,8 +344,7 @@ internal sealed class SplitShardGroup(
             fromDirectory.Connect<IGroupItems>(() => client),
             fromDirectory.Connect<IGroupShards>(() => client))
         {
-            ShardIds = [shardId],
-            SessionLease = TimeSpan.FromSeconds(context.GameServiceConfiguration.Placement.SessionLeaseLifetimeSeconds)
+            PublicAddress = $"http://127.0.0.1/groups/{id}"
         };
     }
 

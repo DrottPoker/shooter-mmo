@@ -33,6 +33,14 @@ internal static class DirectoryCalls
         Of<IReadOnlyCollection<CharacterPreview>, Nothing>(
             nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPreviewsAsync), RepeatRule.Idempotent);
 
+    public static readonly ServiceCall<string, LoginAnswer> CheckLogin =
+        Of<string, LoginAnswer>(
+            nameof(IAccountLogins), nameof(IAccountLogins.CheckAsync), RepeatRule.Idempotent);
+
+    public static readonly ServiceCall<ShardGroupReport, Nothing> ReportShards =
+        Of<ShardGroupReport, Nothing>(
+            nameof(IDirectoryShards), nameof(IDirectoryShards.ReportAsync), RepeatRule.Idempotent);
+
     public static readonly ServiceCall<UnconfirmedNotesRequest, IReadOnlyList<AccountNote>> ReadNotes =
         Of<UnconfirmedNotesRequest, IReadOnlyList<AccountNote>>(
             nameof(IDirectoryNotes), nameof(IDirectoryNotes.ReadAsync), RepeatRule.Read);

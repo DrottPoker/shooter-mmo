@@ -42,6 +42,10 @@ internal static class GroupCalls
         Of<IdPageRequest, IReadOnlyList<AccountFacts>>(
             nameof(IGroupNotes), nameof(IGroupNotes.ReadFactsAsync), RepeatRule.Read);
 
+    public static readonly ServiceCall<Nothing, CharacterAppearanceCatalogResponse> ReadAppearances =
+        Of<Nothing, CharacterAppearanceCatalogResponse>(
+            nameof(IGroupCharacters), nameof(IGroupCharacters.ReadAppearancesAsync), RepeatRule.Read);
+
     public static readonly ServiceCall<PrepareCharacterRequest, NewCharacterAnswer> PrepareCharacter =
         Of<PrepareCharacterRequest, NewCharacterAnswer>(
             nameof(IGroupCharacters), nameof(IGroupCharacters.PrepareAsync), RepeatRule.Read);

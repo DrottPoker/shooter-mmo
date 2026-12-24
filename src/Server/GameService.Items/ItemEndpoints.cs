@@ -9,7 +9,7 @@ internal static class ItemEndpoints
     public static IEndpointRouteBuilder MapItemEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/characters/{characterId:guid}/item-state", GetItemStateAsync)
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Read)
             .WithMetadata(new SensitiveResponseAttribute());
 
@@ -25,7 +25,7 @@ internal static class ItemEndpoints
                 cancellationToken);
             return result.ToHttpResult();
         })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Read)
             .WithMetadata(new SensitiveResponseAttribute());
 
@@ -41,7 +41,7 @@ internal static class ItemEndpoints
                 cancellationToken);
             return result.ToHttpResult();
         })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Read)
             .WithMetadata(new SensitiveResponseAttribute());
 
@@ -61,7 +61,7 @@ internal static class ItemEndpoints
                     cancellationToken);
                 return result.ToHttpResult();
             })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Action)
             .WithMetadata(new SensitiveResponseAttribute());
 
@@ -81,7 +81,7 @@ internal static class ItemEndpoints
                     cancellationToken);
                 return result.ToHttpResult();
             })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Action)
             .WithMetadata(new SensitiveResponseAttribute());
 
@@ -101,7 +101,7 @@ internal static class ItemEndpoints
                     cancellationToken);
                 return result.ToHttpResult();
             })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Action)
             .WithMetadata(new SensitiveResponseAttribute());
 
@@ -121,7 +121,7 @@ internal static class ItemEndpoints
                     cancellationToken);
                 return result.ToHttpResult();
             })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Action)
             .WithMetadata(new SensitiveResponseAttribute());
 

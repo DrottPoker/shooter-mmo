@@ -53,6 +53,11 @@ public sealed class ClosedDirectoryTests
         Assert.Equal(closed, await AnswerAsync(client.PostAsJsonAsync(
             "/api/accounts/register", new RegisterAccountRequest("new@example.com", "new_player", "TestPass123!"))));
 
+        // A Shard Group asks the directory about the login of a request that it gets itself.
+        Assert.Equal(closed, await AnswerAsync(client.GetAsync($"/api/characters/{player.Character.Id}/item-state")));
+        Assert.Equal(closed, await AnswerAsync(client.PostAsync(
+            $"/api/characters/{player.Character.Id}/item-operations/merge", null)));
+
         await databases.OpenAsync(
             await databases.ReadAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode.OK, null), await AnswerAsync(client.GetAsync("/api/characters")));

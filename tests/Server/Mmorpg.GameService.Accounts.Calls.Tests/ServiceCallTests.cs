@@ -208,7 +208,7 @@ public sealed class ServiceCallTests
     {
         var play = new PlayKey(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "shard");
         return new JoinOrder(
-            play, 2, new AccountFacts(play.AccountId, DateTime.UtcNow, null, null, 0, null, 4), Guid.NewGuid(), false,
+            play, 2, new AccountFacts(play.AccountId, DateTime.UtcNow, null, null, 0, null, 4), Guid.NewGuid(), "hash", false,
             new JoinShardRequest(play.CharacterId, 1));
     }
 

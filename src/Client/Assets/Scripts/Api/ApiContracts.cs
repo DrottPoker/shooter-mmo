@@ -168,6 +168,9 @@ namespace Mmorpg.Client.Api
         public bool isOnline;
         public int activePlayers;
         public int capacity;
+
+        // Where the service of the Shard's group answers. ShardGroupAddress reads it.
+        public string gameServiceAddress;
     }
 
     [Serializable]

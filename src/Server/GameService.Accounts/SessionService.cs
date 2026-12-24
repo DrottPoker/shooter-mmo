@@ -157,13 +157,19 @@ internal sealed class SessionService(
         return result.Account;
     }
 
-    public async Task<AccountSessionAuthenticationResult> ResolveTokenAsync(
+    public Task<AccountSessionAuthenticationResult> ResolveTokenAsync(
         string token,
         CancellationToken cancellationToken,
         bool extend = true)
     {
-        var tokenHash = TokenGenerator.HashToken(token);
+        return ResolveTokenHashAsync(TokenGenerator.HashToken(token), cancellationToken, extend);
+    }
 
+    public async Task<AccountSessionAuthenticationResult> ResolveTokenHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken,
+        bool extend = true)
+    {
         // A cached session carries the end it had when it was cached and lives no longer than
         // the cache lifetime and that end, so a later end shows at the next resolve that reaches
         // PostgreSQL, and a revocation removes it through its tombstone.
@@ -419,25 +425,6 @@ internal sealed class SessionService(
             TokenGenerator.HashToken(token),
             new AccountSessionCacheEntry(accountId, username, sessionId, expiresAt),
             cancellationToken);
-    }
-
-    public static string? ReadBearerToken(HttpRequest request)
-    {
-        if (!request.Headers.TryGetValue("Authorization", out var values))
-        {
-            return null;
-        }
-
-        var header = values.ToString();
-        const string prefix = "Bearer ";
-
-        if (!header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var token = header[prefix.Length..].Trim();
-        return string.IsNullOrWhiteSpace(token) ? null : token;
     }
 
     private sealed record AccountSessionAuthenticationRow(

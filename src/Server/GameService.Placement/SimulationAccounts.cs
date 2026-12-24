@@ -173,21 +173,45 @@ internal sealed class SimulationAccounts(
     }
 
     // The facts as the copies have them, by account id.
-    public static async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+    public static Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
         NpgsqlConnection connection,
         Guid afterAccountId,
         int maximum,
+        CancellationToken cancellationToken)
+    {
+        return ReadFactsAsync(
+            connection,
+            "where account.account_id > @After order by account.account_id limit @Maximum",
+            new { After = afterAccountId, Maximum = maximum },
+            cancellationToken);
+    }
+
+    // The same of the given accounts, in no order and without those that have no copy.
+    public static Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        NpgsqlConnection connection,
+        IReadOnlyCollection<Guid> accountIds,
+        CancellationToken cancellationToken)
+    {
+        return ReadFactsAsync(
+            connection,
+            "where account.account_id = any(@AccountIds)",
+            new { AccountIds = accountIds.ToArray() },
+            cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        NpgsqlConnection connection,
+        string filterSql,
+        object parameters,
         CancellationToken cancellationToken)
     {
         var copies = await connection.QueryAsync<FactsRow>(new CommandDefinition(
             $"""
             select account.account_id as "AccountId", account.facts_revision as "FactsRevision", {Columns}
             from simulation_accounts account
-            where account.account_id > @After
-            order by account.account_id
-            limit @Maximum;
+            {filterSql};
             """,
-            new { After = afterAccountId, Maximum = maximum },
+            parameters,
             cancellationToken: cancellationToken));
         return copies
             .Select(copy => new AccountFacts(

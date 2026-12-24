@@ -12,13 +12,8 @@ public sealed record ShardGroup(
     IGroupItems Items,
     IGroupShards Shards)
 {
-    // The Shards of the group. The only group has no list: it answers for every id, also for one
-    // that does not exist.
-    public IReadOnlyCollection<string>? ShardIds { get; init; }
-
-    // How long a worker of the group can go on without it, so nobody plays there any more once the
-    // group has been gone for longer.
-    public required TimeSpan SessionLease { get; init; }
+    // Where players reach the group's GameService. Null while it is the address of the directory.
+    public string? PublicAddress { get; init; }
 }
 
 // The Shard Group that this service is. Exactly one instance is registered.
@@ -38,11 +33,6 @@ public sealed class ShardGroups
             throw new ArgumentException("The directory needs Shard Groups with an id each.", nameof(all));
         }
 
-        if (all.Count > 1 && all.Any(group => group.ShardIds is null))
-        {
-            throw new ArgumentException("Several Shard Groups need a list of their Shards each.", nameof(all));
-        }
-
         All = all;
     }
 
@@ -51,11 +41,6 @@ public sealed class ShardGroups
     public ShardGroup? Find(string groupId)
     {
         return All.FirstOrDefault(group => string.Equals(group.Id, groupId, StringComparison.Ordinal));
-    }
-
-    public ShardGroup? FindOfShard(string shardId)
-    {
-        return All.FirstOrDefault(group => group.ShardIds?.Contains(shardId, StringComparer.Ordinal) ?? true);
     }
 }
 

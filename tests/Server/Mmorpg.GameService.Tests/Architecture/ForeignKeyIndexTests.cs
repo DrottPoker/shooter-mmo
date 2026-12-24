@@ -63,6 +63,7 @@ public sealed class ForeignKeyIndexTests
         "simulation_join_tickets(account_session_id)",
         "simulation_join_tickets(play_id)",
         "simulation_plays(account_id)",
+        "simulation_plays(account_session_id)",
         "simulation_plays(character_id)",
         "item_destructions(source_operation_id)",
         "item_operation_changes(item_instance_id)"

@@ -74,6 +74,12 @@ namespace Mmorpg.Client.Core
 
         private IEnumerator ResolveServed(Outcome outcome, ClientContentReport installed, Action<long, long> progress)
         {
+            if (gameServiceBaseUrl.Length == 0)
+            {
+                outcome.Fail(ClientContentReport.UnavailableCode, "No Shard is known that could serve the content.");
+                yield break;
+            }
+
             if (!TryCreateHttpUrl(gameServiceBaseUrl + ManifestPath, out var manifestUrl))
             {
                 outcome.Fail(ClientContentReport.UnavailableCode, "The GameService base URL '" + gameServiceBaseUrl + "' is not an http or https URL.");

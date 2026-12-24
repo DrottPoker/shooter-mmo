@@ -31,7 +31,7 @@ namespace Mmorpg.Client.Ui
         private ApiClient apiClient;
         private WorldJoin worldJoin;
         private ShardLoadingScreen loading;
-        private Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refreshContent;
+        private Func<ShardResponse, Action<long, long>, Action<ApiError>, IEnumerator> refreshContent;
         private ClientSession clientSession;
         private ClientSessionRecovery recovery;
         private WorldExit worldExit;
@@ -376,7 +376,7 @@ namespace Mmorpg.Client.Ui
         private IEnumerator RefreshContent(Action<ApiError> complete)
         {
             loading.SetStage(texts.Get("ui/login/checking-content"));
-            yield return refreshContent(state.SelectedShard.worldId, ShowDownload, complete);
+            yield return refreshContent(state.SelectedShard, ShowDownload, complete);
             loading.SetStage(texts.TryGet("ui/characters/checking-versions", out var checking)
                 ? checking : texts.Get("ui/login/checking-content"));
         }

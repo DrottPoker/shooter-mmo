@@ -43,7 +43,7 @@ internal static class StackStressFixtureEndpoints
                         cancellationToken);
                     return result.ToHttpResult();
                 })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .WithMetadata(new SensitiveResponseAttribute());
 
         app.MapPost(
@@ -69,7 +69,7 @@ internal static class StackStressFixtureEndpoints
                         cancellationToken);
                     return result.ToHttpResult();
                 })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .WithMetadata(new SensitiveResponseAttribute());
 
         app.MapPost(
@@ -92,7 +92,7 @@ internal static class StackStressFixtureEndpoints
                         cancellationToken);
                     return result.ToHttpResult();
                 })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .WithMetadata(new SensitiveResponseAttribute());
 
         return app;

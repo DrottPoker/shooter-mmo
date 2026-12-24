@@ -30,6 +30,9 @@ public sealed record CharacterPreview(
 // What the directory asks a group about characters. Exactly one implementation is registered.
 public interface IGroupCharacters
 {
+    // What character creation offers, from the appearance content that PrepareAsync checks with.
+    Task<CharacterAppearanceCatalogResponse> ReadAppearancesAsync(CancellationToken cancellationToken);
+
     // Checks the requested look against the appearance content, fills in what the request left out
     // from the default look, and says what a character starts with. Changes nothing.
     Task<NewCharacterAnswer> PrepareAsync(

@@ -9,13 +9,14 @@ using Object = UnityEngine.Object;
 namespace Mmorpg.Client.Tests.PlayMode
 {
     // The client resolves its content once when Play Mode starts, and creates its controllers
-    // and composes scenes only after that. Without a GameService the manifest request fails
+    // and composes scenes only after that. Without a service the request for the Shard list fails
     // within its short limit, so the wait is short. Tests reach the running client's session
     // here, to sign in and select as the entry screens do.
     internal static class PlayModeClient
     {
-        // The whole content check ends within 20 seconds; the rest is headroom for a slow frame.
-        private const float ContentWaitSeconds = 30f;
+        // The Shard list takes at most 10 seconds and the whole content check 20; the rest is
+        // headroom for a slow frame.
+        private const float ContentWaitSeconds = 40f;
 
         // The session of the running client, which its bootstrap creates when Play Mode starts.
         public static ClientSession Session

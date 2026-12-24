@@ -581,7 +581,7 @@ public sealed class AuthSimulationFlowIntegrationTests
         }]);
         var playService = ActivatorUtilities.CreateInstance<PlayService>(
             context.Services,
-            groups,
+            ActivatorUtilities.CreateInstance<ShardGroupReports>(context.Services, groups),
             ActivatorUtilities.CreateInstance<AccountPlays>(context.Services, groups));
         var botPlacement = await context.Services
             .GetRequiredService<DevelopmentSimulationBotPlacementService>()

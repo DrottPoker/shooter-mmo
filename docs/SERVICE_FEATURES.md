@@ -126,7 +126,7 @@ share a window.
 | --- | --- | --- | --- |
 | `POST /api/accounts/register`, `POST /api/accounts/login` | Anonymous | Once per client start, and again after a mistyped password | `register` and `login`: `RateLimiting:Authentication`, 5 per 60 s per client address, each route in a window of its own, also in Redis across processes as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
 | `GET /api/content` and the two content file routes | Anonymous | The manifest at startup and World entry, plus files missing from the build or cache | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
-| `GET /api/shards`, `GET /` | Anonymous: the client's Shard list and the root redirect | The Shard list when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for the two routes |
+| `GET /api/shards`, `GET /` | Anonymous: the client's Shard list and the root redirect | The Shard list when the client starts and when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for the two routes |
 | `GET /health/live`, `GET /health/ready` | The health checks of a proxy or an orchestrator | A health check every few seconds | None: a prober that is answered `429` is taken for a service that is down, and the routes answer from the stop signal on. Readiness shares one dependency check among the callers that ask within a second, so asking as often as possible costs one check a second, and it lists Redis only while something uses it, as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
 | `POST /api/social/tickets`, `POST /api/shards/{shardId}/join`, `POST /api/characters`, `POST /api/accounts/logout`, `DELETE /api/accounts/sessions/{sessionId}`, and the four offline `item-operations` routes | Account session | Once per social connection, join, new character, logout, revoke or item move, with a few retries | `account-action`: `RateLimiting:AccountActions`, 20 per 60 s per account, each route in a window of its own |
 | `GET /api/accounts/me`, `GET /api/accounts/session`, `GET /api/characters`, `GET /api/character-appearance`, and the character's `item-state`, `bank`, `recovery`, and `quests` | Account session | A few at login and character select, and when a window opens | `account-read`: `RateLimiting:AccountReads`, 300 per 60 s per account, one window for these routes |
@@ -135,7 +135,11 @@ share a window.
 | The development bot ticket and stack stress fixture routes | Development tools with their own secret | Hundreds at once for a bot population | None: they exist only in Development and answer only loopback callers |
 
 The account limits run after authentication and authorization, so a request
-without a valid session is refused with `401` before it counts. There is no
+without a valid session is refused with `401` before it counts. The routes of the
+character's items, bank, Recovery and quests belong to its Shard Group, which
+checks the login as [The Login Of A Request To A
+Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group) describes, and
+answer `503` when it cannot be checked. There is no
 route that deletes a character.
 
 ## Behind A Proxy
@@ -800,10 +804,13 @@ What may start and migrate beside a running process is in
 
 ## Shard Discovery And Placement
 
-`GET /api/shards` derives status from fresh, online, actively assigned workers.
-It aggregates active players and maximum capacity. A shard is online only when
+The status of a Shard comes from fresh, online, actively assigned workers. It
+aggregates active players and maximum capacity. A shard is online only when
 at least one assigned worker is fresh and has free capacity. The unique
 assignment constraint means that aggregate contains at most one worker.
+`GET /api/shards` answers with what each Shard Group last reported, up to 5
+seconds old, and with where the client reaches the group, as
+[The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) describes.
 
 Join placement:
 

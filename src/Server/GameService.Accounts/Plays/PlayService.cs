@@ -16,7 +16,7 @@ namespace Mmorpg.GameService.Accounts.Plays;
 // the account, or within about a minute by the sweep.
 internal sealed class PlayService(
     NpgsqlDataSource dataSource,
-    ShardGroups groups,
+    ShardGroupReports shards,
     AccountPlays plays,
     CharacterMoves moves)
 {
@@ -53,6 +53,7 @@ internal sealed class PlayService(
     private static readonly string AdmissionSql = $"""
         select {AccountFactsSql.Columns},
                account_session.id is not null as "LoginExists",
+               account_session.token_hash as "LoginTokenHash",
                account_session.expires_at > now() as "LoginLasts",
                account_session.revoked_at is not null as "LoginRevoked",
                account_session.revocation_reason as "RevocationReason",
@@ -94,7 +95,7 @@ internal sealed class PlayService(
         }
 
         var normalizedShardId = shardId.Trim();
-        if (groups.FindOfShard(normalizedShardId) is not { } group)
+        if (await shards.FindGroupAsync(normalizedShardId, cancellationToken) is not { } group)
         {
             return ServiceResult<JoinShardResponse>.NotFound("shard_not_found", "Shard was not found.");
         }
@@ -146,7 +147,7 @@ internal sealed class PlayService(
                     // The ticket may exist, so the play stays open.
                     return Unavailable();
                 case JoinOutcome.Issued:
-                    return answer.Result!;
+                    return Reachable(answer.Result!.Value!, group);
                 case JoinOutcome.Refused:
                     if (hasReservation)
                     {
@@ -177,6 +178,15 @@ internal sealed class PlayService(
         }
 
         return Unavailable();
+    }
+
+    // The ticket with the address of the group, which the directory alone decides.
+    private static ServiceResult<JoinShardResponse> Reachable(JoinShardResponse ticket, ShardGroup group)
+    {
+        return ServiceResult<JoinShardResponse>.Ok(ticket with
+        {
+            Shard = ticket.Shard with { GameServiceAddress = group.PublicAddress }
+        });
     }
 
     // Null when the group did not answer.
@@ -258,7 +268,14 @@ internal sealed class PlayService(
         {
             await transaction.CommitAsync(cancellationToken);
             return JoinStep.Ask(new JoinOrder(
-                play, 1, admitted.ToFacts(), account.SessionId, LoginPastItsEnd: false, request, admitted.MayHaveToMove == true));
+                play,
+                1,
+                admitted.ToFacts(),
+                account.SessionId,
+                admitted.LoginTokenHash!,
+                LoginPastItsEnd: false,
+                request,
+                admitted.MayHaveToMove == true));
         }
 
         // The same character on the same Shard goes on with its play: a reconnect, or a join whose
@@ -300,6 +317,7 @@ internal sealed class PlayService(
             attempt,
             admitted.ToFacts(),
             account.SessionId,
+            admitted.LoginTokenHash!,
             admitted.LoginLasts != true,
             request,
             admitted.MayHaveToMove == true));
@@ -414,6 +432,8 @@ internal sealed class PlayService(
     private sealed class AdmissionRow : AccountFactsRow
     {
         public bool LoginExists { get; init; }
+
+        public string? LoginTokenHash { get; init; }
 
         public bool? LoginLasts { get; init; }
 

@@ -20,8 +20,20 @@ internal sealed class CharacterService(
     CharacterPreviews previews,
     ILogger<CharacterService> logger)
 {
+    private const string NoGroupMessage = "No Shard answers right now. Try again in a moment.";
+
     // How long character select waits for a home before it shows the last preview from there.
     public static readonly TimeSpan PreviewTime = TimeSpan.FromSeconds(2);
+
+    // What character creation offers, from a group that also checks the look that comes of it.
+    public async Task<ServiceResult<CharacterAppearanceCatalogResponse>> ReadAppearancesAsync(
+        CancellationToken cancellationToken)
+    {
+        return await AskAnyGroupAsync(group => group.Characters.ReadAppearancesAsync(cancellationToken)) is { } offered
+            ? ServiceResult<CharacterAppearanceCatalogResponse>.Ok(offered)
+            : ServiceResult<CharacterAppearanceCatalogResponse>.ServiceUnavailable(
+                PlayService.ShardGroupUnavailableCode, NoGroupMessage);
+    }
 
     // Each home answers for its own characters, so the list is right also while they change. A
     // character without a home, and one whose home does not answer, show their last preview.
@@ -89,17 +101,15 @@ internal sealed class CharacterService(
             return ServiceResult<CharacterResponse>.BadRequest("invalid_character_name", nameError);
         }
 
-        var start = await PrepareAsync(
-            request.Appearance?.BodyModel,
-            request.Appearance?.Choices?
-                .Select(choice => new CharacterLookChoice(choice?.Kind ?? "", choice?.Slot ?? "", choice?.Option ?? ""))
-                .ToArray(),
-            cancellationToken);
+        var choices = request.Appearance?.Choices?
+            .Select(choice => new CharacterLookChoice(choice?.Kind ?? "", choice?.Slot ?? "", choice?.Option ?? ""))
+            .ToArray();
+        var start = await AskAnyGroupAsync(
+            group => group.Characters.PrepareAsync(request.Appearance?.BodyModel, choices, cancellationToken));
         if (start is null)
         {
             return ServiceResult<CharacterResponse>.ServiceUnavailable(
-                PlayService.ShardGroupUnavailableCode,
-                "No Shard answers right now. Try again in a moment.");
+                PlayService.ShardGroupUnavailableCode, NoGroupMessage);
         }
 
         if (start.Error is { } lookError)
@@ -120,20 +130,18 @@ internal sealed class CharacterService(
     }
 
     // Asks one group after the other, since any of them knows the looks. Null when none answers.
-    private async Task<NewCharacterAnswer?> PrepareAsync(
-        string? bodyModel,
-        IReadOnlyList<CharacterLookChoice>? choices,
-        CancellationToken cancellationToken)
+    private async Task<TAnswer?> AskAnyGroupAsync<TAnswer>(Func<ShardGroup, Task<TAnswer>> askAsync)
+        where TAnswer : class
     {
         foreach (var group in groups.All)
         {
             try
             {
-                return await group.Characters.PrepareAsync(bodyModel, choices, cancellationToken);
+                return await askAsync(group);
             }
             catch (ShardGroupUnavailableException exception)
             {
-                logger.LogWarning(exception, "Shard Group {GroupId} did not check the look of a new character.", group.Id);
+                logger.LogWarning(exception, "Shard Group {GroupId} did not answer about the looks of characters.", group.Id);
             }
         }
 

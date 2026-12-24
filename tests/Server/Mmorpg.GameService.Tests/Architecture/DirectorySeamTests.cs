@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
@@ -55,7 +56,9 @@ public sealed partial class DirectorySeamTests
         "DELETE /api/accounts/sessions/{sessionId:guid}",
         "GET /api/accounts/me",
         "GET /api/accounts/session",
+        "GET /api/character-appearance",
         "GET /api/characters/",
+        "GET /api/shards",
         "POST /api/accounts/login",
         "POST /api/accounts/logout",
         "POST /api/accounts/register",
@@ -344,6 +347,21 @@ public sealed partial class DirectorySeamTests
             .Where(route => route.Side == side)
             .Select(route => route.Name)
             .Order(StringComparer.Ordinal);
+    }
+
+    // The directory knows a login and a group has to ask it, so neither can use the other's check.
+    [Fact]
+    public async Task EveryRouteWithALoginUsesTheCheckOfItsOwnSide()
+    {
+        var checks = (await GameServiceRoutes.LoadAsync())
+            .SelectMany(route => route.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                .Select(authorize => (Side: SideOfHandler(route), authorize.Policy)))
+            .ToArray();
+
+        Assert.Contains((Group, AuthenticationConstants.GroupAccountSessionPolicy), checks);
+        Assert.Contains((Directory, AuthenticationConstants.AccountSessionPolicy), checks);
+        Assert.DoesNotContain((Group, AuthenticationConstants.AccountSessionPolicy), checks);
+        Assert.DoesNotContain((Directory, AuthenticationConstants.GroupAccountSessionPolicy), checks);
     }
 
     private static string? SideOfTable(string table)

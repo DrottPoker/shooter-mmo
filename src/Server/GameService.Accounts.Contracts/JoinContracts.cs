@@ -35,7 +35,12 @@ public sealed record ShardResponse(
     string RuleSet,
     bool IsOnline,
     int ActivePlayers,
-    int Capacity);
+    int Capacity)
+{
+    // Where the client reaches the Shard's group. Null means the address that it already uses. The
+    // directory fills it in.
+    public string? GameServiceAddress { get; init; }
+}
 
 public sealed record SimulationEndpointResponse(
     string WorkerId,

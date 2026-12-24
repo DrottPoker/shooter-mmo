@@ -34,6 +34,13 @@ internal static class CharacterEndpoints
             return result.ToHttpResult();
         }).RequireRateLimiting(AccountRateLimitPolicies.Action);
 
+        app.MapGet("/api/character-appearance", async (
+                CharacterService characterService,
+                CancellationToken cancellationToken) =>
+                (await characterService.ReadAppearancesAsync(cancellationToken)).ToHttpResult())
+            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireRateLimiting(AccountRateLimitPolicies.Read);
+
         return app;
     }
 }

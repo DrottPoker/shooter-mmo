@@ -145,8 +145,9 @@ Redis stays a cache. Each group and the directory have one of their own.
 
 What the directory owns is its own already, in tables that no statement of the
 game reads. Of the two copies, the preview exists: character select asks the homes
-and shows the copy of a home that does not answer. The Shard list comes with the
-process of step 5. Until then the client gets the list from the group.
+and shows the copy of a home that does not answer. The Shard list exists too:
+every group reports its Shards every 5 seconds, as
+[The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) describes.
 
 ### What Every Gameplay Operation Keeps
 
@@ -323,7 +324,10 @@ thrown out of the World by it, as today.
 
 A group checks the login of a direct client request, such as opening the bank at
 character select, with DirectoryService. It may reuse an answer for 10 seconds
-for a read, and never for a change.
+for a read, and never for a change. The group itself knows the login of a player
+who is in the World. **Implemented**, as
+[The Login Of A Request To A Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group)
+describes.
 
 The client learns the address of a character's group from DirectoryService and
 never builds it itself. All groups can stand behind one public name, with the

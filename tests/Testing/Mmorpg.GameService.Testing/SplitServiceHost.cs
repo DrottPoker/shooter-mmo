@@ -45,7 +45,7 @@ internal sealed class SplitServiceHost : IAsyncDisposable
         return StartAsync(
             services,
             groupIds,
-            [typeof(IAccountDirectory), typeof(IDirectoryNotes), typeof(IDirectoryPlays)],
+            [typeof(IAccountDirectory), typeof(IAccountLogins), typeof(IDirectoryNotes), typeof(IDirectoryPlays), typeof(IDirectoryShards)],
             endpoints => endpoints.MapDirectoryCalls());
     }
 

@@ -53,6 +53,11 @@ internal sealed class GroupClient(ServiceCaller caller)
         return caller.CallAsync(GroupCalls.ReadFacts, new IdPageRequest(afterAccountId, maximum), cancellationToken);
     }
 
+    public Task<CharacterAppearanceCatalogResponse> ReadAppearancesAsync(CancellationToken cancellationToken)
+    {
+        return caller.CallAsync(GroupCalls.ReadAppearances, Nothing.Value, cancellationToken);
+    }
+
     public Task<NewCharacterAnswer> PrepareAsync(
         string? bodyModel,
         IReadOnlyList<CharacterLookChoice>? choices,
