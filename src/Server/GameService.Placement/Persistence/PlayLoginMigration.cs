@@ -11,8 +11,5 @@ internal static class PlayLoginMigration
         alter table simulation_plays
             add column account_session_id uuid null,
             add column login_token_hash text null;
-
-        create index ix_simulation_plays_login on simulation_plays (login_token_hash)
-            where ended_at is null and login_token_hash is not null;
         """;
 }

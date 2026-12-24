@@ -25,6 +25,7 @@ public sealed class ClosedDirectoryTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync("waiting@example.com", "waiting_player", "Waiting Hero");
+        var reader = await context.RegisterPlayerAsync("reading@example.com", "reading_player", "Reading Hero");
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             EnvironmentName = Environments.Development
@@ -33,6 +34,7 @@ public sealed class ClosedDirectoryTests
         builder.ConfigureGameServiceHost(context.GameServiceConfiguration);
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         builder.Services.AddGameServiceForTests(context.DataSource, context.GameServiceConfiguration);
+        builder.Services.AddSingleton<TimeProvider>(new StoppedClock());
         await using var application = builder.Build();
         application.UseGameServicePipeline();
         application.MapGameService(context.GameServiceConfiguration);
@@ -42,6 +44,11 @@ public sealed class ClosedDirectoryTests
             new AuthenticationHeaderValue("Bearer", player.Registration.SessionToken);
         var databases = application.Services.GetRequiredService<ClosedDatabases>();
         Assert.Equal((HttpStatusCode.OK, null), await AnswerAsync(client.GetAsync("/api/characters")));
+        using var readingClient = GameServiceHostSettings.CreateClient(application);
+        readingClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", reader.Registration.SessionToken);
+        var readerItems = $"/api/characters/{reader.Character.Id}/item-state";
+        Assert.Equal((HttpStatusCode.OK, null), await AnswerAsync(readingClient.GetAsync(readerItems)));
 
         await databases.CloseAsync([ClosedDatabases.Directory], TestContext.Current.CancellationToken);
         var closed = (HttpStatusCode.ServiceUnavailable, ClosedDatabases.ClosedCode);
@@ -57,6 +64,11 @@ public sealed class ClosedDirectoryTests
         Assert.Equal(closed, await AnswerAsync(client.GetAsync($"/api/characters/{player.Character.Id}/item-state")));
         Assert.Equal(closed, await AnswerAsync(client.PostAsync(
             $"/api/characters/{player.Character.Id}/item-operations/merge", null)));
+
+        // It may use the answer from a moment ago for a read, and never for a change.
+        Assert.Equal((HttpStatusCode.OK, null), await AnswerAsync(readingClient.GetAsync(readerItems)));
+        Assert.Equal(closed, await AnswerAsync(readingClient.PostAsync(
+            $"/api/characters/{reader.Character.Id}/item-operations/merge", null)));
 
         await databases.OpenAsync(
             await databases.ReadAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
@@ -86,6 +98,12 @@ public sealed class ClosedDirectoryTests
         await databases.OpenAsync(
             await databases.ReadAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         Assert.Equal(0, await ChatCommandLine.TryRunAsync(context.Services, mute));
+    }
+
+    // No answer grows old, however slow the test runs.
+    private sealed class StoppedClock : TimeProvider
+    {
+        public override long GetTimestamp() => 0;
     }
 
     private static async Task<(HttpStatusCode Status, string? Code)> AnswerAsync(Task<HttpResponseMessage> request)

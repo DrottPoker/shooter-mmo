@@ -583,8 +583,10 @@ in [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agree
 
 A Shard Group serves the content, so the client reads the Shard list first and
 asks the group of the first Shard that is online, or of the first one when none
-is. Enter World asks the group of the chosen Shard. Without a Shard list the
-client starts with its bundled content.
+is. Enter World asks the group of the chosen Shard. At start the client waits
+at most 3 seconds for the list, as for the manifest after it. Without a list it asks
+the address of its own configuration, and it starts with its bundled content when
+that has none.
 [The Address Of A Shard's Group](#the-address-of-a-shards-group) says where that
 is.
 

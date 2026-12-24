@@ -808,8 +808,9 @@ The status of a Shard comes from fresh, online, actively assigned workers. It
 aggregates active players and maximum capacity. A shard is online only when
 at least one assigned worker is fresh and has free capacity. The unique
 assignment constraint means that aggregate contains at most one worker.
-`GET /api/shards` answers with what each Shard Group last reported, up to 5
-seconds old, and with where the client reaches the group, as
+`GET /api/shards` answers with what each Shard Group last reported, normally up to
+5 seconds old, and with where the client reaches the group. A group that stops
+reporting shows its last status for 15 seconds and is offline after that, as
 [The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) describes.
 
 Join placement:

@@ -302,13 +302,15 @@ namespace Mmorpg.Client.App
             var requests = BundledContentRequests(config);
             ShowContentCheck(requests);
 
-            // The groups serve the content, so the Shard list comes first.
+            // The groups serve the content, so the Shard list comes first. A server that does not
+            // answer holds the start up no longer than the manifest may.
             ShardResponse[] shards = null;
             var configuredAddress = clientSession.Settings.GameServiceBaseUrl;
             yield return apiClient.GetShards(
                 configuredAddress,
                 value => shards = value,
-                error => ClientLog.Warning(ClientLogCategory.Client, "The Shard list could not be read: " + error.Message));
+                error => ClientLog.Warning(ClientLogCategory.Client, "The Shard list could not be read: " + error.Message),
+                ClientContentResolver.ManifestTimeoutSeconds);
 
             contentTransport = new UnityWebContentTransport();
             var resolver = CreateResolver(ShardGroupAddress.ForContent(shards, configuredAddress), requests);
