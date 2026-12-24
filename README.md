@@ -19,7 +19,8 @@ and what is planned.
    ./tools/LocalStack.ps1
    ```
 
-   Wait for GameService, both SimulationWorkers and SocialService to be ready.
+   Wait for DirectoryService, GameService, both SimulationWorkers and SocialService to be
+   ready.
 3. Open `src/Client` in Unity, open `Assets/Scenes/LoginMenu.unity` and enter
    Play Mode. Create an account and a character, select `Local Shard 1` and
    click `Enter World`. A new character should appear in town in
@@ -32,15 +33,16 @@ shutdown and social maintenance. If startup fails, see
 ## How It Fits Together
 
 [System Context](docs/PROJECT_ARCHITECTURE.md#system-context) shows how the
-client connects to the three services. [Canonical Terminology](docs/PROJECT_ARCHITECTURE.md#canonical-terminology)
-explains the difference between a World, a Shard and a SimulationWorker.
+client connects to the services. [Canonical
+Terminology](docs/PROJECT_ARCHITECTURE.md#canonical-terminology) explains the
+difference between a World, a Shard and a SimulationWorker.
 
 ## Repository Layout
 
 | Path | Contents |
 | --- | --- |
 | [src/Client](src/Client) | Unity project, builds and tests. See [Unity Client Architecture](docs/UNITY_CLIENT_ARCHITECTURE.md). |
-| [src/Server](src/Server) | GameService and its [modules](docs/GAME_SERVICE_MODULES.md#modules), SimulationWorker, SocialService and shared server libraries. |
+| [src/Server](src/Server) | DirectoryService, GameService and their [modules](docs/GAME_SERVICE_MODULES.md#modules), SimulationWorker, SocialService and shared server libraries. |
 | [src/Shared](src/Shared) | Unity packages for the [realtime protocol](docs/REALTIME_PROTOCOL.md), movement simulation and WorldData, plus their .NET projects. |
 | [content](content/README.md) | Authored game data and text tables. |
 | [art](art) | Blender sources and review records. See [Art Pipeline](docs/ART_PIPELINE.md) and [tiling World textures](docs/ART_PIPELINE.md#tiling-world-textures). |

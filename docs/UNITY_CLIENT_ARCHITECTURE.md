@@ -1,7 +1,7 @@
 # Unity Client Architecture
 
 The Unity client in `src/Client` presents the World and predicts local
-movement. It connects to GameService over HTTP, SocialService over
+movement. It connects to DirectoryService and GameService over HTTP, SocialService over
 WebSocket and SimulationWorker over UDP. The [services](PROJECT_ARCHITECTURE.md#repository-boundaries)
 own authoritative state.
 
@@ -101,7 +101,7 @@ largest, is split by area:
 | `Editor/Cloth` | Cloth measurement, the stress motions, and the cloth fixtures for the art pipeline's checks |
 | `Editor/Wardrobe` | The Wardrobe window and its preview |
 | `Editor/Build` | The player build: `ClientPlayerBuild`, the build method of `tools/Build-Client.ps1`, `ClientBuildKindSettings`, the player settings of each build kind, and `ClientBuildFile`, which bakes the environment and the build stamp into every player build |
-| `Editor/DevelopmentTools` | The Inventory Item Grants window and its process runner, the GameService Address Override window, and the Ignore Bundled Content and Pseudo Locale switches |
+| `Editor/DevelopmentTools` | The Inventory Item Grants window and its process runner, the DirectoryService Address Override window, and the Ignore Bundled Content and Pseudo Locale switches |
 | `Editor/DevelopmentWorlds` | The development World builders and, in `Rooms`, the underground room maps, their layout, the water that a map gives a room, `UndergroundRoomWater`, and `UndergroundRoomBuilder`, which builds the rooms, their water with the World Builder's waterfall code, and their entrances; see [Development Worlds](DEVELOPMENT_WORLDS.md) |
 | `Editor/WorldBuilder` | The [World Builder](DEVELOPMENT_WORLDS.md#world-builder). `WorldBuilderPlacement` connects the palette and Scene view to `WorldBuilderCreate` and `WorldBuilderSpawns`. `WorldBuilder` rebuilds and validates scenes on edits, discard and bake. `TerrainCarver` applies terrain strokes before water beds and keeps the original samples in a hidden part of the terrain asset |
 | `Editor/Water` | `WaterAssets`, which writes the water's textures and materials, and the water of the World Builder: the builders of the lake, river, sea, and waterfall meshes, the beds the water carves, the editors of their shapes, and the water validation. The underground room builder uses the waterfall's column, spray, and churn from here for a room's waterfall |
@@ -133,7 +133,7 @@ goes there too:
 | `World Collision > Bake Open Scene`, `Bake World Scenes` | Bakes World collision | [Rebuild And Bake Workflow](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow) |
 | `Development Worlds > Rebuild Development World 1 Environment`, `Rebuild Development World 2 Environment` | Rebuilds a development World scene | [Rebuild And Bake Workflow](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow) |
 | `Inventory Item Grants` | Development items, currency, and corpses for offline characters | [Development Item Tools](#development-item-tools) |
-| `GameService Address Override` | Points Play Mode at another GameService than the local environment's | [Another GameService For Development](LOCAL_DEVELOPMENT.md#another-gameservice-for-development) |
+| `DirectoryService Address Override` | Points Play Mode at another DirectoryService than the local environment's | [Another DirectoryService For Development](LOCAL_DEVELOPMENT.md#another-directoryservice-for-development) |
 | `Item Catalog` | Edits item definitions and vendor profiles | [Unity Editor Workflow](../content/items/README.md#unity-editor-workflow) |
 | `Content > Actor Studio`, `Content > Spawn Authoring` | Edits actors and their spawns | [Unity Content Tools](../content/README.md#unity-content-tools) |
 | `Content > Quest Studio` | Edits quests and quest chains | [Quest Studio](../content/README.md#quest-studio) |
@@ -528,7 +528,7 @@ a `Find` call. PlayMode tests wait for `IsContentReady` with
 `PlayModeClient.WaitForContent` before they load a scene. They reach the running
 client's session through `ClientBootstrap.Session`, to sign in and select as the
 entry screens do, and `PlayModeClient.UseGameService` points it at another
-GameService, such as an unreachable one, through an internal method of
+DirectoryService, such as an unreachable one, through an internal method of
 `ClientSession` that only the test assemblies see.
 
 `ClientBootstrap` is the only composition root, and no runtime assembly
@@ -661,8 +661,8 @@ try again. A reconnect still owns a World and never changes its content.
 A stale reconnect returns to CharacterSelect with a notice. Enter World then
 runs the same update path. No catalog changes during combat or trade.
 
-Trust: the manifest comes from the configured GameService like every API
-answer, and a file is trusted because its content hashes to the revision the
+Trust: the manifest comes from the address that the configured DirectoryService names, like
+every API answer of a group, and a file is trusted because its content hashes to the revision the
 manifest names. The catalogs feed prediction and UI only; the servers stay the
 authority for every rule.
 
@@ -715,13 +715,13 @@ URP draws with its pink error shader; only the Editor hides that.
 
 SimulationWorker host, runtime, and UDP port come from GameService's short-lived
 shard placement response. They are not part of the public shard list and are not
-duplicated in client configuration. The GameService address is not part of the
+duplicated in client configuration. The address of DirectoryService is not part of the
 configuration either: the environment owns it.
 
 ### The Address Of A Shard's Group
 
-The client is configured with one address, where it logs in, reads the
-characters and the Shard list, and asks for a ticket. Items, bank, Recovery,
+The client is configured with one address, that of DirectoryService, where it logs in,
+reads the characters and the Shard list, and asks for a ticket. Items, bank, Recovery,
 quests and content belong to a Shard Group, and the server names the group's
 address for each Shard, as
 [The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) describes. The client
@@ -734,8 +734,8 @@ and the quest controllers use.
 ### Environment And Build Stamp
 
 An environment is a checked-in file of `src/Client/Environments`, such as
-`local.json`, with its `name` and its `gameServiceBaseUrl`, the one place that
-names where a client connects; how to add one is in
+`local.json`, with its `name` and its `directoryServiceBaseUrl`, the address of
+DirectoryService and the one place that names where a client connects; how to add one is in
 [Environments](LOCAL_DEVELOPMENT.md#environments). `ClientEnvironment` reads
 and checks it: the name is lowercase letters, digits, and hyphens and equals
 the file name, and the address is an absolute http or https URL without user
@@ -769,16 +769,16 @@ has none, because it runs the code of its own project.
   environment `missing`, whose address never resolves, so every request fails
   with an error that names it.
 
-`ClientAddressOverride` decides the development override of the GameService
-address once at start: a development player takes `-gameServiceBaseUrl <url>`
+`ClientAddressOverride` decides the development override of that
+address once at start: a development player takes `-directoryServiceBaseUrl <url>`
 from its command line, the Editor takes the PlayerPrefs key that `MMORPG >
-Tools > GameService Address Override` sets, and a release build ignores both
+Tools > DirectoryService Address Override` sets, and a release build ignores both
 and logs that it did. An override that is no absolute http or https URL is
 ignored with a warning.
 
 `ClientSettings` carries all of it, read once: `Environment`, `Build`,
-`GameServiceOverride`, and `GameServiceBaseUrl`, the override or else the
-environment's address, which every request uses. The bootstrap logs the
+`DirectoryServiceOverride`, and `DirectoryServiceBaseUrl`, the override or else the
+environment's address, which every request to DirectoryService uses. The bootstrap logs the
 environment, the stamp, and the address at start. The login screen's footer
 shows the environment and the stamp, the protocol version and simulation
 revision of a development or release build included, from the `ui` texts
@@ -796,7 +796,7 @@ and the build kinds.
 release build:
 
 - creates no F3 Admin menu at all, so it also offers no `Teleport here`;
-- ignores the override of the GameService address;
+- ignores the override of the address;
 - fills in no development login, and offers neither the switch that records
   the client measurements nor `Ignore Bundled Content`, through
   `Debug.isDebugBuild`, which is false in exactly the release builds.
@@ -842,7 +842,7 @@ F2 Debug menu, which show messages.
   English diagnostic to the log, and shows the unlisted text with the code for
   a code that has no text. The inventory, corpse, quest, world interaction,
   and gathering states store that text, never a diagnostic, and a request
-  that GameService refused shows the text of the code in its problem details.
+  that a service refused shows the text of the code in its problem details.
 - A failure that the client finds itself follows the same rule: it has a
   stable code and an English diagnostic, the player reads the text of the
   code, and the diagnostic goes to the log and never to the screen. A request
@@ -858,7 +858,7 @@ F2 Debug menu, which show messages.
   format than the build reads is `client_update_required`.
   `ClientMessages.Text(texts, ApiError)` and
   `AccountEntryPresentation.ErrorText` resolve every kind of failure by its
-  code, except that the login and character screens name the GameService
+  code, except that the login and character screens name the configured
   address for a request that never reached it. The creators of
   `InventoryClientError`, `CorpseClientError`, and `QuestClientState.SetFailed`
   pass the text of the code; an error without a text shows the text of its
@@ -936,7 +936,7 @@ It survives a sign-out. The session itself has four groups of facts.
 
 | Facts | Members | Transitions and their owners |
 | --- | --- | --- |
-| Client settings | `Settings`, a `ClientSettings` with the environment, the build stamp, the GameService base URL and its override, the request and realtime timeouts, the interval of the account-session check, and the reconnect window | None: the bootstrap reads them once at start, as [Environment And Build Stamp](#environment-and-build-stamp) describes |
+| Client settings | `Settings`, a `ClientSettings` with the environment, the build stamp, the address of DirectoryService and its override, the request and realtime timeouts, the interval of the account-session check, and the reconnect window | None: the bootstrap reads them once at start, as [Environment And Build Stamp](#environment-and-build-stamp) describes |
 | Account sign-in | `Auth`, `SessionToken`, `IsAuthenticated` | `SignIn`, by `LoginMenuPanel` after a login or registration. `SignOut`, by `CharacterSelectPanel` on Log Out and when it finds no account session, and by `ClientSessionRecovery` |
 | Selection | `SelectedCharacter`, `SelectedShard` | `Select`, by `CharacterSelectPanel` whenever its state changes, and with the shard of the join ticket |
 | World | `ActiveSimulationSession`, the simulation session of the World the client is in | `EnterWorld`, by `CharacterSelectPanel` after the worker accepted the join, and by `WorldReconnect` after a join restored a lost connection. `LeaveWorld`, by `WorldExit` |
@@ -1019,7 +1019,7 @@ Idle -> WaitingForTimeout or Pausing -> RequestingTicket -> Joining -> Idle
 - **Pausing.** The first attempt starts at the realtime timeout, or on the
   next tick if it already passed. Later attempts wait 1 s (`PauseSeconds`)
   after the last failure.
-- **RequestingTicket.** One attempt at a time asks GameService for a join
+- **RequestingTicket.** One attempt at a time asks DirectoryService for a join
   ticket for the lost session's character and shard, through `WorldJoin` on the
   bootstrap's `ApiClient`.
 - **Joining.** The ticket must name the same World, worker and runtime.
@@ -1131,7 +1131,7 @@ client, so the text goes at zero and nothing more is assumed; it never blocks
 correlation id, and the answer's `Retry-After` in seconds, 0 without one. The
 code is the server's, or the client's own for a request that got no usable
 answer; the message is the diagnostic for the log, and panels display the text
-of the code. A login or registration may wait up to 10 seconds in GameService's
+of the code. A login or registration may wait up to 10 seconds in DirectoryService's
 password hashing queue, so its timeout is the request timeout plus
 `ApiClient.AuthenticationQueueSeconds`, 10 seconds. Array
 responses are validated through `JsonArrayUtility` before they reach UI state.
@@ -1373,8 +1373,8 @@ If another client logs into the same account, SimulationWorker can send
 `account_session_replaced` over the reliable control path. The session ends
 and stops its transport, and `WorldExit` hands the end to
 `ClientSessionRecovery`, which signs the client session out, logs an `[AUTH]`
-error, and loads LoginMenu, whose card says why. The periodic GameService
-validation provides the same recovery when the displaced client is not
+error, and loads LoginMenu, whose card says why. The periodic session check at
+DirectoryService provides the same recovery when the displaced client is not
 connected to a shard.
 
 ### A Disconnect With Its Reason
@@ -1708,7 +1708,7 @@ of the listed characters, so one entry serves every account.
 `LoginMenuPanel` shows a card with a `Log In` and a `Create Account` page, runs
 registration or login, and loads CharacterSelect after successful
 authentication. `Log In` sends the login field as the `login` of
-`POST /api/accounts/login`, which GameService matches against the email and the
+`POST /api/accounts/login`, which DirectoryService matches against the email and the
 username. Only the Editor and development builds, `Debug.isDebugBuild`, fill in
 the local development account. A failed request puts the caret back in the
 password field once the form is enabled again. When the served content is in a
@@ -1717,11 +1717,11 @@ newer format than the build reads, the card shows the text of
 it the card shows the exit notice, why the client returned here, such as the
 text of `account_session_replaced`, as
 [Entry Screen Notices](#entry-screen-notices) describes. The footer shows the
-GameService connection, the environment and the build, and a warning while the
-GameService address is overridden, as
+connection to DirectoryService, the environment and the build, and a warning while the
+address is overridden, as
 [Environment And Build Stamp](#environment-and-build-stamp) describes.
 
-A login or registration that GameService refuses with `503 auth_busy`, because
+A login or registration that DirectoryService refuses with `503 auth_busy`, because
 its [password hashing lane](SERVICE_FEATURES.md#password-hashing-lane) is
 full, is waited out and sent again by itself. `AuthBusyRetry` of the API
 assembly holds the rule: the wait is the answer's `Retry-After`, at least 1
@@ -1763,7 +1763,7 @@ character that left stands, the enter page counts its seconds down from
 `ClientNotices`: on that character's page that Enter World takes its body over,
 and on another character's page that the account can enter another character
 once the body is gone. The text goes at zero, and it never disables
-`Enter World`; GameService refuses another character with
+`Enter World`; the join of another character is refused with
 `account_character_already_active`, whose text the status line shows.
 
 ### World Scenes
@@ -2024,11 +2024,11 @@ join, leave, or authentication requests.
 ## Unauthorized Recovery
 
 `ClientSessionRecovery` owns the forced sign-out. The bootstrap creates one and
-passes it to every component that reads GameService: the inventory and quest
+passes it to every component that sends the session token: the inventory and quest
 controllers, `CharacterSelectPanel`, the social client's ticket request, and its
 own account-session check. The worker ends the World connection and
 SocialService the social one when the account session ends, so the check,
-`AccountSessionCheck`, asks GameService only after neither has been alive for a
+`AccountSessionCheck`, asks DirectoryService only after neither has been alive for a
 whole session validation interval, and once per interval after that. On HTTP
 401 it:
 
@@ -2040,12 +2040,12 @@ whole session validation interval, and once per interval after that. On HTTP
    with stale data.
 
 The stable `account_session_replaced` code identifies a login from another
-client, from GameService as a 401 or from the worker as the reason it closed
+client, from either service as a 401 or from the worker as the reason it closed
 the connection, which `WorldExit` hands over. Recovery writes a specific
 temporary Unity Console message rather than presenting it as an ordinary expired
 session.
 
-The `Log Out` action on CharacterSelect first asks GameService to revoke the
+The `Log Out` action on CharacterSelect first asks DirectoryService to revoke the
 active account session, then clears local state. The game menu's `Logout` only
 leaves the World through `WorldExit`.
 
@@ -5035,7 +5035,7 @@ builds the executable once and restarts it for each population.
 
 The [client benchmark tasks](BENCHMARK.md#client-tasks) start the same player
 with the role `Crowd` in `MMORPG_BENCHMARK_ROLE`. The role moves the player
-from the development GameService to the loopback gateway of the disposable
+from the development DirectoryService to the loopback gateway of the disposable
 stack. The runner also waits for the number of Mobs in `MMORPG_CROWD_MOBS`
 and keeps the fewest that were shown.
 
@@ -6184,7 +6184,7 @@ every stop.
 ## Social Client
 
 `ClientBootstrap` owns `SocialClient` across scenes. Sign-in starts
-a separate ticket and WebSocket loop. A ticket that GameService refuses
+a separate ticket and WebSocket loop. A ticket that DirectoryService refuses
 because the account session ended signs the client out, as
 [Unauthorized Recovery](#unauthorized-recovery) describes. Sign-out cancels
 the loop and drops all rows. Character selection and World transitions ask for an early
@@ -7419,7 +7419,7 @@ namespace rule are in [Folder Layout](#folder-layout).
   running bootstrap or a real body: the bootstrap and its controllers, a World
   scene loaded through Addressables without a joined session, the inventory
   panel drawn from a committed snapshot, the LoginMenu and CharacterSelect
-  screens against an unreachable GameService, real bodies dying and closing
+  screens against an unreachable DirectoryService, real bodies dying and closing
   their eyes, using tools, and attacking, the world actor presentation applying
   the change of one actor to its view alone, and a World scene that keeps its
   player across a lost connection and the join that restores it, on the hub of a
@@ -7464,7 +7464,7 @@ namespace rule are in [Folder Layout](#folder-layout).
   there. Tests of other areas read the table through
   `RealtimeMessageTable.IsDropped` of a harness's hub. `WorldExitTests` and
   `WorldReconnectTests` run the ways out of a World and the reconnect on a
-  harness's hub, with `FakeJoinTickets` as GameService's ticket call and
+  harness's hub, with `FakeJoinTickets` as DirectoryService's ticket call and
   `TestRoutine` running the coroutines by hand, and `ReconnectRulesTests` pins
   the table of endings and attempt failures of
   [Restoring A Lost Connection](#restoring-a-lost-connection).
