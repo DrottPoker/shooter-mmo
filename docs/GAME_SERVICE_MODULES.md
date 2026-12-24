@@ -258,7 +258,8 @@ of plays, moves and the opening check already run over it.
   wrong address never reaches the wrong group.
 - **A group reaches only its own players.** The directory answers about an
   account when one of its characters lives in the group or has an open play
-  there, and a preview counts only for a character with that home. Anything else
+  there. A preview counts only for a character with that home, and a play that
+  the directory did not give to the group is taken only for one. Anything else
   that a group says changes nothing. `OwnShardGroup` holds the id of the group
   that the service is.
 - **An answer about several plays may leave some out**, because the group could
@@ -416,12 +417,12 @@ seconds, which the start of GameService checks. An open play also holds its logi
 past its end, so a login whose time ran out can still ask for its character but
 never makes an unfinished play last longer.
 
-**A play that the directory does not know** is taken over from the report. That
-is how a character gets one that a GameService from before the plays let into the
-World, and how a directory that went back in time hears of those who play. When
-the account has another open play, that one is settled first. If it is in the
-World too, the reported one is left behind, and while its group does not say how
-it stands, the report waits.
+**A play that the directory does not know** is taken over from the report when
+its character lives in the group. That is how a character gets one that a
+GameService from before the plays let into the World, and how a directory that
+went back in time hears of those who play. When the account has another open
+play, that one is settled first. If it is in the World too, the reported one is
+left behind, and while its group does not say how it stands, the report waits.
 
 `PlayIntegrationTests` runs the directory and two groups on a database each and
 joins them by a line that a test can cut: before a request arrives, and before

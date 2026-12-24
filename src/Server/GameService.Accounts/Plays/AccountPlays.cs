@@ -218,7 +218,9 @@ internal sealed class AccountPlays(
     }
 
     // Stores the reports that need no decision and returns their plays: those of plays that the
-    // directory knows, and those of others where the account and the character have no open play.
+    // directory gave to the group, and those of others where the character lives in the group and
+    // neither it nor its account has an open play. What the group says of any other character
+    // changes nothing.
     // A play that ended before the directory heard of it is stored too, so a late report that it
     // began changes nothing. A play that another transaction stores right now is not returned, so
     // its report comes again.
@@ -263,7 +265,7 @@ internal sealed class AccountPlays(
         if (foreign.Value.Count > 0)
         {
             logger.LogError(
-                "Shard Group {GroupId} reported {PlayCount} plays of characters that the directory does not know.",
+                "Shard Group {GroupId} reported {PlayCount} plays of characters that do not live there.",
                 groupId,
                 foreign.Value.Count);
         }
@@ -340,7 +342,9 @@ internal sealed class AccountPlays(
                    case when report.ended then clock_timestamp() end
             from {Reported}
             join account_characters character
-              on character.id = report.character_id and character.account_id = report.account_id
+              on character.id = report.character_id
+             and character.account_id = report.account_id
+             and character.home_group = @GroupId
             where (report.in_world or report.ended)
               and not exists (select 1 from account_plays play where play.id = report.id)
             order by report.id
@@ -351,13 +355,18 @@ internal sealed class AccountPlays(
         from added;
         """;
 
-    // The plays that the directory can never have.
+    // The plays that the directory never takes from this group.
     private const string ForeignSql = $"""
         select report.id
         from {Reported}
         where not exists (
-            select 1 from account_characters character
-            where character.id = report.character_id and character.account_id = report.account_id);
+                select 1 from account_characters character
+                where character.id = report.character_id
+                  and character.account_id = report.account_id
+                  and character.home_group = @GroupId)
+          and not exists (
+                select 1 from account_plays play
+                where play.id = report.id and play.group_id = @GroupId);
         """;
 
     // Takes over a play that began without the directory: GameService from before the plays began
@@ -395,13 +404,17 @@ internal sealed class AccountPlays(
             insert into account_plays (
                 id, account_id, character_id, account_session_id, group_id, shard_id, shard_name, attempt,
                 started_at, left_behind_at)
-            select @PlayId, @AccountId, @CharacterId, @AccountSessionId, @GroupId, @ShardId, @ShardName, @Attempt,
+            select @PlayId, character.account_id, character.id, @AccountSessionId, @GroupId, @ShardId, @ShardName, @Attempt,
                    clock_timestamp(),
                    case when exists (
                        select 1 from account_plays other
                        where other.account_id = @AccountId and other.ended_at is null and other.left_behind_at is null)
                        then clock_timestamp()
                    end
+            from account_characters character
+            where character.id = @CharacterId
+              and character.account_id = @AccountId
+              and character.home_group = @GroupId
             on conflict do nothing
             returning id;
             """,

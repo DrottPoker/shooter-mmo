@@ -611,6 +611,35 @@ public sealed class PlayIntegrationTests
             $"select count(*) from account_plays where group_id = '{game.Second.Id}' and left_behind_at is not null;"));
     }
 
+    // A group that says it has somebody else's character neither blocks its player nor hears of the
+    // account, whether the play is new or the directory gave it to the other group.
+    [PostgresIntegrationFact]
+    public async Task AGroupCannotReportAPlayOfACharacterThatLivesElsewhere()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("elsewhere");
+        var character = await game.CreateCharacterAsync(account, game.First, "Elsewhere");
+        var directory = game.Second.Context.Services.GetRequiredService<IDirectoryPlays>();
+
+        await ReportAsync(Guid.NewGuid(), PlayState.InWorld);
+        await ReportAsync(Guid.NewGuid(), PlayState.Ended);
+        Assert.Equal("", await DirectoryPlaysAsync(game));
+        Assert.Empty(await game.Second.Context.Services.GetRequiredService<IAccountDirectory>()
+            .ReadFactsAsync(game.Second.Id, [account.AccountId], CancellationToken.None));
+
+        await game.EnterAsync(account, game.First, character);
+        var played = await DirectoryPlaysAsync(game);
+        var playId = Guid.Parse((await game.Directory.ExecuteScalarStringAsync("select id::text from account_plays;"))!);
+        await ReportAsync(playId, PlayState.InWorld);
+        await ReportAsync(playId, PlayState.Ended);
+        Assert.Equal(played, await DirectoryPlaysAsync(game));
+
+        Task ReportAsync(Guid id, PlayState state) => directory.ReportAsync(
+            game.Second.Id,
+            [new PlayReport(new PlayKey(id, account.AccountId, character, game.Second.ShardId), state, Attempt: 9)],
+            CancellationToken.None);
+    }
+
     // Otherwise a group that hangs costs another one the whole answer.
     [Fact]
     public void AReportIsAnsweredWithinItsCallWhenAnotherGroupHangs()

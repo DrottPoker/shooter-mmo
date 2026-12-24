@@ -143,7 +143,7 @@ internal sealed class PlayCheck(
     }
 
     // The group told the directory of these plays before the directory went back, so it does not
-    // tell it again. A play whose character the directory cannot have ends, because that character
+    // tell it again. A play whose character does not live in the group ends, because that character
     // is held.
     private async Task AdoptAsync(
         OpeningRun run,
@@ -166,7 +166,7 @@ internal sealed class PlayCheck(
             await plays.ReportAsync(group.Id, inWorld, isAwaited: false, cancellationToken);
         }
 
-        var unknown = await FindUnknownAsync(inWorld, cancellationToken);
+        var unknown = await FindUnknownAsync(group.Id, inWorld, cancellationToken);
         if (!run.Corrects)
         {
             if (unknown.Count > 0)
@@ -177,7 +177,7 @@ internal sealed class PlayCheck(
             return;
         }
 
-        foreach (var play in unknown.Where(play => !play.HasCharacter))
+        foreach (var play in unknown.Where(play => !play.LivesHere))
         {
             await group.Plays.DisconnectAsync(
                 AttemptOf(inWorld.First(report => report.Play.PlayId == play.PlayId)), cancellationToken);
@@ -233,21 +233,25 @@ internal sealed class PlayCheck(
     }
 
     private async Task<IReadOnlyList<UnknownPlay>> FindUnknownAsync(
+        string groupId,
         IReadOnlyCollection<PlayReport> inWorld,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<UnknownPlay>(new CommandDefinition(
             """
-            select reported.id as "PlayId", character.id is not null as "HasCharacter"
+            select reported.id as "PlayId", character.id is not null as "LivesHere"
             from unnest(@PlayIds::uuid[], @AccountIds::uuid[], @CharacterIds::uuid[])
                 as reported(id, account_id, character_id)
             left join account_characters character
-              on character.id = reported.character_id and character.account_id = reported.account_id
+              on character.id = reported.character_id
+             and character.account_id = reported.account_id
+             and character.home_group = @GroupId
             where not exists (select 1 from account_plays play where play.id = reported.id);
             """,
             new
             {
+                GroupId = groupId,
                 PlayIds = inWorld.Select(report => report.Play.PlayId).ToArray(),
                 AccountIds = inWorld.Select(report => report.Play.AccountId).ToArray(),
                 CharacterIds = inWorld.Select(report => report.Play.CharacterId).ToArray()
@@ -257,5 +261,5 @@ internal sealed class PlayCheck(
 
     private static PlayAttempt AttemptOf(PlayReport report) => new(report.Play, report.Attempt);
 
-    private sealed record UnknownPlay(Guid PlayId, bool HasCharacter);
+    private sealed record UnknownPlay(Guid PlayId, bool LivesHere);
 }
