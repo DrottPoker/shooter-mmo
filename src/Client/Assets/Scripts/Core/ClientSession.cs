@@ -35,6 +35,9 @@ namespace Mmorpg.Client.Core
 
         ShardResponse SelectedShard { get; }
 
+        // Where the selected Shard's group answers about a character's items and quests.
+        string GroupAddress { get; }
+
         // The simulation session of the World the client is in, from the accepted join until the
         // client leaves that World; otherwise null.
         ActiveSimulationSessionResponse ActiveSimulationSession { get; }
@@ -91,6 +94,11 @@ namespace Mmorpg.Client.Core
         public CharacterResponse SelectedCharacter { get; private set; }
 
         public ShardResponse SelectedShard { get; private set; }
+
+        public string GroupAddress
+        {
+            get { return ShardGroupAddress.Of(SelectedShard, Settings.GameServiceBaseUrl); }
+        }
 
         public ActiveSimulationSessionResponse ActiveSimulationSession { get; private set; }
 

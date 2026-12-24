@@ -228,6 +228,7 @@ internal sealed class SimulationPlays(
                 TransportKey = transportKey,
                 request.ProtocolVersion,
                 order.AccountSessionId,
+                order.LoginTokenHash,
                 placement.WorkerId,
                 WorkerRuntimeId = placement.RuntimeId,
                 TicketLifetimeSeconds = options.JoinTicketLifetimeSeconds,
@@ -333,10 +334,13 @@ internal sealed class SimulationPlays(
     // The ticket and the order that it answers, in one statement: no row when the play has ended.
     private const string InsertTicketSql = """
         with ordered as (
-            insert into simulation_plays as stored (id, account_id, character_id, shard_id, attempt)
-            values (@PlayId, @AccountId, @CharacterId, @ShardId, @Attempt)
+            insert into simulation_plays as stored (
+                id, account_id, character_id, shard_id, attempt, account_session_id, login_token_hash)
+            values (@PlayId, @AccountId, @CharacterId, @ShardId, @Attempt, @AccountSessionId, @LoginTokenHash)
             on conflict (id) do update
             set attempt = excluded.attempt,
+                account_session_id = excluded.account_session_id,
+                login_token_hash = excluded.login_token_hash,
                 reserved_worker_id = null,
                 reserved_runtime_id = null,
                 reserved_until = null

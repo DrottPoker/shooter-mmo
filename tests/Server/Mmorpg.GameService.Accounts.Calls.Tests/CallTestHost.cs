@@ -26,7 +26,7 @@ internal sealed class CallTestHost : IAsyncDisposable
         [typeof(IGroupPlays), typeof(IGroupNotes), typeof(IGroupCharacters), typeof(IGroupMoves), typeof(IGroupItems), typeof(IGroupShards)];
 
     public static readonly Type[] DirectoryContracts =
-        [typeof(IAccountDirectory), typeof(IDirectoryNotes), typeof(IDirectoryPlays)];
+        [typeof(IAccountDirectory), typeof(IAccountLogins), typeof(IDirectoryNotes), typeof(IDirectoryPlays), typeof(IDirectoryShards)];
 
     private readonly WebApplication application;
     private readonly List<HttpClient> clients = [];

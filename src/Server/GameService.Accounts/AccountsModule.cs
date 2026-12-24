@@ -52,6 +52,9 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<IAccountDirectory, DirectoryDoor>();
         services.AddSingleton<IDirectoryNotes, DirectoryDoor>();
         services.AddSingleton<IDirectoryPlays, DirectoryDoor>();
+        services.AddSingleton<ShardGroupReports>();
+        services.AddSingleton<IDirectoryShards>(provider => provider.GetRequiredService<ShardGroupReports>());
+        services.AddScoped<IAccountLogins, AccountLogins>();
         services.AddSingleton<CharacterMoves>();
         services.AddSingleton<CharacterPreviews>();
         services.AddSingleton<AccountPlays>();
@@ -108,6 +111,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
     {
         endpoints.MapAccountEndpoints();
         endpoints.MapCharacterEndpoints();
+        endpoints.MapShardEndpoints();
         endpoints.MapPlayEndpoints();
         endpoints.MapSocialEndpoints();
     }

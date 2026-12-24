@@ -78,16 +78,4 @@ public sealed class ClosedDatabasesIntegrationTests
             await Task.Delay(20, patience.Token);
         }
     }
-
-    private sealed class SkippingClock : TimeProvider
-    {
-        private long skipped;
-
-        public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref skipped);
-
-        public void Skip(TimeSpan time)
-        {
-            Interlocked.Add(ref skipped, (long)(time.TotalSeconds * TimestampFrequency));
-        }
-    }
 }

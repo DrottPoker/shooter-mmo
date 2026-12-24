@@ -27,10 +27,7 @@ public sealed class SessionServiceCacheTests
             Unasked<IGroupCharacters>(),
             Unasked<IGroupMoves>(),
             Unasked<IGroupItems>(),
-            Unasked<IGroupShards>())
-        {
-            SessionLease = TimeSpan.Zero
-        };
+            Unasked<IGroupShards>());
         var service = new SessionService(
             dataSource,
             new AccountsModuleOptions(

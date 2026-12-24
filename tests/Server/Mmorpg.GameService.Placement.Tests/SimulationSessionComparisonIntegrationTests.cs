@@ -75,6 +75,39 @@ public sealed class SimulationSessionComparisonIntegrationTests
             string.Join(Environment.NewLine, trace));
     }
 
+    // While the directory is gone, the group compares with what it heard before. Whoever is in the
+    // World plays on, and only the directory can say that an account does not exist.
+    [PostgresIntegrationFact]
+    public async Task WhoeverIsInTheWorldPlaysOnWithoutTheDirectory()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var players = new List<ConsumedSimulationJoinTicketResponse>();
+        foreach (var name in new[] { "stays", "leaves", "uncopied" })
+        {
+            var account = await game.RegisterAsync(name);
+            players.Add(await game.EnterAsync(account, game.First, await game.CreateCharacterAsync(account, game.First, name)));
+        }
+
+        await game.LogInAsync("leaves");
+        await game.First.Context.Services.GetRequiredService<DirectoryNoteInbox>().CollectAsync(CancellationToken.None);
+        await game.First.Context.ExecuteAsync(
+            $"delete from simulation_accounts where account_id = '{players[2].AccountId}';");
+        game.First.ToDirectory.Fault = LineFault.LosesTheRequest;
+
+        var alone = Assert.Single(await CompareAsync());
+        Assert.Equal(players[1].SimulationSessionId, alone.SimulationSessionId);
+        Assert.Null(alone.Error);
+        Assert.Equal(SimulationAccountSessionEndCodes.Replaced, alone.Facts!.AccountSessionEnded);
+
+        game.First.ToDirectory.Fault = LineFault.None;
+        Assert.Equal(players[1].SimulationSessionId, Assert.Single(await CompareAsync()).SimulationSessionId);
+        Assert.Equal(1, await game.First.Context.ExecuteScalarIntAsync(
+            $"select count(*) from simulation_accounts where account_id = '{players[2].AccountId}';"));
+
+        Task<SimulationSessionDifference[]> CompareAsync() => game.First.Context.CompareSessionsAsync(
+            players.Select(PostgresIntegrationTestContext.CreateComparisonEntry), game.First.WorkerId, game.First.RuntimeId);
+    }
+
     // Only the sessions that the worker may not go on with are named, each on its own.
     [PostgresIntegrationFact]
     public async Task EverySessionThatIsNotTheRuntimesLiveOneIsRefusedOnItsOwn()

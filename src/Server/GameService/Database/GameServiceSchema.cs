@@ -94,7 +94,10 @@ public sealed class GameServiceSchema
         "202612251410_set_aside_departures",
         "202612251420_set_aside_items",
         "202612251421_moved_item_index",
-        "202612251422_moved_item_end_index"
+        "202612251422_moved_item_end_index",
+        "202612251500_shard_group_reports",
+        "202612251510_play_logins",
+        "202612251511_play_login_index"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

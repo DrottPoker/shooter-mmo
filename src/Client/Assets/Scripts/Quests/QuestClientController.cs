@@ -371,7 +371,7 @@ namespace Mmorpg.Client.Quests
                 CharacterQuestLogResponse response = null;
                 ApiError apiError = null;
                 yield return apiClient.GetCharacterQuests(
-                    clientSession.Settings.GameServiceBaseUrl,
+                    clientSession.GroupAddress,
                     clientSession.SessionToken,
                     characterId.ToString(),
                     value => response = value,

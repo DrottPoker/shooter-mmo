@@ -146,25 +146,28 @@ internal sealed class AccountPlays(
     }
 
     // Lets the account's other characters play when the play's group has been silent for longer
-    // than its workers can go on without it. The play's own character stays with it, because only
-    // the group knows what became of it. False while the group may still have the player.
+    // than its workers can go on without it, which the group itself reported. The play's own
+    // character stays with it, because only the group knows what became of it. False while the
+    // group may still have the player.
     public async Task<bool> LeaveBehindAsync(string groupId, Guid playId, CancellationToken cancellationToken)
     {
-        var silence = (groups.Find(groupId)?.SessionLease ?? TimeSpan.Zero) + SilenceMargin;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await connection.ExecuteAsync(new CommandDefinition(
             """
             update account_plays play
             set left_behind_at = clock_timestamp()
+            from shard_group_reports report
             where play.id = @PlayId
+              and report.group_id = play.group_id
+              and play.group_id = @GroupId
               and play.ended_at is null
               and play.left_behind_at is null
               and coalesce(
                       (select contact.heard_at from shard_group_contacts contact where contact.group_id = play.group_id),
                       play.opened_at)
-                  < clock_timestamp() - make_interval(secs => @SilenceSeconds);
+                  < clock_timestamp() - make_interval(secs => report.session_lease_seconds + @MarginSeconds);
             """,
-            new { PlayId = playId, SilenceSeconds = silence.TotalSeconds },
+            new { PlayId = playId, GroupId = groupId, MarginSeconds = SilenceMargin.TotalSeconds },
             cancellationToken: cancellationToken)) == 1;
     }
 

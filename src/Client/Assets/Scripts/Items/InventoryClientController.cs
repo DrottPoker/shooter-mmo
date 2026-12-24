@@ -964,7 +964,7 @@ namespace Mmorpg.Client.Items
                     CharacterBankSnapshotResponse response = null;
                     var mapError = string.Empty;
                     yield return apiClient.GetCharacterBank(
-                        clientSession.Settings.GameServiceBaseUrl,
+                        clientSession.GroupAddress,
                         token,
                         characterId.ToString(),
                         value => response = value,
@@ -996,7 +996,7 @@ namespace Mmorpg.Client.Items
                     CharacterRecoverySnapshotResponse response = null;
                     var mapError = string.Empty;
                     yield return apiClient.GetCharacterRecovery(
-                        clientSession.Settings.GameServiceBaseUrl,
+                        clientSession.GroupAddress,
                         token,
                         characterId.ToString(),
                         value => response = value,
@@ -1028,7 +1028,7 @@ namespace Mmorpg.Client.Items
                     CharacterInventorySnapshotResponse response = null;
                     var mapError = string.Empty;
                     yield return apiClient.GetCharacterInventory(
-                        clientSession.Settings.GameServiceBaseUrl,
+                        clientSession.GroupAddress,
                         token,
                         characterId.ToString(),
                         value => response = value,

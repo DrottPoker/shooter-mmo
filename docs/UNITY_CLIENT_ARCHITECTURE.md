@@ -581,8 +581,17 @@ table id. A separate [asset release](#downloadable-assets) can supply the
 item presentation catalog, icons, models, audio, World scenes and collision. Which agreements between a client build and the servers this leaves is
 in [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement).
 
+A Shard Group serves the content, so the client reads the Shard list first and
+asks the group of the first Shard that is online, or of the first one when none
+is. Enter World asks the group of the chosen Shard. At start the client waits
+at most 3 seconds for the list, as for the manifest after it. Without a list it asks
+the address of its own configuration, and it starts with its bundled content when
+that has none.
+[The Address Of A Shard's Group](#the-address-of-a-shards-group) says where that
+is.
+
 `ClientContentResolver` in `Mmorpg.Client.Core` does the work in plain C#. It
-takes the GameService base URL, an `IClientContentTransport`, a
+takes the group's address, an `IClientContentTransport`, a
 `ClientContentCache` folder, and one `ClientContentRequest` per file: kind, id,
 locale, the format version this build reads, the bundled text, and the
 loader's validator. `ClientItemCatalog.ContentRequest`,
@@ -600,7 +609,7 @@ it with a fake transport and a temporary folder.
    that cannot resolve the full set requires an update.
 3. For each file, in order: the bundled file when its revision is the
    manifest's; otherwise the cached file of that revision; otherwise a download
-   from the manifest `url`, which is relative to the GameService base URL when
+   from the manifest `url`, which is relative to the group's address when
    it starts with one `/` and otherwise must be an absolute http or https URL.
    A `sizeBytes` or a body above 16 MiB is refused, and the transport stops
    reading at the cap.
@@ -708,6 +717,19 @@ SimulationWorker host, runtime, and UDP port come from GameService's short-lived
 shard placement response. They are not part of the public shard list and are not
 duplicated in client configuration. The GameService address is not part of the
 configuration either: the environment owns it.
+
+### The Address Of A Shard's Group
+
+The client is configured with one address, where it logs in, reads the
+characters and the Shard list, and asks for a ticket. Items, bank, Recovery,
+quests and content belong to a Shard Group, and the server names the group's
+address for each Shard, as
+[The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) describes. The client
+never builds it. `ShardGroupAddress` reads it: an absolute http or https URL, or a
+path below the configured address. A Shard that names no address, or one that
+cannot be used, is reached at the configured address.
+`ClientSession.GroupAddress` is the one of the selected Shard, which the inventory
+and the quest controllers use.
 
 ### Environment And Build Stamp
 

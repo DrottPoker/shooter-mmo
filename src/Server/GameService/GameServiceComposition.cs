@@ -33,6 +33,8 @@ internal static class GameServiceComposition
         typeof(IAccountDirectory),
         typeof(IDirectoryNotes),
         typeof(IDirectoryPlays),
+        typeof(IDirectoryShards),
+        typeof(IAccountLogins),
         typeof(IGroupCharacters),
         typeof(IGroupMoves),
         typeof(IGroupItems),
@@ -102,9 +104,6 @@ internal static class GameServiceComposition
                 provider.GetRequiredService<IGroupMoves>(),
                 provider.GetRequiredService<IGroupItems>(),
                 provider.GetRequiredService<IGroupShards>())
-            {
-                SessionLease = TimeSpan.FromSeconds(configuration.Placement.SessionLeaseLifetimeSeconds)
-            }
         ]));
         ValidateSpis(services);
         return services;

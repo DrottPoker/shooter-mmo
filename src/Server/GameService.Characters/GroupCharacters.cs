@@ -12,6 +12,22 @@ internal sealed class GroupCharacters(
     ICharacterPreviews previews,
     CharacterAppearances appearances) : IGroupCharacters
 {
+    public Task<CharacterAppearanceCatalogResponse> ReadAppearancesAsync(CancellationToken cancellationToken)
+    {
+        var catalog = appearances.Catalog;
+        return Task.FromResult(new CharacterAppearanceCatalogResponse(
+            catalog.Kinds
+                .Select(kind => new CharacterAppearanceKindResponse(kind.Id, kind.Required, kind.ChangesInGame))
+                .ToArray(),
+            catalog.BodyModels
+                .Select(bodyModel => new CharacterBodyModelResponse(
+                    bodyModel,
+                    catalog.OffersFor(bodyModel)
+                        .Select(offer => new CharacterAppearanceOfferResponse(offer.Kind, offer.Slot, offer.Options.ToArray()))
+                        .ToArray()))
+                .ToArray()));
+    }
+
     // The default look of the default body model when none is requested, and of the requested body
     // model when it names no choices.
     public async Task<NewCharacterAnswer> PrepareAsync(

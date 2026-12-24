@@ -31,6 +31,8 @@ internal static class ServiceCallEndpoints
         Map<IGroupNotes, IdPageRequest, IReadOnlyList<AccountFacts>>(endpoints, GroupCalls.ReadFacts,
             (notes, _, page, ct) => notes.ReadFactsAsync(page.After, page.Maximum, ct));
 
+        Map<IGroupCharacters, Nothing, CharacterAppearanceCatalogResponse>(endpoints, GroupCalls.ReadAppearances,
+            (characters, _, _, ct) => characters.ReadAppearancesAsync(ct));
         Map<IGroupCharacters, PrepareCharacterRequest, NewCharacterAnswer>(endpoints, GroupCalls.PrepareCharacter,
             (characters, _, look, ct) => characters.PrepareAsync(look.BodyModel, look.Choices, ct));
         Map<IGroupCharacters, IReadOnlyCollection<Guid>, IReadOnlyList<CharacterPreview>>(endpoints, GroupCalls.ReadPreviews,
@@ -90,6 +92,12 @@ internal static class ServiceCallEndpoints
 
         Map<IDirectoryPlays, IReadOnlyCollection<PlayReport>, IReadOnlyCollection<Guid>>(endpoints, DirectoryCalls.ReportPlays,
             (plays, groupId, reports, ct) => plays.ReportAsync(groupId, reports, ct));
+
+        Map<IDirectoryShards, ShardGroupReport, Nothing>(endpoints, DirectoryCalls.ReportShards,
+            (shards, groupId, report, ct) => Done(shards.ReportAsync(groupId, report, ct)));
+
+        Map<IAccountLogins, string, LoginAnswer>(endpoints, DirectoryCalls.CheckLogin,
+            (logins, _, tokenHash, ct) => logins.CheckAsync(tokenHash, ct));
     }
 
     private static void Map<TService, TRequest, TAnswer>(

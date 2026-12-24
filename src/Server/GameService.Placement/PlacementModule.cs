@@ -29,8 +29,15 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
 
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, SimulationWorkerAuthenticationHandler>(
             AuthenticationConstants.SimulationWorkerScheme, _ => { });
-        services.AddAuthorizationBuilder().AddPolicy(AuthenticationConstants.SimulationWorkerPolicy, policy =>
-            policy.AddAuthenticationSchemes(AuthenticationConstants.SimulationWorkerScheme).RequireAuthenticatedUser());
+        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, GroupLoginAuthenticationHandler>(
+            AuthenticationConstants.GroupAccountSessionScheme, _ => { });
+        services.AddAuthorizationBuilder()
+            .AddPolicy(AuthenticationConstants.SimulationWorkerPolicy, policy =>
+                policy.AddAuthenticationSchemes(AuthenticationConstants.SimulationWorkerScheme).RequireAuthenticatedUser())
+            .AddPolicy(AuthenticationConstants.GroupAccountSessionPolicy, policy =>
+                policy.AddAuthenticationSchemes(AuthenticationConstants.GroupAccountSessionScheme).RequireAuthenticatedUser());
+        services.AddSingleton<RecentLogins>();
+        services.AddScoped<GroupLogins>();
         services.AddSingleton(options.SimulationWorkerCredentials);
         services.AddSingleton(options);
         services.AddSingleton(options.Worlds);
@@ -60,6 +67,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton<IRunningCatalogCheck, WorkerAbilityCatalogCheck>();
         services.AddSingleton<PlacementMetrics>();
         services.AddScoped<ShardService>();
+        services.AddScoped<ShardReporter>();
         services.AddScoped<SimulationSessionService>();
         services.AddScoped<SimulationSessionComparisonService>();
         services.AddScoped<SimulationSessionChangeFeed>();
@@ -72,6 +80,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddHostedService<PlacementMetricsReporterService>();
         services.AddHostedService<DirectoryNoteHostedService>();
         services.AddHostedService<SimulationPlayHostedService>();
+        services.AddHostedService<ShardReportHostedService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

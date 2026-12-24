@@ -19,7 +19,13 @@ internal static class DirectoryCalls
 
     public static readonly ServiceCall<IReadOnlyCollection<PlayingLogin>, IReadOnlyList<PlayingLoginAnswer>>
         ReportPlayingLogins = Of<IReadOnlyCollection<PlayingLogin>, IReadOnlyList<PlayingLoginAnswer>>(
-            nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPlayingLoginsAsync), RepeatRule.Idempotent);
+            nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPlayingLoginsAsync), RepeatRule.Idempotent)
+        with
+        {
+            // A worker waits for the comparison that asks this, 5 seconds by default. The group must
+            // have given up on the directory by then, so it still compares with what it knows itself.
+            TimeLimit = TimeSpan.FromSeconds(4)
+        };
 
     public static readonly ServiceCall<IReadOnlyCollection<RegisteredCharacter>, Nothing> RegisterCharacters =
         Of<IReadOnlyCollection<RegisteredCharacter>, Nothing>(
@@ -32,6 +38,14 @@ internal static class DirectoryCalls
     public static readonly ServiceCall<IReadOnlyCollection<CharacterPreview>, Nothing> ReportPreviews =
         Of<IReadOnlyCollection<CharacterPreview>, Nothing>(
             nameof(IAccountDirectory), nameof(IAccountDirectory.ReportPreviewsAsync), RepeatRule.Idempotent);
+
+    public static readonly ServiceCall<string, LoginAnswer> CheckLogin =
+        Of<string, LoginAnswer>(
+            nameof(IAccountLogins), nameof(IAccountLogins.CheckAsync), RepeatRule.Idempotent);
+
+    public static readonly ServiceCall<ShardGroupReport, Nothing> ReportShards =
+        Of<ShardGroupReport, Nothing>(
+            nameof(IDirectoryShards), nameof(IDirectoryShards.ReportAsync), RepeatRule.Idempotent);
 
     public static readonly ServiceCall<UnconfirmedNotesRequest, IReadOnlyList<AccountNote>> ReadNotes =
         Of<UnconfirmedNotesRequest, IReadOnlyList<AccountNote>>(

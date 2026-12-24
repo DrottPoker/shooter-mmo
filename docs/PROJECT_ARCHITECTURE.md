@@ -1552,7 +1552,7 @@ adds a production code path:
 
 ### Shard Discovery And Placement
 
-1. Unity calls `GET /api/shards`.
+1. Unity calls `GET /api/shards`, which also names where each Shard's group answers.
 2. GameService lists logical shards and reconciles worker-reported connections
    with authoritative unexpired simulation sessions while aggregating fresh
    assigned-worker capacity.

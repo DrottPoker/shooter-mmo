@@ -10,16 +10,6 @@ internal static class SimulationEndpoints
 {
     public static IEndpointRouteBuilder MapSimulationEndpoints(this IEndpointRouteBuilder app)
     {
-        var shardGroup = app.MapGroup("/api/shards");
-
-        shardGroup.MapGet("/", async (
-            ShardService shardService,
-            CancellationToken cancellationToken) =>
-        {
-            var result = await shardService.ListShardsAsync(cancellationToken);
-            return result.ToHttpResult();
-        }).RequireRateLimiting(PublicRateLimitPolicy.PolicyName);
-
         var workerGroup = app.MapGroup("/api/simulation-workers");
 
         workerGroup.MapPost("/{workerId}/heartbeat", async (

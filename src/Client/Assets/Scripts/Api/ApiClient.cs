@@ -201,7 +201,8 @@ namespace Mmorpg.Client.Api
         public IEnumerator GetShards(
             string gameServiceBaseUrl,
             Action<ShardResponse[]> onSuccess,
-            Action<ApiError> onError)
+            Action<ApiError> onError,
+            int maximumTimeoutSeconds = int.MaxValue)
         {
             return SendArray(
                 "GET",
@@ -209,7 +210,8 @@ namespace Mmorpg.Client.Api
                 null,
                 null,
                 onSuccess,
-                onError);
+                onError,
+                maximumTimeoutSeconds);
         }
 
         public IEnumerator CreateJoinTicket(
@@ -359,9 +361,11 @@ namespace Mmorpg.Client.Api
             string json,
             string sessionToken,
             Action<T[]> onSuccess,
-            Action<ApiError> onError)
+            Action<ApiError> onError,
+            int maximumTimeoutSeconds = int.MaxValue)
         {
             var request = CreateRequest(method, url, json, sessionToken);
+            request.timeout = Mathf.Min(request.timeout, maximumTimeoutSeconds);
             try
             {
                 yield return request.SendWebRequest();

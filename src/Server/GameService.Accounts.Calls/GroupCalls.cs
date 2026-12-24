@@ -15,6 +15,10 @@ internal sealed record MovedItemsRequest(ItemCopy? After, int Maximum);
 // What the directory calls on a Shard Group. The contracts say what makes each repeat safe.
 internal static class GroupCalls
 {
+    // Any group can answer these, so one that hangs is left in time to ask the next one before the
+    // client gives up, after 10 seconds.
+    private static readonly TimeSpan AnyGroupTimeLimit = TimeSpan.FromSeconds(4);
+
     // The next join of the player is a new order, so this one is never sent twice.
     public static readonly ServiceCall<JoinOrder, JoinAnswer> Join =
         Of<JoinOrder, JoinAnswer>(nameof(IGroupPlays), nameof(IGroupPlays.JoinAsync), RepeatRule.Never);
@@ -42,9 +46,21 @@ internal static class GroupCalls
         Of<IdPageRequest, IReadOnlyList<AccountFacts>>(
             nameof(IGroupNotes), nameof(IGroupNotes.ReadFactsAsync), RepeatRule.Read);
 
+    public static readonly ServiceCall<Nothing, CharacterAppearanceCatalogResponse> ReadAppearances =
+        Of<Nothing, CharacterAppearanceCatalogResponse>(
+            nameof(IGroupCharacters), nameof(IGroupCharacters.ReadAppearancesAsync), RepeatRule.Read)
+        with
+        {
+            TimeLimit = AnyGroupTimeLimit
+        };
+
     public static readonly ServiceCall<PrepareCharacterRequest, NewCharacterAnswer> PrepareCharacter =
         Of<PrepareCharacterRequest, NewCharacterAnswer>(
-            nameof(IGroupCharacters), nameof(IGroupCharacters.PrepareAsync), RepeatRule.Read);
+            nameof(IGroupCharacters), nameof(IGroupCharacters.PrepareAsync), RepeatRule.Read)
+        with
+        {
+            TimeLimit = AnyGroupTimeLimit
+        };
 
     public static readonly ServiceCall<IReadOnlyCollection<Guid>, IReadOnlyList<CharacterPreview>> ReadPreviews =
         Of<IReadOnlyCollection<Guid>, IReadOnlyList<CharacterPreview>>(

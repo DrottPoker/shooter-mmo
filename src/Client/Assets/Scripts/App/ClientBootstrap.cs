@@ -302,8 +302,18 @@ namespace Mmorpg.Client.App
             var requests = BundledContentRequests(config);
             ShowContentCheck(requests);
 
+            // The groups serve the content, so the Shard list comes first. A server that does not
+            // answer holds the start up no longer than the manifest may.
+            ShardResponse[] shards = null;
+            var configuredAddress = clientSession.Settings.GameServiceBaseUrl;
+            yield return apiClient.GetShards(
+                configuredAddress,
+                value => shards = value,
+                error => ClientLog.Warning(ClientLogCategory.Client, "The Shard list could not be read: " + error.Message),
+                ClientContentResolver.ManifestTimeoutSeconds);
+
             contentTransport = new UnityWebContentTransport();
-            var resolver = CreateResolver(requests);
+            var resolver = CreateResolver(ShardGroupAddress.ForContent(shards, configuredAddress), requests);
             ClientContentReport report = null;
             yield return resolver.Resolve(value => report = value);
             LogContent(report);
@@ -329,20 +339,25 @@ namespace Mmorpg.Client.App
                 : "unavailable";
         }
 
-        private ClientContentResolver CreateResolver(IReadOnlyList<ClientContentRequest> requests, bool repair = false)
+        private ClientContentResolver CreateResolver(
+            string address, IReadOnlyList<ClientContentRequest> requests, bool repair = false)
         {
             return new ClientContentResolver(
-                clientSession.Settings.GameServiceBaseUrl,
+                address,
                 contentTransport,
                 new ClientContentCache(Path.Combine(Application.persistentDataPath, ContentCacheFolder)),
                 requests,
                 repair || Debug.isDebugBuild && PlayerPrefs.GetInt(ClientContentResolver.IgnoreBundledContentPreference, 0) == 1);
         }
 
-        private IEnumerator RefreshContent(string worldId, Action<long, long> progress, Action<ApiError> complete)
+        // The content of the group whose Shard the player enters.
+        private IEnumerator RefreshContent(ShardResponse shard, Action<long, long> progress, Action<ApiError> complete)
         {
             var token = clientSession.SessionToken;
-            var resolver = CreateResolver(BundledContentRequests(config), InstalledContentRevision() == "unavailable");
+            var resolver = CreateResolver(
+                ShardGroupAddress.Of(shard, clientSession.Settings.GameServiceBaseUrl),
+                BundledContentRequests(config),
+                InstalledContentRevision() == "unavailable");
             ClientContentReport next = null;
             yield return resolver.Resolve(value => next = value, contentReport, progress);
             var code = next.UpdateRequired ? ClientContentReport.UpdateRequiredCode : ClientContentReport.UnavailableCode;
@@ -359,7 +374,7 @@ namespace Mmorpg.Client.App
                     error = "The account changed during refresh.";
                 }
 
-                if (string.IsNullOrEmpty(error) && TryApplyRelease(next, release, worldId, out code, out error))
+                if (string.IsNullOrEmpty(error) && TryApplyRelease(next, release, shard.worldId, out code, out error))
                 {
                     complete(null);
                     yield break;

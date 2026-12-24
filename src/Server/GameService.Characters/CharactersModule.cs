@@ -61,8 +61,8 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         }
     }
 
+    // Players reach characters through the directory.
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapCharacterAppearanceEndpoints();
     }
 }

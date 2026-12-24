@@ -122,8 +122,7 @@ public sealed class CharacterAppearanceIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
 
-        var catalog = CharacterAppearanceCatalogResponse.From(
-            context.Services.GetRequiredService<CharacterAppearances>().Catalog);
+        var catalog = (await context.CharacterService.ReadAppearancesAsync(CancellationToken.None)).Value!;
 
         Assert.Equal(["face", "eyes", "scar", "tattoo", "underwear", "hair"], catalog.Kinds.Select(kind => kind.Id));
         var underwear = Assert.Single(catalog.Kinds, kind => kind.Id == "underwear");

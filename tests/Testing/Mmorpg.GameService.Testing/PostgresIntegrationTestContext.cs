@@ -312,6 +312,12 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         return Services.GetRequiredService<SimulationPlayReporter>().ReportAsync(CancellationToken.None);
     }
 
+    // Tells the directory about the group's Shards, as GameService does every few seconds.
+    public Task ReportShardsAsync()
+    {
+        return Services.GetRequiredService<ShardReporter>().ReportAsync(CancellationToken.None);
+    }
+
     // The join of a character by a client of this build: the protocol version and simulation
     // revision that the heartbeat request above reports, so the join fits the test worker.
     public static JoinShardRequest CreateJoinRequest(Guid characterId)

@@ -87,7 +87,8 @@ namespace Mmorpg.Client.Core
             get { return GameServiceOverride.Length > 0; }
         }
 
-        // Where every request goes: the override, or else the environment's address.
+        // Where the client finds the game: the override, or else the environment's address. The
+        // requests to a Shard's group go to ShardGroupAddress.
         public string GameServiceBaseUrl { get; }
 
         public int RequestTimeoutSeconds { get; }

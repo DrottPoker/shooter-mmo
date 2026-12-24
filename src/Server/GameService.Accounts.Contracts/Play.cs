@@ -45,6 +45,8 @@ public sealed record JoinOrder(
     int Attempt,
     AccountFacts Facts,
     Guid AccountSessionId,
+    // The hash of the login's token, so the group knows its player without asking the directory.
+    string LoginTokenHash,
     // The login's time ran out, so it counts only while its character is in the World.
     bool LoginPastItsEnd,
     JoinShardRequest Request,

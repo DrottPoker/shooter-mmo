@@ -20,7 +20,7 @@ internal static class QuestEndpoints
                 cancellationToken);
             return result.ToHttpResult();
         })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
+            .RequireAuthorization(AuthenticationConstants.GroupAccountSessionPolicy)
             .RequireRateLimiting(AccountRateLimitPolicies.Read)
             .WithMetadata(new SensitiveResponseAttribute());
 

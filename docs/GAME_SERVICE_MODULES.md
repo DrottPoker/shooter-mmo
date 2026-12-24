@@ -202,8 +202,8 @@ Content are the group. Platform and the host belong to neither.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
-| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*` | Every other route, also the Shard list, the content and the look options of character creation |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/character-appearance`, `/api/shards`, `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*` | Every other route, also the content |
 | Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
 
 Neither side names a table of the other in a statement or a foreign key, and
@@ -216,13 +216,15 @@ the implementations of these interfaces with calls between services.
 | Contract | Implemented by | What it is for |
 | --- | --- | --- |
 | `IAccountDirectory` | Accounts | The questions of a group: the facts of accounts, their usernames, the logins that play right now, and the entries of characters from before the directory had them. Also where it reports the previews of its characters |
+| `IAccountLogins` | Accounts | Whose login a token is, for [a request that a client sends to the group](#the-login-of-a-request-to-a-group) |
+| `IDirectoryShards` | Accounts | Where a group reports its Shards for [the Shard list](#the-shard-list) |
 | `IGroupNotes` | Placement | Stores what the directory [notes](#notes-to-a-group) about an account: a login that ended, a mute, a block filter |
 | `IDirectoryNotes` | Accounts | Where a group asks for the notes that it missed, and confirms them |
 | `IGroupPlays` | Placement | What the group does with the [plays](#plays) that the directory gives it: issues a join ticket, ends one that is not in the World, and ends a player's connection |
 | `IDirectoryPlays` | Accounts | Where a group reports which plays began and ended |
-| `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached. Today there is one, in the same process |
+| `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached and the address where players reach it. Today there is one, in the same process |
 | `IGroupShards` | Placement | Which Shards of the group answer |
-| `IGroupCharacters` | Characters | Checks the look of a new character, says what it starts with, and shows the characters that live in the group |
+| `IGroupCharacters` | Characters | Says which looks character creation offers, checks the look of a new character, says what it starts with, and shows the characters that live in the group |
 | `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
 | `IGroupItems` | Items | For the opening check: which items here have moved between groups, what is in a package, and taking older copies of items out of the game |
 
@@ -261,8 +263,10 @@ of plays, moves and the opening check already run over it.
   there. A preview counts only for a character with that home, and a play that
   the directory did not give to the group is taken only for one. Only the first
   group registers characters, those from before the directory. Anything else that
-  a group says changes nothing. `OwnShardGroup` holds the id of the group that the
-  service is.
+  a group says changes nothing. The exception is
+  [the login of a request](#the-login-of-a-request-to-a-group), whose token is the
+  proof: every group may ask whose it is, and the question counts as activity of
+  the login. `OwnShardGroup` holds the id of the group that the service is.
 - **An answer about several plays may leave some out**, because the group could
   not settle them now. The sweep asks about them again later. The opening check
   asks again at once, and the databases stay closed when nothing new comes.
@@ -307,8 +311,58 @@ of plays, moves and the opening check already run over it.
   the account of a character, a ticket, a session and a play, and the login of a
   ticket and a session have no foreign key.
 
-The directory keeps no copy of the Shard list yet. The client gets the list from
-the group until the directory is a process of its own.
+- **The directory keeps the last report of every group** in
+  `shard_group_reports`: its Shards and its session lease, for [the Shard
+  list](#the-shard-list).
+- **The group keeps the login of an open play** in `simulation_plays`: its id and
+  the hash of its token, which the order of each ticket brings.
+
+### The Shard List
+
+Every process of a group reports the group's Shards to the directory when it
+starts and then every 5 seconds: status, players and room, as the client sees
+them, and how long a [session lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker)
+lasts. The directory stores the last report of each group and answers
+`GET /api/shards` from it, so the list is a few seconds old and costs the group
+nothing when many players read it.
+
+- **A group that has been silent for 15 seconds** has all its Shards shown as
+  offline. They stay in the list, and a join there says that the Shard does not
+  answer, not that it does not exist.
+- **The address of a group is the directory's own setting**, whatever the group
+  reports. `gameServiceAddress` names it for each Shard, in the list and in the
+  answer of a join: an address, a path below the address that the client uses
+  already, or null for that address itself, as today.
+- **The join finds the group of a Shard in the reports.** The only group is
+  asked about every id without them. An id that two groups report belongs to the
+  first one.
+- **The lease says when a silent group has lost its player**, as
+  [Plays](#plays) describes. A group that never reported one keeps its players.
+
+A report may come while the directory is closed, because it names no player.
+`ShardReportIntegrationTests` covers the list.
+
+### The Login Of A Request To A Group
+
+A client also sends requests straight to the group, such as opening the bank at
+character select. Only the directory knows whose login a token is, so the group
+checks it there, with the hash of the token:
+
+| Request | How the group knows the login |
+| --- | --- |
+| A `GET` | From a good answer that the directory gave this process at most 10 seconds ago, counted from the question. Else from the group's own tables when the player is in the World: the open play has the hash, and the simulation session has the same login, which has not ended. So whoever plays can read items, bank and quests while the directory is gone. Else it asks the directory |
+| Every other method | It always asks the directory |
+
+An answer that the login is over is never kept, and it removes the one that a
+read would still have used. While the directory does not answer, the request gets
+`503` `directory_unavailable`, and `directory_closed` while it is closed. It is
+never `401`, because the client would log the player out. Every question that
+reaches the directory counts as activity of the login, as a request to the
+directory itself does.
+
+The policy of these routes is `GroupAccountSession`, and that of the directory's
+own routes `AccountSession`. `DirectorySeamTests` fails for a route with the
+policy of the other side, and `GroupLoginIntegrationTests` covers the check.
 
 ### Notes To A Group
 
@@ -410,7 +464,7 @@ another transaction that is storing the same play comes again.
 | Two processes report or settle the same play | Both come to the same result | Nobody has to |
 | A worker is gone for longer than its [lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker) | Its characters are out of the World, and their sessions are still open | Any process of the group releases them within 10 seconds, which ends their plays, or the next join of the account does |
 | The group does not answer | The join answers `503` `shard_group_unavailable`, and today's client tries a reconnect again by itself | The player, when the group is back |
-| The group does not answer for longer than its lease and 20 seconds more | The account's other characters may play again. The play is left behind, and its own character stays with it, because only the group knows what became of it | When the group answers, the sweep ends the connection there as a login elsewhere does |
+| The group does not answer for longer than the lease that it [reported](#the-shard-list) and 20 seconds more | The account's other characters may play again. The play is left behind, and its own character stays with it, because only the group knows what became of it | When the group answers, the sweep ends the connection there as a login elsewhere does |
 
 **The sweep** runs in every process of the directory every 10 seconds. It
 settles the plays whose last order is more than 60 seconds old and that never
@@ -749,6 +803,10 @@ are safe to repeat and to run in two processes at once:
 - The entries of older characters are filled in batches. An entry that exists is
   skipped, and the step is recorded after its last batch, so a fill that stopped
   runs again.
+- The comparison goes on when the directory does not answer within 4 seconds,
+  which is less than the worker waits. It then uses the group's own copies and
+  marks, so whoever is in the World plays on, and it leaves out a session whose
+  account has no copy. The next one asks again.
 - A note is stored by the group and then deleted by the directory, as
   [Notes To A Group](#notes-to-a-group) lists stop by stop.
 - A missing copy of an account is fetched and stored when a session or a ticket
@@ -765,7 +823,7 @@ login that is gone from the table reads as ended, too.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session`, and while the version before may still run `give_simulation_session_a_play`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
@@ -871,12 +929,14 @@ caller keeps its own check order, error codes, and messages.
 | Contract | Owner | Used by | Purpose |
 | --- | --- | --- | --- |
 | `IAccountDirectory` | Accounts, in Accounts.Contracts | Characters, Placement, Items | What a group asks the directory, each question in a transaction of the directory's own: the facts and the usernames of accounts, the logins that play right now, and the entries of characters from before the directory |
+| `IAccountLogins` | Accounts, in Accounts.Contracts | Placement | Say whose login the hash of a token is, or why it does not count |
+| `IDirectoryShards` | Accounts, in Accounts.Contracts | Placement | Take a group's report of its Shards and its session lease |
 | `IGroupNotes` | Accounts.Contracts (SPI) | implemented by Placement | Store what the directory notes about accounts, in one transaction of the group: end the tickets and mark the sessions of logins that ended, and renew the copies of accounts whose mute or block filter changed |
 | `IDirectoryNotes` | Accounts, in Accounts.Contracts | Placement | Read the notes that a group has not confirmed, and confirm them |
 | `IGroupPlays` | Accounts.Contracts (SPI) | implemented by Placement | Issue the join ticket of a play, settle the plays whose character is not in the World, and end the connection of one |
 | `IDirectoryPlays` | Accounts, in Accounts.Contracts | Placement | Take the group's reports of how its plays stand, and answer which ones the directory took |
 | `IGroupShards` | Accounts.Contracts (SPI) | implemented by Placement | The Shards whose worker answers |
-| `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | Check the look of a new character, say what it starts with, and read what character select shows of the group's characters |
+| `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | Say which looks character creation offers, check the look of a new character, say what it starts with, and read what character select shows of the group's characters |
 | `IGroupMoves` | Accounts.Contracts (SPI) | implemented by Characters | The group's steps of a move, each one transaction that may be repeated: say what a character needs, check whether it could live here, seal it, cancel a move that did not seal it, unpack it, and confirm packages that arrived |
 | `ICharacterPackagePart` | Characters (SPI) | implemented by Characters, Items, Quests | Name the tables, columns and catalogs of the module that move with a character, and do what else the module needs when it leaves or arrives |
 | `ICharacterPresence` | Characters (SPI) | implemented by Placement | Whether the character is in play in the group, so it cannot be sealed |
@@ -1972,6 +2032,9 @@ topology names.
 | 82 | `202612251420_set_aside_items` | Items |
 | 83 | `202612251421_moved_item_index` | Items |
 | 84 | `202612251422_moved_item_end_index` | Items |
+| 85 | `202612251500_shard_group_reports` | Accounts |
+| 86 | `202612251510_play_logins` | Placement |
+| 87 | `202612251511_play_login_index` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2278,6 +2341,14 @@ a default. `202612251421_moved_item_index` and
 transaction. Both are empty until a character moves, but building one reads its
 whole table. The version before runs beside this one, because no database is
 closed before a second group exists.
+
+The migrations `202612251500_shard_group_reports`, `202612251510_play_logins` and
+`202612251511_play_login_index` add the table of [the Shard list](#the-shard-list)
+and, for [the login check of a group](#the-login-of-a-request-to-a-group), two
+empty columns and an index that is built beside play. The version before runs
+beside this one and may come back. It answers the Shard list from the group's
+own tables, and its tickets leave the columns as they are, so the group asks the
+directory about the players that they let in.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
@@ -2759,6 +2830,9 @@ one of their own.
 | S92 | The end of a login uses up its tickets, for the version before | Plc W, from Acc | The trigger `use_up_tickets_with_login`, shared |
 | S93 | A new ticket of an ended login is stored as used up, for the version before | Acc R, from Plc | The trigger `use_up_ticket_of_ended_login`, shared |
 | S94 | The end of a play reports the preview of its character, and the preview step reports those from before | Acc W, from Plc and Chr | `IAccountDirectory.ReportPreviewsAsync` in `SimulationPlayReporter` and `CharacterPreviewReport` |
+| S95 | A client's request to the group asks whose login its token is | Acc R, W, from Plc | `IAccountLogins.CheckAsync` in `GroupLogins` |
+| S96 | The group reports its Shards and its session lease | Acc W, from Plc | `IDirectoryShards.ReportAsync` in `ShardReporter` |
+| S97 | Character creation shows the looks that a group offers | Chr, no tables, from Acc | `IGroupCharacters.ReadAppearancesAsync` in `CharacterService` |
 
 Notes on specific statements:
 

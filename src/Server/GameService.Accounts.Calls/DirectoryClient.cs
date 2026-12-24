@@ -6,7 +6,7 @@ namespace Mmorpg.GameService.Accounts.Calls;
 // The directory in another process, as a Shard Group calls it. The group's id goes with the
 // credentials, so one that a caller names must be the group's own.
 internal sealed class DirectoryClient(ServiceCaller caller, string ownGroupId)
-    : IAccountDirectory, IDirectoryNotes, IDirectoryPlays
+    : IAccountDirectory, IAccountLogins, IDirectoryNotes, IDirectoryPlays, IDirectoryShards
 {
     // The API answers 503 with the code and the text. A directory that is closed says so itself.
     public static Exception Unavailable(CallFailure failure)
@@ -91,6 +91,17 @@ internal sealed class DirectoryClient(ServiceCaller caller, string ownGroupId)
     {
         EnsureOwn(groupId);
         return caller.CallAsync(DirectoryCalls.ReportPlays, reports, cancellationToken);
+    }
+
+    public Task ReportAsync(string groupId, ShardGroupReport report, CancellationToken cancellationToken)
+    {
+        EnsureOwn(groupId);
+        return caller.CallAsync(DirectoryCalls.ReportShards, report, cancellationToken);
+    }
+
+    public Task<LoginAnswer> CheckAsync(string tokenHash, CancellationToken cancellationToken)
+    {
+        return caller.CallAsync(DirectoryCalls.CheckLogin, tokenHash, cancellationToken);
     }
 
     private void EnsureOwn(string groupId)

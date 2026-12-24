@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.Server.Common.Contracts;
@@ -151,6 +152,19 @@ public sealed class ServiceCallTests
         Assert.Empty(host.Received);
     }
 
+    // The other side took the call and says nothing, which no lost connection ends.
+    [Fact]
+    public async Task ACallThatHangsIsNoAnswerAfterItsTimeLimit()
+    {
+        using var client = new HttpClient(new NoAnswer()) { BaseAddress = new Uri("http://127.0.0.1:9") };
+        var caller = new ServiceCaller(
+            client, CallTestHost.GroupId, CallTestHost.Secret, DirectoryClient.Unavailable, NullLogger<ServiceCaller>.Instance);
+        var call = DirectoryCalls.ReportPlayingLogins with { TimeLimit = TimeSpan.FromMilliseconds(100) };
+
+        await Assert.ThrowsAsync<ServiceUnavailableException>(
+            () => caller.CallAsync(call, [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
     // The caller shows the last preview after its own two seconds, so it must know who gave up.
     [Fact]
     public async Task ACallerThatGivesUpIsToldThatItDid()
@@ -208,8 +222,17 @@ public sealed class ServiceCallTests
     {
         var play = new PlayKey(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "shard");
         return new JoinOrder(
-            play, 2, new AccountFacts(play.AccountId, DateTime.UtcNow, null, null, 0, null, 4), Guid.NewGuid(), false,
+            play, 2, new AccountFacts(play.AccountId, DateTime.UtcNow, null, null, 0, null, 4), Guid.NewGuid(), "hash", false,
             new JoinShardRequest(play.CharacterId, 1));
+    }
+
+    private sealed class NoAnswer : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("The wait never ends by itself.");
+        }
     }
 
     private sealed class FixedAnswer(HttpStatusCode status, string body, string charset = "utf-8") : HttpMessageHandler

@@ -62,13 +62,11 @@ internal sealed class SimulationSessionComparisonService(
 
         // Play in the World is activity of the account session, and the directory answers with what
         // it says about each of them now. No connection is held while it is asked.
-        var answers = (await directory.ReportPlayingLoginsAsync(
-                group.Id,
-                live.Values.Select(row => row.ToPlayingLogin()).DistinctBy(login => login.AccountId).ToArray(),
-                cancellationToken))
-            .ToDictionary(answer => (answer.AccountId, answer.AccountSessionId));
+        var told = await AskDirectoryAsync(live.Values, cancellationToken);
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var answers = (told ?? await AnswerFromCopiesAsync(connection, live.Values, cancellationToken))
+            .ToDictionary(answer => (answer.AccountId, answer.AccountSessionId));
         await StoreAnswersAsync(connection, live.Values, answers, cancellationToken);
         var itemStates = await characterStateProvider.GetManyAsync(
             connection,
@@ -76,9 +74,16 @@ internal sealed class SimulationSessionComparisonService(
             cancellationToken);
         foreach (var entry in entries)
         {
-            // A character without an account or an item state cannot play.
-            if (!live.TryGetValue(entry.SimulationSessionId, out var row)
-                || !answers.TryGetValue(row.Login, out var answer)
+            // A character without an account or an item state cannot play. Only the directory can say
+            // that there is no account.
+            var isLive = live.TryGetValue(entry.SimulationSessionId, out var row);
+            if (told is null && isLive && !answers.ContainsKey(row!.Login))
+            {
+                continue;
+            }
+
+            if (!isLive
+                || !answers.TryGetValue(row!.Login, out var answer)
                 || !itemStates.TryGetValue(row.CharacterId, out var itemState))
             {
                 differences.Add(new SimulationSessionDifference(entry.SimulationSessionId) { Error = InvalidSessionError });
@@ -105,6 +110,47 @@ internal sealed class SimulationSessionComparisonService(
 
         return ServiceResult<SimulationSessionComparisonResponse>.Ok(
             new SimulationSessionComparisonResponse(differences.ToArray()));
+    }
+
+    // Null when the directory does not answer. Whoever is in the World plays on.
+    private async Task<IReadOnlyList<PlayingLoginAnswer>?> AskDirectoryAsync(
+        IReadOnlyCollection<LiveSessionRow> sessions,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await directory.ReportPlayingLoginsAsync(
+                group.Id,
+                sessions.Select(row => row.ToPlayingLogin()).DistinctBy(login => login.AccountId).ToArray(),
+                cancellationToken);
+        }
+        catch (ServiceUnavailableException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "The directory did not answer about {SessionCount} players, so their sessions are compared with what the group knows.",
+                sessions.Count);
+            return null;
+        }
+    }
+
+    // What the group itself knows of the same accounts. It ends no login: an end that the group
+    // heard of is in the mark of the session.
+    private static async Task<IReadOnlyList<PlayingLoginAnswer>> AnswerFromCopiesAsync(
+        NpgsqlConnection connection,
+        IReadOnlyCollection<LiveSessionRow> sessions,
+        CancellationToken cancellationToken)
+    {
+        var facts = (await SimulationAccounts.ReadFactsAsync(
+                connection,
+                sessions.Select(row => row.AccountId).Distinct().ToArray(),
+                cancellationToken))
+            .ToDictionary(fact => fact.AccountId);
+        return sessions
+            .Where(row => facts.ContainsKey(row.AccountId))
+            .Select(row => new PlayingLoginAnswer(row.AccountId, row.AccountSessionId, EndReason: null, facts[row.AccountId]))
+            .DistinctBy(answer => answer.AccountId)
+            .ToArray();
     }
 
     private async Task<Dictionary<Guid, LiveSessionRow>> ReadLiveSessionsAsync(
