@@ -429,11 +429,12 @@ number than the last, so one that comes late or twice changes nothing.
 **When another play is in the way**, the directory asks that play's group to
 settle it. The group ends every play whose character is not in the World,
 together with its tickets, also a play that it never heard of, so an order that
-is still on its way finds it ended. One that is in the World stays, and the join
-answers `account_character_already_active` or `character_already_active`. The
-question carries the number of the last order that the directory knew, and the
-group leaves a play alone that a later order renewed. A question that comes late
-therefore never takes away a newer ticket.
+is still on its way finds it ended. Such an order uses up the tickets of its own
+play only, because the join that ended it may have a ticket already. A play that
+is in the World stays, and the join answers `account_character_already_active` or
+`character_already_active`. The question carries the number of the last order that
+the directory knew, and the group leaves a play alone that a later order renewed.
+A question that comes late therefore never takes away a newer ticket.
 
 **Of two joins at once** the later one wins. A join whose new play was ended before
 its order arrived gives up with `account_character_already_active`, because the join
