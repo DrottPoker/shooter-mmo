@@ -25,6 +25,7 @@ internal static class PlacementSchemaMigrations
         new(EndedLoginMigration.Id, EndedLoginMigration.Sql),
         new(JoinTicketPlayMigration.Id, JoinTicketPlayMigration.Sql),
         new(SimulationPlayMigration.Id, SimulationPlayMigration.Sql),
-        new(PlayReservationMigration.Id, PlayReservationMigration.Sql)
+        new(PlayReservationMigration.Id, PlayReservationMigration.Sql),
+        new(OpenPlayCharacterMigration.Id, OpenPlayCharacterMigration.Sql)
     ];
 }

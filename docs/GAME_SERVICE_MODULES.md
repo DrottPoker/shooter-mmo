@@ -220,7 +220,7 @@ the implementations of these interfaces with calls between services.
 | `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached. Today there is one, in the same process |
 | `IGroupShards` | Placement | Which Shards of the group answer |
 | `IGroupCharacters` | Characters | Checks the look of a new character, says what it starts with, and shows the characters that live in the group |
-| `IGroupMoves` | Characters | Unpacks a character that [moves](#moves) to the group |
+| `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm |
 
 ### What A Side Keeps Of The Other
 
@@ -382,7 +382,9 @@ its answer does.
 
 A move brings a character to a home. The directory leads it and each step is one
 transaction of one side with the id of the move as its key, so every step may be
-repeated and whoever finds an open move can go on with it.
+repeated and whoever finds an open move can go on with it. The live game has one
+group, so today its only moves are the first ones of new characters. The tests move
+characters between two groups with a database each.
 
 **A new character** is born in the directory alone, in one transaction: its id,
 its unique name, its look and a preview, and no home. The group only checks the
@@ -426,6 +428,103 @@ also gives a home to every character that has waited that long for one.
 
 `FirstJoinIntegrationTests` loses the request and the answer of every step,
 repeats them, and lets joins of one character to both groups meet.
+
+**A character that lives in another group** moves when it joins a Shard of this
+one. The join first keeps a place for it, as for a new character. Then:
+
+| Step | Where | What the transaction does |
+| --- | --- | --- |
+| 1. Describe | Source | Reads what the character needs: the format of its package, its look, every item and quest that it has with the fingerprint of its structure, and how much it wears in each slot |
+| 2. Check | Target | Says whether it offers all of that. Otherwise the join answers `shard_not_updated` and nothing has happened |
+| 3. Start | Directory | Locks the entry, checks that the play still wants it and that no move is open, counts the moves of the last 10 minutes, and writes the move with the next home number |
+| 4. Seal | Source | Locks the character, checks its home number and that it has no session and no open play, packs its rows into `character_departures`, deletes them, and marks its row as moved away |
+| 5. Unpack | Target | Stores the package in `character_arrivals`, checks it again, creates the same rows, and counts them |
+| 6. Switch | Directory | Writes the home, its number and the preview, and ends the move |
+| 7. Confirm | Source | Learns within 10 seconds that the package arrived. Only a package that arrived is ever deleted |
+
+Steps 1 and 2 change nothing. They keep a character where it is when the versions
+of two groups differ.
+
+**The package** holds the rows of every table that moves, as the tables have them,
+with the same ids, and the level, experience and gold of the character. It has a
+format version and a checksum. `ICharacterPackagePart` is how a module says which
+of its tables move, which of their columns, and which catalogs they name. Three
+modules have one: Characters, Items and Quests.
+
+- What is computed is computed again where the character arrives: its carried
+  weight, and the steps of its quests that were done under another version of the
+  quest.
+- Its item state gets the next revision, and every item counts the move in
+  `move_count`.
+- Gold leaves with a ledger row `transfer_out` and arrives with `transfer_in`.
+  Items do the same in the item journal. The id of the row is the id of the move,
+  so each side's books stay complete.
+- The row in `characters` stays behind with its name and look, for the corpses
+  and the history there. `moved_away_at` says that it lives elsewhere, and
+  `CharactersSql.ActiveCharacters` leaves it out.
+- The catalog seeders of items and quests and the look check at startup read the
+  kept packages like the rows of a character that lives there, and a group takes a
+  character back under every release that they let through. A release therefore
+  never keeps one from coming home.
+
+**What says that a move is over** is a row of the group for each move: a departure
+that was sealed, refused or cancelled, or an arrival that was unpacked or refused.
+Whoever stores it does the work in the same transaction, and everyone after it gets
+the same answer. Rows of moves that happened are trimmed, because the home number of
+the character answers after that. A row that says no stays for good, because
+nothing else would stop a call that comes a year late.
+
+| What goes wrong | What happens | Who finishes it |
+| --- | --- | --- |
+| Anything before the start | Nothing happened | The player tries again |
+| The process stops after the start, or the seal is not answered | The join answers `503`. The character is sealed or not, and only its group knows | The next join goes on. When nobody joins, the resume cancels the move at the source: a character that was not sealed stays, and one that was goes on to the target |
+| A seal comes after its move was cancelled | It is refused | Nobody has to |
+| The unpack is not answered | The character is in its package, or in the target already | The next join or the resume repeats it |
+| The process stops before the switch | The target has the character and the directory does not know | The same. A repeated unpack answers with the character as it is now |
+| The target refuses after the seal, because it was updated meanwhile | The directory ends the move and starts one home in the same transaction, with the same package | The same request. When it stops, the resume |
+| The home cannot take it back either | The move stays open, and the package is kept. Other characters go on | The resume, every 10 seconds, once the group offers what is missing |
+| The package is damaged on its way | The call fails and stores nothing | The next attempt sends the stored one |
+| A process hangs while another one finishes its move, and the character has gone on since | The group answers that the character has left again, or repeats its refusal. The late process stops there and never brings its old package along | Nobody has to |
+| A join to another group while a move is open | The open move is cancelled when the character has not left. Otherwise it arrives first | The later join. The earlier one is told that another join replaced it |
+| A login ends the join in the middle | The character finishes its move, and the old login gets no ticket | The next join of the new login |
+
+A character leaves a group at most 10 times in 10 minutes. More than that answers
+`409` `character_move_limit`. A change of Shard inside a group is no move.
+
+**Requests to the old home.** The client reads its items at character select and
+the server accepts item operations for a character outside the World. A group that
+the character has left answers both with `409` `character_moved`, so the caller
+looks up the home again. A request from before the move that reaches a group where
+the character lives again names an old revision of its item state, which every move
+raises, and gets `item_state_conflict`. It needs no home number for that, so
+clients of every version are safe.
+
+**Speed.** A join with a move makes eight transactions more than one without:
+the six steps before the confirm, one that reads where the character lives, and the
+second order for the ticket. A join without a move makes none more, because the admission of a join reads
+the home anyway. Measured on 2026-12-24 on the development machine beside its other
+work, with a database for the directory and each group in one PostgreSQL container and
+characters with 75 items, whose package has 44 kB and takes 9 kB in its row:
+
+| Joins | With a move, median and p99 | Without, median and p99 |
+| --- | --- | --- |
+| One at a time | 69 and 123 ms | 8 and 21 ms |
+| Twelve at once | 182 and 518 ms | 35 and 142 ms |
+| Twelve at once, with 90 ms for each call to the other side | 723 and 797 ms | 131 and 159 ms |
+
+The limit is two seconds at p99, so a group on another continent fits. The first moves
+of a new process took up to 1.1 seconds. `MoveStatementTests` pins the round trips of
+each step to the group's database, seven for a seal and ten for an unpack, and fails
+for a statement that no index serves.
+
+**Tests.** `CharacterMoveIntegrationTests` loses each request and each answer,
+sends every call again late, also after retention, lets joins, logins, cancels and
+two resumes meet, lets a process hang until its character has moved on, damages
+packages, changes both groups during the move, and gives each side one connection.
+Every test compares every row of every table that moves, in both groups, and audits
+both economies. `CharacterTableTests` fails for a table that holds something of a
+character without an answer to whether it moves, and for a column of a moving table
+that the package leaves out.
 
 ### Transactions That Still Cross
 
@@ -493,7 +592,7 @@ login that is gone from the table reads as ended, too.
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
 | Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `shard_group_contacts`, `social_tickets`, `social_block_filters`, `social_account_changes` |
-| Characters | `characters`, including `currency`, `level`, and `experience`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
+| Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session`, and while the version before may still run `give_simulation_session_a_play`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
@@ -604,7 +703,10 @@ caller keeps its own check order, error codes, and messages.
 | `IDirectoryPlays` | Accounts, in Accounts.Contracts | Placement | Take the group's reports of how its plays stand, and answer which ones the directory took |
 | `IGroupShards` | Accounts.Contracts (SPI) | implemented by Placement | The Shards whose worker answers |
 | `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | Check the look of a new character, say what it starts with, and read what character select shows of the group's characters |
-| `IGroupMoves` | Accounts.Contracts (SPI) | implemented by Characters | Unpack a character that moves to the group |
+| `IGroupMoves` | Accounts.Contracts (SPI) | implemented by Characters | The group's steps of a move, each one transaction that may be repeated: say what a character needs, check whether it could live here, seal it, cancel a move that did not seal it, unpack it, and confirm packages that arrived |
+| `ICharacterPackagePart` | Characters (SPI) | implemented by Characters, Items, Quests | Name the tables, columns and catalogs of the module that move with a character, and do what else the module needs when it leaves or arrives |
+| `ICharacterPresence` | Characters (SPI) | implemented by Placement | Whether the character is in play in the group, so it cannot be sealed |
+| `CharacterPackagesSql` | Characters | Items, Quests | Derived tables of the looks, definitions and rows in the packages that the group keeps, for the checks at startup |
 | `ICharacterPreviews` | Characters | Placement | Read what character select shows of a character, for the report at the end of a play |
 | `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch, and the `FOR KEY SHARE` lock of a character that a row refers to |
 | `ICharacterWallet` | Characters | Items, Quests, Economy | Debit or credit character currency with a `CurrencyChangeSource` and one ledger row, for insurance, vendor trades, the starting balance, quest rewards, and the Development item tool |
@@ -1163,6 +1265,8 @@ between Shard Groups. `ItemEndBoundaryTests` fails for another statement that
 deletes items, writes end records, or deletes the containers or characters that
 items go with, also in a migration. Every scenario test that audits the economy
 checks that each item that its journal knows either exists or has an end record.
+The one other way out of a group is a [move](#moves): the seal deletes the rows that
+it packed, the item goes on under the same id, and the journal says `transfer_out`.
 
 The records are complete for a reason. When a database comes back from an earlier
 moment, items that ended after it exist again. The [opening
@@ -1411,7 +1515,8 @@ Directory: accounts -> account_sessions -> account_characters -> account_plays
 ```
 
 A step of a [move](#moves) in the directory locks `account_characters`, then
-`character_moves` and `account_character_previews`. The unpack in the group locks
+`character_moves` and `account_character_previews`. In the group, a seal locks
+`characters` before it stores its row of `character_departures`. The unpack locks
 its row of `character_arrivals` before `characters`, and only it does. While both
 sides share a database, the trigger `register_account_character` then also takes
 the new character's row in `account_characters`, which no step holds while it waits
@@ -1678,6 +1783,10 @@ topology names.
 | 73 | `202612251110_character_homes` | Characters |
 | 74 | `202612251120_play_reservations` | Placement |
 | 75 | `202612251200_item_ends` | Items |
+| 76 | `202612251300_character_departures` | Characters |
+| 77 | `202612251305_currency_transfer_kinds` | Characters |
+| 78 | `202612251310_character_move_confirmations` | Accounts |
+| 79 | `202612251320_open_play_characters` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1966,6 +2075,16 @@ record for an item that is used up or merged, so the records are complete from t
 moment when its last process has stopped. Nothing reads them before characters
 move between groups.
 
+The migrations `202612251300_character_departures`,
+`202612251305_currency_transfer_kinds`,
+`202612251310_character_move_confirmations` and
+`202612251320_open_play_characters` add what a [move between groups](#moves)
+needs: empty columns, a table, two kinds of ledger rows and an index. The second
+one reads the whole gold ledger, without keeping anyone from it. The version
+before runs beside this one, because nobody moves while there is one group. It
+does not know that a character can have moved away, so a second group opens only
+when no process of a version before this one can come back.
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -2091,6 +2210,7 @@ whether they are empty in the next statement.
 | `simulation_plays` | Placement | SessionHistory | The group's plays that ended or never began | its end, or its first order | the directory has not taken its report |
 | `account_plays` | Accounts | SessionHistory | The directory's plays | `ended_at` | it is open |
 | `character_moves` | Accounts | ItemHistory | The moves of characters | `ended_at` | it is open |
+| `character_departures` | Characters | ItemHistory | The packages of characters that left the group | `settled_at`, when the directory confirmed that it arrived | it is not confirmed, or it says no: a move that was refused or cancelled never seals the character after all |
 | `character_arrivals` | Characters | ItemHistory | What characters brought along when they moved to the group, and the moves that it refused | `arrived_at` | the group refused the move, so a repeated call can never bring the character after all |
 | `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a play names it |
 
@@ -2356,6 +2476,9 @@ one of their own.
 | S3 | The group asks for the notes that it missed | Acc R, from Plc | `IDirectoryNotes.ReadAsync` in `DirectoryNoteInbox` |
 | S4 | The group confirms the notes that it stored | Acc W, from Plc | `IDirectoryNotes.ConfirmAsync` in `DirectoryNoteInbox` |
 | S5 | The first move of a character gives it its row, its look and what S6 and S47 add | Chr W, from Acc | `IGroupMoves.UnpackAsync` in `CharacterMoves` |
+| S5b | The other steps of a move between groups | Chr R, L, W, from Acc | the other methods of `IGroupMoves` in `CharacterMoves` |
+| S5c | A seal and an unpack take the rows of Items and Quests along | Itm W, Qst W | `ICharacterPackagePart`, implemented by each module |
+| S5d | A seal checks that the character is not in play | Plc R | `ICharacterPresence`, implemented by Placement |
 | S6 | The first move bootstraps item state | Itm W | `ICharacterLifecycleHandler`, implemented by Items |
 | S7 | A join asks the group for a ticket and gives it the facts of the account, which the group stores in `simulation_accounts` | Plc W, from Acc | `IGroupPlays.JoinAsync` in `PlayService`, after the play committed; a ticket consume locks the stored copy |
 | S8 | Join locks the owned active character | Chr L | `ICharacterLocks.AddLockOwnedActiveForUpdate` in `SimulationPlays`, in one batch with the copy of S7 |

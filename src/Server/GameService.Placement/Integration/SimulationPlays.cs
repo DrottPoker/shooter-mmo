@@ -58,6 +58,12 @@ internal sealed class SimulationPlays(
 
         if (ownedCharacter.Value is null && !order.Arriving)
         {
+            // Another join of the account took the character elsewhere.
+            if (knownPlay.Value is { Ended: true })
+            {
+                return new JoinAnswer(JoinOutcome.PlayEnded);
+            }
+
             return JoinAnswer.Refused(ServiceResult<JoinShardResponse>.NotFound(
                 "character_not_found",
                 "Character was not found."));

@@ -53,10 +53,11 @@ public sealed class QuestCatalogLevelStartupTests
     {
         var catalog = QuestCatalogFileLoader.Load(RepositoryPaths.QuestCatalogFixtureRuntimePath);
         catalog.Quests.Single(quest => quest.Id == "quest.fixture.errand").MinimumLevel = errandMinimumLevel;
+        var definitions = new QuestDefinitions(catalog);
         return new QuestCatalogSeeder(
             dataSource,
-            new QuestDefinitions(catalog),
-            new CharacterQuestLog(),
+            definitions,
+            new CompletedQuestSteps(definitions, new CharacterQuestLog()),
             progression,
             NullLogger<QuestCatalogSeeder>.Instance);
     }

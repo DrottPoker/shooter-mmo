@@ -114,7 +114,16 @@ public sealed class ItemPersistenceIntegrationTests
             schema.Migrations.Where(migration =>
                 string.CompareOrdinal(migration.Id, CharacterItemStateBackfillMigration.Id) < 0),
             CancellationToken.None);
+
+        // Today's seeder asks the packages of moved characters, which this database has no tables for
+        // yet.
+        await context.ExecuteAsync(
+            """
+            create table character_departures (content text, needs jsonb);
+            create table character_arrivals (content text, needs jsonb);
+            """);
         await context.ItemCatalogSeeder.SeedAsync(CancellationToken.None);
+        await context.ExecuteAsync("drop table character_departures; drop table character_arrivals;");
 
         await using (var connection = await context.DataSource.OpenConnectionAsync())
         {
@@ -1111,6 +1120,52 @@ public sealed class ItemPersistenceIntegrationTests
                 where revision = @Revision;
                 """,
                 new { structuralCatalog.Revision }));
+    }
+
+    // The character may come back with its package, so the group keeps offering what is in it.
+    [PostgresIntegrationFact]
+    public async Task ACatalogThatAPackageDoesNotFitStopsTheStart()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var world = new ItemScenarioWorld(context);
+        var state = await world.LoadStateAsync(player.Character.Id);
+        await world.GrantAsync(player.Character.Id, "fixture.ore", 3, state.PermanentInventoryContainerId, 0);
+        await world.EquipAsync(player.Character.Id, await world.GrantAsync(
+            player.Character.Id, "fixture.arrow", 40, state.PermanentInventoryContainerId, 1), "ammunition");
+        var package = await MovedCharacters.LeaveAsync(context, player);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync("select count(*) from item_instances;"));
+        var catalog = await ItemCatalogRuntimeLoader.LoadAsync(
+            context.CatalogSource.RuntimeCatalogPath, CancellationToken.None);
+        var heavier = ItemCatalogCompiler.CompileCompiled(Changed(document =>
+            document.Definitions.Single(definition => definition.Id == "fixture.ore").UnitWeight++));
+        (string Reason, ItemCatalogRuntimeDocument Catalog)[] breaking =
+        [
+            ("'fixture.ore' changed structurally", heavier),
+            ("'ammunition' holds stacks above", ItemCatalogCompiler.CompileCompiled(Changed(document =>
+                document.EquipmentSlots.Single(slot => slot.Id == "ammunition").MaximumQuantity = 39))),
+            ("character settings changed", ItemCatalogCompiler.CompileCompiled(Changed(document =>
+                document.Character.BankSlotCount++)))
+        ];
+        foreach (var (reason, changed) in breaking)
+        {
+            var exception = await Assert.ThrowsAsync<ItemCatalogCompatibilityException>(() =>
+                context.ItemCatalogSeeder.SeedAsync(changed, CancellationToken.None));
+            Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
+        }
+
+        await MovedCharacters.ComeBackAsync(context, player, package);
+        Assert.Equal(2, await context.ExecuteScalarIntAsync("select count(*) from item_instances;"));
+        await MovedCharacters.LeaveAsync(context, player);
+        await MovedCharacters.ForgetPackagesAsync(context);
+        await context.ItemCatalogSeeder.SeedAsync(heavier, CancellationToken.None);
+
+        ItemCatalogAuthoringDocument Changed(Action<ItemCatalogAuthoringDocument> change)
+        {
+            var document = ItemCatalogRuntimeVerifier.ToAuthoring(catalog);
+            change(document);
+            return document;
+        }
     }
 
     private static async Task<BootstrapSnapshot> LoadBootstrapSnapshotAsync(

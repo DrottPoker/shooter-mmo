@@ -28,7 +28,8 @@ internal static class ItemHistoryAuditChecks
             "item_instance_id"));
 
     // A journal row without a state after its change removed the item: a merge, a full split, a
-    // sale, a consumption, an expiry, or a destruction.
+    // sale, a consumption, an expiry, or a destruction. An item that moved to another Shard Group is
+    // not gone, and may come back.
     public static SqlAuditCheck JournalRemovedButPresent { get; } = new(
         "item_journal_removed_but_present",
         "No item instance whose removal the retained operation journal records still exists.",
@@ -38,6 +39,7 @@ internal static class ItemHistoryAuditChecks
             from item_operation_changes
             where item_instance_id is not null
               and after_state is null
+              and change_kind <> @TransferOut
             """,
             """
             select
@@ -49,9 +51,11 @@ internal static class ItemHistoryAuditChecks
             join item_operations operation on operation.operation_id = change.operation_id
             join item_instances item on item.id = change.item_instance_id
             where change.after_state is null
+              and change.change_kind <> @TransferOut
               and operation.status = 'committed'
             """,
-            "item_instance_id, operation_id"));
+            "item_instance_id, operation_id"),
+        _ => new { TransferOut = ItemTransferKinds.Out });
 
     // For each retained committed operation of an Items kind, the change of every definition's
     // total: the quantity after the last change of each item less the quantity before its first,

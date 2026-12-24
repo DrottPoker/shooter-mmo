@@ -8,8 +8,8 @@ using Xunit;
 
 namespace Mmorpg.GameService.Testing;
 
-// Asks PostgreSQL how it runs every statement of a project's item transaction goldens in a
-// database with many players, and fails for one that reads a whole table of their rows. Such a
+// Asks PostgreSQL how it runs every statement of a project's item transaction goldens, or of a
+// trace, in a database with many players, and fails for one that reads a whole table of their rows. Such a
 // statement costs more for every item in the game, and no other test shows it, because their
 // databases hold a handful of items.
 internal static partial class StatementPlans
@@ -28,7 +28,9 @@ internal static partial class StatementPlans
         "item_definition_tags",
         "item_definition_tool_kinds",
         "item_definitions",
+        "item_system_settings",
         "item_tool_kinds",
+        "quest_definitions",
         "shards",
         "simulation_assignments",
         "simulation_workers",
@@ -37,13 +39,30 @@ internal static partial class StatementPlans
         "vendor_sale_categories"
     ];
 
-    public static async Task AssertGoldensReadNoWholeTableAsync(Assembly testAssembly)
+    public static Task AssertGoldensReadNoWholeTableAsync(Assembly testAssembly)
     {
-        var statements = ReadStatements(GoldenFiles.ForProject(testAssembly, "Golden", "ItemTransactions").FolderPath);
+        return AssertReadNoWholeTableAsync(
+            Directory.EnumerateFiles(GoldenFiles.ForProject(testAssembly, "Golden", "ItemTransactions").FolderPath, "*.txt")
+                .SelectMany(File.ReadLines),
+            onlyWithoutIndex: false);
+    }
+
+    // The lines are those of traces, as SqlTraceRecorder writes them with two spaces before each.
+    // The planner expects many rows of a statement that takes them as JSON, and then reads a table
+    // of this size faster as a whole. For such statements the test asks only whether an index could
+    // serve them, which the planner chooses when the tables are large.
+    public static async Task AssertReadNoWholeTableAsync(IEnumerable<string> traceLines, bool onlyWithoutIndex)
+    {
+        var statements = ReadStatements(traceLines);
         Assert.NotEmpty(statements);
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await using var connection = await context.DataSource.OpenConnectionAsync();
         await FillAsync(connection);
+        if (onlyWithoutIndex)
+        {
+            await connection.ExecuteAsync(
+                "set enable_seqscan = off; set enable_hashjoin = off; set enable_mergejoin = off;");
+        }
 
         var findings = new List<string>();
         foreach (var statement in statements)
@@ -54,7 +73,7 @@ internal static partial class StatementPlans
 
         Assert.True(
             findings.Count == 0,
-            $"These statements read a whole table of players' rows:\n{string.Join("\n\n", findings)}");
+            $"These statements read a whole table of players' rows, or have no plan:\n{string.Join("\n\n", findings)}");
     }
 
     // The plan for any values, as an item transaction uses it.
@@ -62,7 +81,17 @@ internal static partial class StatementPlans
         NpgsqlConnection connection,
         string statement)
     {
-        await connection.ExecuteAsync($"prepare examined as {statement}");
+        try
+        {
+            await connection.ExecuteAsync($"prepare examined as {statement}");
+        }
+        catch (PostgresException exception)
+        {
+            // Only the text of the statement is known here, so a parameter whose type PostgreSQL
+            // cannot tell from it needs a cast there.
+            return [$"No plan, because {exception.MessageText}"];
+        }
+
         var parameterCount = await connection.ExecuteScalarAsync<int>(
             "select cardinality(parameter_types) from pg_prepared_statements where name = 'examined';");
         var arguments = parameterCount == 0
@@ -101,10 +130,9 @@ internal static partial class StatementPlans
         }
     }
 
-    private static string[] ReadStatements(string folder)
+    private static string[] ReadStatements(IEnumerable<string> lines)
     {
-        return Directory.EnumerateFiles(folder, "*.txt")
-            .SelectMany(File.ReadLines)
+        return lines
             .Select(line => StatementLinePattern().Match(line))
             .Where(match => match.Success)
             .Select(match => match.Groups["statement"].Value)
@@ -206,6 +234,43 @@ internal static partial class StatementPlans
             from generate_series(1, {Characters}) n;
             insert into recovery_delivery_items (recovery_delivery_id, item_instance_id, item_order)
             select md5('delivery' || n)::uuid, md5('item' || n || '-2')::uuid, 0
+            from generate_series(1, {Characters}) n;
+            insert into character_appearances (character_id, body_model, choices)
+            select md5('character' || n)::uuid, 'fill', '[]'
+            from generate_series(1, {Characters}) n;
+            insert into character_ability_bars (character_id, slots)
+            select md5('character' || n)::uuid, '[null, null, null, null, null, null, null, null, null, null]'
+            from generate_series(1, {Characters}) n;
+            insert into character_action_bars (character_id, slots)
+            select md5('character' || n)::uuid, '[null, null, null, null, null, null, null, null, null, null]'
+            from generate_series(1, {Characters}) n;
+            insert into character_simulation_states (
+                character_id, world_id, collision_revision, position_x, position_y, position_z, yaw_degrees,
+                health, mana, simulation_session_id, session_sequence)
+            select md5('character' || n)::uuid, 'fill', 'fill', 0, 0, 0, 0, 1, 0, md5('session' || n)::uuid, 1
+            from generate_series(1, {Characters}) n;
+            insert into character_quest_logs (character_id, revision)
+            select md5('character' || n)::uuid, 1
+            from generate_series(1, {Characters}) n;
+            insert into character_active_quests (character_id, quest_id, step_id)
+            select md5('character' || n)::uuid, 'fill' || quest, 'fill'
+            from generate_series(1, {Characters}) n, generate_series(1, 5) quest;
+            insert into character_quest_progress (character_id, quest_id, objective_id, progress)
+            select md5('character' || n)::uuid, 'fill' || quest, 'fill', 1
+            from generate_series(1, {Characters}) n, generate_series(1, 5) quest;
+            insert into character_completed_quests (character_id, quest_id, completion_count, last_completed_at)
+            select md5('character' || n)::uuid, 'fill' || quest, 1, now()
+            from generate_series(1, {Characters}) n, generate_series(6, 10) quest;
+            insert into simulation_plays (id, account_id, character_id, shard_id, attempt)
+            select md5('play' || n)::uuid, md5('account' || n)::uuid, md5('character' || n)::uuid, 'fill', 1
+            from generate_series(1, {Characters}) n;
+            insert into character_departures (
+                move_id, character_id, home_number, to_group, format, content, checksum, needs)
+            select md5('move' || n)::uuid, md5('character' || n)::uuid, 1, 'fill', 1, 'fill', 'fill', '{"{}"}'
+            from generate_series(1, {Characters}) n;
+            insert into character_arrivals (
+                move_id, character_id, home_number, kind, format, content, checksum)
+            select md5('move' || n)::uuid, md5('character' || n)::uuid, 1, 'birth', 1, 'fill', 'fill'
             from generate_series(1, {Characters}) n;
             set session_replication_role = origin;
             analyze;

@@ -882,7 +882,7 @@ supersedes or issues anything, and refuses with `409`:
 | Code | When |
 | --- | --- |
 | `incompatible_protocol` | The worker is newer and cannot serve this protocol, or the request names none or a number below 1, as a client from before the versions travelled in the request sends it |
-| `shard_not_updated` | The worker's protocol version is older than the request's: a deployment is still replacing it |
+| `shard_not_updated` | The worker's protocol version is older than the request's: a deployment is still replacing it. Also when the character would [move](GAME_SERVICE_MODULES.md#moves) to a group whose content does not offer what it has |
 | `incompatible_simulation` | The protocol is supported and the simulation revisions differ, or the request names none |
 | `incompatible_world_data` | The World id or collision revision is missing, or the collision revision for the selected World differs from the worker's, ignoring hex case |
 | `shard_world_changed` | Both World fields are present but the Shard now runs a different World. Refresh the Shard list before trying again. |
@@ -3719,7 +3719,7 @@ variable, and codes composed at run time are not seen by it.
   item, policy, Recovery delivery, corpse, or quest, `409` for stale state and
   races, such as
   `item_state_conflict`, `item_operation_conflict`, `item_transaction_timeout`,
-  `item_slot_occupied`, `equipment_slot_occupied`, `item_quantity_changed`,
+  `character_moved`, `item_slot_occupied`, `equipment_slot_occupied`, `item_quantity_changed`,
   `bag_state_changed`, `worker_runtime_changed`, `vendor_price_changed`,
   `inventory_full`, `quest_not_active`, `quest_already_active`,
   `quest_objective_complete`, `quest_item_not_needed`, the corpse lifecycle codes,
@@ -3735,7 +3735,7 @@ variable, and codes composed at run time are not seen by it.
 | Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable` |
 | Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
-| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `simulation_worker_lease_expired`, `wrong_simulation_assignment` |
+| Placement and join tickets | `character_move_limit`, `character_package_rejected`, `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `simulation_worker_lease_expired`, `wrong_simulation_assignment` |
 | Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch`, `invalid_session_change_confirmation` |
 | Simulation sessions, looks, ability bars, and action bars | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_comparison`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled`, `invalid_ability_bar`, `invalid_action_bar` |
 | Content files | `content_not_found` |
@@ -3744,7 +3744,7 @@ variable, and codes composed at run time are not seen by it.
 | Quest commands | `quest_not_found`, `quest_not_active`, `quest_already_active`, `quest_already_completed`, `quest_requirements_not_met`, `quest_level_too_low`, `quest_log_full`, `quest_npc_access_required`, `quest_objective_invalid`, `quest_objective_complete`, `quest_items_missing`, `quest_not_ready`, `quest_reward_choice_required`, `quest_reward_choice_invalid`, `quest_item_not_needed` |
 | Item authority and session | `item_authority_required`, `item_offline_access_required`, `item_simulation_operation_invalid`, `wrong_simulation_worker`, `simulation_session_invalid`, `account_session_replaced`, `account_session_ended` |
 | Item operations | `item_operation_id_invalid`, `item_operation_conflict`, `item_transaction_timeout`, `item_command_payload_too_large` |
-| Item state | `item_not_found`, `item_not_owned`, `item_state_conflict`, `item_quantity_changed`, `bag_state_changed` |
+| Item state | `character_moved`, `item_not_found`, `item_not_owned`, `item_state_conflict`, `item_quantity_changed`, `bag_state_changed` |
 | Item placement | `item_slot_occupied`, `item_slot_incompatible`, `equipment_slot_occupied`, `equipment_slot_incompatible`, `equipment_slot_blocked`, `equipment_level_requirement_not_met`, `bag_not_empty`, `carry_weight_limit_exceeded` |
 | Stacks and ammunition | `item_stack_incompatible`, `item_stack_limit_exceeded`, `ammunition_not_equipped` |
 | Policy, quest, and currency | `item_policy_restricted`, `item_policy_not_found`, `item_destroy_forbidden`, `quest_grant_invalid`, `currency_insufficient`, `currency_limit_exceeded` |

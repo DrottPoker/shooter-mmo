@@ -19,6 +19,11 @@ public static class CurrencySourceKinds
     public const string MobKill = "mob_kill";
     public const string QuestReward = "quest_reward";
     public const string AdminGrant = "admin_grant";
+
+    // The whole balance when a character moves to another Shard Group: out of the one and into the
+    // other. Only the move writes them.
+    public const string TransferOut = "transfer_out";
+    public const string TransferIn = "transfer_in";
 }
 
 // SourceId names what caused the change, such as a vendor or an item policy, and

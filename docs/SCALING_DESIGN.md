@@ -273,9 +273,13 @@ by itself, and a check across groups compares the items and the gold of every
 package where it left and where it arrived. A birth record counts as a side that
 was left.
 
-**Old requests:** a client names the home number with every offline item move. A
-request from before the move is refused with `character_moved`, and the client
-reads the state again, as it does today after an unknown outcome.
+**Old requests:** a request to a group that the character has left is refused
+with `character_moved`, and the client reads the state again, as it does today
+after an unknown outcome. A request that names an old revision of the character's
+items is refused with `item_state_conflict`, as today. Every move raises that
+revision, so a request from before a move also changes nothing when the character
+has come back. A client therefore does not name the home number, as this design
+first said, and no client has to change for it.
 
 **Different versions:** groups are updated one at a time. The package has a
 format version. Before the seal, and before a first move, the target checks that

@@ -231,14 +231,18 @@ internal sealed class ItemCatalogSeeder(
                     && !string.Equals(
                         row.StructuralFingerprint,
                         definition.StructuralFingerprint,
-                        StringComparison.Ordinal)
-                    && await ExistsAsync(
-                        "select exists (select 1 from item_instances where definition_id = @Id);",
-                        definition.Id))
+                        StringComparison.Ordinal))
                 {
-                    throw new ItemCatalogCompatibilityException(
-                        $"Item definition '{definition.Id}' has live instances and changed "
-                        + "structurally. " + MigrationAdvice);
+                    if (await ExistsAsync(
+                            "select exists (select 1 from item_instances where definition_id = @Id);",
+                            definition.Id))
+                    {
+                        throw new ItemCatalogCompatibilityException(
+                            $"Item definition '{definition.Id}' has live instances and changed "
+                            + "structurally. " + MigrationAdvice);
+                    }
+
+                    await EnsureNoPackageNeedsAsync(definition.Id, definition.StructuralFingerprint);
                 }
             }
 
@@ -246,7 +250,7 @@ internal sealed class ItemCatalogSeeder(
             {
                 if (existing.EquipmentSlots.TryGetValue(slot.Id, out var row)
                     && slot.MaximumQuantity < row.MaximumQuantity
-                    && await connection.ExecuteScalarAsync<bool>(Command(
+                    && (await connection.ExecuteScalarAsync<bool>(Command(
                         """
                         select exists (
                             select 1
@@ -254,7 +258,10 @@ internal sealed class ItemCatalogSeeder(
                             where equipment_slot_id = @Id
                               and quantity > @MaximumQuantity);
                         """,
-                        new { slot.Id, slot.MaximumQuantity })))
+                        new { slot.Id, slot.MaximumQuantity }))
+                        || await connection.ExecuteScalarAsync<bool>(Command(
+                            ItemPackageCatalogs.FillsEquipmentSlotAbove,
+                            new { slot.Id, slot.MaximumQuantity }))))
                 {
                     throw new ItemCatalogCompatibilityException(
                         $"Equipment slot '{slot.Id}' holds stacks above its new maximum quantity. "
@@ -286,7 +293,8 @@ internal sealed class ItemCatalogSeeder(
             }
 
             if (await connection.ExecuteScalarAsync<bool>(Command(
-                    "select exists (select 1 from character_item_states);")))
+                    "select exists (select 1 from character_item_states);"))
+                || await connection.ExecuteScalarAsync<bool>(Command(ItemPackageCatalogs.NeedsCharacterSettings)))
             {
                 throw new ItemCatalogCompatibilityException(
                     "The item catalog character settings changed while characters already have "
@@ -629,6 +637,7 @@ internal sealed class ItemCatalogSeeder(
                         + MigrationAdvice);
                 }
 
+                await EnsureNoPackageNeedsAsync(id, fingerprint: null);
                 await RetireRowAsync("item_definitions", id);
             }
 
@@ -638,7 +647,8 @@ internal sealed class ItemCatalogSeeder(
             {
                 if (await ExistsAsync(
                         "select exists (select 1 from item_instances where equipment_slot_id = @Id);",
-                        id))
+                        id)
+                    || await ExistsAsync(ItemPackageCatalogs.NeedsEquipmentSlot, id))
                 {
                     throw new ItemCatalogCompatibilityException(
                         $"Retired equipment slot '{id}' still holds equipped items. "
@@ -840,6 +850,20 @@ internal sealed class ItemCatalogSeeder(
         {
             return (await connection.QueryAsync<ActivityRow>(Command(sql, new { canonical.CatalogId })))
                 .ToDictionary(row => row.Id, row => row.IsActive, StringComparer.Ordinal);
+        }
+
+        // A character that is moving between Shard Groups, or that moved lately, has its items in a
+        // package that may be unpacked again.
+        private async Task EnsureNoPackageNeedsAsync(string definitionId, string? fingerprint)
+        {
+            if (await connection.ExecuteScalarAsync<bool>(Command(
+                    ItemPackageCatalogs.NeedsDefinition,
+                    new { Id = definitionId, Fingerprint = fingerprint })))
+            {
+                throw new ItemCatalogCompatibilityException(
+                    $"Item definition '{definitionId}' changed structurally or is retired while the package of a "
+                    + "moved character still holds it. " + MigrationAdvice);
+            }
         }
 
         private Task<bool> ExistsAsync(string sql, string id)

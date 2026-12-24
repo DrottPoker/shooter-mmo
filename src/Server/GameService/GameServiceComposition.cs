@@ -39,6 +39,7 @@ internal static class GameServiceComposition
         typeof(IGroupShards),
         typeof(ICharacterLifecycleHandler),
         typeof(ICharacterPreviewEquipment),
+        typeof(ICharacterPresence),
         typeof(ISimulationCharacterStateProvider),
         typeof(IShardWorldLocalStateProbe),
         typeof(IItemCatalogRevisionProvider),

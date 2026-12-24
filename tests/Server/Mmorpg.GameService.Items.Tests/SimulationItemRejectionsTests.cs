@@ -25,6 +25,7 @@ public sealed class SimulationItemRejectionsTests
         ["item_not_owned"] = 404,
         ["recovery_delivery_not_found"] = 404,
         ["item_policy_not_found"] = 404,
+        ["character_moved"] = 409,
         ["item_state_conflict"] = 409,
         ["item_operation_conflict"] = 409,
         ["item_transaction_timeout"] = 409,

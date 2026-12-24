@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Characters;
 using Npgsql;
@@ -115,6 +116,20 @@ internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
 
             checkedLooks += rows.Length;
             afterCharacterId = rows[^1].CharacterId;
+        }
+
+        // A kept package may be unpacked again.
+        foreach (var (bodyModel, choices) in await connection.QueryAsync<(string BodyModel, string Choices)>(
+            new CommandDefinition(
+                $"select body_model, choices::text from {CharacterPackagesSql.Looks} packed;",
+                cancellationToken: cancellationToken)))
+        {
+            checkedLooks++;
+            if (catalog.StorageError(bodyModel, CharacterAppearances.DeserializeChoices(choices)) is { } error)
+            {
+                brokenCount++;
+                broken.Add($"a character in a package: {error}");
+            }
         }
 
         if (brokenCount > 0)

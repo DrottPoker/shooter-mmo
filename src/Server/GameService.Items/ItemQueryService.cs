@@ -58,10 +58,16 @@ internal sealed class ItemQueryService(NpgsqlDataSource dataSource)
 
             if (state is null)
             {
+                var hasMoved = await HasMovedAwayAsync(
+                    connection, transaction, accountId, characterId, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                return ServiceResult<CharacterInventorySnapshotResponse>.NotFound(
-                    "character_inventory_not_found",
-                    "Character inventory was not found.");
+                return hasMoved
+                    ? ServiceResult<CharacterInventorySnapshotResponse>.Conflict(
+                        ItemTransactionErrorCodes.CharacterMoved,
+                        "The character moved to another Shard Group.")
+                    : ServiceResult<CharacterInventorySnapshotResponse>.NotFound(
+                        "character_inventory_not_found",
+                        "Character inventory was not found.");
             }
 
             var permanentInventory = await LoadContainerAsync(
@@ -150,10 +156,16 @@ internal sealed class ItemQueryService(NpgsqlDataSource dataSource)
                 cancellationToken);
             if (state is null)
             {
+                var hasMoved = await HasMovedAwayAsync(
+                    connection, transaction, accountId, characterId, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                return ServiceResult<CharacterBankSnapshotResponse>.NotFound(
-                    "character_bank_not_found",
-                    "Character bank was not found.");
+                return hasMoved
+                    ? ServiceResult<CharacterBankSnapshotResponse>.Conflict(
+                        ItemTransactionErrorCodes.CharacterMoved,
+                        "The character moved to another Shard Group.")
+                    : ServiceResult<CharacterBankSnapshotResponse>.NotFound(
+                        "character_bank_not_found",
+                        "Character bank was not found.");
             }
 
             var bank = await LoadContainerAsync(
@@ -201,10 +213,16 @@ internal sealed class ItemQueryService(NpgsqlDataSource dataSource)
                 cancellationToken);
             if (state is null)
             {
+                var hasMoved = await HasMovedAwayAsync(
+                    connection, transaction, accountId, characterId, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                return ServiceResult<CharacterRecoverySnapshotResponse>.NotFound(
-                    "character_recovery_not_found",
-                    "Character Recovery Storage was not found.");
+                return hasMoved
+                    ? ServiceResult<CharacterRecoverySnapshotResponse>.Conflict(
+                        ItemTransactionErrorCodes.CharacterMoved,
+                        "The character moved to another Shard Group.")
+                    : ServiceResult<CharacterRecoverySnapshotResponse>.NotFound(
+                        "character_recovery_not_found",
+                        "Character Recovery Storage was not found.");
             }
 
             var recoveryContainer = await LoadContainerAsync(
@@ -260,6 +278,25 @@ internal sealed class ItemQueryService(NpgsqlDataSource dataSource)
              and revision.is_current
             where character.id = @CharacterId
               and character.account_id = @AccountId;
+            """,
+            new { AccountId = accountId, CharacterId = characterId },
+            transaction,
+            cancellationToken: cancellationToken));
+    }
+
+    // Whoever asks looks up the home of the character again.
+    private static Task<bool> HasMovedAwayAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid accountId,
+        Guid characterId,
+        CancellationToken cancellationToken)
+    {
+        return connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            $"""
+            select exists (
+                select 1 from {CharactersSql.MovedAwayCharacters} character
+                where character.id = @CharacterId and character.account_id = @AccountId);
             """,
             new { AccountId = accountId, CharacterId = characterId },
             transaction,

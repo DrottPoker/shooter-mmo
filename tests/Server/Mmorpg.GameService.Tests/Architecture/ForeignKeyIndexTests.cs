@@ -55,6 +55,7 @@ public sealed class ForeignKeyIndexTests
         "character_simulation_sessions(account_session_id)",
         "characters(account_id)",
         "character_arrivals(character_id)",
+        "character_departures(character_id)",
         "item_operations(actor_account_id)",
         "simulation_accounts(account_id)",
         "simulation_ended_logins(account_id)",

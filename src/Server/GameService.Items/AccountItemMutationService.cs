@@ -142,6 +142,7 @@ internal sealed class AccountItemMutationService(ItemTransactionService transact
             ItemTransactionErrorCodes.RecoveryDeliveryNotFound or
             ItemTransactionErrorCodes.ItemPolicyNotFound =>
                 ServiceResult<ItemTransactionResult>.NotFound(error.Code, error.Message),
+            ItemTransactionErrorCodes.CharacterMoved or
             ItemTransactionErrorCodes.ItemStateConflict or
             ItemTransactionErrorCodes.ItemOperationConflict or
             ItemTransactionErrorCodes.ItemTransactionTimeout or

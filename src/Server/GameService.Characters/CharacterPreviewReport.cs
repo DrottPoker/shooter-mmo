@@ -55,11 +55,11 @@ internal sealed class CharacterPreviewReport(
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<Guid>(new CommandDefinition(
-            """
+            $"""
             select id
             from characters
             where id > @AfterCharacterId
-              and deleted_at is null
+              and {CharactersSql.Active}
             order by id
             limit @BatchSize;
             """,

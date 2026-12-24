@@ -171,12 +171,24 @@
       "text": "This account already has the maximum number of characters."
     },
     {
+      "key": "message/character_move_limit",
+      "text": "This character has changed shards too many times. Try again in a few minutes."
+    },
+    {
+      "key": "message/character_moved",
+      "text": "This character has moved to another shard. Choose it again."
+    },
+    {
       "key": "message/character_name_taken",
       "text": "That character name is already taken."
     },
     {
       "key": "message/character_not_found",
       "text": "The character was not found."
+    },
+    {
+      "key": "message/character_package_rejected",
+      "text": "This character could not move to that shard. It is still where it was. Try another shard."
     },
     {
       "key": "message/client_update_required",

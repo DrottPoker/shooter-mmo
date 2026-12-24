@@ -72,7 +72,9 @@ internal sealed class SplitGameService : IAsyncDisposable
 
     public ShardGroups Shards => Directory.Services.GetRequiredService<ShardGroups>();
 
-    public static async Task<SplitGameService> CreateAsync()
+    // With one connection each side has a pool of one, and a call over a line fails when its caller
+    // holds that connection meanwhile.
+    public static async Task<SplitGameService> CreateAsync(bool withOneConnection = false)
     {
         PostgresIntegrationTestContext directory = null!;
         var groups = new List<SplitShardGroup>();
@@ -92,7 +94,8 @@ internal sealed class SplitGameService : IAsyncDisposable
                         Connect<IAccountDirectory>(services, toDirectory, () => directory);
                         Connect<IDirectoryNotes>(services, toDirectory, () => directory);
                         Connect<IDirectoryPlays>(services, toDirectory, () => directory);
-                    });
+                    },
+                    withOneConnection);
                 groups.Add(new SplitShardGroup(groupId, shardId, context, new ServiceLine(), toDirectory));
                 await context.AddShardAsync(shardId);
             }
@@ -101,7 +104,16 @@ internal sealed class SplitGameService : IAsyncDisposable
                 DirectoryTemplate,
                 configuration => configuration,
                 services => services.Replace(ServiceDescriptor.Singleton(new ShardGroups(
-                    groups.Select(group => group.AsSeenByTheDirectory()).ToArray()))));
+                    groups.Select(group => group.AsSeenByTheDirectory()).ToArray()))),
+                withOneConnection);
+            if (withOneConnection)
+            {
+                foreach (var group in groups)
+                {
+                    group.FromDirectory.OnTheWay = _ => directory.ExecuteAsync("select 1;");
+                    group.ToDirectory.OnTheWay = _ => group.Context.ExecuteAsync("select 1;");
+                }
+            }
 
             // The first test of a run also builds the databases that the others copy, which can take
             // longer than a worker may be silent.

@@ -6,10 +6,19 @@ namespace Mmorpg.GameService.Characters.Contracts;
 // caller's.
 public static class CharactersSql
 {
-    // A derived table of every character that is not deleted, with the columns other
-    // modules may read. Use it in a from or join clause with the caller's own alias.
+    // The condition on a row of characters that lives here: neither deleted nor moved to another
+    // Shard Group.
+    internal const string Active = "deleted_at is null and moved_away_at is null";
+
+    // A derived table of every character that lives here, with the columns other modules may read.
+    // Use it in a from or join clause with the caller's own alias.
     public const string ActiveCharacters =
-        "(select id, account_id, name from characters where deleted_at is null)";
+        $"(select id, account_id, name from characters where {Active})";
+
+    // A derived table of the characters that moved to another Shard Group and have not come back, for
+    // the answer to a request that came to the wrong home.
+    public const string MovedAwayCharacters =
+        "(select id, account_id from characters where deleted_at is null and moved_away_at is not null)";
 
     // A derived table of every gold ledger row that an item operation committed: its id, its
     // character, and the operation, for the economy audit. Use it in a from or join clause with

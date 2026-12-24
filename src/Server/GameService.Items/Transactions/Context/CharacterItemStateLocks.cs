@@ -127,6 +127,8 @@ internal sealed class CharacterItemStateLocks(
 
         if (rows.Length != requested.Length)
         {
+            await RejectMovedAwayAsync(
+                session, authority, requested.Select(request => request.CharacterId).ToArray(), cancellationToken);
             Reject(
                 ItemTransactionErrorCodes.ItemNotFound,
                 "One or more character item states were not found.");
@@ -236,6 +238,7 @@ internal sealed class CharacterItemStateLocks(
         }
         if (row is null)
         {
+            await RejectMovedAwayAsync(session, authority, [characterId], cancellationToken);
             Reject(ItemTransactionErrorCodes.ItemNotFound, "The character item state was not found.");
         }
 
@@ -249,5 +252,31 @@ internal sealed class CharacterItemStateLocks(
         }
 
         return row;
+    }
+
+    // Asked only when a character is not here. Its home number is in no request: every request names
+    // a revision of the character or comes from its session, and neither outlives a move.
+    private static async Task RejectMovedAwayAsync(
+        ItemTransactionSession session,
+        ItemActorAuthority authority,
+        Guid[] characterIds,
+        CancellationToken cancellationToken)
+    {
+        var movedAway = await session.Connection.QueryFirstOrDefaultAsync<(Guid Id, Guid AccountId)?>(
+            new CommandDefinition(
+                $"""
+                select character.id, character.account_id
+                from {CharactersSql.MovedAwayCharacters} character
+                where character.id = any(@CharacterIds)
+                order by character.id;
+                """,
+                new { CharacterIds = characterIds },
+                session.Transaction,
+                cancellationToken: cancellationToken));
+        if (movedAway is { } character)
+        {
+            authority.EnsureAccountAuthority(character.AccountId);
+            Reject(ItemTransactionErrorCodes.CharacterMoved, $"Character '{character.Id}' moved to another Shard Group.");
+        }
     }
 }

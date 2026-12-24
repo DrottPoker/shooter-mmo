@@ -22,12 +22,14 @@ internal static class CurrencyLedgerAuditChecks
         CurrencySourceKinds.Development,
         CurrencySourceKinds.MobKill,
         CurrencySourceKinds.QuestReward,
-        CurrencySourceKinds.AdminGrant
+        CurrencySourceKinds.AdminGrant,
+        CurrencySourceKinds.TransferOut,
+        CurrencySourceKinds.TransferIn
     ];
 
     // The kinds that change gold inside an item transaction, whose rows name the item operation
-    // that committed them. The starting balance, the development item tool's grants, and the
-    // opening rows have no operation.
+    // that committed them. The starting balance, the development item tool's grants, a move to or
+    // from another Shard Group, and the opening rows have no operation.
     public static IReadOnlyList<string> ItemOperationKinds { get; } =
     [
         CurrencySourceKinds.VendorPurchase,

@@ -217,14 +217,14 @@ internal sealed class ItemScenarioWorld(PostgresIntegrationTestContext context)
         return Assert.Single(result.RecoveryDeliveryIds);
     }
 
-    public async Task<Guid> ProcessDeathAsync(Guid characterId)
+    public async Task<Guid> ProcessDeathAsync(Guid characterId, string shardId = ShardId)
     {
         var state = await LoadStateAsync(characterId);
         var result = await Context.ItemTransactionService.ExecuteAsync(
             new ItemTransactionRequest<ProcessPlayerDeathCommand>(
                 Guid.NewGuid(),
                 ItemTransactionActor.ForSystem(),
-                CreateDeathCommand(characterId, state.Revision)),
+                CreateDeathCommand(characterId, state.Revision) with { ShardId = shardId }),
             CancellationToken.None);
         AssertCommitted(result);
         await using var connection = await Context.DataSource.OpenConnectionAsync();

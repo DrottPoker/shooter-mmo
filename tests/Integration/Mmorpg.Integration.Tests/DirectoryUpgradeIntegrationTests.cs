@@ -24,7 +24,10 @@ public sealed class DirectoryUpgradeIntegrationTests
         alter table item_destructions drop column move_count;
         alter table item_instances drop column move_count;
         drop table character_arrivals;
-        alter table characters drop column home_number;
+        drop table character_departures;
+        alter table characters
+            drop column home_number,
+            drop column moved_away_at;
         drop table character_moves;
         drop table account_character_previews;
         drop table account_plays;
