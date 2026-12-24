@@ -18,19 +18,20 @@ internal sealed class DirectoryNoteInbox(
 
     // Stores and confirms every note that waits, and returns how many it stored. Each account has a
     // transaction and a time limit of its own, so a player whose row something else holds hardly
-    // delays the others. The notes are confirmed after they are stored, so a stop in between only brings them
+    // delays the others: the rest of the round leaves that account out, and the next one tries it
+    // again. The notes are confirmed after they are stored, so a stop in between only brings them
     // again.
     public async Task<int> CollectAsync(CancellationToken cancellationToken)
     {
         var collected = 0;
+        var heldAccountIds = new HashSet<Guid>();
         while (true)
         {
-            var notes = await directoryNotes.ReadAsync(options.ShardGroupId, BatchSize, cancellationToken);
-            if (notes.Count == 0)
-            {
-                return collected;
-            }
-
+            var notes = await directoryNotes.ReadAsync(
+                options.ShardGroupId,
+                heldAccountIds,
+                BatchSize,
+                cancellationToken);
             var stored = new List<Guid>(notes.Count);
             foreach (var account in notes.GroupBy(note => note.Facts.AccountId))
             {
@@ -38,13 +39,15 @@ internal sealed class DirectoryNoteInbox(
                 {
                     stored.AddRange(account.Select(note => note.Id));
                 }
+                else
+                {
+                    heldAccountIds.Add(account.Key);
+                }
             }
 
             await directoryNotes.ConfirmAsync(options.ShardGroupId, stored, cancellationToken);
             collected += stored.Count;
-
-            // What could not be stored would come again at once, so it waits for the next round.
-            if (notes.Count < BatchSize || stored.Count < notes.Count)
+            if (notes.Count < BatchSize)
             {
                 return collected;
             }

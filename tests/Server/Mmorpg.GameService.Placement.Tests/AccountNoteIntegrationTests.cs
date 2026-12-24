@@ -211,13 +211,21 @@ public sealed class AccountNoteIntegrationTests
         await ChangeAsync(context, notes, held.Registration, "logout");
         await ChangeAsync(context, notes, other.Registration, "logout");
 
+        // The held player's notes alone fill the first batch, and all of them are older.
+        await context.ExecuteAsync($"""
+            insert into account_notes (id, group_id, account_id, account_session_id, end_reason, noted_at)
+            select gen_random_uuid(), group_id, account_id, account_session_id, end_reason, now() - interval '1 hour'
+            from account_notes, generate_series(1, {DirectoryNoteInbox.BatchSize})
+            where account_id = '{held.Registration.AccountId}';
+            """);
+
         await using (await HeldRowLock.SessionAsync(context, heldSession.SimulationSessionId))
         {
             Assert.Equal(1, await CollectAsync(context).WaitAsync(MustFinishWithin));
             Assert.Equal(otherSession.SimulationSessionId.ToString(), await MarkedAsync());
         }
 
-        Assert.Equal(1, await CollectAsync(context));
+        Assert.Equal(DirectoryNoteInbox.BatchSize + 1, await CollectAsync(context));
         Assert.Equal(0, await WaitingAsync(context));
         Assert.Equal(2, await context.ExecuteScalarIntAsync(
             "select count(*) from character_simulation_sessions where account_session_ended_at is not null;"));

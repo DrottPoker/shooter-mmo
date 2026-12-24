@@ -89,9 +89,11 @@ internal sealed class AccountNotes(
 
     public async Task<IReadOnlyList<AccountNote>> ReadAsync(
         string groupId,
+        IReadOnlyCollection<Guid> exceptAccountIds,
         int maximum,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(exceptAccountIds);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var rows = await connection.QueryAsync<NoteRow>(new CommandDefinition(
             $"""
@@ -100,13 +102,14 @@ internal sealed class AccountNotes(
                 select id, account_id, account_session_id, end_reason, noted_at
                 from account_notes
                 where group_id = @GroupId
+                  and account_id <> all(@ExceptAccountIds)
                 order by noted_at, id
                 limit @Maximum
             ) note
             join {AccountFactsSql.From} on account.id = note.account_id
             order by note.noted_at, note.id;
             """,
-            new { GroupId = groupId, Maximum = maximum },
+            new { GroupId = groupId, ExceptAccountIds = exceptAccountIds.ToArray(), Maximum = maximum },
             cancellationToken: cancellationToken));
         return rows.Select(row => row.ToNote()).ToArray();
     }

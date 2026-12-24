@@ -5,8 +5,12 @@ namespace Mmorpg.GameService.Accounts.Contracts;
 // implementation is registered.
 public interface IDirectoryNotes
 {
-    // The oldest unconfirmed notes for the group.
-    Task<IReadOnlyList<AccountNote>> ReadAsync(string groupId, int maximum, CancellationToken cancellationToken);
+    // The oldest unconfirmed notes for the group, without those about the given accounts.
+    Task<IReadOnlyList<AccountNote>> ReadAsync(
+        string groupId,
+        IReadOnlyCollection<Guid> exceptAccountIds,
+        int maximum,
+        CancellationToken cancellationToken);
 
     // Forgets the notes that the group has stored.
     Task ConfirmAsync(string groupId, IReadOnlyCollection<Guid> noteIds, CancellationToken cancellationToken);
