@@ -31,7 +31,7 @@ function Get-Failure([scriptblock]$Action) {
 }
 
 function New-State([bool]$HasAccounts, [bool]$HasMovedTables, [string]$ImportedGame, [bool]$IsRecent = $true) {
-    [pscustomobject]@{ Game = "game"; HasAccounts = $HasAccounts; HasMovedTables = $HasMovedTables; ImportedGame = $ImportedGame; IsRecent = $IsRecent }
+    [pscustomobject]@{ Game = "game"; HasAccounts = $HasAccounts; HasMovedTables = $HasMovedTables; ImportedGame = $ImportedGame; IsRecent = $IsRecent; HasCharacters = $true; DirectoryHasAccounts = -not $HasAccounts }
 }
 
 function Get-SettingNames([string[]]$Lines) {
@@ -117,6 +117,14 @@ try {
     Assert-Equal "a second start" "" (Get-Failure { Invoke-DirectoryImport $steps })
     Assert-Equal "a second start does nothing" "" "$calls"
 
+    # Characters without a single account are what a lost directory looks like. A new game has neither.
+    $state = New-State $false $false ""
+    Assert-Equal "no warning for a game that works" "" "$(Invoke-DirectoryImport (New-Steps $state) 3>&1)"
+    $state.DirectoryHasAccounts = $false
+    Assert-Match "a lost directory" "nobody can play them" "$(Invoke-DirectoryImport (New-Steps $state) 3>&1)"
+    $state.HasCharacters = $false
+    Assert-Equal "no warning for a new game" "" "$(Invoke-DirectoryImport (New-Steps $state) 3>&1)"
+
     $steps = New-Steps (New-State $true $false "" $false)
     Assert-Equal "an older game" "" (Get-Failure { Invoke-DirectoryImport $steps })
     Assert-Equal "the steps of an older game" "dump migrate-game migrate-directory import" "$calls"
@@ -161,6 +169,20 @@ try {
     }
     finally {
         foreach ($i in 0, 1) { [Environment]::SetEnvironmentVariable($names[$i], $given[$i]) }
+    }
+
+    # Nothing of a call's environment stays in the shell, not even as an empty value, which would go
+    # before .env at the next start.
+    $names = "TRIAL_ABSENT__group-1", "TRIAL_PRESENT"
+    try {
+        $env:TRIAL_PRESENT = "before"
+        $during = Invoke-WithEnvironment @{ $names[0] = "a"; $names[1] = "b" } { "$([Environment]::GetEnvironmentVariable($names[0]))$($env:TRIAL_PRESENT)" }
+        Assert-Equal "the environment of a call" "ab" $during
+        Assert-Equal "a variable that was not there" $false (Test-Path -LiteralPath "Env:$($names[0])")
+        Assert-Equal "a variable that was there" "before" $env:TRIAL_PRESENT
+    }
+    finally {
+        foreach ($name in $names) { Set-Item -LiteralPath "Env:$name" -Value $null }
     }
 
     # A step that fails names the dump, and the next start goes on where this one stopped.

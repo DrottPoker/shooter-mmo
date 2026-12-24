@@ -144,7 +144,7 @@ $rules = @(
         Checks = @("unity"); Reason = "the generated list of a World's rooms, which a Unity test compares with the room maps" },
     @{ Pattern = '\.md$'
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
-    @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
+    @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment)\.ps1)$'
         Checks = @("deploy"); Reason = "the production-like stack: its Compose file, Dockerfile, build context, and secrets are checked without starting it; the weekly workflow starts it" },
     @{ Pattern = '^\.github/workflows/ci\.yml$'
         Checks = @("ci-images", "all-tests", "observability", "deploy"); Reason = "CI container images, integration tests and deployment checks" },
@@ -196,7 +196,9 @@ $rules = @(
         Checks = @("deps", "gate-helpers"); Reason = "the dependency policy and its fixtures" },
     @{ Pattern = '^tools/load/client-[^/]+\.json$'
         Checks = @("crowd", "test:Mmorpg.Tools.Tests"); Reason = "the scenarios of the client crowd measurement and the client benchmark, which a tools test loads" },
-    @{ Pattern = '^tools/(LocalStack|LocalDatabase|Initialize-ServiceDatabases|ci/Test-LocalDatabase)\.ps1$'
+    @{ Pattern = '^tools/DeployStackCommon\.ps1$'
+        Checks = @("deploy", "local-database"); Reason = "the helpers of the production-like stack, which the local stack uses too" },
+    @{ Pattern = '^tools/(LocalStack|LocalStackCommon|LocalDatabase|Initialize-ServiceDatabases|ci/Test-LocalDatabase)\.ps1$'
         Checks = @("local-database"); Reason = "the local stack, and what it does to .env and to the local databases" },
     @{ Pattern = '^tools/(LoadLifecycle|ci/Test-LoadLifecycle)\.ps1$'
         Checks = @("load-lifecycle"); Reason = "the rules that stop and clean up a load run, and their check" },
@@ -216,6 +218,8 @@ $rules = @(
         Checks = @("none"); Reason = "a setup script of the self-hosted runner" },
     @{ Pattern = '^tools/(ContentPipeline|ItemCatalogCompiler|WorldActorCompiler|WorldCollisionCompiler|QuestCatalogCompiler)/'
         Checks = @("owner!", "unity"); Reason = "a content compiler that the Unity Editor runs" },
+    @{ Pattern = '^src/Server/DirectoryService/Database/GameDatabaseImport\.cs$'
+        Checks = @("owner!", "local-database"); Reason = "the import, whose oldest game the local stack names" },
     @{ Pattern = '^(src/Server|tools|tests)/'
         Checks = @("owner!"); Reason = "a .NET project" }
 )
@@ -602,7 +606,7 @@ function Restore-TestServices($State) {
         $null = Invoke-Native "docker" @("compose", "--env-file", $State.EnvFile, "-f", (Join-Path $repositoryRoot "docker-compose.test.yml"), "down")
     }
     foreach ($name in $State.Variables.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $State.Variables[$name])
+        Set-Item -LiteralPath "Env:$name" -Value $State.Variables[$name]
     }
 }
 

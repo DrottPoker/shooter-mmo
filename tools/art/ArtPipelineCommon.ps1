@@ -3393,7 +3393,7 @@ function Invoke-ArtBlender([string]$Blender, $Manifest, [string[]]$Arguments) {
     }
     finally {
         foreach ($name in $script:ArtBlenderEnvironment.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process")
+            Set-Item -LiteralPath "Env:$name" -Value $saved[$name]
         }
     }
 

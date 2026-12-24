@@ -2,6 +2,8 @@
 # lacks, without changing one that is there. A connection string of your own is left alone, and so is
 # its database.
 $ErrorActionPreference = "Stop"
+$StackStepPrefix = "local"
+. (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
 . (Join-Path $PSScriptRoot "LocalDatabase.ps1")
 $root = Split-Path $PSScriptRoot -Parent
@@ -22,12 +24,14 @@ foreach ($database in $ProvisionedDatabases) {
         Write-Host "Custom connection ConnectionStrings__$($database.Setting) found. Skipping its database."
         continue
     }
-    $previous = [Environment]::GetEnvironmentVariable($database.Password)
     try {
-        [Environment]::SetEnvironmentVariable($database.Password, $password)
-        $null = Invoke-LocalSql $server "" ([IO.File]::ReadAllText((Join-Path $root $database.Script))) @($database.Password)
+        Invoke-WithEnvironment @{ $database.Password = $password } {
+            $null = Invoke-LocalSql $server "" ([IO.File]::ReadAllText((Join-Path $root $database.Script))) @($database.Password)
+        }
     }
     catch { throw "Start the development PostgreSQL container and retry. $($_.Exception.Message)" }
-    finally { [Environment]::SetEnvironmentVariable($database.Password, $previous) }
+    if (-not (Test-LocalLogin $server $database.Name $password)) {
+        throw "PostgreSQL has $($database.Name) already, with another password than ConnectionStrings__$($database.Setting) in .env. Nothing changes the password of an existing login: put the earlier line back into .env, for example from a copy of the file."
+    }
     Write-Host "Local database $($database.Name) provisioned."
 }

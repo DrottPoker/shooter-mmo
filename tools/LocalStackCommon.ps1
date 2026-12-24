@@ -86,8 +86,10 @@ function Invoke-WithEnvironment([hashtable]$Environment, [scriptblock]$Action) {
         & $Action
     }
     finally {
+        # Set-Item removes a variable that was not there. In PowerShell 7 SetEnvironmentVariable
+        # would leave it empty, and an empty value still goes before the one in .env.
         foreach ($key in $previous.Keys) {
-            [Environment]::SetEnvironmentVariable($key, $previous[$key])
+            Set-Item -LiteralPath "Env:$key" -Value $previous[$key]
         }
     }
 }

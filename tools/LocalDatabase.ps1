@@ -113,31 +113,54 @@ function Invoke-LocalSql([hashtable]$Server, [string]$Database, [string]$Script,
     $result.Lines
 }
 
+# Whether a login of Get-ProvisionedPassword opens its database with that password. PostgreSQL asks for
+# it at the container's own address, and never at its socket.
+function Test-LocalLogin([hashtable]$Server, [string]$Name, [string]$Password) {
+    $result = Invoke-WithEnvironment @{ PGPASSWORD = $Password } {
+        $command = 'psql -X -q -A -t -w -h $(hostname) -U ' + "$Name -d $Name -c 'select 1'"
+        Invoke-LocalDocker (@($Server.Exec) + @("-e", "PGPASSWORD", $Server.Container, "sh", "-c", $command))
+    }
+    if ($result.ExitCode -ne 0 -and $result.Errors -notmatch 'authentication failed') { throw "PostgreSQL did not answer as it should: $($result.Errors)" }
+    $result.ExitCode -eq 0
+}
+
 # What both databases say about where the accounts are.
 function Read-DirectoryImportState([hashtable]$Server, [string]$Game, [string]$Directory) {
     $answer = @(Invoke-LocalSql $Server $Game @"
 select to_regclass('public.accounts') is not null as has_table,
     to_regclass('public.schema_migrations') is not null as has_history,
-    to_regclass('moved_to_directory.accounts') is not null as has_moved \gset
+    to_regclass('moved_to_directory.accounts') is not null as has_moved,
+    to_regclass('public.characters') is not null as has_character_table \gset
 \set has_accounts f
+\set has_characters f
 \set is_recent f
 \if :has_table
 select exists (select 1 from public.accounts) as has_accounts \gset
 \endif
+\if :has_character_table
+select exists (select 1 from public.characters) as has_characters \gset
+\endif
 \if :has_history
 select exists (select 1 from public.schema_migrations where id = '$($script:LastSharedMigration)') as is_recent \gset
 \endif
-\echo :has_accounts :has_moved :is_recent
+\echo :has_accounts :has_moved :is_recent :has_characters
 "@)
-    if ($answer.Count -ne 1 -or $answer[0] -cnotmatch '^([tf]) ([tf]) ([tf])$') { throw "The game's database did not say where its accounts are." }
-    $state = @{ Game = $Game; HasAccounts = $Matches[1] -ceq 't'; HasMovedTables = $Matches[2] -ceq 't'; IsRecent = $Matches[3] -ceq 't' }
+    if ($answer.Count -ne 1 -or $answer[0] -cnotmatch '^([tf]) ([tf]) ([tf]) ([tf])$') { throw "The game's database did not say where its accounts are." }
+    $state = @{ Game = $Game; HasAccounts = $Matches[1] -ceq 't'; HasMovedTables = $Matches[2] -ceq 't'; IsRecent = $Matches[3] -ceq 't'; HasCharacters = $Matches[4] -ceq 't' }
     $taken = @(Invoke-LocalSql $Server $Directory @'
-select to_regclass('public.directory_imports') is not null as has_table \gset
+select to_regclass('public.directory_imports') is not null as has_table,
+    to_regclass('public.accounts') is not null as has_account_table \gset
+\set has_accounts f
+\if :has_account_table
+select exists (select 1 from public.accounts) as has_accounts \gset
+\endif
+\echo :has_accounts
 \if :has_table
 select game_database from public.directory_imports;
 \endif
 '@)
-    $state.ImportedGame = if ($taken.Count -gt 0) { $taken[0] } else { $null }
+    $state.DirectoryHasAccounts = $taken[0] -ceq 't'
+    $state.ImportedGame = if ($taken.Count -gt 1) { $taken[1] } else { $null }
     [pscustomobject]$state
 }
 
@@ -243,7 +266,12 @@ function Save-LocalDatabaseDump([hashtable]$Server, [string]$Database, [string]$
 function Invoke-DirectoryImport([hashtable]$Steps) {
     $state = & $Steps.ReadState
     $decision = Get-DirectoryImportDecision $state
-    if ($decision -eq "none") { return }
+    if ($decision -eq "none") {
+        if ($state.HasCharacters -and -not $state.DirectoryHasAccounts) {
+            Write-Warning "$($state.Game) has characters, and the directory's database has no account, so nobody can play them. If that database was lost, stop the stack and restore it from a backup. $($script:ImportHelp)"
+        }
+        return
+    }
     if ($decision -eq "refuse") {
         throw "The accounts of $($state.Game) were taken in by another directory's database, and GameService would drop the old tables that are left. Nothing was changed. $($script:ImportHelp)"
     }

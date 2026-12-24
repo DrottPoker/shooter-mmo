@@ -242,9 +242,9 @@ try {
         Write-Step "The LiveStack test failed: $($_.Exception.Message)"
     }
     finally {
-        [Environment]::SetEnvironmentVariable($runtimeVariable, $null)
+        Set-Item -LiteralPath "Env:$runtimeVariable" -Value $null
         foreach ($name in $networkVariables) {
-            [Environment]::SetEnvironmentVariable($name, $null)
+            Set-Item -LiteralPath "Env:$name" -Value $null
         }
     }
 

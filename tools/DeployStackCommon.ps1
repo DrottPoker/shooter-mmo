@@ -119,7 +119,7 @@ function Invoke-WithDeployEnvironment([scriptblock]$Action) {
     }
     finally {
         foreach ($name in $supplied) {
-            [Environment]::SetEnvironmentVariable($name, $null)
+            Remove-Item -LiteralPath "Env:$name"
         }
     }
 }

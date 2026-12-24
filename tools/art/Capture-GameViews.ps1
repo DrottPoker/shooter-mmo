@@ -220,7 +220,7 @@ function Use-LocalStack {
         }
     }
     finally {
-        [Environment]::SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", $nodeReuse)
+        $env:MSBUILDDISABLENODEREUSE = $nodeReuse
     }
 
     Write-Step "Starting DirectoryService."

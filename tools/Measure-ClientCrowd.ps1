@@ -436,7 +436,7 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
         finally {
             foreach ($name in $crowdVariables) {
-                [Environment]::SetEnvironmentVariable($name, $null)
+                Set-Item -LiteralPath "Env:$name" -Value $null
             }
 
             $stopping = $script:monitor
@@ -758,7 +758,7 @@ finally {
     }
 
     foreach ($name in $crowdVariables) {
-        [Environment]::SetEnvironmentVariable($name, $null)
+        Set-Item -LiteralPath "Env:$name" -Value $null
     }
 
     Stop-Bots

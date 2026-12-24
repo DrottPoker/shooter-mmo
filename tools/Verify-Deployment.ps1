@@ -47,7 +47,7 @@ function Invoke-Compose([string[]]$Arguments, [hashtable]$Environment = @{}) {
     }
     finally {
         foreach ($name in $saved.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            Set-Item -LiteralPath "Env:$name" -Value $saved[$name]
         }
 
         $ErrorActionPreference = $previousPreference
@@ -431,16 +431,16 @@ $saved = @{}
 foreach ($name in $script:DeploySecretNames) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
     $script:DeployEnvFile = Join-Path ([IO.Path]::GetTempPath()) ("verify-deploy-missing-" + [Guid]::NewGuid().ToString("N") + ".env")
-    foreach ($name in $script:DeploySecretNames) { [Environment]::SetEnvironmentVariable($name, $null) }
+    foreach ($name in $script:DeploySecretNames) { Set-Item -LiteralPath "Env:$name" -Value $null }
     $env:REDIS_PASSWORD = "set-by-the-caller"
     $during = Invoke-WithDeployEnvironment { "$($env:POSTGRES_PASSWORD)|$($env:REDIS_PASSWORD)|$($env:WORKER_1_SECRET)" }
     if ($during -ne "$($script:DeployStandInSecret)|set-by-the-caller|$($script:DeployStandInSecret)") { Add-Problem "A call without the environment file does not get the stand-in secrets, or loses a value the caller set." }
-    if ($env:POSTGRES_PASSWORD -or $env:WORKER_1_SECRET) { Add-Problem "A call without the environment file leaves its stand-in secrets in the shell, where a later start would use them." }
+    if ((Test-Path Env:POSTGRES_PASSWORD) -or (Test-Path Env:WORKER_1_SECRET)) { Add-Problem "A call without the environment file leaves its stand-in secrets in the shell, where a later start would use them." }
     if ($env:REDIS_PASSWORD -ne "set-by-the-caller") { Add-Problem "A call without the environment file removes a secret that the caller set." }
     if (-not $script:DeployStandInSecret.StartsWith("replace-with-")) { Add-Problem "The stand-in secret is not a placeholder that the services refuse." }
 }
 finally {
-    foreach ($name in $script:DeploySecretNames) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    foreach ($name in $script:DeploySecretNames) { Set-Item -LiteralPath "Env:$name" -Value $saved[$name] }
 }
 
 if ($problems.Count -gt 0) {
