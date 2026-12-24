@@ -23,17 +23,21 @@ internal sealed class DirectoryTestService : TestServiceProcess
     // in CI has one.
     public static readonly string OnATestDatabase = Environments.Development;
 
+    // What the settings name when nothing connects to it.
+    private const string NoDatabase =
+        "Host=127.0.0.1;Port=1;Database=directory_test;Username=test;Password=a-real-postgres-secret";
+
     // The directory's database as its own migrations make it.
     public static readonly PostgresTestTemplate Migrated = new("directorydb", async connectionString =>
     {
-        await using var application = Build(Settings(connectionString), OnATestDatabase);
+        await using var application = Build(Settings(connectionString));
         await application.Services.GetRequiredService<ServiceDatabaseInitializer>().MigrateAsync(CancellationToken.None);
     });
 
     private readonly PostgresTestDatabaseLease lease;
 
     private DirectoryTestService(PostgresTestDatabaseLease lease, Dictionary<string, string?> settings)
-        : base(FreeAddress(), port => Build(settings, OnATestDatabase, port))
+        : base(FreeAddress(), port => Build(settings, port: port))
     {
         this.lease = lease;
         DataSource = NpgsqlDataSource.Create(lease.ConnectionString);
@@ -49,8 +53,7 @@ internal sealed class DirectoryTestService : TestServiceProcess
         var settings = new Dictionary<string, string?>
         {
             ["AllowedHosts"] = "localhost;127.0.0.1",
-            ["ConnectionStrings:Directory"] = connectionString
-                ?? "Host=127.0.0.1;Port=1;Database=directory_test;Username=test;Password=a-real-postgres-secret",
+            ["ConnectionStrings:Directory"] = connectionString ?? NoDatabase,
             ["ConnectionStrings:Redis"] = "127.0.0.1:1,password=a-real-redis-secret",
             ["RedisAcceleration:Enabled"] = "false",
             ["Http:ShutdownDrainSeconds"] = "0"
@@ -66,9 +69,10 @@ internal sealed class DirectoryTestService : TestServiceProcess
         settings[$"ShardGroups:{groupId}:PublicAddress"] = $"/groups/{groupId}";
     }
 
+    // In Production unless the test says otherwise or the settings name a database of the tests.
     public static DirectoryServiceConfiguration Load(
         Dictionary<string, string?> settings,
-        string environment = "Production")
+        string? environment = null)
     {
         var builder = CreateBuilder(settings, environment);
         return DirectoryServiceConfiguration.Load(builder.Configuration, builder.Environment);
@@ -122,7 +126,7 @@ internal sealed class DirectoryTestService : TestServiceProcess
     // The application with its routes, connected to nothing.
     public static WebApplication Build(
         Dictionary<string, string?> settings,
-        string environment = "Production",
+        string? environment = null,
         int port = 0)
     {
         var builder = CreateBuilder(settings, environment);
@@ -138,8 +142,11 @@ internal sealed class DirectoryTestService : TestServiceProcess
         return application;
     }
 
-    private static WebApplicationBuilder CreateBuilder(Dictionary<string, string?> settings, string environment)
+    private static WebApplicationBuilder CreateBuilder(Dictionary<string, string?> settings, string? environment)
     {
+        environment ??= settings.GetValueOrDefault("ConnectionStrings:Directory") is null or NoDatabase
+            ? Environments.Production
+            : OnATestDatabase;
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.Logging.ClearProviders();
         builder.Host.UseDefaultServiceProvider(options =>
