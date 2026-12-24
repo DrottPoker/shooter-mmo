@@ -13,6 +13,10 @@ public sealed record SocialAccount(
     public string? ShardId { get; init; }
     public Guid[] CharacterIds { get; init; } = [];
 
+    // The revision of the account's block filter that GameService has, or null from one that does not
+    // say. A database that went back to an earlier moment can have lost a newer one.
+    public long? BlockRevision { get; init; }
+
     // Npgsql describes array columns as System.Array. Let Dapper set the typed properties.
     private SocialAccount() : this(default, default, [], null, null, null, 0) { }
 }

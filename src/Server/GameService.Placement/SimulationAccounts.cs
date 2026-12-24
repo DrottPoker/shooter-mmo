@@ -169,6 +169,35 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
             cancellationToken: cancellationToken));
     }
 
+    // The facts as the copies have them, by account id.
+    public static async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        NpgsqlConnection connection,
+        Guid afterAccountId,
+        int maximum,
+        CancellationToken cancellationToken)
+    {
+        var copies = await connection.QueryAsync<FactsRow>(new CommandDefinition(
+            $"""
+            select account.account_id as "AccountId", account.facts_revision as "FactsRevision", {Columns}
+            from simulation_accounts account
+            where account.account_id > @After
+            order by account.account_id
+            limit @Maximum;
+            """,
+            new { After = afterAccountId, Maximum = maximum },
+            cancellationToken: cancellationToken));
+        return copies
+            .Select(copy => new AccountFacts(
+                copy.AccountId,
+                copy.AccountCreatedAt,
+                copy.ChatMutedUntil,
+                copy.ChatMuteReason,
+                copy.BlockRevision,
+                copy.BlockedAccounts,
+                copy.FactsRevision))
+            .ToArray();
+    }
+
     // The facts as rows. The filters differ in length, so their accounts come as pairs.
     private static (string Sql, object Parameters) Listed(
         IReadOnlyCollection<AccountFacts> facts,
@@ -211,10 +240,17 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
             KnownRevisions = knownRevisions ?? new long[facts.Count]
         });
     }
+
+    private sealed class FactsRow : SimulationAccountRow
+    {
+        public Guid AccountId { get; init; }
+
+        public long FactsRevision { get; init; }
+    }
 }
 
 // Npgsql describes array columns as System.Array, so Dapper sets properties.
-internal sealed class SimulationAccountRow
+internal class SimulationAccountRow
 {
     public DateTime AccountCreatedAt { get; init; }
 

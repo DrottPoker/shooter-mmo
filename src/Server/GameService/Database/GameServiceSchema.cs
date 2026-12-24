@@ -89,7 +89,12 @@ public sealed class GameServiceSchema
         "202612251300_character_departures",
         "202612251305_currency_transfer_kinds",
         "202612251310_character_move_confirmations",
-        "202612251320_open_play_characters"
+        "202612251320_open_play_characters",
+        "202612251400_opening_checks",
+        "202612251410_set_aside_departures",
+        "202612251420_set_aside_items",
+        "202612251421_moved_item_index",
+        "202612251422_moved_item_end_index"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Placement;
@@ -28,7 +29,9 @@ internal sealed class SplitGameService : IAsyncDisposable
         "account_plays",
         "account_sessions",
         "accounts",
+        "character_holds",
         "character_moves",
+        "closed_databases",
         "shard_group_contacts",
         "social_account_changes",
         "social_block_filters",
@@ -69,6 +72,12 @@ internal sealed class SplitGameService : IAsyncDisposable
     public AccountPlays Plays => Directory.Services.GetRequiredService<AccountPlays>();
 
     public CharacterMoves Moves => Directory.Services.GetRequiredService<CharacterMoves>();
+
+    public ClosedDatabases Databases => Directory.Services.GetRequiredService<ClosedDatabases>();
+
+    public CharacterHolds Holds => Directory.Services.GetRequiredService<CharacterHolds>();
+
+    public OpeningCheck Opening => Directory.Services.GetRequiredService<OpeningCheck>();
 
     public ShardGroups Shards => Directory.Services.GetRequiredService<ShardGroups>();
 
@@ -199,6 +208,29 @@ internal sealed class SplitGameService : IAsyncDisposable
         return session.Value!;
     }
 
+    // The database that the directory calls by this name.
+    public PostgresIntegrationTestContext ContextOf(string database)
+    {
+        return Groups.FirstOrDefault(group => group.Id == database)?.Context ?? Directory;
+    }
+
+    // Puts one database back to when it was saved, as DEPLOYMENT.md describes: a directory is closed
+    // in the database that came back, and a group before its database goes back.
+    public async Task RestoreAsync(string database)
+    {
+        if (database != ClosedDatabases.Directory)
+        {
+            await Databases.CloseAsync([database], CancellationToken.None);
+        }
+
+        await ContextOf(database).RestoreDatabaseAsync();
+        await Databases.CloseAsync([database], CancellationToken.None);
+        foreach (var group in Groups)
+        {
+            await group.Context.HeartbeatShardAsync(group.ShardId);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await Directory.DisposeAsync();
@@ -267,6 +299,7 @@ internal sealed class SplitShardGroup(
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupPlays>()),
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupCharacters>()),
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupMoves>()),
+            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupItems>()),
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupShards>()))
         {
             ShardIds = [shardId],

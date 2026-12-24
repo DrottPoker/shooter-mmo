@@ -17,6 +17,8 @@ public sealed partial class TableOwnershipTests
             ["account_characters"] = GameServiceSourceMap.Accounts,
             ["account_character_previews"] = GameServiceSourceMap.Accounts,
             ["character_moves"] = GameServiceSourceMap.Accounts,
+            ["character_holds"] = GameServiceSourceMap.Accounts,
+            ["closed_databases"] = GameServiceSourceMap.Accounts,
             ["account_notes"] = GameServiceSourceMap.Accounts,
             ["account_plays"] = GameServiceSourceMap.Accounts,
             ["shard_group_contacts"] = GameServiceSourceMap.Accounts,
@@ -68,6 +70,7 @@ public sealed partial class TableOwnershipTests
             ["item_operations"] = GameServiceSourceMap.Items,
             ["item_operation_changes"] = GameServiceSourceMap.Items,
             ["item_destructions"] = GameServiceSourceMap.Items,
+            ["set_aside_items"] = GameServiceSourceMap.Items,
             ["corpses"] = GameServiceSourceMap.Items,
             ["corpse_sections"] = GameServiceSourceMap.Items,
             ["corpse_snapshots"] = GameServiceSourceMap.Items,
@@ -169,6 +172,7 @@ public sealed partial class TableOwnershipTests
     // from, join, into, or update but are not tables of a module.
     private static readonly IReadOnlySet<string> NonTableIdentifiers = new HashSet<string>(StringComparer.Ordinal)
     {
+        "account_facts_revisions",
         "carried_containers",
         "container_claim",
         "container_place",

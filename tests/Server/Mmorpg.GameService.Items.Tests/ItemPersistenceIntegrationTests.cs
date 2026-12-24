@@ -119,7 +119,7 @@ public sealed class ItemPersistenceIntegrationTests
         // yet.
         await context.ExecuteAsync(
             """
-            create table character_departures (content text, needs jsonb);
+            create table character_departures (content text, needs jsonb, is_set_aside boolean);
             create table character_arrivals (content text, needs jsonb);
             """);
         await context.ItemCatalogSeeder.SeedAsync(CancellationToken.None);

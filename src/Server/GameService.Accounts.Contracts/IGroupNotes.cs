@@ -7,4 +7,10 @@ public interface IGroupNotes
     // Returning is the confirmation: the group has them, whatever happens to the answer. May be
     // repeated, and the notes may come in any order.
     Task StoreAsync(IReadOnlyCollection<AccountNote> notes, CancellationToken cancellationToken);
+
+    // For the opening check: the facts of every account that the group knows, by id.
+    Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        Guid afterAccountId,
+        int maximum,
+        CancellationToken cancellationToken);
 }

@@ -1,4 +1,5 @@
 using Dapper;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Platform.Http;
 using Npgsql;
@@ -11,6 +12,7 @@ internal sealed class AccountService(
     PasswordHashingLane passwordHashing,
     SessionRevocationBulkhead revocationBulkhead,
     AccountNotes notes,
+    ClosedDatabases databases,
     ILogger<AccountService> logger)
 {
     public const string AuthBusyCode = "auth_busy";
@@ -39,6 +41,7 @@ internal sealed class AccountService(
             return ServiceResult<AuthResponse>.BadRequest("invalid_password", passwordError);
         }
 
+        await databases.EnsureDirectoryOpenAsync(cancellationToken);
         var email = request.Email!.Trim();
         var username = request.Username!.Trim();
         var normalizedEmail = email.ToUpperInvariant();
@@ -138,6 +141,7 @@ internal sealed class AccountService(
             return ServiceResult<AuthResponse>.BadRequest("invalid_login", "Login and password are required.");
         }
 
+        await databases.EnsureDirectoryOpenAsync(cancellationToken);
         var normalizedLogin = request.Login.Trim().ToUpperInvariant();
 
         const string sql = """

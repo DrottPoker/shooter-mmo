@@ -51,6 +51,7 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<IGroupCharacters, GroupCharacters>();
         services.AddSingleton<ICharacterPackagePart, CharactersPackagePart>();
         services.AddSingleton<CharacterPackages>();
+        services.AddSingleton<CharacterEvidenceReader>();
         services.AddSingleton<IGroupMoves, GroupMoves>();
         services.AddSingleton<IRetentionTask, CharacterArrivalRetentionTask>();
         services.AddSingleton<IRetentionTask, CharacterDepartureRetentionTask>();

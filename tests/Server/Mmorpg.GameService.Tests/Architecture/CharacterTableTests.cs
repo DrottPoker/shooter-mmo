@@ -30,6 +30,7 @@ public sealed class CharacterTableTests
         ["item_operations"] = "What happened to its items here, which ends with a transfer_out.",
         ["item_operation_changes"] = "What happened to its items here, which ends with a transfer_out.",
         ["item_destructions"] = "The items that ended here.",
+        ["set_aside_items"] = "The copies that the opening check took out of the game here.",
         ["death_events"] = "A death belongs to the Shard where it happened.",
         ["corpses"] = "A corpse lies in its Shard, with what is left in it.",
         ["corpse_sections"] = "A corpse lies in its Shard, with what is left in it.",

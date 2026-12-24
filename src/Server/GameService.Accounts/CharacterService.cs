@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
@@ -156,10 +157,17 @@ internal sealed class CharacterService(
         var characterCount = admission.QuerySingleOrDefault<long>(
             "select count(*) from account_characters where account_id = @AccountId and deleted_at is null;",
             new { AccountId = accountId });
+        var isReserved = admission.QuerySingleOrDefault<bool>(
+            CharacterHolds.IsReservedSql, new { NormalizedName = name.ToUpperInvariant() });
         await admission.ExecuteAsync(cancellationToken);
         if (account.Value is null)
         {
             return ServiceResult<DateTime?>.NotFound("account_not_found", "Account was not found.");
+        }
+
+        if (isReserved.Value)
+        {
+            return NameTaken();
         }
 
         if (characterCount.Value >= options.MaxCharactersPerAccount)
@@ -195,8 +203,13 @@ internal sealed class CharacterService(
             exception.SqlState == PostgresErrorCodes.UniqueViolation
             && exception.ConstraintName == "account_characters_normalized_name_key")
         {
-            return ServiceResult<DateTime?>.Conflict("character_name_taken", "Character name is already taken.");
+            return NameTaken();
         }
+    }
+
+    private static ServiceResult<DateTime?> NameTaken()
+    {
+        return ServiceResult<DateTime?>.Conflict("character_name_taken", "Character name is already taken.");
     }
 
     // The character exists, so whatever goes wrong here is no failure of its creation: its first

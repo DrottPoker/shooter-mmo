@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Security;
@@ -42,7 +43,9 @@ public sealed class SimulationSessionComparisonIntegrationTests
         var service = ActivatorUtilities.CreateInstance<SimulationSessionComparisonService>(
             context.Services,
             tracedDataSource,
-            ActivatorUtilities.CreateInstance<AccountDirectory>(context.Services, tracedDataSource));
+            ActivatorUtilities.CreateInstance<DirectoryDoor>(
+                context.Services,
+                ActivatorUtilities.CreateInstance<AccountDirectory>(context.Services, tracedDataSource)));
         await using (await tracedDataSource.OpenConnectionAsync())
         {
             // The first connection loads the database types; the trace holds only the comparison.
@@ -278,6 +281,7 @@ public sealed class SimulationSessionComparisonIntegrationTests
         await CompareAsync();
 
         Assert.Equal(ids.Take(2).Order(), (await IdsAsync("account_session_ended_at is not null")).Order());
+        Assert.Equal(2, await context.ExecuteScalarIntAsync("select count(*) from simulation_ended_logins;"));
         Assert.Empty(await MissingAsync(context));
         Assert.Equal(ids.Skip(2).Order(), (await IdsAsync("released_at is not null")).Order());
 

@@ -53,9 +53,13 @@ internal sealed class SimulationPlayReporter(
                play.shard_id as "ShardId",
                play.attempt as "Attempt",
                play.revision as "Revision",
+               play.started_at is not null as "Started",
                play.ended_at is not null as "Ended",
                simulation_session.account_session_id as "AccountSessionId",
-               shard.display_name as "ShardName"
+               shard.display_name as "ShardName",
+               exists (
+                   select 1 from simulation_ended_logins ended
+                   where ended.account_session_id = simulation_session.account_session_id) as "LoginHasEnded"
         from simulation_plays play
         left join shards shard on shard.id = play.shard_id
         left join character_simulation_sessions simulation_session
@@ -118,6 +122,25 @@ internal sealed class SimulationPlayReporter(
         return play.ToReport();
     }
 
+    // Every play that has not ended, by id.
+    public static async Task<IReadOnlyList<PlayReport>> ReadOpenAsync(
+        NpgsqlConnection connection,
+        Guid after,
+        int maximum,
+        CancellationToken cancellationToken)
+    {
+        var plays = await connection.QueryAsync<PlayRow>(new CommandDefinition(
+            SelectSql + """
+
+            where play.ended_at is null and play.id > @After
+            order by play.id
+            limit @Maximum;
+            """,
+            new { After = after, Maximum = maximum },
+            cancellationToken: cancellationToken));
+        return plays.Select(play => play.ToReport()).ToArray();
+    }
+
     private async Task<IReadOnlyList<PlayRow>> ReadUnreportedAsync(long after, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -172,18 +195,21 @@ internal sealed class SimulationPlayReporter(
         string ShardId,
         int Attempt,
         long Revision,
+        bool Started,
         bool Ended,
         Guid? AccountSessionId,
-        string? ShardName)
+        string? ShardName,
+        bool LoginHasEnded)
     {
         public PlayReport ToReport()
         {
             return new PlayReport(
                 new PlayKey(PlayId, AccountId, CharacterId, ShardId),
-                Ended ? PlayState.Ended : PlayState.InWorld,
+                Ended ? PlayState.Ended : Started ? PlayState.InWorld : PlayState.OnItsWay,
                 Attempt,
                 AccountSessionId,
-                ShardName);
+                ShardName,
+                LoginHasEnded);
         }
     }
 }

@@ -75,6 +75,7 @@ public sealed class SocialAccessTests
         Assert.Equal(player.Character.Name, online.Character);
         Assert.NotEmpty(online.Shard!);
         Assert.Equal(JoinedPlayers.ShardId, online.ShardId);
+        Assert.Equal(1, online.BlockRevision);
 
         Assert.Empty((await context.HeartbeatWorkerAsync()).SessionChanges);
         Assert.Null(await context.CompareSessionAsync(joined));

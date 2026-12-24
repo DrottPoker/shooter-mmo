@@ -19,4 +19,7 @@ public interface IGroupPlays
     // Ends the connection of the play's player as a login elsewhere does. The play ends when the
     // body leaves the World. Nothing happens to a play that a later join renewed. May be repeated.
     Task DisconnectAsync(PlayAttempt play, CancellationToken cancellationToken);
+
+    // For the opening check: every play that has not ended here, by id.
+    Task<IReadOnlyList<PlayReport>> ReadOpenAsync(Guid afterPlayId, int maximum, CancellationToken cancellationToken);
 }

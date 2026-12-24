@@ -1,6 +1,7 @@
 using System.Data;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Quests.Contracts;
@@ -19,6 +20,28 @@ internal static class MovingHeroes
             ["item_instances"] = ["move_count"],
             ["character_item_states"] = ["revision"]
         };
+
+    // A player whose character lives in the first group and has something of everything.
+    public static async Task<(AuthenticatedAccount Account, Guid CharacterId)> CreateHeroAsync(
+        SplitGameService game,
+        string name)
+    {
+        var account = await game.RegisterAsync(name);
+        var hero = await game.CreateCharacterAsync(account, game.First, name);
+        await FurnishAsync(game.First, hero);
+        return (account, hero);
+    }
+
+    public static async Task LeaveAsync(SplitShardGroup group, ConsumedSimulationJoinTicketResponse session)
+    {
+        await group.ReleaseAsync(session);
+        await group.Context.ReportPlaysAsync();
+    }
+
+    public static Task AgeMovesAsync(SplitGameService game)
+    {
+        return game.Directory.ExecuteAsync("update character_moves set started_at = started_at - interval '11 seconds';");
+    }
 
     // A corpse with an item in it, worn equipment, a worn bag and a bag in the bank with items in
     // both, a delivery that waits and one that was claimed, a policy, gold, quests, bars and a
@@ -107,7 +130,8 @@ internal static class MovingHeroes
     }
 
     // Requires that no move is open, that every character lives once and where the directory says,
-    // that nothing of it is anywhere else, and that the books of both groups are right.
+    // that nothing of it is anywhere else, that the books of both groups are right, and that the
+    // audit across the groups finds nothing.
     public static async Task AssertAtHomeAsync(SplitGameService game)
     {
         Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves where ended_at is null;"));
@@ -136,6 +160,7 @@ internal static class MovingHeroes
 
         var items = await ReadAsync(game, "select id::text from item_instances;");
         Assert.Equal(items.Count, items.Distinct(StringComparer.Ordinal).Count());
+        Assert.Empty(await game.Opening.AuditAsync(CancellationToken.None));
     }
 
     public static Task<string?> HomeAsync(SplitGameService game, Guid characterId)

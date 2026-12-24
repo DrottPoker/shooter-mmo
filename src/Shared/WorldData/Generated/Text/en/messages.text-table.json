@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "3cd0ff18908d40c9cd95499506d972ea95c63f30e550acab5f0ee21ab195e79d",
+  "revision": "7e003f8ca637df3b7e895536e847dd7fea2dbd75e0ddeee765dca144a04fa29d",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -169,6 +169,10 @@
       "text": "This character is already in the world."
     },
     {
+      "key": "message/character_closed",
+      "text": "This character is closed until support has looked at it. Your other characters can play."
+    },
+    {
       "key": "message/character_limit_reached",
       "text": "This account already has the maximum number of characters."
     },
@@ -315,6 +319,10 @@
     {
       "key": "message/death_not_saved",
       "text": "Your death could not be saved. Your character continues as it was last saved."
+    },
+    {
+      "key": "message/directory_closed",
+      "text": "The game is being checked and opens again soon. Try again in a while."
     },
     {
       "key": "message/email_already_used",

@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Items.Development;
@@ -42,6 +43,8 @@ public sealed class ItemsModule(ItemsModuleOptions options) : IGameServiceModule
         services.AddSingleton<ICharacterLifecycleHandler, CharacterItemStateLifecycleHandler>();
         services.AddSingleton<ICharacterPreviewEquipment, CharacterPreviewEquipment>();
         services.AddSingleton<ICharacterPackagePart, ItemsPackagePart>();
+        services.AddSingleton<OlderItemCopies>();
+        services.AddSingleton<IGroupItems, GroupItems>();
         services.AddSingleton<ISimulationCharacterStateProvider, SimulationCharacterStateProvider>();
         services.AddSingleton<IShardWorldLocalStateProbe, OpenCorpseShardStateProbe>();
         services.AddSingleton<IItemCatalogRevisionProvider, ItemCatalogRevisionProvider>();

@@ -14,7 +14,7 @@ internal sealed record PendingNotes(ShardGroup Group, IReadOnlyList<AccountNote>
 internal sealed class AccountNotes(
     NpgsqlDataSource dataSource,
     ShardGroups groups,
-    ILogger<AccountNotes> logger) : IDirectoryNotes
+    ILogger<AccountNotes> logger)
 {
     // How long the change that a note is about waits for a group to answer. The group asks for the
     // note itself when this was not enough.

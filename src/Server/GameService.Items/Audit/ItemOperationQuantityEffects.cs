@@ -45,7 +45,7 @@ internal static class ItemOperationQuantityEffects
 
     // Destruction, consumption, and expiry take items and never create any. A death moves its
     // items and spends the arrows that were shot but not yet committed. A character that moves to
-    // another Shard Group takes its items along.
+    // another Shard Group takes its items along, and the opening check takes older copies.
     public static IReadOnlyList<string> Removing { get; } =
     [
         ItemOperationKinds.Destroy,
@@ -55,6 +55,7 @@ internal static class ItemOperationQuantityEffects
         ItemOperationKinds.ExpireCorpse,
         ItemOperationKinds.ExpireRecoveryDelivery,
         ItemOperationKinds.ProcessPlayerDeath,
-        ItemTransferKinds.Out
+        ItemTransferKinds.Out,
+        ItemTransferKinds.SetAside
     ];
 }

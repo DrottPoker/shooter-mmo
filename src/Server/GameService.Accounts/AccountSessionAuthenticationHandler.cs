@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Opening;
 
 namespace Mmorpg.GameService.Accounts;
 
@@ -10,7 +11,8 @@ internal sealed class AccountSessionAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    SessionService sessionService)
+    SessionService sessionService,
+    ClosedDatabases databases)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     private string challengeCode = "invalid_session_token";
@@ -24,6 +26,9 @@ internal sealed class AccountSessionAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
+        // Nobody is logged out because the directory cannot answer. The request fails and may be
+        // repeated.
+        await databases.EnsureDirectoryOpenAsync(Context.RequestAborted);
         var result = await sessionService.ResolveTokenAsync(token, Context.RequestAborted,
             extend: Context.GetEndpoint()?.Metadata.GetMetadata<PassiveSessionAttribute>() is null);
         if (result.Account is null)

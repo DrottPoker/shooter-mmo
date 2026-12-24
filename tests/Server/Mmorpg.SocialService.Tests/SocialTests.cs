@@ -49,6 +49,16 @@ public sealed class SocialTests
         await store.AcknowledgeAsync(empty, default);
         Assert.Empty(await store.PendingAsync(default));
         Assert.False((await store.LoadAsync(a, default)).Pending);
+
+        // GameService's database went back to before the filter, so the player's next connection
+        // sends it again. One that has it, or does not say, changes nothing.
+        Assert.False((await store.LoadAsync(a, default, blockRevision: 2)).Pending);
+        Assert.False((await store.LoadAsync(a, default, blockRevision: 3)).Pending);
+        Assert.True((await store.LoadAsync(a, default, blockRevision: 1)).Pending);
+        var again = Assert.Single(await store.PendingAsync(default));
+        Assert.Equal(2, again.Revision);
+        await store.AcknowledgeAsync(again, default);
+        Assert.False((await store.LoadAsync(a, default)).Pending);
     }
 
     [PostgresIntegrationFact]

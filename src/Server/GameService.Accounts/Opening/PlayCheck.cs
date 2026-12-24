@@ -1,0 +1,225 @@
+using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Plays;
+using Npgsql;
+
+namespace Mmorpg.GameService.Accounts.Opening;
+
+// Makes the directory and the groups agree on who plays. Nobody plays on in a group that went back.
+// Whoever is in the World of another one stays there, also when the directory forgot it.
+internal sealed class PlayCheck(
+    NpgsqlDataSource dataSource,
+    ClosedDatabases databases,
+    ShardGroups groups,
+    AccountPlays plays,
+    LoginCheck logins)
+{
+    // The bodies leave when their sessions run out, and until then a run of the check finds them.
+    public async Task EndInClosedGroupsAsync(OpeningRun run, CancellationToken cancellationToken)
+    {
+        foreach (var group in groups.All.Where(group => run.Closed.Contains(group.Id)))
+        {
+            var open = 0;
+            await OpeningRun.ForEachPageAsync(
+                after => group.Plays.ReadOpenAsync(after, OpeningRun.PageSize, cancellationToken),
+                report => report.Play.PlayId,
+                async page =>
+                {
+                    open += page.Count;
+                    if (run.Corrects)
+                    {
+                        await databases.EnsureUnchangedAsync(run.Closings, cancellationToken);
+                        await EndAsync(group, page, cancellationToken);
+                    }
+                });
+            if (open > 0 && !run.Corrects)
+            {
+                run.Report($"{open} players are still in {group.Id}");
+            }
+        }
+    }
+
+    // Settles every play that the directory has open where one side went back. What is over ends
+    // first, in every group, so no play that goes on is measured against another one of its account
+    // that is over.
+    public async Task CompareAsync(OpeningRun run, CancellationToken cancellationToken)
+    {
+        foreach (var group in groups.All.Where(group =>
+            run.Corrects && (run.IsDirectoryClosed || run.Closed.Contains(group.Id))))
+        {
+            await OpeningRun.ForEachPageAsync(
+                after => ReadOpenAsync(group.Id, after, cancellationToken),
+                play => play.Id,
+                async page =>
+                {
+                    await databases.EnsureUnchangedAsync(run.Closings, cancellationToken);
+                    RequireAnswer(group, await plays.EndFinishedAsync(
+                        group.Id, page.Select(play => play.AsOfNow).ToArray(), cancellationToken));
+                });
+        }
+
+        foreach (var group in groups.All)
+        {
+            var isGroupClosed = run.Closed.Contains(group.Id);
+            if (run.IsDirectoryClosed && !isGroupClosed)
+            {
+                await OpeningRun.ForEachPageAsync(
+                    after => group.Plays.ReadOpenAsync(after, OpeningRun.PageSize, cancellationToken),
+                    report => report.Play.PlayId,
+                    page => AdoptAsync(run, group, page, cancellationToken));
+            }
+
+            if (isGroupClosed || run.IsDirectoryClosed)
+            {
+                await OpeningRun.ForEachPageAsync(
+                    after => ReadOpenAsync(group.Id, after, cancellationToken),
+                    play => play.Id,
+                    async page =>
+                    {
+                        if (run.Corrects)
+                        {
+                            await databases.EnsureUnchangedAsync(run.Closings, cancellationToken);
+                            await SettleAsync(group, page.Select(play => play.AsOfNow).ToArray(), cancellationToken);
+                        }
+                        else if (isGroupClosed)
+                        {
+                            run.Report($"The directory has {page.Count} open plays in {group.Id}.");
+                        }
+                    });
+            }
+        }
+    }
+
+    // Ends the connection of whoever plays a character that is held, so that nothing is passed on. The
+    // databases open when these players have left. A play that is over in its group is settled at once.
+    public async Task EndHeldAsync(OpeningRun run, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<OpenPlay> held;
+        await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
+        {
+            held = (await connection.QueryAsync<OpenPlay>(new CommandDefinition(
+                $"""
+                select {OpenPlay.Columns}
+                from account_plays play
+                where play.ended_at is null and {CharacterHolds.IsHeldSql("play.character_id")};
+                """,
+                cancellationToken: cancellationToken))).AsList();
+        }
+
+        foreach (var play in held)
+        {
+            if (!run.Corrects)
+            {
+                run.Report($"Character {play.CharacterId} is held and still in {play.GroupId}.");
+            }
+            else if (groups.Find(play.GroupId) is { } group)
+            {
+                await group.Plays.DisconnectAsync(play.AsOfNow, cancellationToken);
+                await SettleAsync(group, [play.AsOfNow], cancellationToken);
+            }
+        }
+    }
+
+    private static async Task EndAsync(
+        ShardGroup group,
+        IReadOnlyList<PlayReport> page,
+        CancellationToken cancellationToken)
+    {
+        var waiting = page.Where(report => report.State != PlayState.InWorld).Select(AttemptOf).ToArray();
+        if (waiting.Length > 0)
+        {
+            await group.Plays.SettleAsync(waiting, cancellationToken);
+        }
+
+        foreach (var report in page.Where(report => report.State == PlayState.InWorld))
+        {
+            await group.Plays.DisconnectAsync(AttemptOf(report), cancellationToken);
+        }
+    }
+
+    // The group told the directory of these plays before the directory went back, so it does not
+    // tell it again.
+    private async Task AdoptAsync(
+        OpeningRun run,
+        ShardGroup group,
+        IReadOnlyList<PlayReport> page,
+        CancellationToken cancellationToken)
+    {
+        var inWorld = page.Where(report => report.State == PlayState.InWorld).ToArray();
+        await logins.EndEndedAsync(run, inWorld, cancellationToken);
+        if (run.Corrects)
+        {
+            await databases.EnsureUnchangedAsync(run.Closings, cancellationToken);
+            var waiting = page.Where(report => report.State != PlayState.InWorld).Select(AttemptOf).ToArray();
+            if (waiting.Length > 0)
+            {
+                await SettleAsync(group, waiting, cancellationToken);
+            }
+
+            await logins.TakeInAsync(run, inWorld, cancellationToken);
+            await plays.ReportAsync(group.Id, inWorld, cancellationToken);
+            return;
+        }
+
+        var unknown = await FindUnknownAsync(inWorld.Select(report => report.Play).ToArray(), cancellationToken);
+        if (unknown > 0)
+        {
+            run.Report($"The directory does not know {unknown} plays in the World of {group.Id}.");
+        }
+    }
+
+    private async Task SettleAsync(
+        ShardGroup group,
+        IReadOnlyCollection<PlayAttempt> open,
+        CancellationToken cancellationToken)
+    {
+        RequireAnswer(group, await plays.SettleAsync(group.Id, open, cancellationToken) is not null);
+    }
+
+    private static void RequireAnswer(ShardGroup group, bool isAnswered)
+    {
+        if (!isAnswered)
+        {
+            throw new ShardGroupUnavailableException($"Shard Group {group.Id} did not settle its plays.");
+        }
+    }
+
+    private async Task<IReadOnlyList<OpenPlay>> ReadOpenAsync(
+        string groupId,
+        Guid after,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<OpenPlay>(new CommandDefinition(
+            $"""
+            select {OpenPlay.Columns}
+            from account_plays play
+            where play.group_id = @GroupId and play.ended_at is null and play.id > @After
+            order by play.id
+            limit @Maximum;
+            """,
+            new { GroupId = groupId, After = after, Maximum = OpeningRun.PageSize },
+            cancellationToken: cancellationToken))).AsList();
+    }
+
+    // Without the plays of characters that the directory cannot have, which are held.
+    private async Task<int> FindUnknownAsync(IReadOnlyCollection<PlayKey> inWorld, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            """
+            select count(*)::integer
+            from unnest(@PlayIds::uuid[], @CharacterIds::uuid[]) as reported(id, character_id)
+            join account_characters character on character.id = reported.character_id
+            where not exists (select 1 from account_plays play where play.id = reported.id);
+            """,
+            new
+            {
+                PlayIds = inWorld.Select(play => play.PlayId).ToArray(),
+                CharacterIds = inWorld.Select(play => play.CharacterId).ToArray()
+            },
+            cancellationToken: cancellationToken));
+    }
+
+    private static PlayAttempt AttemptOf(PlayReport report) => new(report.Play, report.Attempt);
+}

@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Npgsql;
@@ -13,6 +14,7 @@ namespace Mmorpg.GameService.Accounts.Moves;
 internal sealed class CharacterMoves(
     NpgsqlDataSource dataSource,
     ShardGroups groups,
+    ClosedDatabases databases,
     ILogger<CharacterMoves> logger)
 {
     // The text of this code says that the character has moved too often.
@@ -61,7 +63,8 @@ internal sealed class CharacterMoves(
            and recent.started_at > clock_timestamp() - make_interval(secs => @WindowSeconds))
         """;
 
-    // Gives a character without a home an open move.
+    // Gives a character without a home an open move. It comes from the directory alone, so only that
+    // and its new home have to be open.
     private const string StartFirstSql = $"""
         with numbered as (
             update account_characters character
@@ -69,6 +72,8 @@ internal sealed class CharacterMoves(
             where {MayStart}
               and character.home_number = 0
               and character.birth_look is not null
+              and not exists (
+                  select 1 from closed_databases where name in ('{ClosedDatabases.Directory}', @ToGroup))
             returning character.id, character.home_group, character.home_number, character.last_move_number
         )
         insert into character_moves (id, character_id, from_group, from_number, to_group, to_number)
@@ -77,7 +82,7 @@ internal sealed class CharacterMoves(
         on conflict do nothing;
         """;
 
-    // Starts a move from the home that the character was asked about.
+    // Starts a move from the home that the character was asked about, unless a database is closed.
     private const string StartSql = $"""
         with numbered as (
             update account_characters character
@@ -86,6 +91,7 @@ internal sealed class CharacterMoves(
               and character.home_group = @FromGroup
               and character.home_number = @FromNumber
               and {RecentMoves} < @MaximumMoves
+              and not {ClosedDatabases.IsAnyClosedSql}
             returning character.id, character.home_group, character.home_number, character.last_move_number
         )
         insert into character_moves (id, character_id, from_group, from_number, to_group, to_number)
@@ -109,7 +115,14 @@ internal sealed class CharacterMoves(
             var (home, open) = await FindAsync(characterId, group.Id, playId, cancellationToken);
             if (open is null)
             {
-                if (home is not { IsWanted: true, Number: > 0 }
+                // Its first move did not start, because a database was closed in this moment, or
+                // it ended right now.
+                if (home is { IsWanted: true, Number: 0 })
+                {
+                    continue;
+                }
+
+                if (home is not { IsWanted: true }
                     || string.Equals(home.GroupId, group.Id, StringComparison.Ordinal))
                 {
                     return MoveResult.Settled;
@@ -144,10 +157,16 @@ internal sealed class CharacterMoves(
     }
 
     // Goes on with the moves that nobody finished: a character that left goes where it was going,
-    // and one that did not stays. While there is only one group, this also gives a home to every
-    // character that its creation left without one. Returns how many characters it brought home.
+    // and one that did not stays. The package of a character that is held waits for support. While there is only one group, this also gives a home to every
+    // character that its creation left without one. While a database is closed, the opening check
+    // does this. Returns how many characters it brought home.
     public async Task<int> ResumeAsync(CancellationToken cancellationToken)
     {
+        if (await databases.IsAnyClosedAsync(cancellationToken))
+        {
+            return 0;
+        }
+
         var arrived = 0;
         foreach (var way in await ReadUnfinishedWaysAsync(cancellationToken))
         {
@@ -184,9 +203,14 @@ internal sealed class CharacterMoves(
     }
 
     // Tells every group which of the packages that it sealed have arrived, so it can delete them in
-    // time. Returns how many it confirmed.
+    // time, unless a database is closed. Returns how many it confirmed.
     public async Task<int> ConfirmAsync(CancellationToken cancellationToken)
     {
+        if (await databases.IsAnyClosedAsync(cancellationToken))
+        {
+            return 0;
+        }
+
         var confirmed = 0;
         foreach (var group in groups.All)
         {
@@ -338,9 +362,10 @@ internal sealed class CharacterMoves(
 
     // Ends a move whose target nobody wants any more, or that nobody goes on with. A character that
     // left has no home until it arrives, so it goes on. One that did not leave stays where it is.
-    private async Task<MoveResult> SettleAsync(OpenMove move, CancellationToken cancellationToken)
+    public async Task<MoveResult> SettleAsync(OpenMove move, CancellationToken cancellationToken)
     {
-        if (move.IsFirst || move.ComesBack)
+        ArgumentNullException.ThrowIfNull(move);
+        if (move.IsFirst || move.HasPackage)
         {
             return await FinishAsync(move, package: null, cancellationToken);
         }
@@ -426,7 +451,7 @@ internal sealed class CharacterMoves(
         // A character that left goes home again, with a move that is open from this moment on. When
         // another process brought it home already, it can be on another way with a newer package.
         var way = await EndRefusedAsync(move, refusal, isSealed: !move.IsFirst, cancellationToken);
-        if (way is not null && way.PackageMoveId == move.MoveId)
+        if (way is not null && way.PackageMoveId == move.SealingMoveId)
         {
             var back = await FinishAsync(way, package, cancellationToken);
             if (back.IsOpen)
@@ -444,7 +469,7 @@ internal sealed class CharacterMoves(
         ErrorResponse refusal,
         CancellationToken cancellationToken)
     {
-        if (move.ComesBack)
+        if (move.HasPackage)
         {
             logger.LogError(
                 "Shard Group {GroupId} has no package of move {MoveId} of character {CharacterId}: {Code}. {Reason}",
@@ -515,11 +540,14 @@ internal sealed class CharacterMoves(
             batch.Execute(
                 $"""
                 with refused as (
-                    select id, character_id, from_group, from_number
-                    from character_moves
-                    where id = @MoveId
-                      and not has_arrived
-                      and not exists (select 1 from character_moves where package_move_id = @MoveId)
+                    select move.character_id, move.from_group, move.from_number,
+                           coalesce(move.package_move_id, move.id) as package_move_id
+                    from character_moves move
+                    where move.id = @MoveId
+                      and not move.has_arrived
+                      and not exists (
+                          select 1 from character_moves later
+                          where later.character_id = move.character_id and later.to_number > move.to_number)
                 ),
                 numbered as (
                     update account_characters character
@@ -531,7 +559,7 @@ internal sealed class CharacterMoves(
                 insert into character_moves (
                     id, character_id, from_group, from_number, to_group, to_number, package_move_id)
                 select @BackMoveId, numbered.id, refused.from_group, refused.from_number,
-                       refused.from_group, numbered.last_move_number, refused.id
+                       refused.from_group, numbered.last_move_number, refused.package_move_id
                 from refused
                 join numbered on numbered.id = refused.character_id;
                 """,
@@ -582,11 +610,12 @@ internal sealed class CharacterMoves(
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<Way>(new CommandDefinition(
-            """
-            select distinct from_group as "FromGroup", to_group as "ToGroup"
-            from character_moves
-            where ended_at is null
-              and started_at < clock_timestamp() - make_interval(secs => @AgeSeconds)
+            $"""
+            select distinct move.from_group as "FromGroup", move.to_group as "ToGroup"
+            from character_moves move
+            where move.ended_at is null
+              and move.started_at < clock_timestamp() - make_interval(secs => @AgeSeconds)
+              and not {CharacterHolds.IsHeldSql("move.character_id")}
             order by 1, 2;
             """,
             new { AgeSeconds = ResumeAfter.TotalSeconds },
@@ -600,11 +629,12 @@ internal sealed class CharacterMoves(
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<OpenMove>(new CommandDefinition(
-            OpenMove.Sql + """
+            OpenMove.Sql + $"""
 
               and move.from_group is not distinct from @FromGroup
               and move.to_group = @ToGroup
               and move.started_at < clock_timestamp() - make_interval(secs => @AgeSeconds)
+              and not {CharacterHolds.IsHeldSql("move.character_id")}
               and move.id > @After
             order by move.id
             limit @BatchSize;

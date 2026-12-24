@@ -187,7 +187,8 @@ internal sealed class SimulationSessionComparisonService(
 
     // An account session that ended without marking its simulation session is marked here, as a
     // logout or a new login marks it. A reconnect may have given the session a new account session
-    // since the read, so only the session of the login that was asked about is marked.
+    // since the read, so only the session of the login that was asked about is marked. The login is
+    // stored first, as its note does it, so neither waits for the other.
     private static async Task MarkEndedAccountSessionsAsync(
         NpgsqlConnection connection,
         IReadOnlyCollection<(LiveSessionRow Row, PlayingLoginAnswer Answer)> ended,
@@ -200,6 +201,13 @@ internal sealed class SimulationSessionComparisonService(
 
         await connection.ExecuteAsync(new CommandDefinition(
             $"""
+            insert into simulation_ended_logins (account_session_id, account_id, end_reason)
+            select distinct on (ended.account_session_id) ended.account_session_id, ended.account_id, ended.end_reason
+            from unnest(@AccountSessionIds::uuid[], @AccountIds::uuid[], @EndReasons::text[])
+                as ended(account_session_id, account_id, end_reason)
+            order by ended.account_session_id
+            on conflict (account_session_id) do nothing;
+
             with ended_session as materialized (
                 select simulation_session.id, ended.end_reason
                 from character_simulation_sessions simulation_session
@@ -221,6 +229,7 @@ internal sealed class SimulationSessionComparisonService(
             {
                 SimulationSessionIds = ended.Select(entry => entry.Row.SimulationSessionId).ToArray(),
                 AccountSessionIds = ended.Select(entry => entry.Row.AccountSessionId!.Value).ToArray(),
+                AccountIds = ended.Select(entry => entry.Row.AccountId).ToArray(),
                 EndReasons = ended.Select(entry => entry.Answer.EndReason!).ToArray()
             },
             cancellationToken: cancellationToken));

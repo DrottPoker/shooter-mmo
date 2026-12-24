@@ -488,6 +488,20 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         await command.ExecuteNonQueryAsync();
     }
 
+    // Keeps the database as it is now, for RestoreDatabaseAsync. Nothing may use it meanwhile.
+    public Task SaveDatabaseAsync()
+    {
+        DataSource.Clear();
+        return lease!.SaveAsync();
+    }
+
+    // Puts the database back to when it was saved, as a restored backup does.
+    public Task RestoreDatabaseAsync()
+    {
+        DataSource.Clear();
+        return lease!.RestoreAsync();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await scope.DisposeAsync();

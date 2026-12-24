@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Persistence;
 using Mmorpg.GameService.Accounts.Plays;
@@ -46,13 +47,24 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<IAccountSessionCache, RedisAccountSessionCache>();
         services.AddSingleton<SessionRevocationBulkhead>();
         services.AddSingleton<RedisAuthenticationRateLimiter>();
-        services.AddSingleton<IAccountDirectory, AccountDirectory>();
+        services.AddSingleton<AccountDirectory>();
         services.AddSingleton<AccountNotes>();
-        services.AddSingleton<IDirectoryNotes>(provider => provider.GetRequiredService<AccountNotes>());
+        services.AddSingleton<IAccountDirectory, DirectoryDoor>();
+        services.AddSingleton<IDirectoryNotes, DirectoryDoor>();
+        services.AddSingleton<IDirectoryPlays, DirectoryDoor>();
         services.AddSingleton<CharacterMoves>();
         services.AddSingleton<CharacterPreviews>();
         services.AddSingleton<AccountPlays>();
-        services.AddSingleton<IDirectoryPlays>(provider => provider.GetRequiredService<AccountPlays>());
+        services.AddSingleton<ClosedDatabases>();
+        services.AddSingleton<CharacterHolds>();
+        services.AddSingleton<DirectoryEntries>();
+        services.AddSingleton<CharacterCheck>();
+        services.AddSingleton<AmountCheck>();
+        services.AddSingleton<ItemCheck>();
+        services.AddSingleton<PlayCheck>();
+        services.AddSingleton<LoginCheck>();
+        services.AddSingleton<FactCheck>();
+        services.AddSingleton<OpeningCheck>();
         services.AddSingleton(provider => new SocialServiceKey(
             provider.GetRequiredService<IConfiguration>()[SocialServiceKey.Setting],
             provider.GetRequiredService<IHostEnvironment>().IsDevelopment(),

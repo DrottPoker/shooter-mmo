@@ -9,7 +9,7 @@ namespace Mmorpg.GameService.Accounts;
 internal sealed class AccountDirectory(
     NpgsqlDataSource dataSource,
     AccountsModuleOptions options,
-    CharacterPreviews previews) : IAccountDirectory
+    CharacterPreviews previews)
 {
     public async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
         IReadOnlyCollection<Guid> accountIds,

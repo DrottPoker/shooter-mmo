@@ -13,7 +13,7 @@ namespace Mmorpg.GameService.Accounts.Plays;
 internal sealed class AccountPlays(
     NpgsqlDataSource dataSource,
     ShardGroups groups,
-    ILogger<AccountPlays> logger) : IDirectoryPlays
+    ILogger<AccountPlays> logger)
 {
     // The most plays that one request to a group settles.
     public const int BatchSize = 500;
@@ -22,6 +22,7 @@ internal sealed class AccountPlays(
     // it asks for its notes every 10 seconds, and one of its requests may be lost.
     private static readonly TimeSpan SilenceMargin = TimeSpan.FromSeconds(20);
 
+    // Takes the reports of a group and answers with the plays whose report it took.
     public async Task<IReadOnlyCollection<Guid>> ReportAsync(
         string groupId,
         IReadOnlyCollection<PlayReport> reports,
@@ -50,25 +51,51 @@ internal sealed class AccountPlays(
         IReadOnlyCollection<PlayAttempt> plays,
         CancellationToken cancellationToken)
     {
+        if (await AskAsync(groupId, plays, cancellationToken) is not { } reports)
+        {
+            return null;
+        }
+
+        await StoreAsync(groupId, reports, cancellationToken);
+        return reports;
+    }
+
+    // Asks the same and stores only what has ended. False when no answer came.
+    public async Task<bool> EndFinishedAsync(
+        string groupId,
+        IReadOnlyCollection<PlayAttempt> plays,
+        CancellationToken cancellationToken)
+    {
+        if (await AskAsync(groupId, plays, cancellationToken) is not { } reports)
+        {
+            return false;
+        }
+
+        await StoreAsync(
+            groupId, reports.Where(report => report.State == PlayState.Ended).ToArray(), cancellationToken);
+        return true;
+    }
+
+    private async Task<IReadOnlyList<PlayReport>?> AskAsync(
+        string groupId,
+        IReadOnlyCollection<PlayAttempt> plays,
+        CancellationToken cancellationToken)
+    {
         if (groups.Find(groupId) is not { } group)
         {
             logger.LogError("{PlayCount} plays belong to Shard Group {GroupId}, which does not exist.", plays.Count, groupId);
             return null;
         }
 
-        IReadOnlyList<PlayReport> reports;
         try
         {
-            reports = await group.Plays.SettleAsync(plays, cancellationToken);
+            return await group.Plays.SettleAsync(plays, cancellationToken);
         }
         catch (ShardGroupUnavailableException exception)
         {
             logger.LogWarning(exception, "Shard Group {GroupId} did not settle {PlayCount} plays.", groupId, plays.Count);
             return null;
         }
-
-        await StoreAsync(groupId, reports, cancellationToken);
-        return reports;
     }
 
     // Forgets a play whose first order the group refused, so nothing of it is in the group.
@@ -221,7 +248,8 @@ internal sealed class AccountPlays(
         """;
 
     // A play that goes on takes the login of its session, unless that login is over: then a newer
-    // one is on its way there. Returns every play that the directory knew, with the account when
+    // one is on its way there. An order that the directory does not know came from a directory that
+    // went back since, and the join behind it took up a play that was left behind. Returns every play that the directory knew, with the account when
     // its place in the World changed.
     private const string UpdateReportedSql = $"""
         with known as materialized (
@@ -241,6 +269,14 @@ internal sealed class AccountPlays(
             set started_at = case when stands.in_world then coalesce(play.started_at, clock_timestamp()) else play.started_at end,
                 ended_at = case when stands.ended then clock_timestamp() end,
                 attempt = greatest(play.attempt, stands.attempt),
+                left_behind_at = case
+                    when stands.in_world and stands.attempt > play.attempt and not exists (
+                        select 1 from account_plays other
+                        where other.account_id = play.account_id and other.id <> play.id
+                          and other.ended_at is null and other.left_behind_at is null)
+                        then null
+                    else play.left_behind_at
+                end,
                 shard_name = coalesce(stands.shard_name, play.shard_name),
                 account_session_id = coalesce(stands.active_login_id, play.account_session_id)
             from stands

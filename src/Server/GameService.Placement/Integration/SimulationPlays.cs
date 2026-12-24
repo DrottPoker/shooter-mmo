@@ -266,6 +266,15 @@ internal sealed class SimulationPlays(
         return reports;
     }
 
+    public async Task<IReadOnlyList<PlayReport>> ReadOpenAsync(
+        Guid afterPlayId,
+        int maximum,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await SimulationPlayReporter.ReadOpenAsync(connection, afterPlayId, maximum, cancellationToken);
+    }
+
     // The body stays in the World its full time on the worker, as after a login elsewhere.
     public async Task DisconnectAsync(PlayAttempt asked, CancellationToken cancellationToken)
     {

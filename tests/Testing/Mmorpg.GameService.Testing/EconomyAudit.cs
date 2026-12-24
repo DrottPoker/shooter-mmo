@@ -34,8 +34,8 @@ internal static class EconomyAudit
         await AssertEveryEndIsRecordedAsync(context);
     }
 
-    // An item that the journal knows and that is gone has an end record, or went to another Shard
-    // Group last. The service's own audit cannot check it yet, because the version before stored
+    // An item that the journal knows and that is gone has an end record, went to another Shard Group
+    // last, or was set aside by the opening check. The service's own audit cannot check it yet, because the version before stored
     // none for a used up or merged item.
     private static async Task AssertEveryEndIsRecordedAsync(PostgresIntegrationTestContext context)
     {
@@ -52,7 +52,7 @@ internal static class EconomyAudit
                   from item_operation_changes last
                   where last.item_instance_id = change.item_instance_id
                   order by last.id desc
-                  limit 1) <> 'transfer_out';
+                  limit 1) not in ('transfer_out', 'set_aside');
             """));
     }
 
