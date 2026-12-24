@@ -193,31 +193,38 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
         Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
     }
 
-    // A login that has not committed holds the note of a change. The heartbeat, on which the lease
-    // of every session depends, passes it by, and the next one brings the change.
+    // The group stores that a login ended and has not committed, so it holds the session and its
+    // note. The heartbeat, on which the lease of every session depends, passes it by, and the next
+    // one brings the change.
     [PostgresIntegrationFact]
     public async Task AHeartbeatNeverWaitsForAChangeThatIsUnderWay()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await JoinedPlayers.RegisterAsync(context, "underway");
-        await JoinedPlayers.JoinAsync(context, player);
+        var session = await JoinedPlayers.JoinAsync(context, player);
         Assert.Equal(0, await ChatAsync(context, "chat-mute", player.Registration.AccountId.ToString(), "60", "spam"));
         var muted = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges);
-        await using var connection = await context.DataSource.OpenConnectionAsync();
-        await using (var login = await connection.BeginTransactionAsync())
+        var facts = Assert.Single(await context.Services.GetRequiredService<IAccountDirectory>()
+            .ReadFactsAsync([player.Registration.AccountId], CancellationToken.None));
+        Task change;
+        await using (var note = await HeldRowLock.SessionNoteAsync(context, session.SimulationSessionId))
         {
-            await context.SessionService.ReplaceSessionAsync(
-                connection,
-                login,
-                player.Registration.AccountId,
+            change = context.Services.GetRequiredService<IGroupNotes>().StoreAsync(
+                [new AccountNote(
+                    Guid.NewGuid(),
+                    facts,
+                    new EndedLogin(player.Registration.SessionId, AccountSessionRevocationReason.SessionReplaced))],
                 CancellationToken.None);
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsWaitedForAsync(context));
+            Assert.True(await HeldRowLock.IsSessionHeldAsync(context, session.SimulationSessionId));
 
             var meanwhile = Assert.Single(
                 (await context.HeartbeatWorkerAsync([muted]).WaitAsync(MustFinishWithin)).SessionChanges);
             Assert.Null(meanwhile.Facts.AccountSessionEnded);
-            await login.CommitAsync();
+            await note.CommitAsync();
         }
 
+        await change.WaitAsync(MustFinishWithin);
         var replaced = Assert.Single((await context.HeartbeatWorkerAsync([muted])).SessionChanges);
         Assert.True(replaced.Revision > muted.Revision);
         Assert.Equal(SimulationAccountSessionEndCodes.Replaced, replaced.Facts.AccountSessionEnded);
@@ -312,7 +319,7 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
     {
         return SocialEndpoints.Project(
             new BlockFilter(account, 1, [blocked]),
-            context.Services.GetRequiredService<IAccountFactsHandler>(),
+            context.Services.GetRequiredService<AccountNotes>(),
             context.DataSource,
             CancellationToken.None);
     }

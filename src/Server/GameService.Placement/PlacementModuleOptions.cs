@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Configuration;
@@ -11,6 +12,9 @@ public sealed record PlacementModuleOptions(
     SimulationTopologyConfig Topology,
     SimulationWorkerCredentials SimulationWorkerCredentials)
 {
+    // Which Shard Group this service runs. There is one until step 6 of docs/SCALING_DESIGN.md.
+    public string ShardGroupId { get; init; } = ShardGroups.First;
+
     // Read by their own factories after the core settings are valid.
     public WorldManifestCatalog Worlds { get; init; } = WorldManifestCatalog.FromManifests([]);
 

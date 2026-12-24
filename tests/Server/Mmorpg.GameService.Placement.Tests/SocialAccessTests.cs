@@ -62,9 +62,9 @@ public sealed class SocialAccessTests
         var blocked = Guid.NewGuid();
         var filter = new BlockFilter(player.Account.AccountId, 1, [blocked]);
         var places = context.Services.GetRequiredService<IGroupPlaces>();
-        var facts = context.Services.GetRequiredService<IAccountFactsHandler>();
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, facts, db, default)));
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, facts, db, default)));
+        var notes = context.Services.GetRequiredService<AccountNotes>();
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, notes, db, default)));
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter, notes, db, default)));
         Assert.Equal(404, Status(await SocialEndpoints.Lookup(new("Integration"), db, default)));
         Assert.Equal(player.Account.AccountId, Value<SocialCharacter>(
             await SocialEndpoints.Lookup(new("integration hero"), db, default)).AccountId);
@@ -80,8 +80,8 @@ public sealed class SocialAccessTests
 
         Assert.Empty((await context.HeartbeatWorkerAsync()).SessionChanges);
         Assert.Null(await context.CompareSessionAsync(joined));
-        Assert.Equal(200, Status(await SocialEndpoints.Project(filter with { Revision = 2, Accounts = [] }, facts, db, default)));
-        Assert.Equal(409, Status(await SocialEndpoints.Project(filter, facts, db, default)));
+        Assert.Equal(200, Status(await SocialEndpoints.Project(filter with { Revision = 2, Accounts = [] }, notes, db, default)));
+        Assert.Equal(409, Status(await SocialEndpoints.Project(filter, notes, db, default)));
         var named = Assert.Single((await context.HeartbeatWorkerAsync()).SessionChanges).Facts;
         var compared = (await context.CompareSessionAsync(joined))!.Facts!;
         Assert.Equal((2, 2), (named.BlockRevision, compared.BlockRevision));

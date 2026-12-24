@@ -10,6 +10,7 @@ internal sealed class AccountService(
     SessionService sessionService,
     PasswordHashingLane passwordHashing,
     SessionRevocationBulkhead revocationBulkhead,
+    AccountNotes notes,
     ILogger<AccountService> logger)
 {
     public const string AuthBusyCode = "auth_busy";
@@ -180,7 +181,7 @@ internal sealed class AccountService(
             return Busy<AuthResponse>(SessionRevocationBulkhead.RetryAfter);
         }
 
-        (Guid SessionId, string Token, DateTime ExpiresAt, int ReplacedSessionCount) session;
+        (Guid SessionId, string Token, DateTime ExpiresAt, int ReplacedSessionCount, IReadOnlyList<PendingNotes> Notes) session;
         await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
         {
@@ -203,6 +204,8 @@ internal sealed class AccountService(
             await transaction.CommitAsync(cancellationToken);
         }
 
+        // The old login is over in the directory, and its character hears of it now.
+        await notes.SendAsync(session.Notes);
         await sessionService.TryCacheSessionAsync(
             account.Id,
             account.Username,

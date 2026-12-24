@@ -199,7 +199,7 @@ Content are the group. Platform and the host belong to neither.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
 | Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/social/tickets`, `/internal/social/*` | Every other route, also the join, the Shard list, the content and the look options of character creation |
 | Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, and where their home is | Everything about play |
 
@@ -214,8 +214,9 @@ the implementations of these interfaces with calls between services.
 | --- | --- | --- |
 | `IAccountDirectory` | Accounts | The questions of a group: the facts of accounts, their usernames, the logins that play right now, and the entries of characters from before the directory had them |
 | `IDirectoryTransactions` | Accounts | What the directory still does in a group's transaction |
-| `IAccountSessionLifecycleHandler` | Placement | A login ended |
-| `IAccountFactsHandler` | Placement | A mute or a block filter changed |
+| `IGroupNotes` | Placement | Stores what the directory [notes](#notes-to-a-group) about an account: a login that ended, a mute, a block filter |
+| `IDirectoryNotes` | Accounts | Where a group asks for the notes that it missed, and confirms them |
+| `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached. Today there is one, in the same process |
 | `IGroupPlaces` | Placement | Where the characters of logins play, which logins the group still names, and which Shards answer |
 | `IGroupCharacters` | Characters | A character's part in the group: its look, its creation, and what character select shows of it |
 
@@ -227,6 +228,10 @@ the implementations of these interfaces with calls between services.
   the directory, and every later change brings them again. A ticket consume, a
   registry heartbeat and an item operation therefore ask nothing of the
   directory. The row is also what the group locks where it locked the account.
+  The facts carry `facts_revision`, which the directory raises with every change,
+  so older facts never replace newer ones.
+- **The group remembers which logins ended**, in `simulation_ended_logins`, and
+  issues no ticket for one of them.
 - **A simulation session knows by itself how its login ended.** The mark of an
   ended login holds the reason, so no gameplay statement reads
   `account_sessions`.
@@ -243,6 +248,41 @@ yet. A preview needs the reports of [step 4](SCALING_DESIGN.md#delivery-steps),
 and the list a directory in another process, so character select still asks the
 group for level, look, equipment and gold.
 
+### Notes To A Group
+
+When a login ends, or a mute or a block filter changes, the directory commits
+the change together with a row in `account_notes` for each Shard Group, and then
+tells the groups:
+
+1. After its commit, and without a connection, the request that made the change
+   sends the notes and waits at most 2 seconds for the group. It answers its
+   caller as it would have whether the group answered or not.
+2. The group stores the notes in one transaction. It renews its copy of the
+   account when the facts are newer, remembers the ended login, uses up that
+   login's ticket, marks its simulation session, and notes the session for its
+   worker.
+3. The directory deletes the notes that the group confirmed.
+
+Every process of a group also asks every 10 seconds for the notes that wait, and
+stores and confirms them the same way. A note holds only what it is about. The
+facts are read when it goes out, so a late one brings the newest.
+
+| What goes wrong | What happens | Who finishes it |
+| --- | --- | --- |
+| The process stops before its commit | Neither the change nor the note exists | The player or the administrator tries again |
+| The process stops after its commit, or the call is lost | The change counts in the directory. In the group the old login can still play and a muted player still chat | The group, within 10 seconds |
+| The group stops before its commit, or takes more than 2 seconds | As above | As above |
+| The answer or the confirmation is lost | The group has the note, and gets it again | The group, which changes nothing the second time |
+| Two notes overtake each other, or one comes twice | The higher `facts_revision` stands, and the mark of an ended login keeps its first time and reason | Nobody has to |
+| A note comes before the join of its login | The group remembers the ended login and refuses the ticket | Nobody has to |
+| Two processes fetch the same notes | Both store them, one after the other, and each confirmation passes by what the other one deletes | Nobody has to |
+
+So a login elsewhere ends the old one at once, as before, and within about 20
+seconds when the call was lost: 10 until the group has asked and 10 until the
+worker's next [registry heartbeat](SERVICE_FEATURES.md#session-changes).
+`AccountNoteIntegrationTests` loses the request and the answer of every kind of
+note, repeats them and changes their order.
+
 ### Transactions That Still Cross
 
 A contract method that takes a transaction of the other side is a crossing that
@@ -252,8 +292,6 @@ method is gone.
 
 | Method | Transaction | Why it is still one | Removed by |
 | --- | --- | --- | --- |
-| `IAccountSessionLifecycleHandler.OnSessionsReplacedAsync`, `OnSessionRevokedAsync` | A login, a logout or a revoke uses up the tickets and marks the session of the ended login | A login elsewhere must end the old one at once, and a note that arrives later needs the delivery of step 4 | Step 4, notes |
-| `IAccountFactsHandler.OnAccountFactsChangedAsync` | A mute or a block filter updates the group's copy and tells the worker | As above | Step 4, notes |
 | `IGroupCharacters.CreateAsync` | A new character gets its row, look and starting items | A character must never be without them, and step 4 creates them at the first join instead | Step 4, birth record |
 | `IDirectoryTransactions.AdmitJoinAsync` | A join locks the account, checks the login and reads the facts before the ticket is written | A login during the join must either be seen by it or use up its ticket | Step 4, plays |
 | `IDirectoryTransactions.NotePlacesChangedAsync` | A join, a release and a lost lease note for SocialService that the place of an account changed | The place is read from the group, so the note must not come before the change | Step 4, plays |
@@ -302,6 +340,8 @@ are safe to repeat and to run in two processes at once:
 - The entries of older characters are filled in batches. An entry that exists is
   skipped, and the step is recorded after its last batch, so a fill that stopped
   runs again.
+- A note is stored by the group and then deleted by the directory, as
+  [Notes To A Group](#notes-to-a-group) lists stop by stop.
 - A missing copy of an account is fetched and stored when a session or a ticket
   of the version before needs it. Two processes that do it at once store the
   same facts.
@@ -316,9 +356,9 @@ login that is gone from the table reads as ended, too.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
+| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_session_notes`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
@@ -359,7 +399,7 @@ belongs; each exception stands in its allow-list with its reason.
 An account or a login is the directory's, so every column of the group that
 names one has no foreign key: `characters.account_id`,
 `simulation_accounts.account_id`, the account and the login of
-`simulation_join_tickets` and `character_simulation_sessions`, and
+`simulation_ended_logins`, `simulation_join_tickets` and `character_simulation_sessions`, and
 `item_operations.actor_account_id`.
 
 Like the ledger's `item_operation_id`, two log columns name a row without a
@@ -422,9 +462,9 @@ caller keeps its own check order, error codes, and messages.
 | Contract | Owner | Used by | Purpose |
 | --- | --- | --- | --- |
 | `IAccountDirectory` | Accounts, in Accounts.Contracts | Characters, Placement, Items | What a group asks the directory, each question in a transaction of the directory's own: the facts and the usernames of accounts, the logins that play right now, and the entries of characters from before the directory |
-| `IAccountSessionLifecycleHandler` | Accounts.Contracts (SPI) | implemented by Placement | Mark the simulation sessions and consume the join tickets of logins that are replaced or revoked |
+| `IGroupNotes` | Accounts.Contracts (SPI) | implemented by Placement | Store what the directory notes about accounts, in one transaction of the group: end the tickets and mark the sessions of logins that ended, and renew the copies of accounts whose mute or block filter changed |
+| `IDirectoryNotes` | Accounts, in Accounts.Contracts | Placement | Read the notes that a group has not confirmed, and confirm them |
 | `IDirectoryTransactions` | Accounts, in Accounts.Contracts | Placement | What the directory still does in a group's transaction: admit a join, and note for SocialService that places changed |
-| `IAccountFactsHandler` | Accounts.Contracts (SPI) | implemented by Placement | Renew the group's copy of an account whose mute or block filter changed, and tell the worker |
 | `IGroupPlaces` | Accounts.Contracts (SPI) | implemented by Placement | Where the characters of logins play, which logins the group still names, and which Shards answer |
 | `IGroupCharacters` | Accounts.Contracts (SPI) | implemented by Characters | A character's part in the group: check its look, create it, and read what character select shows of it |
 | `ICharacterLocks` | Characters | Placement, Items | Placement `FOR UPDATE` locks and item mutation `FOR NO KEY UPDATE` locks in ascending id order, the lock of one character also as a statement of the caller's batch, and the `FOR KEY SHARE` lock of a character that a row refers to |
@@ -1220,21 +1260,22 @@ part keep their own order.
 
 The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`, and so is
 its copy in `simulation_accounts`. Two transactions of one account still wait for
-each other. A login, a logout, a mute, a block filter, a character creation, and
-the issue of a join ticket lock the account. A mute, a block filter, and the
-issue then hold the copy too, and a ticket consume locks the copy instead of the
-account, so it follows every change of what the player may do and every other
-consume of the account. A login and a logout touch no copy: they use up the
-tickets first and mark the simulation sessions after it, in a statement of its
+each other. In the directory, a login, a logout, a mute, a block filter, a
+character creation, and the issue of a join ticket lock the account. In the
+group, the issue, a ticket consume, and the
+[note](#notes-to-a-group) of a login, a logout, a mute or a block filter lock the
+copy, so they follow each other there. The note of an ended login then uses up
+its tickets and marks its simulation sessions after that, in a statement of its
 own. A consume holds its ticket from before it writes its session until it
-commits. So a login either finds the ticket and uses it up, or waits for the
-consume and then sees the session that it created.
+commits. So the note either finds the ticket and uses it up, or waits for the
+consume and then sees the session that it created. A request that stores several
+notes takes each of these tables in ascending id order.
 `LoginDuringJoinIntegrationTests` holds a join at each of these points, and
 `VersionBeforeTheDirectoryIntegrationTests` does it for a login of the version
 before.
 
 A pending ticket therefore always belongs to a login that no other login, logout
-or revoke has ended. The clock is the one end that writes nothing, so the issue
+or revoke has ended, or whose note is on its way. The clock is the one end that writes nothing, so the issue
 of a ticket for a login past its end, which only its simulation session still
 holds, notes that on the ticket. Its consume returns to that session or answers
 `invalid_ticket`; it never creates a session.
@@ -1330,7 +1371,8 @@ account id. A transaction that locks a row after its note holds the account or
 the session of that note, as every writer of the same row does, so two of them
 wait for each other at that lock and never at the note. A block filter is stored
 under the account's lock for the same reason as a chat mute: a join that is on
-its way has read the old one and not committed its session yet.
+its way has either read the new one, or commits its session before the note about
+the filter goes out.
 
 The directory keeps at most one outstanding social ticket and one block filter
 per account. Issuing a ticket replaces the previous hash and clears up to
@@ -1459,6 +1501,8 @@ topology names.
 | 64 | `202612240920_simulation_accounts` | Placement |
 | 65 | `202612240930_item_operation_actor_account` | Items |
 | 66 | `202612240940_ended_login_tickets` | Placement |
+| 67 | `202612250900_account_notes` | Accounts |
+| 68 | `202612250910_simulation_ended_logins` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1689,6 +1733,16 @@ different orders into the two unique indexes, so an old and a new process that
 create the same name in the same moment can deadlock. PostgreSQL then ends one of
 them, whose player gets an error and may try again, and the name stays unique.
 
+The migrations `202612250900_account_notes` and
+`202612250910_simulation_ended_logins` add two tables, a sequence and two columns
+for the [notes to a group](#notes-to-a-group). The version before runs beside
+this one and may come back. It changes the group's tables in the transaction of
+the login or the mute, so it needs no note, and it ignores the ones that wait:
+the triggers above have used up the ticket of the ended login, and its session
+comparison marks the session and renews the copy within a minute. It changes a
+mute or a filter without raising `facts_revision`, and writes the copy in the
+same transaction, so the two still agree.
+
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
 table or column, a column that becomes `not null`, and a changed column type, and
@@ -1809,6 +1863,7 @@ whether they are empty in the next statement.
 | `join_tickets` | Placement | SessionHistory | Consumed and expired join tickets | the consume, or the expiry | it is pending |
 | `simulation_sessions` | Placement | SessionHistory | Released and expired simulation sessions | the release, or the lease's expiry | it is live, or a join ticket names it |
 | `simulation_assignments` | Placement | SessionHistory | Released SimulationAssignments | `released_at` | it is active |
+| `ended_logins` | Placement | SessionHistory | Logins that the directory said are over | when the group heard so | |
 | `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a simulation session or a join ticket names it |
 
 The gold ledger, `character_currency_ledger`, is never trimmed.
@@ -2074,10 +2129,10 @@ one of their own.
 
 | # | Statement | Foreign access | How it crosses |
 | --- | --- | --- | --- |
-| S1 | A login consumes the join tickets of the account | Plc W, from Acc | `IAccountSessionLifecycleHandler.OnSessionsReplacedAsync`, shared |
-| S2 | A login marks the simulation sessions of the account with the time and the reason | Plc W, from Acc | same handler, after S1, in the same round trip |
-| S3 | A logout or a revoke consumes the join tickets of its login | Plc W, from Acc | `IAccountSessionLifecycleHandler.OnSessionRevokedAsync`, shared |
-| S4 | A logout or a revoke marks the simulation session of its login | Plc W, from Acc | same handler, after S3, in the same round trip |
+| S1 | The group uses up the join tickets of a login that ended | Plc W, from Acc | `IGroupNotes.StoreAsync`, after the login, logout or revoke committed |
+| S2 | The group marks the simulation session of that login with the time and the reason | Plc W, from Acc | the same call, after S1, in the same round trip |
+| S3 | The group asks for the notes that it missed | Acc R, from Plc | `IDirectoryNotes.ReadAsync` in `DirectoryNoteInbox` |
+| S4 | The group confirms the notes that it stored | Acc W, from Plc | `IDirectoryNotes.ConfirmAsync` in `DirectoryNoteInbox` |
 | S5 | Character create gives the character its row, its look and what S6 and S47 add | Chr W, from Acc | `IGroupCharacters.CreateAsync`, shared |
 | S6 | Character create bootstraps item state | Itm W | `ICharacterLifecycleHandler`, implemented by Items |
 | S7 | The issue of a join ticket locks the account, checks its login and reads its facts, which it stores in `simulation_accounts` | Acc L, R, from Plc | `IDirectoryTransactions.AdmitJoinAsync` in `ShardService`, shared; a ticket consume locks the stored copy |
@@ -2155,7 +2210,7 @@ one of their own.
 | S83 | The SocialService changes route names the Shards whose worker answers | Plc R, from Acc | `IGroupPlaces.ReadOnlineShardIdsAsync` in `SocialEndpoints` |
 | S84 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
 | S85 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
-| S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IAccountFactsHandler.OnAccountFactsChangedAsync`, shared |
+| S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IGroupNotes.StoreAsync`, after the change committed |
 | S87 | A ticket consume, the change feed, and the session comparison fetch the copies that are missing | Acc R, from Plc | `IAccountDirectory.ReadFactsAsync` through `SimulationAccounts.EnsureAsync` |
 | S88 | Character select reads the look, level, Gold, and worn items of an account's characters | Chr R, from Acc | `IGroupCharacters.ReadPreviewsAsync` in `CharacterService` |
 | S89 | Character create checks the requested look before it opens a connection | none | `IGroupCharacters.ResolveLook` in `CharacterService` |

@@ -193,9 +193,9 @@ internal static class SocialEndpoints
     }
 
     // Under the account's lock, as a chat mute is: a join of the account that is on its way either
-    // reads this filter or has committed the session that the group tells about it.
+    // reads this filter or has committed before the note about it goes out.
     internal static async Task<IResult> Project(
-        BlockFilter filter, IAccountFactsHandler factsHandler, NpgsqlDataSource db, CancellationToken ct)
+        BlockFilter filter, AccountNotes notes, NpgsqlDataSource db, CancellationToken ct)
     {
         if (filter.AccountId == Guid.Empty || filter.Revision <= 0 || filter.Accounts is not { Length: <= 200 }
             || filter.Accounts.Contains(filter.AccountId) || filter.Accounts.Contains(Guid.Empty))
@@ -203,6 +203,14 @@ internal static class SocialEndpoints
             return Results.BadRequest();
         }
 
+        var (accepted, pendingNotes) = await StoreFilterAsync(filter, notes, db, ct);
+        await notes.SendAsync(pendingNotes);
+        return accepted ? Results.Ok() : Results.Conflict();
+    }
+
+    private static async Task<(bool Accepted, IReadOnlyList<PendingNotes> Notes)> StoreFilterAsync(
+        BlockFilter filter, AccountNotes notes, NpgsqlDataSource db, CancellationToken ct)
+    {
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var scope = new PostgresTransactionScope(connection, transaction);
@@ -220,13 +228,16 @@ internal static class SocialEndpoints
             where account_id = @AccountId and revision = @Revision and blocked = @Accounts;
             """, filter);
         await batch.ExecuteAsync(ct);
+        IReadOnlyList<PendingNotes> pendingNotes = [];
         if (stored.Value is not null && account.Value is not null)
         {
-            await AccountFactsSql.AnnounceAsync(scope, filter.AccountId, factsHandler, ct);
+            await connection.ExecuteAsync(new CommandDefinition(
+                AccountFactsSql.AdvanceSql, new { filter.AccountId }, transaction, cancellationToken: ct));
+            pendingNotes = await notes.AddAsync(scope, filter.AccountId, [], ct);
         }
 
         await transaction.CommitAsync(ct);
-        return repeated.Value is not null ? Results.Ok() : Results.Conflict();
+        return (repeated.Value is not null, pendingNotes);
     }
 
     // Npgsql describes array columns as System.Array. Let Dapper set the typed properties.

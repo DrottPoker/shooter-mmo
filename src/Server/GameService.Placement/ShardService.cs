@@ -152,12 +152,22 @@ internal sealed class ShardService(
 
         // The account's copy is locked before the character, as a ticket consume locks them.
         PostgresBatchResult<Guid?>? ownedCharacter = null;
+        PostgresBatchResult<string?>? endedLogin = null;
         if (admission is not null)
         {
             var batch = new PostgresBatch(scope);
             SimulationAccounts.AddStore(batch, admission.Facts);
+            endedLogin = SimulationAccounts.AddReadEndedLogin(batch, account.SessionId);
             ownedCharacter = characterLocks.AddLockOwnedActiveForUpdate(batch, account.AccountId, request.CharacterId);
             await batch.ExecuteAsync(cancellationToken);
+        }
+
+        if (endedLogin?.Value is { } endReason)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return RefuseLogin(endReason == AccountSessionRevocationReason.SessionReplaced
+                ? JoiningLogin.Replaced
+                : JoiningLogin.Ended);
         }
 
         if (ownedCharacter?.Value is null)

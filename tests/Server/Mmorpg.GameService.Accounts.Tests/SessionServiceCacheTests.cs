@@ -1,6 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.GameService.Platform.Database;
 using Npgsql;
 
 namespace Mmorpg.GameService.Accounts.Tests;
@@ -27,7 +27,10 @@ public sealed class SessionServiceCacheTests
                 5,
                 TimeSpan.FromSeconds(60),
                 5),
-            new UnusedSessionLifecycleHandler(),
+            new AccountNotes(
+                dataSource,
+                new ShardGroups([new ShardGroup(ShardGroups.First, new UnusedGroupNotes())]),
+                NullLogger<AccountNotes>.Instance),
             new UnusedGroupPlaces(),
             cache);
 
@@ -41,23 +44,12 @@ public sealed class SessionServiceCacheTests
         Assert.Equal(1, cache.Reads);
     }
 
-    // Resolving a token never changes sessions, so the lifecycle SPI is never called.
-    private sealed class UnusedSessionLifecycleHandler : IAccountSessionLifecycleHandler
+    // Resolving a token never changes sessions, so no group hears of anything.
+    private sealed class UnusedGroupNotes : IGroupNotes
     {
-        public Task OnSessionsReplacedAsync(
-            PostgresTransactionScope scope,
-            AccountSessionsReplaced sessionsReplaced,
-            CancellationToken cancellationToken)
+        public Task StoreAsync(IReadOnlyCollection<AccountNote> notes, CancellationToken cancellationToken)
         {
-            throw new InvalidOperationException("Token resolution must not replace sessions.");
-        }
-
-        public Task OnSessionRevokedAsync(
-            PostgresTransactionScope scope,
-            AccountSessionRevoked sessionRevoked,
-            CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("Token resolution must not revoke sessions.");
+            throw new InvalidOperationException("Token resolution must not end sessions.");
         }
     }
 

@@ -46,6 +46,8 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<RedisAuthenticationRateLimiter>();
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
         services.AddSingleton<IDirectoryTransactions, DirectoryTransactions>();
+        services.AddSingleton<AccountNotes>();
+        services.AddSingleton<IDirectoryNotes>(provider => provider.GetRequiredService<AccountNotes>());
         services.AddSingleton(provider => new SocialServiceKey(
             provider.GetRequiredService<IConfiguration>()[SocialServiceKey.Setting],
             provider.GetRequiredService<IHostEnvironment>().IsDevelopment(),

@@ -1246,6 +1246,7 @@ transaction protocol stay authoritative for corpse contents.
 | `accounts` | Global account identity, password hash, and chat mute |
 | `account_sessions` | Account login sessions with their token hash, login time, the end that activity moves, and revocation reason |
 | `account_characters` | The directory's entry of every character: its account, its name, which is unique in the whole game, and the Shard Group that is its home |
+| `account_notes` | What a Shard Group must still hear about an account: a login that ended, or a changed mute or block filter |
 | `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
 | `characters` | A character in its Shard Group, with copies of its account and name, its level, and its currency balance |
 | `character_currency_ledger` | Append-only record of every currency change with source kind, source id, item operation, signed delta, and balance after |
@@ -1261,6 +1262,7 @@ transaction protocol stay authoritative for corpse contents.
 | `simulation_workers` | Logical workers and current runtime metadata, including supported protocols, simulation, collision and the three catalog revisions |
 | `simulation_assignments` | Historical and active worker-to-shard mappings |
 | `simulation_accounts` | What the Shard Group keeps of an account that joined: its creation time, chat mute, and block filter |
+| `simulation_ended_logins` | The logins that the directory told the Shard Group are over |
 | `simulation_join_tickets` | Short-lived admission credentials tied to one runtime and wire version |
 | `character_simulation_sessions` | Global active simulation leases |
 | `item_catalog_revisions` | Applied deterministic catalog revisions and the current one |

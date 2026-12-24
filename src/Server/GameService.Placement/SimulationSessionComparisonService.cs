@@ -126,6 +126,7 @@ internal sealed class SimulationSessionComparisonService(
                    {SimulationAccountSessionEndSql.Of("simulation_session")} as "AccountSessionEnd",
                    requested.block_revision as "SentBlockRevision",
                    account.revision as "CopyRevision",
+                   coalesce(account.facts_revision, 0) as "CopyFactsRevision",
                    account.chat_muted_until as "ChatMutedUntil",
                    account.chat_mute_reason as "ChatMuteReason",
                    coalesce(account.block_revision, 0) as "BlockRevision"
@@ -426,6 +427,7 @@ internal sealed class SimulationSessionComparisonService(
         SimulationAccountSessionEnd? AccountSessionEnd,
         long SentBlockRevision,
         long? CopyRevision,
+        long CopyFactsRevision,
         DateTime? ChatMutedUntil,
         string? ChatMuteReason,
         long BlockRevision)
@@ -442,7 +444,8 @@ internal sealed class SimulationSessionComparisonService(
         {
             return facts.ChatMutedUntil != ChatMutedUntil
                 || facts.ChatMuteReason != ChatMuteReason
-                || facts.BlockRevision > BlockRevision;
+                || facts.BlockRevision > BlockRevision
+                || facts.Revision != CopyFactsRevision;
         }
     }
 
