@@ -2,7 +2,9 @@
 
 GameService is one ASP.NET Core process and one deployable whose code is a
 compiler-enforced modular monolith: a host, eight module projects, and the
-contracts between the directory and a Shard Group with their calls. This document owns the module
+contracts between the directory and a Shard Group with their calls. A second host,
+[DirectoryService](#the-directory-service), runs the directory alone, and the live
+game does not use it yet. This document owns the module
 projects, their public surface and composition, the directory seam, table
 ownership with the foreign key rule, the access rules, the contracts between
 modules, the items transaction kernel, the lock order, the migrations,
@@ -30,7 +32,9 @@ Platform <- Accounts.Contracts <- Accounts -------------------------------------
 Accounts is the directory, and Characters to Content are the Shard Group. Neither
 references the other, as [The Directory Seam](#the-directory-seam) describes.
 `Accounts.Calls` stands beside them: it references Accounts.Contracts and
-Platform, and no module references it.
+Platform, and no module references it. DirectoryService is the second host. It
+references Platform, Accounts, Accounts.Contracts and Accounts.Calls, and never a
+module of the group.
 
 | Project | Path | References | Owns |
 | --- | --- | --- | --- |
@@ -45,6 +49,7 @@ Platform, and no module references it.
 | `Mmorpg.GameService.Economy` | `src/Server/GameService.Economy` | Platform, Accounts.Contracts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | NPC vendor purchases and sales and gathering yields: their item commands, which run in Items' item transaction kernel, and their operation kinds on Items' worker item route. It owns no table, migration, meter, route, or setting. |
 | `Mmorpg.GameService.Content` | `src/Server/GameService.Content` | Platform, Placement, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Serving the compiled item, quest and ability catalogs and text tables by revision, exactly the files the other modules load, with the content rate limit. It owns no table and reads no text. |
 | `Mmorpg.GameService` (host) | `src/Server/GameService` | every module | `Program.cs`, `GameServiceIdentity`, the configuration loader, the composition of the modules, the frozen migration history with the baseline migrations, the list of exported meters, and the shipped configuration and content files |
+| `Mmorpg.DirectoryService` (host) | `src/Server/DirectoryService` | Platform, Accounts, Accounts.Contracts, Accounts.Calls, `Mmorpg.Server.Common`, `Mmorpg.Server.Telemetry` | [The directory as a service of its own](#the-directory-service): `Program.cs`, `DirectoryServiceIdentity`, its configuration and composition, the migration history of the directory's database, the import of a game, and the commands of an operator |
 
 "Placement" avoids collisions with World content (`Mmorpg.WorldData`) and with
 the simulation process names. "Platform" holds infrastructure plumbing only, so
@@ -58,7 +63,9 @@ gives the host.
 
 Platform never names a service itself. `PlatformOptions.Service` carries a
 `ServiceIdentity`, which has no default, so whoever builds the options names the
-service: `GameServiceIdentity.Value` in the GameService host, and an own value in
+service: `GameServiceIdentity.Value` in the GameService host,
+`DirectoryServiceIdentity.Value` in the DirectoryService host, whose contract
+version is `ServiceCalls.Version`, and an own value in
 SocialService, which uses Platform's migration runner and PostgreSQL probe.
 
 | Value | GameService | Used for |
@@ -75,14 +82,19 @@ records, and its `Contracts` namespace, which for Accounts is the project
 `Mmorpg.GameService.Accounts.Contracts`. Items also publishes `ItemsCommandLine`
 for the Development item commands, and Characters and Items publish their checks of
 the [economy audit](#economy-audit) as `CharactersAudit.Checks` and
-`ItemsAudit.Checks`, so the load tool runs the same checks as the service. Everything else is internal. Test projects
+`ItemsAudit.Checks`, so the load tool runs the same checks as the service. Accounts
+publishes what an operator does with the directory as `ChatCommandLine` and
+`DirectoryOperations`, which take the services of the host that runs the command.
+`Mmorpg.GameService.Accounts.Calls` is no module, and what a host needs to connect
+the two sides is public there: the routes, the credentials, `ServiceCaller` and
+`GroupClient`. Everything else is internal. Test projects
 reach internals through `InternalsVisibleTo` along the dependency direction, as
 [Backend Tests](../tests/README.md#internal-access) lists. A module never grants
 another module or any production assembly access to its internals.
 
 | Module | Public types outside `Contracts` |
 | --- | --- |
-| Accounts | `AccountsModule`, `AccountsModuleOptions`, `RedisAccelerationOptions` |
+| Accounts | `AccountsModule`, `AccountsModuleOptions`, `RedisAccelerationOptions`, `ChatCommandLine`, `DirectoryOperations`, `HeldCharacter` |
 | Characters | `CharactersModule`, `CharactersModuleOptions`, `CharactersAudit` |
 | Placement | `PlacementModule`, `PlacementModuleOptions`, `SimulationWorkerCredentials`, `SimulationTopologyConfig`, `FleetBootstrapConfig`, `SimulationNodeBootstrapConfig`, `ShardBootstrapConfig`, `WorldManifestCatalog`, `DevelopmentSimulationBotOptions` |
 | Items | `ItemsModule`, `ItemsModuleOptions`, `ItemCatalogSource`, `ItemOperationsOptions`, `NpcItemLifecycleOptions`, `StackStress.StackStressFixtureOptions`, `Development.DevelopmentItemPackageSource`, `ItemsCommandLine`, `ItemsAudit` |
@@ -246,9 +258,9 @@ the implementations of these interfaces with calls between services.
 ### The Calls Between Two Services
 
 `Mmorpg.GameService.Accounts.Calls` carries the contracts over HTTP, for a
-directory that runs as a process of its own. The live game does not use it yet:
-both sides run in GameService, and the host connects them in memory. The tests
-of plays, moves and the opening check already run over it.
+directory that runs as [a service of its own](#the-directory-service). The live
+game does not use it yet: both sides run in GameService, and the host connects them
+in memory. The tests of plays, moves and the opening check already run over it.
 
 - **One definition per call.** `GroupCalls` and `DirectoryCalls` name the path,
   the shapes, the repeat rule and the time limit of each method, and both ends
@@ -652,9 +664,9 @@ A database that went back in time knows an older game than the others. Whoever
 moved in the seconds that it lost is then in two groups or in none, and so are
 the items. The opening check brings the databases together again before anyone
 plays. [Backups And Restores](SCALING_DESIGN.md#backups-and-restores) holds the
-rules that it follows. The live game has one database, which cannot be behind
-itself, so today only tests run the check. Step 5 gives it a command where the
-directory runs, also for releasing a held character.
+rules that it follows. The [commands of DirectoryService](#the-directory-service)
+run it and release a held character. The live game has one database, which cannot
+be behind itself, and does not run DirectoryService yet.
 
 **Closed.** `closed_databases` names what may be behind: `directory`, or the id of
 a group. It is written before a process uses the restored database: into the
@@ -747,16 +759,38 @@ compares the items of the package, because nobody does later.
 **What is lost** is what only the lost seconds held: an account that was created
 then, an item that was found then. An item that ended in them exists again, once.
 
-**What whoever restores a database must do.** Step 5 writes the procedure:
+**How to restore a database.** Restore nothing from before the release with this
+check, and nothing older than `Retention:ItemHistory`. Packages, end records and moves
+are kept that long after they are settled, and the check needs them. The commands
+are those of DirectoryService, with the configuration that the service runs with.
 
-- Stop every process of the directory before its database is put back, and clear the
-  cached logins in Redis.
-- Name the database as closed before a process uses it.
-- Restore nothing from before the release with this check, and nothing older than
-  `Retention:ItemHistory`. Packages, end records and moves are kept that long after
-  they are settled, and the check needs them.
-- A call between the sides ends within its time limit, and a restore takes longer, so no
-  call from before the restore arrives after it.
+The directory's database:
+
+1. Stop every DirectoryService process. Players in a World play on.
+2. Clear the cached logins in Redis: delete every key that begins with
+   `<RedisAcceleration:KeyPrefix>:auth-session:token:`, or wait for
+   `RedisAcceleration:SessionCacheTtlSeconds` after the last process stopped.
+3. Restore the backup into an empty database and point DirectoryService at it.
+4. Run `close directory` before any process starts, so none serves the old rows.
+5. Start DirectoryService. It answers `directory_closed` to whoever asks.
+6. Run `opening-check` until it exits with 0.
+
+The database of a group:
+
+1. Run `close <group-id>` while DirectoryService runs. No join reaches the group from
+   then on, and nobody moves between groups.
+2. Stop every process of the group, restore its backup into an empty database and
+   point the group at it.
+3. Run `close <group-id>` again, so a check that began before the restore cannot open
+   the group.
+4. Start the group, and run `opening-check` until it exits with 0.
+
+Close several databases that go back together in one command, such as
+`close directory group-1`. `opening-check` prints what still keeps them closed, one
+problem on each line. Afterwards `holds` lists the characters that wait for support,
+and `release-character` lets one play again. A call between the sides ends within its
+time limit, and a restore takes longer, so no call from before the restore arrives
+after it.
 
 `AuditAsync` is the second pass alone. It is the audit across the groups, and
 every move test ends with it.
@@ -832,6 +866,95 @@ the group marks the session with that reason. A login without a reason in its
 row, from before reasons were stored, reads as ended and not as replaced. A
 login that is gone from the table reads as ended, too.
 
+### The Directory Service
+
+`Mmorpg.DirectoryService` runs the directory as a service of its own, with a database
+of its own, for one or several Shard Groups. **The live game does not use it yet.**
+Accounts still runs inside GameService, nothing deploys or starts DirectoryService,
+and GameService has no route for the calls that it makes. It stands ready for the
+switch, and its tests run it on a real socket.
+
+It serves the directory's routes of [Two Sides](#two-sides), the health routes, and
+[the calls of its groups](#the-calls-between-two-services) below
+`/internal/directory`. Start, pipeline and shutdown are those of GameService in
+[Composition](#composition), without item commands and seeders. Readiness asks
+PostgreSQL and Redis and never a group: a group that is gone takes only its own part
+with it, and a directory out of rotation would take the logins of all.
+
+A public route takes a body of at most 256 KB, as in GameService. A report of a group
+is larger, so every call has the limit `ServiceCallEndpoints.MaximumRequestBytes`.
+
+**Settings.** What moved with the directory has the keys that
+[Configuration](#configuration) lists for `PlatformOptions` with `HttpServerOptions`
+and `RetentionOptions`, `AccountsModuleOptions` with `RedisOptions`,
+`AccountRateLimits`, and `Telemetry:*`. `Audit:Enabled` does nothing here, because the
+[economy audit](#economy-audit) has no check of the directory. One error at the start
+lists every problem of every part and never shows a value. These keys are its own:
+
+| Key | Meaning |
+| --- | --- |
+| `ServiceAuthentication:ShardGroups:<groupId>` | The secret of the calls between the directory and the group, in both directions: at least 32 characters, no placeholder, and outside Development no secret that the repository publishes |
+| `ShardGroups:<groupId>:ServiceAddresses` | Where the processes of the group answer, separated by `;` |
+| `ShardGroups:<groupId>:PublicAddress` | Where players reach the group: an absolute HTTP or HTTPS URL without user, query and fragment, or a path that begins with exactly one `/`. Without it the group has the address that the client already uses |
+| `Import:GameDatabase` | The connection string of the game that the `import` command reads. Only that command needs it |
+
+At least one group is required, and every group needs both its secret and its
+addresses. An id is compared with its case, and `directory` cannot be one, because the
+opening check calls the directory's own database that.
+
+**Database.** Its migration history is its own, in `DirectorySchema`.
+`202612260900_directory_baseline` makes the directory's 14 tables as GameService's
+history left them, without the trigger that the version before the directory needed.
+`202612260910_directory_imports` adds `directory_imports`, which says which game the
+directory took in. The migrations of the Accounts module still belong to GameService.
+Until the switch, a migration that changes a table of the directory therefore needs its
+twin in this history, and `DirectorySchemaTests` fails without it.
+
+**Commands.** They run instead of the web host, with settings from `.env`, the
+environment and the `Config` files. Only `migrate` also takes settings as arguments, so
+no other command line can hold a secret. A wrong argument prints the usage and exits
+with 1. Every command but `migrate` refuses a database that is not current.
+
+| Command | What it does | Exit code |
+| --- | --- | --- |
+| `migrate`, `migrate --plan` | As [Running Migrations](#running-migrations) describes. There is nothing to seed | As there |
+| `import`, `import --plan` | [The import of a game](#the-import-of-a-game) | 0 when it is done or there was nothing to do, 1 when it was refused |
+| `close <name>...` | Closes `directory` or the groups with these ids | 0 |
+| `opening-check` | Runs [the opening check](#the-opening-check) and prints every problem that is left | 0 when the databases are open, 1 while they stay closed |
+| `opening-check --audit` | Prints what the check would find and changes nothing | 0 without findings, else 1 |
+| `holds` | Prints every unreleased hold on a line, separated by tabs: character id, name, reason, source id, details | 0 |
+| `release-character <character-id> <source-id> <note>` | Releases one hold | 1 when there is no such hold |
+| `chat-mute <account-id> <minutes> <reason_code>`, `chat-unmute <account-id>` | As in GameService | 1 when nothing was changed |
+
+### The Import Of A Game
+
+`import` takes the directory's tables out of the database of a GameService and into the
+empty database of a DirectoryService, once, while everything that uses either database is
+stopped. `import --plan` makes the same checks, prints how many rows would come, and
+changes nothing.
+
+1. It refuses what it cannot take in: a game from before
+   `202612251511_play_login_index`, a database that a service still uses, the
+   directory's own database, a directory that has rows or took in another game, a game
+   that another directory took in, and tables that are not alike on both sides.
+2. It locks the tables in the game and gives a character from before the directory the
+   entry that it is missing.
+3. It copies every table in one transaction, compares the number of rows and a hash over
+   them on both sides, sets the three sequences to where they stood, writes the game into
+   `directory_imports`, and commits.
+4. It moves the old tables into the schema `moved_to_directory` of the game's database.
+   They stay there for GameService's contract migration to drop. The tables of the
+   group are not touched.
+
+It may stop anywhere and run again. Before the commit of step 3 nothing has happened on
+either side. After it the next run finds the game in `directory_imports`, makes the entries
+of step 2 again, compares both sides once more and does step 4. It refuses when they differ,
+because then somebody played in between. When step 4 is done, the next run finds nothing to
+import.
+
+The way back is the backup from before the import, because a GameService that runs the
+directory itself finds no accounts in the game's database any more.
+
 ## Table Ownership
 
 | Owner | Tables and objects |
@@ -841,6 +964,7 @@ login that is gone from the table reads as ended, too.
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps`; the `register_account_character` trigger function, which writes `account_characters` while the version before may still run |
 | Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session`, and while the version before may still run `give_simulation_session_a_play`; the trigger functions `use_up_tickets_with_login` on `account_sessions` and `use_up_ticket_of_ended_login`, while the version before may still run |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
+| DirectoryService | `directory_imports`, in the directory's own database; the advisory lock `7104202612260900`, by which an import knows whether both of its databases are the same one |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
 | Items | every item, container, catalog, Recovery, operation, corpse, and death table, including the catalog's `item_tool_kinds`, `item_definition_tool_kinds`, `vendor_profiles`, `vendor_offers`, and `vendor_sale_categories`, `live_mob_loot_grants`, `set_aside_items`, and `item_data_steps`; the `validate_character_item_state_containers` trigger function, `bootstrap_character_item_state`, and the catalog advisory lock `7104202607151230` |
@@ -910,8 +1034,10 @@ and `DirectorySeamTests` for any key across the seam.
   their own aliases. This keeps single-statement atomicity and hot-path round
   trips while the owner keeps control of its SQL text.
 - **R4.** The frozen migration history is exempt: the nine baseline migrations,
-  the module migrations, and the `bootstrap_character_item_state` function that
-  reads `characters`.
+  the module migrations, the directory's baseline, and the
+  `bootstrap_character_item_state` function that reads `characters`. So is
+  [the import of a game](#the-import-of-a-game), which brings the tables of the
+  directory from one database to the other.
 - **R5.** Foreign keys only point down the dependency order.
 - **R6.** Nothing crosses the [directory seam](#the-directory-seam) but the
   contracts of `Mmorpg.GameService.Accounts.Contracts`, which hold no SQL. R1 to
@@ -2889,7 +3015,7 @@ boundary test checks the item command handlers of every module.
 | `TableOwnershipTests` | Rules R1 to R4 for SQL in source files |
 | `DirectorySeamTests` | Rule R6: every table, route, and module is on one side; no source file names a table of the other side, and no contract, no file of Platform, and no file of the host names any table; no foreign key and no view crosses in a migrated database, and only the listed triggers do; no project reaches the other side; no interface of Platform is implemented on one side and asked for on the other; and only the listed contract methods share a transaction. Each entry of its two lists names the delivery step that removes it, and an entry that crosses nothing any more fails too |
 | `ForeignKeyIndexTests` | In a migrated database, every foreign key has an index that leads with its columns or a reason in the allow-list, no allow-listed key is stale, and the log columns and the ids of accounts and logins in [Foreign Keys](#foreign-keys) have no foreign key |
-| `NamespaceBoundaryTests` | A module references other modules only through lower modules' `Contracts` namespaces and Platform |
+| `NamespaceBoundaryTests` | A module references other modules only through lower modules' `Contracts` namespaces and Platform, and the DirectoryService host names no module of the group |
 | `RouteTableSnapshotTests` | Every route with its methods, authorization policy, rate-limit policy, and no-store metadata. ASP.NET Core matches routes by template precedence and HTTP method, never by registration order, so the snapshot is the routing contract |
 | `ModuleDependencyGraphTests` | The compiled references between the GameService assemblies and the host assembly name |
 | `ModulePublicSurfaceTests` | Each module's exported types and Platform's internal middleware |
@@ -2911,3 +3037,8 @@ transaction SQL, its order, or its journal therefore shows up as a reviewed
 golden diff, as [Golden Files](../tests/README.md#golden-files) describes. The
 same three test classes check the plans of those statements, as
 [Prepared Statements](#prepared-statements) describes.
+
+`Mmorpg.DirectoryService.Tests` guards the second host. `DirectorySchemaTests` compares
+every column, constraint, index and sequence of the directory's tables with what
+GameService's history makes, and pins the directory's own migrations. `DirectoryRoutesTests`
+pins its routes and the assemblies that it is made of.

@@ -1,7 +1,7 @@
 # Backend Tests
 
 This directory holds the .NET backend tests: one test project per production
-module, one project for flows that cross modules or processes, and shared test
+module and host, one project for flows that cross modules or processes, and shared test
 infrastructure. Unity tests live inside the Unity project under
 `src/Client/Assets/Tests`, as
 [Unity Client Architecture](../docs/UNITY_CLIENT_ARCHITECTURE.md) describes.
@@ -30,6 +30,7 @@ and the check before every push in
 | `Mmorpg.GameService.Economy.Tests` | `Server/Mmorpg.GameService.Economy.Tests` | Economy: the vendor and gathering commands with their goldens, routing, catalog, HTTP statuses, and quest credit, and every answer of the worker item route to a vendor or gathering request, pinned through its JSON |
 | `Mmorpg.GameService.Content.Tests` | `Server/Mmorpg.GameService.Content.Tests` | Content: the content file loader and its startup refusals, the manifest and file routes with their cache headers and rate limit on an in-process host, and the PostgreSQL test of the startup revision check |
 | `Mmorpg.GameService.Tests` | `Server/Mmorpg.GameService.Tests` | The GameService host: its configuration and the rules outside Development, the whole pipeline behind a proxy, the orderly stop, the migrate command, the startup check, and the statement trace of a start with unchanged content, and the module architecture guard tests under `Architecture` |
+| `Mmorpg.DirectoryService.Tests` | `Server/Mmorpg.DirectoryService.Tests` | The DirectoryService host: its configuration, routes and operator commands, the service on a real socket with a Shard Group on another, its database against the one that GameService's history makes, and the import of a game with a stop between any two of its commits |
 | `Mmorpg.SocialService.Tests` | `Server/Mmorpg.SocialService.Tests` | Account relations, filter acknowledgements, visibility, Shard invitations, private history and receipts, change exchange and check deadlines, bounded writers and [social load](../docs/STACK_STRESS_TESTING.md#private-message-workload) |
 | `Mmorpg.SimulationWorker.Tests` | `Server/Mmorpg.SimulationWorker.Tests` | SimulationWorker; socket and in-memory tests of `Mmorpg.SimulationWorker.Realtime` and their shared harness under `Realtime` |
 | `Mmorpg.Integration.Tests` | `Integration/Mmorpg.Integration.Tests` | Flows across GameService modules or across GameService and SimulationWorker, two GameService hosts on one database with calls that are cut off between them, the stall of Redis against the pool that the worker's heartbeat needs, the timing settings of both processes that must hold together, the load tool's checks that read GameService's database, the test output guard, and the test database isolation guard |
@@ -701,12 +702,15 @@ Test access to `internal` types follows the production dependency direction.
   Placement, Items, Quests, Economy, and Content tests; Placement grants Items,
   Quests, Economy, and Content tests; Items grants Quests, Economy, and Content
   tests; Quests grants Economy and Content tests; Economy grants Content tests.
-- The GameService host grants the kit, `Mmorpg.GameService.Tests`, and
-  `Mmorpg.Integration.Tests`.
+- The GameService host grants the kit, `Mmorpg.GameService.Tests`,
+  `Mmorpg.DirectoryService.Tests`, and `Mmorpg.Integration.Tests`.
+- The DirectoryService host grants `Mmorpg.DirectoryService.Tests`, to which Platform,
+  Accounts, and Accounts.Calls grant theirs too. The host itself gets none, so what it
+  composes is public.
 - SimulationWorker grants `Mmorpg.SimulationWorker.Tests`, and
   `Mmorpg.Server.Telemetry` grants `Mmorpg.Server.Telemetry.Tests`.
 - The kit keeps its types `internal` and grants all nine GameService test
-  projects and `Mmorpg.Integration.Tests`.
+  projects, `Mmorpg.DirectoryService.Tests`, and `Mmorpg.Integration.Tests`.
 - No grant goes to a lower module or to a production assembly.
 
 A test project can call a kit member only when it can also see every type in
@@ -717,7 +721,7 @@ host configuration types.
 
 ## Test Output Placeholders
 
-GameService, SimulationWorker, and ActiveSimulationBots ship appsettings files
+GameService, DirectoryService, SimulationWorker, and ActiveSimulationBots ship appsettings files
 at the same output paths. Tests read configuration and content from repository
 paths, never from their output folder. Every test project sets
 `CopyConflictingTransitiveContent` to `false` and links the empty `{}`

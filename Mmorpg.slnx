@@ -2,6 +2,7 @@
   <Folder Name="/src/Server/">
     <Project Path="src/Server/Common/Mmorpg.Server.Common.csproj" />
     <Project Path="src/Server/GameService/Mmorpg.GameService.csproj" />
+    <Project Path="src/Server/DirectoryService/Mmorpg.DirectoryService.csproj" />
     <Project Path="src/Server/GameService.Platform/Mmorpg.GameService.Platform.csproj" />
     <Project Path="src/Server/GameService.Accounts/Mmorpg.GameService.Accounts.csproj" />
     <Project Path="src/Server/GameService.Accounts.Contracts/Mmorpg.GameService.Accounts.Contracts.csproj" />
@@ -38,6 +39,7 @@
     <Project Path="tests/Server/Mmorpg.Server.Common.Tests/Mmorpg.Server.Common.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.Server.Telemetry.Tests/Mmorpg.Server.Telemetry.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Tests/Mmorpg.GameService.Tests.csproj" />
+    <Project Path="tests/Server/Mmorpg.DirectoryService.Tests/Mmorpg.DirectoryService.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Platform.Tests/Mmorpg.GameService.Platform.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Accounts.Tests/Mmorpg.GameService.Accounts.Tests.csproj" />
     <Project Path="tests/Server/Mmorpg.GameService.Accounts.Calls.Tests/Mmorpg.GameService.Accounts.Calls.Tests.csproj" />

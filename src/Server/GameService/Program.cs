@@ -47,7 +47,6 @@ builder.ConfigureGameServiceHost(configuration);
 builder.Services.AddGameService(configuration);
 
 var app = builder.Build();
-var databaseInitializer = app.Services.GetRequiredService<ServiceDatabaseInitializer>();
 
 if (databaseCommand is { } command)
 {
@@ -64,15 +63,7 @@ if (databaseCommand is { } command)
 
 app.UseGameServicePipeline();
 
-// Without migrations at startup, a separate migrate run prepares the database, and a start
-// refuses a database that it would still change.
-var unknownMigrations = await databaseInitializer.PrepareForStartAsync(
-    configuration.Platform.RunMigrationsOnStartup,
-    app.Logger,
-    CancellationToken.None);
-app.Services.GetRequiredService<DatabaseAheadState>().Record(
-    [.. app.Services.GetRequiredService<ServiceSchema>().Migrations.Select(migration => migration.Id)],
-    unknownMigrations);
+await app.PrepareDatabaseAsync(CancellationToken.None);
 
 var commandExitCode = await ChatCommandLine.TryRunAsync(app.Services, args)
     ?? await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);

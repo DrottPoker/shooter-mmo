@@ -237,6 +237,33 @@ show. It migrates at start because the Development environment sets
 `Database:RunMigrationsOnStartup`; elsewhere the `migrate` command does it, as
 [Migrate The Database](#migrate-the-database) describes.
 
+### Run DirectoryService
+
+The live game does not use [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service)
+yet, and `LocalStack.ps1` does not start it. To try it by hand, stop GameService first,
+because both listen on `http://localhost:5000`, and give it a database of its own on the
+[local infrastructure](#local-infrastructure). The settings below stand over `.env`
+in this terminal only:
+
+```powershell
+docker compose exec postgres sh -c 'createdb -U "$POSTGRES_USER" shooter_directory'
+$line = Get-Content .env | Where-Object { $_ -like "ConnectionStrings__Postgres=*" } |
+    Select-Object -First 1
+$env:ConnectionStrings__Postgres = $line.Split("=", 2)[1].Trim('"') -replace
+    "Database=[^;]*", "Database=shooter_directory"
+$env:RedisAcceleration__KeyPrefix = "shooter-directory"
+${env:ServiceAuthentication__ShardGroups__group-1} = [guid]::NewGuid().ToString("N")
+dotnet run --project src/Server/DirectoryService
+```
+
+Expected result: it applies its two migrations and `http://localhost:5000/health/ready`
+returns 200. A new account can register and log in at `/api/accounts/register` and
+`/api/accounts/login`. No Shard Group answers the calls of a directory yet, so
+`/api/character-appearance`, the creation of a character and a join return 503
+`shard_group_unavailable`. The commands run in the same terminal, such as
+`dotnet run --project src/Server/DirectoryService -- holds`, which prints nothing and
+exits with 0. Close the terminal afterwards, so nothing else starts with these settings.
+
 ### Run The Default Worker
 
 ```powershell

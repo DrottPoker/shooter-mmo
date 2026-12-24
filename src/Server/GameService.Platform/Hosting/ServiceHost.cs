@@ -1,4 +1,5 @@
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Database;
 using Mmorpg.Server.Common.Configuration;
 using Mmorpg.Server.Telemetry;
 
@@ -58,6 +59,22 @@ public static class ServiceHost
         });
         builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = http.ShutdownTimeout);
         return builder;
+    }
+
+    // Prepares the database before anything serves. Without migrations at startup, a separate migrate
+    // run prepares it, and a start refuses a database that it would still change. The migrations
+    // that a newer release added are kept for whatever judges data with this build's rules.
+    public static async Task PrepareDatabaseAsync(this WebApplication app, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        var unknownMigrations = await app.Services.GetRequiredService<ServiceDatabaseInitializer>().PrepareForStartAsync(
+            app.Services.GetRequiredService<PlatformOptions>().RunMigrationsOnStartup,
+            app.Logger,
+            cancellationToken);
+        app.Services.GetRequiredService<DatabaseAheadState>().Record(
+            [.. app.Services.GetRequiredService<ServiceSchema>().Migrations.Select(migration => migration.Id)],
+            unknownMigrations);
     }
 
     // Says at the start whom the service takes client addresses from and where it exports telemetry.

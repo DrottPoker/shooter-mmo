@@ -111,7 +111,7 @@ public sealed record HttpServerOptions(
         {
             return
             [
-                $"{AllowedHostsKey} must name the host names of {service.Name}, separated by ';', such as 'api.example.com;game-service'; '*', '0.0.0.0', and '[::]' allow any host and are allowed only in the Development environment."
+                $"{AllowedHostsKey} must name the host names of {service.Name}, separated by ';', such as 'api.example.com'; '*', '0.0.0.0', and '[::]' allow any host and are allowed only in the Development environment."
             ];
         }
 

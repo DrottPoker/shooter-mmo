@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The directory as a service of its own, for one or several Shard Groups. It uses the directory's
+       projects and Platform, never a module of the group. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Common\Mmorpg.Server.Common.csproj" />
+    <ProjectReference Include="..\GameService.Platform\Mmorpg.GameService.Platform.csproj" />
+    <ProjectReference Include="..\GameService.Accounts\Mmorpg.GameService.Accounts.csproj" />
+    <ProjectReference Include="..\GameService.Accounts.Calls\Mmorpg.GameService.Accounts.Calls.csproj" />
+    <ProjectReference Include="..\GameService.Accounts.Contracts\Mmorpg.GameService.Accounts.Contracts.csproj" />
+    <ProjectReference Include="..\Telemetry\Mmorpg.Server.Telemetry.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.89" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mmorpg.DirectoryService.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="Config\appsettings*.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

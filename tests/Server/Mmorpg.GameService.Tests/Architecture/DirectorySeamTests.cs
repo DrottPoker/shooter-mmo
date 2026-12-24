@@ -22,7 +22,8 @@ public sealed partial class DirectorySeamTests
     private const string Directory = "directory";
     private const string Group = "group";
 
-    // Platform and the host serve both sides, so they are on neither.
+    // Platform and the host of the live game serve both sides, so they are on neither. The host of
+    // the directory alone holds nothing of its own but the import, which reads both.
     private static readonly IReadOnlyDictionary<string, string> SideOfModule =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -80,10 +81,10 @@ public sealed partial class DirectorySeamTests
     ];
 
     [Fact]
-    public void EveryModuleButPlatformAndTheHostIsOnOneSide()
+    public void EveryModuleButPlatformAndTheHostsIsOnOneSide()
     {
         var modules = GameServiceSourceMap.DependencyOrder
-            .Except([GameServiceSourceMap.Platform, GameServiceSourceMap.Host]);
+            .Except([GameServiceSourceMap.Platform, GameServiceSourceMap.Host, GameServiceSourceMap.DirectoryHost]);
 
         Assert.Equal(modules.Order(StringComparer.Ordinal), SideOfModule.Keys.Order(StringComparer.Ordinal));
     }
@@ -206,12 +207,14 @@ public sealed partial class DirectorySeamTests
     }
 
     // Platform and the host serve both sides, so SQL of theirs that names a table of either would
-    // carry a statement across without a word in a module.
+    // carry a statement across without a word in a module. The import of a game is what brings the
+    // tables from one side to the other.
     [Fact]
-    public void PlatformAndTheHostNameNoTableOfEitherSide()
+    public void PlatformAndTheHostsNameNoTableOfEitherSide()
     {
         var found = GameServiceSourceMap.LoadSourceFiles()
             .Where(file => !SideOfModule.ContainsKey(file.Module)
+                && file.RelativePath != TableOwnershipTests.ImportFile
                 && !file.RelativePath.Contains("/Migrations/", StringComparison.Ordinal))
             .SelectMany(file => TableOwnershipTests.TableOwners.Keys
                 .Where(table => SideOfTable(table) is not null
@@ -290,6 +293,13 @@ public sealed partial class DirectorySeamTests
         // Only a host decides that the other side runs in another process.
         Assert.Empty(Reached(calls).Intersect([directory, .. group], StringComparer.Ordinal));
         Assert.All([directory, contracts, .. group], project => Assert.DoesNotContain(calls, Reached(project)));
+
+        // The directory's own host knows nothing of a group, nor of the host that has both sides.
+        Assert.Equal(
+            [directory, calls, contracts, "Mmorpg.GameService.Platform"],
+            Reached("Mmorpg.DirectoryService")
+                .Where(project => project.StartsWith("Mmorpg.GameService", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal));
 
         HashSet<string> Reached(string project)
         {

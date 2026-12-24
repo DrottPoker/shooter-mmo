@@ -33,7 +33,7 @@ internal sealed record Nothing
     public static readonly Nothing Value = new();
 }
 
-internal static class ServiceCalls
+public static class ServiceCalls
 {
     // The version of the calls in both directions. Bump it by the rules of ServiceContract, which
     // is the version between a worker and GameService.
