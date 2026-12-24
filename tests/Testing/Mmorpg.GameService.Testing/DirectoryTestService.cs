@@ -59,6 +59,7 @@ internal sealed class DirectoryTestService : TestServiceProcess
     {
         settings[$"ServiceAuthentication:ShardGroups:{groupId}"] = SplitServiceHost.SecretOf(groupId);
         settings[$"ShardGroups:{groupId}:ServiceAddresses"] = serviceAddress;
+        settings[$"ShardGroups:{groupId}:PublicAddress"] = $"/groups/{groupId}";
     }
 
     public static DirectoryServiceConfiguration Load(

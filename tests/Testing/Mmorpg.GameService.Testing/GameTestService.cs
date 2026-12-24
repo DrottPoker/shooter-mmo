@@ -28,7 +28,7 @@ internal sealed class GameTestService(string connectionString, Uri directoryAddr
     {
         await using var output = new StringWriter();
         await using var error = new StringWriter();
-        var (command, _) = ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args);
+        var (command, _) = GameServiceCommandLine.Parse(args);
         var exitCode = await ServiceDatabaseCommandLine.RunAsync(
             command!.Value, Services, output, error, TestContext.Current.CancellationToken);
         return (exitCode, output.ToString(), error.ToString());

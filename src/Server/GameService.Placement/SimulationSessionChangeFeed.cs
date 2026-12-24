@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Placement.Contracts;
+using Mmorpg.GameService.Platform.Http;
 using Npgsql;
 
 namespace Mmorpg.GameService.Placement;
@@ -80,9 +81,16 @@ internal sealed class SimulationSessionChangeFeed(NpgsqlDataSource dataSource, S
         if (unknown.Length > 0)
         {
             // Sessions that GameService from before the directory created. Confirming twice is
-            // harmless, so the exchange runs again with their copies in place.
-            await accounts.EnsureAsync(unknown, cancellationToken);
-            rows = await ReadAsync(command, cancellationToken);
+            // harmless, so the exchange runs again with their copies in place. Without the
+            // directory the next heartbeat asks again.
+            try
+            {
+                await accounts.EnsureAsync(unknown, cancellationToken);
+                rows = await ReadAsync(command, cancellationToken);
+            }
+            catch (ServiceUnavailableException)
+            {
+            }
         }
 
         return rows.Where(row => row.AccountIsKnown).Select(row => row.ToChange()).ToArray();

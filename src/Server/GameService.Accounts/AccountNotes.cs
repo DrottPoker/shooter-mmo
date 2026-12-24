@@ -89,6 +89,16 @@ internal sealed class AccountNotes(
         await Task.WhenAll(pending.Select(notes => SendAsync(notes, timeout.Token)));
     }
 
+    // A directory that did not run heard nobody, which says nothing of the groups, so their silence
+    // begins anew.
+    public async Task ForgetSilenceAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "update shard_group_contacts set heard_at = greatest(heard_at, clock_timestamp());",
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<IReadOnlyList<AccountNote>> ReadAsync(
         string groupId,
         IReadOnlyCollection<Guid> exceptAccountIds,

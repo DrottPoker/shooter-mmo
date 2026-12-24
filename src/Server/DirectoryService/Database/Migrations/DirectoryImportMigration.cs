@@ -15,3 +15,12 @@ internal static class DirectoryImportMigration
         );
         """;
 }
+
+internal static class DirectoryImportContentsMigration
+{
+    public const string Id = "202612260920_directory_import_contents";
+
+    // How many rows of each table came, with a sum over them, so an import that stopped before its
+    // last step can be finished after the directory went on.
+    public const string Sql = "alter table directory_imports add column contents jsonb not null default '{}';";
+}

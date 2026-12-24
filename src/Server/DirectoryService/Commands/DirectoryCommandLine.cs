@@ -13,9 +13,10 @@ internal static class DirectoryCommandLine
 {
     private const string PlanOption = "--plan";
     private const string AuditOption = "--audit";
+    private const string KeepDirectoryOption = "--keep-directory";
 
     private const string ImportUsage =
-        "import [--plan], with the game's database in the setting " + ImportSettings.GameDatabaseKey
+        "import [--plan | --keep-directory], with the game's database in the setting " + ImportSettings.GameDatabaseKey
         + ", such as the environment variable Import__GameDatabase";
 
     private const string OpeningCheckUsage = "opening-check [--audit]";
@@ -47,7 +48,8 @@ internal static class DirectoryCommandLine
         "chat-mute",
         "chat-unmute",
         "plan",
-        "audit"
+        "audit",
+        "keep-directory"
     ];
 
     // The command that the first argument names, or none, and the arguments for the configuration.
@@ -67,9 +69,11 @@ internal static class DirectoryCommandLine
                 var (command, configurationArguments) = ParseMigrate(args);
                 return (new DirectoryCommand.Migrate(command), configurationArguments);
             case ["import"]:
-                return (new DirectoryCommand.Import(PlanOnly: false), []);
+                return (new DirectoryCommand.Import(ImportMode.Import), []);
             case ["import", PlanOption]:
-                return (new DirectoryCommand.Import(PlanOnly: true), []);
+                return (new DirectoryCommand.Import(ImportMode.Plan), []);
+            case ["import", KeepDirectoryOption]:
+                return (new DirectoryCommand.Import(ImportMode.KeepDirectory), []);
             case ["import", ..]:
                 throw Refused("import", ImportUsage);
             case ["opening-check"]:
@@ -95,7 +99,7 @@ internal static class DirectoryCommandLine
                 throw Refused("release-character", ReleaseCharacterUsage);
             case ["chat-mute" or "chat-unmute", ..]:
                 return (new DirectoryCommand.Chat(args), []);
-            case [var word, ..] when !IsConfiguration(word):
+            case [var word, ..] when !ServiceDatabaseCommandLine.IsConfiguration(word):
                 throw new DirectoryCommandLineException($"DirectoryService has no command '{word}'. {AllUsages}");
             default:
                 return FindCommandWord(args) is { } commandWord
@@ -175,12 +179,6 @@ internal static class DirectoryCommandLine
         }
     }
 
-    // What the configuration's command line provider reads: --key, /key, or key=value.
-    private static bool IsConfiguration(string argument)
-    {
-        return argument.StartsWith('-') || argument.StartsWith('/') || argument.Contains('=', StringComparison.Ordinal);
-    }
-
     // A command that is written like a setting, such as --close or --plan. The configuration
     // takes it for a key that nobody reads, so the service would start instead.
     private static string? FindCommandWord(IReadOnlyList<string> args)
@@ -247,7 +245,7 @@ internal static class DirectoryCommandLine
         CancellationToken cancellationToken)
     {
         var report = await services.GetRequiredService<GameDatabaseImport>().RunAsync(
-            services.GetRequiredService<ImportSettings>().GameDatabase!, command.PlanOnly, cancellationToken);
+            services.GetRequiredService<ImportSettings>().GameDatabase!, command.Mode, cancellationToken);
         if (report.Refusal is { } refusal)
         {
             await error.WriteLineAsync($"import did nothing: {refusal.TrimEnd('.')}.");
@@ -255,7 +253,7 @@ internal static class DirectoryCommandLine
         }
 
         await WriteLinesAsync(output, report.Lines);
-        await output.WriteLineAsync(command.PlanOnly
+        await output.WriteLineAsync(command.Mode == ImportMode.Plan
             ? "This was the plan. Nothing was changed."
             : "The import is done.");
         return 0;

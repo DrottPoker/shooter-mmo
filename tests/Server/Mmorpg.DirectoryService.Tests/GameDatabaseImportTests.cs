@@ -244,29 +244,66 @@ public sealed class GameDatabaseImportTests
         Assert.Equal(0, plan.ExitCode);
         Assert.Contains("Only the old tables are left", plan.Output, StringComparison.Ordinal);
         Assert.Equal((0, ""), (next.ExitCode, next.Error));
-        Assert.Contains("both sides are still the same", next.Output, StringComparison.Ordinal);
+        Assert.Contains("the game has not changed since", next.Output, StringComparison.Ordinal);
         Assert.Equal(copied, await ReadTablesAsync(directory.DataSource, "public", GameDatabaseImport.Tables));
         Assert.Equal(copied, await ReadTablesAsync(game.DataSource, GameDatabaseImport.MovedSchema, GameDatabaseImport.Tables));
         Assert.Empty(await RemainingAsync(game));
         Assert.Equal("1", await directory.DataSource.ReadTextAsync("select count(*)::text from directory_imports;"));
     }
 
-    // Moving the old tables aside now would hide what a player did after the copy.
+    // Moving the old tables aside now would hide what a player did there after the copy.
     [PostgresIntegrationFact]
-    public async Task ASideThatRanBetweenTheTwoCommitsIsNotOverlooked()
+    public async Task AGameThatRanBetweenTheTwoCommitsIsNotOverlooked()
     {
         await using var game = await GameWithEveryTableAsync();
         await using var directory = await DirectoryForAsync(game);
         await StopBetweenTheCommitsAsync(game, directory);
 
-        foreach (var side in new[] { game.DataSource, directory.DataSource })
-        {
-            await side.ExecuteAsync("update accounts set password_hash = password_hash || 'x';");
-            await AssertRefusedAsync(game, directory, "accounts changed since then: 1 rows in the game database and 1 in the directory");
-            await side.ExecuteAsync("update accounts set password_hash = left(password_hash, -1);");
-        }
+        await game.ExecuteAsync("update accounts set password_hash = password_hash || 'x';");
+        await AssertRefusedAsync(game, directory, "accounts of the game database is not what came then");
+        await game.ExecuteAsync("update accounts set password_hash = left(password_hash, -1);");
 
         Assert.Equal(0, (await directory.RunAsync("import")).ExitCode);
+    }
+
+    // A restart policy starts DirectoryService after an import that stopped between its commits, and
+    // from then on its rows change by themselves.
+    [PostgresIntegrationFact]
+    public async Task ADirectoryThatWentOnBetweenTheTwoCommitsKeepsWhatItHas()
+    {
+        await using var game = await GameWithEveryTableAsync();
+        await using var directory = await DirectoryForAsync(game);
+        await StopBetweenTheCommitsAsync(game, directory);
+        await directory.DataSource.ExecuteAsync(
+            "delete from account_plays; update accounts set password_hash = password_hash || 'x';");
+        var kept = await ReadTablesAsync(directory.DataSource, "public", GameDatabaseImport.Tables);
+
+        var (exitCode, _, error) = await directory.RunAsync("import");
+
+        Assert.Equal((0, ""), (exitCode, error));
+        Assert.Equal(kept, await ReadTablesAsync(directory.DataSource, "public", GameDatabaseImport.Tables));
+        Assert.Empty(await RemainingAsync(game));
+    }
+
+    // The game goes back to a backup from before the import, and the directory stays.
+    [PostgresIntegrationFact]
+    public async Task AGameFromABackupBeforeTheImportGetsRidOfItsOldTables()
+    {
+        await using var game = await GameWithEveryTableAsync();
+        await using var directory = await DirectoryForAsync(game);
+        await AssertRefusedAsync(game, directory, "has not taken this game in", "--keep-directory");
+        await StopBetweenTheCommitsAsync(game, directory);
+        await game.ExecuteAsync("delete from account_notes;");
+        var kept = await ReadTablesAsync(directory.DataSource, "public", GameDatabaseImport.Tables);
+        await AssertRefusedAsync(game, directory, "import --keep-directory moves the old tables aside");
+
+        var (exitCode, output, error) = await directory.RunAsync("import", "--keep-directory");
+
+        Assert.Equal((0, ""), (exitCode, error));
+        Assert.Contains("The directory keeps what it has.", output, StringComparison.Ordinal);
+        Assert.Equal(kept, await ReadTablesAsync(directory.DataSource, "public", GameDatabaseImport.Tables));
+        Assert.Empty(await RemainingAsync(game));
+        Assert.Contains("nothing to import", (await directory.RunAsync("import")).Output, StringComparison.Ordinal);
     }
 
     [PostgresIntegrationFact]
@@ -506,11 +543,12 @@ public sealed class GameDatabaseImportTests
     private static async Task AssertRefusedAsync(
         PostgresIntegrationTestContext game,
         DirectoryTestService directory,
-        string reason)
+        string reason,
+        params string[] options)
     {
         var before = await ReadEverythingAsync(game, directory);
 
-        var (exitCode, output, error) = await directory.RunAsync("import");
+        var (exitCode, output, error) = await directory.RunAsync(["import", .. options]);
 
         Assert.Equal((1, ""), (exitCode, output));
         Assert.StartsWith("import did nothing: ", error, StringComparison.Ordinal);

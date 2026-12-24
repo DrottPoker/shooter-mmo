@@ -22,11 +22,12 @@ public sealed class DirectoryServiceConfigurationTests
         settings["ShardGroups:group-2:PublicAddress"] = "/groups/group-2";
         settings["ServiceAuthentication:ShardGroups:Group-3"] = Secret + "-3";
         settings["ShardGroups:Group-3:ServiceAddresses"] = "https://three.internal";
+        settings["ShardGroups:Group-3:PublicAddress"] = "https://three.example.com";
 
         var groups = DirectoryTestService.Load(settings).ShardGroups;
 
         Assert.Equal(["Group-3", "group-1", "group-2"], groups.Select(group => group.Id));
-        Assert.Null(groups[1].PublicAddress);
+        Assert.Equal("/groups/group-1", groups[1].PublicAddress);
         Assert.Equal(Secret, groups[2].Secret);
         Assert.Equal(
             [new Uri("http://10.0.0.1:5020"), new Uri("http://10.0.0.2:5020")],
@@ -35,16 +36,26 @@ public sealed class DirectoryServiceConfigurationTests
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData("", null)]
-    [InlineData("  ", null)]
-    [InlineData("/", "/")]
-    [InlineData("/groups/one", "/groups/one")]
-    [InlineData("https://one.example.com", "https://one.example.com")]
-    [InlineData("http://one.example.com:8080/play", "http://one.example.com:8080/play")]
-    public void APublicAddressIsAUrlOrAPathOrNothing(string? value, string? expected)
+    [InlineData("/")]
+    [InlineData("/groups/one")]
+    [InlineData("https://one.example.com")]
+    [InlineData("http://one.example.com:8080/play")]
+    public void APublicAddressIsAUrlOrAPath(string value)
     {
-        Assert.Equal(expected, LoadWith(PublicAddressKey, value).ShardGroups.Single().PublicAddress);
+        Assert.Equal(value, LoadWith(PublicAddressKey, value).ShardGroups.Single().PublicAddress);
+    }
+
+    // A group without one would send every client to the directory for its content.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void AGroupWithoutAPublicAddressIsRefused(string? value)
+    {
+        Assert.Contains(
+            $"- {PublicAddressKey} is required for the Shard Group group-1",
+            RefusalWith(hidden: null, (PublicAddressKey, value)),
+            StringComparison.Ordinal);
     }
 
     [Theory]
@@ -162,7 +173,7 @@ public sealed class DirectoryServiceConfigurationTests
     {
         Assert.Contains(
             "must name at least one Shard Group.",
-            RefusalWith(null, (SecretKey, null), (AddressesKey, null)),
+            RefusalWith(null, (SecretKey, null), (AddressesKey, null), (PublicAddressKey, null)),
             StringComparison.Ordinal);
     }
 

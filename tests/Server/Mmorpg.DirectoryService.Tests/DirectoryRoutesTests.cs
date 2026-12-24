@@ -80,7 +80,7 @@ public sealed class DirectoryRoutesTests
 
         var groups = application.Services.GetRequiredService<ShardGroups>();
 
-        Assert.Equal([(ShardGroups.First, null), ("group-2", "/groups/group-2")], groups.All.Select(group => (group.Id, group.PublicAddress)));
+        Assert.Equal([(ShardGroups.First, "/groups/group-1"), ("group-2", "/groups/group-2")], groups.All.Select(group => (group.Id, group.PublicAddress)));
         Assert.All(groups.All, group => Assert.IsType<GroupClient>(group.Moves));
         Assert.Same(groups, application.Services.GetRequiredService<ShardGroupConnections>().Groups);
     }

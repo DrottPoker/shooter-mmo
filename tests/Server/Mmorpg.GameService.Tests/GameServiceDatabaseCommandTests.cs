@@ -111,6 +111,35 @@ public sealed class GameServiceDatabaseCommandTests
         Assert.DoesNotContain("\n", exception.Message, StringComparison.Ordinal);
     }
 
+    // The service would start instead, and an operator who mutes somebody would not notice.
+    [Theory]
+    [InlineData("chat-mute 6f1c5f0e-6a0e-4a52-9b5e-1f1f0b0f9a11 60 spam", "command of DirectoryService")]
+    [InlineData("chat-unmute 6f1c5f0e-6a0e-4a52-9b5e-1f1f0b0f9a11", "command of DirectoryService")]
+    [InlineData("import", "GameService has no command 'import'. Commands: migrate [--plan], audit [--json]")]
+    [InlineData("Migrate --plan", "GameService has no command 'Migrate'")]
+    public void AWordThatNamesNoCommandIsRefused(string line, string expected)
+    {
+        var refused = Assert.Throws<ServiceDatabaseCommandLineException>(() => GameServiceCommandLine.Parse(line.Split(' ')));
+
+        Assert.Contains(expected, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("--urls http://127.0.0.1:5020")]
+    [InlineData("/Retention:BatchSize=5")]
+    [InlineData("Retention:BatchSize=5")]
+    [InlineData("--dev-items-list 6f1c5f0e-6a0e-4a52-9b5e-1f1f0b0f9a11")]
+    public void ALineWithoutACommandStartsTheService(string line)
+    {
+        var args = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        var (command, configuration) = GameServiceCommandLine.Parse(args);
+
+        Assert.Null(command);
+        Assert.Equal(args, configuration);
+    }
+
     [PostgresIntegrationFact]
     public async Task APlanOnAFreshDatabaseListsEverythingAndAMigrateRunAppliesIt()
     {
