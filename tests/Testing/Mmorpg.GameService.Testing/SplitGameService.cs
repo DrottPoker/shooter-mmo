@@ -88,7 +88,13 @@ internal sealed class SplitGameService : IAsyncDisposable
                 var context = await PostgresIntegrationTestContext.CreateShardGroupAsync(
                     configuration => configuration with
                     {
-                        Placement = configuration.Placement with { ShardGroupId = groupId }
+                        // The workers beat once, when their Shard is added, and a long test on a busy
+                        // computer must not outlive them.
+                        Placement = configuration.Placement with
+                        {
+                            ShardGroupId = groupId,
+                            WorkerHeartbeatTimeout = TimeSpan.FromHours(1)
+                        }
                     },
                     services =>
                     {
