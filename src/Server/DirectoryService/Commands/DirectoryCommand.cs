@@ -1,3 +1,4 @@
+using Mmorpg.DirectoryService.Database;
 using Mmorpg.GameService.Platform.Database;
 
 namespace Mmorpg.DirectoryService.Commands;
@@ -8,7 +9,7 @@ internal abstract record DirectoryCommand(string Verb)
     public sealed record Migrate(ServiceDatabaseCommand Command)
         : DirectoryCommand(ServiceDatabaseCommandLine.MigrateVerb);
 
-    public sealed record Import(bool PlanOnly) : DirectoryCommand("import");
+    public sealed record Import(ImportMode Mode) : DirectoryCommand("import");
 
     public sealed record OpeningCheck(bool AuditOnly) : DirectoryCommand("opening-check");
 

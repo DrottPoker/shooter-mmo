@@ -86,6 +86,21 @@ public sealed class DirectoryServiceHostTests
         Assert.Equal((HttpStatusCode.OK, "ready"), await ReadinessAsync(client));
     }
 
+    // While the directory did not run nobody could reach it, so its groups were not silent, and no
+    // join may take the player of one of them for gone.
+    [PostgresIntegrationFact]
+    public async Task TheSilenceOfAGroupBeginsWhenTheDirectoryStarts()
+    {
+        await using var directory = await DirectoryTestService.CreateAsync();
+        await directory.DataSource.ExecuteAsync(
+            "insert into shard_group_contacts (group_id, heard_at) values ('group-1', now() - interval '1 hour');");
+
+        await directory.StartAsync();
+
+        Assert.Equal("true", await directory.DataSource.ReadTextAsync(
+            "select (heard_at > now() - interval '1 minute')::text from shard_group_contacts;"));
+    }
+
     // A player's request has a small limit. A group that reports a full worker has its own.
     [PostgresIntegrationFact]
     public async Task OnlyACallOfAGroupMayBeLarge()

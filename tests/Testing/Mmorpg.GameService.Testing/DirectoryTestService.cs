@@ -19,17 +19,21 @@ namespace Mmorpg.GameService.Testing;
 // own. A test starts it or runs its commands.
 internal sealed class DirectoryTestService : TestServiceProcess
 {
+    // Only Development takes a password that the repository publishes, and the database of the tests
+    // in CI has one.
+    public static readonly string OnATestDatabase = Environments.Development;
+
     // The directory's database as its own migrations make it.
     public static readonly PostgresTestTemplate Migrated = new("directorydb", async connectionString =>
     {
-        await using var application = Build(Settings(connectionString));
+        await using var application = Build(Settings(connectionString), OnATestDatabase);
         await application.Services.GetRequiredService<ServiceDatabaseInitializer>().MigrateAsync(CancellationToken.None);
     });
 
     private readonly PostgresTestDatabaseLease lease;
 
     private DirectoryTestService(PostgresTestDatabaseLease lease, Dictionary<string, string?> settings)
-        : base(FreeAddress(), port => Build(settings, port: port))
+        : base(FreeAddress(), port => Build(settings, OnATestDatabase, port))
     {
         this.lease = lease;
         DataSource = NpgsqlDataSource.Create(lease.ConnectionString);
@@ -59,6 +63,7 @@ internal sealed class DirectoryTestService : TestServiceProcess
     {
         settings[$"ServiceAuthentication:ShardGroups:{groupId}"] = SplitServiceHost.SecretOf(groupId);
         settings[$"ShardGroups:{groupId}:ServiceAddresses"] = serviceAddress;
+        settings[$"ShardGroups:{groupId}:PublicAddress"] = $"/groups/{groupId}";
     }
 
     public static DirectoryServiceConfiguration Load(

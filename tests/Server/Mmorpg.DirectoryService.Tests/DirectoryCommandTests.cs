@@ -15,6 +15,7 @@ public sealed class DirectoryCommandTests
     [InlineData("migrate --plan")]
     [InlineData("import")]
     [InlineData("import --plan")]
+    [InlineData("import --keep-directory")]
     [InlineData("opening-check")]
     [InlineData("opening-check --audit")]
     [InlineData("close directory")]
@@ -55,9 +56,9 @@ public sealed class DirectoryCommandTests
 
     [Theory]
     [InlineData("migrate --now", "migrate")]
-    [InlineData("import --now", "import [--plan]")]
-    [InlineData("import Host=db;Password=hidden-word", "import [--plan]")]
-    [InlineData("import --plan --plan", "import [--plan]")]
+    [InlineData("import --now", "import [--plan | --keep-directory]")]
+    [InlineData("import Host=db;Password=hidden-word", "import [--plan | --keep-directory]")]
+    [InlineData("import --plan --plan", "import [--plan | --keep-directory]")]
     [InlineData("opening-check --fix", "opening-check [--audit]")]
     [InlineData("opening-check --audit group-1", "opening-check [--audit]")]
     [InlineData("close", "close <name>...")]
@@ -68,7 +69,7 @@ public sealed class DirectoryCommandTests
     [InlineData($"release-character {Character} move checked", "release-character <character-id> <source-id> <note>")]
     [InlineData($"release-character {Character} {Source} checked twice", "release-character <character-id> <source-id> <note>")]
     [InlineData("audit", "opening-check [--audit]")]
-    [InlineData("imprt --plan", "import [--plan]")]
+    [InlineData("imprt --plan", "import [--plan | --keep-directory]")]
     public void AnyOtherLineIsRefusedWithItsUsage(string line, string usage)
     {
         var refusal = Assert.Throws<DirectoryCommandLineException>(() => DirectoryCommandLine.Parse(line.Split(' ')));
@@ -171,6 +172,7 @@ public sealed class DirectoryCommandTests
         [
             "import",
             "import --plan",
+            "import --keep-directory",
             "opening-check",
             "opening-check --audit",
             "close directory",

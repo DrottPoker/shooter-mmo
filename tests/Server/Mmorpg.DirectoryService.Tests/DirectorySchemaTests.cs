@@ -25,6 +25,7 @@ public sealed class DirectorySchemaTests
     [Theory]
     [InlineData("202612260900_directory_baseline", "5bf658a806b6d83141e94b0c90cd583e87ee60a836c9672deb5caf249748c6b3")]
     [InlineData("202612260910_directory_imports", "9bd8f1a7d350c8739b82c74eecdf71ec3e7e4ad53997b25e7c9bacedbc5397ed")]
+    [InlineData("202612260920_directory_import_contents", "9c7d93fee52c886eb30cf3d65e8d99bf91568504664e33e6a8a7ae123619f9a2")]
     public void AShippedMigrationNeverChanges(string id, string expected)
     {
         var migration = Schema.Migrations.Single(migration => migration.Id == id);

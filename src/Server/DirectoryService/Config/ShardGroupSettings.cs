@@ -5,8 +5,8 @@ using Mmorpg.GameService.Platform.Configuration;
 namespace Mmorpg.DirectoryService.Config;
 
 // One Shard Group that the directory serves: the secret of the calls in both directions, where its
-// processes answer, and where players reach it when that is not the directory's own address. Not a
-// record, so nothing that prints the configuration prints the secret.
+// processes answer, and where players reach it. Not a record, so nothing that prints the
+// configuration prints the secret.
 //
 // Configuration keys ignore case, but the id of a group is compared with its case, so the original
 // casing of a key is the id.
@@ -14,7 +14,7 @@ internal sealed class ShardGroupSettings(
     string id,
     string secret,
     IReadOnlyList<Uri> serviceAddresses,
-    string? publicAddress)
+    string publicAddress)
 {
     public const string SecretSection = "ServiceAuthentication:ShardGroups";
     public const string Section = "ShardGroups";
@@ -27,7 +27,7 @@ internal sealed class ShardGroupSettings(
 
     public IReadOnlyList<Uri> ServiceAddresses { get; } = serviceAddresses;
 
-    public string? PublicAddress { get; } = publicAddress;
+    public string PublicAddress { get; } = publicAddress;
 
     // Every group in the order of its id. An error names its key and never a value.
     public static IReadOnlyList<ShardGroupSettings> Read(
@@ -129,18 +129,22 @@ internal sealed class ShardGroupSettings(
         return addresses;
     }
 
-    private static string? ReadPublicAddress(string id, IConfigurationSection? group, ICollection<string> errors)
+    // Without one the clients of the group would ask the directory for its content, and be told to
+    // update for ever.
+    private static string ReadPublicAddress(string id, IConfigurationSection? group, ICollection<string> errors)
     {
+        var key = $"{Section}:{id}:{PublicAddressKey}";
         var value = group?[PublicAddressKey]?.Trim();
         if (string.IsNullOrEmpty(value))
         {
-            return null;
+            errors.Add($"{key} is required for the Shard Group {id}. It is / when players reach the group where they reach the directory.");
+            return string.Empty;
         }
 
         if (!IsPublicAddress(value))
         {
             errors.Add(
-                $"{Section}:{id}:{PublicAddressKey} must be an absolute HTTP or HTTPS URL without user, query, and fragment, or a path that begins with exactly one '/'.");
+                $"{key} must be an absolute HTTP or HTTPS URL without user, query, and fragment, or a path that begins with exactly one '/'.");
         }
 
         return value;

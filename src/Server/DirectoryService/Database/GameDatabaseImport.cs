@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Configuration;
@@ -5,6 +6,18 @@ using Mmorpg.GameService.Platform.Database;
 using Npgsql;
 
 namespace Mmorpg.DirectoryService.Database;
+
+internal enum ImportMode
+{
+    Import,
+
+    // Says what an import would do, and changes nothing.
+    Plan,
+
+    // Moves the old tables of a game that this directory took in aside without comparing them, for
+    // a game database that was put back to a moment from before the import.
+    KeepDirectory
+}
 
 // What the import did or would do, one line each. Refusal says why it did nothing.
 internal sealed record ImportReport(IReadOnlyList<string> Lines, string? Refusal = null);
@@ -14,8 +27,8 @@ internal sealed record ImportReport(IReadOnlyList<string> Lines, string? Refusal
 // copies every row in a transaction of the directory, compares both sides, and moves the old tables
 // out of GameService's way in a transaction of the game. Only then does it commit, first the directory
 // and then the game, so whatever fails before leaves both as they were. It may stop anywhere and run
-// again: a copy that was committed is known by its row in directory_imports, and then it compares
-// both sides once more and moves the old tables.
+// again: a copy that was committed is known by its row in directory_imports, with a sum of what came.
+// Then it compares the game with that and moves the old tables, whatever the directory did since.
 //
 // It holds the operation lock of the directory's database, so no DirectoryService starts and no
 // second import runs meanwhile.
@@ -57,6 +70,9 @@ internal sealed class GameDatabaseImport(
         "social_account_changes_revision_seq"
     ];
 
+    private const string MovedAside =
+        $"The old tables of the game database are in the schema {MovedSchema} until GameService's next migration drops them.";
+
     // Both sides have these inside their transactions. A row reads the same whatever each database
     // is set to, and a side that waits for the other is not given up.
     private const string TransactionSettings = """
@@ -70,20 +86,20 @@ internal sealed class GameDatabaseImport(
     // The caller has checked that the directory's schema is current.
     public async Task<ImportReport> RunAsync(
         string gameConnectionString,
-        bool planOnly,
+        ImportMode mode,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameConnectionString);
-        if (planOnly)
+        if (mode == ImportMode.Plan)
         {
-            return await RunOnceAsync(gameConnectionString, planOnly, cancellationToken);
+            return await RunOnceAsync(gameConnectionString, mode, cancellationToken);
         }
 
         await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
         try
         {
             await peers.EnsureAloneAsync("the import fills the directory's database", cancellationToken);
-            return await RunOnceAsync(gameConnectionString, planOnly, cancellationToken);
+            return await RunOnceAsync(gameConnectionString, mode, cancellationToken);
         }
         catch (ServicePeerException exception)
         {
@@ -97,9 +113,11 @@ internal sealed class GameDatabaseImport(
 
     private async Task<ImportReport> RunOnceAsync(
         string gameConnectionString,
-        bool planOnly,
+        ImportMode mode,
         CancellationToken cancellationToken)
     {
+        var planOnly = mode == ImportMode.Plan;
+
         // Neither side is a pooled connection, and neither gives up a statement that takes long.
         await using var game = await OpenAsync(
             gameConnectionString, "Mmorpg.DirectoryService.Import", cancellationToken);
@@ -125,7 +143,7 @@ internal sealed class GameDatabaseImport(
         if (!await HasTableAsync(game, gameTransaction, "public.accounts", cancellationToken))
         {
             // Only the directory that took this game in may say that it is done.
-            if (earlier == origin)
+            if (earlier?.Game == origin)
             {
                 return new ImportReport(["This directory took in this game before, so there is nothing to import."]);
             }
@@ -156,9 +174,22 @@ internal sealed class GameDatabaseImport(
             }
         }
 
-        if (earlier is not null && earlier != origin)
+        if (earlier is not null && earlier.Game != origin)
         {
-            return Refuse($"this directory already took in the game database {earlier.Name}, and it takes in one");
+            return Refuse($"this directory already took in the game database {earlier.Game.Name}, and it takes in one");
+        }
+
+        if (mode == ImportMode.KeepDirectory)
+        {
+            if (earlier is null)
+            {
+                return Refuse("this directory has not taken this game in, so it has nothing to keep");
+            }
+
+            await MoveAsideAsync(game, gameTransaction, cancellationToken);
+            await gameTransaction.CommitAsync(cancellationToken);
+            return new ImportReport(
+                ["The directory keeps what it has. The old tables of the game database were not compared.", MovedAside]);
         }
 
         if (earlier is not null && planOnly)
@@ -183,6 +214,7 @@ internal sealed class GameDatabaseImport(
         // An import that stopped before its last step did not keep the entries that it made in the
         // old table, so it makes the same ones again.
         var lines = new List<string>();
+        var contents = new Dictionary<string, TableContent>(StringComparer.Ordinal);
         var unregistered = await RegisterCharactersAsync(game, gameTransaction, planOnly, cancellationToken);
         if (unregistered > 0)
         {
@@ -193,25 +225,33 @@ internal sealed class GameDatabaseImport(
         {
             var columns = await ReadColumnListAsync(target, transaction, name, cancellationToken);
             var before = await ReadContentAsync(game, gameTransaction, name, columns, cancellationToken);
+            contents[name] = before;
             lines.Add($"{name}: {before.Rows}");
             if (planOnly)
             {
                 continue;
             }
 
-            if (earlier is null)
+            if (earlier is not null)
             {
-                await CopyAsync(game, target, name, columns, cancellationToken);
+                if (earlier.Contents.GetValueOrDefault(name) != before)
+                {
+                    return Refuse(
+                        $"an earlier import copied every row, and {name} of the game database is not what came then. "
+                            + "Either an older GameService ran since, or the database was put back to an earlier moment. "
+                            + "If nothing in it is newer than the import, import --keep-directory moves the old tables aside");
+                }
+
+                continue;
             }
 
+            await CopyAsync(game, target, name, columns, cancellationToken);
             var after = await ReadContentAsync(target, transaction, name, columns, cancellationToken);
             if (before != after)
             {
-                var counts = $"{before.Rows} rows in the game database and {after.Rows} in the directory";
-                return Refuse(earlier is null
-                    ? $"{name} is not the same on both sides after the copy: {counts}"
-                    : $"an earlier import copied every row, and {name} changed since then: {counts}. The game or "
-                        + "DirectoryService ran in between, so somebody has to decide which side is right");
+                return Refuse(
+                    $"{name} is not the same on both sides after the copy: {before.Rows} rows in the game database "
+                        + $"and {after.Rows} in the directory");
             }
         }
 
@@ -231,22 +271,22 @@ internal sealed class GameDatabaseImport(
 
             await target.ExecuteAsync(new CommandDefinition(
                 """
-                insert into directory_imports (game_database, game_database_began_at)
-                values (@Name, @BeganAt);
+                insert into directory_imports (game_database, game_database_began_at, contents)
+                values (@Name, @BeganAt, @Contents::jsonb);
                 """,
-                origin,
+                new { origin.Name, origin.BeganAt, Contents = JsonSerializer.Serialize(contents) },
                 transaction,
                 cancellationToken: cancellationToken));
         }
         else
         {
-            lines.Insert(0, "An earlier import copied every row, and both sides are still the same.");
+            lines.Insert(0, "An earlier import copied every row, and the game has not changed since.");
         }
 
         // Only a stop between the two commits leaves work for another run.
         await transaction.CommitAsync(cancellationToken);
         await gameTransaction.CommitAsync(cancellationToken);
-        lines.Add($"The old tables of the game database are in the schema {MovedSchema} until GameService's next migration drops them.");
+        lines.Add(MovedAside);
         return new ImportReport(lines);
     }
 
@@ -393,18 +433,21 @@ internal sealed class GameDatabaseImport(
             cancellationToken: cancellationToken));
     }
 
-    private static Task<GameOrigin?> ReadImportAsync(
+    private static async Task<EarlierImport?> ReadImportAsync(
         NpgsqlConnection target,
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
-        return target.QuerySingleOrDefaultAsync<GameOrigin>(new CommandDefinition(
-            """
-            select game_database as "Name", game_database_began_at as "BeganAt"
-            from directory_imports;
-            """,
-            transaction: transaction,
-            cancellationToken: cancellationToken));
+        var row = await target.QuerySingleOrDefaultAsync<(string Name, DateTime BeganAt, string Contents)?>(
+            new CommandDefinition(
+                "select game_database, game_database_began_at, contents::text from directory_imports;",
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+        return row is var (name, beganAt, contents)
+            ? new EarlierImport(
+                new GameOrigin(name, beganAt),
+                JsonSerializer.Deserialize<Dictionary<string, TableContent>>(contents)!)
+            : null;
     }
 
     // Both databases must describe the table alike, or the copy could leave something out.
@@ -574,6 +617,8 @@ internal sealed class GameDatabaseImport(
     }
 
     private sealed record GameOrigin(string Name, DateTime BeganAt);
+
+    private sealed record EarlierImport(GameOrigin Game, IReadOnlyDictionary<string, TableContent> Contents);
 
     private sealed record TableContent(long Rows, string Hash);
 }

@@ -12,7 +12,8 @@ internal static class DirectorySchema
     public static IReadOnlyList<string> FrozenHistory { get; } =
     [
         "202612260900_directory_baseline",
-        "202612260910_directory_imports"
+        "202612260910_directory_imports",
+        "202612260920_directory_import_contents"
     ];
 
     public static ServiceSchema Create(AccountsModule accounts)
@@ -20,7 +21,10 @@ internal static class DirectorySchema
         return ServiceSchema.Create(
             DirectoryServiceIdentity.Value,
             FrozenHistory,
-            [new(DirectoryImportMigration.Id, DirectoryImportMigration.Sql)],
+            [
+                new(DirectoryImportMigration.Id, DirectoryImportMigration.Sql),
+                new(DirectoryImportContentsMigration.Id, DirectoryImportContentsMigration.Sql)
+            ],
             [accounts]);
     }
 }

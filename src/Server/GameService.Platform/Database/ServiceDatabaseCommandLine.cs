@@ -85,6 +85,14 @@ public static class ServiceDatabaseCommandLine
         return (remaining.Length == args.Length - 1 ? verb.Plain : verb.WithOption, remaining);
     }
 
+    // What the configuration's command line provider reads: --key, /key, or key=value. A first word
+    // that is neither this nor a command would start the service.
+    public static bool IsConfiguration(string argument)
+    {
+        ArgumentNullException.ThrowIfNull(argument);
+        return argument.StartsWith('-') || argument.StartsWith('/') || argument.Contains('=', StringComparison.Ordinal);
+    }
+
     // Why the arguments are not all configuration arguments that the command line provider reads
     // the way they are written, or null when they are. The provider takes --key=value, /key=value,
     // and key=value, and --key or /key with the next argument as the value. It ignores a bare word
