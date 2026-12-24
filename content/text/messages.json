@@ -323,6 +323,10 @@
       "text": "The game is being checked and opens again soon. Try again in a while."
     },
     {
+      "key": "message/directory_unavailable",
+      "text": "The server can't check your login right now. Try again in a moment."
+    },
+    {
       "key": "message/email_already_used",
       "text": "That email is already registered."
     },

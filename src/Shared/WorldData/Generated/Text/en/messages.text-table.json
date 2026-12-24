@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "7e003f8ca637df3b7e895536e847dd7fea2dbd75e0ddeee765dca144a04fa29d",
+  "revision": "72d13ef42ff1d2cd2e23cf0f15ae261bbdc5163b03ed87ac934d96d948d1e755",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -323,6 +323,10 @@
     {
       "key": "message/directory_closed",
       "text": "The game is being checked and opens again soon. Try again in a while."
+    },
+    {
+      "key": "message/directory_unavailable",
+      "text": "The server can\u0027t check your login right now. Try again in a moment."
     },
     {
       "key": "message/email_already_used",

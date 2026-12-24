@@ -12,7 +12,8 @@ public sealed record ShardGroup(
     IGroupItems Items,
     IGroupShards Shards)
 {
-    // Where players reach the group's GameService. Null while it is the address of the directory.
+    // Where players reach the group's GameService: an address, or a path below the directory's own.
+    // DirectoryService requires it. Null only in a test whose players reach the group directly.
     public string? PublicAddress { get; init; }
 }
 
