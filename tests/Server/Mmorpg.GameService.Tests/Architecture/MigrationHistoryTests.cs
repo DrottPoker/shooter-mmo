@@ -94,7 +94,7 @@ public sealed partial class MigrationHistoryTests
         "202612251005_join_ticket_plays e47bb30459a3e8fb9a91666eefcc3d31667152ec58c64c281d8d0c4ee20f7ee1",
         "202612251010_simulation_plays 8ae9217d5e91862aaa73482f283d60141394f188de1c95c0e0501c58e2270090",
         "202612251100_character_births b08c1d3d5b4321fc85469f19d12a333d3e510576e58444e1e97de5b70eb12d2b",
-        "202612251110_character_homes dd92c007dfbcb67dc32f65262003048c2835988e2acc67107ae7ff84781a2d33",
+        "202612251110_character_homes ca60f2bf16e07d55440ea8f3bfc072e050e27b09ff399b310563ecdeb608dc92",
         "202612251120_play_reservations c3bbfa28236f9fc1c30e893a1bdad732bca71d4072ebc03ea56b56ca7d78c8a5"
     ];
 

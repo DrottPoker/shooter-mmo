@@ -312,6 +312,12 @@ public sealed class FirstJoinIntegrationTests
         Assert.Equal("no home", await HomeAsync(game));
         Assert.Equal(0, await PlacesAsync(game.First));
 
+        // The group remembers it for good, also when it could unpack the package by now.
+        await game.First.Context.ExecuteAsync("update character_arrivals set arrived_at = now() - interval '1 year';");
+        await RetentionPasses.RunAsync(game.First.Context, TimeSpan.FromDays(1), TimeSpan.FromDays(1));
+        Assert.Equal(1, await game.First.Context.ExecuteScalarIntAsync(
+            "select count(*) from character_arrivals where refusal_code is not null and content is null;"));
+
         await game.Directory.ExecuteAsync($"update account_characters set birth_look = '{look}'::jsonb;");
         await game.EnterAsync(account, game.First, character);
 

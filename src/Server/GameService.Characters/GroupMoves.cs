@@ -93,8 +93,8 @@ internal sealed class GroupMoves(
                 arrival.HomeNumber,
                 Kind = arrival.Package.Kind.ToString().ToLowerInvariant(),
                 arrival.Package.Format,
-                arrival.Package.Content,
-                arrival.Package.Checksum,
+                Content = refusal is null ? arrival.Package.Content : null,
+                Checksum = refusal is null ? arrival.Package.Checksum : null,
                 RefusalCode = refusal?.Code,
                 RefusalReason = refusal?.Message
             },

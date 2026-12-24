@@ -398,7 +398,7 @@ one that every character makes:
 The package of a first move is the look that the character was created with. It
 has a format version, and a checksum over the exact text. A group that cannot
 read the format or does not offer the look refuses the move. It stores the
-refusal, so the same move can never arrive later. The join answers
+refusal for good, so the same move can never arrive later. The join answers
 `409` `shard_not_updated`, and the next move gets a new number. A home number is
 never given twice.
 
@@ -2067,7 +2067,7 @@ whether they are empty in the next statement.
 | `simulation_plays` | Placement | SessionHistory | The group's plays that ended or never began | its end, or its first order | the directory has not taken its report |
 | `account_plays` | Accounts | SessionHistory | The directory's plays | `ended_at` | it is open |
 | `character_moves` | Accounts | ItemHistory | The moves of characters | `ended_at` | it is open |
-| `character_arrivals` | Characters | ItemHistory | What characters brought along when they moved to the group, and the moves that it refused | `arrived_at` | |
+| `character_arrivals` | Characters | ItemHistory | What characters brought along when they moved to the group, and the moves that it refused | `arrived_at` | the group refused the move, so a repeated call can never bring the character after all |
 | `account_sessions` | Accounts | SessionHistory | Account sessions | the token's stored end, also when the session was revoked earlier | a play names it |
 
 The gold ledger, `character_currency_ledger`, is never trimmed.

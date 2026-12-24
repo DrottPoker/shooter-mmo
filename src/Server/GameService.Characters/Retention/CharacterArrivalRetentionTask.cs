@@ -4,8 +4,9 @@ using Mmorpg.GameService.Platform.Retention;
 
 namespace Mmorpg.GameService.Characters.Retention;
 
-// The moves to the group that are decided. A call for such a move that comes later than the window
-// finds the character with its home number.
+// The moves that brought a character to the group. A call for such a move that comes later than the
+// window finds the character with its home number. A refused move leaves no character behind, so its
+// row stays: it is small, and it is all that keeps the move from arriving after all.
 internal sealed class CharacterArrivalRetentionTask : IRetentionTask
 {
     public string Name => "character_arrivals";
@@ -22,7 +23,8 @@ internal sealed class CharacterArrivalRetentionTask : IRetentionTask
             with due as (
                 select move_id, arrived_at
                 from character_arrivals
-                where arrived_at < now() - make_interval(secs => @WindowSeconds)
+                where refusal_code is null
+                  and arrived_at < now() - make_interval(secs => @WindowSeconds)
                 order by arrived_at, move_id
                 limit @BatchSize
                 for update skip locked
