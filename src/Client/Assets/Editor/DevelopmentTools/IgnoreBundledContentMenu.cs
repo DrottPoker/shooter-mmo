@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Mmorpg.Client.Editor
 {
     // Makes the client treat no bundled content file as current, so every file of the content
-    // set comes from the cache or a download from DirectoryService. In the Editor the bundled files
+    // set comes from the cache or a download from GameService. In the Editor the bundled files
     // always equal the served ones, so without it the download path never runs.
     public static class IgnoreBundledContentMenu
     {

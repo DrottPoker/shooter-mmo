@@ -25,7 +25,7 @@ namespace Mmorpg.Client.Core
             return MessageText.Resolve(texts ?? TextCatalog.Empty(TextTableFormat.SourceLocale), code, arguments);
         }
 
-        // A request shows the text of its code: the one DirectoryService refused it with, or the
+        // A request shows the text of its code: the one a service refused it with, or the
         // client's own code for a request that never got a usable answer.
         public static string Text(TextCatalog texts, ApiError error)
         {

@@ -9,10 +9,10 @@ using Mmorpg.WorldData.Content;
 namespace Mmorpg.Client.Core
 {
     // Resolves one complete content set: for each file, the bundled copy when its
-    // revision is the one DirectoryService serves, else the cached copy of that revision, else a
+    // revision is the one GameService serves, else the cached copy of that revision, else a
     // download. A cached or downloaded file is used only when its content hashes to the revision
     // the manifest names. It is all or nothing: a failure returns the bundled set for startup,
-    // which a refresh discards. The manifest comes from the configured DirectoryService like every API
+    // which a refresh discards. The manifest comes from the GameService of a group like every API
     // answer; the catalogs feed prediction and UI only, and the servers stay the authority.
     public sealed class ClientContentResolver
     {
@@ -32,7 +32,7 @@ namespace Mmorpg.Client.Core
 
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
-        private readonly string directoryServiceBaseUrl;
+        private readonly string gameServiceBaseUrl;
         private readonly IClientContentTransport transport;
         private readonly ClientContentCache cache;
         private readonly IReadOnlyList<ClientContentRequest> requests;
@@ -41,13 +41,13 @@ namespace Mmorpg.Client.Core
         private Stopwatch clock;
 
         public ClientContentResolver(
-            string directoryServiceBaseUrl,
+            string gameServiceBaseUrl,
             IClientContentTransport transport,
             ClientContentCache cache,
             IReadOnlyList<ClientContentRequest> requests,
             bool ignoreBundledContent)
         {
-            this.directoryServiceBaseUrl = (directoryServiceBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+            this.gameServiceBaseUrl = (gameServiceBaseUrl ?? string.Empty).Trim().TrimEnd('/');
             this.transport = transport ?? throw new ArgumentNullException(nameof(transport));
             this.cache = cache ?? throw new ArgumentNullException(nameof(cache));
             this.requests = requests ?? throw new ArgumentNullException(nameof(requests));
@@ -74,15 +74,15 @@ namespace Mmorpg.Client.Core
 
         private IEnumerator ResolveServed(Outcome outcome, ClientContentReport installed, Action<long, long> progress)
         {
-            if (directoryServiceBaseUrl.Length == 0)
+            if (gameServiceBaseUrl.Length == 0)
             {
                 outcome.Fail(ClientContentReport.UnavailableCode, "No Shard is known that could serve the content.");
                 yield break;
             }
 
-            if (!TryCreateHttpUrl(directoryServiceBaseUrl + ManifestPath, out var manifestUrl))
+            if (!TryCreateHttpUrl(gameServiceBaseUrl + ManifestPath, out var manifestUrl))
             {
-                outcome.Fail(ClientContentReport.UnavailableCode, "The DirectoryService base URL '" + directoryServiceBaseUrl + "' is not an http or https URL.");
+                outcome.Fail(ClientContentReport.UnavailableCode, "The GameService base URL '" + gameServiceBaseUrl + "' is not an http or https URL.");
                 yield break;
             }
 
@@ -227,7 +227,7 @@ namespace Mmorpg.Client.Core
                 {
                     outcome.Fail(
                         ClientContentReport.UpdateRequiredCode,
-                        "DirectoryService serves " + request.Name + " in format " + entry.FormatVersion
+                        "GameService serves " + request.Name + " in format " + entry.FormatVersion
                         + ", and this client reads format " + request.FormatVersion + ".");
                     return false;
                 }
@@ -236,7 +236,7 @@ namespace Mmorpg.Client.Core
                 {
                     outcome.Fail(
                         ClientContentReport.UnavailableCode,
-                        "DirectoryService serves " + request.Name + " in the older format " + entry.FormatVersion
+                        "GameService serves " + request.Name + " in the older format " + entry.FormatVersion
                         + ", and this client reads format " + request.FormatVersion + ".");
                     return false;
                 }
@@ -411,7 +411,7 @@ namespace Mmorpg.Client.Core
                 : "id '" + header.Id + "' locale '" + header.Locale + "' format " + header.FormatVersion + " revision " + header.Revision;
         }
 
-        // A URL that starts with one slash is relative to the DirectoryService base URL, as the
+        // A URL that starts with one slash is relative to the GameService base URL, as the
         // manifest URL is; any other must be an absolute http or https URL.
         private bool TryResolveUrl(string value, out string url)
         {
@@ -423,7 +423,7 @@ namespace Mmorpg.Client.Core
 
             if (value[0] == '/')
             {
-                return value.Length > 1 && value[1] != '/' && TryCreateHttpUrl(directoryServiceBaseUrl + value, out url);
+                return value.Length > 1 && value[1] != '/' && TryCreateHttpUrl(gameServiceBaseUrl + value, out url);
             }
 
             return TryCreateHttpUrl(value, out url);

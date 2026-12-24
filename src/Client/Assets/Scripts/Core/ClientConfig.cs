@@ -17,7 +17,7 @@ namespace Mmorpg.Client.Core
         [SerializeField] private int reconnectWindowSeconds = ClientSettings.DefaultReconnectWindowSeconds;
 
         // The bundled content set: the seed and fallback of the content that the client resolves
-        // from DirectoryService at start, as ClientContentResolver describes.
+        // from GameService at start, as ClientContentResolver describes.
         // The compiled item catalog, core.item-catalog.json.
         [SerializeField] private TextAsset itemGameplayCatalog;
 

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Core
 {
-    // The list of content files that DirectoryService serves, as GET /api/content returns it.
+    // The list of content files that GameService serves, as GET /api/content returns it.
     public sealed class ClientContentManifest
     {
         // The manifest format this client build reads.
@@ -159,7 +159,7 @@ namespace Mmorpg.Client.Core
 
         public long SizeBytes { get; }
 
-        // Relative to the DirectoryService base URL, or absolute.
+        // Relative to the GameService base URL, or absolute.
         public string Url { get; }
 
         public string Name
