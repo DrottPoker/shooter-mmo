@@ -39,7 +39,7 @@ public sealed class LingeringBodyFlowIntegrationTests
         var body = entities.RegisterPlayer(first, () => Movement(first)).Entity;
 
         // The player left: the worker kept the body and its session, so it released nothing.
-        var blocked = await context.ShardService.CreateJoinTicketAsync(
+        var blocked = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(other.Value!.Id),
@@ -122,7 +122,7 @@ public sealed class LingeringBodyFlowIntegrationTests
 
         await LogOutAsync(context, player, cancellationToken);
         var account = await LogInAsync(context, "relogin_other", cancellationToken);
-        var blocked = await context.ShardService.CreateJoinTicketAsync(
+        var blocked = await context.PlayService.JoinAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(other.Value!.Id),

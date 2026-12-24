@@ -59,6 +59,8 @@ public sealed class TableLifecycleTests
             ["account_notes"] = new(
                 TableClass.AccountState,
                 Reason: "A note leaves when its Shard Group confirmed it, within seconds."),
+            ["account_plays"] = TrimmedBy("account_plays"),
+            ["shard_group_contacts"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["characters"] = CharacterTable,
             ["character_currency_ledger"] = new(
                 TableClass.KeptOnPurpose,
@@ -78,6 +80,7 @@ public sealed class TableLifecycleTests
             ["social_block_filters"] = AccountTable,
             ["simulation_accounts"] = AccountTable,
             ["simulation_ended_logins"] = TrimmedBy("ended_logins"),
+            ["simulation_plays"] = TrimmedBy("simulation_plays"),
             ["simulation_join_tickets"] = TrimmedBy("join_tickets"),
             ["character_simulation_sessions"] = TrimmedBy("simulation_sessions"),
             ["simulation_session_notes"] = TrimmedBy("simulation_sessions"),

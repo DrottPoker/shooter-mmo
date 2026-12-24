@@ -1,3 +1,5 @@
+using Mmorpg.GameService.Accounts.Contracts;
+
 namespace Mmorpg.GameService.Placement.Development;
 
 // A bot's ticket request names the realtime protocol version and simulation revision that the bot

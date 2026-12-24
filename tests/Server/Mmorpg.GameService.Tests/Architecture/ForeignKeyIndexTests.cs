@@ -49,6 +49,8 @@ public sealed class ForeignKeyIndexTests
     [
         "character_currency_ledger(item_operation_id)",
         "account_notes(account_session_id)",
+        "account_plays(account_session_id)",
+        "character_simulation_sessions(play_id)",
         "character_simulation_sessions(account_id)",
         "character_simulation_sessions(account_session_id)",
         "characters(account_id)",
@@ -57,6 +59,9 @@ public sealed class ForeignKeyIndexTests
         "simulation_ended_logins(account_id)",
         "simulation_join_tickets(account_id)",
         "simulation_join_tickets(account_session_id)",
+        "simulation_join_tickets(play_id)",
+        "simulation_plays(account_id)",
+        "simulation_plays(character_id)",
         "item_destructions(source_operation_id)",
         "item_operation_changes(item_instance_id)"
     ];

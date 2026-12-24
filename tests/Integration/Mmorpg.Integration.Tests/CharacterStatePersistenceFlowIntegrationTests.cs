@@ -100,7 +100,7 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
         IntegrationPlayer player,
         CancellationToken cancellationToken)
     {
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

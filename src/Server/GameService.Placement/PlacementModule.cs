@@ -37,13 +37,17 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton(options.WorkerLeasePolicy);
         services.AddSingleton<IGroupNotes, SimulationAccountNotes>();
         services.AddSingleton<DirectoryNoteInbox>();
-        services.AddSingleton<IGroupPlaces, SimulationPlaces>();
+        services.AddSingleton<IGroupPlays, SimulationPlays>();
+        services.AddSingleton<IGroupShards, SimulationShards>();
+        services.AddSingleton<SimulationPlaySignal>();
+        services.AddSingleton<SimulationPlayReporter>();
         services.AddSingleton<SimulationAccounts>();
         // Join tickets go first in a pass: a session waits for the tickets that name it.
         services.AddSingleton<IRetentionTask, JoinTicketRetentionTask>();
         services.AddSingleton<IRetentionTask, SimulationSessionRetentionTask>();
         services.AddSingleton<IRetentionTask, SimulationAssignmentRetentionTask>();
         services.AddSingleton<IRetentionTask, EndedLoginRetentionTask>();
+        services.AddSingleton<IRetentionTask, SimulationPlayRetentionTask>();
         services.AddSingleton<ISimulationSessionAuthority, SimulationSessionAuthority>();
         services.AddSingleton<ISimulationWorkerAuthority, SimulationWorkerAuthority>();
         services.AddSingleton<ISimulationPresence, SimulationPresence>();
@@ -64,6 +68,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddScoped<DevelopmentSimulationBotTicketService>();
         services.AddHostedService<PlacementMetricsReporterService>();
         services.AddHostedService<DirectoryNoteHostedService>();
+        services.AddHostedService<SimulationPlayHostedService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

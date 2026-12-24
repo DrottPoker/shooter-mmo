@@ -16,6 +16,12 @@ internal sealed class HeldRowLock : IAsyncDisposable
         this.transaction = transaction;
     }
 
+    // A transaction that holds what ExecuteAsync does in it.
+    public static Task<HeldRowLock> BeginAsync(PostgresIntegrationTestContext context)
+    {
+        return TakeAsync(context, "select 1;");
+    }
+
     // The session lock of a release in flight.
     public static Task<HeldRowLock> SessionAsync(PostgresIntegrationTestContext context, Guid simulationSessionId)
     {

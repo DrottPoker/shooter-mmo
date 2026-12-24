@@ -140,7 +140,7 @@ public sealed class AccountNoteIntegrationTests
             [new AccountNote(Guid.NewGuid(), facts, new EndedLogin(player.Registration.SessionId, reason))],
             CancellationToken.None);
 
-        var refused = await context.ShardService.CreateJoinTicketAsync(
+        var refused = await context.PlayService.JoinAsync(
             player.Account,
             JoinedPlayers.ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -241,6 +241,7 @@ public sealed class AccountNoteIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await JoinedPlayers.RegisterAsync(context, "slot");
+        await JoinedPlayers.JoinAsync(context, player);
         var (line, notes) = UnreliableGroupNotes.Create(context, Line.Hangs);
         using var bulkhead = new SessionRevocationBulkhead(new RedisAccelerationOptions(
             true, "slot-test", true, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60), true, TimeSpan.FromSeconds(30))
@@ -252,7 +253,6 @@ public sealed class AccountNoteIntegrationTests
             context.DataSource,
             context.Services.GetRequiredService<AccountsModuleOptions>(),
             notes,
-            context.Services.GetRequiredService<IGroupPlaces>(),
             revocationBulkhead: bulkhead);
 
         var logout = sessions.RevokeAsync(
@@ -274,6 +274,7 @@ public sealed class AccountNoteIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await JoinedPlayers.RegisterAsync(context, "repair");
+        await JoinedPlayers.JoinAsync(context, player);
         var (line, notes) = UnreliableGroupNotes.Create(context, Line.LosesTheRequest);
         await ChangeAsync(context, notes, player.Registration, "mute");
         await context.ExecuteAsync("update accounts set chat_muted_until = null, chat_mute_reason = null;");
@@ -329,8 +330,7 @@ public sealed class AccountNoteIntegrationTests
         var sessions = new SessionService(
             context.DataSource,
             context.Services.GetRequiredService<AccountsModuleOptions>(),
-            notes,
-            context.Services.GetRequiredService<IGroupPlaces>());
+            notes);
         if (change == "logout")
         {
             var logout = await sessions.RevokeAsync(

@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -59,7 +60,7 @@ public sealed class ShardRowLockIntegrationTests
             context,
             "select 1 from shards where id = @ShardId for key share;");
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
                 player.Account,
                 ShardId,
                 PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -79,7 +80,7 @@ public sealed class ShardRowLockIntegrationTests
             context,
             "select 1 from simulation_workers where id = 'local-simulation-worker-1' for key share;");
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
                 player.Account,
                 ShardId,
                 PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -221,7 +222,7 @@ public sealed class ShardRowLockIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -278,7 +279,7 @@ public sealed class ShardRowLockIntegrationTests
         PostgresIntegrationTestContext context,
         IntegrationPlayer player)
     {
-        return context.ShardService.CreateJoinTicketAsync(
+        return context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

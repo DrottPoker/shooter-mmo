@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Config;
@@ -37,7 +38,8 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         PostgresTestDatabaseLease? lease,
         NpgsqlDataSource dataSource,
         IConfiguration configuration,
-        GameServiceConfiguration gameServiceConfiguration)
+        GameServiceConfiguration gameServiceConfiguration,
+        Action<IServiceCollection>? changeServices = null)
     {
         this.lease = lease;
         DataSource = dataSource;
@@ -47,6 +49,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddSingleton(configuration);
         services.AddGameServiceForTests(dataSource, gameServiceConfiguration);
+        changeServices?.Invoke(services);
         serviceProvider = services.BuildServiceProvider(validateScopes: true);
         scope = serviceProvider.CreateAsyncScope();
         Services = scope.ServiceProvider;
@@ -65,6 +68,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         SessionService = Services.GetRequiredService<SessionService>();
         AccountService = Services.GetRequiredService<AccountService>();
         CharacterService = Services.GetRequiredService<CharacterService>();
+        PlayService = Services.GetRequiredService<PlayService>();
         ShardService = Services.GetRequiredService<ShardService>();
         SimulationSessionService = Services.GetRequiredService<SimulationSessionService>();
         SimulationSessionComparisonService = Services.GetRequiredService<SimulationSessionComparisonService>();
@@ -112,6 +116,8 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     public AccountService AccountService { get; }
 
     public CharacterService CharacterService { get; }
+
+    public PlayService PlayService { get; }
 
     public ShardService ShardService { get; }
 
@@ -162,10 +168,30 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         }
     }
 
+    // A context on a copy of the given template, with its own configuration and services.
+    public static async Task<PostgresIntegrationTestContext> CreateAsync(
+        PostgresTestTemplate template,
+        Func<GameServiceConfiguration, GameServiceConfiguration> configure,
+        Action<IServiceCollection> changeServices)
+    {
+        var lease = await PostgresTestDatabase.LeaseAsync(template);
+        try
+        {
+            return Create(lease.ConnectionString, lease, configure, changeServices);
+        }
+        catch
+        {
+            await lease.DisposeAsync();
+            throw;
+        }
+    }
+
     // A null lease leaves the database to the caller, as the template build does.
     private static PostgresIntegrationTestContext Create(
         string connectionString,
-        PostgresTestDatabaseLease? lease)
+        PostgresTestDatabaseLease? lease,
+        Func<GameServiceConfiguration, GameServiceConfiguration>? configure = null,
+        Action<IServiceCollection>? changeServices = null)
     {
         // Prepares frequent statements, as GameService's pool does.
         var dataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString)
@@ -187,11 +213,13 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
                 })
                 .Build();
 
+            var gameServiceConfiguration = GameServiceTestComposition.CreateConfiguration(connectionString);
             return new PostgresIntegrationTestContext(
                 lease,
                 dataSource,
                 configuration,
-                GameServiceTestComposition.CreateConfiguration(connectionString));
+                configure?.Invoke(gameServiceConfiguration) ?? gameServiceConfiguration,
+                changeServices);
         }
         catch
         {
@@ -203,7 +231,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     // Migrations and startup seeds with the topology, through the same service graph and
     // configuration as every test context. The worker heartbeat stays per test, because it
     // records the current time.
-    private static async Task InitializeTemplateAsync(string connectionString)
+    internal static async Task InitializeTemplateAsync(string connectionString)
     {
         await using var context = Create(connectionString, lease: null);
         await context.InitializeDatabaseAsync();
@@ -270,6 +298,12 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
             ServiceContract.Version);
     }
 
+    // Tells the directory how the group's plays stand, as GameService does right after each change.
+    public Task ReportPlaysAsync()
+    {
+        return Services.GetRequiredService<SimulationPlayReporter>().ReportAsync(CancellationToken.None);
+    }
+
     // The join of a character by a client of this build: the protocol version and simulation
     // revision that the heartbeat request above reports, so the join fits the test worker.
     public static JoinShardRequest CreateJoinRequest(Guid characterId)
@@ -324,7 +358,12 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         command.Parameters.AddWithValue("ShardId", shardId);
         command.Parameters.AddWithValue("DisplayName", shardId);
         await command.ExecuteNonQueryAsync();
+        await HeartbeatShardAsync(shardId);
+    }
 
+    // Sends the registry heartbeat of the worker of a Shard that AddShardAsync added.
+    public async Task HeartbeatShardAsync(string shardId)
+    {
         var workerId = $"worker-{shardId}";
         var heartbeat = await SimulationWorkerRegistryService.HeartbeatAsync(
             workerId,
@@ -432,7 +471,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     public async Task<string?> ExecuteScalarStringAsync(string sql)
     {
         await using var command = DataSource.CreateCommand(sql);
-        return (string?)await command.ExecuteScalarAsync();
+        return await command.ExecuteScalarAsync() as string;
     }
 
     public async Task ExecuteAsync(string sql)

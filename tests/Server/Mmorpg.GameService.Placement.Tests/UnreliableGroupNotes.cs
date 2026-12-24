@@ -54,7 +54,7 @@ internal sealed class UnreliableGroupNotes(IGroupNotes group) : IGroupNotes
         var line = new UnreliableGroupNotes(context.Services.GetRequiredService<IGroupNotes>()) { State = state };
         return (line, new AccountNotes(
             context.DataSource,
-            new ShardGroups([new ShardGroup(ShardGroups.First, line)]),
+            new ShardGroups([context.Services.GetRequiredService<ShardGroups>().All[0] with { Notes = line }]),
             NullLogger<AccountNotes>.Instance));
     }
 }

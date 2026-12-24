@@ -137,7 +137,7 @@ public sealed class JoinTicketProofIntegrationTests
         Guid characterId)
     {
         var before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var ticket = await context.ShardService.CreateJoinTicketAsync(
+        var ticket = await context.PlayService.JoinAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),

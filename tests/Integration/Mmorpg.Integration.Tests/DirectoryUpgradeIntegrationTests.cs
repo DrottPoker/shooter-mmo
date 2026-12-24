@@ -21,6 +21,16 @@ public sealed class DirectoryUpgradeIntegrationTests
     // What the migrations from that release on did, undone, so the rows are as GameService from
     // before it wrote them.
     private const string UndoRelease = """
+        drop table account_plays;
+        drop table shard_group_contacts;
+        drop trigger follow_simulation_session on character_simulation_sessions;
+        drop function follow_simulation_session();
+        drop trigger give_simulation_session_a_play on character_simulation_sessions;
+        drop function give_simulation_session_a_play();
+        alter table character_simulation_sessions drop column play_id;
+        alter table simulation_join_tickets drop column play_id;
+        drop table simulation_plays;
+        drop sequence simulation_play_revisions;
         drop table account_notes;
         alter table accounts drop column facts_revision;
         drop sequence account_facts_revisions;
@@ -107,6 +117,12 @@ public sealed class DirectoryUpgradeIntegrationTests
             CancellationToken.None);
         Assert.Equal("character_name_taken", taken.Error!.Code);
 
+        // The players in the World have a play each, which the directory hears of at once.
+        Assert.Equal(3, await context.ExecuteScalarIntAsync(
+            "select count(*) from simulation_plays where started_at is not null and unreported;"));
+        await context.ReportPlaysAsync();
+        Assert.Equal(3, await OpenPlaysAsync(context));
+
         // The change feed names what it had named, now with facts that the group fetched.
         var changes = (await context.HeartbeatWorkerAsync()).SessionChanges
             .ToDictionary(change => change.SimulationSessionId);
@@ -133,6 +149,8 @@ public sealed class DirectoryUpgradeIntegrationTests
         // whose login was replaced comes back with the new one.
         var arrived = await ConsumeAsync(context, ticket);
         Assert.False(arrived.IsReconnect);
+        await context.ReportPlaysAsync();
+        Assert.Equal(4, await OpenPlaysAsync(context));
         var again = await JoinAsync(context, playing);
         Assert.Equal(playingSession.SimulationSessionId, again.SimulationSessionId);
         Assert.Equal(0, (await world.LoadItemAsync(itemId)).ContainerSlotIndex);
@@ -189,6 +207,23 @@ public sealed class DirectoryUpgradeIntegrationTests
             $"select count(*) from account_characters where id = '{characterId}' and account_id = '{muted.Registration.AccountId}';"));
     }
 
+    // The plays that are in the World and that both sides know as the same.
+    private static Task<int> OpenPlaysAsync(PostgresIntegrationTestContext context)
+    {
+        return context.ExecuteScalarIntAsync(
+            """
+            select count(*)
+            from account_plays play
+            join simulation_plays known on known.id = play.id and not known.unreported
+            join character_simulation_sessions session on session.play_id = play.id and session.released_at is null
+            where play.ended_at is null
+              and play.started_at is not null
+              and known.ended_at is null
+              and (play.account_id, play.character_id, play.shard_id, play.account_session_id)
+                  is not distinct from (session.account_id, session.character_id, session.shard_id, session.account_session_id);
+            """);
+    }
+
     private static Task<IntegrationPlayer> RegisterAsync(PostgresIntegrationTestContext context, string name)
     {
         return context.RegisterPlayerAsync(
@@ -210,7 +245,7 @@ public sealed class DirectoryUpgradeIntegrationTests
         PostgresIntegrationTestContext context,
         IntegrationPlayer player)
     {
-        var ticket = await context.ShardService.CreateJoinTicketAsync(
+        var ticket = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

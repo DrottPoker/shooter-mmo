@@ -25,7 +25,7 @@ public sealed class SessionRetentionFlowIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -57,8 +57,12 @@ public sealed class SessionRetentionFlowIntegrationTests
             new SimulationSessionReleaseRequest(RuntimeId, session.Value.SimulationSessionToken),
             CancellationToken.None);
         Assert.True(released.Succeeded, released.Error?.Message);
+        await context.ReportPlaysAsync();
         await connection.ExecuteAsync(
             """
+            update account_plays set ended_at = now() - interval '2 days' where account_id = @AccountId;
+            update simulation_plays set ended_at = now() - interval '2 days' where account_id = @AccountId;
+
             update simulation_join_tickets
             set created_at = now() - interval '3 days',
                 expires_at = now() - interval '3 days' + interval '30 seconds',
@@ -74,13 +78,12 @@ public sealed class SessionRetentionFlowIntegrationTests
             """,
             new { player.Registration.AccountId, SimulationSessionId = simulationSessionId });
 
-        // Accounts' task runs before Placement's in a pass, so the account session goes in the
-        // pass after the rows that named it.
-        var placement = await RetentionPasses.RunAsync(context, Day, Day);
-        Assert.Equal(1, placement.Task("simulation_sessions").Deleted);
-        Assert.Equal(0, placement.Task("account_sessions").Deleted);
-        var accounts = await RetentionPasses.RunAsync(context, Day, Day);
-        Assert.Equal(1, accounts.Task("account_sessions").Deleted);
+        // The directory asks its own play, which is gone when its turn comes in the same pass.
+        var pass = await RetentionPasses.RunAsync(context, Day, Day);
+        Assert.Equal(1, pass.Task("simulation_sessions").Deleted);
+        Assert.Equal(1, pass.Task("simulation_plays").Deleted);
+        Assert.Equal(1, pass.Task("account_plays").Deleted);
+        Assert.Equal(1, pass.Task("account_sessions").Deleted);
         Assert.Equal(
             0,
             await connection.ExecuteScalarAsync<int>(

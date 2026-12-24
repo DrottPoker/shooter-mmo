@@ -39,11 +39,7 @@ public sealed partial class DirectorySeamTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["IGroupCharacters.CreateAsync"] =
-                "Step 4, the birth record: a new character gets its row, its look and its starting items.",
-            ["IDirectoryTransactions.AdmitJoinAsync"] =
-                "Step 4, plays: a join locks the account and checks its login before it writes the ticket.",
-            ["IDirectoryTransactions.NotePlacesChangedAsync"] =
-                "Step 4, plays: a changed place is noted for SocialService together with the change."
+                "Step 4, the birth record: a new character gets its row, its look and its starting items."
         };
 
     // The database functions that write to the other side, by the table whose trigger runs them.
@@ -72,6 +68,7 @@ public sealed partial class DirectorySeamTests
         "POST /api/accounts/logout",
         "POST /api/accounts/register",
         "POST /api/characters/",
+        "POST /api/shards/{shardId}/join",
         "POST /api/social/tickets",
         "POST /internal/social/changes",
         "POST /internal/social/consume",
@@ -113,6 +110,17 @@ public sealed partial class DirectorySeamTests
             without.Length == 0,
             "Give each of these tables to a module of the directory or of the group in "
             + "TableOwnershipTests.TableOwners: " + string.Join(", ", without));
+    }
+
+    // The databases of the split tests hold what this says.
+    [Fact]
+    public void TheSplitTestsGiveTheDirectoryItsOwnTables()
+    {
+        Assert.Equal(
+            TableOwnershipTests.TableOwners.Keys
+                .Where(table => SideOfTable(table) == Directory)
+                .Order(StringComparer.Ordinal),
+            SplitGameService.DirectoryTables);
     }
 
     [PostgresIntegrationFact]

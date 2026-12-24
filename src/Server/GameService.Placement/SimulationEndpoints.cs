@@ -20,28 +20,6 @@ internal static class SimulationEndpoints
             return result.ToHttpResult();
         }).RequireRateLimiting(PublicRateLimitPolicy.PolicyName);
 
-        shardGroup.MapPost("/{shardId}/join", async (
-            string shardId,
-            JoinShardRequest joinRequest,
-            ClaimsPrincipal principal,
-            ShardService shardService,
-            CancellationToken cancellationToken) =>
-        {
-            var result = await shardService.CreateJoinTicketAsync(
-                new AuthenticatedAccount(
-                    principal.GetAccountId(),
-                    principal.Identity!.Name!,
-                    principal.GetSessionId()),
-                shardId,
-                joinRequest,
-                cancellationToken);
-
-            return result.ToHttpResult();
-        })
-            .RequireAuthorization(AuthenticationConstants.AccountSessionPolicy)
-            .RequireRateLimiting(AccountRateLimitPolicies.Action)
-            .WithMetadata(new SensitiveResponseAttribute());
-
         var workerGroup = app.MapGroup("/api/simulation-workers");
 
         workerGroup.MapPost("/{workerId}/heartbeat", async (

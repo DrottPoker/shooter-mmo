@@ -1,0 +1,370 @@
+using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Social;
+using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Http;
+using Mmorpg.Server.Common.Identity;
+using Npgsql;
+
+namespace Mmorpg.GameService.Accounts.Plays;
+
+// The join of a character. The directory decides whether the login and the account may play and
+// writes the play in a transaction of its own. Then it asks the Shard's group for a ticket, without
+// a lock or a connection. A play that was opened and got no ticket is settled by the next join of
+// the account, or within about a minute by the sweep.
+internal sealed class PlayService(NpgsqlDataSource dataSource, ShardGroups groups, AccountPlays plays)
+{
+    public const string ShardGroupUnavailableCode = "shard_group_unavailable";
+
+    // How often a join begins again because something changed under it: a play in its way ended, or
+    // another join of the account came first.
+    private const int MaximumRounds = 5;
+
+    // Opens a play when the login is active, the character is the account's, and no play is in the
+    // way. The account's lock comes in the statement before. A report of a group takes no such
+    // lock, so its insert can still come first.
+    private const string OpenSql = """
+        insert into account_plays (id, account_id, character_id, account_session_id, group_id, shard_id, attempt)
+        select @PlayId, character.account_id, character.id, account_session.id, @GroupId, @ShardId, 1
+        from account_characters character
+        join account_sessions account_session
+          on account_session.id = @AccountSessionId
+         and account_session.account_id = character.account_id
+         and account_session.revoked_at is null
+         and account_session.expires_at > now()
+        where character.id = @CharacterId
+          and character.account_id = @AccountId
+          and character.deleted_at is null
+          and not exists (
+              select 1
+              from account_plays play
+              where play.account_id = @AccountId
+                and play.ended_at is null
+                and (play.left_behind_at is null or play.character_id = @CharacterId))
+        on conflict do nothing;
+        """;
+
+    private const string AdmissionSql = $"""
+        select {AccountFactsSql.Columns},
+               account_session.id is not null as "LoginExists",
+               account_session.expires_at > now() as "LoginLasts",
+               account_session.revoked_at is not null as "LoginRevoked",
+               account_session.revocation_reason as "RevocationReason",
+               exists (
+                   select 1 from account_characters character
+                   where character.id = @CharacterId
+                     and character.account_id = account.id
+                     and character.deleted_at is null) as "OwnsCharacter"
+        from {AccountFactsSql.From}
+        left join account_sessions account_session
+          on account_session.id = @AccountSessionId and account_session.account_id = account.id
+        where account.id = @AccountId;
+        """;
+
+    public async Task<ServiceResult<JoinShardResponse>> JoinAsync(
+        AuthenticatedAccount account,
+        string shardId,
+        JoinShardRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.CharacterId == Guid.Empty)
+        {
+            return ServiceResult<JoinShardResponse>.BadRequest("invalid_character_id", "Character id is required.");
+        }
+
+        if (!Identifiers.IsServiceIdentifier(shardId))
+        {
+            return ServiceResult<JoinShardResponse>.BadRequest("invalid_shard_id", "Shard id is invalid.");
+        }
+
+        var normalizedShardId = shardId.Trim();
+        if (groups.FindOfShard(normalizedShardId) is not { } group)
+        {
+            return ServiceResult<JoinShardResponse>.NotFound("shard_not_found", "Shard was not found.");
+        }
+
+        for (var round = 0; round < MaximumRounds; round++)
+        {
+            var step = await OpenAsync(account, group, normalizedShardId, request, cancellationToken);
+            if (step.Refusal is { } refusal)
+            {
+                return refusal;
+            }
+
+            if (step.InTheWay is { } other)
+            {
+                if (await ClearAsync(other, request.CharacterId, cancellationToken) is { } conflict)
+                {
+                    return conflict;
+                }
+
+                continue;
+            }
+
+            if (step.Order is not { } order)
+            {
+                continue;
+            }
+
+            JoinAnswer answer;
+            try
+            {
+                answer = await group.Plays.JoinAsync(order, cancellationToken);
+            }
+            catch (ShardGroupUnavailableException)
+            {
+                // The ticket may exist, so the play stays open.
+                return Unavailable();
+            }
+
+            switch (answer.Outcome)
+            {
+                case JoinOutcome.Issued:
+                    return answer.Result!;
+                case JoinOutcome.Refused:
+                    if (order.Attempt == 1)
+                    {
+                        await plays.ForgetRefusedAsync(order.Play.PlayId, cancellationToken);
+                    }
+
+                    return answer.Result!;
+                case JoinOutcome.PlayEnded:
+                    await plays.ReportAsync(group.Id, [new PlayReport(order.Play, PlayState.Ended)], cancellationToken);
+                    if (order.Attempt == 1)
+                    {
+                        return Overtaken();
+                    }
+
+                    break;
+                case JoinOutcome.OtherPlay:
+                    await plays.ReportAsync(group.Id, [answer.Other!], cancellationToken);
+                    break;
+                case JoinOutcome.Outdated:
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unknown join outcome {answer.Outcome}.");
+            }
+        }
+
+        return Unavailable();
+    }
+
+    // Decides under the account's lock, in one round trip and the commit. A login, a logout, a mute
+    // or a filter either came before, and is seen, or finds the play and tells its group.
+    private async Task<JoinStep> OpenAsync(
+        AuthenticatedAccount account,
+        ShardGroup group,
+        string shardId,
+        JoinShardRequest request,
+        CancellationToken cancellationToken)
+    {
+        var play = new PlayKey(Guid.NewGuid(), account.AccountId, request.CharacterId, shardId);
+        var parameters = new
+        {
+            play.PlayId,
+            play.AccountId,
+            play.CharacterId,
+            play.ShardId,
+            GroupId = group.Id,
+            AccountSessionId = account.SessionId
+        };
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var scope = new PostgresTransactionScope(connection, transaction);
+        var batch = new PostgresBatch(scope);
+        batch.QuerySingleOrDefault<Guid?>(AccountLocks.LockSql, parameters);
+        batch.Execute(OpenSql, parameters);
+        var admission = batch.QuerySingleOrDefault<AdmissionRow>(AdmissionSql, parameters);
+        var open = batch.Query<OpenPlay>(OpenPlay.OfAccountSql, parameters);
+        await batch.ExecuteAsync(cancellationToken);
+
+        if (admission.Value is not { } admitted)
+        {
+            return JoinStep.Refuse(CharacterNotFound());
+        }
+
+        if (admitted.LoginEnd is { } loginEnd)
+        {
+            return JoinStep.Refuse(loginEnd);
+        }
+
+        if (!admitted.OwnsCharacter)
+        {
+            return JoinStep.Refuse(CharacterNotFound());
+        }
+
+        if (open.Value.Any(candidate => candidate.Id == play.PlayId))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return JoinStep.Ask(new JoinOrder(
+                play, 1, admitted.ToFacts(), account.SessionId, LoginPastItsEnd: false, request));
+        }
+
+        // The same character on the same Shard goes on with its play: a reconnect, or a join whose
+        // ticket was not used.
+        var own = open.Value.FirstOrDefault(candidate =>
+            candidate.CharacterId == play.CharacterId && candidate.ShardId == shardId && candidate.GroupId == group.Id);
+        var other = open.Value.FirstOrDefault(candidate =>
+            candidate != own && (!candidate.LeftBehind || candidate.CharacterId == play.CharacterId));
+        if (other is not null)
+        {
+            return JoinStep.Clear(other);
+        }
+
+        // The clock does not end a login while its character is in the World, and nothing else
+        // begins with it.
+        if (admitted.LoginLasts != true && own?.AccountSessionId != account.SessionId)
+        {
+            return JoinStep.Refuse(InvalidLogin());
+        }
+
+        if (own is null)
+        {
+            return JoinStep.Again;
+        }
+
+        if (await GoOnAsync(scope, own, account.SessionId, admitted.LoginLasts == true, cancellationToken) is not { } attempt)
+        {
+            return JoinStep.Again;
+        }
+
+        if (own.Started && own.AccountSessionId != account.SessionId)
+        {
+            await SocialAccountChanges.NoteAsync(scope, [account.AccountId], cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return JoinStep.Ask(new JoinOrder(
+            own.Key, attempt, admitted.ToFacts(), account.SessionId, admitted.LoginLasts != true, request));
+    }
+
+    // The number of the next order of the play. Null when a report or a refusal, which take no lock
+    // of the account, ended or forgot it in this moment, or brought another open one. A login whose
+    // time ran out counts only if the character is in the World already, so its joins never make an
+    // unfinished play last longer, and with it the login.
+    private static async Task<int?> GoOnAsync(
+        PostgresTransactionScope scope,
+        OpenPlay own,
+        Guid accountSessionId,
+        bool loginLasts,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await scope.Connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
+                """
+                update account_plays
+                set attempt = attempt + 1,
+                    attempted_at = case when @LoginLasts then clock_timestamp() else attempted_at end,
+                    account_session_id = @AccountSessionId,
+                    left_behind_at = null
+                where id = @PlayId and ended_at is null
+                returning attempt;
+                """,
+                new { PlayId = own.Id, AccountSessionId = accountSessionId, LoginLasts = loginLasts },
+                scope.Transaction,
+                cancellationToken: cancellationToken));
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return null;
+        }
+    }
+
+    // Asks the group of a play that is in the way to end it. Null when the way is free, or when the
+    // play was renewed meanwhile, so the join must look again.
+    private async Task<ServiceResult<JoinShardResponse>?> ClearAsync(
+        OpenPlay other,
+        Guid characterId,
+        CancellationToken cancellationToken)
+    {
+        var sameCharacter = other.CharacterId == characterId;
+        if (await plays.SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken) is not { Count: > 0 } reports)
+        {
+            return !sameCharacter && await plays.LeaveBehindAsync(other.GroupId, other.Id, cancellationToken)
+                ? null
+                : Unavailable();
+        }
+
+        if (reports.All(report => report.State != PlayState.InWorld))
+        {
+            return null;
+        }
+
+        return sameCharacter
+            ? ServiceResult<JoinShardResponse>.Conflict(
+                "character_already_active",
+                $"Character is already active on shard {other.ShardId}.")
+            : ServiceResult<JoinShardResponse>.Conflict(
+                "account_character_already_active",
+                "Another character on this account already has an active simulation session.");
+    }
+
+    private static ServiceResult<JoinShardResponse> CharacterNotFound()
+    {
+        return ServiceResult<JoinShardResponse>.NotFound("character_not_found", "Character was not found.");
+    }
+
+    // Another join of the account ended the play that this one had just opened. That one goes on, so
+    // this one must not: two joins at once would end each other's plays until both gave up.
+    private static ServiceResult<JoinShardResponse> Overtaken()
+    {
+        return ServiceResult<JoinShardResponse>.Conflict(
+            "account_character_already_active",
+            "Another join of the account came after this one.");
+    }
+
+    private static ServiceResult<JoinShardResponse> InvalidLogin()
+    {
+        return ServiceResult<JoinShardResponse>.Unauthorized(
+            AccountSessionErrorCode.InvalidToken,
+            AccountSessionErrorCode.InvalidTokenMessage);
+    }
+
+    private static ServiceResult<JoinShardResponse> Unavailable()
+    {
+        return ServiceResult<JoinShardResponse>.ServiceUnavailable(
+            ShardGroupUnavailableCode,
+            "The Shard does not answer right now. Try again in a moment.");
+    }
+
+    // What a round of a join does next: refuse it, clear a play that is in the way, ask the group
+    // for a ticket, or, with nothing set, begin again.
+    private sealed record JoinStep(
+        ServiceResult<JoinShardResponse>? Refusal,
+        OpenPlay? InTheWay,
+        JoinOrder? Order)
+    {
+        public static JoinStep Again { get; } = new(null, null, null);
+
+        public static JoinStep Refuse(ServiceResult<JoinShardResponse> refusal) => new(refusal, null, null);
+
+        public static JoinStep Clear(OpenPlay other) => new(null, other, null);
+
+        public static JoinStep Ask(JoinOrder order) => new(null, null, order);
+    }
+
+    private sealed class AdmissionRow : AccountFactsRow
+    {
+        public bool LoginExists { get; init; }
+
+        public bool? LoginLasts { get; init; }
+
+        public bool LoginRevoked { get; init; }
+
+        public string? RevocationReason { get; init; }
+
+        public bool OwnsCharacter { get; init; }
+
+        // The answer of the authentication, which the login passed when its end was cached or had
+        // not come yet. Null while nobody ended it.
+        public ServiceResult<JoinShardResponse>? LoginEnd =>
+            RevocationReason == AccountSessionRevocationReason.SessionReplaced
+                ? ServiceResult<JoinShardResponse>.Unauthorized(
+                    AccountSessionErrorCode.SessionReplaced,
+                    AccountSessionErrorCode.SessionReplacedMessage)
+                : !LoginExists || LoginRevoked ? InvalidLogin() : null;
+    }
+}

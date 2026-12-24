@@ -19,6 +19,7 @@ public sealed class SessionServiceCacheTests
             DateTime.UtcNow.AddMinutes(5)));
         await using var dataSource = NpgsqlDataSource.Create(
             "Host=127.0.0.1;Port=1;Database=unreachable;Username=test;Password=test;Timeout=1");
+        var group = new UnusedGroup();
         var service = new SessionService(
             dataSource,
             new AccountsModuleOptions(
@@ -29,9 +30,8 @@ public sealed class SessionServiceCacheTests
                 5),
             new AccountNotes(
                 dataSource,
-                new ShardGroups([new ShardGroup(ShardGroups.First, new UnusedGroupNotes())]),
+                new ShardGroups([new ShardGroup(ShardGroups.First, group, group, group) { SessionLease = TimeSpan.Zero }]),
                 NullLogger<AccountNotes>.Instance),
-            new UnusedGroupPlaces(),
             cache);
 
         var result = await service.ResolveTokenAsync(
@@ -44,36 +44,22 @@ public sealed class SessionServiceCacheTests
         Assert.Equal(1, cache.Reads);
     }
 
-    // Resolving a token never changes sessions, so no group hears of anything.
-    private sealed class UnusedGroupNotes : IGroupNotes
+    // Resolving a token never changes sessions or plays, so no group hears of anything.
+    private sealed class UnusedGroup : IGroupNotes, IGroupPlays, IGroupShards
     {
-        public Task StoreAsync(IReadOnlyCollection<AccountNote> notes, CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("Token resolution must not end sessions.");
-        }
-    }
+        public Task StoreAsync(IReadOnlyCollection<AccountNote> notes, CancellationToken cancellationToken) => throw Asked();
 
-    // A cache hit asks the group nothing.
-    private sealed class UnusedGroupPlaces : IGroupPlaces
-    {
-        public Task<IReadOnlyList<CharacterPlace>> ReadPlacesAsync(
-            IReadOnlyCollection<Guid> accountSessionIds,
-            CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("A cache hit never asks whether a session is held.");
-        }
+        public Task<JoinAnswer> JoinAsync(JoinOrder order, CancellationToken cancellationToken) => throw Asked();
 
-        public Task<IReadOnlySet<Guid>> FindNamedLoginsAsync(
-            IReadOnlyCollection<Guid> accountSessionIds,
-            CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("Token resolution never asks for references.");
-        }
+        public Task<IReadOnlyList<PlayReport>> SettleAsync(
+            IReadOnlyCollection<PlayAttempt> plays,
+            CancellationToken cancellationToken) => throw Asked();
 
-        public Task<IReadOnlyList<string>> ReadOnlineShardIdsAsync(CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("Token resolution never asks for Shards.");
-        }
+        public Task DisconnectAsync(PlayAttempt play, CancellationToken cancellationToken) => throw Asked();
+
+        public Task<IReadOnlyList<string>> ReadOnlineIdsAsync(CancellationToken cancellationToken) => throw Asked();
+
+        private static InvalidOperationException Asked() => new("Token resolution must not ask a group.");
     }
 
     private sealed class HitSessionCache(AccountSessionCacheEntry entry) : IAccountSessionCache

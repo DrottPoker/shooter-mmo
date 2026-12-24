@@ -14,7 +14,7 @@ internal sealed class SimulationWorkerRegistryService(
     PlacementModuleOptions options,
     IShardWorldLocalStateProbe shardWorldLocalStateProbe,
     SimulationSessionChangeFeed sessionChanges,
-    IDirectoryTransactions directoryTransactions)
+    SimulationPlaySignal playSignal)
 {
     private static readonly TimeSpan MaximumStartedAtClockSkew = TimeSpan.FromMinutes(10);
 
@@ -290,20 +290,14 @@ internal sealed class SimulationWorkerRegistryService(
         // A join that finds one of these sessions holds it and waits for the worker's row, so they
         // are locked without that row. What a failure here leaves behind is not live, and the
         // comparison releases it.
-        await using var release = await connection.BeginTransactionAsync(cancellationToken);
-        var releasedAccountIds = await connection.QueryAsync<Guid>(new CommandDefinition(
+        await connection.ExecuteAsync(new CommandDefinition(
             ReleaseSessionsSql("""
                 simulation_worker_id = @WorkerId
                 and session_lease_epoch < @SessionLeaseEpoch
                 """),
             new { WorkerId = normalizedWorkerId, heartbeat.SessionLeaseEpoch },
-            release,
             cancellationToken: cancellationToken));
-        await directoryTransactions.NotePlacesChangedAsync(
-            new PostgresTransactionScope(connection, release),
-            releasedAccountIds.AsList(),
-            cancellationToken);
-        await release.CommitAsync(cancellationToken);
+        playSignal.Raise();
         return ServiceResult<SimulationWorkerHeartbeatResponse>.Ok(heartbeat);
     }
 
@@ -358,6 +352,7 @@ internal sealed class SimulationWorkerRegistryService(
                 releaseAssignment: true,
                 cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            playSignal.Raise();
             return ServiceResult<SimulationWorkerOfflineResponse>.Ok(offline);
         }
 
@@ -846,10 +841,9 @@ internal sealed class SimulationWorkerRegistryService(
         bool releaseAssignment,
         CancellationToken cancellationToken)
     {
-        IReadOnlyCollection<Guid> releasedAccountIds = [];
         if (!string.IsNullOrWhiteSpace(runtimeId))
         {
-            releasedAccountIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
+            await connection.ExecuteAsync(new CommandDefinition(
                 $"""
                 update simulation_join_tickets
                 set consumed_at = now(),
@@ -872,7 +866,7 @@ internal sealed class SimulationWorkerRegistryService(
                 """,
                 new { WorkerId = workerId, RuntimeId = runtimeId },
                 transaction,
-                cancellationToken: cancellationToken))).AsList();
+                cancellationToken: cancellationToken));
         }
 
         if (releaseAssignment)
@@ -888,15 +882,9 @@ internal sealed class SimulationWorkerRegistryService(
                 transaction,
                 cancellationToken: cancellationToken));
         }
-
-        await directoryTransactions.NotePlacesChangedAsync(
-            new PostgresTransactionScope(connection, transaction),
-            releasedAccountIds,
-            cancellationToken);
     }
 
-    // Releases the unreleased sessions that match the condition, locked in ascending id order, and
-    // returns their accounts, whose characters left the World, which SocialService must hear. The
+    // Releases the unreleased sessions that match the condition, locked in ascending id order. The
     // transaction may have begun before a consume that it waited for, and a release never lies
     // before the session.
     private static string ReleaseSessionsSql(string condition) => $"""
@@ -911,8 +899,7 @@ internal sealed class SimulationWorkerRegistryService(
         update character_simulation_sessions simulation_session
         set released_at = greatest(now(), simulation_session.created_at)
         from locked_session
-        where simulation_session.id = locked_session.id
-        returning simulation_session.account_id;
+        where simulation_session.id = locked_session.id;
         """;
 
     // Ends the tickets of the runtimes before this one.

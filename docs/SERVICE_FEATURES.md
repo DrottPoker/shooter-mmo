@@ -304,9 +304,10 @@ check of a container.
   is described in [Account Session Lifetime](#account-session-lifetime).
 - A successful login locks the account, revokes the older session with the
   stored reason `session_replaced` and the client error code
-  `account_session_replaced`, consumes its pending tickets, marks its active
-  simulation sessions as [Account Session End](#account-session-end)
-  describes, and creates the replacement session transactionally.
+  `account_session_replaced`, and creates the replacement session in one
+  transaction. A [note](GAME_SERVICE_MODULES.md#notes-to-a-group) then consumes
+  the old one's pending tickets and marks its active simulation sessions, as
+  [Account Session End](#account-session-end) describes.
 - Logout and manual revoke use explicit revocation reasons and dependent cleanup.
   They lock the account first, like login and join, and clean up only sessions
   that belong to the caller. Revoking another account's session id succeeds
@@ -802,11 +803,16 @@ assignment constraint means that aggregate contains at most one worker.
 
 Join placement:
 
-1. Validates account session and character ownership.
-2. Locks the account and character.
-3. Releases expired account simulation sessions.
-4. Rejects another active character or cross-shard active session with
-   `account_character_already_active` or `character_already_active`.
+1. Locks the account, validates its session and the ownership of the character,
+   and opens a [play](GAME_SERVICE_MODULES.md#plays), or goes on with the one
+   that the character has on this Shard. The steps after this one belong to the
+   Shard Group, in a transaction of its own. A group that does not answer gives
+   `503` `shard_group_unavailable`.
+2. Rejects another active character or cross-shard active session with
+   `account_character_already_active` or `character_already_active`. An open
+   play whose character is not in the World is ended instead, with its ticket.
+3. Locks the group's copy of the account and the character.
+4. Releases expired account simulation sessions.
 5. Compares the versions of the request with the Shard's worker, as
    [Versions Of A Join](#versions-of-a-join) describes, before anything is
    superseded or issued.
@@ -891,7 +897,8 @@ Development bots use their own route and consume no client content.
 
 ## Join Tickets And Simulation Sessions
 
-Join tickets live `Simulation:JoinTicketLifetimeSeconds` and are used once. A
+Join tickets live `Simulation:JoinTicketLifetimeSeconds` and are used once. Each
+belongs to a [play](GAME_SERVICE_MODULES.md#plays) and ends with it. A
 ticket is a public id, which the client sends over UDP in clear, and a transport
 key, which only the join answer and the consume answer carry, as
 [Transport Security](REALTIME_PROTOCOL.md#transport-security) describes.
@@ -927,7 +934,9 @@ nothing about the account session: the
 [note](GAME_SERVICE_MODULES.md#notes-to-a-group) of a new login, a logout, or a
 revoke uses up its tickets. A ticket for an account session that is past its
 end returns to the simulation session that still holds it, and answers `401`
-`invalid_ticket` when that one is gone. The session row counts
+`invalid_ticket` when that one is gone. So does every reconnect ticket: when the
+body left the World between the ticket and its consume, the play is over, the
+client goes to character select, and the next join begins a new one. The session row counts
 the tokens it issued in `session_generation`, 1 when the session is created and
 one more with every reconnect's consumption, and the response carries it as
 `sessionGeneration`: of two joins of one session, the higher number consumed
@@ -2142,10 +2151,11 @@ only for a live simulation session. No client chooses that location.
 `changes` takes the changes that SocialService handled, `confirmed`, and
 answers the accounts that still have one, the oldest first and at most 1,000,
 as `accountId` and `revision`, and `onlineShards`, the ids of the Shards whose
-worker answers. A login, a logout, a revoke, a chat mute, a join, and the
-release of a simulation session note their account in `social_account_changes`
-in their own transaction. The note says that something changed and not what, so
-SocialService then asks `sessions`. A note stays until its revision is
+worker answers. A login, a logout, a revoke and a chat mute note their account in
+`social_account_changes` in their own transaction, and so does the report that a
+[play](GAME_SERVICE_MODULES.md#plays) began, ended or has another login, which
+the Shard Group sends right after it happened. The note says that something
+changed and not what, so SocialService then asks `sessions`. A note stays until its revision is
 confirmed, so a lost answer or a restart of either service loses none. One
 instance of SocialService reads them; a second one would need notes of its own.
 
@@ -3901,7 +3911,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Game:MaxCharactersPerAccount` | `5` | Characters an account may own |
 | `Characters:AppearancePath` | `WorldData/Characters/appearance.json` in the output | The character appearance content |
 | `Characters:ProgressionRulesPath` | `WorldData/Progression/progression-rules.json` in the output | The [progression rules](../content/README.md#progression-rules), loaded strictly at startup |
-| `Simulation:JoinTicketLifetimeSeconds` | `30` | Join ticket lifetime |
+| `Simulation:JoinTicketLifetimeSeconds` | `30` | Join ticket lifetime, 1 to 59 seconds: a join that has not brought its character to the World within 60 seconds is [over](GAME_SERVICE_MODULES.md#plays) |
 | `Simulation:SessionLeaseLifetimeSeconds` | `150` | The [lease of a worker's simulation sessions](#the-session-lease-of-a-worker), which each registry heartbeat renews and reports. It must be at least the sum of every worker's `GameServiceOutageToleranceSeconds`, the one second poll of its outage monitor, its `RegistryHeartbeatRetryMilliseconds`, and `GameServiceTimeoutSeconds`, 128 seconds with the defaults, so a worker that comes back within its tolerance still holds its sessions; a worker refuses to start with a shorter lease, as [GameService Outage](#gameservice-outage) describes |
 | `Simulation:WorkerHeartbeatTimeoutSeconds` | `30` | Time after the last heartbeat until a worker counts as gone and another runtime may take its worker id over |
 | `Simulation:MetricsIntervalSeconds` | `15` | Refresh interval of the Shard gauges, 1 to 3,600 seconds |

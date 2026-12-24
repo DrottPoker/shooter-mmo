@@ -15,7 +15,7 @@ internal sealed class SimulationSessionService(
     PlacementModuleOptions options,
     ISimulationCharacterStateProvider characterStateProvider,
     ICharacterSimulationStates simulationStates,
-    IDirectoryTransactions directoryTransactions,
+    SimulationPlaySignal playSignal,
     PlacementMetrics metrics)
 {
     // Releases the exact session generation, idempotently. A final state is saved in the same
@@ -84,18 +84,66 @@ internal sealed class SimulationSessionService(
                     },
                     transaction,
                     cancellationToken: cancellationToken));
-            if (released is not null)
-            {
-                await directoryTransactions.NotePlacesChangedAsync(
-                    new PostgresTransactionScope(connection, transaction),
-                    [released.AccountId],
-                    cancellationToken);
-            }
-
             await transaction.CommitAsync(cancellationToken);
         }
 
+        if (released is not null)
+        {
+            playSignal.Raise();
+        }
+
         return await ReleasedResponseAsync(connection, released, finalStateSaved: false, cancellationToken);
+    }
+
+    // Releases the sessions of workers whose lease ended, so their plays end also when neither the
+    // worker nor its players come back. Returns how many. A worker or a session that something
+    // else holds waits for the next round. The worker row is locked before the statement that
+    // decides, so a lease that was just renewed counts.
+    public async Task<int> ReleaseExpiredAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var workerIds = (await connection.QueryAsync<string>(new CommandDefinition(
+            $"""
+            select worker.id
+            from simulation_workers worker
+            where exists (
+                select 1
+                from character_simulation_sessions simulation_session
+                where simulation_session.simulation_worker_id = worker.id
+                  and simulation_session.released_at is null
+                  and not {SimulationSessionLeaseSql.IsLive("simulation_session")})
+            order by worker.id
+            for no key update of worker skip locked;
+            """,
+            transaction: transaction,
+            cancellationToken: cancellationToken))).ToArray();
+        if (workerIds.Length == 0)
+        {
+            return 0;
+        }
+
+        var released = await connection.ExecuteAsync(new CommandDefinition(
+            $"""
+            with expired as materialized (
+                select simulation_session.id
+                from character_simulation_sessions simulation_session
+                where simulation_session.simulation_worker_id = any(@WorkerIds)
+                  and simulation_session.released_at is null
+                  and not {SimulationSessionLeaseSql.IsLive("simulation_session")}
+                order by simulation_session.id
+                for no key update of simulation_session skip locked
+            )
+            update character_simulation_sessions simulation_session
+            set released_at = greatest(now(), simulation_session.created_at)
+            from expired
+            where simulation_session.id = expired.id;
+            """,
+            new { WorkerIds = workerIds },
+            transaction,
+            cancellationToken: cancellationToken));
+        await transaction.CommitAsync(cancellationToken);
+        return released;
     }
 
     // How many sessions nothing released although they ended, on a worker runtime that still
@@ -387,12 +435,12 @@ internal sealed class SimulationSessionService(
                 finalStateOutcome = PlacementMetrics.SessionNotActiveOutcome;
             }
 
+            await transaction.CommitAsync(cancellationToken);
             if (row is { EndedByThisRelease: true })
             {
-                await directoryTransactions.NotePlacesChangedAsync(scope, [row.AccountId], cancellationToken);
+                playSignal.Raise();
             }
 
-            await transaction.CommitAsync(cancellationToken);
             if (row is not null)
             {
                 metrics.RecordCharacterStates(PlacementMetrics.ReleaseSource, finalStateOutcome, 1);

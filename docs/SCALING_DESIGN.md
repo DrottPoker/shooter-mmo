@@ -12,7 +12,8 @@ The design is decided and built in the order of
 [Delivery Steps](#delivery-steps). Step 1, [Less Repeated
 Traffic](#less-repeated-traffic), step 2, [Several GameService
 Processes](#several-gameservice-processes), and step 3, the [directory as a
-module](#the-directory-inside-gameservice), are implemented; nothing after them
+module](#the-directory-inside-gameservice), are implemented. Of step 4,
+[notes](#notes-to-a-group) and [plays](#joining-a-shard) are; nothing after them
 is. The [rules for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
@@ -155,6 +156,9 @@ character select asks the group, and the client gets the list from it.
   to change, and the row lock that every change starts with checks it.
 
 ## Joining A Shard
+
+**Implemented** for one group, as [Plays](GAME_SERVICE_MODULES.md#plays)
+describes in detail, all but step 5.
 
 A play is one visit of one character to one Shard, from the join to the moment
 its body leaves. DirectoryService leads the join, because it alone knows where a
@@ -394,9 +398,9 @@ the same database, and the two meet only in a project of interfaces.
 - **A group keeps what it must know of an account**, its age, mute and block
   filter, from the join on. A ticket consume, a lease renewal and an item
   operation ask nothing of the directory.
-- **Three calls still share a transaction.** They are a new character, the check
-  of a join, and the note for SocialService. Step 4 replaces them with plays and
-  the birth record. A guard test holds the list with the step that removes each.
+- **One call still shares a transaction**, the creation of a new character.
+  Step 4 replaces it with the birth record. A guard test holds the list with the
+  step that removes each entry.
 - **Three database triggers cross as well**, only for the version before, so
   that the two can run side by side. A later release drops them, step 5 at the
   latest.

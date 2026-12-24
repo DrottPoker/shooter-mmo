@@ -395,7 +395,7 @@ public sealed class SimulationCharacterStateIntegrationTests
         string workerId = WorkerId,
         string runtimeId = RuntimeId)
     {
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             shardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

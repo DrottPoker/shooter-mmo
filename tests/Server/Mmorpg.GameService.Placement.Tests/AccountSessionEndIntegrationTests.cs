@@ -194,6 +194,7 @@ public sealed class AccountSessionEndIntegrationTests
             new SimulationSessionReleaseRequest(RuntimeId, session.SimulationSessionToken),
             CancellationToken.None);
         Assert.True(released.Succeeded, released.Error?.Message);
+        await context.ReportPlaysAsync();
 
         Assert.Equal(
             "invalid_session_token",
@@ -337,7 +338,7 @@ public sealed class AccountSessionEndIntegrationTests
         AuthenticatedAccount account,
         Guid characterId)
     {
-        return context.ShardService.CreateJoinTicketAsync(
+        return context.PlayService.JoinAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),

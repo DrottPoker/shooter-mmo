@@ -22,13 +22,16 @@ internal sealed class AccountNotes(
 
     private const string NoteColumns = $"""
         note.id as "NoteId",
+               note.group_id as "GroupId",
                note.account_session_id as "EndedLoginId",
                note.end_reason as "EndReason",
                {AccountFactsSql.Columns}
         """;
 
     // Adds a note of every given login that the caller's transaction ended, or without one a note
-    // that the facts of the account changed. The caller holds the account's lock.
+    // that the facts of the account changed, for each group where the account has an open play. A
+    // later play brings the facts and a login that counts with its join. The caller holds the
+    // account's lock.
     public async Task<IReadOnlyList<PendingNotes>> AddAsync(
         PostgresTransactionScope scope,
         Guid accountId,
@@ -38,17 +41,18 @@ internal sealed class AccountNotes(
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(endedLogins);
         var about = endedLogins.Count == 0 ? [null] : endedLogins.Cast<EndedLogin?>().ToArray();
-        var added = groups.All
-            .SelectMany(group => about.Select(ended => (Group: group, Id: Guid.NewGuid(), Ended: ended)))
-            .ToArray();
         var rows = await scope.Connection.QueryAsync<NoteRow>(new CommandDefinition(
             $"""
             with note as (
                 insert into account_notes (id, group_id, account_id, account_session_id, end_reason)
-                select added.id, added.group_id, @AccountId, added.account_session_id, added.end_reason
-                from unnest(@Ids::uuid[], @GroupIds::text[], @EndedLoginIds::uuid[], @EndReasons::text[])
-                    as added(id, group_id, account_session_id, end_reason)
-                returning id, account_id, account_session_id, end_reason
+                select gen_random_uuid(), playing.group_id, @AccountId, ended.account_session_id, ended.end_reason
+                from (
+                    select distinct group_id
+                    from account_plays
+                    where account_id = @AccountId and ended_at is null
+                ) playing
+                cross join unnest(@EndedLoginIds::uuid[], @EndReasons::text[]) as ended(account_session_id, end_reason)
+                returning id, group_id, account_id, account_session_id, end_reason
             )
             select {NoteColumns}
             from note
@@ -57,18 +61,16 @@ internal sealed class AccountNotes(
             new
             {
                 AccountId = accountId,
-                Ids = added.Select(note => note.Id).ToArray(),
-                GroupIds = added.Select(note => note.Group.Id).ToArray(),
-                EndedLoginIds = added.Select(note => note.Ended?.AccountSessionId).ToArray(),
-                EndReasons = added.Select(note => note.Ended?.Reason).ToArray()
+                EndedLoginIds = about.Select(ended => ended?.AccountSessionId).ToArray(),
+                EndReasons = about.Select(ended => ended?.Reason).ToArray()
             },
             scope.Transaction,
             cancellationToken: cancellationToken));
-        var groupOfNote = added.ToDictionary(note => note.Id, note => note.Group);
         return rows
-            .Select(row => row.ToNote())
-            .GroupBy(note => groupOfNote[note.Id])
-            .Select(notes => new PendingNotes(notes.Key, notes.ToArray()))
+            .GroupBy(row => row.GroupId, StringComparer.Ordinal)
+            .Select(ofGroup => (Group: groups.Find(ofGroup.Key), Notes: ofGroup.Select(row => row.ToNote()).ToArray()))
+            .Where(pending => pending.Group is not null)
+            .Select(pending => new PendingNotes(pending.Group!, pending.Notes))
             .ToArray();
     }
 
@@ -95,11 +97,18 @@ internal sealed class AccountNotes(
     {
         ArgumentNullException.ThrowIfNull(exceptAccountIds);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        // Every group asks all the time, also when there is nothing for it, so this is how the
+        // directory knows that it is there.
         var rows = await connection.QueryAsync<NoteRow>(new CommandDefinition(
             $"""
+            insert into shard_group_contacts (group_id, heard_at)
+            values (@GroupId, clock_timestamp())
+            on conflict (group_id) do update set heard_at = greatest(shard_group_contacts.heard_at, excluded.heard_at);
+
             select {NoteColumns}
             from (
-                select id, account_id, account_session_id, end_reason, noted_at
+                select id, group_id, account_id, account_session_id, end_reason, noted_at
                 from account_notes
                 where group_id = @GroupId
                   and account_id <> all(@ExceptAccountIds)
@@ -165,6 +174,8 @@ internal sealed class AccountNotes(
     private sealed class NoteRow : AccountFactsRow
     {
         public Guid NoteId { get; init; }
+
+        public string GroupId { get; init; } = string.Empty;
 
         public Guid? EndedLoginId { get; init; }
 

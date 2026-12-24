@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameProtocol;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
@@ -28,7 +29,7 @@ public sealed class JoinVersionIntegrationTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
 
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             new JoinShardRequest(
@@ -53,14 +54,14 @@ public sealed class JoinVersionIntegrationTests
         {
             ProtocolVersion = RealtimeCompatibility.Previous
         };
-        var unsupported = await context.ShardService.CreateJoinTicketAsync(
+        var unsupported = await context.PlayService.JoinAsync(
             player.Account, ShardId, request, CancellationToken.None);
         AssertRefused(unsupported, "incompatible_protocol");
         await HeartbeatAsync(context, worker => worker with { CompatibleProtocolVersion = RealtimeCompatibility.Previous });
-        var stale = await context.ShardService.CreateJoinTicketAsync(
+        var stale = await context.PlayService.JoinAsync(
             player.Account, ShardId, request with { ContentRevision = "old" }, CancellationToken.None);
         AssertRefused(stale, "content_refresh_required");
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account, ShardId, request, CancellationToken.None);
         Assert.True(join.Succeeded, join.Error?.Message);
         var ticket = join.Value!;
@@ -88,7 +89,7 @@ public sealed class JoinVersionIntegrationTests
 
         foreach (var revision in new string?[] { null, "stale" })
         {
-            var refused = await context.ShardService.CreateJoinTicketAsync(
+            var refused = await context.PlayService.JoinAsync(
                 player.Account,
                 ShardId,
                 PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id) with { ContentRevision = revision },
@@ -111,7 +112,7 @@ public sealed class JoinVersionIntegrationTests
         var first = await JoinAsync(context, player);
         Assert.True(first.Succeeded, first.Error?.Message);
 
-        var refused = await context.ShardService.CreateJoinTicketAsync(
+        var refused = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             new JoinShardRequest(player.Character.Id),
@@ -182,7 +183,7 @@ public sealed class JoinVersionIntegrationTests
         };
         foreach (var (candidate, code) in cases)
         {
-            var refused = await context.ShardService.CreateJoinTicketAsync(
+            var refused = await context.PlayService.JoinAsync(
                 player.Account, ShardId, candidate, CancellationToken.None);
             AssertRefused(refused, code);
         }
@@ -207,7 +208,7 @@ public sealed class JoinVersionIntegrationTests
         var other = await context.RegisterPlayerAsync("full@example.com", "full_player", "Full Hero");
 
         var matching = await JoinAsync(context, other);
-        var outdated = await context.ShardService.CreateJoinTicketAsync(
+        var outdated = await context.PlayService.JoinAsync(
             other.Account,
             ShardId,
             new JoinShardRequest(other.Character.Id, RealtimeProtocol.Version - 2, GameSimulationCompatibility.Revision),
@@ -235,7 +236,7 @@ public sealed class JoinVersionIntegrationTests
         await HeartbeatAsync(context, worker => worker with { ProtocolVersion = RealtimeProtocol.Version + 1 });
 
         var notUpdated = await JoinAsync(context, player);
-        var updated = await context.ShardService.CreateJoinTicketAsync(
+        var updated = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id) with
@@ -259,7 +260,7 @@ public sealed class JoinVersionIntegrationTests
         var player = await context.RegisterPlayerAsync();
         await context.ExecuteAsync("update simulation_workers set last_heartbeat_at = now() - interval '2 minutes';");
 
-        var refused = await context.ShardService.CreateJoinTicketAsync(
+        var refused = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             new JoinShardRequest(player.Character.Id),
@@ -328,7 +329,7 @@ public sealed class JoinVersionIntegrationTests
         PostgresIntegrationTestContext context,
         IntegrationPlayer player)
     {
-        return context.ShardService.CreateJoinTicketAsync(
+        return context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),

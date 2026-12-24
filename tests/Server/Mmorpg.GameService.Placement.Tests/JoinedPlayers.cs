@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 
@@ -36,6 +37,7 @@ internal static class JoinedPlayers
         var ticket = await TicketAsync(context, player);
         var consumed = await ConsumeAsync(context, ticket, runtimeId);
         Assert.True(consumed.Succeeded, consumed.Error?.Message);
+        await context.ReportPlaysAsync();
         return consumed.Value!;
     }
 
@@ -43,7 +45,7 @@ internal static class JoinedPlayers
         PostgresIntegrationTestContext context,
         IntegrationPlayer player)
     {
-        var join = await context.ShardService.CreateJoinTicketAsync(
+        var join = await context.PlayService.JoinAsync(
             player.Account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
@@ -72,6 +74,7 @@ internal static class JoinedPlayers
             new SimulationSessionReleaseRequest(RuntimeId, session.SimulationSessionToken),
             CancellationToken.None);
         Assert.True(release.Succeeded, release.Error?.Message);
+        await context.ReportPlaysAsync();
     }
 
     // Whether the session is live, unreleased without a lease to live on, or released.

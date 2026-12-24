@@ -32,9 +32,10 @@ internal static class GameServiceComposition
         typeof(IGroupNotes),
         typeof(IAccountDirectory),
         typeof(IDirectoryNotes),
-        typeof(IDirectoryTransactions),
+        typeof(IDirectoryPlays),
         typeof(IGroupCharacters),
-        typeof(IGroupPlaces),
+        typeof(IGroupPlays),
+        typeof(IGroupShards),
         typeof(ICharacterLifecycleHandler),
         typeof(ICharacterPreviewEquipment),
         typeof(ISimulationCharacterStateProvider),
@@ -89,7 +90,16 @@ internal static class GameServiceComposition
         // The directory and the one Shard Group run in this process, so what the directory asks of
         // the group is a call of a method.
         services.AddSingleton(provider => new ShardGroups(
-            [new ShardGroup(configuration.Placement.ShardGroupId, provider.GetRequiredService<IGroupNotes>())]));
+        [
+            new ShardGroup(
+                configuration.Placement.ShardGroupId,
+                provider.GetRequiredService<IGroupNotes>(),
+                provider.GetRequiredService<IGroupPlays>(),
+                provider.GetRequiredService<IGroupShards>())
+            {
+                SessionLease = TimeSpan.FromSeconds(configuration.Placement.SessionLeaseLifetimeSeconds)
+            }
+        ]));
         ValidateSpis(services);
         return services;
     }
