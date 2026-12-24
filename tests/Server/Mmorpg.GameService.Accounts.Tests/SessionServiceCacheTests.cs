@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Platform.Redis;
 using Npgsql;
 
 namespace Mmorpg.GameService.Accounts.Tests;
@@ -35,7 +36,8 @@ public sealed class SessionServiceCacheTests
                 TimeSpan.FromDays(90),
                 5,
                 TimeSpan.FromSeconds(60),
-                5),
+                5,
+                new RedisOptions("127.0.0.1:1", TimeSpan.FromSeconds(2))),
             new AccountNotes(
                 dataSource,
                 new ShardGroups([group]),

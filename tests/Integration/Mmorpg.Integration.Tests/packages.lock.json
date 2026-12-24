@@ -231,8 +231,7 @@
           "Mmorpg.GameService.Quests": "[1.0.0, )",
           "Mmorpg.Server.Common": "[1.0.0, )",
           "Mmorpg.Server.Telemetry": "[1.0.0, )",
-          "Npgsql": "[10.0.3, )",
-          "OpenTelemetry.Instrumentation.AspNetCore": "[1.19.0, )"
+          "Npgsql": "[10.0.3, )"
         }
       },
       "mmorpg.gameservice.accounts": {
@@ -323,7 +322,9 @@
         "dependencies": {
           "Dapper": "[2.1.89, )",
           "Mmorpg.Server.Common": "[1.0.0, )",
+          "Mmorpg.Server.Telemetry": "[1.0.0, )",
           "Npgsql": "[10.0.3, )",
+          "OpenTelemetry.Instrumentation.AspNetCore": "[1.19.0, )",
           "StackExchange.Redis": "[3.4.5, )"
         }
       },

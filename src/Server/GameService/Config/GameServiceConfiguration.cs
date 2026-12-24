@@ -1,4 +1,5 @@
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Content;
@@ -19,6 +20,7 @@ namespace Mmorpg.GameService.Config;
 internal sealed record GameServiceConfiguration(
     PlatformOptions Platform,
     AccountsModuleOptions Accounts,
+    AccountRateLimits AccountRateLimits,
     CharactersModuleOptions Characters,
     PlacementModuleOptions Placement,
     ItemsModuleOptions Items,
@@ -70,6 +72,7 @@ internal sealed record GameServiceConfiguration(
         return new GameServiceConfiguration(
             core.Platform with { Audit = audit },
             core.Accounts with { RedisAcceleration = redisAcceleration },
+            core.AccountRateLimits,
             CharactersModuleOptions.FromConfiguration(configuration),
             core.Placement with
             {
@@ -106,6 +109,7 @@ internal sealed record GameServiceConfiguration(
         if (!isDevelopment)
         {
             errors.AddRange(core.Platform.ErrorsOutsideDevelopment());
+            errors.AddRange(core.Accounts.Redis.ErrorsOutsideDevelopment());
             errors.AddRange(core.Placement.SimulationWorkerCredentials.ErrorsOutsideDevelopment());
         }
 
@@ -118,6 +122,7 @@ internal sealed record GameServiceConfiguration(
 internal sealed record GameServiceCoreConfiguration(
     PlatformOptions Platform,
     AccountsModuleOptions Accounts,
+    AccountRateLimits AccountRateLimits,
     PlacementModuleOptions Placement)
 {
     public static GameServiceCoreConfiguration FromConfiguration(IConfiguration configuration)
@@ -125,8 +130,9 @@ internal sealed record GameServiceCoreConfiguration(
         ArgumentNullException.ThrowIfNull(configuration);
 
         var errors = new List<string>();
-        var platform = PlatformOptions.Read(configuration, errors);
+        var platform = PlatformOptions.Read(GameServiceIdentity.Value, configuration, errors);
         var accounts = AccountsModuleOptions.ReadCore(configuration, errors);
+        var accountRateLimits = AccountRateLimits.Read(configuration, errors);
         var placement = PlacementModuleOptions.ReadCore(configuration, errors);
         if (errors.Count > 0)
         {
@@ -135,6 +141,6 @@ internal sealed record GameServiceCoreConfiguration(
                 + string.Join(Environment.NewLine, errors.Select(error => $"- {error}")));
         }
 
-        return new GameServiceCoreConfiguration(platform, accounts, placement);
+        return new GameServiceCoreConfiguration(platform, accounts, accountRateLimits, placement);
     }
 }

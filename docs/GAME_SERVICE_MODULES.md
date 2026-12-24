@@ -34,17 +34,17 @@ Platform, and no module references it.
 
 | Project | Path | References | Owns |
 | --- | --- | --- | --- |
-| `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common` | Problem Details results and the HTTP pipeline, token hashing, the Redis connection, `PostgresTransactionScope`, the migration runner, `IDatabaseSeeder`, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
-| `Mmorpg.GameService.Accounts.Contracts` | `src/Server/GameService.Accounts.Contracts` | Platform, `Mmorpg.WorldData` for the choices of a look | What the directory and the group know of each other: interfaces and records, no SQL |
+| `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common`, `Mmorpg.Server.Telemetry` | What every service on it shares, with the [name of the service as a value](#the-identity-of-a-service): Problem Details results and the HTTP pipeline, token hashing, the Redis connection and its options, `PostgresTransactionScope`, the migration runner, the merge of the migration list, the `migrate` and `audit` commands, the check of the other running processes, `IDatabaseSeeder`, the health routes with their probes, the setup of telemetry, the reading of the configuration sources, the server limits, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
+| `Mmorpg.GameService.Accounts.Contracts` | `src/Server/GameService.Accounts.Contracts` | Platform, `Mmorpg.WorldData` for the choices of a look | What the directory and the group know of each other: interfaces and records, no SQL. Also the rate limits of an account, which routes on both sides carry |
 | `Mmorpg.GameService.Accounts.Calls` | `src/Server/GameService.Accounts.Calls` | Platform, Accounts.Contracts, `Mmorpg.Server.Common` | The contracts as [calls between two services](#the-calls-between-two-services): their definitions, credentials, routes and clients. No SQL |
-| `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration, chat mutes, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
+| `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration with the readiness probe of Redis, chat mutes, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
 | `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts.Contracts | A character's part in the group: ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, every character's saved place and vitals, and what character select shows of it |
 | `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts.Contracts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, worker authentication, the worker registry, SimulationAssignments, the group's copies of the accounts that play there, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
 | `Mmorpg.GameService.Items` | `src/Server/GameService.Items` | Platform, Accounts.Contracts, Characters, Placement, `Mmorpg.WorldData` | The item catalog with item values, tool kinds, and vendor profiles, item state, the item transaction kernel with its item commands including ammunition batches, the worker item route with its operation kinds, corpses, the death partition, Recovery with its expiry, policies, the retention tasks of item history, the audit checks of item custody and history, the stack stress fixtures, and the Development item tools |
 | `Mmorpg.GameService.Quests` | `src/Server/GameService.Quests` | Platform, Accounts.Contracts, Characters, Placement, Items, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | The quest catalog that GameService runs, its mirrored revision and quest identities, every character's quest log with its owner and worker reads, and the quest commands with their worker routes, which run in Items' item transaction kernel |
 | `Mmorpg.GameService.Economy` | `src/Server/GameService.Economy` | Platform, Accounts.Contracts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | NPC vendor purchases and sales and gathering yields: their item commands, which run in Items' item transaction kernel, and their operation kinds on Items' worker item route. It owns no table, migration, meter, route, or setting. |
 | `Mmorpg.GameService.Content` | `src/Server/GameService.Content` | Platform, Placement, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Serving the compiled item, quest and ability catalogs and text tables by revision, exactly the files the other modules load, with the content rate limit. It owns no table and reads no text. |
-| `Mmorpg.GameService` (host) | `src/Server/GameService` | every module | `Program.cs`, the configuration loader, database startup, the frozen baseline migrations, health routes, and the shipped configuration and content files |
+| `Mmorpg.GameService` (host) | `src/Server/GameService` | every module | `Program.cs`, `GameServiceIdentity`, the configuration loader, the composition of the modules, the frozen migration history with the baseline migrations, the list of exported meters, and the shipped configuration and content files |
 
 "Placement" avoids collisions with World content (`Mmorpg.WorldData`) and with
 the simulation process names. "Platform" holds infrastructure plumbing only, so
@@ -53,6 +53,20 @@ it never becomes a shared domain kernel.
 Module projects import `src/Server/GameService.Module.props`, which gives them
 the ASP.NET Core shared framework and the same global usings that the Web SDK
 gives the host.
+
+### The Identity Of A Service
+
+Platform never names a service itself. `PlatformOptions.Service` carries a
+`ServiceIdentity`, which has no default, so whoever builds the options names the
+service: `GameServiceIdentity.Value` in the GameService host, and an own value in
+SocialService, which uses Platform's migration runner and PostgreSQL probe.
+
+| Value | GameService | Used for |
+| --- | --- | --- |
+| `Name` | `GameService` | Health answers, log lines, and error texts |
+| `ProcessName` | `Mmorpg.GameService` | The name of every PostgreSQL connection, which decides which other processes are of the same service, and the command in usage texts |
+| `ProjectPath` | `src/Server/GameService` | The `dotnet run` command in the advice to migrate |
+| `ContractVersion` | `ServiceContract.Version` | The comparison with the other running processes |
 
 ### Public Surface
 
@@ -138,7 +152,7 @@ order. Startup runs in this order:
    the in-process rate limiter, which runs last so the account limits know the
    account. Routing stays implicit, so it runs first and the endpoint is known to
    the rate limiters and the sensitive response middleware.
-5. Prepare the database through `GameServiceDatabaseInitializer`. When
+5. Prepare the database through `ServiceDatabaseInitializer`. When
    `Database:RunMigrationsOnStartup` is true, apply the merged migration
    history and run every `IDatabaseSeeder` in module order, as the `migrate`
    command does. When it is false, plan both and refuse to start when a
@@ -224,6 +238,7 @@ the implementations of these interfaces with calls between services.
 | `IDirectoryPlays` | Accounts | Where a group reports which plays began and ended |
 | `ShardGroups` | The host | The Shard Groups that the directory knows, each with the contracts by which it is reached and the address where players reach it. Today there is one, in the same process |
 | `IGroupShards` | Placement | Which Shards of the group answer |
+| `AccountRateLimits` | The host | The limits per account of the routes on both sides, which `AddAccountRateLimits` registers once for a process |
 | `IGroupCharacters` | Characters | Says which looks character creation offers, checks the look of a new character, says what it starts with, and shows the characters that live in the group |
 | `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
 | `IGroupItems` | Items | For the opening check: which items here have moved between groups, what is in a package, and taking older copies of items out of the game |
@@ -2040,8 +2055,8 @@ The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
 Each module lists its own migrations in `IGameServiceModule.Migrations`, from
 its `AccountsSchemaMigrations`, `CharactersSchemaMigrations`, `PlacementSchemaMigrations`,
-`QuestsSchemaMigrations`, or `ItemsSchemaMigrations` list. `GameServiceSchema` merges the host list with
-every module's list, sorted by ordinal id. Startup fails when an id repeats or
+`QuestsSchemaMigrations`, or `ItemsSchemaMigrations` list. `ServiceSchema` of Platform merges the host list
+with every module's list, sorted by ordinal id. Startup fails when an id repeats or
 when the merged list does not start with the shipped history, so every new
 migration must sort after the last shipped one. A new migration also appends
 its id to `GameServiceSchema.FrozenHistory`, its id and SQL hash to
@@ -2052,7 +2067,7 @@ including the owner column.
 
 ### Running Migrations
 
-`GameServiceDatabaseInitializer` applies the pending migrations and then runs
+`ServiceDatabaseInitializer` applies the pending migrations and then runs
 every seeder. Two things run it: the `migrate` command and a start with
 `Database:RunMigrationsOnStartup`, which is true in the Development environment
 and false otherwise. `Mmorpg.GameService migrate`, the same executable, runs
@@ -2164,7 +2179,7 @@ processes](SERVICE_FEATURES.md#several-gameservice-processes) serve the same
 database, of the same release or of the one that this one replaces. PostgreSQL
 says which ones: every connection carries the name
 `Mmorpg.GameService/<service contract version>/<process id>`, so a process that
-stopped or crashed is gone from the list at once. `GameServicePeers` reads it and
+stopped or crashed is gone from the list at once. `ServicePeers` reads it and
 refuses, before anything is applied or seeded:
 
 - a running process of another service contract version, since each would refuse
@@ -2694,11 +2709,13 @@ immutable validated option records instead of reading `IConfiguration`:
 
 | Keys | Owner |
 | --- | --- |
-| `ConnectionStrings:Postgres`, `ConnectionStrings:Redis`, `Database:*`, `HealthChecks:TimeoutMilliseconds`, `Redis:CommandTimeoutMilliseconds`, `RateLimiting:Public:*` | `PlatformOptions` |
+| `ConnectionStrings:Postgres`, `Database:*`, `HealthChecks:TimeoutMilliseconds`, `RateLimiting:Public:*` | `PlatformOptions` |
 | `Http:*`, and `AllowedHosts`, which ASP.NET Core applies and Platform only checks | `HttpServerOptions` of Platform, which `PlatformOptions` carries |
 | `Retention:*` | `RetentionOptions` of Platform, which `PlatformOptions` carries |
 | `Audit:*` | `AuditOptions` of Platform, which `PlatformOptions` carries; the host reads it with the default of its environment |
-| `Auth:SessionIdleLifetimeDays`, `Auth:SessionMaximumLifetimeDays`, `Auth:PasswordHashing:*`, `RateLimiting:Authentication:*`, `RateLimiting:AccountActions:*`, `RateLimiting:AccountReads:*`, `Game:MaxCharactersPerAccount`, `RedisAcceleration:*` | `AccountsModuleOptions` |
+| `Auth:SessionIdleLifetimeDays`, `Auth:SessionMaximumLifetimeDays`, `Auth:PasswordHashing:*`, `RateLimiting:Authentication:*`, `Game:MaxCharactersPerAccount`, `RedisAcceleration:*` | `AccountsModuleOptions` |
+| `ConnectionStrings:Redis`, `Redis:CommandTimeoutMilliseconds` | `RedisOptions` of Platform, which `AccountsModuleOptions` carries, because only Accounts uses Redis |
+| `RateLimiting:AccountActions:*`, `RateLimiting:AccountReads:*` | `AccountRateLimits` of Accounts.Contracts, which the host reads and registers once |
 | `Characters:AppearancePath`, `Characters:ProgressionRulesPath` | `CharactersModuleOptions` |
 | `Simulation:*`, `ServiceAuthentication:SimulationWorkers:*`, `SIMULATION_WORKER_SERVICE_SECRET`, `WorldData:WorldsPath`, `DevelopmentSimulationBots:*`, `ACTIVE_SIMULATION_BOTS_SECRET` | `PlacementModuleOptions` |
 | `Quests:CatalogPath` | `QuestsModuleOptions` |

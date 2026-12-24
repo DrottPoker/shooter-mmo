@@ -1,6 +1,5 @@
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
-using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Contracts;
@@ -63,9 +62,9 @@ public sealed class SeveralGameServiceProcessesTests
         await running.ConnectAsync();
         await using var starting = new Process(context.ConnectionString);
 
-        var refusal = await Assert.ThrowsAsync<GameServicePeerException>(
+        var refusal = await Assert.ThrowsAsync<ServicePeerException>(
             () => starting.Initializer.InitializeAsync(TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<GameServicePeerException>(
+        await Assert.ThrowsAsync<ServicePeerException>(
             () => starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal([running.Peer], refusal.Peers);
@@ -85,7 +84,7 @@ public sealed class SeveralGameServiceProcessesTests
         {
             await running.ConnectAsync();
 
-            var refusal = await Assert.ThrowsAsync<GameServicePeerException>(
+            var refusal = await Assert.ThrowsAsync<ServicePeerException>(
                 () => starting.Initializer.MigrateAsync(TestContext.Current.CancellationToken));
 
             Assert.Equal([running.Peer], refusal.Peers);
@@ -135,9 +134,9 @@ public sealed class SeveralGameServiceProcessesTests
         await starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken);
 
         await context.ExecuteAsync($"update simulation_workers set ability_catalog_revision = '{new string('a', 64)}';");
-        var migrating = await Assert.ThrowsAsync<GameServicePeerException>(
+        var migrating = await Assert.ThrowsAsync<ServicePeerException>(
             () => starting.Initializer.MigrateAsync(TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<GameServicePeerException>(
+        await Assert.ThrowsAsync<ServicePeerException>(
             () => starting.Initializer.EnsureCurrentAsync(TestContext.Current.CancellationToken));
         Assert.Contains("runs another ability catalog", migrating.Message, StringComparison.Ordinal);
 
@@ -155,7 +154,7 @@ public sealed class SeveralGameServiceProcessesTests
         await using var running = new Process(context.ConnectionString);
         await running.ConnectAsync();
 
-        var refusal = await Assert.ThrowsAsync<GameServicePeerException>(
+        var refusal = await Assert.ThrowsAsync<ServicePeerException>(
             () => starting.Peers.EnsureAloneAsync("it keeps something", TestContext.Current.CancellationToken));
         Assert.Equal([running.Peer], refusal.Peers);
         Assert.Contains("it keeps something", refusal.Message, StringComparison.Ordinal);
@@ -168,7 +167,7 @@ public sealed class SeveralGameServiceProcessesTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
         var ahead = new DatabaseAheadState();
-        ahead.Record([.. context.Services.GetRequiredService<GameServiceSchema>().Migrations.Select(migration => migration.Id)], []);
+        ahead.Record([.. context.Services.GetRequiredService<ServiceSchema>().Migrations.Select(migration => migration.Id)], []);
 
         await ahead.RefreshAsync(context.DataSource, TestContext.Current.CancellationToken);
         Assert.False(ahead.IsAhead);
@@ -202,7 +201,7 @@ public sealed class SeveralGameServiceProcessesTests
     [InlineData("psql", null)]
     public void OnlyANameWithAVersionAndAProcessIsAPeer(string applicationName, int? version)
     {
-        Assert.Equal(version, GameServicePeers.Parse(applicationName)?.ContractVersion);
+        Assert.Equal(version, ServicePeers.Parse(GameServiceIdentity.Value, applicationName)?.ContractVersion);
     }
 
     // The database part of one GameService process: a pool under a name of its own, as
@@ -214,7 +213,9 @@ public sealed class SeveralGameServiceProcessesTests
 
         public Process(string connectionString, int? contractVersion = null, int maximumPoolSize = 8)
         {
-            Peer = GameServicePeers.Parse(GameServicePeers.CreateApplicationName())!;
+            Peer = ServicePeers.Parse(
+                GameServiceIdentity.Value,
+                ServicePeers.CreateApplicationName(GameServiceIdentity.Value))!;
             Peer = Peer with { ContractVersion = contractVersion ?? Peer.ContractVersion };
             var named = new NpgsqlConnectionStringBuilder(connectionString)
             {
@@ -227,13 +228,13 @@ public sealed class SeveralGameServiceProcessesTests
                 GameServiceTestComposition.CreateConfiguration(named));
         }
 
-        public GameServicePeer Peer { get; }
+        public ServicePeer Peer { get; }
 
-        public GameServiceDatabaseInitializer Initializer => services.GetRequiredService<GameServiceDatabaseInitializer>();
+        public ServiceDatabaseInitializer Initializer => services.GetRequiredService<ServiceDatabaseInitializer>();
 
         public DatabaseMigrationRunner Runner => services.GetRequiredService<DatabaseMigrationRunner>();
 
-        public GameServicePeers Peers => services.GetRequiredService<GameServicePeers>();
+        public ServicePeers Peers => services.GetRequiredService<ServicePeers>();
 
         // Leaves one connection in the pool, as a process that serves does.
         public async Task ConnectAsync()

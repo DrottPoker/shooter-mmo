@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Mmorpg.GameService;
 using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Content;
@@ -11,6 +12,7 @@ using Mmorpg.GameService.Items.Development;
 using Mmorpg.GameService.Items.StackStress;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Quests;
 using Mmorpg.Server.Common.Worlds;
 using Mmorpg.Testing;
@@ -90,8 +92,8 @@ internal static class GameServiceTestComposition
                 "mvp-open-risk")]);
         return new GameServiceConfiguration(
             new PlatformOptions(
+                GameServiceIdentity.Value,
                 postgresConnectionString,
-                "localhost:6379",
                 TimeSpan.FromSeconds(1),
                 RunMigrationsOnStartup: true),
             new AccountsModuleOptions(
@@ -99,7 +101,9 @@ internal static class GameServiceTestComposition
                 TimeSpan.FromDays(90),
                 5,
                 TimeSpan.FromSeconds(60),
-                5),
+                5,
+                new RedisOptions("localhost:6379", TimeSpan.FromSeconds(2))),
+            AccountRateLimits.Default,
             new CharactersModuleOptions
             {
                 AppearancePath = RepositoryPaths.CharacterAppearancePath,

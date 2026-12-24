@@ -23,20 +23,20 @@ namespace Mmorpg.GameService.Tests;
 public sealed class GameServiceAuditCommandTests
 {
     [Theory]
-    [InlineData(new[] { "audit" }, GameServiceDatabaseCommand.Audit, new string[0])]
-    [InlineData(new[] { "audit", "--json" }, GameServiceDatabaseCommand.AuditJson, new string[0])]
+    [InlineData(new[] { "audit" }, ServiceDatabaseCommand.Audit, new string[0])]
+    [InlineData(new[] { "audit", "--json" }, ServiceDatabaseCommand.AuditJson, new string[0])]
     [InlineData(
         new[] { "audit", "--json", "--Audit:StatementTimeoutSeconds", "5" },
-        GameServiceDatabaseCommand.AuditJson,
+        ServiceDatabaseCommand.AuditJson,
         new[] { "--Audit:StatementTimeoutSeconds", "5" })]
-    [InlineData(new[] { "audit", "--Audit:ExampleLimit=1" }, GameServiceDatabaseCommand.Audit, new[] { "--Audit:ExampleLimit=1" })]
+    [InlineData(new[] { "audit", "--Audit:ExampleLimit=1" }, ServiceDatabaseCommand.Audit, new[] { "--Audit:ExampleLimit=1" })]
     [InlineData(new[] { "--json", "audit" }, null, new[] { "--json", "audit" })]
     public void TheAuditIsACommandOfItsOwn(
         string[] args,
-        GameServiceDatabaseCommand? command,
+        ServiceDatabaseCommand? command,
         string[] configuration)
     {
-        var parsed = GameServiceDatabaseCommandLine.Parse(args);
+        var parsed = ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args);
 
         Assert.Equal(command, parsed.Command);
         Assert.Equal(configuration, parsed.ConfigurationArguments);
@@ -48,8 +48,8 @@ public sealed class GameServiceAuditCommandTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await context.RegisterPlayerAsync();
 
-        var (textExit, text, textError) = await RunAsync(context, GameServiceDatabaseCommand.Audit);
-        var (jsonExit, json, jsonError) = await RunAsync(context, GameServiceDatabaseCommand.AuditJson);
+        var (textExit, text, textError) = await RunAsync(context, ServiceDatabaseCommand.Audit);
+        var (jsonExit, json, jsonError) = await RunAsync(context, ServiceDatabaseCommand.AuditJson);
 
         Assert.Equal(0, textExit);
         Assert.Empty(textError);
@@ -72,8 +72,8 @@ public sealed class GameServiceAuditCommandTests
         await context.ExecuteAsync(
             $"update characters set currency = currency + 3 where id = '{player.Character.Id}';");
 
-        var (textExit, text, _) = await RunAsync(context, GameServiceDatabaseCommand.Audit);
-        var (jsonExit, json, _) = await RunAsync(context, GameServiceDatabaseCommand.AuditJson);
+        var (textExit, text, _) = await RunAsync(context, ServiceDatabaseCommand.Audit);
+        var (jsonExit, json, _) = await RunAsync(context, ServiceDatabaseCommand.AuditJson);
 
         Assert.Equal(1, textExit);
         Assert.Contains("  VIOLATED  currency_balance_matches_ledger: 1 examined, 1 violations", text, StringComparison.Ordinal);
@@ -96,20 +96,24 @@ public sealed class GameServiceAuditCommandTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
         var next = new DatabaseMigration("209912310000_next_release", "create table next_release_test (id integer primary key);");
-        var schema = GameServiceSchema.Create(
+        var schema = ServiceSchema.Create(
+            GameServiceIdentity.Value,
+            GameServiceSchema.FrozenHistory,
             LegacyBaselineMigrations.All,
             [.. GameServiceComposition.CreateModules(context.GameServiceConfiguration), new NextReleaseModule(next)]);
-        var initializer = new GameServiceDatabaseInitializer(
+        var initializer = new ServiceDatabaseInitializer(
             schema,
             context.Services.GetRequiredService<DatabaseMigrationRunner>(),
             context.Services.GetServices<IDatabaseSeeder>(),
             context.Services.GetServices<IRunningCatalogCheck>(),
-            context.Services.GetRequiredService<GameServicePeers>());
+            context.Services.GetRequiredService<ServicePeers>(),
+            context.GameServiceConfiguration.Platform);
         var output = new StringWriter();
         var error = new StringWriter();
 
-        var exitCode = await GameServiceAuditCommand.RunAsync(
+        var exitCode = await AuditCommand.RunAsync(
             json: false,
+            GameServiceIdentity.Value,
             initializer,
             context.Services.GetRequiredService<NpgsqlDataSource>(),
             context.Services.GetServices<IAuditCheck>(),
@@ -145,11 +149,11 @@ public sealed class GameServiceAuditCommandTests
 
     private static async Task<(int ExitCode, string Output, string Error)> RunAsync(
         PostgresIntegrationTestContext context,
-        GameServiceDatabaseCommand command)
+        ServiceDatabaseCommand command)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var exitCode = await GameServiceDatabaseCommandLine.RunAsync(
+        var exitCode = await ServiceDatabaseCommandLine.RunAsync(
             command,
             context.Services,
             output,

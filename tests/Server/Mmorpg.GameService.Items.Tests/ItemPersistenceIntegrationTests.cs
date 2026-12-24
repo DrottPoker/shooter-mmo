@@ -2,7 +2,6 @@ using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Moves;
-using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Items.Persistence;
@@ -106,7 +105,7 @@ public sealed class ItemPersistenceIntegrationTests
     public async Task TheBackfillMigrationCreatesCompleteItemStateOnce()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(initializeDatabase: false);
-        var schema = context.Services.GetRequiredService<GameServiceSchema>();
+        var schema = context.Services.GetRequiredService<ServiceSchema>();
         var runner = context.Services.GetRequiredService<DatabaseMigrationRunner>();
         var accountId = Guid.NewGuid();
         var characterId = Guid.NewGuid();

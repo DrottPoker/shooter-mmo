@@ -4,11 +4,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Common\Mmorpg.Server.Common.csproj" />
+    <ProjectReference Include="..\Telemetry\Mmorpg.Server.Telemetry.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.89" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.19.0" />
     <PackageReference Include="StackExchange.Redis" Version="3.4.5" />
   </ItemGroup>
 

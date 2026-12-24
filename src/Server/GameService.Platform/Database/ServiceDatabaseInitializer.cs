@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
-using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Configuration;
 using Npgsql;
 
-namespace Mmorpg.GameService.Database;
+namespace Mmorpg.GameService.Platform.Database;
 
 // Applies the merged migration history, then every module's startup seed data in module
 // order: everything that the migrate command and a start with
@@ -17,40 +17,41 @@ namespace Mmorpg.GameService.Database;
 // recorded ids to its last seed, so a build that found the database not ahead cannot seed after
 // a newer release migrated meanwhile: it waits for that release and then sees its ids.
 //
-// Other GameService processes may be running meanwhile, of this release or of the one before that
+// Other processes of the service may be running meanwhile, of this release or of the one before that
 // this one replaces a process at a time. What they cannot go on with is refused before anything is
-// applied, as GameServicePeers decides.
-public sealed class GameServiceDatabaseInitializer(
-    GameServiceSchema schema,
+// applied, as ServicePeers decides.
+public sealed class ServiceDatabaseInitializer(
+    ServiceSchema schema,
     DatabaseMigrationRunner migrationRunner,
     IEnumerable<IDatabaseSeeder> seeders,
     IEnumerable<IRunningCatalogCheck> runningCatalogChecks,
-    GameServicePeers peers)
+    ServicePeers peers,
+    PlatformOptions options)
 {
     // What a start with migrations runs. A database that is ahead of this build is migrated and
     // seeded all the same; the changes name its unknown ids.
-    public Task<GameServiceDatabaseChanges> InitializeAsync(CancellationToken cancellationToken)
+    public Task<ServiceDatabaseChanges> InitializeAsync(CancellationToken cancellationToken)
     {
         return InitializeAsync(refuseWhenAhead: false, cancellationToken);
     }
 
     // What the migrate command runs. A database that is ahead of this build is refused with a
     // DatabaseAheadOfBuildException before anything is applied or seeded.
-    public Task<GameServiceDatabaseChanges> MigrateAsync(CancellationToken cancellationToken)
+    public Task<ServiceDatabaseChanges> MigrateAsync(CancellationToken cancellationToken)
     {
         return InitializeAsync(refuseWhenAhead: true, cancellationToken);
     }
 
     // What InitializeAsync would change, without changing anything. The changes name the ids that
     // an ahead database records beyond this build.
-    public Task<GameServiceDatabaseChanges> PlanAsync(CancellationToken cancellationToken)
+    public Task<ServiceDatabaseChanges> PlanAsync(CancellationToken cancellationToken)
     {
         return PlanAsync(refuseWhenAhead: false, cancellationToken);
     }
 
     // What the migrate plan reads. A database that is ahead of this build is refused with a
     // DatabaseAheadOfBuildException before a seeder reads anything.
-    public Task<GameServiceDatabaseChanges> PlanUnlessAheadAsync(CancellationToken cancellationToken)
+    public Task<ServiceDatabaseChanges> PlanUnlessAheadAsync(CancellationToken cancellationToken)
     {
         return PlanAsync(refuseWhenAhead: true, cancellationToken);
     }
@@ -65,7 +66,7 @@ public sealed class GameServiceDatabaseInitializer(
     public async Task<IReadOnlyList<string>> EnsureCurrentAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<string> unknown = [];
-        GameServiceDatabaseChanges plan;
+        ServiceDatabaseChanges plan;
         try
         {
             await using var operation = await migrationRunner.HoldOperationLockAsync(cancellationToken);
@@ -77,7 +78,7 @@ public sealed class GameServiceDatabaseInitializer(
         catch (NpgsqlException exception)
         {
             throw new InvalidOperationException(
-                "GameService refuses to start: Database:RunMigrationsOnStartup is false, and it could not "
+                $"{options.Service.Name} refuses to start: Database:RunMigrationsOnStartup is false, and it could not "
                 + $"read the database to check that it is current: {exception.Message}"
                 + (unknown.Count > 0 ? " " + DatabaseAheadOfBuildException.Describe(unknown) : string.Empty),
                 exception);
@@ -89,14 +90,14 @@ public sealed class GameServiceDatabaseInitializer(
         }
 
         throw new InvalidOperationException(
-            "GameService refuses to start: Database:RunMigrationsOnStartup is false, and the database "
+            $"{options.Service.Name} refuses to start: Database:RunMigrationsOnStartup is false, and the database "
             + "is not current." + Environment.NewLine
             + plan.Describe("Pending migrations", "Pending seed changes")
             + (plan.IsAhead
                 ? DatabaseAheadOfBuildException.Describe(plan.UnknownMigrations)
                     + " This build cannot bring it up to date: start the newer release, or restore a "
                     + "backup from before that release migrated."
-                : GameServiceDatabaseCommandLine.MigrateAdvice));
+                : ServiceDatabaseCommandLine.MigrateAdvice(options.Service)));
     }
 
     // What a start does with the database before it serves: with migrations, applies and seeds as
@@ -139,7 +140,7 @@ public sealed class GameServiceDatabaseInitializer(
         return unknown;
     }
 
-    private async Task<GameServiceDatabaseChanges> InitializeAsync(
+    private async Task<ServiceDatabaseChanges> InitializeAsync(
         bool refuseWhenAhead,
         CancellationToken cancellationToken)
     {
@@ -154,7 +155,7 @@ public sealed class GameServiceDatabaseInitializer(
             seedChanges.AddRange(await seeder.SeedAsync(cancellationToken));
         }
 
-        return new GameServiceDatabaseChanges(run.Applied, seedChanges) { UnknownMigrations = run.Unknown };
+        return new ServiceDatabaseChanges(run.Applied, seedChanges) { UnknownMigrations = run.Unknown };
     }
 
     private async Task<IReadOnlyList<string>> PlanCatalogChangesAsync(CancellationToken cancellationToken)
@@ -180,7 +181,7 @@ public sealed class GameServiceDatabaseInitializer(
         return differences;
     }
 
-    private async Task<GameServiceDatabaseChanges> PlanAsync(bool refuseWhenAhead, CancellationToken cancellationToken)
+    private async Task<ServiceDatabaseChanges> PlanAsync(bool refuseWhenAhead, CancellationToken cancellationToken)
     {
         var migrationPlan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
         if (refuseWhenAhead && migrationPlan.IsAhead)
@@ -191,7 +192,7 @@ public sealed class GameServiceDatabaseInitializer(
         return await PlanSeedersAsync(migrationPlan, cancellationToken);
     }
 
-    private async Task<GameServiceDatabaseChanges> PlanSeedersAsync(
+    private async Task<ServiceDatabaseChanges> PlanSeedersAsync(
         MigrationPlan migrationPlan,
         CancellationToken cancellationToken)
     {
@@ -201,7 +202,7 @@ public sealed class GameServiceDatabaseInitializer(
             seedChanges.AddRange(await seeder.PlanAsync(cancellationToken));
         }
 
-        return new GameServiceDatabaseChanges(migrationPlan.Pending, seedChanges)
+        return new ServiceDatabaseChanges(migrationPlan.Pending, seedChanges)
         {
             UnknownMigrations = migrationPlan.Unknown
         };
@@ -211,7 +212,7 @@ public sealed class GameServiceDatabaseInitializer(
 // The migrations and seed changes that a run applied or a plan found, one line each. The unknown
 // migrations are the ids that the database records beyond this build, which a newer release
 // migrated; they are not changes, so they never make the changes non-empty.
-public sealed record GameServiceDatabaseChanges(
+public sealed record ServiceDatabaseChanges(
     IReadOnlyList<string> Migrations,
     IReadOnlyList<string> SeedChanges)
 {

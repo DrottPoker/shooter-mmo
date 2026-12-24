@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Mmorpg.GameService.Platform.Database;
 
-// Applies migrations in order under one advisory lock, so concurrent GameService processes
+// Applies migrations in order under one advisory lock, so concurrent processes of a service
 // apply each exactly once. A migration in a transaction holds the lock for its transaction,
 // waits for table locks only up to the migration lock timeout, and runs its SQL under the
 // migration command timeout. A migration outside a transaction runs alone under the
@@ -37,14 +37,14 @@ public sealed class DatabaseMigrationRunner(
     // statement, because a waiting statement holds a snapshot, and a concurrent index build of the
     // process that holds the lock waits for every older snapshot: both would wait forever, and
     // PostgreSQL sees no deadlock in it. The connection has a name of its own, so a process that only
-    // waits its turn is not taken for one that already serves (GameServicePeers).
+    // waits its turn is not taken for one that already serves (ServicePeers).
     public async Task<IAsyncDisposable> HoldOperationLockAsync(CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(
             new NpgsqlConnectionStringBuilder(options.PostgresConnectionString)
             {
                 Pooling = false,
-                ApplicationName = PlatformOptions.PostgresApplicationName + ".Startup"
+                ApplicationName = options.Service.ProcessName + ".Startup"
             }.ConnectionString);
         try
         {
@@ -54,7 +54,8 @@ public sealed class DatabaseMigrationRunner(
                 if (asked == 0)
                 {
                     logger.LogInformation(
-                        "Another GameService process prepares or checks the database; this one waits until it is done.");
+                        "Another {ServiceName} process prepares or checks the database; this one waits until it is done.",
+                        options.Service.Name);
                 }
 
                 await Task.Delay(OperationLockPollInterval, cancellationToken);

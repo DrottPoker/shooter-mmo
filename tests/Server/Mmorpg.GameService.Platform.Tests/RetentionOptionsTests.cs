@@ -93,7 +93,6 @@ public sealed class RetentionOptionsTests
         var configuration = Settings(new()
         {
             ["ConnectionStrings:Postgres"] = "Host=127.0.0.1;Database=retention_test;Username=test;Password=test",
-            ["ConnectionStrings:Redis"] = "127.0.0.1:6379",
             ["Database:RunMigrationsOnStartup"] = "true",
             ["Database:MaximumPoolSize"] = "10",
             ["HealthChecks:TimeoutMilliseconds"] = "1000",
@@ -101,7 +100,7 @@ public sealed class RetentionOptionsTests
             [RetentionOptions.BatchSizeKey] = "-1"
         });
 
-        var options = PlatformOptions.Read(configuration, errors);
+        var options = PlatformOptions.Read(TestService.Identity, configuration, errors);
 
         Assert.Equal(TimeSpan.FromMinutes(10), options.Retention.ItemHistory);
         Assert.Contains(RetentionOptions.BatchSizeKey, Assert.Single(errors), StringComparison.Ordinal);

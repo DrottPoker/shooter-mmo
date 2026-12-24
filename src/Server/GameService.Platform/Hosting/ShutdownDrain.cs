@@ -3,7 +3,7 @@ using Mmorpg.GameService.Platform.Configuration;
 namespace Mmorpg.GameService.Platform.Hosting;
 
 // Whether the process stops. From the stop signal on, readiness reports "stopping", so a proxy
-// takes GameService out of rotation while it still serves.
+// takes the service out of rotation while it still serves.
 public sealed class ServiceStopState
 {
     private int stopping;
@@ -49,7 +49,8 @@ internal sealed class ShutdownDrainService(
         }
 
         logger.LogInformation(
-            "GameService is stopping: readiness reports stopping, and requests are still served for {DrainSeconds} s before the server stops.",
+            "{ServiceName} is stopping: readiness reports stopping, and requests are still served for {DrainSeconds} s before the server stops.",
+            options.Service.Name,
             drain.TotalSeconds);
         try
         {

@@ -23,20 +23,20 @@ public sealed class GameServiceDatabaseCommandTests
     [Theory]
     [InlineData(new string[0], null, new string[0])]
     [InlineData(new[] { "--urls", "http://127.0.0.1:5001" }, null, new[] { "--urls", "http://127.0.0.1:5001" })]
-    [InlineData(new[] { "migrate" }, GameServiceDatabaseCommand.Migrate, new string[0])]
-    [InlineData(new[] { "migrate", "--plan" }, GameServiceDatabaseCommand.Plan, new string[0])]
+    [InlineData(new[] { "migrate" }, ServiceDatabaseCommand.Migrate, new string[0])]
+    [InlineData(new[] { "migrate", "--plan" }, ServiceDatabaseCommand.Plan, new string[0])]
     [InlineData(
         new[] { "migrate", "--plan", "--ConnectionStrings:Postgres", "Host=db" },
-        GameServiceDatabaseCommand.Plan,
+        ServiceDatabaseCommand.Plan,
         new[] { "--ConnectionStrings:Postgres", "Host=db" })]
-    [InlineData(new[] { "migrate", "--Database:MigrationLockTimeoutMilliseconds=1000" }, GameServiceDatabaseCommand.Migrate, new[] { "--Database:MigrationLockTimeoutMilliseconds=1000" })]
+    [InlineData(new[] { "migrate", "--Database:MigrationLockTimeoutMilliseconds=1000" }, ServiceDatabaseCommand.Migrate, new[] { "--Database:MigrationLockTimeoutMilliseconds=1000" })]
     [InlineData(new[] { "--plan", "migrate" }, null, new[] { "--plan", "migrate" })]
     public void TheCommandIsTheFirstArgumentAndTheRestConfigure(
         string[] args,
-        GameServiceDatabaseCommand? command,
+        ServiceDatabaseCommand? command,
         string[] configuration)
     {
-        var parsed = GameServiceDatabaseCommandLine.Parse(args);
+        var parsed = ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args);
 
         Assert.Equal(command, parsed.Command);
         Assert.Equal(configuration, parsed.ConfigurationArguments);
@@ -47,30 +47,30 @@ public sealed class GameServiceDatabaseCommandTests
     [Theory]
     [InlineData(
         new[] { "migrate", "--ConnectionStrings:Postgres=Host=db", "--plan" },
-        GameServiceDatabaseCommand.Plan,
+        ServiceDatabaseCommand.Plan,
         new[] { "--ConnectionStrings:Postgres=Host=db" })]
     [InlineData(
         new[] { "migrate", "--ConnectionStrings:Postgres", "Host=db", "--plan" },
-        GameServiceDatabaseCommand.Plan,
+        ServiceDatabaseCommand.Plan,
         new[] { "--ConnectionStrings:Postgres", "Host=db" })]
     [InlineData(
         new[] { "migrate", "/Retention:BatchSize=5", "--plan", "Retention:IntervalSeconds=9" },
-        GameServiceDatabaseCommand.Plan,
+        ServiceDatabaseCommand.Plan,
         new[] { "/Retention:BatchSize=5", "Retention:IntervalSeconds=9" })]
     [InlineData(
         new[] { "migrate", "--environment", "Production", "--plan", "--plan" },
-        GameServiceDatabaseCommand.Plan,
+        ServiceDatabaseCommand.Plan,
         new[] { "--environment", "Production" })]
     [InlineData(
         new[] { "migrate", "/Database:RunMigrationsOnStartup", "/data/state", "--urls=http://127.0.0.1:5001" },
-        GameServiceDatabaseCommand.Migrate,
+        ServiceDatabaseCommand.Migrate,
         new[] { "/Database:RunMigrationsOnStartup", "/data/state", "--urls=http://127.0.0.1:5001" })]
     public void TheOptionCountsAtAnyPositionAfterTheVerb(
         string[] args,
-        GameServiceDatabaseCommand command,
+        ServiceDatabaseCommand command,
         string[] configuration)
     {
-        var parsed = GameServiceDatabaseCommandLine.Parse(args);
+        var parsed = ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args);
 
         Assert.Equal(command, parsed.Command);
         Assert.Equal(configuration, parsed.ConfigurationArguments);
@@ -103,8 +103,8 @@ public sealed class GameServiceDatabaseCommandTests
     [InlineData(new[] { "audit", "--jsno" }, "--jsno")]
     public void ALineThatTheConfigurationWouldReadWrongIsRefusedBeforeItRuns(string[] args, string named)
     {
-        var exception = Assert.Throws<GameServiceDatabaseCommandLineException>(
-            () => GameServiceDatabaseCommandLine.Parse(args));
+        var exception = Assert.Throws<ServiceDatabaseCommandLineException>(
+            () => ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args));
 
         Assert.Contains(named, exception.Message, StringComparison.Ordinal);
         Assert.Contains($"{args[0]} did not run", exception.Message, StringComparison.Ordinal);
@@ -116,14 +116,14 @@ public sealed class GameServiceDatabaseCommandTests
     public async Task APlanOnAFreshDatabaseListsEverythingAndAMigrateRunAppliesIt()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(initializeDatabase: false);
-        var schema = context.Services.GetRequiredService<GameServiceSchema>();
+        var schema = context.Services.GetRequiredService<ServiceSchema>();
 
-        var (planExit, plan, planError) = await RunAsync(context, GameServiceDatabaseCommand.Plan);
+        var (planExit, plan, planError) = await RunAsync(context, ServiceDatabaseCommand.Plan);
         var tablesAfterPlan = await context.ExecuteScalarIntAsync(
             "select count(*) from information_schema.tables where table_schema = 'public';");
-        var (migrateExit, migrate, migrateError) = await RunAsync(context, GameServiceDatabaseCommand.Migrate);
-        var (currentExit, current, _) = await RunAsync(context, GameServiceDatabaseCommand.Plan);
-        var (againExit, again, _) = await RunAsync(context, GameServiceDatabaseCommand.Migrate);
+        var (migrateExit, migrate, migrateError) = await RunAsync(context, ServiceDatabaseCommand.Migrate);
+        var (currentExit, current, _) = await RunAsync(context, ServiceDatabaseCommand.Plan);
+        var (againExit, again, _) = await RunAsync(context, ServiceDatabaseCommand.Migrate);
 
         Assert.Equal(0, planExit);
         Assert.Empty(planError);
@@ -206,8 +206,8 @@ public sealed class GameServiceDatabaseCommandTests
         await context.ExecuteAsync($"insert into schema_migrations (id) values ('{NewerRelease}');");
         var initializer = InitializerWith(context, NextMigration);
 
-        var migrate = await RunAsync(initializer, GameServiceDatabaseCommand.Migrate);
-        var plan = await RunAsync(initializer, GameServiceDatabaseCommand.Plan);
+        var migrate = await RunAsync(initializer, ServiceDatabaseCommand.Migrate);
+        var plan = await RunAsync(initializer, ServiceDatabaseCommand.Plan);
 
         Assert.Equal(1, migrate.ExitCode);
         Assert.Empty(migrate.Output);
@@ -242,7 +242,7 @@ public sealed class GameServiceDatabaseCommandTests
         await using (await runner.HoldOperationLockAsync(TestContext.Current.CancellationToken))
         {
             // The newer release is in the middle of its migrate-and-seed.
-            migrate = Task.Run(() => RunAsync(initializer, GameServiceDatabaseCommand.Migrate), TestContext.Current.CancellationToken);
+            migrate = Task.Run(() => RunAsync(initializer, ServiceDatabaseCommand.Migrate), TestContext.Current.CancellationToken);
             await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
             Assert.False(migrate.IsCompleted, "The older build's migrate waits while another migrate-and-seed runs.");
             await context.ExecuteAsync($"update quest_catalogs set revision = '{older}' where catalog_id = 'core';");
@@ -353,8 +353,8 @@ public sealed class GameServiceDatabaseCommandTests
         var output = new StringWriter();
         var error = new StringWriter();
 
-        var exitCode = await GameServiceDatabaseCommandLine.RunAsync(
-            GameServiceDatabaseCommand.Audit,
+        var exitCode = await ServiceDatabaseCommandLine.RunAsync(
+            ServiceDatabaseCommand.Audit,
             context.Services,
             output,
             error,
@@ -375,8 +375,8 @@ public sealed class GameServiceDatabaseCommandTests
         var output = new StringWriter();
         var error = new StringWriter();
 
-        var exitCode = await GameServiceDatabaseCommandLine.RunAsync(
-            GameServiceDatabaseCommand.Migrate,
+        var exitCode = await ServiceDatabaseCommandLine.RunAsync(
+            ServiceDatabaseCommand.Migrate,
             InitializerWith(context, broken),
             output,
             error,
@@ -390,11 +390,11 @@ public sealed class GameServiceDatabaseCommandTests
 
     private static async Task<(int ExitCode, string Output, string Error)> RunAsync(
         PostgresIntegrationTestContext context,
-        GameServiceDatabaseCommand command)
+        ServiceDatabaseCommand command)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var exitCode = await GameServiceDatabaseCommandLine.RunAsync(
+        var exitCode = await ServiceDatabaseCommandLine.RunAsync(
             command,
             context.DatabaseInitializer,
             output,
@@ -404,12 +404,12 @@ public sealed class GameServiceDatabaseCommandTests
     }
 
     private static async Task<(int ExitCode, string Output, string Error)> RunAsync(
-        GameServiceDatabaseInitializer initializer,
-        GameServiceDatabaseCommand command)
+        ServiceDatabaseInitializer initializer,
+        ServiceDatabaseCommand command)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var exitCode = await GameServiceDatabaseCommandLine.RunAsync(
+        var exitCode = await ServiceDatabaseCommandLine.RunAsync(
             command,
             initializer,
             output,
@@ -419,19 +419,22 @@ public sealed class GameServiceDatabaseCommandTests
     }
 
     // The production schema and seeders with one migration of a later release.
-    private static GameServiceDatabaseInitializer InitializerWith(
+    private static ServiceDatabaseInitializer InitializerWith(
         PostgresIntegrationTestContext context,
         DatabaseMigration migration)
     {
-        var schema = GameServiceSchema.Create(
+        var schema = ServiceSchema.Create(
+            GameServiceIdentity.Value,
+            GameServiceSchema.FrozenHistory,
             LegacyBaselineMigrations.All,
             [.. GameServiceComposition.CreateModules(context.GameServiceConfiguration), new TestModule(migration)]);
-        return new GameServiceDatabaseInitializer(
+        return new ServiceDatabaseInitializer(
             schema,
             context.Services.GetRequiredService<DatabaseMigrationRunner>(),
             context.Services.GetServices<IDatabaseSeeder>(),
             context.Services.GetServices<IRunningCatalogCheck>(),
-            context.Services.GetRequiredService<GameServicePeers>());
+            context.Services.GetRequiredService<ServicePeers>(),
+            context.GameServiceConfiguration.Platform);
     }
 
     private sealed class RecordingLogger : ILogger

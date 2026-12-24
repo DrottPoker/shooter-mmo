@@ -4,7 +4,7 @@ using Mmorpg.Server.Common.Identity;
 
 namespace Mmorpg.GameService.Platform.Configuration;
 
-// Shared readers for required GameService settings. Each reader records a
+// Shared readers for required service settings. Each reader records a
 // human-readable error instead of throwing, so one startup failure lists every problem.
 public static class ConfigurationValidation
 {

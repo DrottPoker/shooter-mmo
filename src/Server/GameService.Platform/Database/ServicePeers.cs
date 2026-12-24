@@ -1,33 +1,34 @@
 using System.Globalization;
 using Dapper;
 using Mmorpg.GameService.Platform.Configuration;
-using Mmorpg.Server.Common.Contracts;
+using Mmorpg.GameService.Platform.Hosting;
 using Npgsql;
 
 namespace Mmorpg.GameService.Platform.Database;
 
-// Another GameService process that is connected to the same database, by the name that it gives its
-// connections.
-public sealed record GameServicePeer(string ProcessId, int ContractVersion);
+// Another process of the same service that is connected to the same database, by the name that it gives
+// its connections.
+public sealed record ServicePeer(string ProcessId, int ContractVersion);
 
-// Which other GameService processes use the database right now. Several processes of one release
+// Which other processes of the same service use the database right now. Several processes of one release
 // share a database, and so do two releases while one replaces the other a process at a time, but
 // only when the new one changes nothing that the old one or its workers cannot go on with. PostgreSQL
 // knows who is connected, so nothing has to be kept up to date: a process that stopped or was killed
 // is gone at once, and one whose machine went away when PostgreSQL gives up its connections.
-public sealed class GameServicePeers(NpgsqlDataSource dataSource, PlatformOptions options)
+public sealed class ServicePeers(NpgsqlDataSource dataSource, PlatformOptions options)
 {
-    // What a connection calls itself: the service, its service contract version, and one id per
+    // What a connection calls itself: the process name, the service contract version, and one id per
     // process, so pg_stat_activity also shows which process holds a connection.
-    public static string CreateApplicationName()
+    public static string CreateApplicationName(ServiceIdentity service)
     {
+        ArgumentNullException.ThrowIfNull(service);
         var processId = Guid.NewGuid().ToString("N")[..8];
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{PlatformOptions.PostgresApplicationName}/{ServiceContract.Version}/{processId}");
+            $"{service.ProcessName}/{service.ContractVersion}/{processId}");
     }
 
-    public async Task<IReadOnlyList<GameServicePeer>> ReadAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ServicePeer>> ReadAsync(CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var names = await connection.QueryAsync<string>(new CommandDefinition(
@@ -40,11 +41,11 @@ public sealed class GameServicePeers(NpgsqlDataSource dataSource, PlatformOption
             """,
             new
             {
-                Prefix = PlatformOptions.PostgresApplicationName + "/",
+                Prefix = options.Service.ProcessName + "/",
                 Own = new NpgsqlConnectionStringBuilder(options.PostgresConnectionString).ApplicationName ?? string.Empty
             },
             cancellationToken: cancellationToken));
-        return [.. names.Select(Parse).OfType<GameServicePeer>()];
+        return [.. names.Select(name => Parse(options.Service, name)).OfType<ServicePeer>()];
     }
 
     // Refuses to run beside a process of another service contract version, whose workers this one
@@ -62,18 +63,20 @@ public sealed class GameServicePeers(NpgsqlDataSource dataSource, PlatformOption
             return;
         }
 
-        var other = peers.Where(peer => peer.ContractVersion != ServiceContract.Version).ToArray();
+        var other = peers.Where(peer => peer.ContractVersion != options.Service.ContractVersion).ToArray();
         if (other.Length > 0)
         {
-            throw new GameServicePeerException(
+            throw new ServicePeerException(
+                options.Service,
                 other,
-                $"they run service contract version {string.Join(", ", other.Select(peer => peer.ContractVersion).Distinct().Order())} and this build runs version {ServiceContract.Version}");
+                $"they run service contract version {string.Join(", ", other.Select(peer => peer.ContractVersion).Distinct().Order())} and this build runs version {options.Service.ContractVersion}");
         }
 
         var changes = await planCatalogChanges(cancellationToken);
         if (changes.Count > 0)
         {
-            throw new GameServicePeerException(
+            throw new ServicePeerException(
+                options.Service,
                 peers,
                 "this build replaces what they and the workers run with: " + string.Join(" ", changes));
         }
@@ -85,7 +88,7 @@ public sealed class GameServicePeers(NpgsqlDataSource dataSource, PlatformOption
         var peers = await ReadAsync(cancellationToken);
         if (peers.Count > 0)
         {
-            throw new GameServicePeerException(peers, reason);
+            throw new ServicePeerException(options.Service, peers, reason);
         }
     }
 
@@ -104,27 +107,30 @@ public sealed class GameServicePeers(NpgsqlDataSource dataSource, PlatformOption
             ? null
             : string.Create(
                 CultureInfo.InvariantCulture,
-                $"PostgreSQL allows {allowed} connections, but {processes} GameService process{(processes == 1 ? string.Empty : "es")} with Database:MaximumPoolSize {maximumPoolSize} may open {wanted}, so calls can be refused with database_unavailable under load. Raise max_connections or lower the pool.");
+                $"PostgreSQL allows {allowed} connections, but {processes} {options.Service.Name} process{(processes == 1 ? string.Empty : "es")} with Database:MaximumPoolSize {maximumPoolSize} may open {wanted}, so calls can be refused with database_unavailable under load. Raise max_connections or lower the pool.");
     }
 
-    internal static GameServicePeer? Parse(string applicationName)
+    internal static ServicePeer? Parse(ServiceIdentity service, string applicationName)
     {
         var parts = applicationName.Split('/');
         return parts.Length == 3
-            && parts[0] == PlatformOptions.PostgresApplicationName
+            && parts[0] == service.ProcessName
             && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var version)
-            ? new GameServicePeer(parts[2], version)
+            ? new ServicePeer(parts[2], version)
             : null;
     }
 }
 
 // Raised before anything is applied or seeded, so the running processes go on undisturbed.
-public sealed class GameServicePeerException(IReadOnlyList<GameServicePeer> peers, string reason)
+public sealed class ServicePeerException(
+    ServiceIdentity service,
+    IReadOnlyList<ServicePeer> peers,
+    string reason)
     : InvalidOperationException(
-        $"{peers.Count} other GameService process{(peers.Count == 1 ? " uses" : "es use")} the database "
+        $"{peers.Count} other {service.Name} process{(peers.Count == 1 ? " uses" : "es use")} the database "
         + $"({string.Join(", ", peers.Select(peer => peer.ProcessId))}), and this build cannot run beside "
         + $"{(peers.Count == 1 ? "it" : "them")}: {reason}. Nothing was changed. Stop the workers and every "
-        + "GameService process first, as docs/DEPLOYMENT.md describes under Update A Deployment.")
+        + $"{service.Name} process first, as docs/DEPLOYMENT.md describes under Update A Deployment.")
 {
-    public IReadOnlyList<GameServicePeer> Peers { get; } = peers;
+    public IReadOnlyList<ServicePeer> Peers { get; } = peers;
 }

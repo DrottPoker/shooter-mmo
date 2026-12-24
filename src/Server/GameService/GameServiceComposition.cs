@@ -7,12 +7,13 @@ using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Database.Migrations;
 using Mmorpg.GameService.Economy;
-using Mmorpg.GameService.Health;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform;
+using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Health;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Modules;
@@ -20,8 +21,8 @@ using Mmorpg.GameService.Quests;
 
 namespace Mmorpg.GameService;
 
-// Composes the platform services, the seven modules, and the host-owned database and
-// health services in one place, so Program.cs and the tests build the same graph.
+// Composes the platform services, the seven modules, and the schema and account rate limits that
+// the host owns in one place, so Program.cs and the tests build the same graph.
 internal static class GameServiceComposition
 {
     // Module SPIs that run inside a caller's transaction or startup. Each needs exactly one
@@ -69,9 +70,12 @@ internal static class GameServiceComposition
         ];
     }
 
-    public static GameServiceSchema CreateSchema(GameServiceConfiguration configuration)
+    public static ServiceSchema CreateSchema(GameServiceConfiguration configuration)
     {
-        return GameServiceSchema.Create(
+        ArgumentNullException.ThrowIfNull(configuration);
+        return ServiceSchema.Create(
+            configuration.Platform.Service,
+            GameServiceSchema.FrozenHistory,
             LegacyBaselineMigrations.All,
             CreateModules(configuration));
     }
@@ -84,9 +88,8 @@ internal static class GameServiceComposition
 
         services.AddGameServicePlatform(configuration.Platform);
         services.AddSingleton(CreateSchema(configuration));
-        services.AddSingleton<GameServiceDatabaseInitializer>();
-        services.AddSingleton<PostgresHealthProbe>();
-        services.AddSingleton<GameServiceHealthService>();
+        services.AddSingleton<ServiceDatabaseInitializer>();
+        services.AddAccountRateLimits(configuration.AccountRateLimits);
         foreach (var module in CreateModules(configuration))
         {
             module.AddServices(services);
@@ -144,8 +147,7 @@ internal static class GameServiceComposition
         return app;
     }
 
-    // Kestrel's request limits and the host's shutdown timeout, from the Http section and the
-    // item request body limit, as docs/SERVICE_FEATURES.md describes under Behind A Proxy.
+    // The options of the item operations say how large a request body may be.
     public static WebApplicationBuilder ConfigureGameServiceHost(
         this WebApplicationBuilder builder,
         GameServiceConfiguration configuration)
@@ -153,18 +155,9 @@ internal static class GameServiceComposition
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var http = configuration.Platform.Http;
-        builder.WebHost.ConfigureKestrel(options =>
-        {
-            options.Limits.MaxRequestBodySize = configuration.Items.Operations.MaximumHttpRequestBodyBytes;
-            options.Limits.MaxRequestHeadersTotalSize = http.MaxRequestHeadersTotalSizeBytes;
-            options.Limits.MaxRequestHeaderCount = http.MaxRequestHeaderCount;
-            options.Limits.MaxRequestLineSize = http.MaxRequestLineSizeBytes;
-            options.Limits.RequestHeadersTimeout = http.RequestHeadersTimeout;
-            options.Limits.KeepAliveTimeout = http.KeepAliveTimeout;
-        });
-        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = http.ShutdownTimeout);
-        return builder;
+        return builder.ConfigureServiceLimits(
+            configuration.Platform.Http,
+            configuration.Items.Operations.MaximumHttpRequestBodyBytes);
     }
 
     public static IEndpointRouteBuilder MapGameService(
@@ -173,7 +166,7 @@ internal static class GameServiceComposition
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        app.MapGameServiceHealthEndpoints();
+        app.MapServiceHealthEndpoints();
         foreach (var module in CreateModules(configuration))
         {
             module.MapEndpoints(app);

@@ -11,13 +11,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Http;
 
 namespace Mmorpg.GameService.Accounts.Tests;
 
-// The account limits as the Accounts module registers them, behind the GameService order of
+// The account limits as a host registers them, behind the GameService order of
 // authentication, authorization, and then the limiter. A test scheme signs the caller in as the
 // account its header names; every caller shares the loopback address, as 500 load bots do.
 public sealed class AccountRateLimitTests
@@ -105,16 +104,9 @@ public sealed class AccountRateLimitTests
         FixedWindowRateLimit? actions = null,
         FixedWindowRateLimit? reads = null)
     {
-        var options = new AccountsModuleOptions(
-            TimeSpan.FromDays(14),
-            TimeSpan.FromDays(90),
-            5,
-            TimeSpan.FromSeconds(60),
-            5)
-        {
-            AccountActionsRateLimit = actions ?? AccountsModuleOptions.DefaultAccountActionsRateLimit,
-            AccountReadsRateLimit = reads ?? AccountsModuleOptions.DefaultAccountReadsRateLimit
-        };
+        var limits = new AccountRateLimits(
+            actions ?? AccountRateLimits.Default.Actions,
+            reads ?? AccountRateLimits.Default.Reads);
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -127,7 +119,7 @@ public sealed class AccountRateLimitTests
             policy => policy
                 .AddAuthenticationSchemes(AuthenticationConstants.AccountSessionScheme)
                 .RequireAuthenticatedUser()));
-        builder.Services.AddRateLimiter(limiter => AccountsModule.AddRateLimitPolicies(limiter, options));
+        builder.Services.AddAccountRateLimits(limits);
 
         var application = builder.Build();
         application.UseApiPipeline();

@@ -2,9 +2,9 @@ using System.Diagnostics;
 using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Health;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Http;
-using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Platform.Retention;
 using Npgsql;
 
@@ -12,9 +12,9 @@ namespace Mmorpg.GameService.Platform;
 
 public static class PlatformServiceCollectionExtensions
 {
-    // One bounded PostgreSQL pool, one Redis multiplexer, the Problem Details pipeline, the
-    // migration runner, the retention and audit hosts, the public rate limit, and the orderly
-    // stop for the whole process.
+    // One bounded PostgreSQL pool, the Problem Details pipeline, the migration runner, readiness with
+    // the PostgreSQL probe, the retention and audit hosts, the public rate limit, and the orderly stop
+    // for the whole process.
     public static IServiceCollection AddGameServicePlatform(
         this IServiceCollection services,
         PlatformOptions options)
@@ -23,12 +23,11 @@ public static class PlatformServiceCollectionExtensions
 
         services.AddSingleton(_ => CreateDataSource(options.PostgresConnectionString));
         services.AddSingleton(options);
-        services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
         services.AddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddApiProblemDetails();
         services.AddSingleton<DatabaseMigrationRunner>();
-        services.AddSingleton<GameServicePeers>();
+        services.AddSingleton<ServicePeers>();
         services.AddSingleton<DatabaseAheadState>();
         services.AddSingleton(options.Retention);
         services.AddSingleton<RetentionMetrics>();
@@ -38,6 +37,8 @@ public static class PlatformServiceCollectionExtensions
         services.AddSingleton<AuditMetrics>();
         services.AddHostedService<AuditHostedService>();
         services.AddSingleton<ServiceStopState>();
+        services.AddSingleton<IDependencyProbe, PostgresHealthProbe>();
+        services.AddSingleton<ServiceHealthService>();
         services.AddHostedService<ShutdownDrainService>();
         services.AddRateLimiter(rateLimiterOptions =>
         {

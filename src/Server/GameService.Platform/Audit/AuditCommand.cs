@@ -1,19 +1,20 @@
-using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Hosting;
 using Npgsql;
 
-namespace Mmorpg.GameService.Database;
+namespace Mmorpg.GameService.Platform.Audit;
 
 // `audit` and `audit --json`: one run of the economy audit with the service's checks and Audit
 // settings, whatever Audit:Enabled says. The checks compare the data with the current schema and
 // the catalogs the service runs with, so a database that migrate would still change is refused,
 // and so is one that a newer release migrated.
 // Exit codes: 0 clean, 1 violations found, 2 the audit could not run.
-internal static class GameServiceAuditCommand
+internal static class AuditCommand
 {
     public static async Task<int> RunAsync(
         bool json,
-        GameServiceDatabaseInitializer initializer,
+        ServiceIdentity service,
+        ServiceDatabaseInitializer initializer,
         NpgsqlDataSource dataSource,
         IEnumerable<IAuditCheck> checks,
         AuditOptions options,
@@ -21,6 +22,7 @@ internal static class GameServiceAuditCommand
         TextWriter error,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(initializer);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
@@ -33,7 +35,7 @@ internal static class GameServiceAuditCommand
                 ? await AuditRunner.RunAsync(dataSource, checks, options, cancellationToken)
                 : AuditReport.NotRun(
                     "The database is not current, and the audit checks only a current one. "
-                    + GameServiceDatabaseCommandLine.MigrateAdvice + Environment.NewLine
+                    + ServiceDatabaseCommandLine.MigrateAdvice(service) + Environment.NewLine
                     + plan.Describe("Pending migrations", "Pending seed changes").TrimEnd());
         }
         catch (DatabaseAheadOfBuildException exception)
@@ -47,7 +49,7 @@ internal static class GameServiceAuditCommand
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            report = AuditReport.NotRun(GameServiceDatabaseCommandLine.Describe(exception));
+            report = AuditReport.NotRun(ServiceDatabaseCommandLine.Describe(exception));
         }
 
         if (json)

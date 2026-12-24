@@ -136,8 +136,8 @@ public sealed class ClientAddressTests
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         builder.Services.AddApiProblemDetails();
         builder.Services.AddSingleton(new PlatformOptions(
+            TestService.Identity,
             "Host=127.0.0.1;Database=test;Username=test;Password=test",
-            "127.0.0.1:6379",
             TimeSpan.FromSeconds(1),
             false)
         {

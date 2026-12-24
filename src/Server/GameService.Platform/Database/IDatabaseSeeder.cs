@@ -5,7 +5,7 @@ namespace Mmorpg.GameService.Platform.Database;
 public interface IDatabaseSeeder
 {
     // True when a change replaces a catalog that every running process and worker started with, so
-    // it can only happen while no other GameService process runs.
+    // it can only happen while no other process of the service runs.
     bool ReplacesRunningCatalog => false;
 
     // What SeedAsync would change, one line each, without changing anything; empty when the

@@ -1,7 +1,7 @@
-using Mmorpg.GameService.Health;
+using Mmorpg.GameService.Platform.Health;
 using Mmorpg.Testing;
 
-namespace Mmorpg.GameService.Tests;
+namespace Mmorpg.GameService.Platform.Tests;
 
 // Outside Development Redis has a password, so the readiness probe authenticates with the
 // connection string's credentials before its PING.

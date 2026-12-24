@@ -1,17 +1,17 @@
 using System.Globalization;
 using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Retention;
 using Npgsql;
-using StackExchange.Redis;
 
 namespace Mmorpg.GameService.Platform.Configuration;
 
-// Process-wide GameService settings shared by every module.
+// Process-wide settings of one service, shared by every module.
 public sealed record PlatformOptions(
+    ServiceIdentity Service,
     string PostgresConnectionString,
-    string RedisConnectionString,
     TimeSpan HealthCheckTimeout,
     bool RunMigrationsOnStartup)
 {
@@ -23,11 +23,7 @@ public sealed record PlatformOptions(
     public const string MaximumPreparedStatementsKey = "Database:MaximumPreparedStatements";
     public const int DefaultMaximumPreparedStatements = 256;
 
-    // PostgreSQL sees every GameService connection under this name, followed by the service contract
-    // version and an id of the process, as GameServicePeers writes and reads it.
-    public const string PostgresApplicationName = "Mmorpg.GameService";
-
-    // How long PostgreSQL keeps a transaction whose GameService process says nothing more. A killed
+    // How long PostgreSQL keeps a transaction whose process says nothing more. A killed
     // process closes its connections, which ends its transactions at once, but a machine that went
     // away closes nothing, and its locks would keep the characters it was working on from every
     // other process. 0 sends PostgreSQL no limits, which a connection proxy that refuses startup
@@ -46,14 +42,6 @@ public sealed record PlatformOptions(
 
     public const string MigrationCommandTimeoutKey = "Database:MigrationCommandTimeoutSeconds";
     public const int DefaultMigrationCommandTimeoutSeconds = 300;
-
-    public const string RedisCommandTimeoutKey = "Redis:CommandTimeoutMilliseconds";
-    public const int DefaultRedisCommandTimeoutMilliseconds = 2_000;
-
-    // How long the Redis client waits for a connection or a command's answer, apart from the
-    // readiness probe's timeout; a caller may wait less.
-    public TimeSpan RedisCommandTimeout { get; init; } =
-        TimeSpan.FromMilliseconds(DefaultRedisCommandTimeoutMilliseconds);
 
     // How long a migration in a transaction waits for a table lock before it fails, so it never
     // queues behind live traffic and blocks everything behind itself.
@@ -79,17 +67,19 @@ public sealed record PlatformOptions(
     // The per-address limit of the anonymous routes without a limit of their own.
     public FixedWindowRateLimit PublicRateLimit { get; init; } = PublicRateLimitPolicy.Defaults;
 
-    public static PlatformOptions Read(IConfiguration configuration, ICollection<string> errors)
+    public static PlatformOptions Read(
+        ServiceIdentity service,
+        IConfiguration configuration,
+        ICollection<string> errors)
     {
+        ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(errors);
 
         var previousErrorCount = errors.Count;
         var postgres = ConfigurationValidation.RequireConnectionString(configuration, "Postgres", errors);
-        var redis = ConfigurationValidation.RequireConnectionString(configuration, "Redis", errors);
 
         ValidatePostgres(postgres, errors);
-        ValidateRedis(redis, errors);
         var runMigrationsOnStartup = ConfigurationValidation.ValidateBoolean(
             configuration,
             "Database:RunMigrationsOnStartup",
@@ -142,14 +132,6 @@ public sealed record PlatformOptions(
             configuration,
             "HealthChecks:TimeoutMilliseconds",
             errors);
-        var redisCommandTimeoutMilliseconds = configuration[RedisCommandTimeoutKey] is null
-            ? DefaultRedisCommandTimeoutMilliseconds
-            : ConfigurationValidation.ValidateIntRange(
-                configuration,
-                RedisCommandTimeoutKey,
-                100,
-                60_000,
-                errors);
         var retention = RetentionOptions.Read(configuration, errors);
         var http = HttpServerOptions.Read(configuration, errors);
         var publicRateLimit = FixedWindowRateLimit.Read(
@@ -161,41 +143,35 @@ public sealed record PlatformOptions(
 
         // Invalid settings fail startup, so only a valid connection string is rewritten.
         return new PlatformOptions(
+            service,
             postgres is null || errors.Count > previousErrorCount
                 ? postgres ?? string.Empty
                 : ConfigurePostgresConnectionString(
+                    service,
                     postgres,
                     postgresMaximumPoolSize,
                     maximumPreparedStatements,
                     abandonedTransactionSeconds),
-            redis ?? string.Empty,
             TimeSpan.FromMilliseconds(healthTimeoutMilliseconds),
             runMigrationsOnStartup)
         {
             MigrationLockTimeout = TimeSpan.FromMilliseconds(migrationLockTimeoutMilliseconds),
             MigrationCommandTimeout = TimeSpan.FromSeconds(migrationCommandTimeoutSeconds),
-            RedisCommandTimeout = TimeSpan.FromMilliseconds(redisCommandTimeoutMilliseconds),
             Retention = retention,
             Http = http,
             PublicRateLimit = publicRateLimit
         };
     }
 
-    // The rules that only the Development environment may break: real host names, and real
-    // passwords for PostgreSQL and Redis instead of none or one that the repository publishes.
+    // The rules that only the Development environment may break: real host names, and a
+    // real password for PostgreSQL instead of none or one that the repository publishes.
     public IReadOnlyList<string> ErrorsOutsideDevelopment()
     {
-        var errors = new List<string>(Http.ErrorsOutsideDevelopment());
+        var errors = new List<string>(Http.ErrorsOutsideDevelopment(Service));
         if (ConfigurationValidation.IsPlaceholderPassword(PostgresPassword(PostgresConnectionString)))
         {
             errors.Add(
                 "ConnectionStrings:Postgres has an empty or placeholder password; outside the Development environment it needs a real secret, never one of .env.example or the repository's Compose files.");
-        }
-
-        if (ConfigurationValidation.IsPlaceholderPassword(RedisPassword(RedisConnectionString)))
-        {
-            errors.Add(
-                "ConnectionStrings:Redis has no password or a placeholder one; outside the Development environment Redis needs a real secret in password=.");
         }
 
         return errors;
@@ -213,19 +189,8 @@ public sealed record PlatformOptions(
         }
     }
 
-    private static string? RedisPassword(string connectionString)
-    {
-        try
-        {
-            return ConfigurationOptions.Parse(connectionString).Password;
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
-
     private static string ConfigurePostgresConnectionString(
+        ServiceIdentity service,
         string connectionString,
         int maximumPoolSize,
         int maximumPreparedStatements,
@@ -233,7 +198,7 @@ public sealed record PlatformOptions(
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString)
         {
-            ApplicationName = GameServicePeers.CreateApplicationName(),
+            ApplicationName = ServicePeers.CreateApplicationName(service),
             MaxPoolSize = maximumPoolSize,
             MaxAutoPrepare = maximumPreparedStatements
         };
@@ -269,24 +234,6 @@ public sealed record PlatformOptions(
         catch (ArgumentException exception)
         {
             errors.Add($"ConnectionStrings:Postgres is invalid: {exception.Message}");
-        }
-    }
-
-    private static void ValidateRedis(string? connectionString, ICollection<string> errors)
-    {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            return;
-        }
-
-        try
-        {
-            // Qualified because the record property has the same name.
-            Mmorpg.Server.Common.Networking.RedisConnectionString.ParseRequiredEndpoint(connectionString);
-        }
-        catch (InvalidOperationException exception)
-        {
-            errors.Add($"ConnectionStrings:Redis is invalid: {exception.Message}");
         }
     }
 }
