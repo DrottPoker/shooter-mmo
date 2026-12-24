@@ -62,14 +62,22 @@ internal sealed class SimulationPlays(
             return JoinAnswer.Refused(LoginIsOver(endReason));
         }
 
+        // Another join of the account ended the play while this order was on its way. That join may
+        // have its ticket already, so only the tickets of the ended play go.
+        if (knownPlay.Value is { Ended: true })
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                UseUpTicketsSql,
+                play,
+                transaction,
+                cancellationToken: cancellationToken));
+            await transaction.CommitAsync(cancellationToken);
+            signal.Raise();
+            return new JoinAnswer(JoinOutcome.PlayEnded);
+        }
+
         if (ownedCharacter.Value is null && !order.Arriving)
         {
-            // Another join of the account took the character elsewhere.
-            if (knownPlay.Value is { Ended: true })
-            {
-                return new JoinAnswer(JoinOutcome.PlayEnded);
-            }
-
             return JoinAnswer.Refused(ServiceResult<JoinShardResponse>.NotFound(
                 "character_not_found",
                 "Character was not found."));
@@ -113,7 +121,7 @@ internal sealed class SimulationPlays(
 
         // A play that began is over once its session is, also when that session was released here,
         // because its worker was gone for longer than its lease.
-        if (knownPlay.Value is { Ended: true } || (knownPlay.Value is { Started: true } && activeSession is null))
+        if (knownPlay.Value is { Started: true } && activeSession is null)
         {
             await transaction.CommitAsync(cancellationToken);
             signal.Raise();
