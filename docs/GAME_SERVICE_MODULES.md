@@ -596,7 +596,7 @@ everyone else plays. `character_holds` says why, with what differs:
 | `amounts_differ` | It arrived with other gold, other stacks or without an item that its old group remembers | It cannot join: `409` `character_closed`. Whoever plays it is disconnected, and the databases open when it has left the World |
 | `character_missing` | No group has it, and it had moved before | The same |
 | `package_outdated` | Its package holds an item that a group has a newer copy of, and no group can take the package now | The same, and the package stays where it is. Support puts the item right first, because nobody compares it afterwards |
-| `character_unknown` | A group has it and the directory has no account for it, because the account was created in the lost seconds | Its name stays taken, for support to connect it to a new account by hand |
+| `character_unknown` | A group has it and the directory has no account for it, because the account was created in the lost seconds | Whoever plays it is disconnected as well. Its name stays taken, for support to connect it to a new account by hand |
 
 A hold is released with a note. The row stays, so the same difference never holds
 the character twice. A character that is still missing or unknown at a later check

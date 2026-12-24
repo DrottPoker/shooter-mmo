@@ -249,8 +249,8 @@ internal sealed class AccountPlays(
 
     // A play that goes on takes the login of its session, unless that login is over: then a newer
     // one is on its way there. An order that the directory does not know came from a directory that
-    // went back since, and the join behind it took up a play that was left behind. Returns every play that the directory knew, with the account when
-    // its place in the World changed.
+    // went back since, and the join behind it took up a play that was left behind. Returns every
+    // play that the directory knew, with the account when its place in the World changed.
     private const string UpdateReportedSql = $"""
         with known as materialized (
             select play.id

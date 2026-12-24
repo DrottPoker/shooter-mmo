@@ -400,7 +400,8 @@ public sealed class OpeningCheckIntegrationTests
     }
 
     // Characters from the lost seconds: the directory takes one in when it knows the account. One of
-    // an account that is gone waits for support, and nobody else gets its name meanwhile.
+    // an account that is gone leaves the World before the databases open and waits for support, and
+    // nobody else gets its name meanwhile.
     [PostgresIntegrationFact]
     public async Task CharactersThatTheDirectoryForgotAreTakenInOrHeld()
     {
@@ -410,9 +411,16 @@ public sealed class OpeningCheckIntegrationTests
         var taken = await game.CreateCharacterAsync(known, game.First, "Taken");
         var lost = await game.RegisterAsync("lost");
         var held = await game.CreateCharacterAsync(lost, game.Second, "Held");
-        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(lost, game.Second, held));
+        var session = await game.EnterAsync(lost, game.Second, held);
 
         await game.RestoreAsync(ClosedDatabases.Directory);
+        var report = await game.Opening.RunAsync(CancellationToken.None);
+
+        Assert.False(report.IsOpen);
+        Assert.Contains("does not know 1 plays", Assert.Single(report.Problems), StringComparison.Ordinal);
+        Assert.Equal(1, await game.Second.Context.ExecuteScalarIntAsync(
+            $"select count(*) from character_simulation_sessions where id = '{session.SimulationSessionId}' and account_session_ended_at is not null;"));
+        await game.Second.ReleaseAsync(session);
         await OpenAsync(game);
 
         Assert.Equal("group-1 1", await MovingHeroes.HomeAsync(game, taken));

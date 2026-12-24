@@ -138,7 +138,8 @@ internal sealed class PlayCheck(
     }
 
     // The group told the directory of these plays before the directory went back, so it does not
-    // tell it again.
+    // tell it again. A play whose character the directory cannot have ends, because that character
+    // is held.
     private async Task AdoptAsync(
         OpeningRun run,
         ShardGroup group,
@@ -158,13 +159,23 @@ internal sealed class PlayCheck(
 
             await logins.TakeInAsync(run, inWorld, cancellationToken);
             await plays.ReportAsync(group.Id, inWorld, cancellationToken);
+        }
+
+        var unknown = await FindUnknownAsync(inWorld, cancellationToken);
+        if (!run.Corrects)
+        {
+            if (unknown.Count > 0)
+            {
+                run.Report($"The directory does not know {unknown.Count} plays in the World of {group.Id}.");
+            }
+
             return;
         }
 
-        var unknown = await FindUnknownAsync(inWorld.Select(report => report.Play).ToArray(), cancellationToken);
-        if (unknown > 0)
+        foreach (var play in unknown.Where(play => !play.HasCharacter))
         {
-            run.Report($"The directory does not know {unknown} plays in the World of {group.Id}.");
+            await group.Plays.DisconnectAsync(
+                AttemptOf(inWorld.First(report => report.Play.PlayId == play.PlayId)), cancellationToken);
         }
     }
 
@@ -202,24 +213,30 @@ internal sealed class PlayCheck(
             cancellationToken: cancellationToken))).AsList();
     }
 
-    // Without the plays of characters that the directory cannot have, which are held.
-    private async Task<int> FindUnknownAsync(IReadOnlyCollection<PlayKey> inWorld, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<UnknownPlay>> FindUnknownAsync(
+        IReadOnlyCollection<PlayReport> inWorld,
+        CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+        return (await connection.QueryAsync<UnknownPlay>(new CommandDefinition(
             """
-            select count(*)::integer
-            from unnest(@PlayIds::uuid[], @CharacterIds::uuid[]) as reported(id, character_id)
-            join account_characters character on character.id = reported.character_id
+            select reported.id as "PlayId", character.id is not null as "HasCharacter"
+            from unnest(@PlayIds::uuid[], @AccountIds::uuid[], @CharacterIds::uuid[])
+                as reported(id, account_id, character_id)
+            left join account_characters character
+              on character.id = reported.character_id and character.account_id = reported.account_id
             where not exists (select 1 from account_plays play where play.id = reported.id);
             """,
             new
             {
-                PlayIds = inWorld.Select(play => play.PlayId).ToArray(),
-                CharacterIds = inWorld.Select(play => play.CharacterId).ToArray()
+                PlayIds = inWorld.Select(report => report.Play.PlayId).ToArray(),
+                AccountIds = inWorld.Select(report => report.Play.AccountId).ToArray(),
+                CharacterIds = inWorld.Select(report => report.Play.CharacterId).ToArray()
             },
-            cancellationToken: cancellationToken));
+            cancellationToken: cancellationToken))).AsList();
     }
 
     private static PlayAttempt AttemptOf(PlayReport report) => new(report.Play, report.Attempt);
+
+    private sealed record UnknownPlay(Guid PlayId, bool HasCharacter);
 }
