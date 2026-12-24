@@ -182,12 +182,67 @@ public sealed class QuestCatalogSeederIntegrationTests
         Assert.Equal(before.Revision, state.Revision);
     }
 
+    // A character that left with an active quest may come back with it.
+    [PostgresIntegrationFact]
+    public async Task AQuestThatIsActiveInAPackageStopsTheStart()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await AcceptAsync(context, "quest.fixture.wolves", "hunt", []);
+        await MovedCharacters.LeaveAsync(context, player);
+        var restructured = FixtureCatalog();
+        Quest(restructured, "quest.fixture.wolves").StructuralFingerprint = new string('a', 64);
+        restructured.Revision = new string('b', 64);
+        var retired = FixtureCatalog();
+        retired.Quests = retired.Quests.Where(quest => quest.Id != "quest.fixture.wolves").ToArray();
+        retired.RetiredQuestIds = ["quest.fixture.wolves"];
+        retired.Revision = new string('c', 64);
+
+        var changed = await Assert.ThrowsAsync<QuestCatalogCompatibilityException>(() => SeedAsync(context, restructured));
+        var gone = await Assert.ThrowsAsync<QuestCatalogCompatibilityException>(() => SeedAsync(context, retired));
+        Assert.Contains("'quest.fixture.wolves' changed its steps or objectives", changed.Message, StringComparison.Ordinal);
+        Assert.Contains("'quest.fixture.wolves' is retired while characters have it active", gone.Message, StringComparison.Ordinal);
+
+        await MovedCharacters.ForgetPackagesAsync(context);
+        await SeedAsync(context, restructured);
+    }
+
+    // The group that the character comes to counts less for the step than the one that it left.
+    [PostgresIntegrationFact]
+    public async Task ACharacterThatArrivesMovesPastAStepThatALoweredCountCompletes()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var questLog = context.Services.GetRequiredService<ICharacterQuestLog>();
+        var player = await context.RegisterPlayerAsync();
+        await AcceptErrandAsync(context, questLog, player.Character.Id, ore: 1);
+        var package = await MovedCharacters.LeaveAsync(context, player);
+
+        // The definitions of this context alone.
+        context.Services.GetRequiredService<IQuestDefinitions>().Find("quest.fixture.errand")!
+            .Steps.SelectMany(step => step.Objectives).Single(objective => objective.Id == "ore").Count = 1;
+
+        await MovedCharacters.ComeBackAsync(context, player, package);
+
+        var errand = Assert.Single((await QuestLogTestDatabase.ReadAsync(context, questLog, player.Character.Id)).ActiveQuests);
+        Assert.Equal("return", errand.StepId);
+        Assert.Empty(errand.Progress);
+    }
+
     private static async Task<Guid> AcceptErrandAsync(
         PostgresIntegrationTestContext context,
         ICharacterQuestLog questLog,
         int ore)
     {
         var characterId = (await context.RegisterPlayerAsync()).Character.Id;
+        await AcceptErrandAsync(context, questLog, characterId, ore);
+        return characterId;
+    }
+
+    private static async Task AcceptErrandAsync(
+        PostgresIntegrationTestContext context,
+        ICharacterQuestLog questLog,
+        Guid characterId,
+        int ore)
+    {
         await QuestLogTestDatabase.WriteAsync(context, scope => questLog.AcceptAsync(
             scope, characterId, "quest.fixture.errand", "work", ["ore", "hand_over", "report"], None));
         await QuestLogTestDatabase.WriteAsync(context, scope => questLog.SetProgressAsync(
@@ -196,7 +251,6 @@ public sealed class QuestCatalogSeederIntegrationTests
             "quest.fixture.errand",
             new Dictionary<string, int>(StringComparer.Ordinal) { ["ore"] = ore, ["hand_over"] = 1, ["report"] = 1 },
             None));
-        return characterId;
     }
 
     private static QuestObjectiveDefinition Objective(
@@ -221,24 +275,26 @@ public sealed class QuestCatalogSeederIntegrationTests
     // changed catalog gets another revision, because the seeder skips an unchanged revision.
     private static Task SeedAsync(PostgresIntegrationTestContext context, QuestCatalogRuntimeDocument catalog)
     {
+        var definitions = new QuestDefinitions(catalog);
         return new QuestCatalogSeeder(
             context.DataSource,
-            new QuestDefinitions(catalog),
-            new CharacterQuestLog(),
+            definitions,
+            new CompletedQuestSteps(definitions, new CharacterQuestLog()),
             context.Services.GetRequiredService<ICharacterProgression>(),
             NullLogger<QuestCatalogSeeder>.Instance).SeedAsync(None);
     }
 
-    private static async Task AcceptAsync(
+    private static async Task<IntegrationPlayer> AcceptAsync(
         PostgresIntegrationTestContext context,
         string questId,
         string stepId,
         string[] objectiveIds)
     {
-        var characterId = (await context.RegisterPlayerAsync()).Character.Id;
+        var player = await context.RegisterPlayerAsync();
         var questLog = context.Services.GetRequiredService<ICharacterQuestLog>();
         await QuestLogTestDatabase.WriteAsync(context, scope => questLog.AcceptAsync(
-            scope, characterId, questId, stepId, objectiveIds, None));
+            scope, player.Character.Id, questId, stepId, objectiveIds, None));
+        return player;
     }
 
     private static async Task<IReadOnlyList<string>> MirroredQuestsAsync(PostgresIntegrationTestContext context)

@@ -56,7 +56,11 @@ internal sealed class PlayService(
                account_session.revoked_at is not null as "LoginRevoked",
                account_session.revocation_reason as "RevocationReason",
                character.id is not null as "OwnsCharacter",
-               character.home_number = 0 as "HasNoHome"
+               character.home_number = 0
+                   or character.home_group <> @GroupId
+                   or exists (
+                       select 1 from character_moves move
+                       where move.character_id = character.id and move.ended_at is null) as "MayHaveToMove"
         from {AccountFactsSql.From}
         left join account_sessions account_session
           on account_session.id = @AccountSessionId and account_session.account_id = account.id
@@ -114,8 +118,8 @@ internal sealed class PlayService(
                 continue;
             }
 
-            // A character without a home moves in between: the Shard keeps a place for it, so nobody
-            // moves to a Shard that then has no room.
+            // A character that does not live in the group moves in between: the Shard keeps a place
+            // for it, so nobody moves to a Shard that then has no room.
             var answer = await AskAsync(group, order, cancellationToken);
             var hasReservation = answer?.Outcome == JoinOutcome.Reserved;
             if (hasReservation)
@@ -127,7 +131,7 @@ internal sealed class PlayService(
                     return ServiceResult<JoinShardResponse>.Conflict(reason.Code, reason.Message);
                 }
 
-                answer = move.IsUnanswered
+                answer = move.IsOpen
                     ? null
                     : await AskAsync(group, order with { Arriving = false }, cancellationToken);
             }
@@ -235,7 +239,7 @@ internal sealed class PlayService(
         {
             await transaction.CommitAsync(cancellationToken);
             return JoinStep.Ask(new JoinOrder(
-                play, 1, admitted.ToFacts(), account.SessionId, LoginPastItsEnd: false, request, admitted.HasNoHome == true));
+                play, 1, admitted.ToFacts(), account.SessionId, LoginPastItsEnd: false, request, admitted.MayHaveToMove == true));
         }
 
         // The same character on the same Shard goes on with its play: a reconnect, or a join whose
@@ -279,7 +283,7 @@ internal sealed class PlayService(
             account.SessionId,
             admitted.LoginLasts != true,
             request,
-            admitted.HasNoHome == true));
+            admitted.MayHaveToMove == true));
     }
 
     // The number of the next order of the play. Null when a report or a refusal, which take no lock
@@ -400,7 +404,7 @@ internal sealed class PlayService(
 
         public bool OwnsCharacter { get; init; }
 
-        public bool? HasNoHome { get; init; }
+        public bool? MayHaveToMove { get; init; }
 
         // The answer of the authentication, which the login passed when its end was cached or had
         // not come yet. Null while nobody ended it.

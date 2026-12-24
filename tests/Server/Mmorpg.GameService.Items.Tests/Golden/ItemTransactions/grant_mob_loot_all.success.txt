@@ -3,7 +3,7 @@ trace:
   -- round trip
   c1 begin ReadCommitted
   c1 sql select set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true), set_config('plan_cache_mode', 'force_generic_plan', true)
-  c1 sql select account_id from characters where id = $1 and deleted_at is null for no key update
+  c1 sql select account_id from characters where id = $1 and deleted_at is null and moved_away_at is null for no key update
   -- round trip
   c1 sql select simulation_session.account_id as "AccountId", simulation_session.character_id as "CharacterId", simulation_session.shard_id as "ShardId", simulation_session.simulation_worker_id as "WorkerId", simulation_session.worker_runtime_id as "WorkerRuntimeId", simulation_session.session_token_hash as "SessionTokenHash", (simulation_session.released_at is null and exists ( select 1 from simulation_workers session_lease_worker where session_lease_worker.id = simulation_session.simulation_worker_id and session_lease_worker.session_lease_epoch = simulation_session.session_lease_epoch and session_lease_worker.session_lease_expires_at > now())) as "IsLive", (case when simulation_session.account_session_ended_at is null then null when simulation_session.account_session_end_reason = 'session_replaced' then 1 else 2 end) as "AccountSessionEnd" from character_simulation_sessions simulation_session where simulation_session.id = $1 for update of simulation_session
   c1 sql select worker.runtime_id as "RuntimeId", worker.is_online as "IsOnline" from simulation_workers worker where worker.id = $1
@@ -12,8 +12,8 @@ trace:
   c1 sql insert into item_operations ( operation_id, actor_account_id, actor_character_id, operation_kind, request_hash, request_payload) values ( $1, cast($2 as uuid), (select characters_sql_character.id from characters characters_sql_character where characters_sql_character.id = cast($3 as uuid)), $4, $5, cast($6 as jsonb)) on conflict (operation_id) do nothing returning 1
   c1 sql savepoint item_mutation
   -- round trip
-  c1 sql select id as "CharacterId", account_id as "AccountId" from characters where id = any($1) and deleted_at is null order by id for no key update
-  c1 sql select state.character_id as "CharacterId", state.revision as "Revision", state.carried_weight as "CarriedWeight", state.base_carry_capacity as "BaseCarryCapacity", state.carry_capacity as "CarryCapacity", state.permanent_inventory_container_id as "PermanentInventoryContainerId", state.bank_container_id as "BankContainerId", state.recovery_storage_container_id as "RecoveryStorageContainerId" from character_item_states state join (select id, account_id, name from characters where deleted_at is null) character on character.id = state.character_id where state.character_id = any($1) order by state.character_id for update of state
+  c1 sql select id as "CharacterId", account_id as "AccountId" from characters where id = any($1) and deleted_at is null and moved_away_at is null order by id for no key update
+  c1 sql select state.character_id as "CharacterId", state.revision as "Revision", state.carried_weight as "CarriedWeight", state.base_carry_capacity as "BaseCarryCapacity", state.carry_capacity as "CarryCapacity", state.permanent_inventory_container_id as "PermanentInventoryContainerId", state.bank_container_id as "BankContainerId", state.recovery_storage_container_id as "RecoveryStorageContainerId" from character_item_states state join (select id, account_id, name from characters where deleted_at is null and moved_away_at is null) character on character.id = state.character_id where state.character_id = any($1) order by state.character_id for update of state
   -- round trip
   c1 sql select (select characters_sql_level.level from characters characters_sql_level where characters_sql_level.id = $1)
   -- round trip

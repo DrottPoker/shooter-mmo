@@ -19,7 +19,7 @@ namespace Mmorpg.GameService.Quests;
 internal sealed class QuestCatalogSeeder(
     NpgsqlDataSource dataSource,
     QuestDefinitions catalog,
-    ICharacterQuestLog questLog,
+    CompletedQuestSteps completedSteps,
     ICharacterProgression characterProgression,
     ILogger<QuestCatalogSeeder> logger) : IDatabaseSeeder
 {
@@ -66,13 +66,16 @@ internal sealed class QuestCatalogSeeder(
             }
 
             var mirrored = (await connection.QueryAsync<MirroredQuestRow>(new CommandDefinition(
-                    """
+                    $"""
                     select id as "Id",
                            structural_fingerprint as "StructuralFingerprint",
                            retired_at is not null as "Retired",
                            exists (
                                select 1 from character_active_quests active
-                               where active.quest_id = quest_definitions.id) as "Active"
+                               where active.quest_id = quest_definitions.id)
+                           or exists (
+                               select 1 from {CharacterPackagesSql.Definitions(QuestsPackagePart.CatalogName)} needed
+                               where needed.id = quest_definitions.id and needed.fingerprint is not null) as "Active"
                     from quest_definitions;
                     """,
                     transaction: transaction,
@@ -80,8 +83,9 @@ internal sealed class QuestCatalogSeeder(
                 .ToArray();
             EnsureCompatible(mirrored);
             await WriteAsync(connection, transaction, cancellationToken);
-            advanced = await AdvanceCompletedStepsAsync(
+            advanced = await completedSteps.AdvanceAsync(
                 new PostgresTransactionScope(connection, transaction),
+                characterId: null,
                 cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
@@ -135,77 +139,6 @@ internal sealed class QuestCatalogSeeder(
             new { catalog.CatalogId },
             transaction,
             cancellationToken: cancellationToken));
-    }
-
-    // Only new progress moves a quest to its next step, so a step that a lowered count completes
-    // would wait forever. Such a quest moves on here, as the progress that completed the step
-    // would have moved it. A step before the last holds counted objectives only, so the stored
-    // progress decides, and the next step starts without progress, so one move is enough.
-    private async Task<int> AdvanceCompletedStepsAsync(
-        PostgresTransactionScope scope,
-        CancellationToken cancellationToken)
-    {
-        var questsWithSteps = catalog.Quests.Where(quest => quest.Steps.Length > 1).ToArray();
-        if (questsWithSteps.Length == 0)
-        {
-            return 0;
-        }
-
-        var rows = await scope.Connection.QueryAsync<ActiveStepProgressRow>(new CommandDefinition(
-            """
-            select active.character_id as "CharacterId",
-                   active.quest_id as "QuestId",
-                   active.step_id as "StepId",
-                   progress.objective_id as "ObjectiveId",
-                   coalesce(progress.progress, 0) as "Progress"
-            from character_active_quests active
-            join unnest(@QuestIds, @LastStepIds) as quests(quest_id, last_step_id)
-              on quests.quest_id = active.quest_id
-            left join character_quest_progress progress
-              on progress.character_id = active.character_id
-             and progress.quest_id = active.quest_id
-            where active.step_id <> quests.last_step_id
-            order by active.character_id, active.quest_id, progress.objective_id;
-            """,
-            new
-            {
-                QuestIds = questsWithSteps.Select(quest => quest.Id).ToArray(),
-                LastStepIds = questsWithSteps.Select(quest => quest.Steps[^1].Id).ToArray()
-            },
-            scope.Transaction,
-            cancellationToken: cancellationToken));
-        var advanced = 0;
-        foreach (var active in rows.GroupBy(row => (row.CharacterId, row.QuestId, row.StepId)))
-        {
-            var quest = catalog.Find(active.Key.QuestId);
-            var stepIndex = quest is null
-                ? -1
-                : Array.FindIndex(quest.Steps, step => string.Equals(step.Id, active.Key.StepId, StringComparison.Ordinal));
-            if (quest is null || stepIndex < 0 || stepIndex == quest.Steps.Length - 1)
-            {
-                continue;
-            }
-
-            var progress = active
-                .Where(row => row.ObjectiveId is not null)
-                .ToDictionary(row => row.ObjectiveId!, row => row.Progress, StringComparer.Ordinal);
-            if (!QuestRules.IsStepComplete(quest.Steps[stepIndex], objectiveId => progress.GetValueOrDefault(objectiveId)))
-            {
-                continue;
-            }
-
-            var next = quest.Steps[stepIndex + 1];
-            await questLog.AdvanceAsync(
-                scope,
-                active.Key.CharacterId,
-                quest.Id,
-                next.Id,
-                next.Objectives.Where(QuestRules.StoresProgress).Select(objective => objective.Id).ToArray(),
-                cancellationToken);
-            advanced++;
-        }
-
-        return advanced;
     }
 
     private void EnsureCompatible(IReadOnlyList<MirroredQuestRow> mirrored)
@@ -291,11 +224,4 @@ internal sealed class QuestCatalogSeeder(
     }
 
     private sealed record MirroredQuestRow(string Id, string? StructuralFingerprint, bool Retired, bool Active);
-
-    private sealed record ActiveStepProgressRow(
-        Guid CharacterId,
-        string QuestId,
-        string StepId,
-        string? ObjectiveId,
-        int Progress);
 }

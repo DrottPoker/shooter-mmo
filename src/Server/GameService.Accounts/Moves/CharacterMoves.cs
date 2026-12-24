@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
@@ -9,37 +8,67 @@ namespace Mmorpg.GameService.Accounts.Moves;
 
 // Where the characters live, as docs/GAME_SERVICE_MODULES.md describes under Moves. Every step is a
 // transaction of one side with the move's id as its key, so whoever finds an open move can go on
-// with it: the join that began it, another one, or ResumeAsync in any process.
+// with it: the join that began it, another one, or ResumeAsync in any process. No connection is
+// held while a group is asked.
 internal sealed class CharacterMoves(
     NpgsqlDataSource dataSource,
     ShardGroups groups,
     ILogger<CharacterMoves> logger)
 {
+    // The text of this code says that the character has moved too often.
+    public const string LimitCode = "character_move_limit";
+
+    // How often a character may leave a group within the window. A change of Shard inside a group is
+    // no move.
+    public const int MaximumMoves = 10;
+
     // How long a move or a character without a home is left to the request that began it.
     public static readonly TimeSpan ResumeAfter = TimeSpan.FromSeconds(10);
 
-    // The most moves to one group that one round resumes.
+    public static readonly TimeSpan MovesWindow = TimeSpan.FromMinutes(10);
+
+    // The most moves between two groups that one round resumes or confirms at once.
     private const int BatchSize = 200;
+
+    // How often a join looks again, because the character was on its way to another group.
+    private const int MaximumRounds = 4;
 
     // How long a character that a group refused waits before a round tries it again.
     private static readonly TimeSpan RetryRefusedAfter = TimeSpan.FromMinutes(5);
 
-    // Gives a character without a home its next number and an open move. The number is spent also
-    // when the move is refused, so a late unpack of it can never pass for a newer one.
-    private const string StartSql = """
+    // The next home number of a character. It is spent also when the move is refused, so a late
+    // unpack of it can never pass for a newer one.
+    private const string NextNumber = "greatest(character.home_number, coalesce(character.last_move_number, 0)) + 1";
+
+    private const string MayStart = """
+        character.id = @CharacterId
+          and character.deleted_at is null
+          and (@PlayId::uuid is null or exists (
+              select 1 from account_plays play
+              where play.id = @PlayId and play.ended_at is null))
+          and not exists (
+              select 1 from character_moves move
+              where move.character_id = character.id and move.ended_at is null)
+        """;
+
+    // How often the character left a group lately.
+    private const string RecentMoves = """
+        (select count(*)
+         from character_moves recent
+         where recent.character_id = @CharacterId
+           and recent.from_group is not null
+           and recent.package_move_id is null
+           and recent.started_at > clock_timestamp() - make_interval(secs => @WindowSeconds))
+        """;
+
+    // Gives a character without a home an open move.
+    private const string StartFirstSql = $"""
         with numbered as (
             update account_characters character
-            set last_move_number = greatest(character.home_number, coalesce(character.last_move_number, 0)) + 1
-            where character.id = @CharacterId
+            set last_move_number = {NextNumber}
+            where {MayStart}
               and character.home_number = 0
               and character.birth_look is not null
-              and character.deleted_at is null
-              and (@PlayId::uuid is null or exists (
-                  select 1 from account_plays play
-                  where play.id = @PlayId and play.ended_at is null))
-              and not exists (
-                  select 1 from character_moves move
-                  where move.character_id = character.id and move.ended_at is null)
             returning character.id, character.home_group, character.home_number, character.last_move_number
         )
         insert into character_moves (id, character_id, from_group, from_number, to_group, to_number)
@@ -48,23 +77,26 @@ internal sealed class CharacterMoves(
         on conflict do nothing;
         """;
 
-    private const string OpenMoveSql = """
-        select move.id as "MoveId",
-               move.to_group as "ToGroup",
-               move.to_number as "ToNumber",
-               character.id as "CharacterId",
-               character.account_id as "AccountId",
-               character.name as "Name",
-               character.normalized_name as "NormalizedName",
-               character.birth_look::text as "BirthLook"
-        from character_moves move
-        join account_characters character on character.id = move.character_id
-        where move.ended_at is null
+    // Starts a move from the home that the character was asked about.
+    private const string StartSql = $"""
+        with numbered as (
+            update account_characters character
+            set last_move_number = {NextNumber}
+            where {MayStart}
+              and character.home_group = @FromGroup
+              and character.home_number = @FromNumber
+              and {RecentMoves} < @MaximumMoves
+            returning character.id, character.home_group, character.home_number, character.last_move_number
+        )
+        insert into character_moves (id, character_id, from_group, from_number, to_group, to_number)
+        select @MoveId, id, home_group, home_number, @ToGroup, last_move_number
+        from numbered
+        on conflict do nothing;
         """;
 
-    // Brings a character without a home to the group, or goes on with the move that is open. A
-    // character that has a home stays there. A join names its play, and starts nothing once that
-    // play has ended, because then another join chose the Shard.
+    // Brings a character to the group: its first move, a move from another group, or going on with
+    // the move that is open. A character that lives there stays. A join names its play, and starts
+    // nothing once that play has ended, because then another join chose the Shard.
     public async Task<MoveResult> BringAsync(
         Guid characterId,
         ShardGroup group,
@@ -72,39 +104,124 @@ internal sealed class CharacterMoves(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(group);
-        return await StartAsync(characterId, group.Id, playId, cancellationToken) is { } move
-            ? await RunAsync(move, cancellationToken)
-            : MoveResult.Settled;
+        for (var round = 0; round < MaximumRounds; round++)
+        {
+            var (home, open) = await FindAsync(characterId, group.Id, playId, cancellationToken);
+            if (open is null)
+            {
+                if (home is not { IsWanted: true, Number: > 0 }
+                    || string.Equals(home.GroupId, group.Id, StringComparison.Ordinal))
+                {
+                    return MoveResult.Settled;
+                }
+
+                var start = await StartAsync(characterId, home, group, playId, cancellationToken);
+                if (start.Result is { } result)
+                {
+                    return result;
+                }
+
+                open = start.Move;
+            }
+
+            if (open is null)
+            {
+                continue;
+            }
+
+            // Another group is where the character goes first, if it has left already.
+            var isWanted = string.Equals(open.ToGroup, group.Id, StringComparison.Ordinal);
+            var ended = isWanted
+                ? await FinishAsync(open, package: null, cancellationToken)
+                : await SettleAsync(open, cancellationToken);
+            if (ended.IsOpen || (isWanted && ended.Outcome != MoveOutcome.Cancelled))
+            {
+                return ended;
+            }
+        }
+
+        return MoveResult.Unanswered;
     }
 
-    // Goes on with the moves that nobody finished. While there is only one group, it also gives a
-    // home to every character that its creation left without one. Returns how many characters it
-    // brought home.
+    // Goes on with the moves that nobody finished: a character that left goes where it was going,
+    // and one that did not stays. While there is only one group, this also gives a home to every
+    // character that its creation left without one. Returns how many characters it brought home.
     public async Task<int> ResumeAsync(CancellationToken cancellationToken)
     {
         var arrived = 0;
-        foreach (var group in groups.All)
+        foreach (var way in await ReadUnfinishedWaysAsync(cancellationToken))
         {
-            arrived += await ResumeEachAsync(
-                await ReadUnfinishedAsync(group.Id, cancellationToken),
-                move => RunAsync(move, cancellationToken),
-                cancellationToken);
+            var isAnswered = true;
+            var last = Guid.Empty;
+            IReadOnlyList<OpenMove> moves;
+            do
+            {
+                // Each move once, so those that stay open never keep the others waiting.
+                moves = await ReadUnfinishedAsync(way, last, cancellationToken);
+                if (moves.Count == 0)
+                {
+                    break;
+                }
+
+                last = moves[^1].MoveId;
+                (var brought, isAnswered) = await ResumeEachAsync(
+                    moves, move => SettleAsync(move, cancellationToken), cancellationToken);
+                arrived += brought;
+            }
+            while (isAnswered && moves.Count == BatchSize);
         }
 
         if (groups.All is [var only])
         {
-            arrived += await ResumeEachAsync(
+            var (brought, _) = await ResumeEachAsync(
                 await ReadWithoutHomeAsync(cancellationToken),
                 characterId => BringAsync(characterId, only, playId: null, cancellationToken),
                 cancellationToken);
+            arrived += brought;
         }
 
         return arrived;
     }
 
+    // Tells every group which of the packages that it sealed have arrived, so it can delete them in
+    // time. Returns how many it confirmed.
+    public async Task<int> ConfirmAsync(CancellationToken cancellationToken)
+    {
+        var confirmed = 0;
+        foreach (var group in groups.All)
+        {
+            IReadOnlyList<ArrivedMove> arrived;
+            do
+            {
+                arrived = await ReadUnconfirmedAsync(group.Id, cancellationToken);
+                if (arrived.Count == 0)
+                {
+                    break;
+                }
+
+                try
+                {
+                    await group.Moves.ConfirmAsync(
+                        arrived.Select(move => move.PackageMoveId).ToArray(), cancellationToken);
+                }
+                catch (ShardGroupUnavailableException exception)
+                {
+                    logger.LogWarning(exception, "Shard Group {GroupId} did not confirm its packages.", group.Id);
+                    break;
+                }
+
+                await StoreConfirmedAsync(arrived.Select(move => move.MoveId).ToArray(), cancellationToken);
+                confirmed += arrived.Count;
+            }
+            while (arrived.Count == BatchSize);
+        }
+
+        return confirmed;
+    }
+
     // One that fails never keeps the others waiting. A group that does not answer is asked again in
     // the next round.
-    private async Task<int> ResumeEachAsync<T>(
+    private async Task<(int Arrived, bool IsAnswered)> ResumeEachAsync<T>(
         IReadOnlyList<T> waiting,
         Func<T, Task<MoveResult>> resumeAsync,
         CancellationToken cancellationToken)
@@ -116,9 +233,9 @@ internal sealed class CharacterMoves(
             {
                 var result = await resumeAsync(one);
                 arrived += result.HasArrived ? 1 : 0;
-                if (result.IsUnanswered)
+                if (result.Outcome == MoveOutcome.Unanswered)
                 {
-                    break;
+                    return (arrived, false);
                 }
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -127,114 +244,372 @@ internal sealed class CharacterMoves(
             }
         }
 
-        return arrived;
+        return (arrived, true);
     }
 
-    // Starts the move unless one is open, and returns the open one. Null when the character needs
-    // none.
-    private async Task<OpenMove?> StartAsync(
+    // Where the character lives and the move that is open. A character without a home gets its
+    // first move here, in the same round trip.
+    private async Task<(Home? Home, OpenMove? Open)> FindAsync(
         Guid characterId,
         string toGroup,
         Guid? playId,
         CancellationToken cancellationToken)
     {
+        var parameters = new { MoveId = Guid.NewGuid(), CharacterId = characterId, ToGroup = toGroup, PlayId = playId };
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
-        batch.Execute(StartSql, new { MoveId = Guid.NewGuid(), CharacterId = characterId, ToGroup = toGroup, PlayId = playId });
-        var open = batch.QuerySingleOrDefault<OpenMove>(
-            OpenMoveSql + "\n  and move.character_id = @CharacterId;",
-            new { CharacterId = characterId });
+        batch.Execute(StartFirstSql, parameters);
+        var home = batch.QuerySingleOrDefault<Home>(
+            """
+            select home_group as "GroupId",
+                   home_number as "Number",
+                   @PlayId::uuid is null or exists (
+                       select 1 from account_plays play
+                       where play.id = @PlayId and play.ended_at is null) as "IsWanted"
+            from account_characters
+            where id = @CharacterId and deleted_at is null;
+            """,
+            parameters);
+        var open = AddReadOpen(batch, characterId);
         await batch.ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return open.Value;
+        return (home.Value, open.Value);
     }
 
-    // Holds no connection while the group unpacks.
-    private async Task<MoveResult> RunAsync(OpenMove move, CancellationToken cancellationToken)
+    // Asks both groups first, so a character that the target cannot take stays where it is. Neither
+    // a result nor a move says that somebody else moved it meanwhile.
+    private async Task<(MoveResult? Result, OpenMove? Move)> StartAsync(
+        Guid characterId,
+        Home home,
+        ShardGroup target,
+        Guid? playId,
+        CancellationToken cancellationToken)
     {
-        if (groups.Find(move.ToGroup) is not { } target)
-        {
-            logger.LogError("Move {MoveId} goes to Shard Group {GroupId}, which does not exist.", move.MoveId, move.ToGroup);
-            return MoveResult.Unanswered;
-        }
-
-        ArrivalAnswer answer;
-        try
-        {
-            answer = await target.Moves.UnpackAsync(move.ToArrival(), cancellationToken);
-        }
-        catch (ShardGroupUnavailableException exception)
-        {
-            logger.LogWarning(exception, "Shard Group {GroupId} did not unpack move {MoveId}.", move.ToGroup, move.MoveId);
-            return MoveResult.Unanswered;
-        }
-
-        await EndAsync(move, answer.Preview, cancellationToken);
-        if (answer.Refusal is { } refusal)
+        if (groups.Find(home.GroupId!) is not { } source)
         {
             logger.LogError(
-                "Shard Group {GroupId} refused move {MoveId} of character {CharacterId}: {Code}. {Reason}",
-                move.ToGroup,
-                move.MoveId,
+                "Character {CharacterId} lives in Shard Group {GroupId}, which does not exist.", characterId, home.GroupId);
+            return (MoveResult.Stuck, null);
+        }
+
+        var (isAnswered, needs) = await AskAsync(
+            source, group => group.Moves.DescribeAsync(characterId, home.Number, cancellationToken));
+        if (!isAnswered)
+        {
+            return (MoveResult.Unanswered, null);
+        }
+
+        if (needs is null)
+        {
+            return (null, null);
+        }
+
+        (isAnswered, var refusal) = await AskAsync(target, group => group.Moves.CheckAsync(needs, cancellationToken));
+        if (!isAnswered || refusal is not null)
+        {
+            return (refusal is null ? MoveResult.Unanswered : MoveResult.Refused(refusal), null);
+        }
+
+        var parameters = new
+        {
+            MoveId = Guid.NewGuid(),
+            CharacterId = characterId,
+            FromGroup = home.GroupId,
+            FromNumber = home.Number,
+            ToGroup = target.Id,
+            PlayId = playId,
+            WindowSeconds = MovesWindow.TotalSeconds,
+            MaximumMoves
+        };
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+        batch.Execute(StartSql, parameters);
+        var isLimited = batch.QuerySingleOrDefault<bool>($"select {RecentMoves} >= @MaximumMoves;", parameters);
+        var open = AddReadOpen(batch, characterId);
+        await batch.ExecuteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return open.Value is null && isLimited.Value
+            ? (MoveResult.Refused(new ErrorResponse(
+                LimitCode, "The character has moved between Shard Groups too often. Wait a few minutes.")), null)
+            : (null, open.Value);
+    }
+
+    // Ends a move whose target nobody wants any more, or that nobody goes on with. A character that
+    // left has no home until it arrives, so it goes on. One that did not leave stays where it is.
+    private async Task<MoveResult> SettleAsync(OpenMove move, CancellationToken cancellationToken)
+    {
+        if (move.IsFirst || move.ComesBack)
+        {
+            return await FinishAsync(move, package: null, cancellationToken);
+        }
+
+        var (isAnswered, answer) = await AskAsync(
+            groups.Find(move.FromGroup!), group => group.Moves.CancelAsync(move.ToSealOrder(), cancellationToken));
+        if (!isAnswered)
+        {
+            return MoveResult.Unanswered;
+        }
+
+        if (answer!.Package is { } package)
+        {
+            return await FinishAsync(move, package, cancellationToken);
+        }
+
+        await EndRefusedAsync(move, answer.Refusal!, isSealed: false, cancellationToken);
+        return MoveResult.Cancelled;
+    }
+
+    // Seals the character unless that is done, unpacks it, and writes down where it lives.
+    private async Task<MoveResult> FinishAsync(
+        OpenMove move,
+        CharacterPackage? package,
+        CancellationToken cancellationToken)
+    {
+        if (move.IsFirst)
+        {
+            package = move.BirthPackage();
+        }
+
+        if (package is null)
+        {
+            var (isSealAnswered, answer) = await AskAsync(
+                groups.Find(move.FromGroup!), group => group.Moves.SealAsync(move.ToSealOrder(), cancellationToken));
+            if (!isSealAnswered)
+            {
+                return MoveResult.Unanswered;
+            }
+
+            if (answer!.Refusal is { } notSealed)
+            {
+                return await EndUnsealedAsync(move, notSealed, cancellationToken);
+            }
+
+            package = answer.Package!;
+        }
+
+        var (isAnswered, arrival) = await AskAsync(
+            groups.Find(move.ToGroup), group => group.Moves.UnpackAsync(move.ToArrival(package), cancellationToken));
+        if (!isAnswered)
+        {
+            return MoveResult.Unanswered;
+        }
+
+        if (arrival!.Preview is { } preview)
+        {
+            await EndArrivedAsync(move, preview, cancellationToken);
+            return MoveResult.Arrived(preview);
+        }
+
+        // The character arrived long ago and has left again, so this is a late call of a move that is
+        // over.
+        var refusal = arrival.Refusal!;
+        if (refusal.Code == GroupMoveCodes.Moved)
+        {
+            return MoveResult.Settled;
+        }
+
+        logger.LogError(
+            "Shard Group {GroupId} refused move {MoveId} of character {CharacterId}: {Code}. {Reason}",
+            move.ToGroup,
+            move.MoveId,
+            move.CharacterId,
+            refusal.Code,
+            refusal.Message);
+        if (move.ComesBack)
+        {
+            // It has nowhere else to go, so it waits until its group can take it.
+            return MoveResult.Stuck;
+        }
+
+        // A character that left goes home again, with a move that is open from this moment on. When
+        // another process brought it home already, it can be on another way with a newer package.
+        var way = await EndRefusedAsync(move, refusal, isSealed: !move.IsFirst, cancellationToken);
+        if (way is not null && way.PackageMoveId == move.MoveId)
+        {
+            var back = await FinishAsync(way, package, cancellationToken);
+            if (back.IsOpen)
+            {
+                return back;
+            }
+        }
+
+        return MoveResult.Refused(refusal);
+    }
+
+    // The source did not seal the character, so it still lives where it did.
+    private async Task<MoveResult> EndUnsealedAsync(
+        OpenMove move,
+        ErrorResponse refusal,
+        CancellationToken cancellationToken)
+    {
+        if (move.ComesBack)
+        {
+            logger.LogError(
+                "Shard Group {GroupId} has no package of move {MoveId} of character {CharacterId}: {Code}. {Reason}",
+                move.FromGroup,
+                move.PackageMoveId,
                 move.CharacterId,
                 refusal.Code,
                 refusal.Message);
-            return MoveResult.Refused(refusal);
+            return MoveResult.Stuck;
         }
 
-        return MoveResult.Arrived(answer.Preview!);
+        await EndRefusedAsync(move, refusal, isSealed: false, cancellationToken);
+        return refusal.Code == GroupMoveCodes.Cancelled ? MoveResult.Cancelled : MoveResult.Refused(refusal);
     }
 
-    // Ends the move, with the character's new home when it arrived. The entry of the character is
-    // locked first, as the start of a move locks it.
-    private async Task EndAsync(OpenMove move, CharacterPreview? preview, CancellationToken cancellationToken)
+    // The entry of the character is locked first, as the start of a move locks it.
+    private async Task EndArrivedAsync(OpenMove move, CharacterPreview preview, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
-        batch.QuerySingleOrDefault<Guid?>(
-            "select id from account_characters where id = @CharacterId for no key update;",
-            new { move.CharacterId });
+        AddLockEntry(batch, move);
         batch.Execute(
             """
             with ended as (
                 update character_moves
                 set ended_at = clock_timestamp(),
-                    has_arrived = @HasArrived
+                    has_arrived = true
                 where id = @MoveId and ended_at is null
-                returning character_id, to_group, to_number, has_arrived
+                returning character_id, to_group, to_number
             )
             update account_characters character
             set home_group = ended.to_group,
                 home_number = ended.to_number
             from ended
             where character.id = ended.character_id
-              and ended.has_arrived
               and character.home_number < ended.to_number;
             """,
-            new { move.MoveId, HasArrived = preview is not null });
-        if (preview is not null)
-        {
-            CharacterPreviews.AddStore(batch, [preview]);
-        }
-
+            move);
+        CharacterPreviews.AddStore(batch, [preview]);
         await batch.ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private async Task<IReadOnlyList<OpenMove>> ReadUnfinishedAsync(string groupId, CancellationToken cancellationToken)
+    // Ends a move without a new home. The package of a sealed character goes back to where it came
+    // from, with a move that starts in the same transaction. Returns the move that is open now.
+    private async Task<OpenMove?> EndRefusedAsync(
+        OpenMove move,
+        ErrorResponse refusal,
+        bool isSealed,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+        AddLockEntry(batch, move);
+        batch.Execute(
+            """
+            update character_moves
+            set ended_at = clock_timestamp(),
+                has_arrived = false,
+                refusal_code = @RefusalCode
+            where id = @MoveId and ended_at is null;
+            """,
+            new { move.MoveId, RefusalCode = refusal.Code });
+        if (isSealed)
+        {
+            batch.Execute(
+                $"""
+                with refused as (
+                    select id, character_id, from_group, from_number
+                    from character_moves
+                    where id = @MoveId
+                      and not has_arrived
+                      and not exists (select 1 from character_moves where package_move_id = @MoveId)
+                ),
+                numbered as (
+                    update account_characters character
+                    set last_move_number = {NextNumber}
+                    from refused
+                    where character.id = refused.character_id
+                    returning character.id, character.last_move_number
+                )
+                insert into character_moves (
+                    id, character_id, from_group, from_number, to_group, to_number, package_move_id)
+                select @BackMoveId, numbered.id, refused.from_group, refused.from_number,
+                       refused.from_group, numbered.last_move_number, refused.id
+                from refused
+                join numbered on numbered.id = refused.character_id;
+                """,
+                new { move.MoveId, BackMoveId = Guid.NewGuid() });
+        }
+
+        var open = AddReadOpen(batch, move.CharacterId);
+        await batch.ExecuteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return open.Value;
+    }
+
+    private static void AddLockEntry(PostgresBatch batch, OpenMove move)
+    {
+        batch.QuerySingleOrDefault<Guid?>(
+            "select id from account_characters where id = @CharacterId for no key update;", move);
+    }
+
+    private static PostgresBatchResult<OpenMove?> AddReadOpen(PostgresBatch batch, Guid characterId)
+    {
+        return batch.QuerySingleOrDefault<OpenMove>(
+            OpenMove.Sql + "\n  and move.character_id = @CharacterId;",
+            new { CharacterId = characterId });
+    }
+
+    // Not answered also when the group does not exist, which an operator must put right.
+    private async Task<(bool IsAnswered, T? Answer)> AskAsync<T>(ShardGroup? group, Func<ShardGroup, Task<T>> askAsync)
+    {
+        if (group is null)
+        {
+            logger.LogError("A character moves from or to a Shard Group that does not exist.");
+            return (false, default);
+        }
+
+        try
+        {
+            return (true, await askAsync(group));
+        }
+        catch (ShardGroupUnavailableException exception)
+        {
+            logger.LogWarning(exception, "Shard Group {GroupId} did not answer about a move.", group.Id);
+            return (false, default);
+        }
+    }
+
+    // Each pair of groups by itself, so a group that is down holds up only its own characters.
+    private async Task<IReadOnlyList<Way>> ReadUnfinishedWaysAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<Way>(new CommandDefinition(
+            """
+            select distinct from_group as "FromGroup", to_group as "ToGroup"
+            from character_moves
+            where ended_at is null
+              and started_at < clock_timestamp() - make_interval(secs => @AgeSeconds)
+            order by 1, 2;
+            """,
+            new { AgeSeconds = ResumeAfter.TotalSeconds },
+            cancellationToken: cancellationToken))).AsList();
+    }
+
+    private async Task<IReadOnlyList<OpenMove>> ReadUnfinishedAsync(
+        Way way,
+        Guid after,
+        CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<OpenMove>(new CommandDefinition(
-            OpenMoveSql + """
+            OpenMove.Sql + """
 
-              and move.to_group = @GroupId
+              and move.from_group is not distinct from @FromGroup
+              and move.to_group = @ToGroup
               and move.started_at < clock_timestamp() - make_interval(secs => @AgeSeconds)
-            order by move.started_at, move.id
+              and move.id > @After
+            order by move.id
             limit @BatchSize;
             """,
-            new { GroupId = groupId, AgeSeconds = ResumeAfter.TotalSeconds, BatchSize },
+            new { way.FromGroup, way.ToGroup, After = after, AgeSeconds = ResumeAfter.TotalSeconds, BatchSize },
             cancellationToken: cancellationToken))).AsList();
     }
 
@@ -260,39 +635,36 @@ internal sealed class CharacterMoves(
             cancellationToken: cancellationToken))).AsList();
     }
 
-    private sealed record OpenMove(
-        Guid MoveId,
-        string ToGroup,
-        long ToNumber,
-        Guid CharacterId,
-        Guid AccountId,
-        string Name,
-        string NormalizedName,
-        string BirthLook)
+    private async Task<IReadOnlyList<ArrivedMove>> ReadUnconfirmedAsync(
+        string groupId,
+        CancellationToken cancellationToken)
     {
-        public CharacterArrival ToArrival()
-        {
-            var look = JsonSerializer.Deserialize<CharacterLook>(BirthLook, JsonSerializerOptions.Web)
-                ?? throw new InvalidOperationException($"Character {CharacterId} has no look.");
-            return new CharacterArrival(
-                MoveId, CharacterId, AccountId, Name, NormalizedName, ToNumber, BirthPackage.Create(look));
-        }
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<ArrivedMove>(new CommandDefinition(
+            """
+            select id as "MoveId", coalesce(package_move_id, id) as "PackageMoveId"
+            from character_moves
+            where from_group = @GroupId and has_arrived and confirmed_at is null
+            order by ended_at, id
+            limit @BatchSize;
+            """,
+            new { GroupId = groupId, BatchSize },
+            cancellationToken: cancellationToken))).AsList();
     }
-}
 
-// How a move went on. Arrived has the preview of the character in its new home, Settled says that
-// there was nothing to move, and with neither a preview nor a refusal the group did not answer.
-internal sealed record MoveResult(CharacterPreview? Preview, ErrorResponse? Refusal, bool NeedsNoMove)
-{
-    public static MoveResult Settled { get; } = new(null, null, NeedsNoMove: true);
+    private async Task StoreConfirmedAsync(Guid[] moveIds, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "update character_moves set confirmed_at = clock_timestamp() where id = any(@MoveIds);",
+            new { MoveIds = moveIds },
+            cancellationToken: cancellationToken));
+    }
 
-    public static MoveResult Unanswered { get; } = new(null, null, NeedsNoMove: false);
+    // IsWanted is false once the play that asked for the move has ended.
+    private sealed record Home(string? GroupId, long Number, bool IsWanted);
 
-    public bool HasArrived => Preview is not null;
+    private sealed record Way(string? FromGroup, string ToGroup);
 
-    public bool IsUnanswered => Preview is null && Refusal is null && !NeedsNoMove;
-
-    public static MoveResult Arrived(CharacterPreview preview) => new(preview, null, NeedsNoMove: false);
-
-    public static MoveResult Refused(ErrorResponse refusal) => new(null, refusal, NeedsNoMove: false);
+    private sealed record ArrivedMove(Guid MoveId, Guid PackageMoveId);
 }

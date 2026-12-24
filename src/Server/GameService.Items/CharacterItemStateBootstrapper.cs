@@ -85,6 +85,13 @@ internal sealed class CharacterItemStateBootstrapper(NpgsqlDataSource dataSource
             cancellationToken: cancellationToken));
     }
 
+    // For one character that came from another group, whose catalog can have had other weights.
+    public Task RecomputeAsync(PostgresTransactionScope scope, Guid characterId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return RecomputeCarryStateAsync(scope.Connection, scope.Transaction, [characterId], cancellationToken);
+    }
+
     // Uses the same carry rule as item transactions and writes only changed states.
     private static async Task<int> RecomputeCarryStateAsync(
         NpgsqlConnection connection,
@@ -104,7 +111,7 @@ internal sealed class CharacterItemStateBootstrapper(NpgsqlDataSource dataSource
                 carry_capacity = recalculated.carry_capacity,
                 revision = state.revision + 1,
                 updated_at = now()
-            from unnest(@CharacterIds, @CarriedWeights, @CarryCapacities)
+            from unnest(@CharacterIds::uuid[], @CarriedWeights::bigint[], @CarryCapacities::bigint[])
                 as recalculated(character_id, carried_weight, carry_capacity)
             where state.character_id = recalculated.character_id
               and (

@@ -36,14 +36,15 @@ internal sealed class CharacterPreviews(
     {
         ArgumentNullException.ThrowIfNull(scope);
         var rows = (await scope.Connection.QueryAsync<PreviewRow>(new CommandDefinition(
-            """
+            $"""
             select character.id as "Id", character.home_number as "HomeNumber", clock_timestamp() as "ReadAt",
                    character.currency as "Currency", character.level as "Level",
                    appearance.body_model as "BodyModel", appearance.choices::text as "Choices",
                    appearance.headwear_lowered as "HeadwearLowered"
             from characters character
             join character_appearances appearance on appearance.character_id = character.id
-            where character.id = any(@CharacterIds);
+            where character.id = any(@CharacterIds)
+              and character.moved_away_at is null;
             """,
             new { CharacterIds = characterIds.ToArray() },
             scope.Transaction,

@@ -33,8 +33,8 @@ public sealed class ItemAuditTests
     [Fact]
     public void EveryItemsOperationKindHasExactlyOneQuantityEffect()
     {
-        var kinds = typeof(ItemOperationKinds)
-            .GetFields(BindingFlags.Public | BindingFlags.Static)
+        var kinds = new[] { typeof(ItemOperationKinds), typeof(ItemTransferKinds) }
+            .SelectMany(type => type.GetFields(BindingFlags.Public | BindingFlags.Static))
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .Select(field => (string)field.GetRawConstantValue()!)
             .Order(StringComparer.Ordinal)

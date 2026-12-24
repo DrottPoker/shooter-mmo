@@ -16,12 +16,12 @@ internal sealed class CharacterActionBars : ICharacterActionBars
     {
         var slots = await CharacterSlotBarStorage.ReadAsync(
             scope,
-            """
+            $"""
             select bar.slots::text
             from character_action_bars bar
             join characters character on character.id = bar.character_id
             where bar.character_id = @CharacterId
-              and character.deleted_at is null;
+              and {CharactersSql.Active};
             """,
             characterId,
             cancellationToken);

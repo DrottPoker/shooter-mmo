@@ -34,8 +34,9 @@ internal static class EconomyAudit
         await AssertEveryEndIsRecordedAsync(context);
     }
 
-    // An item that the journal knows and that is gone has an end record. The service's own audit
-    // cannot check it yet, because the version before stored none for a used up or merged item.
+    // An item that the journal knows and that is gone has an end record, or went to another Shard
+    // Group last. The service's own audit cannot check it yet, because the version before stored
+    // none for a used up or merged item.
     private static async Task AssertEveryEndIsRecordedAsync(PostgresIntegrationTestContext context)
     {
         Assert.Null(await context.ExecuteScalarStringAsync(
@@ -45,7 +46,13 @@ internal static class EconomyAudit
             where change.item_instance_id is not null
               and not exists (select 1 from item_instances item where item.id = change.item_instance_id)
               and not exists (
-                  select 1 from item_destructions ended where ended.item_instance_id = change.item_instance_id);
+                  select 1 from item_destructions ended where ended.item_instance_id = change.item_instance_id)
+              and (
+                  select last.change_kind
+                  from item_operation_changes last
+                  where last.item_instance_id = change.item_instance_id
+                  order by last.id desc
+                  limit 1) <> 'transfer_out';
             """));
     }
 

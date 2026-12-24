@@ -96,7 +96,11 @@ public sealed partial class MigrationHistoryTests
         "202612251100_character_births b08c1d3d5b4321fc85469f19d12a333d3e510576e58444e1e97de5b70eb12d2b",
         "202612251110_character_homes ca60f2bf16e07d55440ea8f3bfc072e050e27b09ff399b310563ecdeb608dc92",
         "202612251120_play_reservations c3bbfa28236f9fc1c30e893a1bdad732bca71d4072ebc03ea56b56ca7d78c8a5",
-        "202612251200_item_ends 6df4b8e18017568fcece0d2b8eaa70c6878752eb7715c1ef81cc37390383e628"
+        "202612251200_item_ends 6df4b8e18017568fcece0d2b8eaa70c6878752eb7715c1ef81cc37390383e628",
+        "202612251300_character_departures 4bd5411b1cdd365119d819003c0f3af90cc095a235ebceeb91b2fcf029d91e70",
+        "202612251305_currency_transfer_kinds 45c7e7bc100b4b3e247276021b06f0adc10a2a4a5a2b2357c3964aaab7e31af9",
+        "202612251310_character_move_confirmations 315809afcd5413272aa0c7d22dfb7d5bfa9d951bd2fbf513d6d13dfc5b737860",
+        "202612251320_open_play_characters 53d69ac102167a7a67dfe475d194721ffab9c747a13ee6a8831af40f167cefe8"
     ];
 
     [Fact]

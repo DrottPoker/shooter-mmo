@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dapper;
+using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Content;
 
@@ -85,11 +86,11 @@ internal static class CharacterSlotBarStorage
         CancellationToken cancellationToken)
     {
         var locked = await scope.Connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
-            """
+            $"""
             select id
             from characters
             where id = @CharacterId
-              and deleted_at is null
+              and {CharactersSql.Active}
             for no key update;
             """,
             new { CharacterId = characterId },

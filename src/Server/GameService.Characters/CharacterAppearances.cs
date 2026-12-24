@@ -22,7 +22,7 @@ internal sealed class CharacterAppearances(CharacterAppearanceCatalog catalog) :
     {
         ArgumentNullException.ThrowIfNull(scope);
         var row = await scope.Connection.QuerySingleOrDefaultAsync<AppearanceRow>(new CommandDefinition(
-            """
+            $"""
             select appearance.character_id as "CharacterId",
                    appearance.body_model as "BodyModel",
                    appearance.choices::text as "Choices",
@@ -30,7 +30,7 @@ internal sealed class CharacterAppearances(CharacterAppearanceCatalog catalog) :
             from character_appearances appearance
             join characters character on character.id = appearance.character_id
             where appearance.character_id = @CharacterId
-              and character.deleted_at is null;
+              and {CharactersSql.Active};
             """,
             new { CharacterId = characterId },
             scope.Transaction,
@@ -177,11 +177,11 @@ internal sealed class CharacterAppearances(CharacterAppearanceCatalog catalog) :
         CancellationToken cancellationToken)
     {
         var locked = await scope.Connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
-            """
+            $"""
             select id
             from characters
             where id = @CharacterId
-              and deleted_at is null
+              and {CharactersSql.Active}
             for no key update;
             """,
             new { CharacterId = characterId },

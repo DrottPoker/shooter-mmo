@@ -1,5 +1,6 @@
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
+using Mmorpg.GameService.Characters.Moves;
 using Mmorpg.GameService.Characters.Persistence;
 using Mmorpg.GameService.Characters.Retention;
 using Mmorpg.GameService.Platform.Audit;
@@ -48,8 +49,11 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<ICharacterSimulationStates, CharacterSimulationStates>();
         services.AddSingleton<ICharacterPreviews, CharacterPreviews>();
         services.AddSingleton<IGroupCharacters, GroupCharacters>();
+        services.AddSingleton<ICharacterPackagePart, CharactersPackagePart>();
+        services.AddSingleton<CharacterPackages>();
         services.AddSingleton<IGroupMoves, GroupMoves>();
         services.AddSingleton<IRetentionTask, CharacterArrivalRetentionTask>();
+        services.AddSingleton<IRetentionTask, CharacterDepartureRetentionTask>();
         foreach (var check in CharactersAudit.Checks)
         {
             services.AddSingleton<IAuditCheck>(check);

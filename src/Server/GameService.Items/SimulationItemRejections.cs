@@ -27,6 +27,7 @@ public static class SimulationItemRejections
             ItemTransactionErrorCodes.RecoveryDeliveryNotFound or
             ItemTransactionErrorCodes.ItemPolicyNotFound =>
                 ServiceResult<T>.NotFound(error.Code, error.Message),
+            ItemTransactionErrorCodes.CharacterMoved or
             ItemTransactionErrorCodes.ItemStateConflict or
             ItemTransactionErrorCodes.ItemOperationConflict or
             ItemTransactionErrorCodes.ItemTransactionTimeout or

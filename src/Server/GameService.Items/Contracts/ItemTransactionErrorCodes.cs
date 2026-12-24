@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 
 namespace Mmorpg.GameService.Items.Contracts;
@@ -7,6 +8,7 @@ namespace Mmorpg.GameService.Items.Contracts;
 public static class ItemTransactionErrorCodes
 {
     public const string AuthorityRequired = "item_authority_required";
+    public const string CharacterMoved = GroupMoveCodes.Moved;
     public const string ItemNotFound = "item_not_found";
     public const string ItemNotOwned = "item_not_owned";
     public const string ItemStateConflict = "item_state_conflict";

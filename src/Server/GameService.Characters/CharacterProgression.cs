@@ -23,11 +23,11 @@ internal sealed class CharacterProgression(ProgressionRules rules, CharacterProg
     {
         ArgumentNullException.ThrowIfNull(scope);
         var row = await scope.Connection.QuerySingleOrDefaultAsync<ProgressionRow>(new CommandDefinition(
-            """
+            $"""
             select level as "Level", experience as "Experience"
             from characters
             where id = @CharacterId
-              and deleted_at is null;
+              and {CharactersSql.Active};
             """,
             new { CharacterId = characterId },
             scope.Transaction,
@@ -142,11 +142,11 @@ internal sealed class CharacterProgression(ProgressionRules rules, CharacterProg
         CancellationToken cancellationToken)
     {
         return await scope.Connection.QuerySingleOrDefaultAsync<ProgressionRow>(new CommandDefinition(
-            """
+            $"""
             select level as "Level", experience as "Experience"
             from characters
             where id = @CharacterId
-              and deleted_at is null
+              and {CharactersSql.Active}
             for no key update;
             """,
             new { CharacterId = characterId },

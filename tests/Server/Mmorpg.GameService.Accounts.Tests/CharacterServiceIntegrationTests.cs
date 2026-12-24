@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
+using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 
@@ -194,5 +195,21 @@ public sealed class CharacterServiceIntegrationTests
 
             throw new ShardGroupUnavailableException("The process stops here.");
         }
+
+        public Task<PackageNeeds?> DescribeAsync(
+            Guid characterId, long homeNumber, CancellationToken cancellationToken) =>
+            inner.DescribeAsync(characterId, homeNumber, cancellationToken);
+
+        public Task<ErrorResponse?> CheckAsync(PackageNeeds needs, CancellationToken cancellationToken) =>
+            inner.CheckAsync(needs, cancellationToken);
+
+        public Task<SealAnswer> SealAsync(SealOrder order, CancellationToken cancellationToken) =>
+            inner.SealAsync(order, cancellationToken);
+
+        public Task<SealAnswer> CancelAsync(SealOrder order, CancellationToken cancellationToken) =>
+            inner.CancelAsync(order, cancellationToken);
+
+        public Task ConfirmAsync(IReadOnlyCollection<Guid> moveIds, CancellationToken cancellationToken) =>
+            inner.ConfirmAsync(moveIds, cancellationToken);
     }
 }

@@ -172,12 +172,17 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     public static async Task<PostgresIntegrationTestContext> CreateAsync(
         PostgresTestTemplate template,
         Func<GameServiceConfiguration, GameServiceConfiguration> configure,
-        Action<IServiceCollection> changeServices)
+        Action<IServiceCollection> changeServices,
+        bool withOneConnection = false)
     {
         var lease = await PostgresTestDatabase.LeaseAsync(template);
         try
         {
-            return Create(lease.ConnectionString, lease, configure, changeServices);
+            return Create(
+                withOneConnection ? OneConnectionTo(lease.ConnectionString) : lease.ConnectionString,
+                lease,
+                configure,
+                changeServices);
         }
         catch
         {
@@ -242,9 +247,12 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     // fails there after three seconds.
     public PostgresIntegrationTestContext WithOneConnection()
     {
-        return Create(
-            new NpgsqlConnectionStringBuilder(ConnectionString) { MaxPoolSize = 1, Timeout = 3 }.ConnectionString,
-            lease: null);
+        return Create(OneConnectionTo(ConnectionString), lease: null);
+    }
+
+    private static string OneConnectionTo(string connectionString)
+    {
+        return new NpgsqlConnectionStringBuilder(connectionString) { MaxPoolSize = 1, Timeout = 3 }.ConnectionString;
     }
 
     public async Task InitializeDatabaseAsync()

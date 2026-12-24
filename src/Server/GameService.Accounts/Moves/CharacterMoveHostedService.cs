@@ -1,6 +1,7 @@
 namespace Mmorpg.GameService.Accounts.Moves;
 
-// Brings every character home whose move or creation was cut off. Every process does it, and two that
+// Brings every character home whose move or creation was cut off, and confirms the packages that
+// arrived. Every process does it, and two that
 // go on with the same move come to the same end.
 internal sealed class CharacterMoveHostedService(
     CharacterMoves moves,
@@ -20,6 +21,8 @@ internal sealed class CharacterMoveHostedService(
                 {
                     logger.LogInformation("Brought {CharacterCount} characters home whose move was cut off.", arrived);
                 }
+
+                await moves.ConfirmAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

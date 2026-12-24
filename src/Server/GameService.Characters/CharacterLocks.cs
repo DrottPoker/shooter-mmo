@@ -7,11 +7,11 @@ namespace Mmorpg.GameService.Characters;
 internal sealed class CharacterLocks : ICharacterLocks
 {
     private const string LockActiveForItemMutationSql =
-        """
+        $"""
         select account_id
         from characters
         where id = @CharacterId
-          and deleted_at is null
+          and {CharactersSql.Active}
         for no key update;
         """;
 
@@ -22,12 +22,12 @@ internal sealed class CharacterLocks : ICharacterLocks
     {
         ArgumentNullException.ThrowIfNull(batch);
         return batch.QuerySingleOrDefault<Guid?>(
-            """
+            $"""
             select id
             from characters
             where id = @CharacterId
               and account_id = @AccountId
-              and deleted_at is null
+              and {CharactersSql.Active}
             for update;
             """,
             new { AccountId = accountId, CharacterId = characterId });
@@ -95,13 +95,13 @@ internal sealed class CharacterLocks : ICharacterLocks
         // Ascending id order, so concurrent multi-character mutations never deadlock.
         return batch
             .Query<LockedCharacterRow>(
-                """
+                $"""
                 select
                     id as "CharacterId",
                     account_id as "AccountId"
                 from characters
                 where id = any(@CharacterIds)
-                  and deleted_at is null
+                  and {CharactersSql.Active}
                 order by id
                 for no key update;
                 """,

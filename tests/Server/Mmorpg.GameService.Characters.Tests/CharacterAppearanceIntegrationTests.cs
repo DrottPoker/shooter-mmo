@@ -241,6 +241,22 @@ public sealed class CharacterAppearanceIntegrationTests
         Assert.Contains("a character without a home: No body model offers hair=Mohawk.", exception.Message);
     }
 
+    // The look of a character that is on its way to another group is in its package only.
+    [PostgresIntegrationFact]
+    public async Task AStartAlsoChecksTheLooksInPackages()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        var player = await context.RegisterPlayerAsync();
+        await BreakLookAsync(context, player.Character.Id);
+        await MovedCharacters.LeaveAsync(context, player);
+        await context.ExecuteAsync("delete from character_appearances; delete from character_data_steps;");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.DatabaseInitializer.InitializeAsync(CancellationToken.None));
+
+        Assert.Contains("a character in a package: No body model offers hair=Mohawk.", exception.Message);
+    }
+
     // A look is checked when it is stored, so with unchanged content a start reads no look; a
     // look broken behind the service's back stays unseen until the content changes.
     [PostgresIntegrationFact]

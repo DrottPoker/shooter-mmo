@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Database;
@@ -34,6 +35,8 @@ public sealed class QuestsModule(QuestsModuleOptions options) : IGameServiceModu
         services.AddSingleton<IQuestDefinitions>(questDefinitions);
         services.AddSingleton<IDatabaseSeeder, QuestCatalogSeeder>();
         services.AddSingleton<ICharacterQuestLog, CharacterQuestLog>();
+        services.AddSingleton<CompletedQuestSteps>();
+        services.AddSingleton<ICharacterPackagePart, QuestsPackagePart>();
         services.AddSingleton<IQuestGatherCredit, QuestGatherCredit>();
         services.AddSingleton<IQuestCatalogRevisionProvider, QuestCatalogRevisionProvider>();
         services.AddScoped<QuestLogQueryService>();

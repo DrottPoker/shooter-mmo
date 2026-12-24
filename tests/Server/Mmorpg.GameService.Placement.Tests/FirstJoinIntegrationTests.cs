@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 
@@ -191,14 +192,15 @@ public sealed class FirstJoinIntegrationTests
         var move = await game.Moves.BringAsync(
             character, game.Shards.Find("group-1")!, playId: Guid.NewGuid(), CancellationToken.None);
 
-        Assert.True(move.NeedsNoMove);
+        Assert.Equal(MoveOutcome.Settled, move.Outcome);
         Assert.Equal("no home", await HomeAsync(game));
         Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves;"));
     }
 
-    // The player starts two clients and chooses a Shard in each group.
+    // The player starts three clients and chooses a Shard in each group. The last one that gets
+    // through decides, and none of them leaves anything in the way of the next join.
     [PostgresIntegrationFact]
-    public async Task TwoFirstJoinsAtOnceGiveOneHome()
+    public async Task SeveralFirstJoinsAtOnceGiveOneHome()
     {
         await using var game = await CreateGameAsync();
         for (var round = 0; round < 10; round++)
@@ -213,6 +215,8 @@ public sealed class FirstJoinIntegrationTests
                 game.JoinAsync(account, game.First, character));
 
             Assert.Equal(round + 1, await CharactersAsync(game));
+            var later = await game.JoinAsync(account, game.Groups[round % 2], character);
+            Assert.True(later.Succeeded, later.Error?.Message);
         }
 
         await AssertWholeAsync(game);
@@ -383,9 +387,10 @@ public sealed class FirstJoinIntegrationTests
             """);
     }
 
+    // The characters that live in one of the groups.
     private static async Task<int> CharactersAsync(SplitGameService game)
     {
-        const string sql = "select count(*) from characters;";
+        const string sql = "select count(*) from characters where moved_away_at is null;";
         return await game.First.Context.ExecuteScalarIntAsync(sql) + await game.Second.Context.ExecuteScalarIntAsync(sql);
     }
 
@@ -401,27 +406,26 @@ public sealed class FirstJoinIntegrationTests
         return game.Directory.ExecuteAsync("update character_moves set started_at = started_at - interval '11 seconds';");
     }
 
-    // No move is open, every character lives where the directory says, once and with everything
-    // that a new one gets once.
+    // Everything is where it should be, and every character got what a new one gets once, also when
+    // it has moved on since.
     private static async Task AssertWholeAsync(SplitGameService game)
     {
-        Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves where ended_at is null;"));
+        await MovingHeroes.AssertAtHomeAsync(game);
+        var starts = 0;
         foreach (var group in game.Groups)
         {
-            const string columns = "string_agg(concat_ws(' ', id, account_id, name, normalized_name, home_number), ', ' order by id)";
-            Assert.Equal(
-                await game.Directory.ExecuteScalarStringAsync($"select {columns} from account_characters where home_group = '{group.Id}';"),
-                await group.Context.ExecuteScalarStringAsync($"select {columns} from characters;"));
+            starts += await group.Context.ExecuteScalarIntAsync(
+                "select count(*) from character_currency_ledger where source_kind = 'starting_balance';");
             Assert.Equal(0, await group.Context.ExecuteScalarIntAsync(
                 """
                 select count(*)
                 from characters character
-                where not exists (select 1 from character_item_states state where state.character_id = character.id)
-                   or not exists (select 1 from character_appearances look where look.character_id = character.id)
-                   or (select count(*) from character_currency_ledger entry
-                       where entry.character_id = character.id and entry.source_kind = 'starting_balance') <> 1;
+                where character.moved_away_at is null
+                  and (not exists (select 1 from character_item_states state where state.character_id = character.id)
+                      or not exists (select 1 from character_appearances look where look.character_id = character.id));
                 """));
-            await EconomyAudit.AssertCleanAsync(group.Context);
         }
+
+        Assert.Equal(await CharactersAsync(game), starts);
     }
 }

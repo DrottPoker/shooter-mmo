@@ -64,7 +64,14 @@ public sealed class TableLifecycleTests
             ["account_plays"] = TrimmedBy("account_plays"),
             ["shard_group_contacts"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["characters"] = CharacterTable,
-            ["character_arrivals"] = TrimmedBy("character_arrivals"),
+            ["character_arrivals"] = new(
+                TableClass.Trimmed,
+                "character_arrivals",
+                "A refused move stays, because nothing else keeps it from arriving later."),
+            ["character_departures"] = new(
+                TableClass.Trimmed,
+                "character_departures",
+                "A package stays until it arrived, and a move that never sealed the character for good."),
             ["character_currency_ledger"] = new(
                 TableClass.KeptOnPurpose,
                 Reason: "The ledger proves every character's balance over all time, so no row is trimmed."),

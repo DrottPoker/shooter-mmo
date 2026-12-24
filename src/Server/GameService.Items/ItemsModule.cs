@@ -41,6 +41,7 @@ public sealed class ItemsModule(ItemsModuleOptions options) : IGameServiceModule
         services.AddSingleton<IDatabaseSeeder, ItemsDatabaseSeeder>();
         services.AddSingleton<ICharacterLifecycleHandler, CharacterItemStateLifecycleHandler>();
         services.AddSingleton<ICharacterPreviewEquipment, CharacterPreviewEquipment>();
+        services.AddSingleton<ICharacterPackagePart, ItemsPackagePart>();
         services.AddSingleton<ISimulationCharacterStateProvider, SimulationCharacterStateProvider>();
         services.AddSingleton<IShardWorldLocalStateProbe, OpenCorpseShardStateProbe>();
         services.AddSingleton<IItemCatalogRevisionProvider, ItemCatalogRevisionProvider>();

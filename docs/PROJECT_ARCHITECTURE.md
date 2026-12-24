@@ -1252,6 +1252,7 @@ transaction protocol stay authoritative for corpse contents.
 | `account_plays`, `shard_group_contacts` | The [plays](GAME_SERVICE_MODULES.md#plays) of the accounts, each the visit of one character to one Shard, and when each Shard Group was last heard of |
 | `social_tickets`, `social_block_filters`, `social_account_changes` | The one-time tickets for SocialService, each account's block filter with its revision, and the accounts whose social state changed since SocialService last asked |
 | `characters` | A character in its Shard Group, with copies of its account, name and home number, its level, and its currency balance |
+| `character_departures` | The package of each character that left the group, and the moves that the group refused or that were cancelled before the character left |
 | `character_arrivals` | What each character brought along when it moved to the group, and the moves that the group refused |
 | `character_currency_ledger` | Append-only record of every currency change with source kind, source id, item operation, signed delta, and balance after |
 | `character_appearances` | One row per character with its body model, its look choices, and whether its headwear is lowered |

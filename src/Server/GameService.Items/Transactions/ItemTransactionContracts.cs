@@ -375,6 +375,14 @@ internal static partial class ItemOperationKinds
     public const string LootAllCorpseItems = "loot_all_corpse_items";
 }
 
+// The kinds in the item journal that are no commands: the move of a character to another Shard Group
+// writes them, with the id of the move as the operation id.
+internal static class ItemTransferKinds
+{
+    public const string Out = "transfer_out";
+    public const string In = "transfer_in";
+}
+
 internal static class ItemOperationIds
 {
     // Player-chosen ids must be random version 4 UUIDs. Every derived system id is a

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Placement.Integration;
@@ -51,6 +52,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddSingleton<ISimulationSessionAuthority, SimulationSessionAuthority>();
         services.AddSingleton<ISimulationWorkerAuthority, SimulationWorkerAuthority>();
         services.AddSingleton<ISimulationPresence, SimulationPresence>();
+        services.AddSingleton<ICharacterPresence, CharacterPresence>();
         services.AddSingleton<DevelopmentSimulationBotAuthority>();
         services.AddSingleton<SimulationTopologySeeder>();
         services.AddSingleton<IDatabaseSeeder>(provider => provider.GetRequiredService<SimulationTopologySeeder>());

@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement;
@@ -79,6 +81,67 @@ public sealed class ItemApiIntegrationTests
         Assert.Equal("invalid_session_token", await ReadProblemCodeAsync(unauthenticated));
 
         await EconomyAudit.AssertCleanAsync(context);
+    }
+
+    // The client knew the character's items from before it moved away, and from before it came back.
+    [PostgresIntegrationFact]
+    public async Task RequestsFromBeforeAMoveChangeNothing()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var other = await context.RegisterPlayerAsync("moved-api@example.com", "moved_api_player", "Moved Api Hero");
+        var characterId = player.Character.Id;
+        var state = await LoadStateAsync(context, characterId);
+        var potion = await new ItemScenarioWorld(context).GrantAsync(
+            characterId, "fixture.potion", 1, state.PermanentInventoryContainerId, 0);
+        state = await LoadStateAsync(context, characterId);
+        var path = $"/api/characters/{characterId}/item-operations/relocate";
+        await using var host = await ItemApiTestHost.StartAsync(context);
+
+        var moves = context.Services.GetRequiredService<IGroupMoves>();
+        var sealing = await moves.SealAsync(
+            new SealOrder(Guid.NewGuid(), characterId, 1, "group-2"), CancellationToken.None);
+        Assert.Null(sealing.Refusal);
+        Assert.Equal((HttpStatusCode.Conflict, "character_moved"), await RelocateAsync(player));
+        foreach (var read in new[] { "item-state", "bank", "recovery" })
+        {
+            Assert.Equal((HttpStatusCode.Conflict, "character_moved"), await ReadAsync(player, read));
+            Assert.Equal(HttpStatusCode.NotFound, (await ReadAsync(other, read)).Status);
+        }
+
+        // Whose character it was is nobody else's business.
+        Assert.Equal((HttpStatusCode.NotFound, "item_not_owned"), await RelocateAsync(other));
+
+        var arrival = await moves.UnpackAsync(
+            new CharacterArrival(
+                Guid.NewGuid(), characterId, player.Registration.AccountId, player.Character.Name,
+                player.Character.Name.ToUpperInvariant(), 3, sealing.Package!),
+            CancellationToken.None);
+        Assert.Null(arrival.Refusal);
+        Assert.Equal((HttpStatusCode.Conflict, "item_state_conflict"), await RelocateAsync(player));
+        Assert.Equal(HttpStatusCode.OK, (await ReadAsync(player, "bank")).Status);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync($"select container_slot_index from item_instances where id = '{potion}';"));
+
+        async Task<(HttpStatusCode Status, string? Code)> RelocateAsync(IntegrationPlayer sender)
+        {
+            Authorize(sender);
+            using var response = await host.Client.PostAsJsonAsync(path, new RelocateAccountItemRequest(
+                Guid.NewGuid(), state.Revision, potion, 1, state.PermanentInventoryContainerId, 1));
+            return (response.StatusCode, response.IsSuccessStatusCode ? null : await ReadProblemCodeAsync(response));
+        }
+
+        async Task<(HttpStatusCode Status, string? Code)> ReadAsync(IntegrationPlayer sender, string what)
+        {
+            Authorize(sender);
+            using var response = await host.Client.GetAsync($"/api/characters/{characterId}/{what}");
+            return (response.StatusCode, response.IsSuccessStatusCode ? null : await ReadProblemCodeAsync(response));
+        }
+
+        void Authorize(IntegrationPlayer sender)
+        {
+            host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Bearer", sender.Registration.SessionToken);
+        }
     }
 
     [PostgresIntegrationFact]

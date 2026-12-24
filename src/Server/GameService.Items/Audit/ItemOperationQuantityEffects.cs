@@ -33,17 +33,19 @@ internal static class ItemOperationQuantityEffects
         ItemOperationKinds.LootAllCorpseItems
     ];
 
-    // Grants and Mob loot create items and never take any.
+    // Grants and Mob loot create items and never take any. A character that moves in brings its own.
     public static IReadOnlyList<string> Creating { get; } =
     [
         ItemOperationKinds.Grant,
         ItemOperationKinds.CreatePersistentMobCorpse,
         ItemOperationKinds.GrantMobLoot,
-        ItemOperationKinds.GrantMobLootAll
+        ItemOperationKinds.GrantMobLootAll,
+        ItemTransferKinds.In
     ];
 
     // Destruction, consumption, and expiry take items and never create any. A death moves its
-    // items and spends the arrows that were shot but not yet committed.
+    // items and spends the arrows that were shot but not yet committed. A character that moves to
+    // another Shard Group takes its items along.
     public static IReadOnlyList<string> Removing { get; } =
     [
         ItemOperationKinds.Destroy,
@@ -52,6 +54,7 @@ internal static class ItemOperationQuantityEffects
         ItemOperationKinds.ConsumeCarriedItem,
         ItemOperationKinds.ExpireCorpse,
         ItemOperationKinds.ExpireRecoveryDelivery,
-        ItemOperationKinds.ProcessPlayerDeath
+        ItemOperationKinds.ProcessPlayerDeath,
+        ItemTransferKinds.Out
     ];
 }

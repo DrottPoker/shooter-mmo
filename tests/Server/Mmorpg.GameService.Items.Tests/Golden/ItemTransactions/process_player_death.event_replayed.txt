@@ -8,7 +8,7 @@ trace:
   -- round trip
   c1 sql select pg_advisory_xact_lock($1, $2)
   -- round trip
-  c1 sql select account_id from characters where id = $1 and deleted_at is null for no key update
+  c1 sql select account_id from characters where id = $1 and deleted_at is null and moved_away_at is null for no key update
   -- round trip
   c1 sql select state.character_id as "CharacterId", state.revision as "Revision", state.carried_weight as "CarriedWeight", state.base_carry_capacity as "BaseCarryCapacity", state.carry_capacity as "CarryCapacity", state.permanent_inventory_container_id as "PermanentInventoryContainerId", state.bank_container_id as "BankContainerId", state.recovery_storage_container_id as "RecoveryStorageContainerId" from character_item_states state where state.character_id = $1 for update of state
   -- round trip

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "b6ec4ea50bd7ab0c90509da9e38185be54ec107d005417c051d52c80681027cd",
+  "revision": "3cd0ff18908d40c9cd95499506d972ea95c63f30e550acab5f0ee21ab195e79d",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -173,12 +173,24 @@
       "text": "This account already has the maximum number of characters."
     },
     {
+      "key": "message/character_move_limit",
+      "text": "This character has changed shards too many times. Try again in a few minutes."
+    },
+    {
+      "key": "message/character_moved",
+      "text": "This character has moved to another shard. Choose it again."
+    },
+    {
       "key": "message/character_name_taken",
       "text": "That character name is already taken."
     },
     {
       "key": "message/character_not_found",
       "text": "The character was not found."
+    },
+    {
+      "key": "message/character_package_rejected",
+      "text": "This character could not move to that shard. It is still where it was. Try another shard."
     },
     {
       "key": "message/client_update_required",
