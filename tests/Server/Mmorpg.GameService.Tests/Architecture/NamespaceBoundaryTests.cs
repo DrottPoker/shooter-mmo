@@ -30,7 +30,7 @@ public sealed partial class NamespaceBoundaryTests
         var violations = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in GameServiceSourceMap.LoadSourceFiles())
         {
-            if (string.Equals(file.Module, GameServiceSourceMap.Host, StringComparison.Ordinal))
+            if (file.Module is GameServiceSourceMap.Host or GameServiceSourceMap.DirectoryHost)
             {
                 continue;
             }
@@ -67,6 +67,25 @@ public sealed partial class NamespaceBoundaryTests
             violations.Count == 0,
             "A module may only reference lower modules' Contracts namespaces and Platform:"
             + Environment.NewLine + string.Join(Environment.NewLine, violations));
+    }
+
+    // It composes the directory and Platform, and the compiler keeps it off everything internal.
+    [Fact]
+    public void TheHostOfTheDirectoryNamesNothingOfTheGroup()
+    {
+        var files = GameServiceSourceMap.LoadSourceFiles()
+            .Where(file => file.Module == GameServiceSourceMap.DirectoryHost)
+            .ToArray();
+        var violations = files
+            .SelectMany(file => NamespaceReferencePattern().Matches(file.Text)
+                .Select(match => match.Groups["namespace"].Value)
+                .Where(name => ModuleOfNamespace(name)
+                    is not (GameServiceSourceMap.Platform or GameServiceSourceMap.Accounts))
+                .Select(name => $"{file.RelativePath} -> {name}"))
+            .ToArray();
+
+        Assert.NotEmpty(files);
+        Assert.Empty(violations);
     }
 
     private static string? ModuleOfNamespace(string value)

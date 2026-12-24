@@ -7,19 +7,19 @@ using Mmorpg.Server.Common.Networking;
 namespace Mmorpg.GameService.Accounts.Calls;
 
 // Why a call has no answer that counts. Code is the one that the other side gave, if it gave any.
-internal sealed record CallFailure(string Message, string? Code = null, Exception? Cause = null);
+public sealed record CallFailure(string Message, string? Code = null, Exception? Cause = null);
 
 // The calling end of the calls. Whatever goes wrong, a lost connection, a timeout, a refusal, or an
 // answer that cannot be read, means the same to the caller: nobody knows whether the other side did
 // what it was asked. The exception that says so is the caller's own, because each side has one.
-internal sealed class ServiceCaller(
+public sealed class ServiceCaller(
     HttpClient http,
     string groupId,
     string secret,
     Func<CallFailure, Exception> unavailable,
     ILogger<ServiceCaller> logger)
 {
-    public async Task<TAnswer> CallAsync<TRequest, TAnswer>(
+    internal async Task<TAnswer> CallAsync<TRequest, TAnswer>(
         ServiceCall<TRequest, TAnswer> call,
         TRequest body,
         CancellationToken cancellationToken)

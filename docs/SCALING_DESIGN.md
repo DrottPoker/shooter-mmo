@@ -479,7 +479,7 @@ over in the other region.
   taken.
 
 [The Opening Check](GAME_SERVICE_MODULES.md#the-opening-check) describes how it is
-built. Step 5 adds the command that runs it.
+built, and how to restore each database.
 
 Packages are kept at least as long as backups reach back, and the end records of
 items at least as long as the packages. [Item

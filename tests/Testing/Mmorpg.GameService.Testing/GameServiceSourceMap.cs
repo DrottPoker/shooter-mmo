@@ -16,9 +16,12 @@ internal static class GameServiceSourceMap
     public const string Content = "Content";
     public const string Host = "Host";
 
+    // The host of the directory alone, which sees nothing of the group.
+    public const string DirectoryHost = "DirectoryHost";
+
     // Lower modules come first. A module may only depend on modules before it.
     public static IReadOnlyList<string> DependencyOrder { get; } =
-        [Platform, Accounts, Characters, Placement, Items, Quests, Economy, Content, Host];
+        [Platform, Accounts, Characters, Placement, Items, Quests, Economy, Content, Host, DirectoryHost];
 
     // Ordered by specificity: the first matching prefix decides the module.
     private static readonly (string Prefix, string Module)[] PathRules =
@@ -33,16 +36,18 @@ internal static class GameServiceSourceMap
         ("GameService.Quests/", Quests),
         ("GameService.Economy/", Economy),
         ("GameService.Content/", Content),
-        ("GameService/", Host)
+        ("GameService/", Host),
+        ("DirectoryService/", DirectoryHost)
     ];
 
     public static string ServerRoot { get; } = Path.Combine(RepositoryPaths.Root, "src", "Server");
 
-    // The host project and every GameService module project next to it.
+    // Both host projects and every GameService module project next to them.
     public static IReadOnlyList<SourceFile> LoadSourceFiles()
     {
         return Directory
             .EnumerateDirectories(ServerRoot, "GameService*")
+            .Append(Path.Combine(ServerRoot, "DirectoryService"))
             .SelectMany(directory => Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             .Select(path => Path.GetRelativePath(ServerRoot, path).Replace('\\', '/'))
             .Where(path => !path.Contains("/bin/", StringComparison.Ordinal)

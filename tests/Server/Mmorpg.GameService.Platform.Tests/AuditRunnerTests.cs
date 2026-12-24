@@ -148,6 +148,24 @@ public sealed class AuditRunnerTests
         Assert.Contains("42P01", logger.Entries[2].Message, StringComparison.Ordinal);
     }
 
+    // A service without checks, such as DirectoryService, has no schedule to speak of.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AServiceWithoutChecksSaysNothingAboutTheAudit(bool enabled)
+    {
+        await using var dataSource = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Database=audit_test;Username=test;Password=test");
+        var logger = new RecordingLogger();
+        using var metrics = new AuditMetrics();
+        using var service = new AuditHostedService(
+            dataSource, [], Options with { Enabled = enabled }, metrics, TimeProvider.System, new DatabaseAheadState(), logger);
+
+        await service.StartAsync(CancellationToken.None);
+        await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Empty(logger.Entries);
+    }
+
     // The checks encode this build's schema and rules, so a database that a newer release migrated
     // is not audited: the run logs why, reads nothing, and counts no run.
     [Fact]

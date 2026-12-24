@@ -52,7 +52,7 @@ internal sealed class SplitGameService : IAsyncDisposable
         "directory",
         connectionString => InitializeSideAsync(connectionString, keepDirectory: true));
 
-    private static readonly PostgresTestTemplate GroupTemplate = new(
+    public static readonly PostgresTestTemplate GroupTemplate = new(
         "shardgroup",
         connectionString => InitializeSideAsync(connectionString, keepDirectory: false));
 

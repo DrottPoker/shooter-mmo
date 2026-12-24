@@ -22,6 +22,12 @@ internal sealed class AuditHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // A service whose modules have no checks has nothing to say about them either.
+        if (checks.Length == 0)
+        {
+            return;
+        }
+
         if (!options.Enabled)
         {
             logger.LogInformation("The economy audit does not run on a schedule; Audit:Enabled turns it on.");

@@ -66,6 +66,7 @@ public sealed class TableLifecycleTests
                 TableClass.AccountState,
                 Reason: "A note leaves when its Shard Group confirmed it, within seconds."),
             ["account_plays"] = TrimmedBy("account_plays"),
+            ["directory_imports"] = new(TableClass.Reference, Reason: "One row, for the game that the directory took in."),
             ["shard_group_contacts"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["shard_group_reports"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["characters"] = CharacterTable,
@@ -166,7 +167,8 @@ public sealed class TableLifecycleTests
     }
 
     // The tables that a migrated database holds, so a table that no test of the source sees, such
-    // as one that a migration creates through dynamic SQL, is classified too.
+    // as one that a migration creates through dynamic SQL, is classified too. DirectorySchemaTests
+    // lists those of the directory's own database.
     [PostgresIntegrationFact]
     public async Task EveryMigratedTableHasAClass()
     {
@@ -183,7 +185,11 @@ public sealed class TableLifecycleTests
             }
         }
 
-        Assert.Equal(migrated, Lifecycles.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            migrated,
+            Lifecycles.Keys
+                .Where(table => TableOwnershipTests.TableOwners[table] != GameServiceSourceMap.DirectoryHost)
+                .Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -67,6 +67,7 @@ public sealed partial class HttpServerOptionsTests
 
         var error = Assert.Single(options.ErrorsOutsideDevelopment(TestService.Identity));
         Assert.Contains("AllowedHosts must name the host names", error, StringComparison.Ordinal);
+        Assert.Contains("such as 'api.example.com';", error, StringComparison.Ordinal);
     }
 
     [Fact]

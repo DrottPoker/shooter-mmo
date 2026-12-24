@@ -13,6 +13,7 @@ internal sealed record OpeningReport(bool IsOpen, IReadOnlyList<string> Problems
 // audit finds nothing more. It may stop anywhere and run again.
 internal sealed class OpeningCheck(
     NpgsqlDataSource dataSource,
+    ShardGroups groups,
     ClosedDatabases databases,
     CharacterCheck characters,
     PlayCheck plays,
@@ -80,12 +81,26 @@ internal sealed class OpeningCheck(
             new OpeningRun(await databases.ReadAsync(cancellationToken), Corrects: false), cancellationToken);
     }
 
+    // A group that this service does not know is never asked, so its characters would look lost. The
+    // whole check waits until the settings name it.
+    //
     // The logins and the items are right only when every character and every play is where it belongs.
     // The login of a play that the directory could not take in yet looks as if nobody used it, and a
     // character that its group could not set aside yet must keep its items, because what it had is
     // compared with what it arrived with. So they wait for the run that finds no such problem.
     private async Task<IReadOnlyList<string>> RunAsync(OpeningRun run, CancellationToken cancellationToken)
     {
+        foreach (var groupId in await FindUnknownGroupsAsync(cancellationToken))
+        {
+            run.Report(
+                $"The directory's database names the Shard Group {groupId}, and the settings of this service do not, so nothing was checked.");
+        }
+
+        if (run.Problems.Count > 0)
+        {
+            return run.Problems;
+        }
+
         try
         {
             await plays.EndInClosedGroupsAsync(run, cancellationToken);
@@ -106,6 +121,28 @@ internal sealed class OpeningCheck(
         }
 
         return run.Problems;
+    }
+
+    private async Task<IReadOnlyList<string>> FindUnknownGroupsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var named = await connection.QueryAsync<string>(new CommandDefinition(
+            """
+            select name from closed_databases where name <> @Directory
+            union
+            select home_group from account_characters where home_group is not null
+            union
+            select from_group from character_moves where ended_at is null and from_group is not null
+            union
+            select to_group from character_moves where ended_at is null
+            union
+            select group_id from account_plays where ended_at is null
+            union
+            select group_id from shard_group_contacts;
+            """,
+            new { ClosedDatabases.Directory },
+            cancellationToken: cancellationToken));
+        return [.. named.Where(groupId => groups.Find(groupId) is null).Order(StringComparer.Ordinal)];
     }
 
     // Every move that began before the databases were closed is visible after this, because its

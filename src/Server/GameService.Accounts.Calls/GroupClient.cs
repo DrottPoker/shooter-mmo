@@ -4,7 +4,7 @@ using Mmorpg.GameService.Platform.Http;
 namespace Mmorpg.GameService.Accounts.Calls;
 
 // A Shard Group in another process, as the directory calls it.
-internal sealed class GroupClient(ServiceCaller caller)
+public sealed class GroupClient(ServiceCaller caller)
     : IGroupPlays, IGroupNotes, IGroupCharacters, IGroupMoves, IGroupItems, IGroupShards
 {
     public static Exception Unavailable(CallFailure failure)

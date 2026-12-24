@@ -31,6 +31,8 @@ internal sealed class SplitServiceHost : IAsyncDisposable
         };
     }
 
+    public Uri Address => client.BaseAddress!;
+
     public static Task<SplitServiceHost> StartGroupAsync(string groupId, IServiceProvider services)
     {
         return StartAsync(
@@ -47,6 +49,12 @@ internal sealed class SplitServiceHost : IAsyncDisposable
             groupIds,
             [typeof(IAccountDirectory), typeof(IAccountLogins), typeof(IDirectoryNotes), typeof(IDirectoryPlays), typeof(IDirectoryShards)],
             endpoints => endpoints.MapDirectoryCalls());
+    }
+
+    // What a call for the group carries, whichever side makes it.
+    public static string SecretOf(string groupId)
+    {
+        return $"the-secret-of-{groupId}-in-the-split-tests";
     }
 
     // The directory's client of the group that this host is.
@@ -92,11 +100,6 @@ internal sealed class SplitServiceHost : IAsyncDisposable
         map(application);
         await application.StartAsync();
         return new SplitServiceHost(application);
-    }
-
-    private static string SecretOf(string groupId)
-    {
-        return $"the-secret-of-{groupId}-in-the-split-tests";
     }
 
     private ServiceCaller CreateCaller(string groupId, Func<CallFailure, Exception> unavailable)

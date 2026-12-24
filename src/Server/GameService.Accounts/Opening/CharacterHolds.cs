@@ -154,6 +154,23 @@ internal sealed class CharacterHolds(NpgsqlDataSource dataSource)
             cancellationToken: cancellationToken)) == 1;
     }
 
+    // Every hold that nobody released, the oldest first. A character that the directory does not know
+    // has the name that its hold keeps free.
+    public async Task<IReadOnlyList<HeldCharacter>> ReadUnreleasedAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<HeldCharacter>(new CommandDefinition(
+            """
+            select hold.character_id as "CharacterId", coalesce(entry.name, hold.normalized_name) as "Name",
+                   hold.reason as "Reason", hold.source_id as "SourceId", hold.details::text as "Details"
+            from character_holds hold
+            left join account_characters entry on entry.id = hold.character_id
+            where hold.released_at is null
+            order by hold.held_at, hold.character_id, hold.source_id;
+            """,
+            cancellationToken: cancellationToken))).ToArray();
+    }
+
     private static async Task<IReadOnlyList<CharacterHold>> FindNewAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,

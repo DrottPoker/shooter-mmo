@@ -10,7 +10,7 @@ namespace Mmorpg.GameService.Accounts.Calls;
 // The secrets that this service accepts, by the id of the Shard Group. The directory has one per
 // group and a group has only its own, so a call that reaches the wrong group is refused there, and
 // one leaked secret names one group. Ids are compared with their case.
-internal sealed class ShardGroupSecrets(IEnumerable<KeyValuePair<string, string>> secrets)
+public sealed class ShardGroupSecrets(IEnumerable<KeyValuePair<string, string>> secrets)
 {
     private readonly Dictionary<string, byte[]> hashes = secrets.ToDictionary(
         entry => entry.Key,

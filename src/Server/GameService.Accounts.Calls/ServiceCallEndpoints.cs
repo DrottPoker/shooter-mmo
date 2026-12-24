@@ -9,7 +9,7 @@ namespace Mmorpg.GameService.Accounts.Calls;
 
 // The answering end of the calls. The routes are for the private network only: the proxy answers
 // 404 for everything below /internal, and each call needs the credentials of a Shard Group.
-internal static class ServiceCallEndpoints
+public static class ServiceCallEndpoints
 {
     // Room for a character's package and for the login list of a full worker. The limit of the
     // public routes is far lower.

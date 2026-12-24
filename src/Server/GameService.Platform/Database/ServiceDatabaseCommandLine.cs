@@ -222,8 +222,10 @@ public static class ServiceDatabaseCommandLine
         }
     }
 
-    internal static string Describe(Exception exception)
+    // What a command says about a failure: the message of the exception and of each of its causes.
+    public static string Describe(Exception exception)
     {
+        ArgumentNullException.ThrowIfNull(exception);
         var messages = new List<string>();
         for (var current = exception; current is not null; current = current.InnerException)
         {

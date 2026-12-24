@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 
 namespace Mmorpg.GameService.Accounts.Calls;
 
-internal static class ServiceCallRegistration
+public static class ServiceCallRegistration
 {
     // Lets this service answer calls that carry one of the secrets.
     public static IServiceCollection AddShardGroupAuthentication(

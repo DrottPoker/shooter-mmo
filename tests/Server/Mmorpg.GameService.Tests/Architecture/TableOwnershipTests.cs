@@ -21,6 +21,7 @@ public sealed partial class TableOwnershipTests
             ["closed_databases"] = GameServiceSourceMap.Accounts,
             ["account_notes"] = GameServiceSourceMap.Accounts,
             ["account_plays"] = GameServiceSourceMap.Accounts,
+            ["directory_imports"] = GameServiceSourceMap.DirectoryHost,
             ["shard_group_contacts"] = GameServiceSourceMap.Accounts,
             ["shard_group_reports"] = GameServiceSourceMap.Accounts,
             ["social_tickets"] = GameServiceSourceMap.Accounts,
@@ -91,11 +92,16 @@ public sealed partial class TableOwnershipTests
             ["character_completed_quests"] = GameServiceSourceMap.Quests
         };
 
+    // Takes the directory's tables over from the database of a game, so it reads the tables of both
+    // sides. GameDatabaseImportTests pin what it does.
+    internal const string ImportFile = "DirectoryService/Database/GameDatabaseImport.cs";
+
     // R4: frozen migration history. Its SQL may touch any table and is pinned by
     // MigrationHistoryTests instead.
     private static readonly IReadOnlySet<string> FrozenFiles = new HashSet<string>(StringComparer.Ordinal)
     {
         "GameService/Database/Migrations/LegacyBaselineMigrations.cs",
+        "DirectoryService/Database/Migrations/DirectoryBaselineMigration.cs",
         "GameService.Items/Persistence/ItemPersistenceFoundationMigration.cs",
         "GameService.Items/Persistence/PlayerCorpsePersistenceMigration.cs",
         "GameService.Items/Persistence/PlayerDeathCarryOverflowMigration.cs",
@@ -148,19 +154,19 @@ public sealed partial class TableOwnershipTests
     }
 
     [Fact]
-    public void FrozenFilesExist()
+    public void ExemptFilesExist()
     {
         var files = GameServiceSourceMap.LoadSourceFiles()
             .Select(file => file.RelativePath)
             .ToHashSet(StringComparer.Ordinal);
 
-        Assert.All(FrozenFiles, file => Assert.Contains(file, files));
+        Assert.All(FrozenFiles.Append(ImportFile), file => Assert.Contains(file, files));
     }
 
     private static HashSet<string> FindForeignAccess()
     {
         return GameServiceSourceMap.LoadSourceFiles()
-            .Where(file => !FrozenFiles.Contains(file.RelativePath))
+            .Where(file => !FrozenFiles.Contains(file.RelativePath) && file.RelativePath != ImportFile)
             .SelectMany(file => TableReferencePattern().Matches(file.Text)
                 .Select(match => match.Groups["table"].Value)
                 .Where(table => TableOwners.TryGetValue(table, out var owner)
@@ -189,6 +195,7 @@ public sealed partial class TableOwnershipTests
         "marked_session",
         "missing_session",
         "noted_account",
+        "pg_attribute",
         "pg_index",
         "pg_stat_activity",
         "recalculated",
