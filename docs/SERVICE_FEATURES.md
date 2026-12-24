@@ -923,8 +923,9 @@ Consumption locks the Shard Group's
 [copy of the account](GAME_SERVICE_MODULES.md#what-a-side-keeps-of-the-other),
 the character, and the character item-state row, checks exact placement binding,
 and creates or rotates the simulation-session token in one transaction. It asks
-nothing about the account session: a new login, a logout, and a revoke use up its
-tickets in the same transaction. A ticket for an account session that is past its
+nothing about the account session: the
+[note](GAME_SERVICE_MODULES.md#notes-to-a-group) of a new login, a logout, or a
+revoke uses up its tickets. A ticket for an account session that is past its
 end returns to the simulation session that still holds it, and answers `401`
 `invalid_ticket` when that one is gone. The session row counts
 the tokens it issued in `session_generation`, 1 when the session is created and
@@ -1020,8 +1021,9 @@ GameService tells the worker about an ended account session, a chat mute, and a
 [block filter](SOCIAL_SYSTEM_DESIGN.md#blocking) with the answer to its next
 registry heartbeat, so within `RegistryHeartbeatSeconds`, 10 by default.
 
-- The transaction that makes the change notes the session in
-  `simulation_session_notes`. The note names no content, only a revision that
+- The Shard Group hears of the change through a
+  [note](GAME_SERVICE_MODULES.md#notes-to-a-group), right after it was made, and
+  notes the session in `simulation_session_notes`. The note names no content, only a revision that
   rises with every change.
 - The answer lists the noted sessions as `sessionChanges`, the oldest first and
   at most 500: `simulationSessionId`, `revision`, `sessionGeneration`, and
@@ -1093,13 +1095,15 @@ body stays in the world its full time, as [Lingering Bodies](#lingering-bodies)
 describes. The clock never ends the account session of a live simulation
 session, as [Account Session Lifetime](#account-session-lifetime) describes:
 
-- A logout, a revoke, and a new login mark the account's unreleased simulation
-  sessions with `account_session_ended_at` in their own transaction instead of
-  releasing them, and consume the account's pending join tickets as before.
-  The mark holds the reason, and every check reads only the mark. No route ends
-  an account session without such a transaction. When one ended all the same,
-  such as by hand in the database, the [session comparison](#session-comparison)
-  marks its session within a minute.
+- A logout, a revoke, and a new login commit with a
+  [note](GAME_SERVICE_MODULES.md#notes-to-a-group) about each login that they
+  ended, which goes to the Shard Group before the request is answered. The group
+  consumes the pending join tickets of that login and marks its unreleased
+  simulation session with `account_session_ended_at` instead of releasing it.
+  The mark holds the reason, and every check reads only the mark. A note that
+  got lost is fetched within 10 seconds. When an account session ended without
+  one, such as by hand in the database, the
+  [session comparison](#session-comparison) marks its session within a minute.
 - The marked session stays live, and its worker hears of the end as a
   [session change](#session-changes) with `accountSessionEnded`:
   `account_session_replaced` when a new login replaced the account session,

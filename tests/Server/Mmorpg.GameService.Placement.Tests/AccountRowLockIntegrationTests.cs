@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Testing;
@@ -19,14 +20,16 @@ public sealed class AccountRowLockIntegrationTests
     private static readonly TimeSpan MustFinishWithin = TimeSpan.FromSeconds(20);
 
     [PostgresIntegrationFact]
-    public Task AnItemOperationInFlightNeverWaitsForALogout() => CheckAsync("logout");
+    public Task AnItemOperationInFlightNeverMeetsALogout() => CheckAsync("logout");
 
     [PostgresIntegrationFact]
-    public Task AnItemOperationInFlightNeverWaitsForALogin() => CheckAsync("login");
+    public Task AnItemOperationInFlightNeverMeetsALogin() => CheckAsync("login");
 
     [PostgresIntegrationFact]
     public Task AnItemOperationInFlightNeverWaitsForAJoin() => CheckAsync("join");
 
+    // A login and a logout have committed in the directory when the group hears of them, so only
+    // the group's note waits for the item operation. A join still holds the account.
     private static async Task CheckAsync(string change)
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
@@ -52,14 +55,28 @@ public sealed class AccountRowLockIntegrationTests
             "login" => LogInAsync(),
             _ => JoinAsync()
         };
-        await HeldRowLock.ReachedAsync(() => HeldRowLock.IsAccountHeldAsync(context, accountId));
+        if (change == "join")
+        {
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsAccountHeldAsync(context, accountId));
+        }
+        else
+        {
+            await HeldRowLock.ReachedAsync(async () => await context.ExecuteScalarIntAsync(
+                $"select count(*) from account_sessions where id = '{player.Registration.SessionId}' and revoked_at is not null;") == 1);
+            Assert.False(await HeldRowLock.IsAccountHeldAsync(context, accountId));
+        }
 
         // The foreign key lock of the log row.
         await itemOperation.ExecuteAsync(
             $"set local lock_timeout = '10s'; select 1 from accounts where id = '{accountId}' for key share;");
-        Assert.False(changing.IsCompleted);
+        Assert.Equal(0, await MarkedAsync());
         await itemOperation.CommitAsync();
         await changing.WaitAsync(MustFinishWithin);
+        await context.Services.GetRequiredService<DirectoryNoteInbox>().CollectAsync(CancellationToken.None);
+        Assert.Equal(change == "join" ? 0 : 1, await MarkedAsync());
+
+        Task<int> MarkedAsync() => context.ExecuteScalarIntAsync(
+            "select count(*) from character_simulation_sessions where account_session_ended_at is not null;");
 
         async Task LogOutAsync()
         {

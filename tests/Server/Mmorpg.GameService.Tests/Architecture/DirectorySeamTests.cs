@@ -38,12 +38,6 @@ public sealed partial class DirectorySeamTests
     private static readonly IReadOnlyDictionary<string, string> SharedTransactions =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["IAccountSessionLifecycleHandler.OnSessionsReplacedAsync"] =
-                "Step 4, notes: a login uses up the tickets and marks the session of the login that it ends.",
-            ["IAccountSessionLifecycleHandler.OnSessionRevokedAsync"] =
-                "Step 4, notes: a logout or a revoke does the same for its own login.",
-            ["IAccountFactsHandler.OnAccountFactsChangedAsync"] =
-                "Step 4, notes: a mute or a block filter reaches the group's copy and the worker.",
             ["IGroupCharacters.CreateAsync"] =
                 "Step 4, the birth record: a new character gets its row, its look and its starting items.",
             ["IDirectoryTransactions.AdmitJoinAsync"] =

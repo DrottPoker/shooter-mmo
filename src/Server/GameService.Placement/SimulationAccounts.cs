@@ -20,28 +20,58 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
                account.blocked_accounts as "BlockedAccounts"
         """;
 
-    // Stores what the directory says now, under the directory's lock of the account. The row stays
-    // locked also when nothing in it changed, which writes nothing.
-    public static void AddStore(PostgresBatch batch, AccountFacts facts)
+    // Facts with a newer revision replace the ones of the copy. The row stays locked also when
+    // nothing is written.
+    private const string StoreNewerSql = """
+        insert into simulation_accounts as stored (
+            account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
+            facts_revision)
+        values (
+            @AccountId, @CreatedAt, @ChatMutedUntil, @ChatMuteReason, @BlockRevision, @BlockedAccounts, @Revision)
+        on conflict (account_id) do update
+        set chat_muted_until = excluded.chat_muted_until,
+            chat_mute_reason = excluded.chat_mute_reason,
+            block_revision = excluded.block_revision,
+            blocked_accounts = excluded.blocked_accounts,
+            facts_revision = excluded.facts_revision,
+            revision = default
+        where stored.facts_revision < excluded.facts_revision
+        """;
+
+    // Stores the facts that a note brought, which may be older than the ones of the copy.
+    public static void AddStoreNewer(PostgresBatch batch, AccountFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(facts);
+        batch.Execute(StoreNewerSql + ";", facts);
+    }
+
+    // Stores the facts that the directory answered to this join. GameService from before the
+    // revisions changes facts without raising theirs, so a join also repairs a copy that differs
+    // at the same revision.
+    public static void AddStoreForJoin(PostgresBatch batch, AccountFacts facts)
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(facts);
         batch.Execute(
-            """
-            insert into simulation_accounts as stored (
-                account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts)
-            values (
-                @AccountId, @CreatedAt, @ChatMutedUntil, @ChatMuteReason, @BlockRevision, @BlockedAccounts)
-            on conflict (account_id) do update
-            set chat_muted_until = excluded.chat_muted_until,
-                chat_mute_reason = excluded.chat_mute_reason,
-                block_revision = excluded.block_revision,
-                blocked_accounts = excluded.blocked_accounts,
-                revision = default
-            where (stored.chat_muted_until, stored.chat_mute_reason, stored.block_revision)
-                is distinct from (excluded.chat_muted_until, excluded.chat_mute_reason, excluded.block_revision);
+            $"""
+            {StoreNewerSql}
+               or (stored.facts_revision = excluded.facts_revision
+                   and (stored.chat_muted_until, stored.chat_mute_reason, stored.block_revision, stored.blocked_accounts)
+                       is distinct from
+                       (excluded.chat_muted_until, excluded.chat_mute_reason, excluded.block_revision, excluded.blocked_accounts));
             """,
             facts);
+    }
+
+    // Why the directory says that a login is over, and null while it says nothing. The caller holds
+    // the account's copy, so a note about the login either came before, and is seen, or waits.
+    public static PostgresBatchResult<string?> AddReadEndedLogin(PostgresBatch batch, Guid accountSessionId)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        return batch.QuerySingleOrDefault<string?>(
+            "select end_reason from simulation_ended_logins where account_session_id = @AccountSessionId;",
+            new { AccountSessionId = accountSessionId });
     }
 
     // Locks the account's copy and reads it as it is once the lock is held. Null when the group has
@@ -84,8 +114,10 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
             $"""
             {sql}
             insert into simulation_accounts (
-                account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts)
-            select account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts
+                account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
+                facts_revision)
+            select account_id, account_created_at, chat_muted_until, chat_mute_reason, block_revision, blocked_accounts,
+                   facts_revision
             from listed
             order by account_id
             on conflict (account_id) do nothing;
@@ -127,6 +159,7 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
                     when listed.block_revision > account.block_revision then listed.blocked_accounts
                     else account.blocked_accounts
                 end,
+                facts_revision = listed.facts_revision,
                 revision = default
             from unchanged
             join listed on listed.account_id = unchanged.account_id
@@ -152,15 +185,16 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
                 group by pair.account_id
             ), listed as materialized (
                 select fact.account_id, fact.account_created_at, fact.chat_muted_until, fact.chat_mute_reason,
-                       fact.block_revision, fact.known_revision,
+                       fact.block_revision, fact.facts_revision, fact.known_revision,
                        case when fact.block_revision > 0
                            then coalesce(blocked.blocked_accounts, array[]::uuid[])
                        end as blocked_accounts
                 from unnest(
                     @AccountIds::uuid[], @CreatedAts::timestamptz[], @ChatMutedUntils::timestamptz[],
-                    @ChatMuteReasons::text[], @BlockRevisions::bigint[], @KnownRevisions::bigint[])
+                    @ChatMuteReasons::text[], @BlockRevisions::bigint[], @FactsRevisions::bigint[],
+                    @KnownRevisions::bigint[])
                     as fact(account_id, account_created_at, chat_muted_until, chat_mute_reason,
-                            block_revision, known_revision)
+                            block_revision, facts_revision, known_revision)
                 left join blocked on blocked.account_id = fact.account_id
             )
             """;
@@ -173,6 +207,7 @@ internal sealed class SimulationAccounts(NpgsqlDataSource dataSource, IAccountDi
             ChatMutedUntils = facts.Select(fact => fact.ChatMutedUntil).ToArray(),
             ChatMuteReasons = facts.Select(fact => fact.ChatMuteReason).ToArray(),
             BlockRevisions = facts.Select(fact => fact.BlockRevision).ToArray(),
+            FactsRevisions = facts.Select(fact => fact.Revision).ToArray(),
             KnownRevisions = knownRevisions ?? new long[facts.Count]
         });
     }

@@ -12,7 +12,7 @@ namespace Mmorpg.GameService.Accounts;
 internal sealed class SessionService(
     NpgsqlDataSource dataSource,
     AccountsModuleOptions options,
-    IAccountSessionLifecycleHandler lifecycleHandler,
+    AccountNotes notes,
     IGroupPlaces places,
     IAccountSessionCache? configuredSessionCache = null,
     RedisAccelerationMetrics? redisMetrics = null,
@@ -61,7 +61,9 @@ internal sealed class SessionService(
         return (sessionId, token, expiresAt);
     }
 
-    public async Task<(Guid SessionId, string Token, DateTime ExpiresAt, int ReplacedSessionCount)>
+    // The caller commits and then sends the notes about the logins that this one ended, without a
+    // connection of its own.
+    public async Task<(Guid SessionId, string Token, DateTime ExpiresAt, int ReplacedSessionCount, IReadOnlyList<PendingNotes> Notes)>
         ReplaceSessionAsync(
             NpgsqlConnection connection,
             NpgsqlTransaction transaction,
@@ -109,10 +111,11 @@ internal sealed class SessionService(
             set revoked_at = now(),
                 revocation_reason = @RevocationReason
             where account_id = @AccountId
-              and revoked_at is null;
+              and revoked_at is null
+            returning id;
             """;
 
-        var replacedSessionCount = await connection.ExecuteAsync(new CommandDefinition(
+        var replaced = (await connection.QueryAsync<Guid>(new CommandDefinition(
             revokeSessionsSql,
             new
             {
@@ -120,13 +123,16 @@ internal sealed class SessionService(
                 RevocationReason = AccountSessionRevocationReason.SessionReplaced
             },
             transaction,
-            cancellationToken: cancellationToken));
+            cancellationToken: cancellationToken))).AsList();
 
         var scope = new PostgresTransactionScope(connection, transaction);
-        await lifecycleHandler.OnSessionsReplacedAsync(
-            scope,
-            new AccountSessionsReplaced(accountId),
-            cancellationToken);
+        var pendingNotes = replaced.Count == 0
+            ? []
+            : await notes.AddAsync(
+                scope,
+                accountId,
+                replaced.Select(id => new EndedLogin(id, AccountSessionRevocationReason.SessionReplaced)).ToArray(),
+                cancellationToken);
 
         var session = await CreateSessionAsync(
             connection,
@@ -140,7 +146,8 @@ internal sealed class SessionService(
             session.SessionId,
             session.Token,
             session.ExpiresAt,
-            replacedSessionCount);
+            replaced.Count,
+            pendingNotes);
     }
 
     public async Task<AuthenticatedAccount?> AuthenticateTokenAsync(
@@ -287,22 +294,39 @@ internal sealed class SessionService(
         }
 
         // The tombstones go to Redis inside the transaction, so the slot that bounds how many
-        // callers may be in that section is taken before the connection, as a login takes it.
-        using var revocationSlot = revocationBulkhead is null
+        // callers may be in that section is taken before the connection, as a login takes it. It is
+        // given back before the wait for the group.
+        ServiceResult<bool> result;
+        IReadOnlyList<PendingNotes> pendingNotes;
+        using (var revocationSlot = revocationBulkhead is null
             ? null
-            : await revocationBulkhead.TryEnterAsync(cancellationToken);
-        if (revocationBulkhead is not null && revocationSlot is null)
+            : await revocationBulkhead.TryEnterAsync(cancellationToken))
         {
-            return ServiceResult<bool>.ServiceUnavailable(
-                AccountService.AuthBusyCode,
-                "Too many logins and logouts are being processed. Try again after the Retry-After interval.",
-                SessionRevocationBulkhead.RetryAfter);
+            if (revocationBulkhead is not null && revocationSlot is null)
+            {
+                return ServiceResult<bool>.ServiceUnavailable(
+                    AccountService.AuthBusyCode,
+                    "Too many logins and logouts are being processed. Try again after the Retry-After interval.",
+                    SessionRevocationBulkhead.RetryAfter);
+            }
+
+            (result, pendingNotes) = await RevokeAndNoteAsync(accountId, sessionId, revocationReason, cancellationToken);
         }
 
+        await notes.SendAsync(pendingNotes);
+        return result;
+    }
+
+    private async Task<(ServiceResult<bool> Result, IReadOnlyList<PendingNotes> Notes)> RevokeAndNoteAsync(
+        Guid accountId,
+        Guid sessionId,
+        string revocationReason,
+        CancellationToken cancellationToken)
+    {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        // Lock the account first, in the same order as a login and the issue of a join ticket.
+        // Lock the account first, in the same order as a login and a join.
         await connection.ExecuteAsync(new CommandDefinition(
             AccountLocks.LockSql,
             new { AccountId = accountId },
@@ -337,9 +361,9 @@ internal sealed class SessionService(
             if (!revocationPrepared)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return ServiceResult<bool>.ServiceUnavailable(
+                return (ServiceResult<bool>.ServiceUnavailable(
                     "session_cache_invalidation_unavailable",
-                    "The session could not be revoked safely because the distributed session cache is unavailable.");
+                    "The session could not be revoked safely because the distributed session cache is unavailable."), []);
             }
         }
 
@@ -365,18 +389,19 @@ internal sealed class SessionService(
             // Another account's session id must not release its leases or tickets.
             // Report success so the response does not reveal foreign session ids.
             await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<bool>.Ok(true);
+            return (ServiceResult<bool>.Ok(true), []);
         }
 
         var scope = new PostgresTransactionScope(connection, transaction);
-        await lifecycleHandler.OnSessionRevokedAsync(
+        var pendingNotes = await notes.AddAsync(
             scope,
-            new AccountSessionRevoked(accountId, sessionId, revocationReason),
+            accountId,
+            [new EndedLogin(sessionId, revocationReason)],
             cancellationToken);
         await SocialAccountChanges.NoteAsync(scope, [accountId], cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
-        return ServiceResult<bool>.Ok(true);
+        return (ServiceResult<bool>.Ok(true), pendingNotes);
     }
 
     public ValueTask TryCacheSessionAsync(

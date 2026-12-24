@@ -18,9 +18,13 @@ public sealed class DirectoryUpgradeIntegrationTests
     private const string RuntimeId = "integration-worker-runtime";
     private const string ShardId = "local-shard-1";
 
-    // What the migrations of the release did, undone, so the rows are as GameService from
+    // What the migrations from that release on did, undone, so the rows are as GameService from
     // before it wrote them.
     private const string UndoRelease = """
+        drop table account_notes;
+        alter table accounts drop column facts_revision;
+        drop sequence account_facts_revisions;
+        drop table simulation_ended_logins;
         drop trigger use_up_ticket_of_ended_login on simulation_join_tickets;
         drop function use_up_ticket_of_ended_login();
         drop trigger use_up_tickets_with_login on account_sessions;
@@ -244,7 +248,7 @@ public sealed class DirectoryUpgradeIntegrationTests
     {
         return SocialEndpoints.Project(
             new BlockFilter(account, 1, [blocked]),
-            context.Services.GetRequiredService<IAccountFactsHandler>(),
+            context.Services.GetRequiredService<AccountNotes>(),
             context.DataSource,
             CancellationToken.None);
     }

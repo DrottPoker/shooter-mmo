@@ -48,11 +48,13 @@ public sealed class ForeignKeyIndexTests
     private static readonly string[] IdsWithoutKey =
     [
         "character_currency_ledger(item_operation_id)",
+        "account_notes(account_session_id)",
         "character_simulation_sessions(account_id)",
         "character_simulation_sessions(account_session_id)",
         "characters(account_id)",
         "item_operations(actor_account_id)",
         "simulation_accounts(account_id)",
+        "simulation_ended_logins(account_id)",
         "simulation_join_tickets(account_id)",
         "simulation_join_tickets(account_session_id)",
         "item_destructions(source_operation_id)",

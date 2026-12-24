@@ -285,8 +285,8 @@ to be measured in [step 4](#delivery-steps).
 
 ## Logins And Sessions
 
-A login must end the old login everywhere. Today one database transaction does
-that. With groups it takes two:
+A login must end the old login everywhere. One database transaction cannot do
+that for two databases, so it takes two:
 
 1. The login commits in the directory, together with a [note](#notes-to-a-group)
    for every group with a play of the account that has not ended. The note names
@@ -315,6 +315,9 @@ never builds it itself. All groups can stand behind one public name, with the
 group in the path.
 
 ### Notes To A Group
+
+**Implemented**, as [Notes To A Group](GAME_SERVICE_MODULES.md#notes-to-a-group)
+describes in detail.
 
 A note tells a group about something that changed for an account that plays
 there: an ended login, a mute or a block filter. It commits with the change,
@@ -391,10 +394,9 @@ the same database, and the two meet only in a project of interfaces.
 - **A group keeps what it must know of an account**, its age, mute and block
   filter, from the join on. A ticket consume, a lease renewal and an item
   operation ask nothing of the directory.
-- **Six calls still share a transaction.** They are a login that ends the old
-  one, a logout, a changed mute or filter, a new character, the check of a join,
-  and the note for SocialService. Step 4 replaces them with notes, plays and the
-  birth record. A guard test holds the list with the step that removes each.
+- **Three calls still share a transaction.** They are a new character, the check
+  of a join, and the note for SocialService. Step 4 replaces them with plays and
+  the birth record. A guard test holds the list with the step that removes each.
 - **Three database triggers cross as well**, only for the version before, so
   that the two can run side by side. A later release drops them, step 5 at the
   latest.

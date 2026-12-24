@@ -31,30 +31,33 @@ public static class ChatCommandLine
         const string sql = """
             update accounts
             set chat_muted_until = case when @Minutes > 0 then now() + make_interval(mins => @Minutes) end,
-                chat_mute_reason = @Reason
+                chat_mute_reason = @Reason,
+                facts_revision = nextval('account_facts_revisions')
             where id = @AccountId;
             """;
-        await using var connection = await services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
-        if (await connection.ExecuteAsync(
-            sql,
-            new { AccountId = accountId, Minutes = minutes, Reason = mute ? args[3] : null },
-            transaction) != 1)
+        var notes = services.GetRequiredService<AccountNotes>();
+        IReadOnlyList<PendingNotes> pendingNotes;
+        await using (var connection = await services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync())
+        await using (var transaction = await connection.BeginTransactionAsync())
         {
-            await Console.Error.WriteLineAsync("Account not found.");
-            return 1;
+            if (await connection.ExecuteAsync(
+                sql,
+                new { AccountId = accountId, Minutes = minutes, Reason = mute ? args[3] : null },
+                transaction) != 1)
+            {
+                await Console.Error.WriteLineAsync("Account not found.");
+                return 1;
+            }
+
+            // The worker of the account's session and SocialService both refuse a muted player's
+            // messages. The update locked the account, as a login does.
+            var scope = new PostgresTransactionScope(connection, transaction);
+            pendingNotes = await notes.AddAsync(scope, accountId, [], CancellationToken.None);
+            await SocialAccountChanges.NoteAsync(scope, [accountId], CancellationToken.None);
+            await transaction.CommitAsync();
         }
 
-        // The worker of the account's session and SocialService both refuse a muted player's
-        // messages. The update locked the account, as a login does.
-        var scope = new PostgresTransactionScope(connection, transaction);
-        await AccountFactsSql.AnnounceAsync(
-            scope,
-            accountId,
-            services.GetRequiredService<IAccountFactsHandler>(),
-            CancellationToken.None);
-        await SocialAccountChanges.NoteAsync(scope, [accountId], CancellationToken.None);
-        await transaction.CommitAsync();
+        await notes.SendAsync(pendingNotes);
         await Console.Out.WriteLineAsync(mute ? "Chat mute set." : "Chat mute lifted.");
         return 0;
     }

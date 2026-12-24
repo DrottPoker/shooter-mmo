@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
@@ -185,6 +186,8 @@ public sealed class LoginDuringJoinIntegrationTests
                 }
             })).WaitAsync(MustFinishWithin);
 
+            // A note that met a join for longer than it waits comes again within seconds.
+            await context.Services.GetRequiredService<DirectoryNoteInbox>().CollectAsync(CancellationToken.None);
             Assert.Equal(1, await context.ExecuteScalarIntAsync(
                 $"select count(*) from account_sessions where account_id = '{player.Registration.AccountId}' and revoked_at is null;"));
             Assert.True(await SessionsAsync(context, "released_at is null") <= 1);

@@ -16,8 +16,7 @@ public sealed class ModuleCompositionTests
 {
     private static readonly (Type Spi, string ImplementingModule)[] Spis =
     [
-        (typeof(IAccountSessionLifecycleHandler), "Mmorpg.GameService.Placement"),
-        (typeof(IAccountFactsHandler), "Mmorpg.GameService.Placement"),
+        (typeof(IGroupNotes), "Mmorpg.GameService.Placement"),
         (typeof(IGroupPlaces), "Mmorpg.GameService.Placement"),
         (typeof(IGroupCharacters), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterLifecycleHandler), "Mmorpg.GameService.Items"),
@@ -79,12 +78,12 @@ public sealed class ModuleCompositionTests
     {
         var services = ComposeProductionServices();
         services.Add(services.Single(descriptor =>
-            descriptor.ServiceType == typeof(IAccountSessionLifecycleHandler)));
+            descriptor.ServiceType == typeof(IGroupNotes)));
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => GameServiceComposition.ValidateSpis(services));
 
-        Assert.Contains(nameof(IAccountSessionLifecycleHandler), exception.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(IGroupNotes), exception.Message, StringComparison.Ordinal);
     }
 
     private static IServiceCollection ComposeProductionServices()

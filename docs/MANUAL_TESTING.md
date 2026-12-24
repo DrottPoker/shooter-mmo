@@ -7006,11 +7006,12 @@ read what the two sides hold of each other with these queries, as
 ```text
 select count(*) as characters_without_their_entry from characters c left join account_characters e on e.id = c.id and e.account_id = c.account_id and e.name = c.name and e.deleted_at is not distinct from c.deleted_at where e.id is null;
 select count(*) as players_without_their_copy from character_simulation_sessions s join accounts a on a.id = s.account_id left join simulation_accounts k on k.account_id = a.id and k.chat_muted_until is not distinct from a.chat_muted_until where s.released_at is null and k.account_id is null;
+select count(*) as notes_that_no_group_confirmed from account_notes where noted_at < now() - interval '1 minute';
 select count(*) as unmarked_sessions_of_ended_logins from character_simulation_sessions s join account_sessions l on l.id = s.account_session_id where s.released_at is null and l.revoked_at is not null and s.account_session_ended_at is null;
 ```
 
 Expected result: each count is `0`. Right after an update that replaced one
-process at a time, the second and the third can be above `0` for up to a minute,
+process at a time, the second and the last can be above `0` for up to a minute,
 until the next [session comparison](SERVICE_FEATURES.md#session-comparison).
 
 Then create a character and try its name again, in other letters such as

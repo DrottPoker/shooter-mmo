@@ -28,9 +28,10 @@ internal static class GameServiceComposition
     // implementation, because a missing one would silently skip required work.
     private static readonly Type[] SingleImplementationSpis =
     [
-        typeof(IAccountSessionLifecycleHandler),
-        typeof(IAccountFactsHandler),
+        typeof(ShardGroups),
+        typeof(IGroupNotes),
         typeof(IAccountDirectory),
+        typeof(IDirectoryNotes),
         typeof(IDirectoryTransactions),
         typeof(IGroupCharacters),
         typeof(IGroupPlaces),
@@ -85,6 +86,10 @@ internal static class GameServiceComposition
             module.AddServices(services);
         }
 
+        // The directory and the one Shard Group run in this process, so what the directory asks of
+        // the group is a call of a method.
+        services.AddSingleton(provider => new ShardGroups(
+            [new ShardGroup(configuration.Placement.ShardGroupId, provider.GetRequiredService<IGroupNotes>())]));
         ValidateSpis(services);
         return services;
     }

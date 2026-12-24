@@ -1,6 +1,5 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.GameService.Platform.Database;
 using Npgsql;
 
 namespace Mmorpg.GameService.Accounts;
@@ -15,7 +14,8 @@ internal static class AccountFactsSql
                account.chat_muted_until as "ChatMutedUntil",
                account.chat_mute_reason as "ChatMuteReason",
                coalesce(filter.revision, 0) as "BlockRevision",
-               filter.blocked as "BlockedAccounts"
+               filter.blocked as "BlockedAccounts",
+               account.facts_revision as "Revision"
         """;
 
     public const string From = """
@@ -43,16 +43,10 @@ internal static class AccountFactsSql
         return rows.Select(row => row.ToFacts()).ToArray();
     }
 
-    // Reads the facts that the caller's transaction just changed and hands them to the group.
-    public static async Task AnnounceAsync(
-        PostgresTransactionScope scope,
-        Guid accountId,
-        IAccountFactsHandler factsHandler,
-        CancellationToken cancellationToken)
-    {
-        var facts = await ReadAsync(scope.Connection, scope.Transaction, [accountId], cancellationToken);
-        await factsHandler.OnAccountFactsChangedAsync(scope, facts.Single(), cancellationToken);
-    }
+    // Gives the facts of an account that the caller's transaction changes their next revision. The
+    // caller holds the account's lock, so the revisions of one account follow its changes.
+    public const string AdvanceSql =
+        "update accounts set facts_revision = nextval('account_facts_revisions') where id = @AccountId;";
 }
 
 // Npgsql describes array columns as System.Array, so Dapper sets properties instead of calling the
@@ -71,8 +65,11 @@ internal class AccountFactsRow
 
     public Guid[]? BlockedAccounts { get; init; }
 
+    public long Revision { get; init; }
+
     public AccountFacts ToFacts()
     {
-        return new AccountFacts(AccountId, CreatedAt, ChatMutedUntil, ChatMuteReason, BlockRevision, BlockedAccounts);
+        return new AccountFacts(
+            AccountId, CreatedAt, ChatMutedUntil, ChatMuteReason, BlockRevision, BlockedAccounts, Revision);
     }
 }

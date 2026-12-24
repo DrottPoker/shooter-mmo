@@ -279,7 +279,7 @@ public sealed class SimulationAccountIntegrationTests
     {
         return SocialEndpoints.Project(
             new BlockFilter(account, 1, [blocked]),
-            context.Services.GetRequiredService<IAccountFactsHandler>(),
+            context.Services.GetRequiredService<AccountNotes>(),
             context.DataSource,
             CancellationToken.None);
     }
