@@ -1,0 +1,156 @@
+using Dapper;
+using Mmorpg.GameService.Accounts.Contracts;
+using Npgsql;
+
+namespace Mmorpg.GameService.Accounts;
+
+internal sealed class AccountDirectory(
+    NpgsqlDataSource dataSource,
+    AccountsModuleOptions options) : IAccountDirectory
+{
+    public async Task<IReadOnlyList<AccountFacts>> ReadFactsAsync(
+        IReadOnlyCollection<Guid> accountIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accountIds);
+        if (accountIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await AccountFactsSql.ReadAsync(connection, transaction: null, accountIds, cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> ReadUsernamesAsync(
+        IReadOnlyCollection<Guid> accountIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accountIds);
+        if (accountIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<(Guid Id, string Username)>(new CommandDefinition(
+            "select id, username from accounts where id = any(@AccountIds);",
+            new { AccountIds = accountIds.Distinct().ToArray() },
+            cancellationToken: cancellationToken));
+        return rows.ToDictionary(row => row.Id, row => row.Username);
+    }
+
+    public async Task<IReadOnlyList<PlayingLoginAnswer>> ReportPlayingLoginsAsync(
+        IReadOnlyCollection<PlayingLogin> logins,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(logins);
+        if (logins.Count == 0)
+        {
+            return [];
+        }
+
+        // Every statement that locks several account sessions locks them in ascending id order. The
+        // report skips a session that a login or a logout holds: that one is ending, and the next
+        // report sees it. The answer reads every row as it was when the statement began.
+        var sql = $"""
+            with extended_session as materialized (
+                select account_session.id
+                from account_sessions account_session
+                where account_session.id = any(@AccountSessionIds)
+                  and {AccountSessionActivity.ExtendsSql("account_session")}
+                order by account_session.id
+                for no key update of account_session skip locked
+            ), extended as (
+                update account_sessions account_session
+                set expires_at = {AccountSessionActivity.EndSql("account_session")}
+                from extended_session
+                where account_session.id = extended_session.id
+            )
+            select {AccountFactsSql.Columns},
+                   playing.block_revision as "KnownBlockRevision",
+                   playing.account_session_id as "AccountSessionId",
+                   case
+                       when playing.account_session_id is null
+                         or (account_session.id is not null and account_session.revoked_at is null) then null
+                       else coalesce(account_session.revocation_reason, '{AccountSessionRevocationReason.LegacyRevocation}')
+                   end as "EndReason"
+            from unnest(@AccountIds::uuid[], @AccountSessionIds::uuid[], @BlockRevisions::bigint[])
+                as playing(account_id, account_session_id, block_revision)
+            join {AccountFactsSql.From} on account.id = playing.account_id
+            left join account_sessions account_session
+              on account_session.id = playing.account_session_id
+             and account_session.account_id = playing.account_id;
+            """;
+        var reported = logins.ToArray();
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<PlayingLoginRow>(new CommandDefinition(
+            sql,
+            AccountSessionActivity.EndParameters(options, new
+            {
+                AccountIds = reported.Select(login => login.AccountId).ToArray(),
+                AccountSessionIds = reported.Select(login => login.AccountSessionId).ToArray(),
+                BlockRevisions = reported.Select(login => login.KnownBlockRevision).ToArray()
+            }),
+            cancellationToken: cancellationToken));
+        return rows.Select(row => row.ToAnswer()).ToArray();
+    }
+
+    public async Task RegisterCharactersAsync(
+        IReadOnlyCollection<RegisteredCharacter> characters,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(characters);
+        if (characters.Count == 0)
+        {
+            return;
+        }
+
+        var entries = characters.OrderBy(character => character.Id).ToArray();
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            insert into account_characters (
+                id, account_id, name, normalized_name, home_group, home_number, created_at, deleted_at)
+            select registered.id, registered.account_id, registered.name, registered.normalized_name,
+                   @HomeGroup, @HomeNumber, registered.created_at, registered.deleted_at
+            from unnest(
+                @Ids::uuid[], @AccountIds::uuid[], @Names::text[], @NormalizedNames::text[],
+                @CreatedAts::timestamptz[], @DeletedAts::timestamptz[])
+                as registered(id, account_id, name, normalized_name, created_at, deleted_at)
+            order by registered.id
+            on conflict (id) do nothing;
+            """,
+            new
+            {
+                Ids = entries.Select(character => character.Id).ToArray(),
+                AccountIds = entries.Select(character => character.AccountId).ToArray(),
+                Names = entries.Select(character => character.Name).ToArray(),
+                NormalizedNames = entries.Select(character => character.NormalizedName).ToArray(),
+                CreatedAts = entries.Select(character => character.CreatedAt).ToArray(),
+                DeletedAts = entries.Select(character => character.DeletedAt).ToArray(),
+                CharacterHome.HomeGroup,
+                CharacterHome.HomeNumber
+            },
+            cancellationToken: cancellationToken));
+    }
+
+    private sealed class PlayingLoginRow : AccountFactsRow
+    {
+        public long KnownBlockRevision { get; init; }
+
+        public Guid? AccountSessionId { get; init; }
+
+        public string? EndReason { get; init; }
+
+        public PlayingLoginAnswer ToAnswer()
+        {
+            var facts = ToFacts();
+            return new PlayingLoginAnswer(
+                AccountId,
+                AccountSessionId,
+                EndReason,
+                facts.BlockRevision > KnownBlockRevision ? facts : facts with { BlockedAccounts = null });
+        }
+    }
+}

@@ -16,6 +16,7 @@ internal sealed class DevelopmentItemToolService(
     CorpseService corpseService,
     ICharacterWallet characterWallet,
     ICharacterProgression characterProgression,
+    IAccountDirectory directory,
     IHostEnvironment environment)
 {
     private const string ToolName = "development item tool";
@@ -233,13 +234,45 @@ internal sealed class DevelopmentItemToolService(
         DevelopmentItemPackageDocument packages,
         CancellationToken cancellationToken)
     {
+        var (characters, definitions) = await ReadRowsAsync(cancellationToken);
+        var usernames = await directory.ReadUsernamesAsync(
+            characters.Select(row => row.AccountId).ToArray(),
+            cancellationToken);
+        return new DevelopmentItemToolData(
+            characters.Select(row => new DevelopmentItemToolCharacter(
+                row.CharacterId,
+                row.CharacterName,
+                usernames.GetValueOrDefault(row.AccountId, string.Empty),
+                row.IsOnline,
+                row.ItemCount,
+                row.RecoveryDeliveryCount,
+                row.ItemStateRevision,
+                row.CarriedWeight,
+                row.CarryCapacity,
+                row.Currency)).ToArray(),
+            definitions.Select(row => new DevelopmentItemToolDefinition(
+                row.DefinitionId,
+                row.CategoryId,
+                row.MaximumStackSize,
+                row.UnitWeight)).ToArray(),
+            packages.Packages.Select(package => new DevelopmentItemToolPackage(
+                package.Id,
+                package.DisplayName,
+                package.Description,
+                true)).ToArray());
+    }
+
+    // The connection is back in the pool before the directory opens its own.
+    private async Task<(CharacterRow[] Characters, DefinitionRow[] Definitions)> ReadRowsAsync(
+        CancellationToken cancellationToken)
+    {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var characters = (await connection.QueryAsync<CharacterRow>(new CommandDefinition(
             $"""
             select
                 character.id as "CharacterId",
                 character.name as "CharacterName",
-                {AccountsSql.UsernameOf("character.account_id")} as "AccountUsername",
+                character.account_id as "AccountId",
                 {PlacementSql.HasActiveSimulationSession("character.id")} as "IsOnline",
                 {DevelopmentItemSql.OwnedItemCount("character.id")} as "ItemCount",
                 (
@@ -268,29 +301,7 @@ internal sealed class DevelopmentItemToolService(
             order by definition.id;
             """,
             cancellationToken: cancellationToken))).ToArray();
-
-        return new DevelopmentItemToolData(
-            characters.Select(row => new DevelopmentItemToolCharacter(
-                row.CharacterId,
-                row.CharacterName,
-                row.AccountUsername,
-                row.IsOnline,
-                row.ItemCount,
-                row.RecoveryDeliveryCount,
-                row.ItemStateRevision,
-                row.CarriedWeight,
-                row.CarryCapacity,
-                row.Currency)).ToArray(),
-            definitions.Select(row => new DevelopmentItemToolDefinition(
-                row.DefinitionId,
-                row.CategoryId,
-                row.MaximumStackSize,
-                row.UnitWeight)).ToArray(),
-            packages.Packages.Select(package => new DevelopmentItemToolPackage(
-                package.Id,
-                package.DisplayName,
-                package.Description,
-                true)).ToArray());
+        return (characters, definitions);
     }
 
     private async Task<TargetRow> LoadTargetAsync(
@@ -365,7 +376,7 @@ internal sealed class DevelopmentItemToolService(
 
         public string CharacterName { get; set; } = string.Empty;
 
-        public string AccountUsername { get; set; } = string.Empty;
+        public Guid AccountId { get; set; }
 
         public bool IsOnline { get; set; }
 

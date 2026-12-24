@@ -500,6 +500,10 @@ docker @compose run --rm migrate audit
 
 Never replace both at once, and never leave two releases side by side for longer than the update
 takes. Between step 2 and 4 the old process runs on the new schema, and its hourly audit pauses.
+A release can bring its own short differences for that time, which
+[Compatible Migrations](GAME_SERVICE_MODULES.md#compatible-migrations) names. In the one that gave
+the directory its own tables, a chat mute or a block that the old process stores can take up to a
+minute to reach a player in the World.
 A client whose requests move to a process with new texts gets the new content the next time it
 enters the World.
 

@@ -1,4 +1,4 @@
-using Mmorpg.GameService.Characters;
+using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Testing;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Entities;

@@ -1,3 +1,4 @@
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Characters.Persistence;
 using Mmorpg.GameService.Platform.Audit;
@@ -8,8 +9,9 @@ using Mmorpg.Server.Common.Progression;
 
 namespace Mmorpg.GameService.Characters;
 
-// Characters: characters, ownership, character currency with the audit of its ledger, character
-// level and experience, character looks, character ability bars, and every character's saved place and vitals.
+// Characters: the group's part of every character, with its currency and the audit of its ledger,
+// its level and experience, its look, its ability bars, and its saved place and vitals. The
+// directory, which is Accounts, decides whose a character is and its name.
 public sealed class CharactersModule(CharactersModuleOptions options) : IGameServiceModule
 {
     public string Name => "Characters";
@@ -32,6 +34,7 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton(progressionRules);
         services.AddSingleton<CharacterAppearances>();
         services.AddSingleton<ICharacterAppearances>(provider => provider.GetRequiredService<CharacterAppearances>());
+        services.AddSingleton<IDatabaseSeeder, CharacterRegistration>();
         services.AddSingleton<IDatabaseSeeder, CharacterAppearanceVerifier>();
         services.AddSingleton<ICharacterAbilityBars, CharacterAbilityBars>();
         services.AddSingleton<ICharacterActionBars, CharacterActionBars>();
@@ -40,7 +43,7 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<CharacterProgressionMetrics>();
         services.AddSingleton<ICharacterProgression, CharacterProgression>();
         services.AddSingleton<ICharacterSimulationStates, CharacterSimulationStates>();
-        services.AddScoped<CharacterService>();
+        services.AddSingleton<IGroupCharacters, GroupCharacters>();
         foreach (var check in CharactersAudit.Checks)
         {
             services.AddSingleton<IAuditCheck>(check);
@@ -49,6 +52,6 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapCharacterEndpoints();
+        endpoints.MapCharacterAppearanceEndpoints();
     }
 }

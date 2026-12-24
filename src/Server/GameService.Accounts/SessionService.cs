@@ -1,6 +1,7 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Redis;
+using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
@@ -12,7 +13,7 @@ internal sealed class SessionService(
     NpgsqlDataSource dataSource,
     AccountsModuleOptions options,
     IAccountSessionLifecycleHandler lifecycleHandler,
-    IAccountSessionReferences references,
+    IGroupPlaces places,
     IAccountSessionCache? configuredSessionCache = null,
     RedisAccelerationMetrics? redisMetrics = null,
     SessionRevocationBulkhead? revocationBulkhead = null)
@@ -121,8 +122,9 @@ internal sealed class SessionService(
             transaction,
             cancellationToken: cancellationToken));
 
+        var scope = new PostgresTransactionScope(connection, transaction);
         await lifecycleHandler.OnSessionsReplacedAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             new AccountSessionsReplaced(accountId),
             cancellationToken);
 
@@ -132,6 +134,8 @@ internal sealed class SessionService(
             accountId,
             cancellationToken);
 
+        // SocialService hears of the account, too. Its note is the last lock of the transaction.
+        await SocialAccountChanges.NoteAsync(scope, [accountId], cancellationToken);
         return (
             session.SessionId,
             session.Token,
@@ -172,22 +176,23 @@ internal sealed class SessionService(
 
         redisMetrics?.RecordSessionCacheDatabaseFallback();
 
-        // A token that reaches PostgreSQL is activity: the same statement moves the end of an
-        // active session, at most once an hour, and answers with the new end. Whether the session
-        // is active follows AccountsSql's one rule, which reads the row as the statement found it.
+        // A token that reaches PostgreSQL is activity: the same statement moves the end of a
+        // session whose end has not passed, at most once an hour, and answers with the new end.
+        // Whether the session is active reads the row as the statement found it.
         var sql = $"""
             with extended_session as (
                 update account_sessions account_session
                 set expires_at = {AccountSessionActivity.EndSql("account_session")}
                 where @Extend and account_session.token_hash = @TokenHash
-                  and {AccountSessionActivity.ExtendsSql("account_session", references)}
+                  and account_session.expires_at > now()
+                  and {AccountSessionActivity.ExtendsSql("account_session")}
                 returning account_session.expires_at
             )
             select a.id as "AccountId",
                    a.username as "Username",
                    s.id as "SessionId",
                    coalesce((select extended_session.expires_at from extended_session), s.expires_at) as "ExpiresAt",
-                   {AccountsSql.IsActiveSession("s", references.IsHeld)} as "IsActive",
+                   s.expires_at > now() as "Lasts",
                    s.revoked_at as "RevokedAt",
                    s.revocation_reason as "RevocationReason"
             from account_sessions s
@@ -195,12 +200,15 @@ internal sealed class SessionService(
             where s.token_hash = @TokenHash;
             """;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var session = await connection.QuerySingleOrDefaultAsync<AccountSessionAuthenticationRow>(
-            new CommandDefinition(
-                sql,
-                AccountSessionActivity.EndParameters(options, new { TokenHash = tokenHash, Extend = extend }),
-                cancellationToken: cancellationToken));
+        AccountSessionAuthenticationRow? session;
+        await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
+        {
+            session = await connection.QuerySingleOrDefaultAsync<AccountSessionAuthenticationRow>(
+                new CommandDefinition(
+                    sql,
+                    AccountSessionActivity.EndParameters(options, new { TokenHash = tokenHash, Extend = extend }),
+                    cancellationToken: cancellationToken));
+        }
 
         if (session is null)
         {
@@ -217,9 +225,20 @@ internal sealed class SessionService(
                 : AccountSessionAuthenticationResult.Invalid();
         }
 
-        if (!session.IsActive)
+        // Only the group knows whether a character of the session is in the World, which holds the
+        // session past its end, so only a session past its end asks.
+        var expiresAt = session.ExpiresAt;
+        if (!session.Lasts)
         {
-            return AccountSessionAuthenticationResult.Invalid();
+            if ((await places.ReadPlacesAsync([session.SessionId], cancellationToken)).Count == 0)
+            {
+                return AccountSessionAuthenticationResult.Invalid();
+            }
+
+            if (extend)
+            {
+                expiresAt = await ExtendHeldSessionAsync(session.SessionId, cancellationToken) ?? expiresAt;
+            }
         }
 
         await sessionCache.TryStoreAsync(
@@ -228,13 +247,30 @@ internal sealed class SessionService(
                 session.AccountId,
                 session.Username,
                 session.SessionId,
-                session.ExpiresAt),
+                expiresAt),
             cancellationToken);
 
         return AccountSessionAuthenticationResult.Success(new AuthenticatedAccount(
             session.AccountId,
             session.Username,
             session.SessionId));
+    }
+
+    // Moves the end of a session that a character in the World holds. Null when the end stays, as
+    // at its maximum lifetime, or when a logout or a login came first.
+    private async Task<DateTime?> ExtendHeldSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<DateTime?>(new CommandDefinition(
+            $"""
+            update account_sessions account_session
+            set expires_at = {AccountSessionActivity.EndSql("account_session")}
+            where account_session.id = @SessionId
+              and {AccountSessionActivity.ExtendsSql("account_session")}
+            returning account_session.expires_at;
+            """,
+            AccountSessionActivity.EndParameters(options, new { SessionId = sessionId }),
+            cancellationToken: cancellationToken));
     }
 
     public async Task<ServiceResult<bool>> RevokeAsync(
@@ -266,7 +302,7 @@ internal sealed class SessionService(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        // Lock the account first, in the same order as login, join, and ticket consume.
+        // Lock the account first, in the same order as a login and the issue of a join ticket.
         await connection.ExecuteAsync(new CommandDefinition(
             AccountLocks.LockSql,
             new { AccountId = accountId },
@@ -332,10 +368,12 @@ internal sealed class SessionService(
             return ServiceResult<bool>.Ok(true);
         }
 
+        var scope = new PostgresTransactionScope(connection, transaction);
         await lifecycleHandler.OnSessionRevokedAsync(
-            new PostgresTransactionScope(connection, transaction),
+            scope,
             new AccountSessionRevoked(accountId, sessionId, revocationReason),
             cancellationToken);
+        await SocialAccountChanges.NoteAsync(scope, [accountId], cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return ServiceResult<bool>.Ok(true);
@@ -379,7 +417,7 @@ internal sealed class SessionService(
         string Username,
         Guid SessionId,
         DateTime ExpiresAt,
-        bool IsActive,
+        bool Lasts,
         DateTime? RevokedAt,
         string? RevocationReason);
 
@@ -408,8 +446,8 @@ internal sealed record AccountSessionAuthenticationResult(
     {
         return new AccountSessionAuthenticationResult(
             null,
-            "invalid_session_token",
-            "Session token is invalid, revoked, or expired.");
+            AccountSessionErrorCode.InvalidToken,
+            AccountSessionErrorCode.InvalidTokenMessage);
     }
 
     public static AccountSessionAuthenticationResult Replaced()
@@ -417,6 +455,6 @@ internal sealed record AccountSessionAuthenticationResult(
         return new AccountSessionAuthenticationResult(
             null,
             AccountSessionErrorCode.SessionReplaced,
-            "This account logged in from another client.");
+            AccountSessionErrorCode.SessionReplacedMessage);
     }
 }

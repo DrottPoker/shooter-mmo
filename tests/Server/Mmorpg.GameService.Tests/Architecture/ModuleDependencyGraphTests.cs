@@ -2,23 +2,29 @@ using Mmorpg.GameService.Testing;
 
 namespace Mmorpg.GameService.Tests.Architecture;
 
-// The project references enforce Platform <- Accounts <- Characters <- Placement <- Items
-// <- Quests <- Economy <- Content <- host. This pins the compiled graph, so a new edge is a
-// deliberate decision.
+// The project references enforce Platform <- Characters <- Placement <- Items <- Quests <- Economy
+// <- Content <- host, and Accounts beside them: the two sides meet only in Accounts.Contracts. This
+// pins the compiled graph, so a new edge is a deliberate decision.
 public sealed class ModuleDependencyGraphTests
 {
     private static readonly IReadOnlyDictionary<string, string[]> ExpectedReferences =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Mmorpg.GameService.Platform"] = [],
-            ["Mmorpg.GameService.Accounts"] = ["Mmorpg.GameService.Platform"],
+            ["Mmorpg.GameService.Accounts.Contracts"] = ["Mmorpg.GameService.Platform"],
+            ["Mmorpg.GameService.Accounts"] =
+                ["Mmorpg.GameService.Accounts.Contracts", "Mmorpg.GameService.Platform"],
             ["Mmorpg.GameService.Characters"] =
-                ["Mmorpg.GameService.Accounts", "Mmorpg.GameService.Platform"],
+                ["Mmorpg.GameService.Accounts.Contracts", "Mmorpg.GameService.Platform"],
             ["Mmorpg.GameService.Placement"] =
-                ["Mmorpg.GameService.Accounts", "Mmorpg.GameService.Characters", "Mmorpg.GameService.Platform"],
+            [
+                "Mmorpg.GameService.Accounts.Contracts",
+                "Mmorpg.GameService.Characters",
+                "Mmorpg.GameService.Platform"
+            ],
             ["Mmorpg.GameService.Items"] =
             [
-                "Mmorpg.GameService.Accounts",
+                "Mmorpg.GameService.Accounts.Contracts",
                 "Mmorpg.GameService.Characters",
                 "Mmorpg.GameService.Placement",
                 "Mmorpg.GameService.Platform"
@@ -27,7 +33,7 @@ public sealed class ModuleDependencyGraphTests
             // rewards through Characters' wallet.
             ["Mmorpg.GameService.Quests"] =
             [
-                "Mmorpg.GameService.Accounts",
+                "Mmorpg.GameService.Accounts.Contracts",
                 "Mmorpg.GameService.Characters",
                 "Mmorpg.GameService.Items",
                 "Mmorpg.GameService.Placement",
@@ -49,6 +55,7 @@ public sealed class ModuleDependencyGraphTests
             ["Mmorpg.GameService"] =
             [
                 "Mmorpg.GameService.Accounts",
+                "Mmorpg.GameService.Accounts.Contracts",
                 "Mmorpg.GameService.Characters",
                 "Mmorpg.GameService.Content",
                 "Mmorpg.GameService.Economy",

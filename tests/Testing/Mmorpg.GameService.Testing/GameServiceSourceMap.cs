@@ -25,6 +25,7 @@ internal static class GameServiceSourceMap
     [
         ("GameService.Platform/", Platform),
         ("GameService.Accounts/", Accounts),
+        ("GameService.Accounts.Contracts/", Accounts),
         ("GameService.Characters/", Characters),
         ("GameService.Placement/", Placement),
         ("GameService.Items/", Items),

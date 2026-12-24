@@ -50,7 +50,7 @@ remaining reporting work. [Decisions](#decisions) are settled. Values in
 | --- | --- |
 | SimulationWorker | Parties, shared kills, loot allocation, Shard chat, rate limits, delivery filters and recent Shard messages for reports |
 | SocialService | Friends, requests, blocks, presence and privacy, conversations, receipts, private message evidence, invitations between Shards and later guilds |
-| GameService | Account sessions, characters, names, social tickets, Shard placement and join tickets, the Shard block filter copy, moderation cases, chat mutes and durable rewards |
+| GameService | Account sessions, characters, names, social tickets, Shard placement and join tickets, the Shard block filter copy, moderation cases, chat mutes and durable rewards. SocialService talks only to its [directory side](GAME_SERVICE_MODULES.md#the-directory-seam) |
 | Unity client | Party frames, loot choices, chat and speech bubbles, privacy controls, notifications and the report form |
 
 A party is gameplay: it decides who may loot, who gets experience, and who may

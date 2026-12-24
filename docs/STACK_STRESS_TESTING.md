@@ -3309,6 +3309,27 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     and a run started within that time fails to connect; one such run is left out
     here.
 
+    The [directory seam](GAME_SERVICE_MODULES.md#the-directory-seam) costs
+    nothing here. Measured on 2026-12-24 with 4,000 players in 2 Shards for 60
+    seconds in each version. Both versions ran at the same time, with their own
+    containers, in four rounds, because other programs used 4 to 9 processors in
+    the median and up to 20, which then met both alike. The median of the four
+    rounds, with no failed call among 345,000 and a clean audit after every run:
+
+    | Call | p50 before | p50 after | p95 before | p95 after |
+    | --- | ---: | ---: | ---: | ---: |
+    | Item move | 14.6 ms | 14.3 ms | 1,546 ms | 995 ms |
+    | Join ticket | 13.1 ms | 13.4 ms | 1,319 ms | 1,003 ms |
+    | Ticket consume | 13.3 ms | 12.7 ms | 918 ms | 613 ms |
+    | Character creation | 58.4 ms | 58.0 ms | 102 ms | 103 ms |
+    | Session release | 17.6 ms | 20.7 ms | 36 ms | 34 ms |
+
+    GameService used 66 to 87 percent of a processor in both. The high p95 are
+    the slow moments of the busy computer. They differ more between two rounds
+    than between the versions, so they show no gain. Runs in turns with 10,000
+    players gave no answer that evening: a compiler of another project ran
+    during three of the four, and both versions stalled for seconds.
+
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
 [The Client On A Bad Network](LOCAL_DEVELOPMENT.md#the-client-on-a-bad-network).

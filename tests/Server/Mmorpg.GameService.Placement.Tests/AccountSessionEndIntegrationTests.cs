@@ -123,7 +123,7 @@ public sealed class AccountSessionEndIntegrationTests
         var player = await context.RegisterPlayerAsync();
         var other = await context.CharacterService.CreateAsync(
             player.Registration.AccountId,
-            new Mmorpg.GameService.Characters.CreateCharacterRequest("Waiting Hero"),
+            new Mmorpg.GameService.Accounts.CreateCharacterRequest("Waiting Hero"),
             CancellationToken.None);
         Assert.True(other.Succeeded, other.Error?.Message);
         await JoinAsync(context, player.Account, player.Character.Id);
@@ -137,10 +137,9 @@ public sealed class AccountSessionEndIntegrationTests
     }
 
     // Whoever holds only the old account session gets no ticket: its token no longer
-    // authenticates, and a ticket written for it, as a caller past the authentication would get,
-    // is refused when the worker consumes it.
+    // authenticates, and a caller past the authentication is refused with the same answer.
     [PostgresIntegrationFact]
-    public async Task TheOldAccountSessionGetsNoUsableTicket()
+    public async Task TheOldAccountSessionGetsNoTicket()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
@@ -151,11 +150,11 @@ public sealed class AccountSessionEndIntegrationTests
             player.Registration.SessionToken,
             CancellationToken.None));
         var stale = await TicketAsync(context, player.Account, player.Character.Id);
-        Assert.True(stale.Succeeded, stale.Error?.Message);
-        var consumed = await ConsumeAsync(context, stale.Value!);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, consumed.StatusCode);
-        Assert.Equal("invalid_ticket", consumed.Error!.Code);
+        Assert.Equal(StatusCodes.Status401Unauthorized, stale.StatusCode);
+        Assert.Equal("account_session_replaced", stale.Error!.Code);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            $"select count(*) from simulation_join_tickets where account_session_id = '{player.Account.SessionId}' and consumed_at is null;"));
     }
 
     // The clock never ends the account session of a player in the World: past its idle end and its
@@ -201,9 +200,38 @@ public sealed class AccountSessionEndIntegrationTests
             (await context.SessionService.ResolveTokenAsync(player.Registration.SessionToken, CancellationToken.None)).ErrorCode);
         Assert.Equal(end, await AccountSessionEndAsync(context, player.Account.SessionId));
         var ticket = await TicketAsync(context, player.Account, player.Character.Id);
+        Assert.Equal(StatusCodes.Status401Unauthorized, ticket.StatusCode);
+        Assert.Equal("invalid_session_token", ticket.Error!.Code);
+    }
+
+    // Only the session keeps such a login. When it ends between the ticket and its consume, the login
+    // has ended too, so the ticket creates no new session.
+    [PostgresIntegrationFact]
+    public async Task ATicketOfALoginPastItsEndLastsOnlyWithItsSession()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var session = await JoinAsync(context, player.Account, player.Character.Id);
+        await context.ExecuteAsync(
+            $"update account_sessions set expires_at = now() - interval '1 hour' where id = '{player.Account.SessionId}';");
+        var returned = await JoinAsync(context, player.Account, player.Character.Id);
+        Assert.Equal(session.SimulationSessionId, returned.SimulationSessionId);
+        var ticket = await TicketAsync(context, player.Account, player.Character.Id);
         Assert.True(ticket.Succeeded, ticket.Error?.Message);
-        var consumed = await ConsumeAsync(context, ticket.Value!);
+
+        var released = await context.SimulationSessionService.ReleaseAsync(
+            returned.SimulationSessionId,
+            WorkerId,
+            new SimulationSessionReleaseRequest(RuntimeId, returned.SimulationSessionToken),
+            CancellationToken.None);
+        Assert.True(released.Succeeded, released.Error?.Message);
+        var consumed = await context.ShardService.ConsumeJoinTicketAsync(
+            JoinTicketProofs.Consume(ticket.Value!, WorkerId, RuntimeId, ShardId),
+            CancellationToken.None);
+
         Assert.Equal(StatusCodes.Status401Unauthorized, consumed.StatusCode);
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            "select count(*) from character_simulation_sessions where released_at is null;"));
     }
 
     // A marked session whose worker died ends with the worker's lease as any session does, and the
@@ -215,7 +243,7 @@ public sealed class AccountSessionEndIntegrationTests
         var player = await context.RegisterPlayerAsync();
         var other = await context.CharacterService.CreateAsync(
             player.Registration.AccountId,
-            new Mmorpg.GameService.Characters.CreateCharacterRequest("Patient Hero"),
+            new Mmorpg.GameService.Accounts.CreateCharacterRequest("Patient Hero"),
             CancellationToken.None);
         Assert.True(other.Succeeded, other.Error?.Message);
         var session = await JoinAsync(context, player.Account, player.Character.Id);

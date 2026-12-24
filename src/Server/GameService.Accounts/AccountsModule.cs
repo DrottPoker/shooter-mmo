@@ -5,6 +5,7 @@ using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Persistence;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Accounts.Retention;
+using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Modules;
@@ -12,8 +13,10 @@ using Mmorpg.GameService.Platform.Retention;
 
 namespace Mmorpg.GameService.Accounts;
 
-// Accounts: account and worker authentication, policies, login and registration rate
-// limits, the password hashing lane, and Redis session acceleration.
+// Accounts is the directory: accounts and logins with their authentication and rate limits, the
+// password hashing lane, Redis session acceleration, which characters an account has and their
+// unique names, and what SocialService asks about accounts. It holds nothing about play, which
+// docs/GAME_SERVICE_MODULES.md describes under The Directory Seam.
 public sealed class AccountsModule(AccountsModuleOptions options) : IGameServiceModule
 {
     internal const string LoginPolicy = "login";
@@ -34,7 +37,6 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton(options);
         services.AddSingleton(options.RedisAcceleration);
         services.AddSingleton(options.PasswordHashing);
-        services.AddSingleton(options.SimulationWorkerCredentials);
         services.AddSingleton<PasswordHashingMetrics>();
         services.AddSingleton<IPasswordHashAlgorithm, BCryptPasswordHashAlgorithm>();
         services.AddSingleton<PasswordHashingLane>();
@@ -42,19 +44,24 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<IAccountSessionCache, RedisAccountSessionCache>();
         services.AddSingleton<SessionRevocationBulkhead>();
         services.AddSingleton<RedisAuthenticationRateLimiter>();
-        services.AddSingleton<IAccountLocks, AccountLocks>();
-        services.AddSingleton<IAccountSessionActivity, AccountSessionActivity>();
+        services.AddSingleton<IAccountDirectory, AccountDirectory>();
+        services.AddSingleton<IDirectoryTransactions, DirectoryTransactions>();
+        services.AddSingleton(provider => new SocialServiceKey(
+            provider.GetRequiredService<IConfiguration>()[SocialServiceKey.Setting],
+            provider.GetRequiredService<IHostEnvironment>().IsDevelopment(),
+            TimeProvider.System, Directory.GetCurrentDirectory(), AppContext.BaseDirectory));
         services.AddSingleton<IRetentionTask, AccountSessionRetentionTask>();
         services.AddScoped<AccountService>();
         services.AddScoped<SessionService>();
+        services.AddScoped<CharacterService>();
         services.AddHostedService<RedisAccelerationMetricsReporterService>();
         services
             .AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, AccountSessionAuthenticationHandler>(
                 AuthenticationConstants.AccountSessionScheme,
                 _ => { })
-            .AddScheme<AuthenticationSchemeOptions, SimulationWorkerAuthenticationHandler>(
-                AuthenticationConstants.SimulationWorkerScheme,
+            .AddScheme<AuthenticationSchemeOptions, SocialAuthenticationHandler>(
+                SocialAuthenticationHandler.Policy,
                 _ => { });
         services.AddAuthorization(authorizationOptions =>
         {
@@ -63,9 +70,9 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
                 policy.AddAuthenticationSchemes(AuthenticationConstants.AccountSessionScheme);
                 policy.RequireAuthenticatedUser();
             });
-            authorizationOptions.AddPolicy(AuthenticationConstants.SimulationWorkerPolicy, policy =>
+            authorizationOptions.AddPolicy(SocialAuthenticationHandler.Policy, policy =>
             {
-                policy.AddAuthenticationSchemes(AuthenticationConstants.SimulationWorkerScheme);
+                policy.AddAuthenticationSchemes(SocialAuthenticationHandler.Policy);
                 policy.RequireAuthenticatedUser();
             });
         });
@@ -75,6 +82,8 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapAccountEndpoints();
+        endpoints.MapCharacterEndpoints();
+        endpoints.MapSocialEndpoints();
     }
 
     // Runs before the in-process rate limiter so login and registration share one

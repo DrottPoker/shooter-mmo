@@ -1,5 +1,5 @@
 using Dapper;
-using Mmorpg.GameService.Characters;
+using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Testing;

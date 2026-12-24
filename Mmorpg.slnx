@@ -4,6 +4,7 @@
     <Project Path="src/Server/GameService/Mmorpg.GameService.csproj" />
     <Project Path="src/Server/GameService.Platform/Mmorpg.GameService.Platform.csproj" />
     <Project Path="src/Server/GameService.Accounts/Mmorpg.GameService.Accounts.csproj" />
+    <Project Path="src/Server/GameService.Accounts.Contracts/Mmorpg.GameService.Accounts.Contracts.csproj" />
     <Project Path="src/Server/GameService.Characters/Mmorpg.GameService.Characters.csproj" />
     <Project Path="src/Server/GameService.Placement/Mmorpg.GameService.Placement.csproj" />
     <Project Path="src/Server/GameService.Quests/Mmorpg.GameService.Quests.csproj" />

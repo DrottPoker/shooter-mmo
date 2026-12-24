@@ -70,7 +70,7 @@ internal sealed record GameServiceConfiguration(
         return new GameServiceConfiguration(
             core.Platform with { Audit = audit },
             core.Accounts with { RedisAcceleration = redisAcceleration },
-            core.Characters,
+            CharactersModuleOptions.FromConfiguration(configuration),
             core.Placement with
             {
                 Worlds = worlds,
@@ -106,7 +106,7 @@ internal sealed record GameServiceConfiguration(
         if (!isDevelopment)
         {
             errors.AddRange(core.Platform.ErrorsOutsideDevelopment());
-            errors.AddRange(core.Accounts.SimulationWorkerCredentials.ErrorsOutsideDevelopment());
+            errors.AddRange(core.Placement.SimulationWorkerCredentials.ErrorsOutsideDevelopment());
         }
 
         return errors;
@@ -118,7 +118,6 @@ internal sealed record GameServiceConfiguration(
 internal sealed record GameServiceCoreConfiguration(
     PlatformOptions Platform,
     AccountsModuleOptions Accounts,
-    CharactersModuleOptions Characters,
     PlacementModuleOptions Placement)
 {
     public static GameServiceCoreConfiguration FromConfiguration(IConfiguration configuration)
@@ -128,7 +127,6 @@ internal sealed record GameServiceCoreConfiguration(
         var errors = new List<string>();
         var platform = PlatformOptions.Read(configuration, errors);
         var accounts = AccountsModuleOptions.ReadCore(configuration, errors);
-        var characters = CharactersModuleOptions.Read(configuration, errors);
         var placement = PlacementModuleOptions.ReadCore(configuration, errors);
         if (errors.Count > 0)
         {
@@ -137,6 +135,6 @@ internal sealed record GameServiceCoreConfiguration(
                 + string.Join(Environment.NewLine, errors.Select(error => $"- {error}")));
         }
 
-        return new GameServiceCoreConfiguration(platform, accounts, characters, placement);
+        return new GameServiceCoreConfiguration(platform, accounts, placement);
     }
 }

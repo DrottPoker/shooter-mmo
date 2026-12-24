@@ -92,7 +92,7 @@ public sealed class GameServiceEnvironmentRulesTests
         Assert.Equal(TimeSpan.Zero, configuration.Platform.Http.ShutdownDrain);
         Assert.Equal(
             "a-local-simulation-worker-secret-of-32-characters",
-            configuration.Accounts.SimulationWorkerCredentials.FindSecret("local-simulation-worker-1"));
+            configuration.Placement.SimulationWorkerCredentials.FindSecret("local-simulation-worker-1"));
     }
 
     private static GameServiceConfiguration Load(string environment, Dictionary<string, string?> settings)

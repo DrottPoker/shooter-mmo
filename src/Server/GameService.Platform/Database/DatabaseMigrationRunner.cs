@@ -271,6 +271,14 @@ public sealed class DatabaseMigrationRunner(
                 + $"{PlatformOptions.MigrationLockTimeoutKey}.",
                 exception);
         }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw new InvalidOperationException(
+                $"Database migration {migration.Id} and a session of the running game waited for each other, "
+                + "so nothing of it was applied. Run it again.",
+                exception);
+        }
         catch
         {
             await transaction.RollbackAsync(cancellationToken);

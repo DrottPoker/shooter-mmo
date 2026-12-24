@@ -38,7 +38,9 @@ public sealed class SimulationSessionLeaseIntegrationTests
         await using var tracedDataSource = new NpgsqlDataSourceBuilder(context.ConnectionString)
             .UseLoggerFactory(loggerFactory)
             .Build();
-        var changes = new SimulationSessionChangeFeed(tracedDataSource);
+        var changes = new SimulationSessionChangeFeed(
+            tracedDataSource,
+            context.Services.GetRequiredService<SimulationAccounts>());
         var registry = ActivatorUtilities.CreateInstance<SimulationWorkerRegistryService>(
             context.Services,
             tracedDataSource,
@@ -303,6 +305,34 @@ public sealed class SimulationSessionLeaseIntegrationTests
         Assert.Equal("released", await JoinedPlayers.StateAsync(context, session.SimulationSessionId));
     }
 
+    // The stop began before the consume and comes to its session after it, with a time that is older
+    // than the session. The release must not lie before the session's own beginning.
+    [PostgresIntegrationFact]
+    public async Task AStopThatBeganBeforeAConsumeReleasesTheSessionThatItCreated()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await JoinedPlayers.RegisterAsync(context, "stopping");
+        var ticket = await JoinedPlayers.TicketAsync(context, player);
+        Task<ServiceResult<SimulationWorkerOfflineResponse>> stop;
+        await using (var shard = await HeldRowLock.ShardAsync(context, JoinedPlayers.ShardId))
+        {
+            stop = context.SimulationWorkerRegistryService.MarkOfflineAsync(
+                WorkerId,
+                new SimulationWorkerOfflineRequest(JoinedPlayers.RuntimeId),
+                CancellationToken.None);
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsWaitedForAsync(context));
+            var consumed = await JoinedPlayers.ConsumeAsync(context, ticket);
+            Assert.True(consumed.Succeeded, consumed.Error?.Message);
+            await shard.CommitAsync();
+        }
+
+        var stopped = await stop.WaitAsync(MustFinishWithin);
+
+        Assert.True(stopped.Succeeded, stopped.Error?.Message);
+        Assert.Equal(1, await context.ExecuteScalarIntAsync(
+            "select count(*) from character_simulation_sessions where released_at >= created_at;"));
+    }
+
     // A worker that goes offline waits for its sessions in ascending id order, so it never
     // deadlocks with another statement that waits for several of them.
     [PostgresIntegrationFact]
@@ -352,7 +382,9 @@ public sealed class SimulationSessionLeaseIntegrationTests
         var restarted = ActivatorUtilities.CreateInstance<SimulationWorkerRegistryService>(
             context.Services,
             restartedDataSource,
-            new SimulationSessionChangeFeed(restartedDataSource));
+            new SimulationSessionChangeFeed(
+                restartedDataSource,
+                context.Services.GetRequiredService<SimulationAccounts>()));
         var heartbeat = await restarted.HeartbeatAsync(
             WorkerId,
             PostgresIntegrationTestContext.CreateHeartbeatRequest(),

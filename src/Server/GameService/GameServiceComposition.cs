@@ -29,8 +29,11 @@ internal static class GameServiceComposition
     private static readonly Type[] SingleImplementationSpis =
     [
         typeof(IAccountSessionLifecycleHandler),
-        typeof(IAccountSessionReferences),
-        typeof(IChatMuteHandler),
+        typeof(IAccountFactsHandler),
+        typeof(IAccountDirectory),
+        typeof(IDirectoryTransactions),
+        typeof(IGroupCharacters),
+        typeof(IGroupPlaces),
         typeof(ICharacterLifecycleHandler),
         typeof(ICharacterPreviewEquipment),
         typeof(ISimulationCharacterStateProvider),

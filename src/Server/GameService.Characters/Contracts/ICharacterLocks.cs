@@ -7,13 +7,12 @@ namespace Mmorpg.GameService.Characters.Contracts;
 // NO KEY UPDATE, which conflicts with placement but not with each other's key reads.
 public interface ICharacterLocks
 {
-    // Locks an active character owned by the account FOR UPDATE. Returns false when no
-    // such character exists.
-    Task<bool> LockOwnedActiveForUpdateAsync(
-        PostgresTransactionScope scope,
+    // Adds the lock of an active character owned by the account, FOR UPDATE, to the caller's batch.
+    // Its result is the character id, or null when no such character exists.
+    PostgresBatchResult<Guid?> AddLockOwnedActiveForUpdate(
+        PostgresBatch batch,
         Guid accountId,
-        Guid characterId,
-        CancellationToken cancellationToken);
+        Guid characterId);
 
     // Locks the character FOR UPDATE whether or not it is deleted.
     Task LockForUpdateAsync(

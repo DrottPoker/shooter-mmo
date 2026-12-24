@@ -10,9 +10,9 @@ using Mmorpg.Testing;
 namespace Mmorpg.Integration.Tests;
 
 // The retention of account sessions in Accounts never deletes one that Placement's simulation
-// sessions or join tickets still name: their foreign keys would set the name to null, and a
-// session without an account session counts as unbound, not ended. The account session goes in a
-// pass after Placement's retention deleted what names it.
+// sessions or join tickets still name, so an ended login can be looked up as long as its history.
+// It asks Placement for them, and the account session goes in a pass after Placement's retention
+// deleted what names it.
 public sealed class SessionRetentionFlowIntegrationTests
 {
     private const string WorkerId = "local-simulation-worker-1";

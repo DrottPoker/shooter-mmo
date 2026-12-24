@@ -10,8 +10,9 @@ that it scales too. How many players one Shard holds is another question, in
 
 The design is decided and built in the order of
 [Delivery Steps](#delivery-steps). Step 1, [Less Repeated
-Traffic](#less-repeated-traffic), and step 2, [Several GameService
-Processes](#several-gameservice-processes), are implemented; nothing after them
+Traffic](#less-repeated-traffic), step 2, [Several GameService
+Processes](#several-gameservice-processes), and step 3, the [directory as a
+module](#the-directory-inside-gameservice), are implemented; nothing after them
 is. The [rules for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
@@ -139,6 +140,11 @@ same way. It is one character with one set of items, never a copy per region.
 
 Redis stays a cache. Each group and the directory have one of their own.
 
+What the directory owns is its own already, in tables that no statement of the
+game reads. The two copies in the table come later: the preview with the reports
+of the home in step 4, and the Shard list with the process of step 5. Until then
+character select asks the group, and the client gets the list from it.
+
 ### What Every Gameplay Operation Keeps
 
 - No gameplay operation waits for anything outside its group.
@@ -197,7 +203,9 @@ the same way as in step 2.
 ## New Characters
 
 DirectoryService creates a character alone, in one transaction: its id, account,
-name and look, and home number 0, which means that it has no home yet. That
+name and look, and home number 0, which means that it has no home yet. Until
+step 4 a character gets its look and its items at once, in the same transaction,
+and the home `group-1` with number 1, as every character from before has. That
 birth record is the package of its first move. The first join picks the group,
 and that group creates the starting items and gold when it unpacks the record.
 Until then the character has a name and a look to show, and no bank to open.
@@ -371,6 +379,28 @@ database is shared, and it is what fills up.
 - **For later steps:** the package of a move, the notes and the plays are calls
   between services of the same kind. Each needs an id of its own and a repeat rule.
 
+## The Directory Inside GameService
+
+**Implemented**, as [The Directory
+Seam](GAME_SERVICE_MODULES.md#the-directory-seam) describes in detail. The
+directory is a module beside the modules of the group, in the same process and
+the same database, and the two meet only in a project of interfaces.
+
+- **Each side owns its tables**, and neither names the other's in a statement or
+  a foreign key.
+- **A group keeps what it must know of an account**, its age, mute and block
+  filter, from the join on. A ticket consume, a lease renewal and an item
+  operation ask nothing of the directory.
+- **Six calls still share a transaction.** They are a login that ends the old
+  one, a logout, a changed mute or filter, a new character, the check of a join,
+  and the note for SocialService. Step 4 replaces them with notes, plays and the
+  birth record. A guard test holds the list with the step that removes each.
+- **Three database triggers cross as well**, only for the version before, so
+  that the two can run side by side. A later release drops them, step 5 at the
+  latest.
+- **Everything else asks in a transaction of its own**, so it can become a call
+  between services as it is.
+
 ## Backups And Restores
 
 A database that goes back in time is the one thing that can double items. If X
@@ -468,7 +498,8 @@ guilds, trading and mail from depending on one database.
 
 1. A gameplay transaction changes data of one Shard Group only.
 2. Every new table is owned either by the directory or by a group. No foreign
-   key and no SQL statement crosses between the two.
+   key and no SQL statement crosses between the two, and a
+   [guard test](GAME_SERVICE_MODULES.md#guard-tests) fails for one that does.
 3. Every table with a character in it says whether it moves, stays, or can be
    computed again. A guard test fails for a table without an answer.
 4. Value that leaves a group, such as an item for the marketplace, is taken out
@@ -523,7 +554,7 @@ requests of its own.
 | --- | --- | --- |
 | 1. **Done.** Less repeated traffic, and the cause of the stalls at 20,000 players | More players per group | `shards-5x2000` and `shards-10x2000` before and after, and a worker that is cut off and returns |
 | 2. **Done.** Several GameService processes on one database | A process can stop without stopping players | Load runs with two processes in which one is [stopped or killed](STACK_STRESS_TESTING.md#one-and-two-gameservice-processes) and returns |
-| 3. The directory as a module inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that reads accounts or logins together with game data gets a replacement | The seam exists, with one process and one database | Guard tests for table ownership, and unchanged gameplay tests |
+| 3. **Done.** [The directory as a module](#the-directory-inside-gameservice) inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that read accounts or logins together with game data got a replacement | The seam exists, with one process and one database | [Guard tests](GAME_SERVICE_MODULES.md#guard-tests) for tables, statements, foreign keys and shared transactions, and unchanged gameplay tests |
 | 4. Plays, notes, the package and the move between two test databases, and the opening check | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
 | 5. DirectoryService as a process with a database | The split is real, still with one group | The whole game and the smoke test on the new stack |
 | 6. A second copy of every database, then a second group | Two groups carry about twice the players of one | A load scenario with two groups and moves between them |
@@ -543,17 +574,17 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
 - **Services.** GameService changes in steps 1 to 6, SimulationWorker and
   SocialService in steps 1, 2 and 5. Workers keep talking only to the GameService
   of their group.
-- **Data.** Step 3 adds tables and fills them in short batches. Step 5 copies
+- **Data.** Step 3 added tables and fills them in short batches. Step 5 copies
   the directory's tables to their own database while the game is stopped.
 - **Going back.** Steps 1 to 4 can be rolled back like any release. After
   step 5 the way back is the backup from before it. After step 6 a group is
   emptied by moving its characters before it is removed.
 - **Contracts.** Accounts, placement and item custody are Foundations. Their
-  contracts change in four places: a login ends the old one in two
-  transactions instead of one, a lease belongs to the worker runtime instead of
-  to each session, a new character gets its items at its first join, and the
-  tables of a group no longer refer to accounts and login sessions with foreign
-  keys.
+  contracts change in four places. Done: a lease belongs to the worker runtime
+  instead of to each session (step 1), and the tables of a group no longer refer
+  to accounts and login sessions with foreign keys (step 3). To come in step 4: a
+  login ends the old one in two transactions instead of one, and a new character
+  gets its items at its first join.
 
 ## Decisions
 

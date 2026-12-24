@@ -99,13 +99,18 @@ internal static class GameServiceTestComposition
                 TimeSpan.FromDays(90),
                 5,
                 TimeSpan.FromSeconds(60),
-                new SimulationWorkerCredentials([], null)),
-            new CharactersModuleOptions(5)
+                5),
+            new CharactersModuleOptions
             {
                 AppearancePath = RepositoryPaths.CharacterAppearancePath,
                 ProgressionRulesPath = RepositoryPaths.ProgressionRulesPath
             },
-            new PlacementModuleOptions(30, 60, TimeSpan.FromSeconds(30), topology)
+            new PlacementModuleOptions(
+                30,
+                60,
+                TimeSpan.FromSeconds(30),
+                topology,
+                new SimulationWorkerCredentials([], null))
             {
                 Worlds = WorldManifestCatalog.FromManifests(
                     WorldManifestFileStore.LoadAll(RepositoryPaths.Worlds))

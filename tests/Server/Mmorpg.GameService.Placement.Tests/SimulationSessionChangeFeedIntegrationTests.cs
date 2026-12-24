@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;
@@ -117,7 +118,7 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
             // The foreign key of the new session waits for this.
             await worker.ExecuteAsync($"select 1 from simulation_workers where id = '{JoinedPlayers.WorkerId}' for update;");
             join = JoinedPlayers.ConsumeAsync(context, ticket);
-            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsAccountHeldAsync(context, account));
+            await HeldRowLock.ReachedAsync(() => HeldRowLock.IsSimulationAccountHeldAsync(context, account));
             block = BlockAsync(context, account, blocked);
             await Task.WhenAny(join, block, Task.Delay(TimeSpan.FromSeconds(1)));
             await worker.CommitAsync();
@@ -311,7 +312,7 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
     {
         return SocialEndpoints.Project(
             new BlockFilter(account, 1, [blocked]),
-            context.Services.GetRequiredService<IAccountLocks>(),
+            context.Services.GetRequiredService<IAccountFactsHandler>(),
             context.DataSource,
             CancellationToken.None);
     }

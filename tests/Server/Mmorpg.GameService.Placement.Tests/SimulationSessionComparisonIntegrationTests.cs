@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
@@ -40,7 +41,8 @@ public sealed class SimulationSessionComparisonIntegrationTests
             .Build();
         var service = ActivatorUtilities.CreateInstance<SimulationSessionComparisonService>(
             context.Services,
-            tracedDataSource);
+            tracedDataSource,
+            ActivatorUtilities.CreateInstance<AccountDirectory>(context.Services, tracedDataSource));
         await using (await tracedDataSource.OpenConnectionAsync())
         {
             // The first connection loads the database types; the trace holds only the comparison.

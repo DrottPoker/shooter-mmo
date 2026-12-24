@@ -2161,7 +2161,9 @@ the migrations it applied and the seed changes, ends with
 `migrate failed:` with the reason and exits with code 1. A migration that waits
 longer than `Database:MigrationLockTimeoutMilliseconds` for a lock that other
 sessions hold fails this way without applying anything; run `migrate` again
-when that traffic has passed. So does a migration whose SQL runs longer than
+when that traffic has passed. A migration that PostgreSQL ends because it and the
+running game waited for each other fails this way too, and `migrate` may run
+again at once. So does a migration whose SQL runs longer than
 `Database:MigrationCommandTimeoutSeconds`, which names the setting to raise.
 Waiting for another process that migrates never fails. A database that a newer
 release migrated, which records migrations that this build does not contain, is

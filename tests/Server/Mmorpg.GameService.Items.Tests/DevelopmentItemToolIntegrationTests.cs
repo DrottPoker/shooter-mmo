@@ -2,6 +2,7 @@ using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
@@ -283,6 +284,26 @@ public sealed class DevelopmentItemToolIntegrationTests
             Level: level);
     }
 
+    [PostgresIntegrationFact]
+    public async Task TheListNeedsOneConnection()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        await context.RegisterPlayerAsync();
+        await using var process = context.WithOneConnection();
+
+        var list = await CreateService(process).ExecuteAsync(
+            new DevelopmentItemToolCommand(
+                DevelopmentItemToolCommandKind.List,
+                Guid.Empty,
+                string.Empty,
+                0,
+                DevelopmentItemDestination.PermanentInventory,
+                string.Empty),
+            CancellationToken.None);
+
+        Assert.Equal("integration_player", Assert.Single(list.Data!.Characters).AccountUsername);
+    }
+
     private static DevelopmentItemToolCommand CurrencyCommand(Guid characterId, long amount)
     {
         return new DevelopmentItemToolCommand(
@@ -309,6 +330,7 @@ public sealed class DevelopmentItemToolIntegrationTests
             context.CorpseService,
             context.Services.GetRequiredService<ICharacterWallet>(),
             context.Services.GetRequiredService<ICharacterProgression>(),
+            context.Services.GetRequiredService<IAccountDirectory>(),
             new DevelopmentHostEnvironment());
     }
 

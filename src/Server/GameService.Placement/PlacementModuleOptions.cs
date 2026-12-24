@@ -8,7 +8,8 @@ public sealed record PlacementModuleOptions(
     int JoinTicketLifetimeSeconds,
     int SessionLeaseLifetimeSeconds,
     TimeSpan WorkerHeartbeatTimeout,
-    SimulationTopologyConfig Topology)
+    SimulationTopologyConfig Topology,
+    SimulationWorkerCredentials SimulationWorkerCredentials)
 {
     // Read by their own factories after the core settings are valid.
     public WorldManifestCatalog Worlds { get; init; } = WorldManifestCatalog.FromManifests([]);
@@ -46,6 +47,8 @@ public sealed record PlacementModuleOptions(
             "Simulation:WorkerHeartbeatTimeoutSeconds",
             errors);
         var topology = SimulationTopologyConfig.FromConfiguration(configuration, errors);
+        var credentials = SimulationWorkerCredentials.FromConfiguration(configuration);
+        credentials.Validate(errors);
         var metricsIntervalSeconds = configuration["Simulation:MetricsIntervalSeconds"] is null
             ? 15
             : ConfigurationValidation.ValidateIntRange(
@@ -59,7 +62,8 @@ public sealed record PlacementModuleOptions(
             joinTicketLifetimeSeconds,
             sessionLeaseLifetimeSeconds,
             TimeSpan.FromSeconds(workerHeartbeatTimeoutSeconds),
-            topology)
+            topology,
+            credentials)
         {
             MetricsInterval = TimeSpan.FromSeconds(metricsIntervalSeconds)
         };
