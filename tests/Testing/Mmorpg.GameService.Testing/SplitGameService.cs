@@ -3,10 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Placement;
-using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.Testing;
 using Npgsql;
@@ -22,11 +22,13 @@ internal sealed class SplitGameService : IAsyncDisposable
     // The tables of the directory. DirectorySeamTests compares them with the owners of the tables.
     public static readonly string[] DirectoryTables =
     [
+        "account_character_previews",
         "account_characters",
         "account_notes",
         "account_plays",
         "account_sessions",
         "accounts",
+        "character_moves",
         "shard_group_contacts",
         "social_account_changes",
         "social_block_filters",
@@ -65,6 +67,10 @@ internal sealed class SplitGameService : IAsyncDisposable
     public IReadOnlyList<SplitShardGroup> Groups => [First, Second];
 
     public AccountPlays Plays => Directory.Services.GetRequiredService<AccountPlays>();
+
+    public CharacterMoves Moves => Directory.Services.GetRequiredService<CharacterMoves>();
+
+    public ShardGroups Shards => Directory.Services.GetRequiredService<ShardGroups>();
 
     public static async Task<SplitGameService> CreateAsync()
     {
@@ -137,41 +143,22 @@ internal sealed class SplitGameService : IAsyncDisposable
         return await AuthenticateAsync(login.Value!);
     }
 
-    // A character whose home is the group. Each side gets its part in a transaction of its own,
-    // because the live creation is still one transaction of both.
+    // A new character, which has no home before its first join, because there are two groups.
+    public async Task<Guid> CreateCharacterAsync(AuthenticatedAccount account, string name)
+    {
+        var created = await Directory.CharacterService.CreateAsync(
+            account.AccountId, new CreateCharacterRequest(name), CancellationToken.None);
+        Assert.True(created.Succeeded, created.Error?.Message);
+        return created.Value!.Id;
+    }
+
+    // A character whose home is the group.
     public async Task<Guid> CreateCharacterAsync(AuthenticatedAccount account, SplitShardGroup home, string name)
     {
-        var groupCharacters = home.Context.Services.GetRequiredService<IGroupCharacters>();
-        var look = groupCharacters.ResolveLook(null, null);
-        var character = new NewCharacter(
-            Guid.NewGuid(), account.AccountId, name, name.ToUpperInvariant(), look.BodyModel, look.Choices);
-        await using (var connection = await Directory.DataSource.OpenConnectionAsync())
-        {
-            await connection.ExecuteAsync(
-                """
-                insert into account_characters (id, account_id, name, normalized_name, home_group, home_number)
-                values (@Id, @AccountId, @Name, @NormalizedName, @HomeGroup, @HomeNumber);
-                """,
-                new
-                {
-                    character.Id,
-                    character.AccountId,
-                    character.Name,
-                    character.NormalizedName,
-                    HomeGroup = home.Id,
-                    CharacterHome.HomeNumber
-                });
-        }
-
-        await using (var connection = await home.Context.DataSource.OpenConnectionAsync())
-        {
-            await using var transaction = await connection.BeginTransactionAsync();
-            await groupCharacters.CreateAsync(
-                new PostgresTransactionScope(connection, transaction), character, CancellationToken.None);
-            await transaction.CommitAsync();
-        }
-
-        return character.Id;
+        var characterId = await CreateCharacterAsync(account, name);
+        var move = await Moves.BringAsync(characterId, Shards.Find(home.Id)!, playId: null, CancellationToken.None);
+        Assert.True(move.HasArrived, move.Refusal?.Message);
+        return characterId;
     }
 
     public Task<ServiceResult<JoinShardResponse>> JoinAsync(
@@ -266,6 +253,8 @@ internal sealed class SplitShardGroup(
             id,
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupNotes>()),
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupPlays>()),
+            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupCharacters>()),
+            fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupMoves>()),
             fromDirectory.Connect(() => context.Services.GetRequiredService<IGroupShards>()))
         {
             ShardIds = [shardId],

@@ -11,6 +11,9 @@ namespace Mmorpg.GameService.Characters;
 internal sealed class CharacterProgression(ProgressionRules rules, CharacterProgressionMetrics metrics)
     : ICharacterProgression
 {
+    // The default of characters.level, which every new character gets.
+    public const int StartingLevel = 1;
+
     public int MaximumLevel => rules.MaximumCharacterLevel;
 
     public async Task<CharacterProgressionSnapshot?> ReadAsync(

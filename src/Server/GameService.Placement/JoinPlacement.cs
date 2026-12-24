@@ -100,10 +100,11 @@ internal sealed record JoinPlacement(
     // in as parameters and count against capacity like database sessions and tickets. The
     // worker row lock serializes the joins of one worker from before they count until their
     // ticket is committed; FOR NO KEY UPDATE lets the foreign key insert of a redeemed session
-    // through.
+    // through. The place that the play itself has reserved is its own.
     public static async Task<JoinPlacement?> SelectAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
+        Guid playId,
         string shardId,
         int heartbeatTimeoutSeconds,
         IReadOnlyList<DevelopmentSimulationBotReservation> botReservations,
@@ -177,6 +178,15 @@ internal sealed record JoinPlacement(
                   and pending_ticket.expires_at > now()
             ) ticket_usage
             cross join lateral (
+                select count(*)::integer as reserved_places
+                from simulation_plays reserved_play
+                where reserved_play.reserved_worker_id = worker.id
+                  and reserved_play.reserved_runtime_id = worker.runtime_id
+                  and reserved_play.reserved_until > now()
+                  and reserved_play.ended_at is null
+                  and reserved_play.id <> @PlayId
+            ) reservation_usage
+            cross join lateral (
                 select coalesce(sum(bot.active_sessions), 0)::integer as active_sessions,
                        coalesce(sum(bot.pending_tickets), 0)::integer as pending_tickets
                 from unnest(
@@ -194,6 +204,7 @@ internal sealed record JoinPlacement(
                       worker.active_connections,
                       session_usage.active_players + bot_usage.active_sessions)
                   + ticket_usage.pending_tickets
+                  + reservation_usage.reserved_places
                   + bot_usage.pending_tickets
                   < worker.max_connections
             order by (
@@ -208,6 +219,7 @@ internal sealed record JoinPlacement(
             sql,
             new
             {
+                PlayId = playId,
                 ShardId = shardId,
                 HeartbeatTimeoutSeconds = heartbeatTimeoutSeconds,
                 BotWorkerIds = botReservations.Select(value => value.WorkerId).ToArray(),

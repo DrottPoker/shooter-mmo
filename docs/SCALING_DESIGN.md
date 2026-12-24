@@ -13,8 +13,9 @@ The design is decided and built in the order of
 Traffic](#less-repeated-traffic), step 2, [Several GameService
 Processes](#several-gameservice-processes), and step 3, the [directory as a
 module](#the-directory-inside-gameservice), are implemented. Of step 4,
-[notes](#notes-to-a-group) and [plays](#joining-a-shard) are; nothing after them
-is. The [rules for new systems](#rules-for-new-systems) already apply.
+[notes](#notes-to-a-group), [plays](#joining-a-shard) and [new
+characters](#new-characters) are; nothing after them is. The [rules for new
+systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
 [managed database service](#managed-databases). Nothing is built for them now,
@@ -142,9 +143,9 @@ same way. It is one character with one set of items, never a copy per region.
 Redis stays a cache. Each group and the directory have one of their own.
 
 What the directory owns is its own already, in tables that no statement of the
-game reads. The two copies in the table come later: the preview with the reports
-of the home in step 4, and the Shard list with the process of step 5. Until then
-character select asks the group, and the client gets the list from it.
+game reads. Of the two copies, the preview exists: character select asks the homes
+and shows the copy of a home that does not answer. The Shard list comes with the
+process of step 5. Until then the client gets the list from the group.
 
 ### What Every Gameplay Operation Keeps
 
@@ -207,12 +208,17 @@ the same way as in step 2.
 ## New Characters
 
 DirectoryService creates a character alone, in one transaction: its id, account,
-name and look, and home number 0, which means that it has no home yet. Until
-step 4 a character gets its look and its items at once, in the same transaction,
-and the home `group-1` with number 1, as every character from before has. That
+name and look, and home number 0, which means that it has no home yet. That
 birth record is the package of its first move. The first join picks the group,
 and that group creates the starting items and gold when it unpacks the record.
 Until then the character has a name and a look to show, and no bank to open.
+
+**Implemented**, as [Moves](GAME_SERVICE_MODULES.md#moves) describes in detail,
+with one addition: while the game has one group there is nothing to pick, so a
+character gets its home right after its creation, in the same request. The
+version before step 4 refuses to join a character without a home and does not
+list it, and both versions run beside each other during an update. Players also
+keep the bank of a new character, as today.
 
 Deleting a character does not exist today. When it comes, it starts in the
 directory, which refuses it while a play or a move is open.
@@ -398,9 +404,8 @@ the same database, and the two meet only in a project of interfaces.
 - **A group keeps what it must know of an account**, its age, mute and block
   filter, from the join on. A ticket consume, a lease renewal and an item
   operation ask nothing of the directory.
-- **One call still shares a transaction**, the creation of a new character.
-  Step 4 replaces it with the birth record. A guard test holds the list with the
-  step that removes each entry.
+- **No call shares a transaction** with the other side, which a guard test
+  checks. The last one was the creation of a new character, until step 4.
 - **Three database triggers cross as well**, only for the version before, so
   that the two can run side by side. A later release drops them, step 5 at the
   latest.

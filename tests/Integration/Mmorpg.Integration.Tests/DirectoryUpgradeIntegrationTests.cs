@@ -21,6 +21,10 @@ public sealed class DirectoryUpgradeIntegrationTests
     // What the migrations from that release on did, undone, so the rows are as GameService from
     // before it wrote them.
     private const string UndoRelease = """
+        drop table character_arrivals;
+        alter table characters drop column home_number;
+        drop table character_moves;
+        drop table account_character_previews;
         drop table account_plays;
         drop table shard_group_contacts;
         drop trigger follow_simulation_session on character_simulation_sessions;
@@ -62,7 +66,7 @@ public sealed class DirectoryUpgradeIntegrationTests
             add constraint item_operations_actor_account_id_fkey
                 foreign key (actor_account_id) references accounts(id) on delete set null;
         delete from schema_migrations where id >= '202612240900';
-        delete from character_data_steps where id = 'directory_entries';
+        delete from character_data_steps where id in ('directory_entries', 'directory_previews');
         """;
 
     [PostgresIntegrationFact]

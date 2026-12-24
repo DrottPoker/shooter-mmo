@@ -1,5 +1,4 @@
 using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.WorldData.Characters;
 
 namespace Mmorpg.GameService.Accounts;
 
@@ -23,6 +22,6 @@ internal sealed record CharacterResponse(
 }
 
 internal sealed record CharacterPreviewResponse(
-    IReadOnlyList<CharacterAppearanceChoice> Choices,
+    IReadOnlyList<CharacterLookChoice> Choices,
     bool HeadwearLowered,
     IReadOnlyList<CharacterPreviewItem> Equipment);

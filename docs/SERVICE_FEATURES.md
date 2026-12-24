@@ -404,7 +404,10 @@ The lane's meter and its warning are in [Monitoring](MONITORING.md#gameservice).
 - The [directory](GAME_SERVICE_MODULES.md#the-directory-seam) keeps the entry of
   every character with its unique name, so the name is unique in the whole game,
   also when two players ask for it at once. The Shard Group keeps everything
-  else of the character.
+  else of the character. A new character is created in the directory alone, and
+  its [first move](GAME_SERVICE_MODULES.md#moves) gives it its items and gold. Any
+  group that answers can check the look, and a group that stops after that check
+  never stops the creation.
 - The issue of a join ticket locks both account and character rows.
 
 PostgreSQL permits only one active simulation session per character and one per
@@ -423,7 +426,8 @@ at the same time.
   `currency_insufficient`, and a credit above the maximum balance with
   `currency_limit_exceeded`. Neither changes the balance.
 - New characters receive the catalog's starting balance with a
-  `starting_balance` ledger row in the character creation transaction.
+  `starting_balance` ledger row in the transaction of their [first
+  move](GAME_SERVICE_MODULES.md#moves), which gives them their row.
 - The item-state snapshot carries the balance from the same repeatable-read
   snapshot as the items, and every in-world currency change runs inside an item
   transaction, so it advances the item-state revision that clients refresh on.
@@ -807,7 +811,11 @@ Join placement:
    and opens a [play](GAME_SERVICE_MODULES.md#plays), or goes on with the one
    that the character has on this Shard. The steps after this one belong to the
    Shard Group, in a transaction of its own. A group that does not answer gives
-   `503` `shard_group_unavailable`.
+   `503` `shard_group_unavailable`. A character without a home, which has never
+   played and whose creation could not give it one, is judged by steps 2 to 10
+   first and gets a kept place instead of a ticket. Then its
+   [first move](GAME_SERVICE_MODULES.md#moves) brings it to the group, and steps 2
+   to 13 follow with that place.
 2. Rejects another active character or cross-shard active session with
    `account_character_already_active` or `character_already_active`. An open
    play whose character is not in the World is ended instead, with its ticket.
@@ -822,8 +830,10 @@ Join placement:
    or rejects with `shard_unavailable`; a reconnect whose owning worker is
    unavailable gets `simulation_session_worker_unavailable`. Capacity uses the
    greater of worker-reported connections and authoritative unexpired simulation
-   sessions, then adds pending tickets in PostgreSQL. A reconnect ticket for an
-   already counted session is not added again. In Development, the in-memory
+   sessions, then adds pending tickets in PostgreSQL and the places that are kept for
+   characters on their [first move](GAME_SERVICE_MODULES.md#moves). The Shard list
+   counts in the same way. A reconnect ticket for an already counted session is not
+   added again. In Development, the in-memory
    sessions and pending tickets of synthetic bots are joined into the same
    query, so players and bots never reserve the same connections.
 8. Re-reads the assignment after locking the worker, so a worker that moved to
@@ -4007,8 +4017,9 @@ content fail before UDP admission.
 
 ## Persistence And Maintenance
 
-- Character creation calls the PostgreSQL bootstrap function before it commits,
-  so a character cannot commit without its item state: the catalog's character
+- The [first move](GAME_SERVICE_MODULES.md#moves) of a character calls the
+  PostgreSQL bootstrap function before it commits, so a character's row cannot
+  commit without its item state: the catalog's character
   settings, base carry capacity, permanent inventory and bank slot counts, plus
   one unbounded Recovery Storage identity.
 - When the item catalog revision differs from the one the last complete carry

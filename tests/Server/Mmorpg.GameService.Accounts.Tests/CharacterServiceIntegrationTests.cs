@@ -1,14 +1,13 @@
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
-using Mmorpg.WorldData.Characters;
 
 namespace Mmorpg.GameService.Accounts.Tests;
 
-// The directory's entry of a character: its unique name, its home, and that it never exists without
-// the character in the group or the other way around.
+// The directory's entry of a character: its unique name, its home, and that a character whose
+// creation was cut off gets its home anyway.
 public sealed class CharacterServiceIntegrationTests
 {
     private static readonly TimeSpan MustFinishWithin = TimeSpan.FromSeconds(30);
@@ -66,28 +65,64 @@ public sealed class CharacterServiceIntegrationTests
         await AssertBothSidesAgreeAsync(context);
     }
 
-    // The process stops, or the group fails, once the character is written and before the commit.
+    // The process stops, or the group does not answer, between the creation and the first home.
     [PostgresIntegrationFact]
-    public async Task ACreationThatStopsInTheGroupLeavesNoEntryAndTheNameFree()
+    public Task ACreationWhoseHomeNeverHeardOfItStillCreatesTheCharacter() => CheckCreationThatStopsAsync(hasArrived: false);
+
+    [PostgresIntegrationFact]
+    public Task ACreationWhoseHomeNeverAnsweredStillCreatesTheCharacter() => CheckCreationThatStopsAsync(hasArrived: true);
+
+    private static async Task CheckCreationThatStopsAsync(bool hasArrived)
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
         var account = Assert.Single(await RegisterAccountsAsync(context, 1));
-        var stopping = ActivatorUtilities.CreateInstance<CharacterService>(
-            context.Services,
-            new StoppingGroupCharacters(context.Services.GetRequiredService<IGroupCharacters>()));
+        var stopping = StoppingService(context, hasArrived);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => stopping.CreateAsync(
-            account,
-            new CreateCharacterRequest("Halfway"),
-            CancellationToken.None));
-
-        Assert.Equal(0, await context.ExecuteScalarIntAsync("select count(*) from account_characters;"));
-        Assert.Equal(0, await context.ExecuteScalarIntAsync("select count(*) from characters;"));
-        var again = await context.CharacterService.CreateAsync(
+        var created = await stopping.CreateAsync(
             account,
             new CreateCharacterRequest("Halfway"),
             CancellationToken.None);
-        Assert.True(again.Succeeded, again.Error?.Message);
+
+        Assert.True(created.Succeeded, created.Error?.Message);
+        Assert.Equal(1, await WithoutHomeAsync(context));
+        Assert.Equal(hasArrived ? 1 : 0, await context.ExecuteScalarIntAsync("select count(*) from characters;"));
+        var listed = Assert.Single((await context.CharacterService.ListAsync(account, CancellationToken.None)).Value!);
+        AssertSameCharacter(created.Value!, listed);
+
+        // The move is left to its request for a while.
+        var moves = context.Services.GetRequiredService<CharacterMoves>();
+        Assert.Equal(0, await moves.ResumeAsync(CancellationToken.None));
+        await context.ExecuteAsync("update character_moves set started_at = started_at - interval '11 seconds';");
+        Assert.Equal(1, await moves.ResumeAsync(CancellationToken.None));
+        Assert.Equal(0, await moves.ResumeAsync(CancellationToken.None));
+
+        Assert.Equal(0, await WithoutHomeAsync(context));
+        await AssertBothSidesAgreeAsync(context);
+        AssertSameCharacter(
+            listed,
+            Assert.Single((await context.CharacterService.ListAsync(account, CancellationToken.None)).Value!));
+        await EconomyAudit.AssertCleanAsync(context);
+    }
+
+    // The process stopped before it even began the move.
+    [PostgresIntegrationFact]
+    public async Task ACharacterThatNobodyMovedGetsItsHomeLater()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        var account = Assert.Single(await RegisterAccountsAsync(context, 1));
+        await StoppingService(context, hasArrived: false).CreateAsync(
+            account,
+            new CreateCharacterRequest("Forgotten"),
+            CancellationToken.None);
+        await context.ExecuteAsync(
+            """
+            delete from character_moves;
+            update account_characters set created_at = created_at - interval '11 seconds';
+            """);
+
+        Assert.Equal(1, await context.Services.GetRequiredService<CharacterMoves>().ResumeAsync(CancellationToken.None));
+
+        Assert.Equal(0, await WithoutHomeAsync(context));
         await AssertBothSidesAgreeAsync(context);
     }
 
@@ -123,27 +158,41 @@ public sealed class CharacterServiceIntegrationTests
             """));
     }
 
-    private sealed class StoppingGroupCharacters(IGroupCharacters inner) : IGroupCharacters
+    private static void AssertSameCharacter(CharacterResponse expected, CharacterResponse actual)
     {
-        public NewCharacterLook ResolveLook(string? bodyModel, IReadOnlyList<CharacterAppearanceChoice>? choices)
-        {
-            return inner.ResolveLook(bodyModel, choices);
-        }
+        Assert.Equal(
+            (expected.Id, expected.Name, expected.Currency, expected.BodyModel, expected.Level),
+            (actual.Id, actual.Name, actual.Currency, actual.BodyModel, actual.Level));
+        Assert.Equal(expected.Preview!.Choices, actual.Preview!.Choices);
+        Assert.Equal(expected.Preview!.Equipment, actual.Preview!.Equipment);
+    }
 
-        public async Task<CharacterPreview> CreateAsync(
-            PostgresTransactionScope scope,
-            NewCharacter character,
-            CancellationToken cancellationToken)
-        {
-            await inner.CreateAsync(scope, character, cancellationToken);
-            throw new OperationCanceledException("The process stops here.");
-        }
+    private static Task<int> WithoutHomeAsync(PostgresIntegrationTestContext context)
+    {
+        return context.ExecuteScalarIntAsync("select count(*) from account_characters where home_number = 0;");
+    }
 
-        public Task<IReadOnlyDictionary<Guid, CharacterPreview>> ReadPreviewsAsync(
-            IReadOnlyCollection<Guid> characterIds,
-            CancellationToken cancellationToken)
+    // The service of a process that stops at the first home of a character.
+    private static CharacterService StoppingService(PostgresIntegrationTestContext context, bool hasArrived)
+    {
+        var only = Assert.Single(context.Services.GetRequiredService<ShardGroups>().All);
+        var groups = new ShardGroups([only with { Moves = new StoppingGroupMoves(only.Moves, hasArrived) }]);
+        return ActivatorUtilities.CreateInstance<CharacterService>(
+            context.Services,
+            groups,
+            ActivatorUtilities.CreateInstance<CharacterMoves>(context.Services, groups));
+    }
+
+    private sealed class StoppingGroupMoves(IGroupMoves inner, bool hasArrived) : IGroupMoves
+    {
+        public async Task<ArrivalAnswer> UnpackAsync(CharacterArrival arrival, CancellationToken cancellationToken)
         {
-            return inner.ReadPreviewsAsync(characterIds, cancellationToken);
+            if (hasArrived)
+            {
+                await inner.UnpackAsync(arrival, cancellationToken);
+            }
+
+            throw new ShardGroupUnavailableException("The process stops here.");
         }
     }
 }

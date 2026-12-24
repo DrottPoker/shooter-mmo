@@ -47,4 +47,12 @@ public interface IAccountDirectory
     Task RegisterCharactersAsync(
         IReadOnlyCollection<RegisteredCharacter> characters,
         CancellationToken cancellationToken);
+
+    // The looks of the characters that no group has had yet, each different look once. Their packages
+    // wait in the directory, so no group finds them among its own.
+    Task<IReadOnlyList<CharacterLook>> ReadLooksWithoutHomeAsync(CancellationToken cancellationToken);
+
+    // Keeps the previews for character select, which shows them when the group does not answer. One
+    // that is older than the preview that the directory has changes nothing.
+    Task ReportPreviewsAsync(IReadOnlyCollection<CharacterPreview> previews, CancellationToken cancellationToken);
 }

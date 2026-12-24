@@ -45,6 +45,7 @@ internal sealed class ShardService(
                                worker.active_connections,
                                coalesce(session_usage.active_players, 0))
                            + coalesce(ticket_usage.pending_tickets, 0)
+                           + coalesce(reservation_usage.reserved_places, 0)
                            < worker.max_connections), false) as "IsOnline",
                    coalesce(sum(greatest(
                        worker.active_connections,
@@ -83,6 +84,14 @@ internal sealed class ShardService(
                   and pending_ticket.simulation_session_id is null
                   and pending_ticket.expires_at > now()
             ) ticket_usage on true
+            left join lateral (
+                select count(*)::integer as reserved_places
+                from simulation_plays reserved_play
+                where reserved_play.reserved_worker_id = worker.id
+                  and reserved_play.reserved_runtime_id = worker.runtime_id
+                  and reserved_play.reserved_until > now()
+                  and reserved_play.ended_at is null
+            ) reservation_usage on true
             where shard.is_enabled
               and shard.world_id is not null
               and fleet.is_enabled
