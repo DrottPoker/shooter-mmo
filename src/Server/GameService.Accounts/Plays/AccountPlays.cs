@@ -171,6 +171,52 @@ internal sealed class AccountPlays(
             cancellationToken: cancellationToken)) == 1;
     }
 
+    // Ends a play in a group that does not answer and that the character never came to: it lives
+    // elsewhere and no move is on its way. All that the group can have is a place that it kept, which
+    // runs out by itself. The join that opened the play may still go on, so it asks IsOpenAsync before
+    // it wants a ticket. The lock on the character comes first, because an arrival changes that row:
+    // this statement sees it, or that join sees the end. False when the group may have the character
+    // or a later join renewed the play.
+    public async Task<bool> EndBeforeArrivalAsync(OpenPlay play, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(play);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+        var parameters = new { PlayId = play.Id, play.CharacterId, play.GroupId, play.Attempt };
+        batch.QuerySingleOrDefault<Guid?>(
+            "select id from account_characters where id = @CharacterId for no key update;", parameters);
+        var ended = batch.QuerySingleOrDefault<Guid?>(
+            """
+            update account_plays play
+            set ended_at = clock_timestamp()
+            from account_characters character
+            where play.id = @PlayId
+              and play.attempt = @Attempt
+              and play.ended_at is null
+              and play.started_at is null
+              and character.id = play.character_id
+              and character.home_group is distinct from play.group_id
+              and not exists (
+                  select 1 from character_moves move
+                  where move.character_id = play.character_id and move.ended_at is null)
+            returning play.id;
+            """,
+            parameters);
+        await batch.ExecuteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return ended.Value is not null;
+    }
+
+    public async Task<bool> IsOpenAsync(Guid playId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "select exists (select 1 from account_plays where id = @PlayId and ended_at is null);",
+            new { PlayId = playId },
+            cancellationToken: cancellationToken));
+    }
+
     private readonly GroupRounds sweeps = new();
 
     // Settles the joins that never finished, and ends the connections of the plays that their

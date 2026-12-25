@@ -16,32 +16,26 @@ namespace Mmorpg.Integration.Tests;
 internal sealed class TwoServices : IAsyncDisposable
 {
     public const string ShardId = "local-shard-1";
-    public const string RuntimeId = "integration-worker-runtime";
+    public const string RuntimeId = PlayedGroup.RuntimeId;
 
-    private readonly HttpClient toGame;
+    private readonly PlayedGroup group;
 
     private TwoServices(PostgresIntegrationTestContext database, DirectoryTestService directory, GameTestService game)
     {
-        Database = database;
+        group = new PlayedGroup(database, game, ShardId);
         Directory = directory;
-        Game = game;
-        World = new ItemScenarioWorld(database);
-        toGame = new HttpClient { BaseAddress = game.Address, Timeout = TimeSpan.FromSeconds(20) };
-        toGame.DefaultRequestHeaders.Add(GameServiceAuthenticationHandler.SimulationWorkerIdHeader, GameTestService.WorkerId);
-        toGame.DefaultRequestHeaders.Add(GameServiceAuthenticationHandler.SimulationWorkerSecretHeader, GameTestService.WorkerSecret);
-        Worker = new GameServiceClient(toGame);
     }
 
     // The database of GameService, for what the test looks at and prepares in it.
-    public PostgresIntegrationTestContext Database { get; }
+    public PostgresIntegrationTestContext Database => group.Database;
 
     public DirectoryTestService Directory { get; }
 
-    public GameTestService Game { get; }
+    public GameTestService Game => group.Game;
 
-    public ItemScenarioWorld World { get; }
+    public ItemScenarioWorld World => group.World;
 
-    public GameServiceClient Worker { get; }
+    public GameServiceClient Worker => group.Worker;
 
     // Both services on the database of a game, which the caller owns, and none of them started. The
     // directory's database is empty of players.
@@ -96,46 +90,14 @@ internal sealed class TwoServices : IAsyncDisposable
         return player;
     }
 
-    public async Task<SimulationWorkerHeartbeatResponse> HeartbeatAsync(
-        IEnumerable<SimulationSessionChange>? confirmed = null)
+    public Task<SimulationWorkerHeartbeatResponse> HeartbeatAsync(IEnumerable<SimulationSessionChange>? confirmed = null)
     {
-        var template = PostgresIntegrationTestContext.CreateHeartbeatRequest(RuntimeId);
-        return Succeeded(await Worker.HeartbeatSimulationWorkerAsync(
-            GameTestService.WorkerId,
-            new SimulationWorkerHeartbeatRequest(
-                template.FleetId!,
-                template.NodeId!,
-                template.ShardId!,
-                template.WorldId!,
-                template.RuntimeId!,
-                template.StartedAt,
-                template.Host!,
-                template.UdpPort,
-                template.MaxConnections,
-                0,
-                template.ProtocolVersion,
-                template.SimulationRevision!,
-                template.CollisionRevision!,
-                template.ItemCatalogRevision!,
-                template.QuestCatalogRevision!,
-                template.AbilityCatalogRevision!,
-                template.ServiceContractVersion!.Value)
-            {
-                ConfirmedSessionChanges = confirmed?
-                    .Select(change => new SimulationSessionChangeConfirmation(change.SimulationSessionId, change.Revision))
-                    .ToArray()
-            },
-            TestContext.Current.CancellationToken));
+        return group.HeartbeatAsync(confirmed);
     }
 
-    public async Task<ActiveSimulationSession> ConsumeAsync(JoinShardResponse ticket)
+    public Task<ActiveSimulationSession> ConsumeAsync(JoinShardResponse ticket)
     {
-        return ActiveSimulationSession.FromJoinTicket(Succeeded(await Worker.ConsumeJoinTicketAsync(
-            JoinTicketProofs.JoinRequest(ticket),
-            GameTestService.WorkerId,
-            RuntimeId,
-            ShardId,
-            TestContext.Current.CancellationToken)));
+        return group.ConsumeAsync(ticket);
     }
 
     public async Task<ActiveSimulationSession> EnterAsync(PlayerClient player, Guid characterId)
@@ -143,53 +105,24 @@ internal sealed class TwoServices : IAsyncDisposable
         return await ConsumeAsync(await player.JoinAsync(characterId));
     }
 
-    public async Task SaveAsync(ActiveSimulationSession session, long sequence, float x)
+    public Task SaveAsync(ActiveSimulationSession session, long sequence, float x)
     {
-        Succeeded(await Worker.CheckpointCharacterStatesAsync(
-            GameTestService.WorkerId,
-            new SimulationCharacterCheckpointRequest(
-                RuntimeId,
-                [new SimulationCharacterCheckpointEntry(session.SimulationSessionId, sequence, x, 0f, 5f, 90f, 50, 40)]),
-            TestContext.Current.CancellationToken));
+        return group.SaveAsync(session, sequence, x);
     }
 
-    public async Task MoveItemAsync(ActiveSimulationSession session, Guid itemId, int slotIndex)
+    public Task MoveItemAsync(ActiveSimulationSession session, Guid itemId, int slotIndex)
     {
-        var state = await World.LoadStateAsync(session.CharacterId);
-        Succeeded(await Worker.MutateSimulationItemsAsync(
-            session.SimulationSessionId,
-            new SimulationItemOperationRequest(
-                Guid.NewGuid(),
-                session.AccountId,
-                session.CharacterId,
-                GameTestService.WorkerId,
-                RuntimeId,
-                ShardId,
-                session.SimulationSessionToken,
-                new SimulationItemAccessRequest(false, false, false),
-                "relocate",
-                state.Revision,
-                itemId,
-                (await World.LoadItemAsync(itemId)).Revision,
-                DestinationContainerId: state.PermanentInventoryContainerId,
-                DestinationSlotIndex: slotIndex),
-            TestContext.Current.CancellationToken));
-        Assert.Equal(slotIndex, (await World.LoadItemAsync(itemId)).ContainerSlotIndex);
+        return group.MoveItemAsync(session, itemId, slotIndex);
     }
 
-    public async Task LeaveAsync(ActiveSimulationSession session)
+    public Task LeaveAsync(ActiveSimulationSession session)
     {
-        Succeeded(await Worker.ReleaseSimulationSessionAsync(
-            session.SimulationSessionId,
-            RuntimeId,
-            session.SimulationSessionToken,
-            TestContext.Current.CancellationToken));
+        return group.LeaveAsync(session);
     }
 
-    public async Task<Guid> GrantAsync(Guid characterId, int slotIndex)
+    public Task<Guid> GrantAsync(Guid characterId, int slotIndex)
     {
-        var inventory = (await World.LoadStateAsync(characterId)).PermanentInventoryContainerId;
-        return await World.GrantAsync(characterId, "fixture.potion", 1, inventory, slotIndex);
+        return group.GrantAsync(characterId, slotIndex);
     }
 
     // Gives gold with its row in the ledger.
@@ -271,15 +204,7 @@ internal sealed class TwoServices : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        toGame.Dispose();
-        await Game.DisposeAsync();
+        await group.DisposeAsync();
         await Directory.DisposeAsync();
-    }
-
-    private static T Succeeded<T>(GameServiceResult<T> result)
-        where T : class
-    {
-        Assert.True(result.Succeeded, $"{result.Error?.Code}: {result.Error?.Message}");
-        return result.Value!;
     }
 }

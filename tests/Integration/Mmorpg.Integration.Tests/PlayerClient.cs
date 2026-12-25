@@ -50,16 +50,31 @@ internal sealed class PlayerClient(Uri directory) : IDisposable
         return GetAsync<ShardResponse[]>("/api/shards");
     }
 
-    public async Task<JoinShardResponse> JoinAsync(Guid characterId)
+    public async Task<JoinShardResponse> JoinAsync(Guid characterId, string shardId = TwoServices.ShardId)
     {
-        using var response = await SendJoinAsync(characterId);
+        using var response = await SendJoinAsync(characterId, shardId);
         return await ReadAsync<JoinShardResponse>(response);
     }
 
-    public async Task<(HttpStatusCode Status, string? Code)> TryJoinAsync(Guid characterId)
+    public async Task<(HttpStatusCode Status, string? Code)> TryJoinAsync(
+        Guid characterId, string shardId = TwoServices.ShardId)
     {
-        using var response = await SendJoinAsync(characterId);
-        return await RefusalAsync(response);
+        var (_, status, code) = await AskToJoinAsync(characterId, shardId);
+        return (status, code);
+    }
+
+    // The ticket, or the refusal.
+    public async Task<(JoinShardResponse? Ticket, HttpStatusCode Status, string? Code)> AskToJoinAsync(
+        Guid characterId, string shardId)
+    {
+        using var response = await SendJoinAsync(characterId, shardId);
+        if (response.IsSuccessStatusCode)
+        {
+            return (await ReadAsync<JoinShardResponse>(response), response.StatusCode, null);
+        }
+
+        var (status, code) = await RefusalAsync(response);
+        return (null, status, code);
     }
 
     public async Task<(HttpStatusCode Status, string? Code)> TryReadItemsAsync(Uri group, Guid characterId)
@@ -83,10 +98,10 @@ internal sealed class PlayerClient(Uri directory) : IDisposable
         http.Dispose();
     }
 
-    private Task<HttpResponseMessage> SendJoinAsync(Guid characterId)
+    private Task<HttpResponseMessage> SendJoinAsync(Guid characterId, string shardId)
     {
         return http.PostAsJsonAsync(
-            $"/api/shards/{TwoServices.ShardId}/join",
+            $"/api/shards/{shardId}/join",
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),
             TestContext.Current.CancellationToken);
     }
