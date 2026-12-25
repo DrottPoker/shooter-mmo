@@ -174,7 +174,9 @@ entities and 1,000 observers.
 The `Category=Benchmark` tests include `SocialSocketBenchmarkTests.MeasureSocialSockets`
 in `Mmorpg.SocialService.Tests`. Only [Measure-Social.ps1](../docs/STACK_STRESS_TESTING.md#socialservice-websocket-benchmark)
 enables it. A small version runs with the regular PostgreSQL integration
-tests. The other benchmarks are `ReplicationBenchmarkTests.MeasureTheReplicationLayouts`
+tests. `SocialInstancesLoadTests.MeasureSocialInstances` starts real processes for
+[Measure-SocialInstances.ps1](../docs/STACK_STRESS_TESTING.md#one-and-several-socialservice-processes).
+The other benchmarks are `ReplicationBenchmarkTests.MeasureTheReplicationLayouts`
 in `Mmorpg.SimulationWorker.Tests`, the
 [Replication Benchmark](../docs/STACK_STRESS_TESTING.md#replication-benchmark),
 which `tools/Measure-Replication.ps1` runs, and

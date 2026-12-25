@@ -3469,6 +3469,16 @@ session updates. Repeat with `-Players 5000` for five times those counts.
 Check the [phase timings](STACK_STRESS_TESTING.md#socialservice-websocket-benchmark)
 and verify that any container the script started is gone.
 
+Real SocialService processes are measured with 8 GB of free memory by:
+
+```powershell
+./tools/Measure-SocialInstances.ps1 -Instances 1 -Players 10000
+```
+
+Expect one table with five phases after about a minute, as [One And Several
+SocialService Processes](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes)
+describes, and no `Mmorpg.SocialService` process or test container afterwards.
+
 ## Social Window
 
 [Start the stack](#start-the-stack) and [add a second client](#add-a-second-client).
