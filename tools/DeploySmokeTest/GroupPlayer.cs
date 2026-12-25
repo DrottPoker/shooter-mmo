@@ -104,7 +104,8 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
         return new GroupJoin(state, answered, inWorld);
     }
 
-    // Buys arrows and potions and sells one of the potions, and then stands somewhere else.
+    // Buys arrows and potions, and sells one of the potions that it has. A new character has 100 gold,
+    // and a potion costs 25.
     public async Task TradeAsync(int arrows, int potions, CancellationToken cancellationToken)
     {
         await UntilAsync(() => Vendor is not null, "sees no vendor", cancellationToken);
@@ -121,7 +122,11 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
         await UntilAsync(() => World.OpenInteraction is not null, "sees no shop", cancellationToken);
 
         await BuyAsync(session, Arrows, arrows, cancellationToken);
-        await BuyAsync(session, Potion, potions, cancellationToken);
+        if (potions > 0)
+        {
+            await BuyAsync(session, Potion, potions, cancellationToken);
+        }
+
         await SellOneAsync(session, Potion, cancellationToken);
 
         var open = World.OpenInteraction!;
