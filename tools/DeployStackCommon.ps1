@@ -9,12 +9,18 @@ $script:DeployRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $script:DeployProject = "shooter-mmo-deploy"
 $script:DeployComposeFile = Join-Path $script:DeployRoot "deploy/docker-compose.production-like.yml"
 $script:DeployTelemetryFile = Join-Path $script:DeployRoot "deploy/docker-compose.telemetry.yml"
+$script:DeploySecondGroupFile = Join-Path $script:DeployRoot "deploy/docker-compose.second-group.yml"
+$script:DeploySecondGroupTelemetryFile = Join-Path $script:DeployRoot "deploy/docker-compose.second-group-telemetry.yml"
 $script:DeployEnvFile = Join-Path $script:DeployRoot "deploy/stack.env"
 $script:DeployPostgresVolume = "$($script:DeployProject)_postgres_data"
 
 # The services that run until they are stopped, and the setup jobs they depend on.
 $script:DeployLongRunningServices = @("postgres", "redis", "directory-service", "directory-service-2", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
 $script:DeploySetupJobs = @("directory-init", "directory-migrate", "migrate", "social-init")
+
+# What the second Shard Group adds to them.
+$script:DeploySecondGroupServices = @("game-service-group-2", "simulation-worker-group-2")
+$script:DeploySecondGroupJobs = @("group-2-init", "migrate-group-2")
 
 function Write-DeployStep([string]$Message) {
     Write-Host "[deploy] $Message"
@@ -67,12 +73,50 @@ function Get-DeploySetting([string]$Name, [string]$Default) {
     if ($fromFile) { $fromFile } else { $Default }
 }
 
+# How many Shard Groups the stack has, as its environment file says and nothing else: a call without
+# the second group's Compose file would leave its containers and settings behind.
+function Get-DeployShardGroups {
+    $value = Get-DeployEnvFileValue "SHARD_GROUPS"
+    if (-not $value) {
+        return 1
+    }
+
+    if ($value -notin @("1", "2")) {
+        throw "SHARD_GROUPS in deploy/stack.env is '$value', and the stack has 1 or 2 Shard Groups."
+    }
+
+    [int]$value
+}
+
+# Whether the stack can have the number of Shard Groups that a script was asked for, where 0 asks for
+# what it has. Says why not: going back to one group is no switch, because characters live there.
+function Test-DeployShardGroups([int]$Asked) {
+    if ($Asked -ne 1 -or (Get-DeployShardGroups) -eq 1) {
+        return $true
+    }
+
+    Write-DeployStep "The stack has two Shard Groups, and characters may live in the second one. Empty and remove it first, as docs/DEPLOYMENT.md says under Remove A Shard Group. To begin again without any data, run tools/Stop-DeployStack.ps1 -RemoveVolumes and then tools/New-DeploySecrets.ps1 -Force."
+    $false
+}
+
+# The long-running services and the setup jobs of the stack with this many Shard Groups.
+function Get-DeployServices([int]$ShardGroups = (Get-DeployShardGroups)) {
+    $script:DeployLongRunningServices
+    if ($ShardGroups -eq 2) { $script:DeploySecondGroupServices }
+}
+
+function Get-DeployJobs([int]$ShardGroups = (Get-DeployShardGroups)) {
+    $script:DeploySetupJobs
+    if ($ShardGroups -eq 2) { $script:DeploySecondGroupJobs }
+}
+
 # The text of the ports that the stack publishes, resolved as Compose resolves them, so the port
 # checks, the printed addresses, and the smoke test speak of the stack that really runs.
 function Get-DeployEndpoints {
     $bind = Get-DeploySetting "STACK_BIND_ADDRESS" "127.0.0.1"
     $https = Get-DeploySetting "PROXY_HTTPS_PORT" "8443"
     $udp = Get-DeploySetting "WORKER_UDP_PORT" "28015"
+    $secondUdp = Get-DeploySetting "WORKER_2_UDP_PORT" "28017"
     $advertised = Get-DeploySetting "WORKER_ADVERTISED_HOST" "127.0.0.1"
     [pscustomobject]@{
         Bind = $bind
@@ -80,6 +124,8 @@ function Get-DeployEndpoints {
         UdpPort = [int]$udp
         Url = "https://localhost:$https"
         Worker = "${advertised}:$udp"
+        SecondUdpPort = [int]$secondUdp
+        SecondWorker = "${advertised}:$secondUdp"
     }
 }
 
@@ -96,6 +142,9 @@ $script:DeploySecrets = [ordered]@{
     WORKER_1_SECRET       = "What the worker deploy-worker-1 presents to GameService."
 }
 $script:DeploySecretNames = @($script:DeploySecrets.Keys)
+
+# The secrets that only a stack with two Shard Groups has.
+$script:DeploySecondGroupSecretNames = @("GROUP_2_DB_PASSWORD", "GROUP_2_SECRET", "WORKER_2_SECRET")
 $script:DeployStandInSecret = "replace-with-a-secret-the-stack-never-started"
 
 # Runs the action with what the Compose file requires. Without the environment file, which only a
@@ -124,12 +173,20 @@ function Invoke-WithDeployEnvironment([scriptblock]$Action) {
     }
 }
 
-# The arguments that start every Docker Compose call of the stack, with the telemetry overlay when
-# asked.
+# The arguments that start every Docker Compose call of the stack: the second Shard Group whenever the
+# stack has one, and the telemetry overlay when asked.
 function Get-DeployComposeArguments([switch]$Telemetry) {
     $arguments = @("compose", "-p", $script:DeployProject, "-f", $script:DeployComposeFile)
+    $hasSecondGroup = (Get-DeployShardGroups) -eq 2
+    if ($hasSecondGroup) {
+        $arguments += @("-f", $script:DeploySecondGroupFile)
+    }
+
     if ($Telemetry) {
         $arguments += @("-f", $script:DeployTelemetryFile)
+        if ($hasSecondGroup) {
+            $arguments += @("-f", $script:DeploySecondGroupTelemetryFile)
+        }
     }
 
     if (Test-Path -LiteralPath $script:DeployEnvFile) {
@@ -208,8 +265,19 @@ function New-DeployRandomSecret([int]$ByteCount = 24) {
 # made up here, because a stack without its own would only look repaired.
 function Add-DeployMissingSecrets {
     $later = @($script:DeploySecretNames | Where-Object { $_ -notin @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET") })
+    if ((Get-DeployShardGroups) -eq 2) {
+        $later += $script:DeploySecondGroupSecretNames
+    }
+
     foreach ($name in @($later | Where-Object { -not (Get-DeployEnvFileValue $_) })) {
         [IO.File]::AppendAllText($script:DeployEnvFile, "`n$name=$(New-DeployRandomSecret)`n", (New-Object Text.UTF8Encoding $false))
+    }
+}
+
+# Gives the stack a second Shard Group, which it keeps: from then on every call includes it.
+function Add-DeploySecondGroup {
+    if ((Get-DeployShardGroups) -eq 1) {
+        [IO.File]::AppendAllText($script:DeployEnvFile, "`nSHARD_GROUPS=2`n", (New-Object Text.UTF8Encoding $false))
     }
 }
 
@@ -259,20 +327,22 @@ function Get-DeployContainers([switch]$Telemetry) {
 # Waits until every long-running service is healthy and no setup job failed.
 # Returns $true, or $false after printing why not.
 function Wait-DeployStackHealthy([int]$TimeoutSeconds = 300, [switch]$Telemetry) {
+    $services = @(Get-DeployServices)
+    $jobs = @(Get-DeployJobs)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     $nextReport = Get-Date
     while ((Get-Date) -lt $deadline) {
         $containers = @(Get-DeployContainers -Telemetry:$Telemetry)
         $problems = @()
         $waiting = @()
-        foreach ($service in $script:DeployLongRunningServices) {
+        foreach ($service in $services) {
             $container = $containers | Where-Object { $_.Service -eq $service } | Select-Object -First 1
             if (-not $container) { $waiting += "$service (not created)"; continue }
             if ($container.State -in @("exited", "dead")) { $problems += "$service $($container.State) with exit code $($container.ExitCode)"; continue }
             if ($container.Health -ne "healthy") { $waiting += "$service ($($container.State), $($container.Health))" }
         }
 
-        foreach ($job in @($containers | Where-Object { $_.Service -in $script:DeploySetupJobs })) {
+        foreach ($job in @($containers | Where-Object { $_.Service -in $jobs })) {
             if ($job.State -eq "exited" -and $job.ExitCode -ne 0) {
                 $problems += "$($job.Service) exited with code $($job.ExitCode)"
             }

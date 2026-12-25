@@ -13,5 +13,9 @@
              Link="WorldData\Worlds\%(RecursiveDir)Collision\%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\src\Shared\WorldData\Generated\Items\core.item-catalog.json"
+             Link="WorldData\Items\core.item-catalog.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

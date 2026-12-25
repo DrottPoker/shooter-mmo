@@ -87,6 +87,10 @@
       "text": "Another character on this account is still in the world. A character stays for a short while after it leaves; try again in a moment."
     },
     {
+      "key": "message/account_character_unavailable",
+      "text": "Another character on this account was last on a shard that is not answering right now. Try again in a few minutes."
+    },
+    {
       "key": "message/account_not_found",
       "text": "The account was not found."
     },

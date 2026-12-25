@@ -26,6 +26,23 @@ public sealed class SimulationBotWorldViewTests
         Assert.True(bot.Session.SendAbilityIntent(new RealtimeAbilityIntent(Guid.NewGuid(), ability, 0)));
     }
 
+    [Fact]
+    public void TheSessionTracksTheOwnersActionBarAndProgressionAndStoresBars()
+    {
+        var bot = new RecordedBot();
+        var slots = Enumerable.Repeat(string.Empty, RealtimeProtocolLimits.AbilityBarSlotCount).ToArray();
+        slots[3] = "food.cooked_trout";
+        bot.Receive(RealtimeProtocol.EncodeOwnerActionBar(new RealtimeOwnerActionBar(slots)));
+        bot.Receive(RealtimeProtocol.EncodeOwnerProgressionChanged(new RealtimeOwnerProgressionChanged(
+            2, 40, 160, 0, 0, 0, RealtimeProgressionChangeReason.Snapshot)));
+
+        Assert.Equal(slots, bot.View.ActionBar!.Slots);
+        Assert.Equal((2, 40L), (bot.View.Progression!.Level, bot.View.Progression.Experience));
+        Assert.True(bot.Session.SendActionBar(new RealtimeActionBarIntent(Guid.NewGuid(), slots)));
+        Assert.True(bot.Session.SendAbilityBar(new RealtimeAbilityBarIntent(
+            Guid.NewGuid(), Enumerable.Repeat(string.Empty, slots.Length).ToArray())));
+    }
+
     // Recorded messages reach the view through the session, encoded as the worker encodes them.
     [Fact]
     public void TheSessionKeepsActorsMobPositionsCombatAndAdminStateInItsView()

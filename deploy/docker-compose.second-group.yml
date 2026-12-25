@@ -1,0 +1,178 @@
+# Optional overlay of the production-like stack: a second Shard Group, group-2, with a database,
+# secrets, one GameService process and one SimulationWorker of its own. SHARD_GROUPS=2 in
+# deploy/stack.env says that the stack has it, which tools/Start-DeployStack.ps1 -ShardGroups 2 writes,
+# and every script of the stack then adds this file. docs/DEPLOYMENT.md describes it, and how a group
+# goes again: characters live in its database, so leaving the file out is not a way back.
+#
+# One GameService process, unlike group-1 with its two: the smoke test takes the whole group away.
+#
+# The anchors of the base file do not reach another file, so what both groups share is repeated here,
+# and tools/Verify-Deployment.ps1 holds the two groups to the same shape.
+#
+# Port on the host, beside those of the base file:
+#   ${WORKER_2_UDP_PORT:-28017}/udp   the realtime port of the second SimulationWorker
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+x-game-service-addresses: &game-service-addresses http://game-service-group-2:8080
+
+# What the directory knows about the group: its secret, its process, and where players reach it.
+x-directory-service-environment: &directory-service-environment
+  ServiceAuthentication__ShardGroups__group-2: ${GROUP_2_SECRET:?Run tools/Start-DeployStack.ps1 -ShardGroups 2}
+  ShardGroups__group-2__ServiceAddresses: *game-service-addresses
+  ShardGroups__group-2__PublicAddress: /groups/group-2
+
+x-game-service-build: &game-service-build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  target: game-service
+
+# What the group's GameService and its migration job read.
+x-game-service-environment: &game-service-environment
+  DOTNET_ENVIRONMENT: Production
+  ASPNETCORE_ENVIRONMENT: Production
+  Content__AssetReleaseUrl: "${CONTENT_ASSET_RELEASE_URL:-}"
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=shooter_group_2;Username=shooter_group_2;Password=${GROUP_2_DB_PASSWORD:?Run tools/Start-DeployStack.ps1 -ShardGroups 2};GSS Encryption Mode=Disable
+  AllowedHosts: localhost;game-service-group-2
+  Http__TrustedProxies: ${EDGE_SUBNET:-10.213.77.0/28}
+  Directory__ShardGroupId: group-2
+  Directory__ServiceAddresses: http://directory-service:8080;http://directory-service-2:8080
+  Directory__Secret: ${GROUP_2_SECRET:?Run tools/Start-DeployStack.ps1 -ShardGroups 2}
+  ServiceAuthentication__SimulationWorkers__deploy-worker-2: ${WORKER_2_SECRET:?Run tools/Start-DeployStack.ps1 -ShardGroups 2}
+  # A Shard belongs to one group, so both Shards of the default topology get names of their own.
+  # The second is not in the list until a worker runs it.
+  Simulation__Topology__Shards__0__Id: group-2-shard-1
+  Simulation__Topology__Shards__0__DisplayName: Group 2 Shard 1
+  Simulation__Topology__Shards__1__Id: group-2-shard-2
+  Simulation__Topology__Shards__1__DisplayName: Group 2 Shard 2
+
+services:
+  postgres:
+    # Room for the pool of one more GameService process, and for a second one that takes over
+    # while an update replaces it.
+    command: ["postgres", "-c", "max_connections=450"]
+
+  directory-migrate:
+    environment: *directory-service-environment
+
+  directory-service:
+    environment: *directory-service-environment
+
+  directory-service-2:
+    environment: *directory-service-environment
+
+  group-2-init:
+    image: postgres:16.16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      GROUP_2_DB_PASSWORD: ${GROUP_2_DB_PASSWORD:?Run tools/Start-DeployStack.ps1 -ShardGroups 2}
+    entrypoint: ["psql", "-X", "-h", "postgres", "-U", "shooter_mmo", "-d", "shooter_mmo", "-f", "/group-2.sql"]
+    volumes:
+      - ./provision-group-2.sql:/group-2.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+    <<: *hardening
+    restart: "no"
+    logging: *logging
+
+  # Applies the game's migrations and the seeds to the group's database, and ends.
+  migrate-group-2:
+    build: *game-service-build
+    image: shooter-mmo/game-service:local
+    command: ["migrate"]
+    environment: *game-service-environment
+    depends_on:
+      group-2-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    restart: "no"
+    logging: *logging
+
+  # Does not wait for the directory, as the first group.
+  game-service-group-2:
+    build: *game-service-build
+    image: shooter-mmo/game-service:local
+    environment: *game-service-environment
+    depends_on:
+      migrate-group-2:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "dotnet", "Mmorpg.GameService.dll", "probe", "http", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 45s
+    restart: unless-stopped
+    logging: *logging
+
+  simulation-worker-group-2:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: simulation-worker
+    image: shooter-mmo/simulation-worker:local
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      SimulationWorker__SimulationWorkerId: deploy-worker-2
+      SimulationWorker__ShardId: group-2-shard-1
+      SimulationWorker__GameServiceBaseUrl: *game-service-addresses
+      SimulationWorker__GameServiceSecret: ${WORKER_2_SECRET:?Run tools/Start-DeployStack.ps1 -ShardGroups 2}
+      SimulationWorker__AdvertisedHost: ${WORKER_ADVERTISED_HOST:-127.0.0.1}
+      SimulationWorker__AdvertisedUdpPort: ${WORKER_2_UDP_PORT:-28017}
+      SimulationWorker__HealthFilePath: /tmp/worker-ready
+    depends_on:
+      game-service-group-2:
+        condition: service_healthy
+    ports:
+      - "${STACK_BIND_ADDRESS:-127.0.0.1}:${WORKER_2_UDP_PORT:-28017}:27015/udp"
+    networks:
+      - backend
+      - public
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "dotnet", "Mmorpg.SimulationWorker.dll", "probe", "file", "/tmp/worker-ready", "20"]
+      interval: 5s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging: *logging
+
+  proxy:
+    volumes:
+      # deploy/Caddyfile imports every file of this folder.
+      - ./caddy/group-2.caddy:/etc/caddy/groups/group-2.caddy:ro
+    depends_on:
+      game-service-group-2:
+        condition: service_healthy

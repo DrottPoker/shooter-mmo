@@ -1,13 +1,15 @@
 using System.Globalization;
 using Mmorpg.Tools.DeploySmokeTest;
 
-// The smoke test of the production-like stack, in four commands that tools/Test-DeployStack.ps1
+// The smoke test of the production-like stack, in five commands that tools/Test-DeployStack.ps1
 // runs around the Docker steps it owns:
 //
 //   play         a player's whole path through the proxy, and the checks of what a stranger meets
 //   hold         one player who stays in the world until the worker ends the connection
 //   steady       one player who asks both services all the time while their processes stop in turn
 //   watch-ready  the readiness answers of one service through the proxy while it stops
+//   groups       players who move between two Shard Groups while the second one stops, goes back to
+//                a backup and is emptied
 //
 // The exit code is 0 only when every check held. docs/DEPLOYMENT.md describes the test.
 return await Run(args);
@@ -60,6 +62,9 @@ static async Task<int> Run(string[] args)
                 break;
             case "watch-ready":
                 await new ReadyWatcher(options, api, report, Console.Out).RunAsync(cancellation.Token);
+                break;
+            case "groups":
+                await new GroupsScenario(options, api, report, Console.Out).RunAsync(cancellation.Token);
                 break;
             default:
                 Console.Error.WriteLine($"Unknown command {args[0]}. {SmokeOptions.Usage}");

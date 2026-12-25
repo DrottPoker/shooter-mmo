@@ -31,6 +31,7 @@ foreach ($case in @(
     @('src/Server/GameService.Accounts.Contracts/IGroupPlays.cs', 'Server Review', 'DirectoryService GameService'),
     @('src/Server/GameService/Database/Migrations/AccountPlayMigration.cs', 'Server Database', 'GameService'),
     @('deploy/provision-directory.sql', 'Server Database Review', 'DirectoryService'),
+    @('deploy/provision-group-2.sql', 'Server Database Review', 'GameService'),
     @('deploy/provision-social.sql', 'Server Database Review', 'SocialService'),
     @('src/Server/SocialService/DirectoryGateway.cs', 'Server Review', 'SocialService'),
     @('src/Server/SocialService/SocialSchema.cs', 'Server Database', 'SocialService'),

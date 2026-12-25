@@ -6,6 +6,10 @@
 # listens. The stack is never a deployment: it runs on this machine only, and nothing here
 # assumes a real host.
 #
+# -ShardGroups 2 gives the stack a second Shard Group, with a database, secrets, a GameService process
+# and a worker of its own, and writes that to deploy/stack.env. The stack keeps it from then on, also
+# when a later start does not name it, because characters live there.
+#
 # -BuildOnly stamps and builds images without starting services.
 # -NoBuild uses the images that are already built. -Telemetry adds the overlay that exports to the
 # monitoring stack, which must run first. -TimeoutSeconds is how long the start may take to be
@@ -14,7 +18,10 @@ param(
     [switch]$NoBuild,
     [switch]$Telemetry,
     [int]$TimeoutSeconds = 300,
-    [switch]$BuildOnly
+    [switch]$BuildOnly,
+    # 0 goes on with what the stack has, which is one group at its first start.
+    [ValidateRange(0, 2)]
+    [int]$ShardGroups = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,12 +50,21 @@ if ($BuildOnly) {
     exit 0
 }
 
+if (-not (Test-DeployShardGroups $ShardGroups)) {
+    exit 1
+}
+
 if (-not (Test-Path -LiteralPath $script:DeployEnvFile)) {
     New-DeployEnvFile
     Write-DeployStep "Made deploy/stack.env with random secrets. Git ignores it, and nothing prints it."
 }
 
+if ($ShardGroups -eq 2) {
+    Add-DeploySecondGroup
+}
+
 Add-DeployMissingSecrets
+$hasSecondGroup = (Get-DeployShardGroups) -eq 2
 
 # A port that another program holds stops the start with Docker's own message, so say it first. A
 # stack that already runs holds its own ports.
@@ -64,6 +80,13 @@ if ($running.Count -eq 0) {
         Write-DeployStep "UDP port $($endpoints.UdpPort) on $($endpoints.Bind) is in use. Set WORKER_UDP_PORT to another port."
         exit 1
     }
+}
+
+# The second group can be new in a stack that runs already.
+if ($hasSecondGroup -and "simulation-worker-group-2" -notin @($running | ForEach-Object { $_.Service }) -and
+    -not (Test-DeployPortFree $endpoints.Bind $endpoints.SecondUdpPort "udp")) {
+    Write-DeployStep "UDP port $($endpoints.SecondUdpPort) on $($endpoints.Bind) is in use. Set WORKER_2_UDP_PORT to another port."
+    exit 1
 }
 
 $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -96,6 +119,10 @@ Write-DeployStep ("The stack is healthy after {0:N0} s." -f $watch.Elapsed.Total
 Write-Host ""
 Write-Host "The game, through the TLS proxy:     $($endpoints.Url)"
 Write-Host "Realtime, UDP:                       $($endpoints.Worker) (the address that the worker advertises)"
+if ($hasSecondGroup) {
+    Write-Host "Realtime, UDP, second Shard Group:   $($endpoints.SecondWorker)"
+}
+
 if ($ca) {
     Write-Host "Certificate authority to trust:      $ca"
 }

@@ -22,6 +22,7 @@ internal sealed class PlayService(
 {
     public const string ShardGroupUnavailableCode = "shard_group_unavailable";
     public const string CharacterUnavailableCode = "character_unavailable";
+    public const string OtherCharacterUnavailableCode = "account_character_unavailable";
 
     // How often a join begins again because something changed under it: a play in its way ended, or
     // another join of the account came first.
@@ -113,7 +114,7 @@ internal sealed class PlayService(
 
             if (step.InTheWay is { } other)
             {
-                if (await ClearAsync(other, request.CharacterId, cancellationToken) is { } conflict)
+                if (await ClearAsync(other, group, request.CharacterId, cancellationToken) is { } conflict)
                 {
                     return conflict;
                 }
@@ -375,15 +376,22 @@ internal sealed class PlayService(
     // play was renewed meanwhile, so the join must look again.
     private async Task<ServiceResult<JoinShardResponse>?> ClearAsync(
         OpenPlay other,
+        ShardGroup group,
         Guid characterId,
         CancellationToken cancellationToken)
     {
         var sameCharacter = other.CharacterId == characterId;
         if (await plays.SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken) is not { Count: > 0 } reports)
         {
-            return !sameCharacter && await plays.LeaveBehindAsync(other.GroupId, other.Id, cancellationToken)
-                ? null
-                : Unavailable();
+            if (!sameCharacter && await plays.LeaveBehindAsync(other.GroupId, other.Id, cancellationToken))
+            {
+                return null;
+            }
+
+            // The player reads that the chosen Shard is silent only when it is.
+            return other.GroupId == group.Id ? Unavailable()
+                : sameCharacter ? CharacterUnavailable()
+                : OtherCharacterUnavailable();
         }
 
         if (reports.All(report => report.State != PlayState.InWorld))
@@ -438,6 +446,13 @@ internal sealed class PlayService(
         return ServiceResult<JoinShardResponse>.ServiceUnavailable(
             CharacterUnavailableCode,
             "The character last played on a Shard that does not answer right now. Try again in a moment.");
+    }
+
+    private static ServiceResult<JoinShardResponse> OtherCharacterUnavailable()
+    {
+        return ServiceResult<JoinShardResponse>.ServiceUnavailable(
+            OtherCharacterUnavailableCode,
+            "Another character on this account was last on a Shard that does not answer right now. Try again in a few minutes.");
     }
 
     // What a round of a join does next: refuse it, clear a play that is in the way, ask the group

@@ -15,16 +15,19 @@ public sealed record SmokeOptions(
     TimeSpan Timeout,
     string RunId,
     string? StopFile,
-    string Service)
+    string Service,
+    string SecondShardId,
+    string? StepsDirectory)
 {
     public const string DirectoryService = "DirectoryService";
     public const string GameService = "GameService";
 
     public const string Usage =
-        "Usage: DeploySmokeTest <play|hold|steady|watch-ready> --url https://localhost:8443 --ca <root.crt>"
+        "Usage: DeploySmokeTest <play|hold|steady|watch-ready|groups> --url https://localhost:8443 --ca <root.crt>"
         + " [--shard local-shard-1] [--worker-id deploy-worker-1] [--expected-endpoint 127.0.0.1:28015]"
         + " [--accounts 3] [--walk-seconds 30] [--timeout-seconds 600] [--run-id <letters and digits>]"
-        + " [--stop-file <path>] [--service GameService|DirectoryService]";
+        + " [--stop-file <path>] [--service GameService|DirectoryService]"
+        + " [--second-shard group-2-shard-1] [--steps-directory <path>]";
 
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -70,7 +73,9 @@ public sealed record SmokeOptions(
             TimeSpan.FromSeconds(Integer(values, "timeout-seconds", 600, 1, 3600)),
             runId.ToLowerInvariant(),
             values.GetValueOrDefault("stop-file"),
-            service);
+            service,
+            values.GetValueOrDefault("second-shard") ?? "group-2-shard-1",
+            values.GetValueOrDefault("steps-directory"));
     }
 
     private static string Required(Dictionary<string, string> values, string name)

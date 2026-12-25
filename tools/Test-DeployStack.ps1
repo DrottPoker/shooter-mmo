@@ -26,6 +26,14 @@
 #   3. Everything else stops, every container ended with exit code 0, and no service logged an
 #      error.
 #
+# With two Shard Groups, which -ShardGroups 2 gives the stack, the player path runs on both, and
+# `groups` of the tool plays between them while this script takes the Docker steps that it asks for:
+# characters move to the other group and back with everything they have; GameService of the second
+# group stops and starts while the first group plays on; the second group's database goes back to a
+# backup by the steps of docs/GAME_SERVICE_MODULES.md, Restoring A Database; and the group is emptied
+# and kept, as docs/DEPLOYMENT.md says under Remove A Shard Group. Both economies and all databases
+# are audited after it. Without -ShardGroups the test runs with what the stack has.
+#
 # -KeepRunning runs the player path only and leaves the stack running, for a look by hand or a
 # client. -RemoveVolumes removes the stack's volumes when it ends, as CI does. -NoBuild uses the
 # images that are built. -Telemetry adds the export to the monitoring stack, which must run
@@ -38,14 +46,22 @@ param(
     [switch]$RemoveVolumes,
     [switch]$Telemetry,
     [int]$WalkSeconds = 30,
+    [ValidateRange(0, 2)]
+    [int]$ShardGroups = 0,
     [string]$ResultsDirectory = ""
 )
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
 
-$services = @($script:DeploySetupJobs) + @($script:DeployLongRunningServices)
-$dotnetServices = @($services | Where-Object { $_ -notin @("postgres", "redis", "proxy", "directory-init", "social-init") })
+# Before anything runs, because the end of the test removes the stack.
+if (-not (Test-DeployShardGroups $ShardGroups)) {
+    exit 1
+}
+
+$groupCount = if ($ShardGroups) { $ShardGroups } else { Get-DeployShardGroups }
+$services = @(Get-DeployJobs $groupCount) + @(Get-DeployServices $groupCount)
+$dotnetServices = @($services | Where-Object { $_ -notin @("postgres", "redis", "proxy") -and $_ -notlike "*-init" })
 $workerId = "deploy-worker-1"
 
 if (-not $ResultsDirectory) {
@@ -124,6 +140,134 @@ function Wait-Marker($Entry, [string]$Marker, [int]$Seconds) {
     $false
 }
 
+# Plays through one Shard as a player does, and what a stranger meets at its group.
+function Invoke-PlayerPath([string]$Name, [string]$LogName, [string[]]$ExtraArguments) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $arguments = @($smokeDll, "play", "--url", $url, "--ca", $ca) + $ExtraArguments
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & dotnet @arguments | ForEach-Object { $lines.Add("$_"); Write-Host $_ }
+        $playExit = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+        [IO.File]::WriteAllText((Join-Path $ResultsDirectory "$LogName.log"), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    }
+
+    Add-Result $Name ($playExit -eq 0) "tools/DeploySmokeTest play exited with code $playExit"
+}
+
+# The economy of one group: the audit command of the GameService image, as an operator runs it,
+# reads every item, slot, stack, and ledger row of the database in one snapshot and must find them
+# consistent. Players may be in the world, and the audit only reads.
+function Test-Economy([string]$Name, [string]$LogName, [string]$Job) {
+    $audit = Get-DeployComposeLines @("run", "--rm", "-T", "--no-deps", $Job, "audit") -Telemetry:$Telemetry
+    [IO.File]::WriteAllText((Join-Path $ResultsDirectory "$LogName.log"), (($audit.Lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    $audit.Lines | ForEach-Object { Write-Host "  $_" }
+    $consistent = (($audit.Lines -join "`n").Contains("The economy is consistent."))
+    Add-Result $Name ($audit.ExitCode -eq 0 -and $consistent) "audit through the GameService image exited with code $($audit.ExitCode)$(if ($consistent) { ' and found the economy consistent' } else { ' without finding the economy consistent' })"
+}
+
+# What the databases of the directory and of every group say about the same characters, plays and
+# logins. A group reports the end of a play within seconds, so a difference right after the play gets
+# a little time to go.
+function Test-Databases([string]$Name, [string]$LogName) {
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        $across = Get-DeployComposeLines @("run", "--rm", "-T", "--no-deps", "directory-migrate", "opening-check", "--audit") -Telemetry:$Telemetry
+        if ($across.ExitCode -eq 0) { break }
+        Start-Sleep -Seconds 5
+    }
+
+    [IO.File]::WriteAllText((Join-Path $ResultsDirectory "$LogName.log"), (($across.Lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    $across.Lines | ForEach-Object { Write-Host "  $_" }
+    Add-Result $Name ($across.ExitCode -eq 0) "opening-check --audit through the DirectoryService image exited with code $($across.ExitCode)"
+}
+
+# Runs one command of a Docker step, keeps its output, and fails the step when it fails. A command
+# that says what is left runs again until nothing is.
+function Invoke-StepCommand([string[]]$Arguments, [int]$Attempts = 1) {
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        if ($attempt -gt 1) { Start-Sleep -Seconds 10 }
+        $result = Get-DeployComposeLines $Arguments -Telemetry:$Telemetry
+        $text = "> $($Arguments -join ' ')`n" + (($result.Lines | ForEach-Object { "  $_`n" }) -join "")
+        Write-Host $text
+        [IO.File]::AppendAllText((Join-Path $ResultsDirectory "group-steps.log"), $text, (New-Object Text.UTF8Encoding $false))
+        if ($result.ExitCode -eq 0) { return }
+    }
+
+    throw "$($Arguments -join ' ') exited with code $($result.ExitCode)"
+}
+
+# Takes one Docker step when the test with two Shard Groups asks for it, and tells it. Returns
+# whether the test came that far.
+function Complete-GroupStep($Entry, [string]$Step, [scriptblock]$Action) {
+    if (-not (Wait-Marker $Entry "WAITING $Step" 300)) {
+        Add-Result $Step $false "the test with two Shard Groups never came to this step"
+        return $false
+    }
+
+    $stepWatch = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        & $Action
+        Add-Result $Step $true ("done after {0:N1} s" -f $stepWatch.Elapsed.TotalSeconds)
+    }
+    catch {
+        Add-Result $Step $false $_.Exception.Message
+    }
+
+    # Also after a failure: the test then says what a player sees of it.
+    [IO.File]::WriteAllText((Join-Path $stepsDirectory "$Step.done"), "")
+    $true
+}
+
+function Test-TwoGroups {
+    New-Item -ItemType Directory -Force -Path $stepsDirectory | Out-Null
+    Get-ChildItem -LiteralPath $stepsDirectory -Filter "*.done" | Remove-Item -Force
+    $test = Start-SmokeProcess "groups" "groups" @("--steps-directory", "`"$stepsDirectory`"")
+    $steps = @(
+        @{ Name = "stop-group-2"; Action = {
+                Invoke-StepCommand @("stop", "game-service-group-2")
+            }
+        }
+        @{ Name = "start-group-2"; Action = {
+                Invoke-StepCommand @("up", "-d", "--no-deps", "--no-build", "--wait", "game-service-group-2")
+            }
+        }
+        @{ Name = "back-up-group-2"; Action = {
+                Invoke-StepCommand @("exec", "-T", "postgres", "pg_dump", "-U", "shooter_group_2", "-d", "shooter_group_2", "-Fc", "-f", "/tmp/group-2.dump")
+            }
+        }
+        # The steps of docs/GAME_SERVICE_MODULES.md for a group that went back and a directory that did not.
+        @{ Name = "restore-group-2"; Action = {
+                Invoke-StepCommand @("run", "--rm", "-T", "directory-migrate", "close", "group-2")
+                Invoke-StepCommand @("stop", "simulation-worker-group-2", "game-service-group-2")
+                Invoke-StepCommand @("exec", "-T", "postgres", "dropdb", "-U", "shooter_mmo", "shooter_group_2")
+                Invoke-StepCommand @("exec", "-T", "postgres", "createdb", "-U", "shooter_mmo", "-O", "shooter_group_2", "shooter_group_2")
+                Invoke-StepCommand @("exec", "-T", "postgres", "pg_restore", "-U", "shooter_group_2", "-d", "shooter_group_2", "--no-owner", "/tmp/group-2.dump")
+                Invoke-StepCommand @("run", "--rm", "-T", "directory-migrate", "close", "group-2")
+                Invoke-StepCommand @("start", "game-service-group-2", "simulation-worker-group-2")
+                Invoke-StepCommand @("run", "--rm", "-T", "directory-migrate", "opening-check") -Attempts 12
+            }
+        }
+        @{ Name = "empty-group-2"; Action = {
+                Invoke-StepCommand @("run", "--rm", "-T", "directory-migrate", "empty-group", "group-2", "group-1") -Attempts 12
+            }
+        }
+        @{ Name = "keep-group-2"; Action = {
+                Invoke-StepCommand @("run", "--rm", "-T", "directory-migrate", "keep-group", "group-2")
+            }
+        }
+    )
+    foreach ($step in $steps) {
+        if (-not (Complete-GroupStep $test $step.Name $step.Action)) { break }
+    }
+
+    $null = $test.Process.WaitForExit(240000)
+    Write-Host (Read-LogText $test.Log)
+    Add-Result "two Shard Groups" ($test.Process.HasExited -and $test.Process.ExitCode -eq 0) $(if ($test.Process.HasExited) { "tools/DeploySmokeTest groups exited with code $($test.Process.ExitCode)" } else { "tools/DeploySmokeTest groups did not end" })
+}
+
 function Save-ServiceLogs {
     foreach ($service in $services) {
         $result = Get-DeployComposeLines @("logs", "--no-color", "--no-log-prefix", $service) -Telemetry:$Telemetry
@@ -168,6 +312,7 @@ $endpoints = Get-DeployEndpoints
 $url = $endpoints.Url
 $workerEndpoint = $endpoints.Worker
 $ca = Get-DeployCaPath
+$stepsDirectory = Join-Path $ResultsDirectory "steps"
 $stackStarted = $false
 
 try {
@@ -181,7 +326,7 @@ try {
         throw "The smoke test tool did not build."
     }
 
-    $startArguments = @{ NoBuild = [bool]$NoBuild; Telemetry = [bool]$Telemetry }
+    $startArguments = @{ NoBuild = [bool]$NoBuild; Telemetry = [bool]$Telemetry; ShardGroups = $ShardGroups }
     & (Join-Path $PSScriptRoot "Start-DeployStack.ps1") @startArguments
     $stackStarted = $true
     if ($LASTEXITCODE -ne 0) {
@@ -196,49 +341,31 @@ try {
     $hold = $null
     if (-not $KeepRunning) {
         Write-DeployStep "A player joins and stays in the world."
-        $hold = Start-SmokeProcess "hold" "hold" @("--timeout-seconds", "900")
+        $hold = Start-SmokeProcess "hold" "hold" @("--timeout-seconds", "2700")
         $holding = Wait-Marker $hold "HOLDING" 90
         Add-Result "player in the world" $holding "the hold player joined through the proxy and the worker"
     }
 
     Write-DeployStep "The player path."
-    $playLines = New-Object System.Collections.Generic.List[string]
-    $playArguments = @($smokeDll, "play", "--url", $url, "--ca", $ca, "--expected-endpoint", $workerEndpoint, "--walk-seconds", "$WalkSeconds", "--worker-id", $workerId)
-    $previousPreference = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        & dotnet @playArguments | ForEach-Object { $playLines.Add("$_"); Write-Host $_ }
-        $playExit = $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $previousPreference
-        [IO.File]::WriteAllText((Join-Path $ResultsDirectory "play.log"), (($playLines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    Invoke-PlayerPath "player path" "play" @("--expected-endpoint", $workerEndpoint, "--walk-seconds", "$WalkSeconds", "--worker-id", $workerId)
+    if ($groupCount -eq 2) {
+        Write-DeployStep "The player path in the second Shard Group."
+        Invoke-PlayerPath "player path in the second group" "play-group-2" @("--shard", "group-2-shard-1", "--expected-endpoint", $endpoints.SecondWorker, "--walk-seconds", "$WalkSeconds", "--worker-id", "deploy-worker-2", "--accounts", "1")
     }
 
-    Add-Result "player path" ($playExit -eq 0) "tools/DeploySmokeTest play exited with code $playExit"
-
-    # The economy after the play: the audit command of the GameService image, as an operator runs
-    # it, reads every item, slot, stack, and ledger row of the database in one snapshot and must
-    # find them consistent. The players are still in the world, and the audit only reads.
     Write-DeployStep "The economy audit."
-    $audit = Get-DeployComposeLines @("run", "--rm", "-T", "--no-deps", "migrate", "audit") -Telemetry:$Telemetry
-    [IO.File]::WriteAllText((Join-Path $ResultsDirectory "audit.log"), (($audit.Lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
-    $audit.Lines | ForEach-Object { Write-Host "  $_" }
-    $consistent = (($audit.Lines -join "`n").Contains("The economy is consistent."))
-    Add-Result "economy audit" ($audit.ExitCode -eq 0 -and $consistent) "audit through the GameService image exited with code $($audit.ExitCode)$(if ($consistent) { ' and found the economy consistent' } else { ' without finding the economy consistent' })"
+    Test-Economy "economy audit" "audit" "migrate"
+    Write-DeployStep "The audit across the databases."
+    Test-Databases "the databases agree" "opening-check"
 
-    # What both databases say about the same characters, plays and logins. A group reports the end of
-    # a play within seconds, so a difference right after the play gets a little time to go.
-    Write-DeployStep "The audit across both databases."
-    for ($attempt = 1; $attempt -le 4; $attempt++) {
-        $across = Get-DeployComposeLines @("run", "--rm", "-T", "--no-deps", "directory-migrate", "opening-check", "--audit") -Telemetry:$Telemetry
-        if ($across.ExitCode -eq 0) { break }
-        Start-Sleep -Seconds 5
+    if (-not $KeepRunning -and $groupCount -eq 2) {
+        Write-DeployStep "Players between two Shard Groups."
+        Test-TwoGroups
+        Write-DeployStep "The audits after it."
+        Test-Economy "economy audit of the first group after the moves" "audit-after-group-1" "migrate"
+        Test-Economy "economy audit of the second group after the moves" "audit-after-group-2" "migrate-group-2"
+        Test-Databases "the databases agree after the moves" "opening-check-after"
     }
-
-    [IO.File]::WriteAllText((Join-Path $ResultsDirectory "opening-check.log"), (($across.Lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
-    $across.Lines | ForEach-Object { Write-Host "  $_" }
-    Add-Result "both databases agree" ($across.ExitCode -eq 0) "opening-check --audit through the DirectoryService image exited with code $($across.ExitCode)"
 
     if (-not $KeepRunning) {
         Write-DeployStep "One process of DirectoryService and GameService at a time goes away."
@@ -281,6 +408,14 @@ try {
             $null = $hold.Process.WaitForExit(30000)
             $holdLog = Read-LogText $hold.Log
             Add-Result "player told of the stop" ($hold.Process.HasExited -and $hold.Process.ExitCode -eq 0 -and $holdLog.Contains("ENDED server_shutdown")) "the hold player ended with the worker's server_shutdown"
+        }
+
+        # The second group, while its proxy and the directory still answer.
+        if ($groupCount -eq 2) {
+            foreach ($service in $script:DeploySecondGroupServices | Sort-Object -Descending) {
+                $groupStop = Invoke-DeployCompose @("stop", $service) -Telemetry:$Telemetry
+                Add-Result "$service stop" ($groupStop -eq 0) "docker compose stop ended $service"
+            }
         }
 
         # 2. The second process of a service, and then the last one, while the proxy is up and a
@@ -329,6 +464,10 @@ if ($stackStarted -and -not $KeepRunning) {
     Add-Result "worker checkpoint" ($checkpoint.Success -and $checkpoint.Groups[1].Value -eq $checkpoint.Groups[2].Value -and [int]$checkpoint.Groups[2].Value -gt 0) (
         $(if ($checkpoint.Success) { "the worker saved $($checkpoint.Groups[1].Value) of $($checkpoint.Groups[2].Value) players in its last checkpoint" } else { "the worker logged no last checkpoint" }))
     Add-Result "worker offline" $workerLog.Contains("was marked offline") "the worker told GameService that it went offline"
+    if ($groupCount -eq 2) {
+        Add-Result "worker of the second group offline" (Get-ServiceLog "simulation-worker-group-2").Contains("was marked offline") "the worker told GameService of its group that it went offline"
+    }
+
     Add-Result "game service drain" (Get-ServiceLog "game-service").Contains("GameService is stopping: readiness reports stopping") "GameService logged that readiness turned to stopping and that it kept serving"
     Add-Result "directory service drain" (Get-ServiceLog "directory-service").Contains("DirectoryService is stopping: readiness reports stopping") "DirectoryService logged that readiness turned to stopping and that it kept serving"
 

@@ -848,12 +848,17 @@ brings the databases together. Three rules hold for all of them:
   [the import](#the-import-of-a-game) asks for.
 
 The commands here are those of the production-like stack, with `$compose` from
-[The Production-Like Stack](DEPLOYMENT.md#the-production-like-stack). On a development
+[The Production-Like Stack](DEPLOYMENT.md#the-production-like-stack), and its first group.
+With [two Shard Groups](DEPLOYMENT.md#two-shard-groups) the second one is `group-2`, with the
+services `simulation-worker-group-2` and `game-service-group-2` in place of
+`simulation-worker`, `game-service` and `game-service-2`. On a development
 machine `dotnet run --project src/Server/DirectoryService -- <command>` runs the same
-command with the settings of `.env`. The `pg_dump` and `pg_restore` commands are in
-[Back Up PostgreSQL](DEPLOYMENT.md#back-up-postgresql).
+command with the settings of `.env`. [Back Up PostgreSQL](DEPLOYMENT.md#back-up-postgresql)
+names every database with its role and its services, and has the commands that back one up
+and that put a backup in its place.
 
-**The database of a group went back, and the directory did not.**
+**The database of a group went back, and the directory did not.** Players in another group
+play on during all of it.
 
 1. Close the group while DirectoryService runs. No join reaches it from then on, and
    nobody moves between groups. The command prints `Closed until opening-check opens
@@ -867,6 +872,8 @@ command with the settings of `.env`. The `pg_dump` and `pg_restore` commands are
 
    ```powershell
    docker @compose stop simulation-worker game-service game-service-2
+   # The second group:
+   docker @compose stop simulation-worker-group-2 game-service-group-2
    ```
 
 3. Restore the backup into an empty database with the same name.
@@ -879,6 +886,8 @@ command with the settings of `.env`. The `pg_dump` and `pg_restore` commands are
 
    ```powershell
    docker @compose start game-service game-service-2 simulation-worker
+   # The second group:
+   docker @compose start game-service-group-2 simulation-worker-group-2
    ```
 
 7. Run the check until it prints `The databases are open.` and exits with 0. Until then
@@ -925,7 +934,7 @@ character from what the groups have, ends every login except those that play in 
 World, and takes mutes and block filters that a group knows better. It can hold a
 character whose account was created in the lost seconds, as `character_unknown`.
 
-**Both went back, to backups from the same moment.** This is the way back after damage
+**All of them went back, to backups from the same moment.** This is the way back after damage
 to the whole game. Two backups are never from exactly the same moment, so the check
 runs here too.
 
@@ -933,21 +942,27 @@ runs here too.
 
    ```powershell
    docker @compose stop simulation-worker social-service game-service game-service-2 directory-service directory-service-2
+   # With two groups, before that:
+   docker @compose stop simulation-worker-group-2 game-service-group-2
    ```
 
 2. Clear the cached logins in Redis, as above.
-3. Restore both backups into empty databases, and the one of SocialService from the
-   same moment.
-4. Close both before any process starts.
+3. Restore the backups of the directory and of every group into empty databases, and the one
+   of SocialService from the same moment.
+4. Close all of them before any process starts.
 
    ```powershell
    docker @compose run --rm directory-migrate close directory group-1
+   # With two groups:
+   docker @compose run --rm directory-migrate close directory group-1 group-2
    ```
 
 5. Start DirectoryService and GameService, then SocialService and the workers.
 
    ```powershell
    docker @compose start directory-service directory-service-2 game-service game-service-2 social-service simulation-worker
+   # With two groups:
+   docker @compose start game-service-group-2 simulation-worker-group-2
    ```
 
 6. Run `opening-check`, as above, until it exits with 0.

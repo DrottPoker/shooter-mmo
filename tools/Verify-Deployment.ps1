@@ -1,6 +1,7 @@
 # Checks the deploy files of the production-like stack without starting it: deploy/Dockerfile,
-# .dockerignore, deploy/docker-compose.production-like.yml with its telemetry overlay, and the
-# generator of its secrets. Needs Docker Compose to render the Compose file; nothing is built,
+# .dockerignore, deploy/docker-compose.production-like.yml with its overlays, the routes of the proxy, and
+# the generator of its secrets. The stack is rendered with one and with two Shard Groups, and every rule
+# holds for both. Needs Docker Compose to render the Compose file; nothing is built,
 # started, or left behind. CI and tools/Test-Changes.ps1 run it. docs/DEPLOYMENT.md describes the
 # rules.
 #
@@ -10,17 +11,21 @@
 #   - PostgreSQL and Redis publish no port, and every published port binds a chosen address;
 #   - the processes of DirectoryService and those of GameService each have the same settings, every
 #     caller knows all of them, and PostgreSQL has room for their full connection pools;
-#   - each service gets its own database and secrets only, and GameService starts without the
-#     directory;
+#   - each service gets its own database and secrets only, also of two Shard Groups, and GameService
+#     starts without the directory;
+#   - the second Shard Group has the shape and the settings of the first one, and its overlay changes
+#     nothing else of the stack;
 #   - the proxy sends a request to the right service, and answers 404 for /internal before it
-#     forwards anything, also below the prefix of the Shard Group;
+#     forwards anything, also below the prefix of each Shard Group;
 #   - every service has a health check and a restart policy, a read-only root file system, the two
 #     services and the worker a grace period at least 5 seconds longer than their shutdown timeout,
 #     which is 30 seconds for the services and 40 for the worker unless the Compose file sets it,
 #     and the containers that run .NET or the proxy drop every capability;
 #   - Git ignores the secrets file, and the build context holds no client, art, or tests;
 #   - the generator makes distinct random secrets of enough length and prints none, and gives a file
-#     from before what it lacks without changing what it has.
+#     from before what it lacks without changing what it has;
+#   - the scripts include the second Shard Group in every call from the moment the stack has one, and
+#     only such a stack has its secrets.
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
@@ -82,48 +87,103 @@ $dummy = @{
     DIRECTORY_DB_PASSWORD = "verify-only-directory-database-value"
     GROUP_1_SECRET = "verify-only-shard-group-value"
 }
-if ((($dummy.Keys | Sort-Object) -join ",") -ne (($script:DeploySecretNames | Sort-Object) -join ",")) {
+$secondDummy = @{
+    GROUP_2_DB_PASSWORD = "verify-only-second-group-database-value"
+    GROUP_2_SECRET = "verify-only-second-group-value"
+    WORKER_2_SECRET = "verify-only-second-worker-value"
+}
+if ((($dummy.Keys | Sort-Object) -join ",") -ne (($script:DeploySecretNames | Sort-Object) -join ",") -or
+    (($secondDummy.Keys | Sort-Object) -join ",") -ne (($script:DeploySecondGroupSecretNames | Sort-Object) -join ",")) {
     Add-Problem "The secrets of DeployStackCommon.ps1 are not the ones that these checks know."
 }
 
 # The variables of the host must not decide what is rendered: the settings with defaults are unset.
 $environment = @{}
 foreach ($name in $dummy.Keys) { $environment[$name] = $dummy[$name] }
-foreach ($name in @("STACK_BIND_ADDRESS", "PROXY_HTTPS_PORT", "WORKER_UDP_PORT", "WORKER_ADVERTISED_HOST", "EDGE_SUBNET")) { $environment[$name] = $null }
+foreach ($name in @("STACK_BIND_ADDRESS", "PROXY_HTTPS_PORT", "WORKER_UDP_PORT", "WORKER_2_UDP_PORT", "WORKER_ADVERTISED_HOST", "EDGE_SUBNET", "CONTENT_ASSET_RELEASE_URL")) { $environment[$name] = $null }
 
-Write-Host "== Compose file"
-$render = Invoke-Compose @("-f", $composeFile, "config", "--format", "json") $environment
-if ($render.ExitCode -ne 0) {
-    Add-Problem "The Compose file does not render: $($render.Lines -join ' ')"
+# The secrets of the second group are unset for a stack with one, which must not need them.
+$environments = @{ 1 = $environment.Clone(); 2 = $environment.Clone() }
+foreach ($name in $secondDummy.Keys) {
+    $environments[1][$name] = $null
+    $environments[2][$name] = $secondDummy[$name]
 }
-else {
-    $config = ($render.Lines -join "`n") | ConvertFrom-Json
 
-    $overlay = Invoke-Compose @("-f", $composeFile, "-f", $telemetryFile, "config", "-q") $environment
-    if ($overlay.ExitCode -ne 0) {
-        Add-Problem "The telemetry overlay does not render with the Compose file: $($overlay.Lines -join ' ')"
+$composeFiles = @{ 1 = @("-f", $composeFile); 2 = @("-f", $composeFile, "-f", $script:DeploySecondGroupFile) }
+$telemetryFiles = @{ 1 = @("-f", $telemetryFile); 2 = @("-f", $telemetryFile, "-f", $script:DeploySecondGroupTelemetryFile) }
+
+# What a rendered value says, for a comparison.
+function Get-Rendered($Value) { "$($Value | ConvertTo-Json -Depth 20 -Compress)" }
+
+# A rendered service without some of its properties and settings, for a comparison.
+function Get-RenderedShape($Service, [string[]]$WithoutProperties, [string]$WithoutSettings) {
+    $shape = [ordered]@{}
+    foreach ($property in $Service.PSObject.Properties | Sort-Object Name) {
+        if ($property.Name -in $WithoutProperties) { continue }
+        if ($property.Name -eq "environment") {
+            $shape.environment = @($property.Value.PSObject.Properties | Where-Object { $_.Name -notmatch $WithoutSettings } |
+                    Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })
+        }
+        else {
+            $shape[$property.Name] = $property.Value
+        }
     }
 
+    Get-Rendered $shape
+}
+
+# The configuration of the stack with this many Shard Groups, held to every rule. Returns it, or nothing
+# when it does not render.
+function Test-RenderedStack([int]$ShardGroups) {
+    $files = $composeFiles[$ShardGroups]
+    $environment = $environments[$ShardGroups]
+    $render = Invoke-Compose ($files + @("config", "--format", "json")) $environment
+    if ($render.ExitCode -ne 0) {
+        Add-Problem "The Compose file does not render with $ShardGroups Shard Groups: $($render.Lines -join ' ')"
+        return
+    }
+
+    $config = ($render.Lines -join "`n") | ConvertFrom-Json
+
     # No secret has a default: without any one of them, rendering stops.
-    foreach ($secret in $dummy.Keys) {
-        $without = @{}
-        foreach ($name in $environment.Keys) { $without[$name] = $environment[$name] }
+    $own = if ($ShardGroups -eq 1) { $dummy } else { $secondDummy }
+    foreach ($secret in $own.Keys) {
+        $without = $environment.Clone()
         $without[$secret] = $null
-        if ((Invoke-Compose @("-f", $composeFile, "config", "-q") $without).ExitCode -eq 0) {
-            Add-Problem "The Compose file renders without $secret, so the secret has a default."
+        if ((Invoke-Compose ($files + @("config", "-q")) $without).ExitCode -eq 0) {
+            Add-Problem "The Compose files render without $secret, so the secret has a default."
         }
     }
 
     $names = @($config.services.PSObject.Properties | ForEach-Object { $_.Name })
     $directoryServices = @($names | Where-Object { $_ -match '^directory-service(-\d+)?$' } | Sort-Object)
-    $gameServices = @($names | Where-Object { $_ -match '^game-service(-\d+)?$' } | Sort-Object)
+    # Each Shard Group with what is its own.
+    $groups = @(@(
+        @{
+            Id = "group-1"; Members = @($names | Where-Object { $_ -match '^game-service(-\d+)?$' } | Sort-Object); Job = "migrate"
+            Database = "shooter_mmo"; Password = $dummy.POSTGRES_PASSWORD; Secret = $dummy.GROUP_1_SECRET
+            Worker = "simulation-worker"; WorkerSecret = $dummy.WORKER_1_SECRET
+        }
+        @{
+            Id = "group-2"; Members = @($names | Where-Object { $_ -match '^game-service-group-2(-\d+)?$' } | Sort-Object); Job = "migrate-group-2"
+            Database = "shooter_group_2"; Password = $secondDummy.GROUP_2_DB_PASSWORD; Secret = $secondDummy.GROUP_2_SECRET
+            Worker = "simulation-worker-group-2"; WorkerSecret = $secondDummy.WORKER_2_SECRET
+        }
+    ) | Select-Object -First $ShardGroups)
+    $gameServices = @($groups | ForEach-Object { $_.Members })
+    $workers = @($groups | ForEach-Object { $_.Worker })
     $jobs = @("directory-init", "directory-migrate", "migrate", "social-init")
     $expected = $jobs + @("postgres", "redis", "directory-service", "directory-service-2", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
+    if ($ShardGroups -eq 2) {
+        $jobs += @("group-2-init", "migrate-group-2")
+        $expected += @("group-2-init", "migrate-group-2", "game-service-group-2", "simulation-worker-group-2")
+    }
+
     if ((($names | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
         Add-Problem "The Compose file has the services $($names -join ', '), not $($expected -join ', ')."
     }
 
-    if (((@($script:DeployLongRunningServices) + $script:DeploySetupJobs | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
+    if (((@(Get-DeployServices $ShardGroups) + @(Get-DeployJobs $ShardGroups) | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
         Add-Problem "DeployStackCommon.ps1 does not wait for exactly the services of the Compose file."
     }
 
@@ -131,7 +191,7 @@ else {
         $service = $config.services.$name
         $longRunning = $name -notin $jobs
         $ports = @($service.ports | Where-Object { $_ })
-        if ($name -notin @("simulation-worker", "proxy") -and $ports.Count -gt 0) {
+        if ($name -notin ($workers + "proxy") -and $ports.Count -gt 0) {
             Add-Problem "$name publishes a port; it is reachable inside the stack only."
         }
 
@@ -165,7 +225,7 @@ else {
             "game-service"      = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
             "simulation-worker" = @{ Key = "SimulationWorker__ShutdownTimeoutSeconds"; Default = 40 }
         }
-        $kind = $name -replace '-\d+$', ''
+        $kind = $name -replace '(-group-\d+)?(-\d+)?$', ''
         if ($shutdowns.ContainsKey($kind)) {
             $grace = [string]$service.stop_grace_period
             # Compose renders a duration as 45s, 1m0s, or 2m30s.
@@ -183,34 +243,38 @@ else {
 
     # What each service and its job need outside Development, from the rendered environment, and what
     # belongs to the other one: Redis, the social key and the accounts are the directory's.
-    $group = "group-1"
     $services = @(
         @{
             Name     = "DirectoryService"
             Members  = $directoryServices
             Job      = "directory-migrate"
             Required = @{
-                "ConnectionStrings__Directory"               = "*Database=shooter_directory;Username=shooter_directory;Password=$($dummy.DIRECTORY_DB_PASSWORD);*"
-                "ConnectionStrings__Redis"                   = "*password=$($dummy.REDIS_PASSWORD)"
-                "Social__ServiceKey"                         = $dummy.SOCIAL_SERVICE_KEY
-                "ServiceAuthentication__ShardGroups__$group" = $dummy.GROUP_1_SECRET
-                "ShardGroups__${group}__ServiceAddresses"    = "*"
-                "ShardGroups__${group}__PublicAddress"       = "/groups/$group"
+                "ConnectionStrings__Directory" = "*Database=shooter_directory;Username=shooter_directory;Password=$($dummy.DIRECTORY_DB_PASSWORD);*"
+                "ConnectionStrings__Redis"     = "*password=$($dummy.REDIS_PASSWORD)"
+                "Social__ServiceKey"           = $dummy.SOCIAL_SERVICE_KEY
             }
             Foreign  = @("ConnectionStrings__Postgres", "Directory__Secret", "SIMULATION_WORKER_SERVICE_SECRET")
         }
-        @{
-            Name     = "GameService"
-            Members  = $gameServices
-            Job      = "migrate"
-            Required = @{
-                "ConnectionStrings__Postgres" = "*Database=shooter_mmo;Username=shooter_mmo;Password=$($dummy.POSTGRES_PASSWORD);*"
-                "Directory__ServiceAddresses" = "*"
-                "Directory__Secret"           = $dummy.GROUP_1_SECRET
-            }
-            Foreign  = @("ConnectionStrings__Directory", "ConnectionStrings__Redis", "Social__ServiceKey", "ServiceAuthentication__ShardGroups__$group", "SIMULATION_WORKER_SERVICE_SECRET")
-        }
     )
+    foreach ($group in $groups) {
+        $services[0].Required["ServiceAuthentication__ShardGroups__$($group.Id)"] = $group.Secret
+        $services[0].Required["ShardGroups__$($group.Id)__ServiceAddresses"] = "*"
+        $services[0].Required["ShardGroups__$($group.Id)__PublicAddress"] = "/groups/$($group.Id)"
+        $services += @{
+            Name     = "GameService of $($group.Id)"
+            Members  = $group.Members
+            Job      = $group.Job
+            Required = @{
+                "ConnectionStrings__Postgres" = "*Database=$($group.Database);Username=$($group.Database);Password=$($group.Password);*"
+                "Directory__ServiceAddresses" = "*"
+                "Directory__Secret"           = $group.Secret
+            }
+            Foreign  = @("ConnectionStrings__Directory", "ConnectionStrings__Redis", "Social__ServiceKey", "ServiceAuthentication__ShardGroups__$($group.Id)", "SIMULATION_WORKER_SERVICE_SECRET")
+        }
+        # The default is group-1, so another group has to say who it is.
+        if ($group.Id -ne "group-1") { $services[-1].Required["Directory__ShardGroupId"] = $group.Id }
+    }
+
     $needed = 24 + 10
     foreach ($entry in $services) {
         foreach ($name in ($entry.Members + $entry.Job)) {
@@ -261,50 +325,50 @@ else {
     if ("$($config.services.'directory-migrate'.environment.Import__GameDatabase)" -notlike $services[1].Required["ConnectionStrings__Postgres"]) { Add-Problem "directory-migrate cannot import, because it does not have the game's database." }
 
     # A group starts and plays on while the directory is down.
-    foreach ($name in ($gameServices + "migrate")) {
+    foreach ($name in ($gameServices + @($groups | ForEach-Object { $_.Job }))) {
         $waitsFor = @($config.services.$name.depends_on.PSObject.Properties.Name | Where-Object { $_ -like "directory-*" -or $_ -eq "redis" })
         if ($waitsFor.Count -gt 0) { Add-Problem "$name waits for $($waitsFor -join ', '), and a Shard Group must start without the directory." }
     }
 
+    # A secret is in the services that need it and in no other: one Shard Group never holds what another
+    # one presents, and neither does its worker.
+    $holders = @{
+        POSTGRES_PASSWORD     = @("postgres", "directory-init", "social-init", "directory-migrate", "migrate") + $groups[0].Members
+        DIRECTORY_DB_PASSWORD = @("directory-init", "directory-migrate") + $directoryServices
+        SOCIAL_DB_PASSWORD    = @("social-init", "social-service")
+        REDIS_PASSWORD        = @("redis", "directory-migrate") + $directoryServices
+        SOCIAL_SERVICE_KEY    = @("directory-migrate", "social-service") + $directoryServices
+        GROUP_1_SECRET        = @("directory-migrate", "migrate") + $directoryServices + $groups[0].Members
+        WORKER_1_SECRET       = @("migrate", "simulation-worker") + $groups[0].Members
+    }
+    if ($ShardGroups -eq 2) {
+        $holders.POSTGRES_PASSWORD += "group-2-init"
+        $holders.GROUP_2_DB_PASSWORD = @("group-2-init", "migrate-group-2") + $groups[1].Members
+        $holders.GROUP_2_SECRET = @("directory-migrate", "migrate-group-2") + $directoryServices + $groups[1].Members
+        $holders.WORKER_2_SECRET = @("migrate-group-2", "simulation-worker-group-2") + $groups[1].Members
+    }
+    foreach ($secret in $holders.Keys) {
+        $value = if ($dummy.ContainsKey($secret)) { $dummy[$secret] } else { $secondDummy[$secret] }
+        $holding = @($names | Where-Object { (Get-Rendered $config.services.$_).Contains($value) } | Sort-Object)
+        if (($holding -join ",") -ne (($holders[$secret] | Sort-Object) -join ",")) { Add-Problem "$secret is in $($holding -join ', '), not in exactly $($holders[$secret] -join ', ')." }
+    }
+
     # The addresses that a caller holds are those of every process.
     $callers = @(
-        @{ Caller = "simulation-worker"; Key = "SimulationWorker__GameServiceBaseUrl"; Members = $gameServices }
-        @{ Caller = "directory-service"; Key = "ShardGroups__${group}__ServiceAddresses"; Members = $gameServices }
-        @{ Caller = "game-service"; Key = "Directory__ServiceAddresses"; Members = $directoryServices }
         @{ Caller = "social-service"; Key = "Social__DirectoryServiceBaseUrl"; Members = $directoryServices }
     )
+    foreach ($group in $groups) {
+        $callers += @(
+            @{ Caller = $group.Worker; Key = "SimulationWorker__GameServiceBaseUrl"; Members = $group.Members }
+            @{ Caller = "directory-service"; Key = "ShardGroups__$($group.Id)__ServiceAddresses"; Members = $group.Members }
+            @{ Caller = $group.Members[0]; Key = "Directory__ServiceAddresses"; Members = $directoryServices }
+        )
+    }
     foreach ($entry in $callers) {
         $expectedAddresses = ($entry.Members | ForEach-Object { "http://${_}:8080" }) -join ";"
         $addresses = "$($config.services.($entry.Caller).environment.($entry.Key))"
         if ($addresses -ne $expectedAddresses) { Add-Problem "$($entry.Caller) calls '$addresses', not every process ($expectedAddresses)." }
     }
-
-    # The routes of the proxy, line by line without comments. The smoke test asks the running proxy.
-    $caddyfile = (@(Get-Content -LiteralPath (Join-Path $repositoryRoot "deploy/Caddyfile") | ForEach-Object { ($_ -replace '(^|\s)#.*$', '').Trim() } | Where-Object { $_ }) -join "`n")
-    $directoryUpstreams = ($directoryServices | ForEach-Object { "${_}:8080" }) -join " "
-    $gameUpstreams = ($gameServices | ForEach-Object { "${_}:8080" }) -join " "
-    $routes = @(
-        "@internal path /internal /internal/*"
-        "route {"
-        "respond @internal 404"
-        "handle /groups/$group/* {"
-        "route {"
-        "uri strip_prefix /groups/$group"
-        "respond @internal 404"
-        "import service $gameUpstreams"
-        "}"
-        "}"
-        "handle /social {"
-        "reverse_proxy social-service:8080"
-        "}"
-        "handle {"
-        "import service $directoryUpstreams"
-        "}"
-        "}"
-    ) -join "`n"
-    if (-not $caddyfile.Contains($routes)) { Add-Problem "The routes of deploy/Caddyfile are not the checked ones: 404 for /internal before anything is forwarded, the group's requests without their prefix and checked again to every GameService, and the rest to every DirectoryService." }
-    if ([regex]::Matches($caddyfile, '(?m)^(reverse_proxy|import|php_fastcgi)\s').Count -ne 4) { Add-Problem "deploy/Caddyfile forwards somewhere outside its checked routes." }
-    if (-not $caddyfile.Contains("(service) {`nreverse_proxy {args[:]} {")) { Add-Problem "The two services must share the proxy's policy, retries, health check and timeouts." }
 
     $social = $config.services.'social-service'.environment
     if ($social.Social__ServiceKey -ne $dummy.SOCIAL_SERVICE_KEY -or
@@ -313,14 +377,18 @@ else {
         Add-Problem "SocialService must use its own service key and database login."
     }
 
-    $worker = $config.services.'simulation-worker'.environment
-    if ($worker.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "simulation-worker does not run in the Production environment." }
-    if ($worker.SimulationWorker__GameServiceSecret -ne $dummy.WORKER_1_SECRET) { Add-Problem "The worker's secret does not come from WORKER_1_SECRET." }
-    if ($worker.PSObject.Properties.Name -contains "ConnectionStrings__Redis") { Add-Problem "simulation-worker gets the Redis connection string, which it never uses." }
-    $held = $config.services.'game-service'.environment."ServiceAuthentication__SimulationWorkers__$($worker.SimulationWorker__SimulationWorkerId)"
-    if ($held -ne $dummy.WORKER_1_SECRET) { Add-Problem "GameService holds no secret for the worker id $($worker.SimulationWorker__SimulationWorkerId)." }
-    if (-not $worker.SimulationWorker__HealthFilePath) { Add-Problem "The worker has no health file for its health check." }
-    if ($worker.SimulationWorker__AdvertisedHost -in @("0.0.0.0", "::", "")) { Add-Problem "The worker advertises a wildcard address." }
+    foreach ($group in $groups) {
+        $name = $group.Worker
+        $worker = $config.services.$name.environment
+        if ($worker.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "$name does not run in the Production environment." }
+        if ($worker.SimulationWorker__GameServiceSecret -ne $group.WorkerSecret) { Add-Problem "The secret of $name is not its own." }
+        if ($worker.PSObject.Properties.Name -contains "ConnectionStrings__Redis") { Add-Problem "$name gets the Redis connection string, which it never uses." }
+        $held = $config.services.($group.Members[0]).environment."ServiceAuthentication__SimulationWorkers__$($worker.SimulationWorker__SimulationWorkerId)"
+        if ($held -ne $group.WorkerSecret) { Add-Problem "GameService of $($group.Id) holds no secret for the worker id $($worker.SimulationWorker__SimulationWorkerId)." }
+        if (-not $worker.SimulationWorker__HealthFilePath) { Add-Problem "$name has no health file for its health check." }
+        if ($worker.SimulationWorker__AdvertisedHost -in @("0.0.0.0", "::", "")) { Add-Problem "$name advertises a wildcard address." }
+        if ("$($worker.SimulationWorker__AdvertisedUdpPort)" -ne "$(@($config.services.$name.ports)[0].published)") { Add-Problem "$name advertises another port than it publishes." }
+    }
 
     # The trusted proxies are exactly the edge network, which only the proxy and the processes of
     # the two services join.
@@ -333,6 +401,118 @@ else {
     $edgeMembers = @($names | Where-Object { $config.services.$_.networks.PSObject.Properties.Name -contains "edge" })
     if ((($edgeMembers | Sort-Object) -join ",") -ne ((($directoryServices + $gameServices + "proxy") | Sort-Object) -join ",")) { Add-Problem "The edge network holds $($edgeMembers -join ', '), not only the proxy, DirectoryService and GameService." }
     if ($edge.internal -ne $true -or $config.networks.backend.internal -ne $true) { Add-Problem "The edge and backend networks must be internal." }
+
+    # The proxy starts when every process that it forwards to is healthy.
+    foreach ($name in ($directoryServices + $gameServices)) {
+        if ($config.services.proxy.depends_on.$name.condition -ne "service_healthy") { Add-Problem "proxy does not wait for $name." }
+    }
+
+    # The export overlays reach every process that exports, and nothing else.
+    $telemetry = Invoke-Compose ($files + $telemetryFiles[$ShardGroups] + @("config", "--format", "json")) $environment
+    if ($telemetry.ExitCode -ne 0) {
+        Add-Problem "The telemetry overlay does not render with $ShardGroups Shard Groups: $($telemetry.Lines -join ' ')"
+    }
+    else {
+        $exporting = ($telemetry.Lines -join "`n") | ConvertFrom-Json
+        $exporters = @($exporting.services.PSObject.Properties | Where-Object {
+                $_.Value.environment.Telemetry__OtlpEndpoint -and $_.Value.networks.PSObject.Properties.Name -contains "observability"
+            } | ForEach-Object { $_.Name } | Sort-Object)
+        if (($exporters -join ",") -ne ((($directoryServices + $gameServices + $workers) | Sort-Object) -join ",")) { Add-Problem "With telemetry, $($exporters -join ', ') export, not every DirectoryService, GameService and SimulationWorker." }
+    }
+
+    $config
+}
+
+Write-Host "== Compose file"
+$one = Test-RenderedStack 1
+
+Write-Host "== Compose file with two Shard Groups"
+$two = Test-RenderedStack 2
+if ($one -and $two) {
+    # Of the services that a stack with one group has, the overlay changes only what is left out here.
+    foreach ($property in $one.services.PSObject.Properties) {
+        $name = $property.Name
+        $properties = @()
+        $settings = '^$'
+        if ($name -eq "postgres") { $properties = @("command") }
+        if ($name -eq "proxy") { $properties = @("depends_on", "volumes") }
+        if ($name -like "directory-*") { $settings = '__group-2(__|$)' }
+        if ((Get-RenderedShape $property.Value $properties '^$') -cne (Get-RenderedShape $two.services.$name $properties $settings)) {
+            Add-Problem "The overlay of the second Shard Group changes more of $name than it should."
+        }
+    }
+
+    # The second group is a copy of the first one, apart from what is its own, so a change of the one
+    # is not forgotten in the other.
+    $pairs = @(
+        @{ First = "game-service"; Second = "game-service-group-2" }
+        @{ First = "migrate"; Second = "migrate-group-2" }
+        @{ First = "simulation-worker"; Second = "simulation-worker-group-2" }
+        @{ First = "directory-init"; Second = "group-2-init" }
+    )
+    $ownSettings = '^(ConnectionStrings__Postgres|AllowedHosts|Directory__(Secret|ShardGroupId)|ServiceAuthentication__SimulationWorkers__.*|Simulation__Topology__.*|SimulationWorker__(SimulationWorkerId|ShardId|GameServiceBaseUrl|GameServiceSecret|AdvertisedUdpPort)|(DIRECTORY|GROUP_2)_DB_PASSWORD)$'
+    $ownProperties = @("depends_on", "ports", "volumes", "entrypoint")
+    foreach ($pair in $pairs) {
+        if ((Get-RenderedShape $one.services.($pair.First) $ownProperties $ownSettings) -cne (Get-RenderedShape $two.services.($pair.Second) $ownProperties $ownSettings)) {
+            Add-Problem "$($pair.Second) does not have the shape and the settings of $($pair.First)."
+        }
+    }
+
+    # A Shard belongs to one group, and the worker runs one of its own group.
+    $topology = $two.services.'game-service-group-2'.environment
+    $shardIds = @($topology.PSObject.Properties | Where-Object { $_.Name -match '^Simulation__Topology__Shards__\d+__Id$' } | ForEach-Object { "$($_.Value)" })
+    if ($shardIds.Count -ne 2 -or @($shardIds | Where-Object { $_ -notlike "group-2-*" }).Count -gt 0) { Add-Problem "GameService of group-2 does not name both Shards of the default topology as its own: $($shardIds -join ', ')." }
+    if ($shardIds -notcontains $two.services.'simulation-worker-group-2'.environment.SimulationWorker__ShardId) { Add-Problem "The worker of group-2 runs a Shard that its group does not have." }
+
+    # The proxy reads the route of the second group, and a stack with one group has no such file.
+    $mounts = @($two.services.proxy.volumes | Where-Object { "$($_.target)" -like "/etc/caddy/groups*" })
+    if ($mounts.Count -ne 1 -or $mounts[0].target -ne "/etc/caddy/groups/group-2.caddy" -or $mounts[0].read_only -ne $true -or
+        "$($mounts[0].source)" -notmatch '[\\/]deploy[\\/]caddy[\\/]group-2\.caddy$') { Add-Problem "The proxy does not get deploy/caddy/group-2.caddy, and nothing else, read-only as a further group." }
+    if (@($one.services.proxy.volumes | Where-Object { "$($_.target)" -like "/etc/caddy/groups*" }).Count -gt 0) { Add-Problem "The proxy of a stack with one Shard Group has the route of a further one." }
+}
+
+# The routes of the proxy, line by line without comments. The smoke test asks the running proxy.
+Write-Host "== Proxy"
+function Get-CaddyLines([string]$Path) {
+    @(Get-Content -LiteralPath (Join-Path $repositoryRoot $Path) | ForEach-Object { ($_ -replace '(^|\s)#.*$', '').Trim() } | Where-Object { $_ }) -join "`n"
+}
+
+function Get-GroupRoute([string]$Id, [string]$Upstreams) {
+    @(
+        "handle /groups/$Id/* {"
+        "route {"
+        "uri strip_prefix /groups/$Id"
+        "respond @internal 404"
+        "import service $Upstreams"
+        "}"
+        "}"
+    ) -join "`n"
+}
+
+function Get-Upstreams($Config, [string]$Pattern) {
+    @($Config.services.PSObject.Properties.Name | Where-Object { $_ -match $Pattern } | Sort-Object | ForEach-Object { "${_}:8080" }) -join " "
+}
+
+if ($two) {
+    $caddyfile = Get-CaddyLines "deploy/Caddyfile"
+    $routes = @(
+        "@internal path /internal /internal/*"
+        "route {"
+        "respond @internal 404"
+        (Get-GroupRoute "group-1" (Get-Upstreams $two '^game-service(-\d+)?$'))
+        "import /etc/caddy/groups/*.caddy"
+        "handle /social {"
+        "reverse_proxy social-service:8080"
+        "}"
+        "handle {"
+        "import service $(Get-Upstreams $two '^directory-service(-\d+)?$')"
+        "}"
+        "}"
+    ) -join "`n"
+    if (-not $caddyfile.Contains($routes)) { Add-Problem "The routes of deploy/Caddyfile are not the checked ones: 404 for /internal before anything is forwarded, the group's requests without their prefix and checked again to every GameService, the files of further groups, and the rest to every DirectoryService." }
+    if ([regex]::Matches($caddyfile, '(?m)^(reverse_proxy|import|php_fastcgi)\s').Count -ne 5) { Add-Problem "deploy/Caddyfile forwards somewhere outside its checked routes." }
+    if (-not $caddyfile.Contains("(service) {`nreverse_proxy {args[:]} {")) { Add-Problem "The two services must share the proxy's policy, retries, health check and timeouts." }
+    if ((Get-CaddyLines "deploy/caddy/group-2.caddy") -cne (Get-GroupRoute "group-2" (Get-Upstreams $two '^game-service-group-2(-\d+)?$'))) { Add-Problem "deploy/caddy/group-2.caddy is not the route of group-1 with the prefix and every GameService of group-2." }
 }
 
 Write-Host "== Dockerfile"
@@ -420,6 +600,42 @@ try {
     foreach ($name in @("SOCIAL_SERVICE_KEY", "DIRECTORY_DB_PASSWORD", "GROUP_1_SECRET")) {
         if ("$(Get-DeployEnvFileValue $name)" -notmatch '^[0-9a-f]{32,}$') { Add-Problem "An environment file from before gets no $name." }
     }
+}
+finally {
+    Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue
+}
+
+# SHARD_GROUPS in the environment file gives the stack its second Shard Group: only then it has the
+# secrets, the services and the Compose file of it, and from then on in every call.
+try {
+    New-DeployEnvFile
+    if ((Get-DeployShardGroups) -ne 1 -or (Get-DeployComposeArguments -Telemetry) -match "second-group") { Add-Problem "A new environment file gives the stack a second Shard Group." }
+    foreach ($name in $secondDummy.Keys) {
+        if (Get-DeployEnvFileValue $name) { Add-Problem "A stack with one Shard Group gets $name." }
+    }
+
+    $before = [IO.File]::ReadAllText($temporary)
+    $output = @(Add-DeploySecondGroup) + @(Add-DeployMissingSecrets)
+    if ($output.Count -gt 0) { Add-Problem "Adding the second Shard Group prints something." }
+    if (-not [IO.File]::ReadAllText($temporary).StartsWith($before)) { Add-Problem "Adding the second Shard Group changes what the environment file has." }
+    $made = @($secondDummy.Keys | ForEach-Object { "$(Get-DeployEnvFileValue $_)" })
+    if (@($made | Where-Object { $_ -notmatch '^[0-9a-f]{32,}$' }).Count -gt 0 -or @($made | Select-Object -Unique).Count -ne $made.Count) { Add-Problem "The second Shard Group does not get distinct random secrets." }
+    $after = [IO.File]::ReadAllText($temporary)
+    Add-DeploySecondGroup
+    Add-DeployMissingSecrets
+    if ([IO.File]::ReadAllText($temporary) -cne $after) { Add-Problem "A second start changes the environment file of a stack with two Shard Groups." }
+
+    $plain = @(Get-DeployComposeArguments)
+    $exporting = @(Get-DeployComposeArguments -Telemetry)
+    if ($plain -notcontains $script:DeploySecondGroupFile -or $exporting -notcontains $script:DeploySecondGroupFile) { Add-Problem "A Compose call of the scripts leaves out the second Shard Group." }
+    if ($plain -contains $script:DeploySecondGroupTelemetryFile -or $exporting -notcontains $script:DeploySecondGroupTelemetryFile) { Add-Problem "The second Shard Group does not export exactly when the stack does." }
+    $answers = @(0, 1, 2 | ForEach-Object { Test-DeployShardGroups $_ 6>$null })
+    if (($answers -join ",") -ne "True,False,True") { Add-Problem "A stack with two Shard Groups must refuse to become one with one group, and nothing else." }
+
+    [IO.File]::AppendAllText($temporary, "SHARD_GROUPS=3`n")
+    $refused = $false
+    try { $null = Get-DeployComposeArguments } catch { $refused = $true }
+    if (-not $refused) { Add-Problem "The scripts accept a number of Shard Groups that the stack cannot have." }
 }
 finally {
     Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue
