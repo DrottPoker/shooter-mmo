@@ -638,6 +638,28 @@ tests:
             exp_annotations:
               summary: The Shard Group group-2 answers, but no telemetry of its GameService has come for three minutes, so no other alert about it can fire; check its Telemetry settings.
 
+  - name: The Shards of a group that is emptied may be offline
+    interval: 15s
+    input_series:
+      - series: 'game_service_shard_groups_retiring{job="mmorpg/directory-service", instance="d1", shard_group_id="group-1"}'
+        values: '0x40'
+      - series: 'game_service_shard_groups_retiring{job="mmorpg/directory-service", instance="d1", shard_group_id="group-2"}'
+        values: '1x40'
+      - series: 'game_service_placement_shard_online{mmorpg_shard_group_id="group-1", shard_id="shard-1"}'
+        values: '0x40'
+      - series: 'game_service_placement_shard_online{mmorpg_shard_group_id="group-2", shard_id="shard-2"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ShardOffline
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              mmorpg_shard_group_id: group-1
+              shard_id: shard-1
+            exp_annotations:
+              summary: Shard shard-1 of group-1 is offline in the shard list, so players cannot join it.
+
   - name: Two groups that report the same Shard alert by the group that loses it
     interval: 15s
     input_series:

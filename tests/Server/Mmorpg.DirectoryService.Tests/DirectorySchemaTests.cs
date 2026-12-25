@@ -21,11 +21,15 @@ public sealed class DirectorySchemaTests
     // Tables that every service has.
     private static readonly string[] PlatformTables = ["schema_migrations"];
 
+    // Tables that no game from before the directory has.
+    private static readonly string[] NewerThanTheImport = ["retiring_shard_groups"];
+
     // A database that has a migration keeps it forever, so its text never changes.
     [Theory]
     [InlineData("202612260900_directory_baseline", "5bf658a806b6d83141e94b0c90cd583e87ee60a836c9672deb5caf249748c6b3")]
     [InlineData("202612260910_directory_imports", "9bd8f1a7d350c8739b82c74eecdf71ec3e7e4ad53997b25e7c9bacedbc5397ed")]
     [InlineData("202612260920_directory_import_contents", "9c7d93fee52c886eb30cf3d65e8d99bf91568504664e33e6a8a7ae123619f9a2")]
+    [InlineData("202612261010_retiring_shard_groups", "1fd78c9c90e239c8d8fc45730a7c90cc674fde8605f13cf5b4a294639bc05d5e")]
     public void AShippedMigrationNeverChanges(string id, string expected)
     {
         var migration = Schema.Migrations.Single(migration => migration.Id == id);
@@ -54,7 +58,7 @@ public sealed class DirectorySchemaTests
             SplitGameService.DirectoryTables.Concat(PlatformTables).Append("directory_imports").Order(StringComparer.Ordinal),
             tables);
         Assert.Equal(
-            SplitGameService.DirectoryTables, GameDatabaseImport.Tables.Order(StringComparer.Ordinal));
+            SplitGameService.DirectoryTables.Except(NewerThanTheImport), GameDatabaseImport.Tables.Order(StringComparer.Ordinal));
         var expected = await DescribeAsync(game.DataSource);
         var trigger = Assert.Single(expected, line => line.Contains(TriggerOfTheOldRelease, StringComparison.Ordinal));
         Assert.Equal(expected.Except([trigger]), await DescribeAsync(directory.DataSource));
@@ -125,7 +129,7 @@ public sealed class DirectorySchemaTests
             """,
             new
             {
-                Tables = SplitGameService.DirectoryTables,
+                Tables = GameDatabaseImport.Tables.ToArray(),
                 Sequences = GameDatabaseImport.Sequences.ToArray()
             });
     }

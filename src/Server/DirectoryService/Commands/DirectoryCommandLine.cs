@@ -23,6 +23,9 @@ internal static class DirectoryCommandLine
     private const string CloseUsage = "close <name>..., where a name is directory or the id of a Shard Group";
     private const string HoldsUsage = "holds";
     private const string ReleaseCharacterUsage = "release-character <character-id> <source-id> <note>";
+    private const string EmptyGroupUsage = "empty-group <group-id> <target-group-id>...";
+    private const string KeepGroupUsage = "keep-group <group-id>";
+    private const string RemoveGroupUsage = "remove-group <group-id>";
 
     private static readonly string AllUsages = string.Join(
         Environment.NewLine + "  ",
@@ -33,6 +36,9 @@ internal static class DirectoryCommandLine
         CloseUsage,
         HoldsUsage,
         ReleaseCharacterUsage,
+        EmptyGroupUsage,
+        KeepGroupUsage,
+        RemoveGroupUsage,
         "chat-mute <account-id> <positive-minutes> <reason_code>",
         "chat-unmute <account-id>");
 
@@ -45,6 +51,9 @@ internal static class DirectoryCommandLine
         "close",
         "holds",
         "release-character",
+        "empty-group",
+        "keep-group",
+        "remove-group",
         "chat-mute",
         "chat-unmute",
         "plan",
@@ -97,6 +106,18 @@ internal static class DirectoryCommandLine
                 return (new DirectoryCommand.ReleaseCharacter(characterId, sourceId, note), []);
             case ["release-character", ..]:
                 throw Refused("release-character", ReleaseCharacterUsage);
+            case ["empty-group", var group, _, ..]:
+                return (new DirectoryCommand.EmptyGroup(group, [.. args[2..].Distinct(StringComparer.Ordinal)]), []);
+            case ["empty-group", ..]:
+                throw Refused("empty-group", EmptyGroupUsage);
+            case ["keep-group", var group]:
+                return (new DirectoryCommand.KeepGroup(group), []);
+            case ["keep-group", ..]:
+                throw Refused("keep-group", KeepGroupUsage);
+            case ["remove-group", var group]:
+                return (new DirectoryCommand.RemoveGroup(group), []);
+            case ["remove-group", ..]:
+                throw Refused("remove-group", RemoveGroupUsage);
             case ["chat-mute" or "chat-unmute", ..]:
                 return (new DirectoryCommand.Chat(args), []);
             case [var word, ..] when !ServiceDatabaseCommandLine.IsConfiguration(word):
@@ -154,6 +175,12 @@ internal static class DirectoryCommandLine
                     await ListHoldsAsync(services, output, cancellationToken),
                 DirectoryCommand.ReleaseCharacter release =>
                     await ReleaseAsync(release, services, output, error, cancellationToken),
+                DirectoryCommand.EmptyGroup empty =>
+                    await EmptyGroupAsync(empty, services, output, error, cancellationToken),
+                DirectoryCommand.KeepGroup keep =>
+                    await KeepGroupAsync(keep, services, output, error, cancellationToken),
+                DirectoryCommand.RemoveGroup remove =>
+                    await RemoveGroupAsync(remove, services, output, error, cancellationToken),
                 DirectoryCommand.Chat chat =>
                     await ChatCommandLine.TryRunAsync(services, [.. chat.Arguments]) ?? 1,
                 _ => throw new ArgumentOutOfRangeException(nameof(command), command.Verb, "The command has nothing that runs it.")
@@ -217,14 +244,29 @@ internal static class DirectoryCommandLine
             case DirectoryCommand.Import when services.GetRequiredService<ShardGroups>().Find(ShardGroups.First) is null:
                 return $"import did not run. The characters of the game get their home in {ShardGroups.First}, and the settings have no such Shard Group.";
             case DirectoryCommand.Close close:
-                var groups = services.GetRequiredService<ShardGroups>();
-                var unknown = close.Databases.FirstOrDefault(name =>
-                    name != DirectoryOperations.DirectoryDatabase && groups.Find(name) is null);
-                return unknown is null
-                    ? null
-                    : $"No database of the game is called '{unknown}'. {Refused(command.Verb, CloseUsage).Message}";
+                return FindUnknownGroup(
+                        close.Databases.Where(name => name != DirectoryOperations.DirectoryDatabase)) is { } database
+                    ? $"No database of the game is called '{database}'. {Refused(command.Verb, CloseUsage).Message}"
+                    : null;
+            case DirectoryCommand.EmptyGroup empty:
+                return RefuseUnknown([empty.GroupId, .. empty.Targets], EmptyGroupUsage);
+            case DirectoryCommand.KeepGroup keep:
+                return RefuseUnknown([keep.GroupId], KeepGroupUsage);
             default:
                 return null;
+        }
+
+        string? RefuseUnknown(IEnumerable<string> ids, string usage)
+        {
+            return FindUnknownGroup(ids) is { } unknown
+                ? $"The settings have no Shard Group '{unknown}'. {Refused(command.Verb, usage).Message}"
+                : null;
+        }
+
+        string? FindUnknownGroup(IEnumerable<string> ids)
+        {
+            var groups = services.GetRequiredService<ShardGroups>();
+            return ids.FirstOrDefault(id => groups.Find(id) is null);
         }
     }
 
@@ -326,6 +368,67 @@ internal static class DirectoryCommandLine
         }
 
         await output.WriteLineAsync($"Character {command.CharacterId} is released.");
+        return 0;
+    }
+
+    private static async Task<int> EmptyGroupAsync(
+        DirectoryCommand.EmptyGroup command,
+        IServiceProvider services,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        if (await DirectoryOperations.RetireGroupAsync(
+            services, command.GroupId, command.Targets, cancellationToken) is { } refusal)
+        {
+            await error.WriteLineAsync($"empty-group did nothing: {refusal}");
+            return 1;
+        }
+
+        await output.WriteLineAsync($"Nobody begins to play in {command.GroupId} from now on.");
+        var report = await DirectoryOperations.MoveCharactersAsync(
+            services, command.GroupId, command.Targets, cancellationToken);
+        await output.WriteLineAsync($"Characters moved: {report.Moved}");
+        await WriteLinesAsync(output, report.Left);
+        await output.WriteLineAsync(report.IsEmpty
+            ? $"{command.GroupId} is empty."
+            : $"{command.GroupId} is not empty. Run the command again.");
+        return report.IsEmpty ? 0 : 1;
+    }
+
+    private static async Task<int> KeepGroupAsync(
+        DirectoryCommand.KeepGroup command,
+        IServiceProvider services,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        if (!await DirectoryOperations.KeepGroupAsync(services, command.GroupId, cancellationToken))
+        {
+            await error.WriteLineAsync($"{command.GroupId} is not being emptied.");
+            return 1;
+        }
+
+        await output.WriteLineAsync(
+            $"Players can choose {command.GroupId} again. The characters that moved stay where they are.");
+        return 0;
+    }
+
+    private static async Task<int> RemoveGroupAsync(
+        DirectoryCommand.RemoveGroup command,
+        IServiceProvider services,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        var problems = await DirectoryOperations.RemoveGroupAsync(services, command.GroupId, cancellationToken);
+        if (problems.Count > 0)
+        {
+            await WriteLinesAsync(error, problems);
+            return 1;
+        }
+
+        await output.WriteLineAsync($"The directory has forgotten {command.GroupId}. Its database can go.");
         return 0;
     }
 

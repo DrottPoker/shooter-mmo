@@ -343,6 +343,7 @@ services apart.
 | `game_service.accounts.password_hashing.duration` | histogram, ms | How long one hash or check took on its lane thread; the lane's queue limit follows it. |
 | `game_service.accounts.password_hashing.refusals` | counter | Requests refused with `auth_busy` because they would have waited longer than `Auth:PasswordHashing:MaxWaitSeconds`, labeled `operation`: `hash` for a registration or `verify` for a login. |
 | `game_service.shard_groups.answering` | gauge | 1 while the last report of a Shard Group is fresh, 0 when it has been silent for 15 seconds, labeled `shard_group_id`. Read every 15 seconds for every group in the settings. |
+| `game_service.shard_groups.retiring` | gauge | 1 while a Shard Group is [emptied to be removed](GAME_SERVICE_MODULES.md#removing-a-shard-group), else 0, labeled `shard_group_id`. |
 | `game_service.shard_groups.disputed_shards` | gauge | How many Shards of a group belong to another group that reports them too, labeled `shard_group_id`. Always 0 in a game with correct settings. |
 | `game_service.redis.session_cache.operations` | counter | Session cache results, labeled `result`: `hit`, `miss`, `tombstone_bypass`, `database_fallback`, `store`, `invalidation`, or `revocation_refused` for a login or logout that found every slot of the revocation bulkhead taken and was refused with `auth_busy`. |
 | `game_service.redis.failures` | counter | Failed Redis operations, labeled `operation`, such as `session_cache_revoke` for revocation tombstones that could not be stored and `session_cache_revoke_retry` for a first attempt that failed for a transient reason and was sent again. |
@@ -698,7 +699,7 @@ its Shard.
 | `ShardGroupTelemetryMissing` | warning | A Shard Group answers DirectoryService, but its GameService has sent no telemetry for three minutes, so no other alert about the group can fire. |
 | `ShardInTwoGroups` | critical | Two Shard Groups report the same Shard, so joins to it reach only the first of them. Correct the Shard ids or the settings of the group that the alert names. |
 | `SimulationWorkerDown` | critical | No SimulationWorker sent telemetry for two minutes. |
-| `ShardOffline` | critical | A Shard is offline in the shard list for one minute. |
+| `ShardOffline` | critical | A Shard is offline in the shard list for one minute. Not for a group that is [emptied](GAME_SERVICE_MODULES.md#removing-a-shard-group), whose workers are stopped on purpose. |
 | `ShardNearCapacity` | warning | A Shard is above 90 percent of its player capacity for five minutes. |
 | `SimulationTickOverruns` | warning | More than 1 percent of a worker's ticks exceed the tick interval for two minutes. |
 | `SimulationTickResynchronized` | warning | A worker fell more than five ticks behind and skipped time. |

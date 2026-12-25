@@ -30,6 +30,7 @@ internal sealed class SplitGameService : IAsyncDisposable
         "character_holds",
         "character_moves",
         "closed_databases",
+        "retiring_shard_groups",
         "shard_group_contacts",
         "shard_group_reports",
         "social_account_changes",

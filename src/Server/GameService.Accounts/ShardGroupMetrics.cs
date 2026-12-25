@@ -4,7 +4,11 @@ namespace Mmorpg.GameService.Accounts;
 
 // How the directory sees one Shard Group. DisputedShardIds are the Shards of its latest report that a
 // group before it reports too, so players never reach them.
-internal sealed record ShardGroupState(string GroupId, bool IsAnswering, IReadOnlyList<string> DisputedShardIds);
+internal sealed record ShardGroupState(
+    string GroupId,
+    bool IsAnswering,
+    bool IsRetiring,
+    IReadOnlyList<string> DisputedShardIds);
 
 // Every group of the settings, so a group that never started has a series too.
 internal sealed class ShardGroupMetrics : IDisposable
@@ -18,6 +22,8 @@ internal sealed class ShardGroupMetrics : IDisposable
     {
         meter.CreateObservableGauge(
             "game_service.shard_groups.answering", () => Observe(group => group.IsAnswering ? 1 : 0));
+        meter.CreateObservableGauge(
+            "game_service.shard_groups.retiring", () => Observe(group => group.IsRetiring ? 1 : 0));
         meter.CreateObservableGauge(
             "game_service.shard_groups.disputed_shards", () => Observe(group => group.DisputedShardIds.Count));
     }
