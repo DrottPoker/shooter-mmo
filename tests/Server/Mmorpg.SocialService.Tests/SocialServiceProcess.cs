@@ -12,7 +12,7 @@ internal sealed class SocialServiceProcess : IDisposable
     private readonly Process process;
     private readonly Queue<string> log = new();
 
-    private SocialServiceProcess(string connection, Uri directory, int port, int processors, int index)
+    private SocialServiceProcess(string connection, Uri directory, int port, int processors)
     {
         // A loopback address has 16,384 ports for the clients' side, so many connections need several.
         Endpoints = Enumerable.Range(1, 8).Select(host => new Uri($"ws://127.0.0.{host}:{port}/social")).ToArray();
@@ -36,11 +36,6 @@ internal sealed class SocialServiceProcess : IDisposable
         process.ErrorDataReceived += Keep;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
-        {
-            // Processors of its own, so two instances have twice the processors of one.
-            process.ProcessorAffinity = (nint)(((1L << processors) - 1) << (index * processors));
-        }
     }
 
     internal Uri[] Endpoints { get; }
@@ -60,9 +55,22 @@ internal sealed class SocialServiceProcess : IDisposable
 
     internal static async Task<SocialServiceProcess> StartAsync(string connection, Uri directory, int processors, int index, CancellationToken ct)
     {
-        var service = new SocialServiceProcess(connection, directory, FreePort(), processors, index);
+        // Processors of its own, so two instances have twice the processors of one.
+        var first = index * processors;
+        if (first + processors > Environment.ProcessorCount)
+        {
+            throw new InvalidOperationException(
+                $"Instance {index + 1} needs {processors} processors of its own, and the computer has {Environment.ProcessorCount}.");
+        }
+
+        var service = new SocialServiceProcess(connection, directory, FreePort(), processors);
         try
         {
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+            {
+                service.process.ProcessorAffinity = (nint)(((1L << processors) - 1) << first);
+            }
+
             using var http = new HttpClient();
             var ready = new UriBuilder(service.Endpoints[0]) { Scheme = "http", Path = "/health/ready" }.Uri;
             for (var waited = Stopwatch.StartNew(); ; await Task.Delay(100, ct))

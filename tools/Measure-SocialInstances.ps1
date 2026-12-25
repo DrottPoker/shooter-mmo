@@ -82,9 +82,12 @@ try {
         $env:MMORPG_SOCIAL_LOAD_INSTANCES = "$count"
         $env:MMORPG_SOCIAL_LOAD_RESULT = Join-Path $folder "instances-$count.json"
         $log = Join-Path $folder "instances-$count.log"
+        # Windows PowerShell would stop at the first error line and hide why the run failed.
+        $ErrorActionPreference = "Continue"
         dotnet test $project -c Release --no-build --logger "console;verbosity=normal" --filter "FullyQualifiedName~MeasureSocialInstances" *> $log
+        $ErrorActionPreference = "Stop"
         if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $env:MMORPG_SOCIAL_LOAD_RESULT)) {
-            Get-Content $log -Tail 60 | Write-Host
+            (Select-String -LiteralPath $log -Pattern "Error Message:" -Context 0, 8 | Out-String).Trim() | Write-Host
             throw "The load run with $count did not complete. $log"
         }
 
