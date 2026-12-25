@@ -2,6 +2,7 @@ using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Accounts.Persistence;
 using Mmorpg.GameService.Accounts.Social;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform.Http;
@@ -106,6 +107,9 @@ public sealed class DirectoryUpgradeIntegrationTests
     // one has an item and gold.
     private static async Task<OldGame> FillAsync(PostgresIntegrationTestContext game)
     {
+        // The players join with the code of this release, which also reads tables that the old game
+        // never had.
+        await game.ExecuteAsync(RetiringShardGroupsMigration.Sql);
         var world = new ItemScenarioWorld(game);
         var old = new OldGame();
         foreach (var name in new[] { "playing", "replaced", "muted", "arriving", "resting", "moved" })
@@ -138,6 +142,7 @@ public sealed class DirectoryUpgradeIntegrationTests
             CancellationToken.None);
         await MoveThereAndBackAsync(game, old.Players["moved"]);
         old.Ticket = await TicketAsync(game, old.Players["arriving"]);
+        await game.ExecuteAsync("drop table retiring_shard_groups;");
         return old;
     }
 
