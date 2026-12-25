@@ -324,7 +324,7 @@ is back, with the number of calls that moved.
 
 ### DirectoryService
 
-DirectoryService hosts the module Accounts and Platform, so it exports the two meters of that
+DirectoryService hosts the module Accounts and Platform, so it exports the three meters of that
 module and Platform's, which [GameService](#gameservice) lists. The names begin with
 `Mmorpg.GameService` and `game_service`, as the module's code does; the `job` label tells the
 services apart.
@@ -333,6 +333,7 @@ services apart.
 | --- | --- |
 | `Mmorpg.GameService.Accounts` | The password hashing lane: hashes in flight, the queue, how long a hash waited and took, and the requests it refused with `auth_busy`. |
 | `Mmorpg.GameService.Redis` | Session cache results, Redis failures, and distributed authentication rate-limit decisions. |
+| `Mmorpg.GameService.ShardGroups` | Which Shard Groups answer, and Shards that two groups report. |
 
 | Instrument | Type | Meaning |
 | --- | --- | --- |
@@ -685,7 +686,8 @@ to reload the files.
 The rules in `observability/prometheus/rules/playtest.rules.yml` cover what
 affects a playtest. `critical` means players are affected now; `warning` means
 look before it becomes critical. Alerts about GameService, a Shard or the economy audit hold for
-each Shard Group by itself and name it in `mmorpg_shard_group_id`. Alerts about a worker name
+each Shard Group by itself and name it in `mmorpg_shard_group_id`; only `GameServiceDown` is about
+all groups together. What DirectoryService says of a group names it in `shard_group_id`. Alerts about a worker name
 its Shard.
 
 | Alert | Severity | Fires when |
@@ -693,6 +695,7 @@ its Shard.
 | `DirectoryServiceDown` | critical | No DirectoryService process sent telemetry for two minutes: nobody can log in, see a character or join, and the players in a World play on. |
 | `GameServiceDown` | critical | No GameService process sent telemetry for two minutes: nobody can join a Shard, and items, trade and quests are paused in the World. |
 | `ShardGroupDown` | critical | DirectoryService has heard nothing from a Shard Group for a minute: nobody can join its Shards, and its characters show their last preview. The other groups play on. |
+| `ShardGroupTelemetryMissing` | warning | A Shard Group answers DirectoryService, but its GameService has sent no telemetry for three minutes, so no other alert about the group can fire. |
 | `ShardInTwoGroups` | critical | Two Shard Groups report the same Shard, so joins to it reach only the first of them. Correct the Shard ids or the settings of the group that the alert names. |
 | `SimulationWorkerDown` | critical | No SimulationWorker sent telemetry for two minutes. |
 | `ShardOffline` | critical | A Shard is offline in the shard list for one minute. |

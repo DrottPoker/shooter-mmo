@@ -131,6 +131,20 @@ public sealed class FirstJoinIntegrationTests
         Assert.Equal("group-2 1", await HomeAsync(game));
     }
 
+    // The next group is asked after a while, and the first one that is only slow still counts.
+    [PostgresIntegrationFact]
+    public async Task ACharacterIsCreatedByASlowGroupWhileTheOtherIsGone()
+    {
+        await using var game = await CreateGameAsync();
+        var account = await game.RegisterAsync("slow");
+        game.First.FromDirectory.OnTheWay = _ => Task.Delay(CharacterService.OtherGroupTime + TimeSpan.FromSeconds(1));
+        game.Second.FromDirectory.Fault = LineFault.LosesTheRequest;
+
+        await game.CreateCharacterAsync(account, "Slow");
+
+        Assert.Equal("no home", await HomeAsync(game));
+    }
+
     // The same package comes again, also after the character has played.
     [PostgresIntegrationFact]
     public async Task APackageThatComesAgainChangesNothing()

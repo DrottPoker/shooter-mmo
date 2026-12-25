@@ -9,28 +9,45 @@ internal sealed class CharacterMoveHostedService(
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    // The two are apart, so a group that is slow with a move delays no confirmation either.
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            try
-            {
-                var arrived = await moves.ResumeAsync(stoppingToken);
-                if (arrived > 0)
-                {
-                    logger.LogInformation("Brought {CharacterCount} characters home whose move was cut off.", arrived);
-                }
+        return Task.WhenAll(
+            GroupRounds.RepeatAsync(Interval, () => ResumeAsync(stoppingToken), stoppingToken),
+            GroupRounds.RepeatAsync(Interval, () => ConfirmAsync(stoppingToken), stoppingToken));
+    }
 
-                await moves.ConfirmAsync(stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+    private async Task ResumeAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            var arrived = await moves.ResumeAsync(stoppingToken);
+            if (arrived > 0)
             {
+                logger.LogInformation("Brought {CharacterCount} characters home whose move was cut off.", arrived);
             }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "The moves that were cut off could not be resumed.");
-            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The moves that were cut off could not be resumed.");
+        }
+    }
+
+    private async Task ConfirmAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await moves.ConfirmAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The packages that arrived could not be confirmed.");
         }
     }
 }

@@ -63,6 +63,13 @@ internal sealed class SplitGameService : IAsyncDisposable
 
     public CharacterMoves Moves => Directory.Services.GetRequiredService<CharacterMoves>();
 
+    // The rounds of one process leave out what an earlier one still works on, and another process
+    // knows nothing of them.
+    public CharacterMoves CreateMovesOfAnotherProcess()
+    {
+        return ActivatorUtilities.CreateInstance<CharacterMoves>(Directory.Services);
+    }
+
     public ClosedDatabases Databases => Directory.Services.GetRequiredService<ClosedDatabases>();
 
     public CharacterHolds Holds => Directory.Services.GetRequiredService<CharacterHolds>();

@@ -185,26 +185,48 @@ public sealed class SocialAccessTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         await context.AddShardAsync("local-shard-2");
+        await context.ReportShardsAsync();
         Assert.Equal([JoinedPlayers.ShardId, "local-shard-2"], (await ChangesAsync(context)).OnlineShards);
 
         await context.ExecuteAsync(
             $"update simulation_workers set last_heartbeat_at = now() - interval '1 minute' where id = '{JoinedPlayers.WorkerId}';");
+        await context.ReportShardsAsync();
         Assert.Equal(["local-shard-2"], (await ChangesAsync(context)).OnlineShards);
 
         await context.HeartbeatWorkerAsync();
+        await context.ReportShardsAsync();
         Assert.Equal([JoinedPlayers.ShardId, "local-shard-2"], (await ChangesAsync(context)).OnlineShards);
+    }
+
+    // SocialService waits four seconds for its exchange and closes every connection after enough
+    // failed ones, so it must not depend on any single group.
+    [PostgresIntegrationFact]
+    public async Task AGroupThatHangsDoesNotDelayTheExchange()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        game.First.FromDirectory.Fault = LineFault.Hangs;
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+
+        var changes = Value<SocialChanges>(await SocialEndpoints.Changes(
+            new([]),
+            game.Directory.DataSource,
+            game.Directory.Services.GetRequiredService<ShardGroupReports>(),
+            patience.Token));
+
+        Assert.Contains(game.Second.ShardId, changes.OnlineShards);
+        Assert.Empty(game.First.FromDirectory.CallsOf(nameof(IGroupShards.ReadOnlineIdsAsync)));
     }
 
     [PostgresIntegrationFact]
     public async Task AMalformedConfirmationOfChangesIsRefused()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
-        var groups = context.Services.GetRequiredService<ShardGroups>();
+        var reports = context.Services.GetRequiredService<ShardGroupReports>();
         var tooMany = Enumerable.Repeat(new SocialAccountChange(Guid.NewGuid(), 1), SocialChanges.MaximumChanges + 1).ToArray();
 
         foreach (var confirmed in new SocialAccountChange[]?[] { null, tooMany, [null!] })
         {
-            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, groups, default)));
+            Assert.Equal(400, Status(await SocialEndpoints.Changes(new(confirmed!), context.DataSource, reports, default)));
         }
     }
 
@@ -215,7 +237,7 @@ public sealed class SocialAccessTests
         return Value<SocialChanges>(await SocialEndpoints.Changes(
             new(confirmed),
             context.DataSource,
-            context.Services.GetRequiredService<ShardGroups>(),
+            context.Services.GetRequiredService<ShardGroupReports>(),
             default));
     }
 

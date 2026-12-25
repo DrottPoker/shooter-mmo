@@ -1084,8 +1084,8 @@ on request on a GitHub-hosted Linux runner, keeping the logs of every service fo
 - Scheduled backups and a tested restore routine for PostgreSQL, and any high availability for it.
 - The processes of a service on different machines. Those of the stack share one, so they survive a
   crash and an update and not the loss of the machine.
-- More than one Shard Group. The id of the group is fixed in GameService, as
-  [Scaling Design](SCALING_DESIGN.md) says.
+- More than one Shard Group. GameService takes its group from
+  [a setting](GAME_SERVICE_MODULES.md#the-group-of-a-database), and the stack starts one.
 - One worker per Shard beyond the first, and a production topology with its own Fleets, Nodes,
   Shards, and Worlds.
 - Alert notifications to a chat or a pager, and a monitoring stack that runs beside a deployment.

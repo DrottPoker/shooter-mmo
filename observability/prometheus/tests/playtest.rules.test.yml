@@ -617,6 +617,27 @@ tests:
         alertname: GameServiceDown
         exp_alerts: []
 
+  - name: A Shard Group that answers and sends no telemetry alerts by its name
+    interval: 15s
+    input_series:
+      - series: 'game_service_shard_groups_answering{job="mmorpg/directory-service", instance="d1", shard_group_id="group-1"}'
+        values: '1x40'
+      - series: 'game_service_shard_groups_answering{job="mmorpg/directory-service", instance="d1", shard_group_id="group-2"}'
+        values: '1x40'
+      - series: 'game_service_shard_groups_answering{job="mmorpg/directory-service", instance="d1", shard_group_id="group-3"}'
+        values: '0x40'
+      - series: 'target_info{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ShardGroupTelemetryMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              mmorpg_shard_group_id: group-2
+            exp_annotations:
+              summary: The Shard Group group-2 answers, but no telemetry of its GameService has come for three minutes, so no other alert about it can fire; check its Telemetry settings.
+
   - name: Two groups that report the same Shard alert by the group that loses it
     interval: 15s
     input_series:

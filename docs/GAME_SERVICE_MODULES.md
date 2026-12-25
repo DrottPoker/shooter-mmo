@@ -266,7 +266,7 @@ others. In the other service each of them is a
 | `IGroupPlays` | Placement | What the group does with the [plays](#plays) that the directory gives it: issues a join ticket, ends one that is not in the World, and ends a player's connection |
 | `IDirectoryPlays` | Accounts | Where a group reports which plays began and ended |
 | `ShardGroups` | The host of DirectoryService | The Shard Groups that the directory knows, each with the contracts by which it is reached and the address where players reach it |
-| `IGroupShards` | Placement | Which Shards of the group answer |
+| `IGroupShards` | Placement | Which Shards of the group answer. Only the directory of the release before asks |
 | `AccountRateLimits` | Each host | The limits per account of the routes on both sides, which `AddAccountRateLimits` registers once for a process |
 | `IGroupCharacters` | Characters | Says which looks character creation offers, checks the look of a new character, says what it starts with, and shows the characters that live in the group |
 | `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
@@ -540,14 +540,18 @@ its answer does.
 ### A Group That Does Not Answer
 
 Several groups share one directory, so a group that is down or hangs must cost only its
-own players something. A call to a group takes 10 seconds at most, and the directory
-never waits for one group before it turns to the next:
+own players something. Every call to a group has a time limit, 10 seconds for most, and the
+directory never waits for one group before it turns to the next:
 
 - **The rounds that run every 10 seconds**, the sweep of plays, the resume of moves and
-  the confirmations, handle all groups at once.
+  the confirmations, handle all groups at once. The next round begins on time and leaves out
+  only what an earlier one still works on.
+- **SocialService's exchange** takes the online Shards from the last [reports](#the-shard-list),
+  not from the groups.
 - **Character select** asks all homes at once, for two seconds at most.
 - **The looks of a new character** and the check of them can come from any group. The
-  directory asks one after the other and gives every group but the last two seconds.
+  directory asks the first group, and the next one too when no answer has come in two seconds.
+  The first answer counts.
 
 ### Moves
 
@@ -3120,7 +3124,7 @@ which answers in a transaction of its own.
 | S80 | The worker ability bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterAbilityBars.SaveAsync` in `SimulationAbilityBarService`, through the shared `SimulationCharacterBarChange` |
 | S81 | Ticket consume reads the character's stored action bar | Chr R | `ICharacterActionBars.ReadAsync` in `ShardService` |
 | S82 | The worker action bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterActionBars.SaveAsync` in `SimulationActionBarService`, through the shared `SimulationCharacterBarChange` |
-| S83 | The SocialService changes route names the Shards whose worker answers | Plc R, from Acc | `IGroupShards.ReadOnlineIdsAsync` in `SocialEndpoints` |
+| S83 | The SocialService changes route names the Shards whose worker answers | Acc R | `ShardGroupReports` in `SocialEndpoints`, from what the groups reported |
 | S84 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
 | S85 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
 | S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IGroupNotes.StoreAsync`, after the change committed |

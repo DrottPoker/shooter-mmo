@@ -25,7 +25,7 @@ internal sealed class CharacterService(
     // How long character select waits for a home before it shows the last preview from there.
     public static readonly TimeSpan PreviewTime = TimeSpan.FromSeconds(2);
 
-    // How long a question that any group can answer waits before it goes to the next one.
+    // How long a question that any group can answer waits before it goes to the next one too.
     public static readonly TimeSpan OtherGroupTime = TimeSpan.FromSeconds(2);
 
     // What character creation offers, from a group that also checks the look that comes of it.
@@ -133,34 +133,64 @@ internal sealed class CharacterService(
         return ServiceResult<CharacterResponse>.Ok(ToResponse(characterId, name, createdAt, preview));
     }
 
-    // Asks one group after the other, since any of them knows the looks. Null when none answers. Only
-    // the last one gets all the time that a call may take, so one that hangs holds nobody up for long.
+    // Any group knows the looks, so the first answer counts. The next group is asked when one fails or
+    // is silent for a while, and the silent one may still answer. Null when none does.
     private async Task<TAnswer?> AskAnyGroupAsync<TAnswer>(
         Func<ShardGroup, CancellationToken, Task<TAnswer>> askAsync,
         CancellationToken cancellationToken)
         where TAnswer : class
     {
-        foreach (var group in groups.All)
+        using var others = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var waiting = new Queue<ShardGroup>(groups.All);
+        var asked = new List<Task<TAnswer?>>();
+        try
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            if (group != groups.All[^1])
+            while (waiting.Count > 0 || asked.Count > 0)
             {
-                limit.CancelAfter(OtherGroupTime);
+                if (waiting.TryDequeue(out var group))
+                {
+                    asked.Add(AskAsync(group));
+                }
+
+                var answered = Task.WhenAny(asked);
+                if (waiting.Count > 0
+                    && await Task.WhenAny(answered, Task.Delay(OtherGroupTime, others.Token)) != answered)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                var first = await answered;
+                asked.Remove(first);
+                if (await first is { } answer)
+                {
+                    return answer;
+                }
             }
 
-            try
-            {
-                return await askAsync(group, limit.Token);
-            }
-            catch (Exception exception) when (
-                exception is ShardGroupUnavailableException
-                || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-            {
-                logger.LogWarning(exception, "Shard Group {GroupId} did not answer about the looks of characters.", group.Id);
-            }
+            return null;
+        }
+        finally
+        {
+            await others.CancelAsync();
         }
 
-        return null;
+        async Task<TAnswer?> AskAsync(ShardGroup group)
+        {
+            try
+            {
+                return await askAsync(group, others.Token);
+            }
+            catch (ShardGroupUnavailableException exception)
+            {
+                logger.LogWarning(exception, "Shard Group {GroupId} did not answer about the looks of characters.", group.Id);
+                return null;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
     }
 
     // The creation time of the character, or why it was not created.

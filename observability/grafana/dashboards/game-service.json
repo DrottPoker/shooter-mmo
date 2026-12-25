@@ -1739,7 +1739,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=\"game-service\"} | severity_number >= 13",
+          "expr": "{service_name=\"game-service\"} | severity_number >= 13 | mmorpg_shard_group_id=~\"$group\"",
           "datasource": {
             "type": "loki",
             "uid": "loki"

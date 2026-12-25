@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Reflection;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.DirectoryService;
 using Mmorpg.GameService;
 using Mmorpg.GameService.Accounts;
@@ -15,6 +17,8 @@ using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Networking;
 using Mmorpg.Server.Telemetry;
 using Mmorpg.Testing;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
 
 namespace Mmorpg.GameService.Tests;
 
@@ -56,6 +60,28 @@ public sealed class GameServiceTelemetryTests
         Assert.Contains(
             ServiceTelemetry.NpgsqlInstrumentationName,
             GameServiceTelemetry.MeterNames(configuration));
+    }
+
+    // Every alert and dashboard that tells the groups apart rests on this attribute.
+    [Fact]
+    public async Task EverythingThatGameServiceSendsNamesItsShardGroup()
+    {
+        var builder = WebApplication.CreateBuilder();
+        var configuration = TestConfiguration();
+        builder.AddGameServiceTelemetry(configuration with
+        {
+            Placement = configuration.Placement with { ShardGroupId = "group-7" },
+            Telemetry = configuration.Telemetry with { OtlpEndpoint = new Uri("http://127.0.0.1:1") }
+        });
+        await using var application = builder.Build();
+
+        var attributes = application.Services.GetRequiredService<MeterProvider>().GetResource().Attributes;
+
+        Assert.Equal("group-7", Assert.Single(attributes, attribute => attribute.Key == "mmorpg.shard_group.id").Value);
+        Assert.Contains(
+            "- mmorpg.shard_group.id",
+            File.ReadAllText(Path.Combine(RepositoryPaths.Root, "observability", "prometheus", "prometheus.yml")),
+            StringComparison.Ordinal);
     }
 
     [Fact]

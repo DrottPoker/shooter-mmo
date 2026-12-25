@@ -100,6 +100,9 @@ internal sealed class CharacterMoves(
         on conflict do nothing;
         """;
 
+    private readonly GroupRounds resumes = new();
+    private readonly GroupRounds confirmations = new();
+
     // Brings a character to the group: its first move, a move from another group, or going on with
     // the move that is open. A character that lives there stays. A join names its play, and starts
     // nothing once that play has ended, because then another join chose the Shard.
@@ -157,8 +160,9 @@ internal sealed class CharacterMoves(
     }
 
     // Goes on with the moves that nobody finished: a character that left goes where it was going,
-    // and one that did not stays. The package of a character that is held waits for support. While there is only one group, this also gives a home to every
-    // character that its creation left without one. While a database is closed, the opening check
+    // and one that did not stays. The package of a character that is held waits for support.
+    // While there is only one group, this also gives a home to every character that its creation left
+    // without one. While a database is closed, the opening check
     // does this. Returns how many characters it brought home.
     public async Task<int> ResumeAsync(CancellationToken cancellationToken)
     {
@@ -169,16 +173,22 @@ internal sealed class CharacterMoves(
 
         // All ways at once, so a group that hangs holds up only its own characters.
         var ways = await ReadUnfinishedWaysAsync(cancellationToken);
-        var arrived = (await Task.WhenAll(ways.Select(way => ResumeWayAsync(way, cancellationToken)))).Sum();
+        var arrived = (await Task.WhenAll(ways.Select(way =>
+            resumes.RunPartAsync(way, () => ResumeWayAsync(way, cancellationToken))))).Sum();
         if (groups.All is [var only])
         {
-            var (brought, _) = await ResumeEachAsync(
-                await ReadWithoutHomeAsync(cancellationToken),
-                characterId => BringAsync(characterId, only, playId: null, cancellationToken),
-                cancellationToken);
-            arrived += brought;
+            arrived += await resumes.RunPartAsync(only.Id, () => GiveHomesAsync(only, cancellationToken));
         }
 
+        return arrived;
+    }
+
+    private async Task<int> GiveHomesAsync(ShardGroup only, CancellationToken cancellationToken)
+    {
+        var (arrived, _) = await ResumeEachAsync(
+            await ReadWithoutHomeAsync(cancellationToken),
+            characterId => BringAsync(characterId, only, playId: null, cancellationToken),
+            cancellationToken);
         return arrived;
     }
 
@@ -216,7 +226,8 @@ internal sealed class CharacterMoves(
             return 0;
         }
 
-        return (await Task.WhenAll(groups.All.Select(group => ConfirmAsync(group, cancellationToken)))).Sum();
+        return (await Task.WhenAll(groups.All.Select(group =>
+            confirmations.RunPartAsync(group.Id, () => ConfirmAsync(group, cancellationToken))))).Sum();
     }
 
     private async Task<int> ConfirmAsync(ShardGroup group, CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Testing;
@@ -76,6 +77,21 @@ public sealed class ShardReportIntegrationTests
         Assert.Equal(["group-1 False ", "group-2 False "], await StatesAsync(game));
     }
 
+    [PostgresIntegrationFact]
+    public async Task ADisputedShardIsLoggedOnceForAsLongAsItLasts()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var log = new CollectingLogger<ShardGroupMetricsReporterService>();
+        using var reporter = ActivatorUtilities.CreateInstance<ShardGroupMetricsReporterService>(game.Directory.Services, log);
+
+        await reporter.RefreshAsync(CancellationToken.None);
+        await reporter.RefreshAsync(CancellationToken.None);
+
+        var line = Assert.Single(log.Lines);
+        Assert.Contains("group-2", line, StringComparison.Ordinal);
+        Assert.Contains("local-shard-1", line, StringComparison.Ordinal);
+    }
+
     private static async Task<string[]> StatesAsync(SplitGameService game)
     {
         var states = await game.Directory.Services.GetRequiredService<ShardGroupReports>().ReadStatesAsync(CancellationToken.None);
@@ -92,5 +108,24 @@ public sealed class ShardReportIntegrationTests
     {
         return game.Directory.ExecuteAsync(
             $"update shard_group_reports set reported_at = reported_at - interval '{seconds} seconds' where group_id = '{group.Id}';");
+    }
+
+    private sealed class CollectingLogger<T> : ILogger<T>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Lines.Add(formatter(state, exception));
+        }
     }
 }

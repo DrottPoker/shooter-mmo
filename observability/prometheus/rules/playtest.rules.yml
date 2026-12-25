@@ -23,6 +23,20 @@ groups:
         annotations:
           summary: The Shard Group {{ $labels.shard_group_id }} has told DirectoryService nothing for more than a minute, so its Shards are offline and its characters cannot play; the other groups play on.
 
+      # Without its telemetry no other alert about the group can fire.
+      - alert: ShardGroupTelemetryMissing
+        expr: |
+          max by (mmorpg_shard_group_id) (
+            label_replace(game_service_shard_groups_answering == 1, "mmorpg_shard_group_id", "$1", "shard_group_id", "(.*)")
+          )
+          unless on (mmorpg_shard_group_id)
+          max by (mmorpg_shard_group_id) (last_over_time(target_info{job="mmorpg/game-service"}[1m]))
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Shard Group {{ $labels.mmorpg_shard_group_id }} answers, but no telemetry of its GameService has come for three minutes, so no other alert about it can fire; check its Telemetry settings.
+
       - alert: ShardInTwoGroups
         expr: max by (shard_group_id) (game_service_shard_groups_disputed_shards) > 0
         for: 1m
