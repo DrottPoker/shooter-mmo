@@ -21,6 +21,7 @@ internal sealed class PlayService(
     CharacterMoves moves)
 {
     public const string ShardGroupUnavailableCode = "shard_group_unavailable";
+    public const string CharacterUnavailableCode = "character_unavailable";
 
     // How often a join begins again because something changed under it: a play in its way ended, or
     // another join of the account came first.
@@ -138,9 +139,13 @@ internal sealed class PlayService(
                     return ServiceResult<JoinShardResponse>.Conflict(reason.Code, reason.Message);
                 }
 
-                answer = move.IsOpen
-                    ? null
-                    : await AskAsync(group, order with { Arriving = false }, cancellationToken);
+                // The Shard answered a moment ago, so it is where the character lives that does not.
+                if (move.IsOpen)
+                {
+                    return CharacterUnavailable();
+                }
+
+                answer = await AskAsync(group, order with { Arriving = false }, cancellationToken);
             }
 
             switch (answer?.Outcome)
@@ -426,6 +431,13 @@ internal sealed class PlayService(
         return ServiceResult<JoinShardResponse>.ServiceUnavailable(
             ShardGroupUnavailableCode,
             "The Shard does not answer right now. Try again in a moment.");
+    }
+
+    private static ServiceResult<JoinShardResponse> CharacterUnavailable()
+    {
+        return ServiceResult<JoinShardResponse>.ServiceUnavailable(
+            CharacterUnavailableCode,
+            "The character last played on a Shard that does not answer right now. Try again in a moment.");
     }
 
     // What a round of a join does next: refuse it, clear a play that is in the way, ask the group

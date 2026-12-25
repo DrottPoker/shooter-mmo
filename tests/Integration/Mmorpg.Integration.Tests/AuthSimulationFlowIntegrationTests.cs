@@ -993,10 +993,8 @@ public sealed class AuthSimulationFlowIntegrationTests
         await using var context = await PostgresIntegrationTestContext.CreateAsync(
             heartbeatSeedShard: false);
 
-        var beforeHeartbeat = await context.ShardService.ListShardsAsync(CancellationToken.None);
-        var offlineShard = Assert.Single(beforeHeartbeat.Value!);
-        Assert.False(offlineShard.IsOnline);
-        Assert.Equal(0, offlineShard.Capacity);
+        // A Shard that no worker has bound to a World is not listed.
+        Assert.Empty((await context.ShardService.ListShardsAsync(CancellationToken.None)).Value!);
 
         var firstStartedAt = DateTime.UtcNow.AddMinutes(-2);
         var heartbeat = await context.SimulationWorkerRegistryService.HeartbeatAsync(
@@ -1067,11 +1065,18 @@ public sealed class AuthSimulationFlowIntegrationTests
         await EconomyAudit.AssertCleanAsync(context);
     }
 
+    // As a worker leaves the Shard that it ran.
+    private static Task BindFirstShardAsync(PostgresIntegrationTestContext context)
+    {
+        return context.ExecuteAsync("update shards set world_id = 'development-world-1' where id = 'local-shard-1';");
+    }
+
     [PostgresIntegrationFact]
     public async Task WorkerHeartbeatRejectsUnknownWorldWithoutChangingTheShardBinding()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(
             heartbeatSeedShard: false);
+        await BindFirstShardAsync(context);
 
         var heartbeat = await context.SimulationWorkerRegistryService.HeartbeatAsync(
             LocalWorkerId,
@@ -1204,6 +1209,7 @@ public sealed class AuthSimulationFlowIntegrationTests
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(
             heartbeatSeedShard: false);
+        await BindFirstShardAsync(context);
         await context.ExecuteAsync(
             """
             insert into corpses (

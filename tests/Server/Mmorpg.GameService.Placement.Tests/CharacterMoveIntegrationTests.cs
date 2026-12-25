@@ -53,6 +53,26 @@ public sealed class CharacterMoveIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // The player reads which of the two does not answer: the Shard, or where the character lives.
+    [PostgresIntegrationFact]
+    public async Task ACharacterOfASilentGroupWaitsAndTheOthersPlay()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "silent");
+        var other = await game.CreateCharacterAsync(account, game.Second, "Silentother");
+        game.First.FromDirectory.Fault = LineFault.LosesTheRequest;
+
+        var moving = await game.JoinAsync(account, game.Second, hero);
+        Assert.Equal((503, "character_unavailable"), (moving.StatusCode, moving.Error?.Code));
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, other));
+        var staying = await game.JoinAsync(account, game.First, hero);
+        Assert.Equal((503, "shard_group_unavailable"), (staying.StatusCode, staying.Error?.Code));
+
+        game.First.FromDirectory.Fault = default;
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.AssertAtHomeAsync(game);
+    }
+
     // No side holds a database connection while the other one works, also when a move goes on after
     // a call that was lost.
     [PostgresIntegrationFact]

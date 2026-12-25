@@ -155,10 +155,11 @@ internal sealed class PostgresIntegrationTestContext : PostgresTestContext
     public static Task<PostgresIntegrationTestContext> CreateShardGroupAsync(
         Func<GameServiceConfiguration, GameServiceConfiguration>? configure = null,
         Action<IServiceCollection>? changeServices = null,
-        bool withOneConnection = false)
+        bool withOneConnection = false,
+        bool isInitialized = true)
     {
         return LeaseAsync(
-            ShardGroupTemplate,
+            isInitialized ? ShardGroupTemplate : PostgresTestTemplate.Empty,
             (lease, connectionString) => new PostgresIntegrationTestContext(
                 lease,
                 withOneConnection ? OneConnectionTo(connectionString) : connectionString,

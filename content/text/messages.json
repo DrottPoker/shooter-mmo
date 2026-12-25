@@ -195,6 +195,10 @@
       "text": "This character could not move to that shard. It is still where it was. Try another shard."
     },
     {
+      "key": "message/character_unavailable",
+      "text": "This character last played on a shard that is not answering right now. Try again in a moment, or play another character."
+    },
+    {
       "key": "message/client_update_required",
       "text": "This client is out of date. Install the new version to keep playing."
     },

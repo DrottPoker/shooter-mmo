@@ -18,6 +18,14 @@ $script:ProvisionedDatabases = @(
     @{ Setting = "Social"; Name = "shooter_social"; Script = "deploy/provision-social.sql"; Password = "SOCIAL_DB_PASSWORD" }
 )
 
+# The database of the second Shard Group, which a stack has only when it is asked for.
+$script:SecondGroupDatabase = @{ Setting = "Group2"; Name = "shooter_group_2"; Script = "deploy/provision-group-2.sql"; Password = "GROUP_2_DB_PASSWORD" }
+
+function Get-ProvisionedDatabases([int]$ShardGroups = 1) {
+    $script:ProvisionedDatabases
+    if ($ShardGroups -gt 1) { $script:SecondGroupDatabase }
+}
+
 # The text after the equals sign of a setting, or $null when the file does not name it. The rules are
 # those of DotEnvConfigurationExtensions: two underscores or a colon, any case, and the last one wins.
 function Get-LocalSettingText([string]$Settings, [string]$Name) {
@@ -41,11 +49,14 @@ function Get-LocalSetting([string]$Settings, [string]$Name) {
 }
 
 # The lines that a file from before lacks. A setting that is there stays as it is.
-function Get-MissingLocalSettings([string]$Settings) {
+function Get-MissingLocalSettings([string]$Settings, [int]$ShardGroups = 1) {
     if ($null -eq (Get-LocalSettingText $Settings "Social__ServiceKey")) {
         "Social__ServiceKey=$(New-DeployRandomSecret)"
     }
-    foreach ($database in $script:ProvisionedDatabases) {
+    if ($ShardGroups -gt 1 -and $null -eq (Get-LocalSettingText $Settings "LOCAL_GROUP_2_SECRET")) {
+        "LOCAL_GROUP_2_SECRET=$(New-DeployRandomSecret)"
+    }
+    foreach ($database in Get-ProvisionedDatabases $ShardGroups) {
         if ($null -eq (Get-LocalSettingText $Settings "ConnectionStrings__$($database.Setting)")) {
             "ConnectionStrings__$($database.Setting)=Host=127.0.0.1;Port=5432;Database=$($database.Name);Username=$($database.Name);Password=$(New-DeployRandomSecret)"
         }

@@ -61,6 +61,12 @@ try {
         Assert-Equal "the name of $($database.Name)" $database.Name (Get-LocalDatabaseName $connection)
     }
 
+    # The second group gets its settings only when it is asked for.
+    $second = @(Get-MissingLocalSettings $complete 2)
+    Assert-Equal "the settings of the second group" "LOCAL_GROUP_2_SECRET ConnectionStrings__Group2" (Get-SettingNames $second)
+    Assert-Equal "the second group once" 0 @(Get-MissingLocalSettings "$complete`n$($second -join "`n")" 2).Count
+    Assert-Equal "the password of the second group" 48 "$(Get-ProvisionedPassword (Get-LocalSetting ($second -join "`n") "ConnectionStrings__Group2") "shooter_group_2")".Length
+
     $old = "Social:ServiceKey=kept`nConnectionStrings__Social=Host=db.example;Database=mine`nServiceAuthentication__ShardGroups__group-1=known"
     $added = @(Get-MissingLocalSettings $old)
     Assert-Equal "only what is missing" "ConnectionStrings__Directory Directory__Secret" (Get-SettingNames $added)

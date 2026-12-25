@@ -516,6 +516,7 @@ another transaction that is storing the same play comes again.
 | Two processes report or settle the same play | Both come to the same result | Nobody has to |
 | A worker is gone for longer than its [lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker) | Its characters are out of the World, and their sessions are still open | Any process of the group releases them within 10 seconds, which ends their plays, or the next join of the account does |
 | The group does not answer | The join answers `503` `shard_group_unavailable`, and the client tries a reconnect again by itself | The player, when the group is back |
+| The group of the Shard answers, and the one where the character lives does not | The join answers `503` `character_unavailable`. The account's other characters can play | The player, when the group is back |
 | The group does not answer for longer than the lease that it [reported](#the-shard-list) and 20 seconds more | The account's other characters may play again. The play is left behind, and its own character stays with it, because only the group knows what became of it | When the group answers, the sweep ends the connection there as a login elsewhere does |
 
 **The sweep** runs in every process of the directory every 10 seconds. It
@@ -2436,6 +2437,7 @@ topology names.
 | 87 | `202612251511_play_login_index` | Placement |
 | 88 | `202612260800_directory_moved_out` | host directory |
 | 89 | `202612261000_shard_group_identity` | Placement |
+| 90 | `202612261020_unused_first_shard` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2689,6 +2691,10 @@ build. It reports ready, and every request about an account fails.
 
 `202612261000_shard_group_identity` adds the table that says [which group a database
 belongs to](#the-group-of-a-database). A release from before it runs on the schema.
+
+`202612261020_unused_first_shard` removes the Shard `local-shard-1` that the legacy baseline
+gives every new database, unless a worker has ever run it. The seeder adds it again where the
+settings name it. Without this a second Shard Group would report a Shard of the first one.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
