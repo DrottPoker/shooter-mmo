@@ -296,16 +296,16 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
 
     private async Task SendAsync(string what, RealtimeWorldInteractionIntent intent, CancellationToken cancellationToken)
     {
-        RealtimeWorldInteractionResult? result = null;
+        RealtimeError? error = null;
         if (!Bot!.Client.SendWorldInteraction(intent))
         {
             throw new SmokeException($"{Name} cannot {what}: it is {Bot.State}.");
         }
 
-        await UntilAsync(() => answers.TryTake(intent.OperationId, out result), $"got no answer to {what}", cancellationToken);
-        if (!result!.Succeeded)
+        await UntilAsync(() => answers.TryTake(intent.OperationId, out error), $"got no answer to {what}", cancellationToken);
+        if (error is not null)
         {
-            throw new SmokeException($"{Name} cannot {what}: {result.Error.Code}.");
+            throw new SmokeException($"{Name} cannot {what}: {error.Code}.");
         }
     }
 
@@ -367,17 +367,25 @@ public sealed class DirectedInputSource : ISimulationBotInputSource
 // The answers to what the player did in the World, by operation.
 public sealed class InteractionAnswers : ISimulationBotRealtimeObserver
 {
-    private readonly Dictionary<Guid, RealtimeWorldInteractionResult> results = [];
+    // The error of each answer, or null when the worker did what it was asked.
+    private readonly Dictionary<Guid, RealtimeError?> errors = [];
 
-    public bool TryTake(Guid operationId, out RealtimeWorldInteractionResult? result)
+    public bool TryTake(Guid operationId, out RealtimeError? error)
     {
-        return results.Remove(operationId, out result);
+        return errors.Remove(operationId, out error);
+    }
+
+    // The worker answers an open that succeeds with this alone.
+    public void OnWorldInteractionOpened(RealtimeWorldInteractionOpened opened)
+    {
+        ArgumentNullException.ThrowIfNull(opened);
+        errors[opened.OperationId] = null;
     }
 
     public void OnWorldInteractionResult(RealtimeWorldInteractionResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        results[result.OperationId] = result;
+        errors[result.OperationId] = result.Succeeded ? null : result.Error;
     }
 
     public void OnJoined(RealtimeJoinAccepted session)
