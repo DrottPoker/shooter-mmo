@@ -50,15 +50,16 @@ internal sealed class PlayerClient(Uri directory) : IDisposable
         return GetAsync<ShardResponse[]>("/api/shards");
     }
 
-    public async Task<JoinShardResponse> JoinAsync(Guid characterId)
+    public async Task<JoinShardResponse> JoinAsync(Guid characterId, string shardId = TwoServices.ShardId)
     {
-        using var response = await SendJoinAsync(characterId);
+        using var response = await SendJoinAsync(characterId, shardId);
         return await ReadAsync<JoinShardResponse>(response);
     }
 
-    public async Task<(HttpStatusCode Status, string? Code)> TryJoinAsync(Guid characterId)
+    public async Task<(HttpStatusCode Status, string? Code)> TryJoinAsync(
+        Guid characterId, string shardId = TwoServices.ShardId)
     {
-        using var response = await SendJoinAsync(characterId);
+        using var response = await SendJoinAsync(characterId, shardId);
         return await RefusalAsync(response);
     }
 
@@ -83,10 +84,10 @@ internal sealed class PlayerClient(Uri directory) : IDisposable
         http.Dispose();
     }
 
-    private Task<HttpResponseMessage> SendJoinAsync(Guid characterId)
+    private Task<HttpResponseMessage> SendJoinAsync(Guid characterId, string shardId)
     {
         return http.PostAsJsonAsync(
-            $"/api/shards/{TwoServices.ShardId}/join",
+            $"/api/shards/{shardId}/join",
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),
             TestContext.Current.CancellationToken);
     }
