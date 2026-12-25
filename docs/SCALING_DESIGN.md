@@ -596,7 +596,9 @@ about twice the work of one. Step 8 costs money and gets an approval of its own.
 - **Client.** Step 5 shipped a new client, because the login and the join are at
   DirectoryService and the client uses the group's address that it is given. An
   older one tells the player to update. Adding a group or a region later needs no
-  client.
+  client: the Shard list names each group's address, and the texts come from the
+  servers. The client of step 5 played in both groups of step 6 unchanged. Only a World
+  that the client lacks needs a new one, with or without a new group.
 - **Services.** GameService changes in steps 1 to 6, SimulationWorker and
   SocialService in steps 1, 2 and 5. Workers keep talking only to the GameService
   of their group.
