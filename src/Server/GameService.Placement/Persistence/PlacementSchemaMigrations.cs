@@ -32,6 +32,7 @@ internal static class PlacementSchemaMigrations
             PlayLoginIndexMigration.Id,
             PlayLoginIndexMigration.IndexName,
             PlayLoginIndexMigration.Sql),
-        new(ShardGroupIdentityMigration.Id, ShardGroupIdentityMigration.Sql)
+        new(ShardGroupIdentityMigration.Id, ShardGroupIdentityMigration.Sql),
+        new(UnusedFirstShardMigration.Id, UnusedFirstShardMigration.Sql)
     ];
 }

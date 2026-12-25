@@ -491,8 +491,8 @@ Startup validation rejects empty collections, invalid identifiers, duplicates,
 unknown references, invalid display names, invalid region codes, and missing
 rule sets. After migrations, `SimulationTopologySeeder` idempotently mirrors the
 World definitions and upserts the configured records. It does not manufacture
-online workers. A seeded shard remains offline until a valid heartbeat and
-active assignment exist. The checked-in topology seeds two shards in
+online workers. A seeded shard is not in the list until a worker has bound it to
+a World, and is offline without a valid heartbeat and an active assignment. The checked-in topology seeds two shards in
 `local-fleet` with the rule set `mvp-open-risk`: `local-shard-1`
 (`Local Shard 1`), which the default worker binds to Development World 2, and
 `local-shard-2` (`Local Stress Arena`), which the SimulationWorker `StressArena`

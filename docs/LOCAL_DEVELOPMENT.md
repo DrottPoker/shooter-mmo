@@ -223,8 +223,8 @@ character to the other group, stop a running stack and start it with both:
 ```
 
 The second group is a GameService on port 5030 with the database `shooter_group_2`, and one
-worker on UDP port 27017 for `group-2-shard-1`. Its other Shard, `group-2-shard-2`, has no
-worker and stays offline in the list. The last two commands stop and start the group alone
+worker on UDP port 27017 for `group-2-shard-1`. Its other Shard, `group-2-shard-2`, is not in
+the list until a worker runs it. The last two commands stop and start the group alone
 while the first one plays on. The stack has both groups until all of it is stopped, whatever
 `-ShardGroups` says meanwhile.
 

@@ -23,11 +23,11 @@ public sealed class ShardReportIntegrationTests
         var character = await game.CreateCharacterAsync(account, game.First, "Counted");
         await game.EnterAsync(account, game.First, character);
         await game.First.Context.ReportShardsAsync();
+        await AddFirstShardToSecondAsync(game);
 
         Assert.Equal(
             [
                 ("first-shard-1", true, 1, "http://127.0.0.1/groups/group-1"),
-                ("local-shard-1", false, 0, "http://127.0.0.1/groups/group-1"),
                 ("second-shard-1", true, 0, "http://127.0.0.1/groups/group-2")
             ],
             await ListAsync(game));
@@ -36,7 +36,6 @@ public sealed class ShardReportIntegrationTests
         Assert.Equal(
             [
                 ("first-shard-1", false, 0, "http://127.0.0.1/groups/group-1"),
-                ("local-shard-1", false, 0, "http://127.0.0.1/groups/group-1"),
                 ("second-shard-1", true, 0, "http://127.0.0.1/groups/group-2")
             ],
             await ListAsync(game));
@@ -65,12 +64,14 @@ public sealed class ShardReportIntegrationTests
         Assert.Equal(StatusCodes.Status404NotFound, unknown.StatusCode);
     }
 
-    // What the alerts of the groups read. Both groups of the kit have local-shard-1.
+    // What the alerts of the groups read. Both groups have first-shard-1.
     [PostgresIntegrationFact]
     public async Task TheDirectorySeesWhichGroupIsSilentAndWhichShardIsDisputed()
     {
         await using var game = await SplitGameService.CreateAsync();
-        Assert.Equal(["group-1 True ", "group-2 True local-shard-1"], await StatesAsync(game));
+        Assert.Equal(["group-1 True ", "group-2 True "], await StatesAsync(game));
+        await AddFirstShardToSecondAsync(game);
+        Assert.Equal(["group-1 True ", "group-2 True first-shard-1"], await StatesAsync(game));
 
         await AgeReportAsync(game, game.First, seconds: 16);
         await game.Directory.ExecuteAsync("delete from shard_group_reports where group_id = 'group-2';");
@@ -84,12 +85,20 @@ public sealed class ShardReportIntegrationTests
         var log = new CollectingLogger<ShardGroupMetricsReporterService>();
         using var reporter = ActivatorUtilities.CreateInstance<ShardGroupMetricsReporterService>(game.Directory.Services, log);
 
+        await AddFirstShardToSecondAsync(game);
         await reporter.RefreshAsync(CancellationToken.None);
         await reporter.RefreshAsync(CancellationToken.None);
 
         var line = Assert.Single(log.Lines);
         Assert.Contains("group-2", line, StringComparison.Ordinal);
-        Assert.Contains("local-shard-1", line, StringComparison.Ordinal);
+        Assert.Contains("first-shard-1", line, StringComparison.Ordinal);
+    }
+
+    // As when the settings of two groups name the same Shard.
+    private static async Task AddFirstShardToSecondAsync(SplitGameService game)
+    {
+        await game.Second.Context.AddShardAsync(game.First.ShardId);
+        await game.Second.Context.ReportShardsAsync();
     }
 
     private static async Task<string[]> StatesAsync(SplitGameService game)

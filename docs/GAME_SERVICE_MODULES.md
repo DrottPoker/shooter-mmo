@@ -2436,6 +2436,7 @@ topology names.
 | 87 | `202612251511_play_login_index` | Placement |
 | 88 | `202612260800_directory_moved_out` | host directory |
 | 89 | `202612261000_shard_group_identity` | Placement |
+| 90 | `202612261020_unused_first_shard` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2689,6 +2690,10 @@ build. It reports ready, and every request about an account fails.
 
 `202612261000_shard_group_identity` adds the table that says [which group a database
 belongs to](#the-group-of-a-database). A release from before it runs on the schema.
+
+`202612261020_unused_first_shard` removes the Shard `local-shard-1` that the legacy baseline
+gives every new database, unless a worker has ever run it. The seeder adds it again where the
+settings name it. Without this a second Shard Group would report a Shard of the first one.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed

@@ -292,6 +292,31 @@ public sealed class GameServiceDatabaseCommandTests
         Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from schema_migrations;"));
     }
 
+    // The legacy baseline adds local-shard-1 to every new database. The Shards of a new group are
+    // those of its settings, so it reports none of another group.
+    [PostgresIntegrationFact]
+    public async Task ANewDatabaseHasOnlyTheShardsOfItsSettings()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateShardGroupAsync(
+            configuration => configuration with
+            {
+                Placement = configuration.Placement with
+                {
+                    Topology = configuration.Placement.Topology with
+                    {
+                        Shards =
+                        [
+                            configuration.Placement.Topology.Shards.First() with { Id = "group-2-shard-1" }
+                        ]
+                    }
+                }
+            },
+            isInitialized: false);
+        await context.DatabaseInitializer.InitializeAsync(CancellationToken.None);
+
+        Assert.Equal("group-2-shard-1", await context.ExecuteScalarStringAsync("select string_agg(id, ' ' order by id) from shards;"));
+    }
+
     // Two groups whose connection strings were swapped. The database here is one migration behind, and
     // even that is not applied.
     [PostgresIntegrationFact]
