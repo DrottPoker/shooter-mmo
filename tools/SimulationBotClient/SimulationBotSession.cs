@@ -239,6 +239,18 @@ public sealed class SimulationBotSession
         return SendJoined(RealtimeMessageType.AbilityIntent, RealtimeProtocol.EncodeAbilityIntent(intent));
     }
 
+    public bool SendAbilityBar(RealtimeAbilityBarIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(intent);
+        return SendJoined(RealtimeMessageType.AbilityBarIntent, RealtimeProtocol.EncodeAbilityBarIntent(intent));
+    }
+
+    public bool SendActionBar(RealtimeActionBarIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(intent);
+        return SendJoined(RealtimeMessageType.ActionBarIntent, RealtimeProtocol.EncodeActionBarIntent(intent));
+    }
+
     public bool SendWorldInteraction(RealtimeWorldInteractionIntent intent)
     {
         ArgumentNullException.ThrowIfNull(intent);
@@ -613,7 +625,11 @@ public sealed class SimulationBotSession
                 Decode<RealtimeQuestDropInCorpse>(packet, "invalid_quest_drop", RealtimeProtocol.TryDecodeQuestDropInCorpse, out _);
                 break;
             case RealtimeMessageType.OwnerProgressionChanged:
-                Decode<RealtimeOwnerProgressionChanged>(packet, "invalid_owner_progression", RealtimeProtocol.TryDecodeOwnerProgressionChanged, out _);
+                if (Decode<RealtimeOwnerProgressionChanged>(packet, "invalid_owner_progression", RealtimeProtocol.TryDecodeOwnerProgressionChanged, out var progression))
+                {
+                    world?.ApplyProgression(progression);
+                }
+
                 break;
             case RealtimeMessageType.EntityLeveledUp:
                 Decode<RealtimeEntityLeveledUp>(packet, "invalid_entity_leveled_up", RealtimeProtocol.TryDecodeEntityLeveledUp, out _);
@@ -720,7 +736,11 @@ public sealed class SimulationBotSession
                 Decode<RealtimeActionBarIntentResult>(packet, "invalid_action_bar_intent_result", RealtimeProtocol.TryDecodeActionBarIntentResult, out _);
                 break;
             case RealtimeMessageType.OwnerActionBar:
-                Decode<RealtimeOwnerActionBar>(packet, "invalid_owner_action_bar", RealtimeProtocol.TryDecodeOwnerActionBar, out _);
+                if (Decode<RealtimeOwnerActionBar>(packet, "invalid_owner_action_bar", RealtimeProtocol.TryDecodeOwnerActionBar, out var actionBar))
+                {
+                    world?.ApplyActionBar(actionBar);
+                }
+
                 break;
             default:
                 Fail(

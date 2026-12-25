@@ -109,11 +109,28 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
         return Succeeded(response, "shard list").Read<ShardAnswer[]>();
     }
 
+    // The answer of the group with everything that the character has.
+    public Task<StackResponse> ReadItemStateAsync(
+        Uri group, string sessionToken, Guid characterId, CancellationToken cancellationToken = default)
+    {
+        return SendAsync(
+            HttpMethod.Get,
+            ShardGroupAddress.At(group, $"/api/characters/{characterId:D}/item-state"),
+            bearerToken: sessionToken,
+            cancellationToken: cancellationToken);
+    }
+
     private sealed record Manifest(string ContentRevision);
 
-    // The join names the protocol version and simulation revision of this build, as a player's
-    // client does, so a worker of other versions refuses it before a ticket exists.
     public async Task<JoinAnswer> JoinAsync(string sessionToken, string shardId, Guid characterId, CancellationToken cancellationToken = default)
+    {
+        var versions = await ReadJoinVersionsAsync(shardId, cancellationToken);
+        var response = await AskToJoinAsync(sessionToken, shardId, characterId, versions, cancellationToken);
+        return Succeeded(response, "join").Read<JoinAnswer>();
+    }
+
+    // What a client knows of the World and the content of a Shard before it joins.
+    public async Task<JoinVersions> ReadJoinVersionsAsync(string shardId, CancellationToken cancellationToken = default)
     {
         var shard = await FindShardAsync(shardId, cancellationToken);
         var worldId = shard.WorldId;
@@ -122,8 +139,22 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
         var group = ShardGroupAddress.Of(DirectoryAddress, shard.GameServiceAddress);
         var manifest = await SendAsync(
             HttpMethod.Get, ShardGroupAddress.At(group, "/api/content"), cancellationToken: cancellationToken);
-        var contentRevision = Succeeded(manifest, "content manifest").Read<Manifest>().ContentRevision;
-        var response = await SendAsync(
+        return new JoinVersions(
+            worldId, collisionRevision, Succeeded(manifest, "content manifest").Read<Manifest>().ContentRevision);
+    }
+
+    // The answer to a join, also when it is a refusal. The join names the protocol version and
+    // simulation revision of this build, as a player's client does, so a worker of other versions
+    // refuses it before a ticket exists.
+    public Task<StackResponse> AskToJoinAsync(
+        string sessionToken,
+        string shardId,
+        Guid characterId,
+        JoinVersions versions,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(versions);
+        return SendAsync(
             HttpMethod.Post,
             $"/api/shards/{Uri.EscapeDataString(shardId)}/join",
             new
@@ -131,13 +162,12 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
                 characterId,
                 protocolVersion = (int)RealtimeProtocol.Version,
                 simulationRevision = GameSimulationCompatibility.Revision,
-                worldId,
-                collisionRevision,
-                contentRevision
+                versions.WorldId,
+                versions.CollisionRevision,
+                versions.ContentRevision
             },
             sessionToken,
             cancellationToken: cancellationToken);
-        return Succeeded(response, "join").Read<JoinAnswer>();
     }
 
     public Task<StackResponse> LogoutAsync(string sessionToken, CancellationToken cancellationToken = default)
@@ -243,7 +273,9 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
 
 public sealed record AuthAnswer(Guid AccountId, string Username, Guid SessionId, string SessionToken, DateTime ExpiresAt);
 
-public sealed record CharacterAnswer(Guid Id, string Name);
+public sealed record CharacterAnswer(Guid Id, string Name, int Level = 0);
+
+public sealed record JoinVersions(string WorldId, string CollisionRevision, string ContentRevision);
 
 public sealed record ShardAnswer(string Id, string DisplayName, string WorldId, bool IsOnline, int ActivePlayers, int Capacity)
 {

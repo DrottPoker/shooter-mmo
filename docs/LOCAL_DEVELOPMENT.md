@@ -543,14 +543,20 @@ until every service is healthy, copies the proxy's root certificate to
 | Address | Service |
 | --- | --- |
 | `wss://localhost:8443/social` | SocialService through the same proxy |
-| `https://localhost:8443` | GameService through the TLS proxy; trust the root certificate above to reach it |
+| `https://localhost:8443` | DirectoryService, and each Shard Group below `/groups/<groupId>`, through the TLS proxy; trust the root certificate above to reach them |
 | `127.0.0.1:28015/udp` | The SimulationWorker of `local-shard-1`, the address it advertises |
+| `127.0.0.1:28017/udp` | The SimulationWorker of `group-2-shard-1`, only with two Shard Groups |
+
+`-ShardGroups 2` gives the stack a second [Shard Group](DEPLOYMENT.md#two-shard-groups), with a
+database, secrets, a GameService process and a worker of its own, also when the stack already runs
+with one. It keeps the group in later starts, which need no switch for it, and becomes a stack with
+one group again only [as a group is removed](DEPLOYMENT.md#remove-a-shard-group).
 
 Use `-BuildOnly` to stamp and build images without starting services.
 PostgreSQL and Redis publish no port. A start takes about 40 seconds with the images built and
 about a minute and a half from nothing. `-NoBuild` starts the images that are built,
 `-Telemetry` exports to the [monitoring stack](MONITORING.md#run-the-monitoring-stack), which must
-run first, and `STACK_BIND_ADDRESS`, `PROXY_HTTPS_PORT`, `WORKER_UDP_PORT`, and
+run first, and `STACK_BIND_ADDRESS`, `PROXY_HTTPS_PORT`, `WORKER_UDP_PORT`, `WORKER_2_UDP_PORT`, and
 `WORKER_ADVERTISED_HOST` change the published ports, as
 [The Variables](DEPLOYMENT.md#the-variables) describes. A start stops with a message when
 another program holds a port.
@@ -570,8 +576,14 @@ code 0 after about four minutes, and leaves nothing running. Its logs, one file 
 one for each part of the test, are in `artifacts/deploy-smoke/<timestamp>`. The checks are in
 [The Smoke Test](DEPLOYMENT.md#the-smoke-test). `-KeepRunning` runs the player path only and
 leaves the stack up, `-RemoveVolumes` removes the volumes when it ends, `-NoBuild` and
-`-Telemetry` act as for the start, and `-WalkSeconds` sets the length of the movement. A weekly
-workflow runs it in CI, and `tools/Verify-Deployment.ps1` checks the deploy files without
+`-Telemetry` act as for the start, and `-WalkSeconds` sets the length of the movement.
+`-ShardGroups 2` gives the stack the second group, as for the start, and adds players who move
+between the groups, a group that goes away and comes back, one that is restored from a backup, and
+one that is emptied. It takes about twelve minutes. The running stack uses about 0.8 GB of
+memory, but have 4 GB free, because the build of the images needs more. The stack keeps the
+group, so a later test without the switch tests two groups too; `-RemoveVolumes` and then
+`tools/New-DeploySecrets.ps1 -Force` begin again with one. A weekly
+workflow runs both in CI, and `tools/Verify-Deployment.ps1` checks the deploy files without
 starting anything.
 
 Stop the stack in order, as [Update A Deployment](DEPLOYMENT.md#update-a-deployment) describes:
@@ -580,7 +592,7 @@ Stop the stack in order, as [Update A Deployment](DEPLOYMENT.md#update-a-deploym
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Stop-DeployStack.ps1
 ```
 
-Expected result: the proxy and the worker stop first, then both GameService processes, then PostgreSQL and
+Expected result: the proxy and every worker stop first, then the GameService processes, then PostgreSQL and
 Redis, and the containers and the network are removed. The PostgreSQL data and the proxy's
 certificate authority stay in their volumes, so the next start continues where this one ended.
 `-RemoveVolumes` also deletes them, which is every account and character of the stack. Every
@@ -591,6 +603,8 @@ To drive the stack by hand, use the project and the files of the scripts:
 
 ```powershell
 $compose = "compose", "-p", "shooter-mmo-deploy", "-f", "deploy/docker-compose.production-like.yml", "--env-file", "deploy/stack.env"
+# With two Shard Groups:
+$compose += "-f", "deploy/docker-compose.second-group.yml"
 docker @compose ps
 docker @compose logs --no-log-prefix game-service
 ```

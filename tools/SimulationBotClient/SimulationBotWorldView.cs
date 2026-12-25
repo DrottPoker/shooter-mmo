@@ -62,6 +62,10 @@ public sealed class SimulationBotWorldView
 
     public RealtimeOwnerAbilityBar? AbilityBar { get; private set; }
 
+    public RealtimeOwnerActionBar? ActionBar { get; private set; }
+
+    public RealtimeOwnerProgressionChanged? Progression { get; private set; }
+
     // The corpses of the newest complete presence snapshot, by corpse.
     public IReadOnlyDictionary<Guid, RealtimeCorpsePresence> Corpses => corpses;
 
@@ -96,6 +100,10 @@ public sealed class SimulationBotWorldView
     public void ApplyAbilityState(RealtimeOwnerAbilityState state) => AbilityState = state;
 
     public void ApplyAbilityBar(RealtimeOwnerAbilityBar bar) => AbilityBar = bar;
+
+    public void ApplyActionBar(RealtimeOwnerActionBar bar) => ActionBar = bar;
+
+    public void ApplyProgression(RealtimeOwnerProgressionChanged progression) => Progression = progression;
 
     public void ApplyJoin(RealtimeJoinAccepted session)
     {

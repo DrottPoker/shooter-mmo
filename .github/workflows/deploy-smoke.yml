@@ -2,7 +2,8 @@ name: Deploy smoke test
 
 # Once a week, and when started by hand, this builds the server images, starts the
 # production-like stack of deploy/docker-compose.production-like.yml on the runner, plays through
-# it as a player does over its TLS proxy, stops it in order, and checks the stop. It is the check
+# it as a player does over its TLS proxy, stops it in order, and checks the stop. One job runs it
+# with one Shard Group and one with two, between which characters move. It is the check
 # that the deploy shape works as a whole, which the pull request job only builds. A failed run
 # keeps the logs of every service for two weeks. docs/DEPLOYMENT.md describes the stack.
 on:
@@ -50,6 +51,37 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: deploy-smoke-logs
+          path: artifacts/deploy-smoke
+          if-no-files-found: warn
+          retention-days: 14
+
+  # A runner of its own, because the stack with two groups would find the ports, the secrets and
+  # the volumes of the other one.
+  smoke-two-groups:
+    name: Production-like stack smoke test with two Shard Groups
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - name: Run the smoke test with two Shard Groups
+        shell: pwsh
+        run: ./tools/Test-DeployStack.ps1 -ShardGroups 2 -RemoveVolumes
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: deploy-smoke-two-groups-logs
           path: artifacts/deploy-smoke
           if-no-files-found: warn
           retention-days: 14

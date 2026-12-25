@@ -87,6 +87,13 @@ this document that start with `docker @compose` run in the repository root, afte
 $compose = "compose", "-p", "shooter-mmo-deploy", "-f", "deploy/docker-compose.production-like.yml", "--env-file", "deploy/stack.env"
 ```
 
+A stack with [two Shard Groups](#two-shard-groups) needs its second file in every command too, or
+Docker Compose takes that group for something that is not part of the stack:
+
+```powershell
+$compose += "-f", "deploy/docker-compose.second-group.yml"
+```
+
 | Service | Image | Does | Health check |
 | --- | --- | --- | --- |
 | `postgres` | `postgres:16.16-alpine` | The databases `shooter_directory`, `shooter_mmo` and `shooter_social`, with their data in the volume `postgres_data` | `pg_isready` |
@@ -110,6 +117,7 @@ Caddy decides by the path, in this order:
 | --- | --- |
 | `/internal` and all below it | Nowhere: `404`. These are the calls between the services |
 | `/groups/group-1/*` | GameService, without the prefix, which it does not know. What is left is refused too when it begins with `/internal` |
+| `/groups/<groupId>/*` of each file in `deploy/caddy` that the stack mounts | GameService of that group, in the same way |
 | `/social` | SocialService |
 | Everything else | DirectoryService |
 
@@ -139,13 +147,38 @@ shutdown timeouts of their hosts, 30 and 40 seconds, as
 [Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) requires. PostgreSQL allows 300
 connections, enough for the four pools of 64, SocialService's 24 and an operator.
 
+### Two Shard Groups
+
+`tools/Start-DeployStack.ps1 -ShardGroups 2` gives the stack a second Shard Group, `group-2`, also
+when it already runs with one. It writes `SHARD_GROUPS=2` and the [secrets](#the-secrets) of the
+group to `deploy/stack.env`, and from then on every script includes
+`deploy/docker-compose.second-group.yml`, so no later start or stop leaves the group out. A stack
+starts with one group and needs nothing of this.
+
+| Service | Image | Does | Health check |
+| --- | --- | --- | --- |
+| `group-2-init` | `postgres:16.16-alpine` | Provisions the login and the database `shooter_group_2` if absent | none, it ends |
+| `migrate-group-2` | the GameService image | `migrate` of that database, once; it belongs to `group-2` from then on | none, it ends |
+| `game-service-group-2` | `shooter-mmo/game-service:local` | The Shard Group `group-2` on port 8080 inside the stack | `probe http` of `/health/ready` |
+| `simulation-worker-group-2` | `shooter-mmo/simulation-worker:local` | One worker for `group-2-shard-1`, UDP port 27015 inside | `probe file` of its health file |
+
+The file also tells DirectoryService about the group, gives the proxy `deploy/caddy/group-2.caddy`,
+which routes `/groups/group-2/*`, and raises the connections of PostgreSQL to 450. Everything else
+of the group is as the first one has it, which `tools/Verify-Deployment.ps1` checks. The group has
+one GameService process, because the smoke test takes the whole group away. An update of it is so a
+short outage for its players; a real group runs two.
+
+Going back to one group is not a switch, because characters live in the database of the second one.
+`tools/Start-DeployStack.ps1 -ShardGroups 1` refuses and says so. [Remove A Shard
+Group](#remove-a-shard-group) has the steps.
+
 ### The Secrets
 
 The stack keeps these in `deploy/stack.env`:
 
 | Secret | Is |
 | --- | --- |
-| `POSTGRES_PASSWORD` | The login of the game's database, `shooter_mmo`, which also provisions the other two |
+| `POSTGRES_PASSWORD` | The login of the game's database, `shooter_mmo`, which also provisions the others |
 | `DIRECTORY_DB_PASSWORD` | The login of the directory's database, `shooter_directory` |
 | `SOCIAL_DB_PASSWORD` | The login of the social database, `shooter_social` |
 | `REDIS_PASSWORD` | Redis, which only DirectoryService uses |
@@ -153,10 +186,20 @@ The stack keeps these in `deploy/stack.env`:
 | `GROUP_1_SECRET` | What DirectoryService and the Shard Group `group-1` present to each other |
 | `WORKER_1_SECRET` | What the worker `deploy-worker-1` presents to GameService |
 
+Only a stack with two Shard Groups has these, and needs them:
+
+| Secret | Is |
+| --- | --- |
+| `GROUP_2_DB_PASSWORD` | The login of the database of `group-2`, `shooter_group_2` |
+| `GROUP_2_SECRET` | What DirectoryService and the Shard Group `group-2` present to each other |
+| `WORKER_2_SECRET` | What the worker `deploy-worker-2` presents to GameService of `group-2` |
+
+No group holds the secret of the other one or of its worker.
+
 `tools/New-DeploySecrets.ps1` makes the file with random hexadecimal values when it does not exist.
 To a file that lacks `DIRECTORY_DB_PASSWORD`, `SOCIAL_DB_PASSWORD`, `SOCIAL_SERVICE_KEY` or
 `GROUP_1_SECRET` it adds them and changes nothing else. `tools/Start-DeployStack.ps1` does the same
-at its start. Git ignores the file, the Compose file requires each of
+at its start, and adds those of the second Shard Group when the stack gets it. Git ignores the file, the Compose file requires each of
 them and has no default for any, and no script prints a secret. The file is the only
 place the stack's secrets live; a container sees them as environment variables, which anyone who
 can run `docker inspect` on the host can read. A real deployment keeps its secrets in the secret
@@ -170,11 +213,16 @@ way, so the port checks, the printed addresses, and the smoke test follow the fi
 
 | Variable | Default | Sets |
 | --- | --- | --- |
-| `STACK_BIND_ADDRESS` | `127.0.0.1` | The address that the two published ports bind; `0.0.0.0` makes the stack reachable from other machines |
+| `STACK_BIND_ADDRESS` | `127.0.0.1` | The address that the published ports bind; `0.0.0.0` makes the stack reachable from other machines |
 | `PROXY_HTTPS_PORT` | `8443` | The TCP port of the proxy on the host |
 | `WORKER_UDP_PORT` | `28015` | The UDP port of the worker on the host, and the port it advertises |
-| `WORKER_ADVERTISED_HOST` | `127.0.0.1` | The address that GameService hands to players as the worker's endpoint |
+| `WORKER_2_UDP_PORT` | `28017` | The same for the worker of the second Shard Group |
+| `WORKER_ADVERTISED_HOST` | `127.0.0.1` | The address that GameService hands to players as the endpoint of a worker |
 | `EDGE_SUBNET` | `10.213.77.0/28` | The range of the `edge` network and the trusted proxies; change it when it collides with another Docker network |
+
+`SHARD_GROUPS` in `deploy/stack.env`, 1 when it is absent, says how many Shard Groups the stack has.
+The scripts read it from the file only, never from the shell, because it says which containers and
+databases exist.
 
 To play from another machine, set `STACK_BIND_ADDRESS=0.0.0.0` and `WORKER_ADVERTISED_HOST` to an
 address of this machine that the player can reach, and trust the certificate authority there too.
@@ -182,7 +230,10 @@ address of this machine that the player can reach, and trust the certificate aut
 ### The Topology
 
 The stack uses the checked-in topology: the Fleet `local-fleet`, the Node `local-node-1`, and the
-Shard `local-shard-1`, which the worker binds to Development World 2. There is no production World
+Shard `local-shard-1`, which the worker binds to Development World 2. A Shard belongs to one group,
+so `group-2` names its two Shards `group-2-shard-1` and `group-2-shard-2` over
+`Simulation:Topology`. Its worker runs the first, on the same World, and the second is in no list
+until a worker runs it. There is no production World
 yet, so the stack runs the development one. A real deployment names its own Fleet, Node, Shards,
 and Worlds as [Topology Bootstrap](SERVICE_FEATURES.md#topology-bootstrap) describes.
 
@@ -192,7 +243,8 @@ and Worlds as [Topology Bootstrap](SERVICE_FEATURES.md#topology-bootstrap) descr
 the worker at the monitoring stack. A Compose profile selects services and cannot change the
 settings of one, so the export is an overlay file, started by `tools/Start-DeployStack.ps1
 -Telemetry` after the monitoring stack of [Monitoring](MONITORING.md#run-the-monitoring-stack) runs.
-It sets `Telemetry__OtlpEndpoint` to the collector on the monitoring network and joins that network,
+With two Shard Groups the script adds `deploy/docker-compose.second-group-telemetry.yml`, which does
+the same for the second one. It sets `Telemetry__OtlpEndpoint` to the collector on the monitoring network and joins that network,
 which is `shooter-mmo-observability_default` unless `OBSERVABILITY_NETWORK` names another. Each
 container has a host name of its own, so the processes of a service report as separate instances.
 
@@ -203,13 +255,14 @@ becomes `Http__TrustedProxies`. See [Configuration Ownership](PROJECT_ARCHITECTU
 for precedence.
 
 Every process of a service has the same values, which `tools/Verify-Deployment.ps1` checks, because a
-call may land on any of them. The Compose file sets them for the stack. DirectoryService and
-GameService both need these:
+call may land on any of them. The Compose file sets them for the stack. The values here are those of
+`group-1`; the second group has its own id, secret, names and database in their place.
+DirectoryService and GameService both need these:
 
 | Setting | Value in the stack | Means |
 | --- | --- | --- |
 | `DOTNET_ENVIRONMENT` | `Production` | Selects the rules of a deployment; `Development` has local settings the services refuse elsewhere |
-| `AllowedHosts` | `localhost` and the names of the service's two containers | The host names that requests may name: the public name that the proxy passes on and the names that the other services and the health check use; never `*` |
+| `AllowedHosts` | `localhost` and the names of the service's containers | The host names that requests may name: the public name that the proxy passes on and the names that the other services and the health check use; never `*` |
 | `Http:TrustedProxies` | the `edge` range | The proxies whose `X-Forwarded-For` counts, so rate limits see the player and not the proxy |
 
 DirectoryService:
@@ -290,7 +343,7 @@ tables in [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) l
 | Port | Protocol | Service | Faces the internet |
 | --- | --- | --- | --- |
 | 443, `8443` in the stack | TCP | The proxy | Yes: every HTTP client |
-| One per worker, `28015` in the stack | UDP | The worker, `27015` inside its container | Yes: every player |
+| One per worker, `28015` in the stack, and `28017` for the second Shard Group | UDP | The worker, `27015` inside its container | Yes: every player |
 | 8080 | TCP | DirectoryService | Private on `edge` for the proxy and `backend` for GameService and SocialService |
 | 8080 | TCP | GameService | Private on `edge` for the proxy and `backend` for workers and DirectoryService |
 | 8080 | TCP | SocialService | Private on `social-edge` for the proxy and `backend` for internal traffic |
@@ -298,11 +351,11 @@ tables in [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) l
 | 6379 | TCP | Redis | No |
 | 2019 | TCP | The proxy's admin API | No: the loopback of its container |
 
-The stack publishes only the first two, on `127.0.0.1` unless `STACK_BIND_ADDRESS` says
+The stack publishes only the first two rows, on `127.0.0.1` unless `STACK_BIND_ADDRESS` says
 otherwise, and none of them is a port of the
 [development stack](LOCAL_DEVELOPMENT.md#backend-services),
 the monitoring stack, or the load stack. A firewall in front of a real host allows exactly
-those two and nothing else inbound. No proxy in front of the services may forward `/internal/*`, on
+those and nothing else inbound. No proxy in front of the services may forward `/internal/*`, on
 any of their public addresses.
 
 The worker admits a player by its UDP address. Behind Docker's userland proxy, as on Docker
@@ -585,6 +638,10 @@ docker @compose run --rm migrate audit
 docker @compose run --rm directory-migrate opening-check --audit
 ```
 
+A second Shard Group is updated in the same way, with `migrate-group-2` and
+`game-service-group-2`. It has one process in the stack, so its players wait while that one is
+replaced.
+
 `audit` exits with 0 when the economy is consistent. `opening-check --audit` compares the databases
 with each other, changes nothing, and prints `The audit found nothing.` A character that moves
 through a join or a logout at that moment can be a finding for a few seconds, so run it again
@@ -646,7 +703,11 @@ docker @compose run --rm migrate audit
 docker @compose run --rm directory-migrate opening-check --audit
 ```
 
-`up` runs both `migrate` jobs, which the services wait for, recreates the services whose image
+With two Shard Groups, stop `simulation-worker-group-2` with the other worker and
+`game-service-group-2` with the other GameService processes, and run `migrate-group-2` wherever
+`migrate` stands.
+
+`up` runs every `migrate` job, which the services wait for, recreates the services whose image
 changed, and waits until they are healthy. Run the smoke test afterwards with
 `-NoBuild`, as [Local Development](LOCAL_DEVELOPMENT.md#run-the-production-like-stack) describes.
 
@@ -812,11 +873,16 @@ The group must run the same release of [the calls](#the-calls-between-directorys
 as DirectoryService. A character that the group cannot take, because its release lacks something
 that the character has, stays where it is, and the player reads that the Shard is not updated.
 
+In the stack, `tools/Start-DeployStack.ps1 -ShardGroups 2` does all of this for `group-2`, as [Two
+Shard Groups](#two-shard-groups) describes. It recreates PostgreSQL, DirectoryService and the proxy
+with their new settings, so players of the first group lose their HTTP requests for a moment and
+play on.
+
 ### Remove A Shard Group
 
 [Removing A Shard Group](GAME_SERVICE_MODULES.md#removing-a-shard-group) says what each command
-does. The commands here are those of a stack with `$compose` from [The Production-Like
-Stack](#the-production-like-stack).
+does. The commands here are those of a stack with [two Shard Groups](#two-shard-groups), with the
+`$compose` of both files.
 
 1. Tell the players of the group, and empty it into one or more others. The command prints what
    is left. Run it again until it prints that the group is empty and exits with 0.
@@ -829,6 +895,11 @@ Stack](#the-production-like-stack).
    checkpoint and end the sessions, and the players join a Shard of another group. Run the
    command once more after a minute. From step 1 on no alert says that a Shard of the group is
    offline, so watch the group yourself while it has players.
+
+   ```powershell
+   docker @compose stop simulation-worker-group-2
+   ```
+
 3. Leave GameService and the database of the group running for as long as `Retention:ItemHistory`
    keeps the moves. They hold what brings a character back if the database that took it is
    restored.
@@ -837,12 +908,25 @@ Stack](#the-production-like-stack).
    command refuses and says why while something still needs the group. When characters or plays
    are left, put the settings back and start its GameService again.
 
+   In the stack, remove the containers of the group, delete the line `SHARD_GROUPS=2` from
+   `deploy/stack.env`, and set `$compose` again without the second file. The setting back is that
+   line and `tools/Start-DeployStack.ps1`. The secrets of the group may stay in the file.
+
    ```powershell
-   docker @compose run --rm directory-migrate remove-group group-2
+   docker @compose rm --stop --force simulation-worker-group-2 game-service-group-2 migrate-group-2 group-2-init
+   # Delete the line SHARD_GROUPS=2 from deploy/stack.env, and set $compose with the first file only.
+   docker @compose up -d --no-deps --no-build --wait directory-service
+   docker @compose up -d --no-deps --no-build --wait directory-service-2
+   docker @compose run --rm --no-deps directory-migrate remove-group group-2
    ```
 
 5. Take its path out of the proxy, and delete its database once its last backup is stored. Keep
    that backup for as long as any other backup of the game from before the removal.
+
+   ```powershell
+   docker @compose up -d --no-deps --no-build --wait proxy
+   docker @compose exec -T postgres dropdb -U shooter_mmo shooter_group_2
+   ```
 
 ### Asset Releases
 
@@ -906,16 +990,18 @@ Content revision failures have separate checks.
 
 Back up every database on one schedule and before every update, directly after each other:
 
-| Database and role | Holds |
-| --- | --- |
-| `shooter_directory` | Accounts, logins, who owns which character and where it lives, the plays |
-| `shooter_mmo` | The Shard Group: characters, items, quests, corpses, places |
-| `shooter_social` | Contacts, blocks, preferences, private messages |
+| Database and role | Holds | Stop before its restore, in this order |
+| --- | --- | --- |
+| `shooter_directory` | Accounts, logins, who owns which character and where it lives, the plays | `directory-service`, `directory-service-2` |
+| `shooter_mmo` | The Shard Group `group-1`: characters, items, quests, corpses, places | `simulation-worker`, `game-service`, `game-service-2` |
+| `shooter_group_2`, with [two Shard Groups](#two-shard-groups) | The same of `group-2` | `simulation-worker-group-2`, `game-service-group-2` |
+| `shooter_social` | Contacts, blocks, preferences, private messages | `social-service` |
 
-**Keep the three together, because each says things about the others.** The directory knows which
-characters exist and who may play them, and the group has the characters themselves. A backup of the
+**Keep them together, because each says things about the others.** The directory knows which
+characters exist and who may play them, and a group has the characters themselves. A backup of a
 group alone has characters that nobody can log in to, and one of the directory alone has names
-without a character. Two backups are never from exactly the same moment, so a restore ends with the
+without a character. A character that moved between two groups is in the older backup of the one and
+the newer backup of the other. Two backups are never from exactly the same moment, so a restore ends with the
 opening check, which finds and settles the differences. An older copy must also never overwrite a
 newer block filter.
 
@@ -923,13 +1009,16 @@ The dumps hold account data, e-mail addresses and password hashes among it. Encr
 restrict who can read them. Redis holds nothing that cannot be
 rebuilt, and the proxy's authority and the images are rebuilt from the volumes and the sources.
 
-In the stack, a custom-format dump goes to
+In the stack, with `$compose` from [The Production-Like Stack](#the-production-like-stack), a
+custom-format dump goes to
 stdout, which cmd on Windows and any POSIX shell write to a file without changing a byte:
 
 ```powershell
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_directory -d shooter_directory -Fc > directory.dump"
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_mmo -d shooter_mmo -Fc > game.dump"
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_social -d shooter_social -Fc > social.dump"
+cmd /c "docker $compose exec -T postgres pg_dump -U shooter_directory -d shooter_directory -Fc > directory.dump"
+cmd /c "docker $compose exec -T postgres pg_dump -U shooter_mmo -d shooter_mmo -Fc > game.dump"
+cmd /c "docker $compose exec -T postgres pg_dump -U shooter_social -d shooter_social -Fc > social.dump"
+# With two Shard Groups:
+cmd /c "docker $compose exec -T postgres pg_dump -U shooter_group_2 -d shooter_group_2 -Fc > group-2.dump"
 ```
 
 A backup counts when it was restored. Restore each into a scratch database of the same server that
@@ -937,16 +1026,26 @@ belongs to the same role, compare its tables, and drop it after. For the game:
 
 ```powershell
 docker @compose exec -T postgres createdb -U shooter_mmo -O shooter_mmo restore_check
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_restore -U shooter_mmo -d restore_check --no-owner < game.dump"
+cmd /c "docker $compose exec -T postgres pg_restore -U shooter_mmo -d restore_check --no-owner < game.dump"
 docker @compose exec -T postgres dropdb -U shooter_mmo restore_check
 ```
 
-For the others, `-O` of `createdb` and `-U` of `pg_restore` are `shooter_directory` or
-`shooter_social`.
+For the others, `-O` of `createdb` and `-U` of `pg_restore` are `shooter_directory`,
+`shooter_group_2` or `shooter_social`.
 
 [Restoring A Database](GAME_SERVICE_MODULES.md#restoring-a-database) has the steps for a real
 restore, of one database or of all: what to stop, what to close before anything starts, and the
-check that opens the databases again. Restore `shooter_social` from the same moment as
+check that opens the databases again. In between, these commands replace the database with its
+backup, here that of `group-2`. The others take their own name, role and dump, and `dropdb` refuses
+while a service still uses the database:
+
+```powershell
+docker @compose exec -T postgres dropdb -U shooter_mmo shooter_group_2
+docker @compose exec -T postgres createdb -U shooter_mmo -O shooter_group_2 shooter_group_2
+cmd /c "docker $compose exec -T postgres pg_restore -U shooter_group_2 -d shooter_group_2 --no-owner < group-2.dump"
+```
+
+Restore `shooter_social` from the same moment as
 `shooter_directory`. Its expired requests are ignored even before cleanup. Backups are manual.
 
 ## The Economy Audit
@@ -1016,11 +1115,11 @@ read the alerts of [Monitoring](MONITORING.md#alerts) that fired.
 
 | What | Where | Healthy |
 | --- | --- | --- |
-| DirectoryService and GameService are ready | `GET /health/ready` and `GET /groups/group-1/health/ready` through the proxy, and the health of each container | `200` with the status `ready` and the name of the service, and every dependency reachable. The proxy answers as long as one process does, so look at the containers too |
-| The Shard is online | `GET /api/shards` | `isOnline` is true with free capacity; false means no worker with a valid registration holds it |
-| Every container is healthy | `docker compose ps` | `healthy`, and the four jobs exited with 0 |
+| DirectoryService and GameService are ready | `GET /health/ready` and `GET /groups/<groupId>/health/ready` of each group through the proxy, and the health of each container | `200` with the status `ready` and the name of the service, and every dependency reachable. The proxy answers as long as one process does, so look at the containers too |
+| Every Shard is online | `GET /api/shards` | `isOnline` is true with free capacity; false means that no worker with a valid registration holds it, or that its group does not answer |
+| Every container is healthy | `docker compose ps` | `healthy`, and the setup jobs exited with 0 |
 | No service logs an error | The console logs, level `fail` and `crit` for the .NET services | None |
-| The economy audit | The `Error` lines of the scheduled audit in GameService's log, `docker compose run --rm migrate audit`, and the alerts `EconomyAuditViolations` and `EconomyAuditFailed` | The audit ends `clean` and finds no violation |
+| The economy audit | The `Error` lines of the scheduled audit in GameService's log, `docker compose run --rm migrate audit`, `migrate-group-2` for the second Shard Group, and the alerts `EconomyAuditViolations` and `EconomyAuditFailed` | The audit ends `clean` and finds no violation |
 | The databases agree | `docker compose run --rm directory-migrate opening-check --audit` | `The audit found nothing.` |
 | No character is held | `docker compose run --rm directory-migrate holds` | No line |
 | The service meters and the alerts | The monitoring stack of [Monitoring](MONITORING.md), with the `-Telemetry` overlay | No alert fires |
@@ -1091,6 +1190,9 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
   keeps for 14 days, and memory for its working set. Set `max_connections` above the pools of all
   DirectoryService and GameService processes together, SocialService's 24, and some for the
   migration jobs and an operator.
+- **A second Shard Group.** It needs what the first one needs for its own players: a worker per
+  Shard, GameService processes, and a database. DirectoryService and Redis are shared and grow with
+  the logins and joins of all groups.
 - **Redis.** It holds sessions and counters only; a small instance is enough.
 - **The proxy.** It forwards small JSON requests, and the content files once per client start.
 
@@ -1125,10 +1227,32 @@ it in order, and checks the stop. Exit code 0 means every check held:
   the service still serves, then the proxy taking it out of rotation. Everything else stops, every
   container ends with exit code 0, and no service logged an error.
 
-The player path is `tools/DeploySmokeTest`, built on the bot client library, so it speaks the
+With [two Shard Groups](#two-shard-groups), `tools/Test-DeployStack.ps1 -ShardGroups 2` checks all
+of that, and the player path on the Shard of the second group too. After the audits, players of
+three new accounts go between the groups:
+
+- One trades with the vendor of the first group, arranges its bars, walks, and joins the other group
+  and then the first one again. After each join its item state, gold, level, bars and place are
+  those it left with, and it stands in the World within two seconds of choosing the Shard.
+- GameService of the second group stops while another player walks and asks in the first group.
+  That player notices nothing. The lost Shard is offline in the list within 20 seconds, the
+  character that lives there is still listed, and a join is refused as `shard_group_unavailable`
+  for that Shard and as `character_unavailable` for one of the first group. After the start the
+  character plays again.
+- The second group is backed up, a character moves away from it and trades, and its database goes
+  back to the backup by the steps of [Restoring A
+  Database](GAME_SERVICE_MODULES.md#restoring-a-database). The character that moved has what it had in
+  its new group, and the one that stayed has what the backup held, each in one group only.
+- `empty-group` empties the second group into the first one, where its characters have the same
+  items and gold. Its Shard is not in the list and refuses a join, until `keep-group` takes the
+  group back. `remove-group` is not part of it, because it refuses for as long as
+  `Retention:ItemHistory` keeps the moves.
+- Both economies are audited again, and the databases with each other.
+
+The player path and the players between the groups are `tools/DeploySmokeTest`, built on the bot client library, so it speaks the
 client's side of the protocol as the other bots do and changes with them. CI builds the images for
 every pull request that changes more than documentation, and `.github/workflows/deploy-smoke.yml` runs the whole test once a week and
-on request on a GitHub-hosted Linux runner, keeping the logs of every service for two weeks.
+on request on GitHub-hosted Linux runners, one with one Shard Group and one with two, keeping the logs of every service for two weeks.
 
 ## Not There Yet
 
@@ -1141,8 +1265,6 @@ on request on a GitHub-hosted Linux runner, keeping the logs of every service fo
 - Scheduled backups and a tested restore routine for PostgreSQL, and any high availability for it.
 - The processes of a service on different machines. Those of the stack share one, so they survive a
   crash and an update and not the loss of the machine.
-- More than one Shard Group. GameService takes its group from
-  [a setting](GAME_SERVICE_MODULES.md#the-group-of-a-database), and the stack starts one.
 - One worker per Shard beyond the first, and a production topology with its own Fleets, Nodes,
   Shards, and Worlds.
 - Alert notifications to a chat or a pager, and a monitoring stack that runs beside a deployment.

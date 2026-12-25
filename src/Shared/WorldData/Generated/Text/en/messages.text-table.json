@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "35f586e944ca101a0e63ae8c321694b01d49def4d94968529b43d8353cde656f",
+  "revision": "ed36c30afb588c8a394be27254f762d64c74bccb40b4026f5cb32c1fe35bed04",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -87,6 +87,10 @@
     {
       "key": "message/account_character_already_active",
       "text": "Another character on this account is still in the world. A character stays for a short while after it leaves; try again in a moment."
+    },
+    {
+      "key": "message/account_character_unavailable",
+      "text": "Another character on this account was last on a shard that is not answering right now. Try again in a few minutes."
     },
     {
       "key": "message/account_not_found",

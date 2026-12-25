@@ -481,9 +481,9 @@ public sealed class PlayIntegrationTests
         game.First.FromDirectory.Fault = LineFault.LosesTheRequest;
         game.First.ToDirectory.Fault = LineFault.LosesTheRequest;
 
-        Assert.Equal(PlayService.ShardGroupUnavailableCode, (await game.JoinAsync(account, game.Second, second)).Error!.Code);
+        Assert.Equal(PlayService.OtherCharacterUnavailableCode, (await game.JoinAsync(account, game.Second, second)).Error!.Code);
         await game.Directory.ExecuteAsync("update shard_group_contacts set heard_at = heard_at - interval '79 seconds';");
-        Assert.Equal(PlayService.ShardGroupUnavailableCode, (await game.JoinAsync(account, game.Second, second)).Error!.Code);
+        Assert.Equal(PlayService.OtherCharacterUnavailableCode, (await game.JoinAsync(account, game.Second, second)).Error!.Code);
         await game.Directory.ExecuteAsync("update shard_group_contacts set heard_at = heard_at - interval '2 seconds';");
         var played = await game.EnterAsync(account, game.Second, second);
 
@@ -661,7 +661,7 @@ public sealed class PlayIntegrationTests
         {
             await game.Directory.ExecuteAsync(sql);
             var waits = await game.JoinAsync(account, game.Second, second);
-            Assert.Equal(PlayService.ShardGroupUnavailableCode, waits.Error!.Code);
+            Assert.Equal(PlayService.OtherCharacterUnavailableCode, waits.Error!.Code);
         }
     }
 

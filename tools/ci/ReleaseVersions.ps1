@@ -24,12 +24,17 @@ function Get-DeployVersions([string]$Project) {
         'directory-service' = 'DirectoryService'; 'directory-service-2' = 'DirectoryService'
         'game-service' = 'GameService'; 'game-service-2' = 'GameService'
         'social-service' = 'SocialService'; 'simulation-worker' = 'SimulationWorker'
+        'game-service-group-2' = 'GameService'; 'simulation-worker-group-2' = 'SimulationWorker'
     }
     foreach ($service in $names.Keys) {
         $version = 'unknown'
         $containers = Invoke-NativeCommand docker @('ps', '--quiet', '--no-trunc',
             '--filter', "label=com.docker.compose.project=$Project", '--filter', "label=com.docker.compose.service=$service")
-        if ($containers.ExitCode -eq 0 -and !$containers.Output.Count) { $version = 'offline' }
+        if ($containers.ExitCode -eq 0 -and !$containers.Output.Count) {
+            # A stack with one Shard Group has no services of a second one.
+            if ($service -cmatch '-group-\d+$') { continue }
+            $version = 'offline'
+        }
         if ($containers.ExitCode -eq 0 -and $containers.Output.Count -eq 1) {
             $container = Invoke-NativeCommand docker @('container', 'inspect', '--format', '{{.State.Running}} {{.Image}}', $containers.Output[0])
             if ($container.ExitCode -eq 0 -and $container.Output[0] -cmatch '^true (sha256:[a-f0-9]{64})$') {
@@ -40,7 +45,7 @@ function Get-DeployVersions([string]$Project) {
                 }
             }
         }
-        $name = $names[$service] + $(if ($service -cmatch '(-\d+)$') { $Matches[1] })
+        $name = $names[$service] + $(if ($service -cmatch '((-group)?-\d+)$') { $Matches[1] })
         [pscustomobject]@{ Name = $name; Component = $names[$service]; Version = $version }
     }
 }

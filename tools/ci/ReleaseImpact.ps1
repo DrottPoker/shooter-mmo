@@ -32,8 +32,8 @@ function Get-ReleaseRule([string]$Path) {
         }
         '^src/Server/|^src/Shared/DotNet/|^deploy/|^\.dockerignore$' {
             $targets = Get-ServerTargets $Path
-            if ($Path -cmatch '^deploy/provision-(directory|social)\.sql$') {
-                $owner = if ($Matches[1] -ceq 'directory') { 'DirectoryService' } else { 'SocialService' }
+            if ($Path -cmatch '^deploy/provision-(directory|social|group-2)\.sql$') {
+                $owner = @{ 'directory' = 'DirectoryService'; 'social' = 'SocialService'; 'group-2' = 'GameService' }[$Matches[1]]
                 return 'Server Database Review', "Check $($Matches[1]) database provisioning before deployment", $owner
             }
             if ($Path -cmatch '(Migration[^/]*\.cs|Schema\.cs|\.sql)$') {

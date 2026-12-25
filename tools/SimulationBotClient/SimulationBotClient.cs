@@ -167,6 +167,18 @@ public sealed class SimulationBotClient : IDisposable
         return session.SendAbilityIntent(intent);
     }
 
+    public bool SendAbilityBar(RealtimeAbilityBarIntent intent)
+    {
+        ThrowIfDisposed();
+        return session.SendAbilityBar(intent);
+    }
+
+    public bool SendActionBar(RealtimeActionBarIntent intent)
+    {
+        ThrowIfDisposed();
+        return session.SendActionBar(intent);
+    }
+
     public bool SendWorldInteraction(RealtimeWorldInteractionIntent intent)
     {
         ThrowIfDisposed();

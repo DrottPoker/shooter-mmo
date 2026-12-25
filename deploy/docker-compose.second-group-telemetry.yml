@@ -1,0 +1,12 @@
+# The telemetry overlay for the services of deploy/docker-compose.second-group.yml, which the scripts
+# add when a stack with two Shard Groups exports. It is a file of its own, because
+# deploy/docker-compose.telemetry.yml must not name services that a stack with one group does not have.
+
+services:
+  game-service-group-2: &exporting
+    environment:
+      Telemetry__OtlpEndpoint: http://otel-collector:4317
+    networks:
+      - observability
+
+  simulation-worker-group-2: *exporting

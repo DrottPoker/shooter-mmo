@@ -84,6 +84,10 @@ localhost:8443 {
 			}
 		}
 
+		# Every further group is a file of its own with a handle like the one above, which the
+		# overlay of the group mounts. Without one the folder is not there and nothing is imported.
+		import /etc/caddy/groups/*.caddy
+
 		handle /social {
 			reverse_proxy social-service:8080
 		}

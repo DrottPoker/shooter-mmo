@@ -379,7 +379,8 @@ until the document has a rule of its own. Mark another rule with `SkipsCi`
 only when no job reads any file that the rule matches.
 
 `.github/workflows/deploy-smoke.yml` is a second workflow. It runs every week
-and on request, on a GitHub-hosted Linux runner, `tools/Test-DeployStack.ps1`:
+and on request, on GitHub-hosted Linux runners, `tools/Test-DeployStack.ps1`
+with one Shard Group and, in a second job, with two:
 the whole production-like stack, played through and stopped in order, as
 [Deployment](../docs/DEPLOYMENT.md#the-smoke-test) describes. It keeps the logs
 of every service as an artifact for two weeks, and a failed run is the signal.

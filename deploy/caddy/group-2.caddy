@@ -1,0 +1,9 @@
+# The Shard Group group-2, with the rules that deploy/Caddyfile gives group-1. That file imports this
+# one into its route, and deploy/docker-compose.second-group.yml mounts it.
+handle /groups/group-2/* {
+	route {
+		uri strip_prefix /groups/group-2
+		respond @internal 404
+		import service game-service-group-2:8080
+	}
+}

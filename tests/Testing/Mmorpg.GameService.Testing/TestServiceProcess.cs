@@ -23,12 +23,25 @@ internal abstract class TestServiceProcess : IAsyncDisposable
 
     public IServiceProvider Services => application.Services;
 
-    // A loopback address that nothing listens at.
+    // A loopback address that nothing listens at. The port is below those that Linux and Windows give
+    // to outgoing connections, so no connection takes it before the service starts or while it is
+    // stopped.
     public static Uri FreeAddress()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}");
+        for (var attempt = 0; ; attempt++)
+        {
+            var port = Random.Shared.Next(20_000, 32_000);
+            try
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, port);
+                listener.Start();
+                return new Uri($"http://127.0.0.1:{port}");
+            }
+            catch (SocketException) when (attempt < 100)
+            {
+                // Something has this port, so another one is tried.
+            }
+        }
     }
 
     // As Program.cs starts it, with its background services.

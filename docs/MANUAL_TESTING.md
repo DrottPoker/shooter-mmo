@@ -7447,7 +7447,7 @@ with Docker Desktop running. It can run beside the local development stack.
    minute of movement over UDP for three players, the leaves, and the logouts; the worker routes
    answer `401 invalid_service_credentials`, the Development routes answer `404`, and a forged
    `X-Forwarded-For` is limited as one client. Then the `audit` command of the GameService image
-   reports `The economy is consistent.` with exit code 0, and `both databases agree` that
+   reports `The economy is consistent.` with exit code 0, and `the databases agree` that
    `opening-check --audit` found nothing. Then lines such as `directory-service stop` and
    `game-service-2 kill` say how long each process of DirectoryService and GameService was away, and
    `no question unanswered` names the longest wait of a player meanwhile, well below a second. The
@@ -7456,7 +7456,23 @@ with Docker Desktop running. It can run beside the local development stack.
    code 0 for every container. The script ends with `Result: every one of <n> checks passed`, and
    `docker ps` lists no container of the project `shooter-mmo-deploy`.
 
-5. Stop what is left and remove the stack's data:
+5. Give the stack a second [Shard Group](DEPLOYMENT.md#two-shard-groups) and let players move between
+   the groups. Have at least 4 GB of memory free:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-DeployStack.ps1 -ShardGroups 2
+   ```
+
+   Expected result: every line is `[ok]` as before, and the player path runs on
+   `group-2-shard-1` too. `move to the second group` and `move back to the first group` say that the
+   character has the same items, gold, level, bars and place, and their `time` lines are below two
+   seconds. While `game-service-group-2` is away, `first group plays on` names the longest wait of a
+   player there. `items of the character that had left` and `items of the character that went back`
+   follow the restore, `items of ... after the emptying` the emptying, and both audits run once more
+   at the end. The steps that the script took with Docker are in `group-steps.log` below
+   `artifacts/deploy-smoke/<timestamp>`.
+
+6. Stop what is left and remove the stack's data:
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Stop-DeployStack.ps1 -RemoveVolumes
@@ -7464,4 +7480,5 @@ with Docker Desktop running. It can run beside the local development stack.
 
    Expected result: the containers, the network, and the volumes `shooter-mmo-deploy_postgres_data`,
    `shooter-mmo-deploy_proxy_data`, and `shooter-mmo-deploy_proxy_config` are gone, and
-   `deploy/stack.env` stays for the next start.
+   `deploy/stack.env` stays for the next start, with its number of Shard Groups.
+   `tools/New-DeploySecrets.ps1 -Force` makes a new one for one group.

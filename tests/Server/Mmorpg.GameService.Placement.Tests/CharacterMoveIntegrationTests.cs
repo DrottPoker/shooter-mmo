@@ -68,6 +68,12 @@ public sealed class CharacterMoveIntegrationTests
         var staying = await game.JoinAsync(account, game.First, hero);
         Assert.Equal((503, "shard_group_unavailable"), (staying.StatusCode, staying.Error?.Code));
 
+        // The join that was not answered stays open there, and keeps both characters out of the other group.
+        moving = await game.JoinAsync(account, game.Second, hero);
+        var waiting = await game.JoinAsync(account, game.Second, other);
+        Assert.Equal((503, "character_unavailable"), (moving.StatusCode, moving.Error?.Code));
+        Assert.Equal((503, "account_character_unavailable"), (waiting.StatusCode, waiting.Error?.Code));
+
         game.First.FromDirectory.Fault = default;
         await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         await MovingHeroes.AssertAtHomeAsync(game);

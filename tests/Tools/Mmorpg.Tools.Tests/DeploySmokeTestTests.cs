@@ -26,6 +26,8 @@ public sealed class DeploySmokeTestTests
         Assert.Equal(TimeSpan.FromSeconds(30), options.Walk);
         Assert.Equal(6, options.RunId.Length);
         Assert.Equal(SmokeOptions.GameService, options.Service);
+        Assert.Equal("group-2-shard-1", options.SecondShardId);
+        Assert.Null(options.StepsDirectory);
         Assert.All(options.RunId, character => Assert.True(char.IsAsciiLetterOrDigit(character)));
     }
 
@@ -36,7 +38,7 @@ public sealed class DeploySmokeTestTests
             "--url", Url, "--ca", "root.crt", "--shard", "local-shard-2", "--worker-id", "w-2",
             "--expected-endpoint", "127.0.0.1:28015", "--accounts", "2", "--walk-seconds", "5",
             "--timeout-seconds", "40", "--run-id", "AB12", "--stop-file", "steady.stop",
-            "--service", "DirectoryService"]);
+            "--service", "DirectoryService", "--second-shard", "s-2", "--steps-directory", "steps"]);
 
         Assert.Equal("local-shard-2", options.ShardId);
         Assert.Equal("w-2", options.WorkerId);
@@ -47,6 +49,8 @@ public sealed class DeploySmokeTestTests
         Assert.Equal("ab12", options.RunId);
         Assert.Equal("steady.stop", options.StopFile);
         Assert.Equal(SmokeOptions.DirectoryService, options.Service);
+        Assert.Equal("s-2", options.SecondShardId);
+        Assert.Equal("steps", options.StepsDirectory);
     }
 
     [Theory]

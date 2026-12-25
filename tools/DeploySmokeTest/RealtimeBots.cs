@@ -55,12 +55,21 @@ public sealed class WalkingInputSource(int botIndex) : ISimulationBotInputSource
     }
 }
 
-// One player's UDP connection: the bot client library with a walking input source.
+// One player's UDP connection: the bot client library with a walking input source, or with one of the
+// caller's and a view of the world for a player who does something there.
 public sealed class RealtimeBot : IDisposable
 {
     private readonly HeadlessSimulationBotClient client;
 
-    public RealtimeBot(int index, string name, SimulationBotIdentity identity, string host, int udpPort)
+    public RealtimeBot(
+        int index,
+        string name,
+        SimulationBotIdentity identity,
+        string host,
+        int udpPort,
+        ISimulationBotInputSource? input = null,
+        ISimulationBotRealtimeObserver? observer = null,
+        SimulationBotWorldView? world = null)
     {
         Index = index;
         Name = name;
@@ -68,7 +77,9 @@ public sealed class RealtimeBot : IDisposable
         client = new HeadlessSimulationBotClient(
             new SimulationBotConnectionOptions(host, udpPort, TimeSpan.FromSeconds(15)),
             identity,
-            Walker);
+            input ?? Walker,
+            realtimeObserver: observer,
+            world: world);
     }
 
     public int Index { get; }
@@ -76,6 +87,8 @@ public sealed class RealtimeBot : IDisposable
     public string Name { get; }
 
     public WalkingInputSource Walker { get; }
+
+    public HeadlessSimulationBotClient Client => client;
 
     public SimulationBotClientState State => client.State;
 

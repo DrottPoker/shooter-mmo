@@ -172,14 +172,6 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
                 $"character {player.Index}",
                 listed.Any(character => character.Id == player.Character.Id),
                 $"{player.CharacterName} created and listed");
-
-            // The group asks the directory whose login it is.
-            var items = await api.SendAsync(
-                HttpMethod.Get,
-                ShardGroupAddress.At(Group, $"/api/characters/{player.Character.Id:D}/item-state"),
-                bearerToken: player.Token,
-                cancellationToken: cancellationToken);
-            report.Check($"items {player.Index}", items.IsSuccess, $"the group answered {(int)items.Status}");
         }
     }
 
@@ -208,6 +200,11 @@ public sealed class PlayScenario(SmokeOptions options, StackApi api, SmokeReport
             {
                 player.Join = await api.JoinAsync(player.Token!, options.ShardId, player.Character!.Id, cancellationToken);
                 CheckJoin(player);
+
+                // The group asks the directory whose login it is. With several groups it is this
+                // join that decides which of them has the character.
+                var items = await api.ReadItemStateAsync(Group, player.Token!, player.Character.Id, cancellationToken);
+                report.Check($"items {player.Index}", items.IsSuccess, $"the group answered {(int)items.Status}");
                 var identity = player.Join.ToIdentity(player.Index, player.Auth!.AccountId, player.CharacterName);
                 bots.Add(new RealtimeBot(player.Index, player.CharacterName, identity, player.Join.Endpoint.Host, player.Join.Endpoint.UdpPort));
             }

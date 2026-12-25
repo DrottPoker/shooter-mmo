@@ -40,6 +40,9 @@ public sealed class SteadyScenario(SmokeOptions options, StackApi api, SmokeRepo
             cancellationToken);
         var character = await api.CreateCharacterAsync(account.SessionToken, $"Steady{options.RunId}", cancellationToken);
         var group = await api.FindGroupAsync(options.ShardId, cancellationToken);
+
+        // With several groups the first join decides where a character lives, and nobody has its items before.
+        await api.JoinAsync(account.SessionToken, options.ShardId, character.Id, cancellationToken);
         Uri[] questions =
         [
             ShardGroupAddress.At(api.DirectoryAddress, "/api/characters"),
