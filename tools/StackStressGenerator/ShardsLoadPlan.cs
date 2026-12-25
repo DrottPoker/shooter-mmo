@@ -11,6 +11,9 @@ public static class ShardsLoadPlan
 {
     public const string QualityBoundaryPath = "tools/load/shards-quality-boundary.json";
 
+    // The rules of the one above and those of a run with two groups.
+    public const string GroupsQualityBoundaryPath = "tools/load/groups-quality-boundary.json";
+
     private const string FleetId = "local-fleet";
     private const string NodeId = "local-node-1";
     private const string RuleSet = "mvp-open-risk";
@@ -47,12 +50,26 @@ public static class ShardsLoadPlan
         }
 
         StressGameServicePlan.Require(request, scenario, generator["duration-seconds"]);
+        ShardsMoves.RequireWithinLimit(shards, generator["duration-seconds"]);
         var gameServiceEnvironment = new Dictionary<string, string>(StringComparer.Ordinal);
         StressLoadPlan.AddDisposableGameService(gameServiceEnvironment);
         gameServiceEnvironment["ASPNETCORE_URLS"] = StressLoadPlan.FullStackGameServiceUrl;
         gameServiceEnvironment["StackStressFixtures__Enabled"] = "true";
         gameServiceEnvironment[StressGeneratorOptions.FixtureSecretEnvironmentVariable] = StressLoadPlan.FixtureSecret;
-        AddTopology(gameServiceEnvironment, shards.Shards, repositoryRoot);
+        StressSecondGroupPlan? secondGroup = null;
+        if (shards.HasSecondGroup)
+        {
+            secondGroup = StressSecondGroupPlan.Create(gameServiceEnvironment);
+            secondGroup = secondGroup with
+            {
+                GameServiceEnvironment = WithTopology(secondGroup.GameServiceEnvironment, shards, 2, repositoryRoot)
+            };
+            gameServiceEnvironment = WithTopology(gameServiceEnvironment, shards, 1, repositoryRoot);
+        }
+        else
+        {
+            AddTopology(gameServiceEnvironment, shards.Shards, repositoryRoot);
+        }
 
         var generatorEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -61,6 +78,11 @@ public static class ShardsLoadPlan
             [StressGeneratorOptions.FixtureSecretEnvironmentVariable] = StressLoadPlan.FixtureSecret,
             [StressGeneratorOptions.WorkerSecretEnvironmentVariable] = StressLoadPlan.FullStackWorkerSecret
         };
+        if (secondGroup is not null)
+        {
+            generatorEnvironment[StressGeneratorOptions.SecondGroupPostgresConnectionEnvironmentVariable] =
+                StressSecondGroupPlan.PostgresConnection;
+        }
 
         var runFolder = Path.GetFullPath(request.RunFolder, workingDirectory);
         var reportPath = Path.Combine(runFolder, "generator-report.json");
@@ -69,7 +91,9 @@ public static class ShardsLoadPlan
         var boundaryPath = Path.GetFullPath(request.QualityBoundaryPath, workingDirectory);
         if (boundaryPath == Path.GetFullPath(StressLoadPlanRequest.DefaultQualityBoundaryPath, workingDirectory))
         {
-            boundaryPath = Path.GetFullPath(QualityBoundaryPath, workingDirectory);
+            boundaryPath = Path.GetFullPath(
+                shards.HasSecondGroup ? GroupsQualityBoundaryPath : QualityBoundaryPath,
+                workingDirectory);
         }
 
         var limits = StressLoadPlan.GameServiceLimits(scenario, workingDirectory);
@@ -93,6 +117,11 @@ public static class ShardsLoadPlan
             "--world-id", scenario.WorldId
         };
         arguments.AddRange(StressDirectoryServicePlan.GeneratorArguments);
+        if (secondGroup is not null)
+        {
+            arguments.AddRange(StressSecondGroupPlan.GeneratorArguments);
+        }
+
         foreach (var option in generator.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             arguments.Add("--" + option.Key);
@@ -122,7 +151,7 @@ public static class ShardsLoadPlan
             arguments.ToArray(),
             workingDirectory,
             name => generatorEnvironment.GetValueOrDefault(name));
-        StressQualityBoundary.Load(boundaryPath).RequireMode(StressRunMode.GameService);
+        StressQualityBoundary.Load(boundaryPath).RequireMode(StressRunMode.GameService, shards.ShardGroups);
 
         return new StressLoadPlan(
             scenario.Name,
@@ -135,45 +164,81 @@ public static class ShardsLoadPlan
             StressLoadPlan.FullStackGameServiceUrl,
             scenario.ShardId,
             WorkerUdpPort: 0,
-            TcpPorts: [StressLoadPlan.FullStackDirectoryServicePort, .. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port)],
-            ContainerTcpPorts: [StressLoadPlan.PostgresPort, StressLoadPlan.RedisPort],
+            TcpPorts: [StressLoadPlan.FullStackDirectoryServicePort, .. Enumerable.Range(1, request.GameServices).Select(StressGameServicePlan.Port), .. OfSecondGroup(StressSecondGroupPlan.GameServicePort)],
+            ContainerTcpPorts: [StressLoadPlan.PostgresPort, StressLoadPlan.RedisPort, .. OfSecondGroup(StressSecondGroupPlan.PostgresPort)],
             UdpPorts: [],
             gameServiceEnvironment,
             WorkerEnvironment: new Dictionary<string, string>(),
             generatorEnvironment,
             arguments,
-            StressLoadPlan.SensitiveNames,
+            secondGroup is null ? StressLoadPlan.SensitiveNames : [.. StressLoadPlan.SensitiveNames, .. StressSecondGroupPlan.SensitiveNames],
             reportPath,
             summaryPath,
             WorkerPerformancePath: string.Empty)
         {
             NeedsWorker = false,
             DirectoryServiceUrl = StressLoadPlan.FullStackDirectoryServiceUrl,
-            DirectoryServiceEnvironment = StressDirectoryServicePlan.CreateEnvironment(request.GameServices),
+            DirectoryServiceEnvironment = StressDirectoryServicePlan.CreateEnvironment(request.GameServices, shards.HasSecondGroup),
             GameServices = StressGameServicePlan.Processes(request.GameServices),
             GameServiceStop = stop,
+            SecondGroup = secondGroup,
             QualityBoundaryPath = boundaryPath
         };
+
+        int[] OfSecondGroup(int port) => secondGroup is null ? [] : [port];
+    }
+
+    // The Shards of one of two groups, from the first index of GameService's settings file. A Shard
+    // belongs to one group, so an entry of the file that is left over gets a name of the group.
+    private static Dictionary<string, string> WithTopology(
+        IReadOnlyDictionary<string, string> environment,
+        ShardsScenario scenario,
+        int group,
+        string repositoryRoot)
+    {
+        var result = new Dictionary<string, string>(environment, StringComparer.Ordinal);
+        for (var index = 0; index < scenario.ShardsPerGroup; index++)
+        {
+            AddShard(result, index, ((group - 1) * scenario.ShardsPerGroup) + index + 1);
+        }
+
+        for (var index = scenario.ShardsPerGroup; index < CountShardsOfTheSettings(repositoryRoot); index++)
+        {
+            result[string.Create(CultureInfo.InvariantCulture, $"Simulation__Topology__Shards__{index}__Id")] =
+                string.Create(CultureInfo.InvariantCulture, $"stress-unused-shard-{group}-{index}");
+        }
+
+        return result;
     }
 
     // Adds the synthetic Shards after the Shards of GameService's settings file; its fleet and
     // node stay the ones they belong to.
     private static void AddTopology(Dictionary<string, string> environment, int shards, string repositoryRoot)
     {
+        var existing = CountShardsOfTheSettings(repositoryRoot);
+        for (var number = 1; number <= shards; number++)
+        {
+            AddShard(environment, existing + number - 1, number);
+        }
+    }
+
+    private static void AddShard(Dictionary<string, string> environment, int index, int number)
+    {
+        var entry = string.Create(CultureInfo.InvariantCulture, $"Simulation__Topology__Shards__{index}__");
+        environment[entry + "Id"] = ShardsScenario.ShardId(number);
+        environment[entry + "FleetId"] = FleetId;
+        environment[entry + "DisplayName"] = $"Stress Shard {number}";
+        environment[entry + "RuleSet"] = RuleSet;
+    }
+
+    private static int CountShardsOfTheSettings(string repositoryRoot)
+    {
         using var settings = JsonDocument.Parse(File.ReadAllText(
             Path.Combine(repositoryRoot, "src", "Server", "GameService", "Config", "appsettings.json")));
-        var existing = settings.RootElement
+        return settings.RootElement
             .GetProperty("Simulation")
             .GetProperty("Topology")
             .GetProperty("Shards")
             .GetArrayLength();
-        for (var number = 1; number <= shards; number++)
-        {
-            var entry = string.Create(CultureInfo.InvariantCulture, $"Simulation__Topology__Shards__{existing + number - 1}__");
-            environment[entry + "Id"] = ShardsScenario.ShardId(number);
-            environment[entry + "FleetId"] = FleetId;
-            environment[entry + "DisplayName"] = $"Stress Shard {number}";
-            environment[entry + "RuleSet"] = RuleSet;
-        }
     }
 }

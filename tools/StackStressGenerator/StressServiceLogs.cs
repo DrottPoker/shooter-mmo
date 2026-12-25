@@ -392,6 +392,9 @@ public static class StressRunJudge
         ("game-service", "game-service-process-4.err.log", true),
         ("game-service", "game-service-restarted.log", false),
         ("game-service", "game-service-restarted.err.log", true),
+        // The second Shard Group's.
+        ("game-service", StressSecondGroupPlan.LogName + ".log", false),
+        ("game-service", StressSecondGroupPlan.LogName + ".err.log", true),
         ("simulation-worker", "simulation-worker.log", false),
         ("simulation-worker", "simulation-worker.err.log", true),
         // Only a live stack benchmark starts SocialService.
@@ -416,11 +419,23 @@ public static class StressRunJudge
             ServiceLogFiles.Select(file => (file.Service, Path.Combine(runFolder, file.File), file.StandardError)),
             allowances,
             window);
-        var postgresLog = Path.Combine(runFolder, PostgresLogFile);
+        var postgresLogs = new[] { PostgresLogFile, StressSecondGroupPlan.PostgresServiceName + ".log" }
+            .Select(file => Path.Combine(runFolder, file))
+            .Where(File.Exists)
+            .Select(ReadPostgresLog)
+            .ToArray();
         return report with
         {
             ServiceLogs = logs,
-            PostgresLog = File.Exists(postgresLog) ? ReadPostgresLog(postgresLog) : null,
+            PostgresLog = postgresLogs.Length == 0
+                ? null
+                : new StressPostgresLogSummary(
+                    string.Join(" and ", postgresLogs.Select(log => log.Path)),
+                    postgresLogs.Sum(log => log.DeadlockReports),
+                    postgresLogs.Sum(log => log.LockWaitReports)),
+            Shards = report.Shards is { GroupsCheck: { } check } shards
+                ? shards with { GroupsCheck = check.WithOpeningCheck(runFolder) }
+                : report.Shards,
             Outage = report.Outage is { } outage ? AddWorkerNotices(outage, logs) : null,
             // A run without a worker has no log of its calls.
             GameServiceStop = report.GameServiceStop is { } stop && logs.Files.Any(file => file.Service == StressServiceLogs.WorkerService)

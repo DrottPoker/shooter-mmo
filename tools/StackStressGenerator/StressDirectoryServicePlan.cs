@@ -11,9 +11,9 @@ internal static class StressDirectoryServicePlan
     // The section of a scenario with settings for it.
     public const string SettingsSection = "directoryServiceSettings";
 
-    public static Dictionary<string, string> CreateEnvironment(int gameServices)
+    public static Dictionary<string, string> CreateEnvironment(int gameServices, bool hasSecondGroup = false)
     {
-        return new Dictionary<string, string>(StringComparer.Ordinal)
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // As GameService: only Development takes a secret that the repository publishes.
             ["DOTNET_ENVIRONMENT"] = "Development",
@@ -25,6 +25,12 @@ internal static class StressDirectoryServicePlan
             [$"ShardGroups__{GroupId}__ServiceAddresses"] = StressGameServicePlan.Addresses(gameServices),
             [$"ShardGroups__{GroupId}__PublicAddress"] = StressLoadPlan.FullStackGameServiceUrl
         };
+        if (hasSecondGroup)
+        {
+            StressSecondGroupPlan.AddToDirectory(environment);
+        }
+
+        return environment;
     }
 
     // The limits that count per address, for bots that all share one.

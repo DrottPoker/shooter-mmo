@@ -38,6 +38,26 @@ public sealed class ShardsItemStateTests
         Assert.Equal((null, 2), state.NextLoot());
     }
 
+    // What a move to another Shard Group must keep. It raises the revisions, so they do not count.
+    [Fact]
+    public void ItemsAreTheSameWithTheSameIdsStacksSlotsAndCountWhateverTheirRevisions()
+    {
+        var before = State(slots: 3);
+        Assert.True(before.HasSameItemsAs(After(Change(Sword, "weapon.iron_sword", 1, 99, slot: 0))));
+
+        Assert.False(before.HasSameItemsAs(After(Change(Sword, "weapon.iron_sword", 1, 4, slot: 1))));
+        Assert.False(before.HasSameItemsAs(After(Change(Sword, "weapon.iron_sword", 2, 4, slot: 0))));
+        Assert.False(before.HasSameItemsAs(After(Change(Guid.NewGuid(), "weapon.iron_sword", 1, 4, slot: 1))));
+        Assert.False(before.HasSameItemsAs(After(Change(Sword, null, 0, 5, slot: 0) with { Removed = true })));
+
+        static ShardsItemState After(SimulationItemChange change)
+        {
+            var state = State(slots: 3);
+            state.Apply(Committed(8, 21, change));
+            return state;
+        }
+    }
+
     private static ShardsItemState State(int slots)
     {
         var inventory = new FullStackItemContainerResponse(
@@ -69,7 +89,7 @@ public sealed class ShardsItemStateTests
             lootStackSize: 2);
     }
 
-    private static SimulationItemChange Change(Guid id, string definition, int quantity, long revision, int slot)
+    private static SimulationItemChange Change(Guid id, string? definition, int quantity, long revision, int slot)
     {
         return new SimulationItemChange(id, false, definition, quantity, revision, Container, slot, null, null, null);
     }

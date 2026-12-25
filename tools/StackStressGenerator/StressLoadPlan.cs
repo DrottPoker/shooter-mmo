@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Mmorpg.Tools.NetworkImpairmentProxy;
 
@@ -411,6 +412,10 @@ public sealed record StressLoadPlan(
 
     // The stop of the first of them that tools/Test-Load.ps1 makes, or null for none.
     public StressGameServiceStopPlan? GameServiceStop { get; init; }
+
+    // The second Shard Group, which tools/Test-Load.ps1 starts beside the first one, or null for one.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StressSecondGroupPlan? SecondGroup { get; init; }
 
     // False when the generator takes the worker's place, so tools/Test-Load.ps1 starts none.
     public bool NeedsWorker { get; init; } = true;

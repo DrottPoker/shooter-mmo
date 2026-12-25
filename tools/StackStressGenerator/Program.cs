@@ -33,7 +33,7 @@ public static class Program
             if (options.QualityBoundaryPath is not null)
             {
                 boundary = StressQualityBoundary.Load(options.QualityBoundaryPath);
-                boundary.RequireMode(options.Mode);
+                boundary.RequireMode(options.Mode, options.Shards?.ShardGroups ?? 1);
             }
         }
         catch (StressGeneratorOptionException exception)

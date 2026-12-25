@@ -1,3 +1,5 @@
+using System.Globalization;
+using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Security;
 using Npgsql;
 using NpgsqlTypes;
@@ -7,9 +9,10 @@ namespace Mmorpg.Tools.StackStressGenerator;
 // One seeded account of a game-service run, logged in with SessionToken.
 public sealed record ShardsAccount(int Index, Guid AccountId, string SessionToken);
 
-// The two things that a game-service run does in PostgreSQL itself: it seeds logged-in accounts into
-// the directory's database, because hashing a password for each would take longer than the run, and
-// it checks the leases of the sessions in the game's without asking the client that renewed them.
+// What a game-service run does in PostgreSQL itself: it seeds logged-in accounts into the directory's
+// database, because hashing a password for each would take longer than the run, and it checks the leases
+// of the sessions in the game's without asking the client that renewed them. With two Shard Groups it
+// also gives the players gold, which no fixture does, and reads what both databases hold afterwards.
 public sealed class ShardsDatabase : IAsyncDisposable
 {
     // The days an account session lives without activity, far longer than any run.
@@ -18,22 +21,24 @@ public sealed class ShardsDatabase : IAsyncDisposable
     // The work factor of DirectoryService's own password hashes.
     private const int PasswordWorkFactor = 12;
 
-    private readonly NpgsqlDataSource game;
+    // By Shard Group, the first one first.
+    private readonly (string GroupId, string Database, NpgsqlDataSource Source)[] games;
     private readonly NpgsqlDataSource directory;
 
-    private ShardsDatabase(NpgsqlDataSource game, NpgsqlDataSource directory)
+    private ShardsDatabase((string GroupId, string Database, NpgsqlDataSource Source)[] games, NpgsqlDataSource directory)
     {
-        this.game = game;
+        this.games = games;
         this.directory = directory;
     }
 
     // Refuses every database but the load stack's disposable ones: the generator's own guard, and
-    // then the directory's name, because this class writes there and the guard was made for a reader.
+    // then the exact name of each that this class writes to, because the guard was made for a reader.
     public static ShardsDatabase Create(
         string connectionString,
         string confirmedDisposableDatabase,
         string directoryConnectionString,
-        string confirmedDisposableDirectoryDatabase)
+        string confirmedDisposableDirectoryDatabase,
+        StressSecondGroupOptions? secondGroup = null)
     {
         var gameBuilder = StressPostgresSampler.ValidateConnectionString(connectionString, confirmedDisposableDatabase);
         var directoryBuilder = StressPostgresSampler.ValidateConnectionString(
@@ -46,11 +51,35 @@ public sealed class ShardsDatabase : IAsyncDisposable
                 $"Accounts are seeded only into the disposable database '{StressLoadPlan.DirectoryDatabase}', not into '{directoryBuilder.Database}'.");
         }
 
-        gameBuilder.ApplicationName = StressPostgresSampler.ApplicationName;
+        var builders = new List<(string GroupId, NpgsqlConnectionStringBuilder Builder)> { (StressDirectoryServicePlan.GroupId, gameBuilder) };
+        if (secondGroup is not null)
+        {
+            var secondBuilder = StressPostgresSampler.ValidateConnectionString(
+                secondGroup.PostgresConnectionString,
+                secondGroup.ConfirmedDisposableDatabase,
+                "--confirm-disposable-second-group-database");
+            RequireGoldDatabase(gameBuilder.Database, StressLoadPlan.Database);
+            RequireGoldDatabase(secondBuilder.Database, StressSecondGroupPlan.Database);
+            builders.Add((StressSecondGroupPlan.Id, secondBuilder));
+        }
+
         directoryBuilder.ApplicationName = StressPostgresSampler.ApplicationName;
         return new ShardsDatabase(
-            NpgsqlDataSource.Create(gameBuilder.ConnectionString),
+            builders.Select(entry =>
+            {
+                entry.Builder.ApplicationName = StressPostgresSampler.ApplicationName;
+                return (entry.GroupId, entry.Builder.Database!, NpgsqlDataSource.Create(entry.Builder.ConnectionString));
+            }).ToArray(),
             NpgsqlDataSource.Create(directoryBuilder.ConnectionString));
+    }
+
+    private static void RequireGoldDatabase(string? database, string expected)
+    {
+        if (!string.Equals(database, expected, StringComparison.Ordinal))
+        {
+            throw new StressGeneratorOptionException(
+                $"Gold is given only in the disposable database '{expected}', not in '{database}'.");
+        }
     }
 
     public static string Username(string runId, int index) => $"stress_{runId}_{index}";
@@ -108,9 +137,10 @@ public sealed class ShardsDatabase : IAsyncDisposable
     public async Task<IReadOnlyList<Guid>> FindLostLeasesAsync(
         IReadOnlyCollection<Guid> sessionIds,
         TimeSpan longestWithoutRenewal,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int group = 1)
     {
-        await using var connection = await game.OpenConnectionAsync(cancellationToken);
+        await using var connection = await games[group - 1].Source.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             select expected.id
@@ -136,9 +166,187 @@ public sealed class ShardsDatabase : IAsyncDisposable
         return lost;
     }
 
+    // Gives each character of the group its amount as GameService's wallet does, the balance and its
+    // ledger row in one transaction, and returns the new balances. It is over before anybody plays, so
+    // it needs no lock against the service.
+    public async Task<IReadOnlyDictionary<Guid, long>> GiveGoldAsync(
+        int group,
+        string runId,
+        IReadOnlyDictionary<Guid, long> amounts,
+        CancellationToken cancellationToken)
+    {
+        var (_, database, source) = games[group - 1];
+        await using var connection = await source.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var name = connection.CreateCommand())
+        {
+            name.CommandText = "select current_database();";
+            if (await name.ExecuteScalarAsync(cancellationToken) as string is var connected && connected != database)
+            {
+                throw new InvalidOperationException($"Gold is given only in the disposable database '{database}', not in '{connected}'.");
+            }
+        }
+
+        var balances = new Dictionary<Guid, long>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                with credited as (
+                    update characters
+                    set currency = characters.currency + given.amount
+                    from unnest(@Ids, @Amounts) as given(id, amount)
+                    where characters.id = given.id
+                      and characters.moved_away_at is null
+                    returning characters.id, given.amount, characters.currency),
+                noted as (
+                    insert into character_currency_ledger (character_id, source_kind, source_id, delta, balance_after)
+                    select id, @SourceKind, @SourceId, amount, currency
+                    from credited)
+                select id, currency from credited;
+                """;
+            command.Parameters.AddWithValue("Ids", amounts.Keys.ToArray());
+            command.Parameters.AddWithValue("Amounts", amounts.Values.ToArray());
+            command.Parameters.AddWithValue("SourceKind", CurrencySourceKinds.Development);
+            command.Parameters.AddWithValue("SourceId", $"stack-stress-{runId}");
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                balances[reader.GetGuid(0)] = reader.GetInt64(1);
+            }
+        }
+
+        if (balances.Count != amounts.Count)
+        {
+            throw new InvalidOperationException(
+                $"Only {balances.Count} of {amounts.Count} characters live in {games[group - 1].GroupId}, so the players cannot get their gold.");
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return balances;
+    }
+
+    // The running totals of a group's PostgreSQL server. The processor time is its container's.
+    internal async Task<ShardsServerReading> ReadServerAsync(int group, CancellationToken cancellationToken)
+    {
+        await using var connection = await games[group - 1].Source.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            select clock_timestamp(),
+                   (select xact_commit + xact_rollback from pg_stat_database where datname = current_database()),
+                   (pg_current_wal_lsn() - '0/0'::pg_lsn)::bigint,
+                   (select rolsuper from pg_roles where rolname = current_user);
+            """;
+        DateTime takenAt;
+        long transactions;
+        long walBytes;
+        bool mayReadFiles;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            await reader.ReadAsync(cancellationToken);
+            takenAt = reader.GetDateTime(0);
+            transactions = reader.GetInt64(1);
+            walBytes = reader.GetInt64(2);
+            mayReadFiles = reader.GetBoolean(3);
+        }
+
+        double? cpuSeconds = null;
+        if (mayReadFiles)
+        {
+            // Null on a server that is not in a container of its own.
+            await using var file = connection.CreateCommand();
+            file.CommandText = "select pg_read_file('/sys/fs/cgroup/cpu.stat', true);";
+            cpuSeconds = ParseCpuSeconds(await file.ExecuteScalarAsync(cancellationToken) as string);
+        }
+
+        return new ShardsServerReading(takenAt, transactions, walBytes, cpuSeconds);
+    }
+
+    public static double? ParseCpuSeconds(string? cpuStatistics)
+    {
+        const string usage = "usage_usec ";
+        var line = cpuStatistics?.Split('\n').FirstOrDefault(line => line.StartsWith(usage, StringComparison.Ordinal));
+        return line is not null && long.TryParse(line[usage.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var microseconds)
+            ? microseconds / 1_000_000d
+            : null;
+    }
+
+    // The moves that have not ended or whose source has not confirmed that it knows, and the finished
+    // ones between two groups. A first home is no move between groups.
+    internal async Task<(int Unfinished, long Finished)> CountMovesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await directory.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            select count(*) filter (
+                       where ended_at is null
+                          or (has_arrived and from_group is not null and confirmed_at is null))::integer,
+                   count(*) filter (where has_arrived and from_group is not null)
+            from character_moves;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+        return (reader.GetInt32(0), reader.GetInt64(1));
+    }
+
+    // The group that the directory names for every character, null for one that never joined.
+    internal async Task<IReadOnlyDictionary<Guid, string?>> ReadHomesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await directory.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "select id, home_group from account_characters where deleted_at is null;";
+        var homes = new Dictionary<Guid, string?>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            homes[reader.GetGuid(0)] = reader.IsDBNull(1) ? null : reader.GetString(1);
+        }
+
+        return homes;
+    }
+
+    internal async Task<IReadOnlyDictionary<string, ShardsGroupHoldings>> ReadHoldingsAsync(CancellationToken cancellationToken)
+    {
+        var holdings = new Dictionary<string, ShardsGroupHoldings>(StringComparer.Ordinal);
+        foreach (var (groupId, _, source) in games)
+        {
+            await using var connection = await source.OpenConnectionAsync(cancellationToken);
+            await using var command = connection.CreateCommand();
+            // The row of a character that moved away stays without gold, so its sum counts as well: gold
+            // left there would be doubled.
+            command.CommandText = """
+                select id from characters where moved_away_at is null;
+                select id, definition_id, quantity::bigint from item_instances;
+                select coalesce(sum(currency), 0)::bigint from characters;
+                """;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var characters = new List<Guid>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                characters.Add(reader.GetGuid(0));
+            }
+
+            await reader.NextResultAsync(cancellationToken);
+            var items = new List<ShardsHeldItem>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                items.Add(new ShardsHeldItem(reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+            }
+
+            await reader.NextResultAsync(cancellationToken);
+            await reader.ReadAsync(cancellationToken);
+            holdings[groupId] = new ShardsGroupHoldings(characters, items, reader.GetInt64(0));
+        }
+
+        return holdings;
+    }
+
     public async ValueTask DisposeAsync()
     {
-        await game.DisposeAsync();
+        foreach (var (_, _, source) in games)
+        {
+            await source.DisposeAsync();
+        }
+
         await directory.DisposeAsync();
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Mmorpg.Server.Common.Networking;
 using Mmorpg.SimulationWorker.Config;
@@ -31,6 +32,14 @@ public static class ShardsWorkerSettings
             throw new StressGeneratorOptionException(
                 $"'playersPerShard' is {scenario.PlayersPerShard}, but a SimulationWorker takes at most {maximumPlayers} players.");
         }
+
+        if (scenario.PerPlayer.GroupMovesPerMinute is not null
+            && scenario.PlayersPerShard > maximumPlayers * ShardsScenario.MaximumFillWithMoves)
+        {
+            throw new StressGeneratorOptionException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"'playersPerShard' is {scenario.PlayersPerShard}, but with 'groupMovesPerMinute' a Shard keeps room for those who come, so it is at most {ShardsScenario.MaximumFillWithMoves:P0} of the {maximumPlayers} players of a SimulationWorker."));
+        }
     }
 
     // The configuration of the numbered synthetic Shard's worker.
@@ -46,7 +55,7 @@ public static class ShardsWorkerSettings
                 ["SimulationWorker:NodeId"] = options.NodeId,
                 ["SimulationWorker:WorldId"] = options.WorldId,
                 ["SimulationWorker:WorldDataPath"] = options.WorldDataPath,
-                ["SimulationWorker:GameServiceBaseUrl"] = string.Join(ServiceAddresses.Separator, options.GameServiceAddresses),
+                ["SimulationWorker:GameServiceBaseUrl"] = string.Join(ServiceAddresses.Separator, options.GameServiceAddressesOf(options.Shards?.GroupOf(number) ?? 1)),
                 ["SimulationWorker:GameServiceSecret"] = options.WorkerSecret
             })
             .Build());

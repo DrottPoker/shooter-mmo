@@ -10,6 +10,7 @@ public sealed class StressPlayersClient : IDisposable
 {
     private readonly ServiceEndpointPool directoryPool;
     private readonly ServiceEndpointPool pool;
+    private readonly ServiceEndpointPool? secondGroupPool;
 
     public StressPlayersClient(StressGeneratorOptions options)
     {
@@ -18,16 +19,24 @@ public sealed class StressPlayersClient : IDisposable
         pool = CreatePool("GameService", options.GameServiceAddresses);
         DirectoryHttp = CreateClient(directoryPool, options.DirectoryServiceUrl, options.HttpTimeout);
         GroupHttp = CreateClient(pool, options.AuthorityUrl, options.HttpTimeout);
+        if (options.SecondGroup is { } secondGroup)
+        {
+            secondGroupPool = CreatePool("GameService", [secondGroup.GameServiceUrl]);
+            SecondGroupHttp = CreateClient(secondGroupPool, secondGroup.GameServiceUrl, options.HttpTimeout);
+        }
     }
 
     public HttpClient DirectoryHttp { get; }
 
     public HttpClient GroupHttp { get; }
 
-    // Of the calls to GameService, the only service that a run stops.
-    public long CallsNotConnected => pool.CallsNotConnected;
+    // Null in a run with one group.
+    public HttpClient? SecondGroupHttp { get; }
 
-    public long CallsRepeated => pool.CallsRepeated;
+    // Of the calls to GameService, the only service that a run stops.
+    public long CallsNotConnected => pool.CallsNotConnected + (secondGroupPool?.CallsNotConnected ?? 0);
+
+    public long CallsRepeated => pool.CallsRepeated + (secondGroupPool?.CallsRepeated ?? 0);
 
     public void Dispose()
     {
@@ -35,6 +44,8 @@ public sealed class StressPlayersClient : IDisposable
         GroupHttp.Dispose();
         directoryPool.Dispose();
         pool.Dispose();
+        SecondGroupHttp?.Dispose();
+        secondGroupPool?.Dispose();
     }
 
     private static ServiceEndpointPool CreatePool(string service, IReadOnlyList<Uri> addresses)

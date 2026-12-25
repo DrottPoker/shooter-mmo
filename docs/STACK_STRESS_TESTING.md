@@ -267,7 +267,8 @@ GameService with the limits it has.
 | `shards` | Synthetic Shards, 1 to 10 |
 | `playersPerShard` | Players of each Shard, at most the worker's own `SimulationWorker:MaxConnections` |
 | `rampSeconds` | The time over which all players join, evenly |
-| `perPlayer` | Per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out |
+| `shardGroups` | How many [Shard Groups](#two-shard-groups) share the Shards, 1 by default |
+| `perPlayer` | Per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out. `groupMovesPerMinute` is optional and needs [two groups](#two-shard-groups) |
 | `generator` | `duration-seconds`, which is required, `seed`, `http-concurrency` for the characters before the ramp and the releases after the run, `http-timeout-seconds`, `worker-wait-seconds` and `report-interval-seconds`. The number of players is the product of the scenario's own numbers, so `bots` and `-Bots` are refused |
 
 **What runs.** The plan adds one Shard to `Simulation:Topology:Shards` of
@@ -341,6 +342,103 @@ The rules do not judge response times; the [benchmark](BENCHMARK.md#scoring)
 scores them. `-Integrated`, `-RecoverySeconds` and
 `-Network` need a worker and are refused.
 
+### Two Shard Groups
+
+A game-service scenario with `shardGroups` 2 runs two
+[Shard Groups](SCALING_DESIGN.md#shard-groups) under one DirectoryService, and
+its players can move between them. It answers two questions: whether an item or
+gold is ever lost or doubled by a [move](GAME_SERVICE_MODULES.md#moves) under
+load, and what a second group costs.
+
+```text
+                       DirectoryService ---> its database, in the first PostgreSQL, and Redis
+                         |            |
+  Shards 1 to n/2 --- GameService   GameService --- Shards n/2+1 to n
+                      of group-1    of group-2
+                         |            |
+                      PostgreSQL    PostgreSQL of docker-compose.stack-stress-group-2.yml
+```
+
+```powershell
+./tools/Test-Load.ps1 -Scenario groups-smoke
+```
+
+| Property | Meaning |
+| --- | --- |
+| `shardGroups` | 1, the default, or 2. `shards` stays the number of all Shards and must divide evenly; the first half belongs to `group-1` |
+| `perPlayer.groupMovesPerMinute` | How often each player leaves for a Shard of the other group. Above 0, and only with two groups; without it nobody moves |
+
+The second GameService and its PostgreSQL have the settings and limits of the
+first. Each GameService knows only the Shards of its own group. A scenario with
+moves is refused when `playersPerShard` is above 90 percent of
+`SimulationWorker:MaxConnections`, because a Shard needs room for those who
+come, or when a player could reach the directory's own limit of ten moves in ten
+minutes. `-GameServices` and `-StopGameService` are refused with two groups.
+
+**Before the ramp.** With two groups a new character has no home, and its first
+join gives it one. So every player joins its Shard once, for real, and leaves
+again, before it gets its sword. The players fill the Shards in turn, so both
+groups start with equally many. Then the generator gives every player 1,000 gold
+and its own number on top, with a ledger row, straight into the disposable
+database of its group, because no fixture gives gold.
+
+**A move.** Each player moves at a fixed interval from a random start. It
+finishes the item operation under way, its worker releases the session with the
+final state, and it joins the Shard with the fewest players of the other group.
+Its other calls that fall due meanwhile wait, as they wait for an item operation,
+so the wait is in their response time and not in the generator's lateness. After
+the move the client reads the items. A difference in an id, a stack, a slot or
+the number of items fails that read with `items_changed_by_move`, and in the
+gold with `gold_changed_by_move`.
+
+| Call | Counts |
+| --- | --- |
+| `move_join_ticket` | The client's join of the other group, in which the character moves |
+| `group_move` | The player's whole wait, from when the move was due until the new worker has read its quest log: the item operation under way, the release, the join and its consumption |
+
+**The end.** After everybody left, the generator waits up to 60 seconds until the
+directory's [resume](GAME_SERVICE_MODULES.md#moves) has finished the last moves,
+and compares the databases. Then the script runs DirectoryService's
+[`opening-check --audit`](GAME_SERVICE_MODULES.md#the-opening-check), whose
+output is `opening-check.log` in the run folder.
+
+**Verdict.** The plan picks `tools/load/groups-quality-boundary.json`. It takes
+every rule and limit of `shards-quality-boundary.json`, which then cover both
+groups and both databases, and adds these. One that could not be evaluated fails.
+
+| Rule | Limit | Why |
+| --- | --- | --- |
+| `group_move_p99_ms` | p99 <= 2,000 ms over the moves due in the steady interval; not applicable without moves and in `groups-smoke`, whose p99 would be its one slowest move | A player who changes Shard waits this long at a loading screen. Fewer than 100 moves give no p99 worth the name, and the note of the rule says so |
+| `unfinished_character_moves` | 0 | A move that is still open, or that its source has not confirmed, a minute after everybody left will not end by itself |
+| `misplaced_characters` | 0 | Every character lives in exactly one group, the one that the directory names |
+| `group_item_difference` | 0 | Both databases together hold the kits and the loot that the players were given, and no item id twice |
+| `group_gold_difference` | 0 | The same for gold |
+| `opening_check_findings` | 0 | What an operator would run before opening the game finds nothing |
+
+**Per group.** `shards.groups` of the report and the summary has one entry for
+each group, also in a run with one: its calls, its GameService's processor time and
+memory, and the transactions, the WAL and the processor time of its PostgreSQL
+server in the steady interval. `directoryServiceSteadyCpuSeconds` beside it is
+DirectoryService's. The processor time per 1,000 calls is what compares, because
+it does not depend on how many calls a run made. The first server also holds the
+directory's database, so its WAL and processor time include the directory's
+work, and its transactions do not. The other numbers of the report describe the
+first group's database, except that `gameServiceProcess` is the sum of both
+processes.
+
+**Compare a second group with none.** `groups-1` has the load of one group of
+`groups-2`, so run both, one after the other, on a quiet computer:
+
+```powershell
+./tools/Test-Load.ps1 -Scenario groups-1
+./tools/Test-Load.ps1 -Scenario groups-2
+```
+
+Compare the `Shard Group` lines at the end of each. Two groups scale when each
+group of `groups-2` costs per 1,000 calls what the one of `groups-1` does, apart
+from the work of the moves, and its item operations are as fast.
+[One And Two Shard Groups](#one-and-two-shard-groups) keeps the measured runs.
+
 ### Chat Workload
 
 Every bot tries a Shard message every 30 seconds, staggered across 500
@@ -389,8 +487,11 @@ A crowd in one interest radius drives two overload paths of the worker:
 
 Full-stack mode is restricted to two disposable local databases,
 `shooter_mmo_stack_stress_test` of GameService and
-`shooter_mmo_stack_stress_directory_test` of DirectoryService. The generator
-refuses to start unless all of these checks pass:
+`shooter_mmo_stack_stress_directory_test` of DirectoryService. A run with [two
+Shard Groups](#two-shard-groups) has a third, `shooter_mmo_stack_stress_group_2_test`,
+to which every check of the first applies, with
+`--confirm-disposable-second-group-database`. The generator refuses to start
+unless all of these checks pass:
 
 - The services and PostgreSQL use loopback addresses.
 - Both PostgreSQL database names contain `stress` or `test`.
@@ -452,7 +553,9 @@ PostgreSQL keeps its data on a temporary in-memory filesystem, so
 `docker compose down` discards the complete stress database. Both ports lie
 below 49152, where the dynamic port range of Windows starts; when Windows
 reserves one anyway, `docker compose up` fails with a bind error, and both
-ports move together in the compose file and in `StressLoadPlan`.
+ports move together in the compose file and in `StressLoadPlan`. The PostgreSQL
+of a second Shard Group is on `127.0.0.1:56433`, from
+`docker-compose.stack-stress-group-2.yml` and `StressSecondGroupPlan`.
 
 DirectoryService and GameService cap their Npgsql pools at `Database:MaximumPoolSize`, 64 in
 the checked-in configuration. Do not raise it merely to make a stress tier pass.
@@ -483,7 +586,8 @@ The script:
    DirectoryService, TCP 5520 for GameService
    and UDP 27025 in full-stack mode, only the two TCP ports in
    [game-service mode](#game-service-mode), one TCP port more for each further
-   [GameService process](#several-gameservice-processes), TCP 5099 and UDP 27016 in
+   [GameService process](#several-gameservice-processes) and TCP 5521 for the
+   GameService of a [second Shard Group](#two-shard-groups), TCP 5099 and UDP 27016 in
    worker-only mode, and under a [network profile](#load-runs-under-a-network-profile) the
    proxy's UDP 27035 or 27026, so it never meets a stack it did not start.
 3. Builds SimulationWorker, both services in full-stack mode, and the network
@@ -507,7 +611,8 @@ The script:
    waits for `/health/ready` of each, then the other GameService processes when the run has
    several, then starts the worker and waits until it listens on UDP
    and its Shard is online.
-   In game-service mode it starts DirectoryService and GameService and no worker.
+   In game-service mode it starts DirectoryService and GameService and no worker,
+   and for two Shard Groups the second group's containers and GameService too.
    In worker-only mode it starts the generator first, because the generator is
    the worker's authority, and then the worker; no container, DirectoryService or
    GameService runs.
@@ -593,6 +698,7 @@ ignores:
 | `generator.log`, `directory-service.log`, `game-service.log`, `simulation-worker.log` | The output of each process, with `.err.log` files for standard error |
 | `network-proxy.json`, `network-proxy.log` | Under a network profile: the proxy's counts, which it writes when it stops, and its output with a progress line every 10 seconds |
 | `postgres.log`, `redis.log` | The logs of the PostgreSQL and Redis containers, kept before the containers are removed; `postgres.log` holds both statements of every deadlock and every lock wait longer than the deadlock timeout of one second, because the compose file starts PostgreSQL with `log_lock_waits=on` |
+| `game-service-group-2.log`, `postgres-group-2.log`, `opening-check.log` | [Two Shard Groups](#two-shard-groups): the logs of the second group and the result of the opening check |
 | `build-*.log`, `docker-compose-*.log` | The build and container output |
 | `world-variant/`, `world-variant.log` | The scenario's [World Variant](#world-variant) and the output of the content compilers that wrote it |
 | `outage-request.json`, `outage-window.json`, `game-service-2.log` | A [GameService outage](#gameservice-outage-scenario): the generator's request, the times the script measured, and the output of the restarted GameService, with its `.err.log` |
@@ -650,7 +756,7 @@ one fails the rules that count failures in every run.
 
 A run with several processes or a stop is never compared with a baseline or
 saved as one. Refused are a worker-only scenario, a scenario with an
-[outage](#gameservice-outage-scenario), `-Integrated`, `-BenchmarkId`,
+[outage](#gameservice-outage-scenario) or [two Shard Groups](#two-shard-groups), `-Integrated`, `-BenchmarkId`,
 `-UpdateBaseline`, and a stop with one process. What the runs showed is in [One
 And Two GameService Processes](#one-and-two-gameservice-processes).
 
@@ -806,6 +912,8 @@ The properties of a `game-service` scenario are in
 | `outage-60s` | full-stack `playing` | `playing-100` with a [GameService outage](#gameservice-outage-scenario): 60 s into the steady interval GameService stops, and it starts again 60 s after the stop |
 | `shards-smoke` | game-service `shards` | 2 synthetic Shards of 50 players, all joined over 10 s, 30 s steady; a tooling check of [Game-service Mode](#game-service-mode) |
 | `shards-5x2000`, `shards-10x2000` | game-service `shards` | 5 and 10 full Shards of 2,000 players, 100 joining per second, 180 s steady; the [scored tasks](BENCHMARK.md#server-tasks) of GameService |
+| `groups-smoke` | game-service `shards` | [Two Shard Groups](#two-shard-groups) with one Shard of 40 players each, all joined over 8 s, 30 s steady, two moves a minute per player; a tooling check |
+| `groups-1`, `groups-2` | game-service `shards` | One and two Shard Groups of 4 Shards with 1,000 players each, 100 joining per second, 60 s steady, with the rates of `shards-5x2000`. In `groups-2` about four players a second move to the other group |
 
 The tier scenarios use seed `1337`, three-second inventory and four-second
 corpse operations, and a ten-second metrics interval; their results are in
@@ -2960,6 +3068,43 @@ and 5,700 to 6,400 with two. So two processes on one computer that is too small
 are worse than one: the second one belongs on a computer with room for it, or on
 another one.
 
+## One And Two Shard Groups
+
+What a second [Shard Group](#two-shard-groups) costs, and what a move takes under
+load, on 2026-12-25 on the developer computer with 24 logical processors and
+32 GB. Both runs passed every rule.
+
+| Scenario | Group | Calls per second | Item move p50 | p95 | p99 | GameService per 1,000 calls | PostgreSQL per 1,000 calls | WAL per call |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `groups-1` | `group-1` | 234 | 7.7 ms | 10.3 ms | 14.3 ms | 1.81 s | 3.24 s | 6,799 B |
+| `groups-2` | `group-1` | 242 | 12.7 ms | 55.3 ms | 110.6 ms | 2.63 s | 6.98 s | 6,908 B |
+| `groups-2` | `group-2` | 245 | 12.8 ms | 55.5 ms | 110.1 ms | 2.63 s | 6.73 s | 6,813 B |
+
+| Scenario | Moves | `group_move` p50 | p95 | p99 | `move_join_ticket` p99 | DirectoryService in the steady interval | Other programs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `groups-1` | none | | | | | 0.83 s | 2.7 processors |
+| `groups-2` | 399, of them 242 in the steady interval | 182 ms | 427 ms | 625 ms | 520 ms | 4.33 s | 2.2 processors |
+
+- **Two groups did 2.08 times the calls of one**, each group its full load, and no
+  call failed. After 399 moves all 8,000 characters lived in the one group that
+  the directory names, both databases together held exactly the items and the gold
+  that the players were given, and the economy audits and the opening check found
+  nothing.
+- **One computer is what makes a call dearer.** A call writes the same WAL with
+  two groups as with one, so the work is the same, but it takes about twice the
+  processor time in PostgreSQL and 1.45 times in GameService. The whole computer
+  was 93 to 100 percent busy with two groups, with both groups, DirectoryService,
+  the generator and Docker on it. `groups-2` without its moves cost as much, 7.1
+  and 6.7 s, in a run that other programs disturbed, so the moves are not what
+  costs. Whether a call costs the same when each group has machines of its own is
+  for the test on [rented servers](SCALING_DESIGN.md#delivery-steps).
+- **An overloaded computer loses nothing.** In a run of `groups-2` where other
+  programs took 6 processors and nearly all memory, 287 of 430 moves failed and
+  item moves timed out. The run failed, as it should. Every character still lived
+  in the right group, no move stayed open, the gold was exact and the audits and
+  the opening check found nothing. Its items could not be compared with what was
+  given, because the outcome of loot grants that timed out is unknown.
+
 ## What Limits The Next Tier
 
 Each entry is a measured limit or defect with its evidence. None of them is
@@ -3475,6 +3620,8 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--postgres-connection-string` | `STACK_STRESS_POSTGRES` | Full-stack metrics and safety connection; prefer the variable |
 | `--confirm-disposable-database` | none | The exact name of GameService's disposable database, required in every mode with a database |
 | `--confirm-disposable-directory-database` | none | The same for DirectoryService's database, whose connection string always comes from `STACK_STRESS_DIRECTORY_POSTGRES` |
+| `--second-group-url` | none | Game-service: the loopback URL of the GameService of the [second Shard Group](#two-shard-groups). A scenario with two groups requires it and no other takes it |
+| `--confirm-disposable-second-group-database` | none | The same for that group's database, whose connection string always comes from `STACK_STRESS_SECOND_GROUP_POSTGRES` |
 | `--directory-service-process-id` | none | Full-stack: the id of the `Mmorpg.DirectoryService` process to measure; the run fails when no process with that name runs under the id. Without it, the generator measures the one it finds by name |
 | `--run-id` | random | 1 to 12 ASCII letters or digits in the names of the full-stack accounts and characters |
 | `--http-timeout-seconds` | `30` | Full-stack HTTP timeout |
@@ -3487,7 +3634,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--shard-id` | `local-shard-2` | The Shard the bots join |
 | `--world-id` | `development-world-1` | The World that Shard must run |
 | `--worker-secret` | random | Worker-only: the ephemeral worker secret, at least 32 characters. Game-service mode reads its secret from `SIMULATION_WORKER_SERVICE_SECRET` alone |
-| `--game-service-process-id` | none | Full-stack: the id of the `Mmorpg.GameService` process to measure; the run fails when no process with that name runs under the id. Several ids, separated by `;`, are measured as their sum. Without it, the generator measures the one GameService process it finds by name, and none when several run |
+| `--game-service-process-id` | none | Full-stack: the id of the `Mmorpg.GameService` process to measure; the run fails when no process with that name runs under the id. Several ids, separated by `;`, are measured as their sum, and with two Shard Groups, whose first id is the first group's, also each by itself. Without it, the generator measures the one GameService process it finds by name, and none when several run |
 | `--worker-process-id` | none | The id of the `Mmorpg.SimulationWorker` process to measure; the run fails when no process with that name runs under the id. Without it, the generator picks in worker-only mode the worker process whose start lies closest to the start the worker reported to its authority, within two minutes, and in full-stack mode the one worker process it finds by name, and none when several run |
 | `--bots` | `100` | Total bots, 1 to 10,000 |
 | `--bot-start-index` | `1` | Index of the first bot; the same seed and indices repeat the same movement |

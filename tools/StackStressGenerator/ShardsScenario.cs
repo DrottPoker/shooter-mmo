@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
@@ -10,6 +11,11 @@ public sealed record ShardsPlayRates(
     double ItemStateReadsPerMinute)
 {
     public double ItemMovesPerMinute => ItemOperationsPerMinute - MobLootGrantsPerMinute;
+
+    // How often a player leaves for a Shard of the other group, or null in a scenario without moves.
+    // Left out when it is null, because a benchmark names its scenario by this text.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? GroupMovesPerMinute { get; init; }
 }
 
 // The game-service mode's part of a load scenario: Shards synthetic Shards with PlayersPerShard
@@ -19,6 +25,12 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
     public const string Mode = "game-service";
     public const string Workload = "shards";
     public const int MaximumShards = 10;
+
+    // The scenario that only proves that the mode with two groups works.
+    public const string GroupsSmokeName = "groups-smoke";
+
+    // A Shard whose players come and go keeps room for those who come.
+    public const double MaximumFillWithMoves = 0.9;
 
     // The generator options that mean something without a worker and UDP bots. The player count
     // is the product of the scenario's own two numbers.
@@ -34,6 +46,20 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
 
     public int Players => Shards * PlayersPerShard;
 
+    // Whether the second half of the Shards belongs to a Shard Group of its own. Left out when it is
+    // false, for the same reason as the moves.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasSecondGroup { get; init; }
+
+    [JsonIgnore]
+    public int ShardGroups => HasSecondGroup ? 2 : 1;
+
+    [JsonIgnore]
+    public int ShardsPerGroup => Shards / ShardGroups;
+
+    // The group of a Shard, both counted from 1.
+    public int GroupOf(int shard) => ((shard - 1) / ShardsPerGroup) + 1;
+
     // It takes no gameServiceSettings: the run measures GameService with its own limits.
     internal static StressLoadScenario ParseScenario(string name, JsonElement root, string source)
     {
@@ -46,6 +72,7 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             "workload",
             "worldId",
             "shards",
+            "shardGroups",
             "playersPerShard",
             "rampSeconds",
             "perPlayer",
@@ -61,7 +88,11 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             RequireInt(root, "shards", 1, MaximumShards, source),
             RequireInt(root, "playersPerShard", 1, int.MaxValue / MaximumShards, source),
             RequireInt(root, "rampSeconds", 1, 3600, source),
-            ParseRates(root, source));
+            ParseRates(root, source))
+        {
+            HasSecondGroup = root.TryGetProperty("shardGroups", out _) && RequireInt(root, "shardGroups", 1, 2, source) == 2
+        };
+        RequireGroupsFit(shards, source);
         var generator = StressLoadScenario.ReadGenerator(root, source, GeneratorOptions, ["duration-seconds"]);
         generator["bots"] = shards.Players;
         return new StressLoadScenario(
@@ -84,6 +115,21 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
 
     public static string WorkerId(int number) => $"stress-shard-worker-{number}";
 
+    private static void RequireGroupsFit(ShardsScenario shards, string source)
+    {
+        if (shards.Shards % shards.ShardGroups != 0)
+        {
+            throw new StressGeneratorOptionException(
+                $"'{source}': {shards.Shards} Shards do not divide evenly between two groups.");
+        }
+
+        if (shards.PerPlayer.GroupMovesPerMinute is not null && !shards.HasSecondGroup)
+        {
+            throw new StressGeneratorOptionException(
+                $"'{source}': 'groupMovesPerMinute' needs 'shardGroups' 2, because a move goes to the other group.");
+        }
+    }
+
     private static ShardsPlayRates ParseRates(JsonElement root, string source)
     {
         const string what = "'perPlayer'";
@@ -99,11 +145,17 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             what,
             "itemOperationsPerMinute",
             "mobLootGrantsPerMinute",
-            "itemStateReadsPerMinute");
+            "itemStateReadsPerMinute",
+            "groupMovesPerMinute");
         var rates = new ShardsPlayRates(
             RequireRate(element, "itemOperationsPerMinute", source),
             RequireRate(element, "mobLootGrantsPerMinute", source),
-            RequireRate(element, "itemStateReadsPerMinute", source));
+            RequireRate(element, "itemStateReadsPerMinute", source))
+        {
+            GroupMovesPerMinute = element.TryGetProperty("groupMovesPerMinute", out _)
+                ? RequireRate(element, "groupMovesPerMinute", source)
+                : null
+        };
         return rates.ItemMovesPerMinute > 0
             ? rates
             : throw new StressGeneratorOptionException(

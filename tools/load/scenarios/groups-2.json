@@ -1,0 +1,20 @@
+{
+  "description": "Two Shard Groups, each with its own GameService and PostgreSQL and four Shards of 1,000 players, over one DirectoryService. Every group has the load of groups-1, and about four players a second leave for the other group and must keep their items and gold.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 8,
+  "shardGroups": 2,
+  "playersPerShard": 1000,
+  "rampSeconds": 80,
+  "perPlayer": {
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.007,
+    "groupMovesPerMinute": 0.03
+  },
+  "generator": {
+    "duration-seconds": 60,
+    "seed": 1337
+  }
+}

@@ -20,11 +20,18 @@ public static class ShardsCallKind
     public const string SessionRelease = "session_release";
     public const string WorkerOffline = "worker_offline";
 
+    // Of a scenario whose players move to the other group. A group move is one wait of the player and
+    // holds other calls, so it is no call to a service itself.
+    public const string MoveJoinTicket = "move_join_ticket";
+    public const string GroupMove = "group_move";
+
     public static readonly IReadOnlyList<string> All =
     [
         RegistryHeartbeat, SessionComparison, Checkpoint, CharacterCreate, Kit, JoinTicket, JoinConsume, QuestLogRead,
         ItemMove, MobLootGrant, ItemStateRead, SessionRelease, WorkerOffline
     ];
+
+    public static readonly IReadOnlyList<string> Moves = [MoveJoinTicket, GroupMove];
 }
 
 // Counts and times every call of a game-service run. A call exists from the moment it is due, so
@@ -38,6 +45,9 @@ public sealed class ShardsCalls
     public const double FailedCallMilliseconds = 5_000;
 
     private readonly Dictionary<string, Kind> kinds;
+
+    // The same calls once more by their group, for a run with two; one group is the whole run.
+    private readonly Dictionary<string, Kind>[] groups = [];
     private readonly ConcurrentDictionary<Call, byte> open = new();
     private readonly object latenessGate = new();
     private readonly StressLatencyAccumulator lateness;
@@ -45,12 +55,22 @@ public sealed class ShardsCalls
     private long steadyStart = long.MaxValue;
     private long steadyEnd = long.MaxValue;
 
-    public ShardsCalls(int seed)
+    public ShardsCalls(int seed, int shardGroups = 1, bool hasMoves = false)
     {
-        kinds = ShardsCallKind.All
-            .Select((name, index) => (name, kind: new Kind(name, unchecked(seed + index + 1))))
-            .ToDictionary(entry => entry.name, entry => entry.kind, StringComparer.Ordinal);
+        string[] names = hasMoves ? [.. ShardsCallKind.All, .. ShardsCallKind.Moves] : [.. ShardsCallKind.All];
+        kinds = CreateKinds(seed);
         lateness = new StressLatencyAccumulator(seed);
+        if (shardGroups > 1)
+        {
+            groups = Enumerable.Range(1, shardGroups).Select(group => CreateKinds(unchecked(seed + (group * 100)))).ToArray();
+        }
+
+        Dictionary<string, Kind> CreateKinds(int first)
+        {
+            return names
+                .Select((name, index) => (name, kind: new Kind(name, unchecked(first + index + 1))))
+                .ToDictionary(entry => entry.name, entry => entry.kind, StringComparer.Ordinal);
+        }
     }
 
     // Counts the calls around the stop of a GameService process, or null for a run without one.
@@ -69,10 +89,16 @@ public sealed class ShardsCalls
 
     // Sends a scheduled call on the thread pool, so the schedule never waits for an answer. How
     // long the schedule and the thread pool took to get to it is the generator's own lateness.
-    // Returns whether the call succeeded.
-    public Task<bool> Start(string kind, long due, Func<CancellationToken, Task<string?>> send, CancellationToken cancellationToken)
+    // Returns whether the call succeeded. The group is the one that does the work, or 0 for a call
+    // that only DirectoryService answers.
+    public Task<bool> Start(
+        string kind,
+        long due,
+        Func<CancellationToken, Task<string?>> send,
+        CancellationToken cancellationToken,
+        int group = 0)
     {
-        var call = Add(kind, due);
+        var call = Add(kind, due, group);
         return Task.Run(() =>
         {
             call.IsSent = true;
@@ -82,9 +108,13 @@ public sealed class ShardsCalls
     }
 
     // Makes a call now for a caller that waits for it, and returns whether it succeeded.
-    public Task<bool> RunAsync(string kind, Func<CancellationToken, Task<string?>> send, CancellationToken cancellationToken)
+    public Task<bool> RunAsync(
+        string kind,
+        Func<CancellationToken, Task<string?>> send,
+        CancellationToken cancellationToken,
+        int group = 0)
     {
-        var call = Add(kind, Stopwatch.GetTimestamp());
+        var call = Add(kind, Stopwatch.GetTimestamp(), group);
         call.IsSent = true;
         return SendAsync(call, send, cancellationToken);
     }
@@ -104,7 +134,9 @@ public sealed class ShardsCalls
 
             if (call.IsSent)
             {
-                call.Kind.Unanswered(SteadyMilliseconds(call, now, failed: true));
+                var steadyMilliseconds = SteadyMilliseconds(call, now, failed: true);
+                call.Kind.Unanswered(steadyMilliseconds);
+                call.OfGroup?.Unanswered(steadyMilliseconds);
                 Stop?.Record(call.Kind.Name, Stopwatch.GetElapsedTime(call.Due, now).TotalMilliseconds, UnansweredCode);
                 continue;
             }
@@ -116,7 +148,20 @@ public sealed class ShardsCalls
 
     public IReadOnlyDictionary<string, ShardsCallSummary> Capture()
     {
-        return ShardsCallKind.All.ToDictionary(name => name, name => kinds[name].Capture(), StringComparer.Ordinal);
+        return Capture(kinds);
+    }
+
+    // The kinds of calls that this group, counted from 1, got.
+    public IReadOnlyDictionary<string, ShardsCallSummary> CaptureGroup(int group)
+    {
+        return Capture(groups.Length == 0 ? kinds : groups[group - 1])
+            .Where(call => call.Value.Calls > 0 && call.Key != ShardsCallKind.CharacterCreate)
+            .ToDictionary(call => call.Key, call => call.Value, StringComparer.Ordinal);
+    }
+
+    private static Dictionary<string, ShardsCallSummary> Capture(Dictionary<string, Kind> kinds)
+    {
+        return kinds.ToDictionary(entry => entry.Key, entry => entry.Value.Capture(), StringComparer.Ordinal);
     }
 
     public (StressLatencySummary? Lateness, long NeverSent) CaptureLateness()
@@ -127,9 +172,9 @@ public sealed class ShardsCalls
         }
     }
 
-    private Call Add(string kind, long due)
+    private Call Add(string kind, long due, int group)
     {
-        var call = new Call(kinds[kind], due);
+        var call = new Call(kinds[kind], due, groups.Length == 0 || group == 0 ? null : groups[group - 1][kind]);
         open[call] = 0;
         return call;
     }
@@ -176,7 +221,9 @@ public sealed class ShardsCalls
             return false;
         }
 
-        call.Kind.Answered(code, SteadyMilliseconds(call, answered, failed: code is not null));
+        var steadyMilliseconds = SteadyMilliseconds(call, answered, failed: code is not null);
+        call.Kind.Answered(code, steadyMilliseconds);
+        call.OfGroup?.Answered(code, steadyMilliseconds);
         Stop?.Record(call.Kind.Name, Stopwatch.GetElapsedTime(call.Due, answered).TotalMilliseconds, code);
         return code is null;
     }
@@ -195,11 +242,14 @@ public sealed class ShardsCalls
 
     private bool IsSteady(long due) => due >= Volatile.Read(ref steadyStart) && due < Volatile.Read(ref steadyEnd);
 
-    private sealed class Call(Kind kind, long due)
+    private sealed class Call(Kind kind, long due, Kind? ofGroup)
     {
         private volatile bool sent;
 
         public Kind Kind => kind;
+
+        // The same kind among the calls of its group, or null.
+        public Kind? OfGroup => ofGroup;
 
         public long Due => due;
 

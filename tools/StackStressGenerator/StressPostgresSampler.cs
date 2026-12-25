@@ -165,7 +165,9 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     };
 
     private readonly NpgsqlDataSource dataSource;
-    private readonly StressDirectorySampler directory;
+
+    // Null for the database of a second Shard Group, whose directory the first one's sampler reads.
+    private readonly StressDirectorySampler? directory;
     private readonly string expectedDatabase;
     private readonly string workerId;
     private readonly double? retentionWindowSeconds;
@@ -186,7 +188,7 @@ public sealed class StressPostgresSampler : IAsyncDisposable
 
     private StressPostgresSampler(
         NpgsqlDataSource dataSource,
-        StressDirectorySampler directory,
+        StressDirectorySampler? directory,
         string expectedDatabase,
         string workerId,
         double? workerHeartbeatTimeoutSeconds,
@@ -224,6 +226,29 @@ public sealed class StressPostgresSampler : IAsyncDisposable
             workerHeartbeatTimeoutSeconds,
             databasePoolSize,
             retentionWindowSeconds);
+    }
+
+    // The database of the second Shard Group.
+    public static StressPostgresSampler CreateSecondGroup(
+        StressSecondGroupOptions group,
+        string workerId,
+        double? workerHeartbeatTimeoutSeconds,
+        int? databasePoolSize)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        var builder = ValidateConnectionString(
+            group.PostgresConnectionString,
+            group.ConfirmedDisposableDatabase,
+            "--confirm-disposable-second-group-database");
+        builder.ApplicationName = ApplicationName;
+        return new StressPostgresSampler(
+            NpgsqlDataSource.Create(builder.ConnectionString),
+            null,
+            builder.Database!,
+            workerId,
+            workerHeartbeatTimeoutSeconds,
+            databasePoolSize,
+            null);
     }
 
     public static NpgsqlConnectionStringBuilder ValidateConnectionString(
@@ -288,7 +313,11 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await RequireEmptyDatabaseAsync(connection, expectedDatabase, "characters", "GameService", cancellationToken);
-        await directory.InitializeAsync(cancellationToken);
+        if (directory is not null)
+        {
+            await directory.InitializeAsync(cancellationToken);
+        }
+
         await SampleAsync(cancellationToken);
     }
 
@@ -334,7 +363,11 @@ public sealed class StressPostgresSampler : IAsyncDisposable
 
     public async Task SampleAsync(CancellationToken cancellationToken)
     {
-        await directory.SampleAsync(cancellationToken);
+        if (directory is not null)
+        {
+            await directory.SampleAsync(cancellationToken);
+        }
+
         const string sql = SessionLeases + """
 
             select d.datname,
@@ -518,6 +551,11 @@ public sealed class StressPostgresSampler : IAsyncDisposable
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var game = await CountTablesAsync(connection, cancellationToken);
+        if (directory is null)
+        {
+            return game;
+        }
+
         var accounts = await directory.CountTablesAsync(cancellationToken);
         return new StressTableSnapshot(
             accounts.TakenAt,
@@ -649,7 +687,8 @@ public sealed class StressPostgresSampler : IAsyncDisposable
 
     public Task VerifyAccountCountAsync(int expectedAccountCount, CancellationToken cancellationToken)
     {
-        return directory.VerifyAccountCountAsync(expectedAccountCount, cancellationToken);
+        return (directory ?? throw new InvalidOperationException("The database of a second Shard Group holds no accounts."))
+            .VerifyAccountCountAsync(expectedAccountCount, cancellationToken);
     }
 
     // The workload's fixture quantities, then GameService's economy audit over the whole database:
@@ -773,14 +812,17 @@ public sealed class StressPostgresSampler : IAsyncDisposable
             NonNegativeDelta(last.BlockWriteMilliseconds, first.BlockWriteMilliseconds),
             itemInvariants)
         {
-            Directory = directory.CreateSummary()
+            Directory = directory?.CreateSummary()
         };
     }
 
     public async ValueTask DisposeAsync()
     {
         await dataSource.DisposeAsync();
-        await directory.DisposeAsync();
+        if (directory is not null)
+        {
+            await directory.DisposeAsync();
+        }
     }
 
     private void Add(PostgresSample sample)

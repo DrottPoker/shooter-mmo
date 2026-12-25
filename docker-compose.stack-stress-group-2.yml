@@ -1,0 +1,18 @@
+# The PostgreSQL server of a second Shard Group, which tools/Test-Load.ps1 adds to
+# docker-compose.stack-stress.yml for a scenario with two groups. It takes everything from the first
+# group's server, so both have the same limits, except its database and its port.
+services:
+  postgres-group-2:
+    extends:
+      file: docker-compose.stack-stress.yml
+      service: postgres
+    environment:
+      POSTGRES_DB: shooter_mmo_stack_stress_group_2_test
+    # DirectoryService has its database in the first server only.
+    configs: !reset []
+    ports: !override
+      - "127.0.0.1:56433:5432"
+    healthcheck:
+      test: !override
+        - CMD-SHELL
+        - psql -h 127.0.0.1 -U shooter_mmo_stack_stress -d shooter_mmo_stack_stress_group_2_test -c "select 1"

@@ -58,6 +58,12 @@ internal static class StressGameServicePlan
                 "-StopGameService needs another process that answers meanwhile, so it needs -GameServices 2 or more.");
         }
 
+        if (scenario.Shards is { HasSecondGroup: true })
+        {
+            throw new StressGeneratorOptionException(
+                $"The scenario '{scenario.Name}' has two Shard Groups with one GameService each, so it takes neither -GameServices nor -StopGameService.");
+        }
+
         if (scenario.Outage is not null)
         {
             throw new StressGeneratorOptionException(

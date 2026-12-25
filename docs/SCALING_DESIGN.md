@@ -9,13 +9,17 @@ that it scales too. How many players one Shard holds is another question, in
 ## Status
 
 The design is decided and built in the order of
-[Delivery Steps](#delivery-steps). Steps 1 to 5 are implemented: [less repeated
+[Delivery Steps](#delivery-steps). Steps 1 to 5 and the first part of step 6 are
+implemented: [less repeated
 traffic](#less-repeated-traffic), [several GameService
 processes](#several-gameservice-processes), the [directory as a service of its
 own](#the-directory), and the
 [moves](GAME_SERVICE_MODULES.md#moves) with the [opening
-check](GAME_SERVICE_MODULES.md#the-opening-check). The live game has one Shard
-Group, so characters move between groups only in the tests. The
+check](GAME_SERVICE_MODULES.md#the-opening-check). The
+[local stack](LOCAL_DEVELOPMENT.md#two-shard-groups) and the [production-like
+stack](DEPLOYMENT.md#two-shard-groups) run with one or two Shard Groups, and
+characters move between them. One group is the default, and the live game has
+one. The
 [rules for new systems](#rules-for-new-systems) already apply.
 
 Postponed: the second copy of every database and the choice of a
@@ -162,7 +166,7 @@ does not answer, and every group reports its Shards every 5 seconds, as
 ## Joining A Shard
 
 **Implemented**, as [Plays](GAME_SERVICE_MODULES.md#plays) describes in detail.
-The live game has one group, so no join there moves a character that has a home.
+In a game with one group no join moves a character that has a home.
 
 A play is one visit of one character to one Shard, from the join to the moment
 its body leaves. DirectoryService leads the join, because it alone knows where a
@@ -579,7 +583,7 @@ requests of its own.
 | 3. **Done.** The directory as a module inside GameService, with its own tables. Every [cross-module statement](GAME_SERVICE_MODULES.md#cross-module-statements) that read accounts or logins together with game data got a replacement | The seam exists, with one process and one database | [Guard tests](GAME_SERVICE_MODULES.md#guard-tests) for tables, statements, foreign keys and shared transactions, and unchanged gameplay tests |
 | 4. **Done.** [Plays](GAME_SERVICE_MODULES.md#plays), [notes](GAME_SERVICE_MODULES.md#notes-to-a-group), the package and the [move](GAME_SERVICE_MODULES.md#moves) between two test databases, and the [opening check](GAME_SERVICE_MODULES.md#the-opening-check) | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
 | 5. **Done.** [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) as a process with a database, and the [import](GAME_SERVICE_MODULES.md#the-import-of-a-game) of an existing game | The split is real, still with one group | The whole game and the [smoke test](DEPLOYMENT.md#the-smoke-test) on the new stack |
-| 6. A second copy of every database, then a second group | Two groups carry about twice the players of one | A load scenario with two groups and moves between them |
+| 6. **A done, B not started.** A: the game runs with several groups. B: a second copy of every database, and then a second group for players | Two groups carry about twice the players of one | [A load scenario](STACK_STRESS_TESTING.md#one-and-two-shard-groups) with two groups and moves between them, the [smoke test](DEPLOYMENT.md#the-smoke-test) of two groups, and tests with the real services and broken lines between them |
 | 7. SocialService on several instances | Friends and messages scale too | Its own design and load runs |
 | 8. A test on rented servers | The large numbers are measured, not calculated | 100,000 simulated players |
 

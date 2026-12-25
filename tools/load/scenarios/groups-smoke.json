@@ -1,0 +1,20 @@
+{
+  "description": "Two Shard Groups with one Shard of 40 players each, who go to the other group twice a minute. It proves that the game-service mode with two groups works, not a load.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 2,
+  "shardGroups": 2,
+  "playersPerShard": 40,
+  "rampSeconds": 8,
+  "perPlayer": {
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.2,
+    "groupMovesPerMinute": 2
+  },
+  "generator": {
+    "duration-seconds": 30,
+    "seed": 1337
+  }
+}
