@@ -3381,6 +3381,34 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     So the table counts joins only while both versions let players in, and item
     calls only while both were steady.
 
+    [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) as a process
+    with a database of its own costs a join 4 ms and a character creation 3 ms.
+    Measured on 2026-12-25 with `development` from before it and after it, the
+    later one with its one group. Both ran side by side and were called in turns,
+    so one rested while the other worked. Eight rounds in each version, the first
+    version changing every round, with 300 new accounts per round and 20 calls at
+    a time. Other programs used 2 to 7 of the 24 processors. The median of the
+    eight rounds, with no failed call among 48,000:
+
+    | Call | p50 before | p50 after | p95 before | p95 after | p99 before | p99 after |
+    | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+    | Registration | 351 ms | 348 ms | 368 ms | 364 ms | 372 ms | 371 ms |
+    | Login | 350 ms | 346 ms | 367 ms | 389 ms | 373 ms | 406 ms |
+    | Character creation | 21 ms | 24 ms | 26 ms | 29 ms | 30 ms | 37 ms |
+    | Character list | 5.2 ms | 6.1 ms | 6.9 ms | 8.2 ms | 8.6 ms | 10.9 ms |
+    | Join | 44 ms | 48 ms | 51 ms | 57 ms | 56 ms | 58 ms |
+    | Join again | 44 ms | 47 ms | 52 ms | 54 ms | 57 ms | 58 ms |
+
+    One call at a time, the median was 210 ms for a login in both, 14 and 17 ms for
+    a creation, and 9.5 and 11.6 ms for a join. In one of the eight rounds after it
+    at least three of 300 repeated joins took 0.9 seconds, while another program
+    started. A login and a registration are the password check, which runs at a low
+    priority, so they are the first to wait on a busy computer. Item operations in
+    the World stay within the group and were not measured again. With two groups a
+    creation takes 6 ms and the first join 108 ms, because the character then gets
+    its home with the first join.
+    [Moves](GAME_SERVICE_MODULES.md#moves) has the joins between two groups.
+
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and
 [The Client On A Bad Network](LOCAL_DEVELOPMENT.md#the-client-on-a-bad-network).

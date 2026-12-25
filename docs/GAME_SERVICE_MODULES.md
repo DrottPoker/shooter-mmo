@@ -658,18 +658,26 @@ clients of every version are safe.
 **Speed.** A join with a move makes eight transactions more than one without:
 the six steps before the confirm, one that reads where the character lives, and the
 second order for the ticket. A join without a move makes none more, because the admission of a join reads
-the home anyway. Measured on the development machine beside its other work, with a
-database for the directory and each group in one PostgreSQL container and characters
-with 75 items, whose package has 44 kB and takes 9 kB in its row:
+the home anyway. Between the services a join is one call to the group, and a join with a
+move is six: two questions before the move, the seal, the unpack, and the order for the
+ticket before and after. A seventh ends the unused ticket that the player still has in
+the other group, which every join below had. Measured on 2026-12-25 on the development
+machine, with DirectoryService and the GameService of two groups as processes of their
+own, their databases in one PostgreSQL container, characters with 54 items, whose
+package has 37 kB and takes 9 kB in its row, and 100 joins for each value:
 
 | Joins | With a move, median and p99 | Without, median and p99 |
 | --- | --- | --- |
-| One at a time | 69 and 123 ms | 8 and 21 ms |
-| Twelve at once | 182 and 518 ms | 35 and 142 ms |
-| Twelve at once, with 90 ms for each call to the other side | 723 and 797 ms | 131 and 159 ms |
+| One at a time | 84 and 155 ms | 9 and 15 ms |
+| Twelve at once | 110 and 174 ms | 25 and 48 ms |
+| One at a time, with 90 ms for each call between the services | 870 and 931 ms | 121 and 138 ms |
+| Twelve at once, with 90 ms for each call between the services | 874 and 915 ms | 122 and 140 ms |
 
 The limit is two seconds at p99, so a group on another continent fits. The first moves
-of a new process took up to 1.1 seconds. `MoveStatementTests` pins the round trips of
+of new processes took up to 0.4 seconds, and up to 1.3 with the delay. A move works with
+the whole package on both sides, so it feels a busy computer more than other calls:
+beside a video render that used 11 of the 24 processors, one at a time took 357 ms in the
+median instead of 84. `MoveStatementTests` pins the round trips of
 each step to the group's database, seven for a seal and ten for an unpack, and fails
 for a statement that no index serves.
 
