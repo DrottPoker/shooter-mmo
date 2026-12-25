@@ -13,6 +13,11 @@
 # A run with a GameService starts DirectoryService first, with a database of its own: the players log
 # in there, and it sends them to GameService, the Shard Group group-1.
 #
+# A game-service scenario with two Shard Groups also starts the PostgreSQL server of
+# docker-compose.stack-stress-group-2.yml and a GameService of its own on it, which logs to
+# game-service-group-2.log. After the load DirectoryService's opening-check --audit compares the
+# databases, and the judge reads its result from opening-check.log.
+#
 # Everything of a run goes into artifacts/load/<yyyyMMdd-HHmmss>-<scenario>/: the generator
 # report, the service and generator logs, the worker performance file, the PostgreSQL and Redis
 # container logs, and summary.json. It always stops what it started, the processes with Ctrl+C
@@ -119,6 +124,8 @@ if ($Integrated) {
 }
 
 $composeFile = Join-Path $repositoryRoot "docker-compose.stack-stress.yml"
+# A plan with a second Shard Group adds the file of its database.
+$composeFiles = @($composeFile)
 $scenarioPath = Join-Path $repositoryRoot "tools\load\scenarios\$Scenario.json"
 $baselinePath = $null
 $runFolder = Join-Path $repositoryRoot ("artifacts\load\" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-$Scenario")
@@ -196,7 +203,11 @@ function Write-Plan($LoadPlan) {
     }
 
     if ($LoadPlan.needsContainers) {
-        Write-Host "  Recreates the containers of docker-compose.stack-stress.yml on TCP $($LoadPlan.containerTcpPorts -join ', ')."
+        $files = "docker-compose.stack-stress.yml"
+        if ($LoadPlan.secondGroup) {
+            $files += " and $($LoadPlan.secondGroup.composeFile)"
+        }
+        Write-Host "  Recreates the containers of $files on TCP $($LoadPlan.containerTcpPorts -join ', ')."
     }
 
     if ($LoadPlan.worldVariantPath) {
@@ -219,6 +230,9 @@ function Write-Plan($LoadPlan) {
     if ($LoadPlan.needsGameService) {
         Write-PlanSection "DirectoryService ($directoryServiceExe) at $($LoadPlan.directoryServiceUrl):" $LoadPlan.directoryServiceEnvironment $LoadPlan.sensitive
         Write-PlanSection "GameService ($gameServiceExe) at $($LoadPlan.gameServiceUrl):" $LoadPlan.gameServiceEnvironment $LoadPlan.sensitive
+        if ($LoadPlan.secondGroup) {
+            Write-PlanSection "GameService of $($LoadPlan.secondGroup.groupId) at $($LoadPlan.secondGroup.gameServiceUrl):" $LoadPlan.secondGroup.gameServiceEnvironment $LoadPlan.sensitive
+        }
     }
 
     if ($LoadPlan.needsWorker) {
@@ -517,6 +531,7 @@ $directoryService = $null
 $gameService = $null
 # The GameService processes beside the first one, by the name of their logs.
 $otherGameServices = [ordered]@{}
+$openingCheck = $null
 $worker = $null
 $generator = $null
 $social = $null
@@ -645,19 +660,24 @@ try {
 
         Assert-LoadActive
         if ($loadPlan.needsContainers) {
-            if ((Get-NativeLines "docker" @("compose", "-f", $composeFile, "config", "--services")).ExitCode -ne 0) {
+            if ($loadPlan.secondGroup) {
+                $composeFiles += Join-Path $repositoryRoot $loadPlan.secondGroup.composeFile
+            }
+            $compose = @("compose") + @($composeFiles | ForEach-Object { "-f"; $_ })
+            if ((Get-NativeLines "docker" ($compose + @("config", "--services"))).ExitCode -ne 0) {
                 throw "Docker Compose cannot read docker-compose.stack-stress.yml; is Docker running?"
             }
 
             Write-Step "Preparing the disposable stack."
             $containersStarted = $true
-            if (-not $BenchmarkId -and (Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down-before.log")) -ne 0) {
+            # With the containers of a run with two groups that was cut off.
+            if (-not $BenchmarkId -and (Invoke-Logged "docker" ($compose + @("down", "--remove-orphans")) (Join-Path $runFolder "docker-compose-down-before.log")) -ne 0) {
                 Write-LogTail (Join-Path $runFolder "docker-compose-down-before.log")
                 throw "docker compose down failed."
             }
 
             Assert-PortsFree @($loadPlan.containerTcpPorts) @()
-            if ((Invoke-Logged "docker" @("compose", "-f", $composeFile, "up", "-d", "--wait", "--wait-timeout", "120") (Join-Path $runFolder "docker-compose-up.log")) -ne 0) {
+            if ((Invoke-Logged "docker" ($compose + @("up", "-d", "--wait", "--wait-timeout", "120")) (Join-Path $runFolder "docker-compose-up.log")) -ne 0) {
                 Write-LogTail (Join-Path $runFolder "docker-compose-up.log")
                 throw "docker compose up failed. A bind error means Windows reserved one of the ports $($loadPlan.containerTcpPorts -join ', '); see docs/STACK_STRESS_TESTING.md."
             }
@@ -708,6 +728,13 @@ try {
             }
             foreach ($other in $otherPlans) {
                 Wait-Until { Test-HttpReady "$($other.url)/health/ready" } "The readiness of $($other.name)" $otherGameServices[$other.name] (Join-Path $runFolder "$($other.name).log") $ReadyTimeoutSeconds $runFolder
+            }
+
+            if ($loadPlan.secondGroup) {
+                $second = $loadPlan.secondGroup
+                Write-Step "Starting GameService of $($second.groupId) at $($second.gameServiceUrl)."
+                $otherGameServices[$second.name] = Start-StackProcess $second.name $gameServiceExe @() (ConvertTo-Hashtable $second.gameServiceEnvironment) $runFolder $repositoryRoot
+                Wait-Until { Test-HttpReady "$($second.gameServiceUrl)/health/ready" } "The readiness of $($second.name)" $otherGameServices[$second.name] (Join-Path $runFolder "$($second.name).log") $ReadyTimeoutSeconds $runFolder
             }
 
             if ($loadPlan.needsWorker) {
@@ -940,6 +967,15 @@ try {
             } while ($true)
         }
         Assert-ServicesAlive $runFolder $services "after the load"
+        if ($loadPlan.secondGroup) {
+            # While every service still runs, because the check asks the groups about the characters. The
+            # judge reads the result, also when the check did not finish.
+            Write-Step "Comparing the databases of both groups with DirectoryService's opening-check --audit."
+            $openingCheck = Start-StackProcess "opening-check" $directoryServiceExe @("opening-check", "--audit") $directoryEnvironment $runFolder $repositoryRoot
+            if (-not $openingCheck.WaitForExit(120000)) {
+                Write-Step "WARNING: the opening check did not end within 120 s."
+            }
+        }
     }
 }
 catch {
@@ -963,6 +999,7 @@ finally {
         { Stop-StackProcess $generator "StackStressGenerator" },
         { Stop-StackProcess $social "SocialService" },
         { Stop-StackProcess $worker "SimulationWorker" },
+        { Stop-StackProcess $openingCheck "DirectoryService opening-check" },
         { Stop-StackProcess $gameService "GameService" },
         { foreach ($name in $otherGameServices.Keys) { Stop-StackProcess $otherGameServices[$name] $name } },
         { Stop-StackProcess $directoryService "DirectoryService" },
@@ -971,9 +1008,10 @@ finally {
         # The containers' logs go with them, so they are kept first: a deadlock's other statement
         # is only in the PostgreSQL log.
         { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },
+        { if ($containersStarted -and $loadPlan.secondGroup) { Save-ContainerLog $loadPlan.secondGroup.postgresService (Join-Path $runFolder "$($loadPlan.secondGroup.postgresService).log") $composeFiles } },
         { if ($containersStarted) { Save-ContainerLog "redis" (Join-Path $runFolder "redis.log") } },
         {
-            if ($containersStarted -and (Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")) -ne 0) {
+            if ($containersStarted -and (Invoke-Logged "docker" ($compose + @("down", "--remove-orphans")) (Join-Path $runFolder "docker-compose-down.log")) -ne 0) {
                 throw "The disposable stack could not be removed. See docker-compose-down.log."
             }
         }

@@ -42,9 +42,10 @@ internal sealed class ShardsSyntheticShard : IDisposable
     private readonly ConcurrentDictionary<Guid, long> confirmations = new();
     private long checkpointSequence;
 
-    public ShardsSyntheticShard(int number, SimulationWorkerConfig config, ShardsContentRevisions revisions, ShardsCalls calls)
+    public ShardsSyntheticShard(int number, SimulationWorkerConfig config, ShardsContentRevisions revisions, ShardsCalls calls, int group = 1)
     {
         Number = number;
+        Group = group;
         this.config = config;
         this.revisions = revisions;
         this.calls = calls;
@@ -67,6 +68,9 @@ internal sealed class ShardsSyntheticShard : IDisposable
 
     public int Number { get; }
 
+    // The Shard Group whose GameService it calls, from 1.
+    public int Group { get; }
+
     public GameServiceClient Client { get; }
 
     public string WorkerId => config.SimulationWorkerId;
@@ -82,7 +86,7 @@ internal sealed class ShardsSyntheticShard : IDisposable
 
     public Task<bool> RegisterAsync(CancellationToken cancellationToken)
     {
-        return calls.RunAsync(ShardsCallKind.RegistryHeartbeat, SendRegistryHeartbeatAsync, cancellationToken);
+        return calls.RunAsync(ShardsCallKind.RegistryHeartbeat, SendRegistryHeartbeatAsync, cancellationToken, Group);
     }
 
     // Starts the worker's three loops, each this share of its interval after start, as if the
@@ -90,9 +94,9 @@ internal sealed class ShardsSyntheticShard : IDisposable
     public void StartLoops(ShardsSchedule schedule, long start, double share, CancellationToken cancellationToken)
     {
         Loop(config.RegistryHeartbeatInterval, due =>
-            calls.Start(ShardsCallKind.RegistryHeartbeat, due, SendRegistryHeartbeatAsync, cancellationToken));
+            calls.Start(ShardsCallKind.RegistryHeartbeat, due, SendRegistryHeartbeatAsync, cancellationToken, Group));
         Loop(config.SessionComparisonInterval, due =>
-            calls.Start(ShardsCallKind.SessionComparison, due, SendSessionComparisonAsync, cancellationToken));
+            calls.Start(ShardsCallKind.SessionComparison, due, SendSessionComparisonAsync, cancellationToken, Group));
         Loop(config.CharacterCheckpointInterval, due => StartCheckpoints(due, cancellationToken));
 
         void Loop(TimeSpan interval, Action<long> round)
@@ -157,6 +161,16 @@ internal sealed class ShardsSyntheticShard : IDisposable
         return result.Error?.Code;
     }
 
+    // A player leaves in the middle of the run, as when a client goes to another Shard. The Shard
+    // forgets the session first, so nothing it sends from now on names it.
+    public Task<bool> LetGoAsync(ShardsSession session, CancellationToken cancellationToken)
+    {
+        session.HasLeft = true;
+        sessions.TryRemove(session.Id, out _);
+        confirmations.TryRemove(session.Id, out _);
+        return ReleaseAsync(session, cancellationToken);
+    }
+
     public async Task<bool> ReleaseAsync(ShardsSession session, CancellationToken cancellationToken)
     {
         var state = State(session);
@@ -171,7 +185,8 @@ internal sealed class ShardsSyntheticShard : IDisposable
         return await calls.RunAsync(
             ShardsCallKind.SessionRelease,
             async token => (await Client.ReleaseSimulationSessionAsync(session.Id, RuntimeId, session.Token, final, token)).Error?.Code,
-            cancellationToken);
+            cancellationToken,
+            Group);
     }
 
     public Task<bool> GoOfflineAsync(CancellationToken cancellationToken)
@@ -179,7 +194,8 @@ internal sealed class ShardsSyntheticShard : IDisposable
         return calls.RunAsync(
             ShardsCallKind.WorkerOffline,
             async token => (await Client.MarkSimulationWorkerOfflineAsync(WorkerId, RuntimeId, token)).Error?.Code,
-            cancellationToken);
+            cancellationToken,
+            Group);
     }
 
     public void Dispose()
@@ -270,6 +286,12 @@ internal sealed class ShardsSyntheticShard : IDisposable
 
         foreach (var difference in answer.Differences)
         {
+            // A player who left since the list was made.
+            if (!sessions.ContainsKey(difference.SimulationSessionId))
+            {
+                continue;
+            }
+
             if (difference.Error is not null)
             {
                 refusedLeases[difference.SimulationSessionId] = 0;
@@ -311,12 +333,19 @@ internal sealed class ShardsSyntheticShard : IDisposable
                         checkpointGate.Release();
                     }
                 },
-                cancellationToken);
+                cancellationToken,
+                Group);
         }
     }
 
-    private async Task<string?> SendCheckpointAsync(ShardsSession[] batch, long sequence, CancellationToken cancellationToken)
+    private async Task<string?> SendCheckpointAsync(ShardsSession[] due, long sequence, CancellationToken cancellationToken)
     {
+        var batch = due.Where(session => !session.HasLeft).ToArray();
+        if (batch.Length == 0)
+        {
+            return null;
+        }
+
         var result = await Client.CheckpointCharacterStatesAsync(
             WorkerId,
             new SimulationCharacterCheckpointRequest(
@@ -325,7 +354,7 @@ internal sealed class ShardsSyntheticShard : IDisposable
             cancellationToken);
         return result.Value is not { } answer
             ? result.Error!.Code
-            : answer.Skipped > 0 ? "checkpoint_skipped" : null;
+            : answer.Skipped > batch.Count(session => session.HasLeft) ? "checkpoint_skipped" : null;
     }
 
     // Somewhere within ten meters of the World spawn, another place in every checkpoint.

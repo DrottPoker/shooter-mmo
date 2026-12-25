@@ -6194,6 +6194,22 @@ out. Every rule of the table reads `pass`, the script prints
 and no `shooter-mmo-stack-stress` container is left. A run takes about one and
 a half minutes.
 
+### Moves Between Two Shard Groups Under Load
+
+Needs TCP 5521 and 56433 free as well. No manual Unity Editor steps are required.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Load.ps1 -Scenario groups-smoke
+```
+
+Expected result: in about two minutes 80 players join in two
+[Shard Groups](STACK_STRESS_TESTING.md#two-shard-groups) and move back and forth.
+The output has a `Call group_move` line without a failure and one `Shard Group`
+line for each group. Every rule reads `pass`: `misplaced_characters`,
+`group_item_difference`, `group_gold_difference` and `opening_check_findings`
+measure 0, and their notes name as many items and as much gold as were given. No
+`Mmorpg.*` process and no `shooter-mmo-stack-stress` container is left.
+
 ### One Lease Renewal Per Worker
 
 Run the smoke scenario with GameService's request lines in its log, then count

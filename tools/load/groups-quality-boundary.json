@@ -1,0 +1,43 @@
+{
+  "description": "The quality boundary of a game-service run with two Shard Groups: the rules of the file that it extends, over both groups, and these. docs/STACK_STRESS_TESTING.md under Two Shard Groups gives the reasons. Every rule is a maximum, and a rule that cannot be evaluated fails.",
+  "mode": "game-service",
+  "extends": "shards-quality-boundary.json",
+  "rules": [
+    {
+      "rule": "group_move_p99_ms",
+      "limit": 2000,
+      "unit": "ms",
+      "description": "Maximum. The p99 of a move to a Shard of the other group, from when it was due until the new worker has the player in the World. Judged only in a scenario with moves; the note says when they were too few for a p99."
+    },
+    {
+      "rule": "unfinished_character_moves",
+      "limit": 0,
+      "unit": "count",
+      "description": "Maximum. Moves that had not ended, or whose source group did not know that they had, a minute after everybody left."
+    },
+    {
+      "rule": "misplaced_characters",
+      "limit": 0,
+      "unit": "count",
+      "description": "Maximum. Characters that do not live in exactly one group, the one that DirectoryService names."
+    },
+    {
+      "rule": "group_item_difference",
+      "limit": 0,
+      "unit": "count",
+      "description": "Maximum. Items too many or too few over both databases against the kits and the loot that the players were given, and item ids that both databases hold."
+    },
+    {
+      "rule": "group_gold_difference",
+      "limit": 0,
+      "unit": "count",
+      "description": "Maximum. Gold too much or too little over both databases against what the players were given."
+    },
+    {
+      "rule": "opening_check_findings",
+      "limit": 0,
+      "unit": "count",
+      "description": "Maximum. Findings of DirectoryService's opening-check --audit, which compares the databases once the generator ended."
+    }
+  ]
+}

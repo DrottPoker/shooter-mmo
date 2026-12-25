@@ -1,0 +1,18 @@
+{
+  "description": "One Shard Group with four Shards of 1,000 players, GameService, DirectoryService, PostgreSQL and Redis, without a worker or UDP bots. It has the load of one group of groups-2, so the two runs show what a second group costs. The rates are those of shards-5x2000.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 4,
+  "playersPerShard": 1000,
+  "rampSeconds": 40,
+  "perPlayer": {
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.007
+  },
+  "generator": {
+    "duration-seconds": 60,
+    "seed": 1337
+  }
+}

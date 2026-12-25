@@ -76,6 +76,16 @@ public sealed class ShardsItemState
         }
     }
 
+    // Whether the other state has the same items with the same stacks in the same slots. Revisions may
+    // differ: a move raises them.
+    public bool HasSameItemsAs(ShardsItemState other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return items.Count == other.items.Count
+            && items.Values.All(item => other.items.TryGetValue(item.Id, out var found)
+                && found with { Revision = item.Revision } == item);
+    }
+
     private int FreeSlot(int after)
     {
         var taken = items.Values.Select(item => item.Slot).ToHashSet();

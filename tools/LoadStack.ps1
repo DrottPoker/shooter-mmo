@@ -47,8 +47,9 @@ function Assert-PortsFree([int[]]$TcpPorts, [int[]]$UdpPorts) {
 
 # Writes a container's log into the run folder before the container goes, with standard error,
 # where PostgreSQL logs, in the same file.
-function Save-ContainerLog([string]$Service, [string]$LogPath) {
-    $command = "docker compose -f ""$composeFile"" logs --no-color --no-log-prefix $Service > ""$LogPath"" 2>&1"
+function Save-ContainerLog([string]$Service, [string]$LogPath, [string[]]$Files = @($composeFile)) {
+    $fileArguments = ($Files | ForEach-Object { '-f "' + $_ + '"' }) -join " "
+    $command = "docker compose $fileArguments logs --no-color --no-log-prefix $Service > ""$LogPath"" 2>&1"
     $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/c", $command -WindowStyle Hidden -Wait -PassThru
     if ($process.ExitCode -ne 0) {
         Write-Step "The log of the $Service container could not be saved."

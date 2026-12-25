@@ -80,6 +80,8 @@ public sealed class StressProcessSampler : IDisposable
     private int steadyEndGeneration2;
     private long steadyEndAllocated;
     private long steadyEndTimestamp;
+    private TimeSpan? steadyStartProcessorTime;
+    private TimeSpan? steadyEndProcessorTime;
 
     private StressProcessSampler(Process process, bool current, string label)
     {
@@ -294,6 +296,7 @@ public sealed class StressProcessSampler : IDisposable
         steady = new SteadyWindow(startTimestamp, plannedDuration);
         steadyStartGeneration2 = GC.CollectionCount(2);
         steadyStartAllocated = GC.GetTotalAllocatedBytes();
+        steadyStartProcessorTime = ReadProcessorTime();
     }
 
     // The run's steady interval ended at this Stopwatch timestamp; later samples count only for
@@ -309,6 +312,16 @@ public sealed class StressProcessSampler : IDisposable
         steadyEndGeneration2 = GC.CollectionCount(2);
         steadyEndAllocated = GC.GetTotalAllocatedBytes();
         steadyEndTimestamp = endTimestamp;
+        steadyEndProcessorTime = ReadProcessorTime();
+    }
+
+    // The processor time of the steady interval, or null before it ended and when a process was gone
+    // at one of its ends.
+    public double? SteadyProcessorSeconds => (steadyEndProcessorTime - steadyStartProcessorTime)?.TotalSeconds;
+
+    private TimeSpan? ReadProcessorTime()
+    {
+        return processes.Aggregate((TimeSpan?)TimeSpan.Zero, (sum, process) => sum + process.ReadProcessorTime());
     }
 
     public StressProcessSummary? CreateSummary()
@@ -463,6 +476,20 @@ public sealed class StressProcessSampler : IDisposable
                 previousProcessorTime = processorTime;
                 hasBaseline = true;
                 return reading;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        // Null for a process that ended.
+        public TimeSpan? ReadProcessorTime()
+        {
+            try
+            {
+                process.Refresh();
+                return process.HasExited ? null : process.TotalProcessorTime;
             }
             catch (InvalidOperationException)
             {

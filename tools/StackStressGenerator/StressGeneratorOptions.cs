@@ -94,6 +94,16 @@ public sealed record StressGeneratorOptions(
 
     public int? DirectoryServiceProcessId { get; init; }
 
+    // Game-service: the second Shard Group of a scenario with two, or null. The other options are
+    // those of the first.
+    public StressSecondGroupOptions? SecondGroup { get; init; }
+
+    // The addresses that a worker of this group calls.
+    public IReadOnlyList<Uri> GameServiceAddressesOf(int group)
+    {
+        return group == 1 ? GameServiceAddresses : [SecondGroup!.GameServiceUrl];
+    }
+
     // Every GameService process of the run; AuthorityUrl is the first. Worker-only: the authority.
     public IReadOnlyList<Uri> GameServiceAddresses { get; init; } = [AuthorityUrl];
 
@@ -180,6 +190,7 @@ public sealed record StressGeneratorOptions(
     public const string DefaultDirectoryServiceUrl = "http://127.0.0.1:5000";
     public const string PostgresConnectionEnvironmentVariable = "STACK_STRESS_POSTGRES";
     public const string DirectoryPostgresConnectionEnvironmentVariable = "STACK_STRESS_DIRECTORY_POSTGRES";
+    public const string SecondGroupPostgresConnectionEnvironmentVariable = "STACK_STRESS_SECOND_GROUP_POSTGRES";
     public const string FixtureSecretEnvironmentVariable = "STACK_STRESS_FIXTURE_SECRET";
 
     // The game-service mode's worker secret, by the name that GameService and the worker read.
@@ -325,6 +336,7 @@ public sealed record StressGeneratorOptions(
             }
         }
 
+        var secondGroup = ParseSecondGroup(values, environment, shards);
         // The players of the synthetic Shards are the scenario's, however many bots a worker takes.
         var botCount = shards is null
             ? ParseInt(values, "bots", 100, 1, MaximumBotCount)
@@ -424,6 +436,7 @@ public sealed record StressGeneratorOptions(
                 ? ParseInt(values, "directory-service-process-id", 0, 1, int.MaxValue)
                 : null,
             GameServiceAddresses = addresses,
+            SecondGroup = secondGroup,
             QualityBoundaryPath = OptionalPath(values, "quality-boundary", workingDirectory),
             WorkerPerformanceFilePath = OptionalPath(values, "worker-performance-file", workingDirectory),
             SummaryPath = OptionalPath(values, "summary-output", workingDirectory),
@@ -466,6 +479,45 @@ public sealed record StressGeneratorOptions(
             Outage = outage,
             GameServiceStop = gameServiceStop
         };
+    }
+
+    // The second group of a scenario that has one, and of no other.
+    private static StressSecondGroupOptions? ParseSecondGroup(
+        IReadOnlyDictionary<string, string> values,
+        Func<string, string?> environment,
+        ShardsScenario? shards)
+    {
+        const string urlKey = "second-group-url";
+        const string confirmationKey = "confirm-disposable-second-group-database";
+        if (shards is not { HasSecondGroup: true })
+        {
+            return values.ContainsKey(urlKey) || values.ContainsKey(confirmationKey)
+                ? throw new StressGeneratorOptionException($"--{urlKey} and --{confirmationKey} need a scenario with two Shard Groups.")
+                : null;
+        }
+
+        var url = ParseHttpUri(
+            GetOptional(values, urlKey) ?? throw new StressGeneratorOptionException($"A scenario with two Shard Groups requires --{urlKey}."),
+            urlKey);
+        RequireLoopback([url], urlKey);
+        var connection = environment(SecondGroupPostgresConnectionEnvironmentVariable)?.Trim();
+        if (string.IsNullOrEmpty(connection))
+        {
+            throw new StressGeneratorOptionException(
+                $"A scenario with two Shard Groups requires {SecondGroupPostgresConnectionEnvironmentVariable}, the database of the second one.");
+        }
+
+        if (GetOptional(values, "game-service-process-id") is { } processIds && processIds.Split(ServiceAddresses.Separator).Length != 2)
+        {
+            throw new StressGeneratorOptionException(
+                "A scenario with two Shard Groups takes two --game-service-process-id, the first group's before the second's.");
+        }
+
+        var confirmed = GetOptional(values, confirmationKey)?.Trim();
+        return string.IsNullOrEmpty(confirmed)
+            ? throw new StressGeneratorOptionException(
+                $"A scenario with two Shard Groups requires --{confirmationKey} with the exact name of the second group's stress database.")
+            : new StressSecondGroupOptions(url, connection, confirmed);
     }
 
     // A GameService outage that the script makes in a full-stack playing run without churn: the
@@ -660,6 +712,9 @@ public sealed record StressGeneratorOptions(
           --confirm-disposable-database <n> Exact disposable database name required by full-stack mode.
           --confirm-disposable-directory-database <n> The same for DirectoryService's database, whose connection
                                             is always taken from STACK_STRESS_DIRECTORY_POSTGRES.
+          --second-group-url <url>          Shards: GameService of the second Shard Group of a scenario with two.
+          --confirm-disposable-second-group-database <n> The same for its database, whose connection
+                                            is always taken from STACK_STRESS_SECOND_GROUP_POSTGRES.
           --run-id <id>                     Short identifier used in durable stress identities.
           --http-timeout-seconds <seconds>  Full-stack HTTP timeout. Default: 30
           --http-concurrency <count>        Maximum concurrent full-stack lifecycles. Default: 32
@@ -788,6 +843,8 @@ public sealed record StressGeneratorOptions(
             "authority-url",
             "directory-service-url",
             "game-service-url",
+            "second-group-url",
+            "confirm-disposable-second-group-database",
             "postgres-connection-string",
             "confirm-disposable-database",
             "confirm-disposable-directory-database",

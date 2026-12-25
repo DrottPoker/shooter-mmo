@@ -100,9 +100,17 @@ public sealed class StressQualityBoundary
 
     private readonly bool forShards;
 
-    private StressQualityBoundary(IReadOnlyList<StressQualityRule> rules, IReadOnlyList<StressLogAllowance> logAllowances, bool forShards)
+    // How many Shard Groups the runs that it judges have.
+    private readonly int shardGroups;
+
+    private StressQualityBoundary(
+        IReadOnlyList<StressQualityRule> rules,
+        IReadOnlyList<StressLogAllowance> logAllowances,
+        bool forShards,
+        int shardGroups)
     {
         this.forShards = forShards;
+        this.shardGroups = shardGroups;
         Rules = rules;
         LogAllowances = logAllowances;
     }
@@ -117,10 +125,17 @@ public sealed class StressQualityBoundary
     public double OutageReturnLimitSeconds => forShards ? 0d : Rules.Single(rule => rule.Rule == "outage_return_seconds").Limit;
 
     // A boundary judges the modes it was written for: the game-service mode has rules of its own.
-    public void RequireMode(StressRunMode mode) => RequireMode(StressGeneratorOptions.FormatMode(mode));
+    // A run with two Shard Groups has more rules, so its boundary is another file.
+    public void RequireMode(StressRunMode mode, int shardGroups = 1) => RequireMode(StressGeneratorOptions.FormatMode(mode), shardGroups);
 
-    private void RequireMode(string mode)
+    private void RequireMode(string mode, int groups)
     {
+        if (forShards && mode == ShardsScenario.Mode && shardGroups != groups)
+        {
+            throw new StressGeneratorOptionException(
+                $"The quality boundary is for a run with {shardGroups} Shard Group{(shardGroups == 1 ? string.Empty : "s")}, so it cannot judge one with {groups}.");
+        }
+
         if (forShards != (mode == ShardsScenario.Mode))
         {
             throw new StressGeneratorOptionException(
@@ -144,6 +159,27 @@ public sealed class StressQualityBoundary
         return Parse(text, path);
     }
 
+    // The file of a run with two Shard Groups holds only the rules that it adds and names the file
+    // beside it with the others, so every limit stays in one place.
+    private static StressQualityBoundary ParseWithGroups(JsonElement root, string source)
+    {
+        StrictJson.RequireOnly(root, source, "the file", "description", "mode", "extends", "rules");
+        var extended = StrictJson.RequireString(root, "extends", source, "the file");
+        if (Path.GetFileName(extended) != extended)
+        {
+            throw Invalid(source, "'extends' names a file of the same folder.");
+        }
+
+        var shared = Load(Path.Combine(Path.GetDirectoryName(source) ?? string.Empty, extended));
+        if (!shared.forShards || shared.shardGroups != 1)
+        {
+            throw Invalid(source, $"'{extended}' is not the boundary of {ShardsScenario.Mode} mode.");
+        }
+
+        var (rules, allowances) = ParseRules(root, source, ShardsGroupsQualityRules.KnownRules);
+        return new StressQualityBoundary([.. shared.Rules, .. rules], [.. shared.LogAllowances, .. allowances], true, 2);
+    }
+
     public static StressQualityBoundary Parse(string json, string source)
     {
         JsonDocument document;
@@ -160,12 +196,19 @@ public sealed class StressQualityBoundary
         {
             var root = document.RootElement;
             StrictJson.RequireObject(root, source, "the file");
-            StrictJson.RequireOnly(root, source, "the file", "description", "mode", "rules");
+            StrictJson.RequireOnly(root, source, "the file", "description", "mode", "extends", "rules");
             StrictJson.RequireString(root, "description", source, "the file");
             var forShards = root.TryGetProperty("mode", out _);
             if (forShards && StrictJson.RequireString(root, "mode", source, "the file") != ShardsScenario.Mode)
             {
                 throw Invalid(source, $"only {ShardsScenario.Mode} mode has a quality boundary of its own.");
+            }
+
+            if (root.TryGetProperty("extends", out _))
+            {
+                return forShards
+                    ? ParseWithGroups(root, source)
+                    : throw Invalid(source, $"only a boundary of {ShardsScenario.Mode} mode extends another.");
             }
 
             var knownRules = new Dictionary<string, (string Unit, StressRuleKind Kind)>(
@@ -174,66 +217,76 @@ public sealed class StressQualityBoundary
             {
                 [GameServiceStopLongest] = GameServiceStopRule
             };
-            if (!root.TryGetProperty("rules", out var rulesElement)
-                || rulesElement.ValueKind != JsonValueKind.Array)
-            {
-                throw Invalid(source, "'rules' must be an array.");
-            }
-
-            var rules = new List<StressQualityRule>();
-            var allowances = new List<StressLogAllowance>();
-            foreach (var element in rulesElement.EnumerateArray())
-            {
-                StrictJson.RequireObject(element, source, "a rule");
-                var name = StrictJson.RequireString(element, "rule", source, "a rule");
-                if (name == "service_log_errors")
-                {
-                    StrictJson.RequireOnly(element, source, "a rule", "rule", "limit", "unit", "description", "allow");
-                    allowances.AddRange(ParseAllowances(element, source));
-                }
-                else
-                {
-                    StrictJson.RequireOnly(element, source, "a rule", "rule", "limit", "unit", "description");
-                }
-
-                if (!knownRules.TryGetValue(name, out var known))
-                {
-                    throw Invalid(source, $"the rule '{name}' is unknown.");
-                }
-
-                if (rules.Any(rule => rule.Rule == name))
-                {
-                    throw Invalid(source, $"the rule '{name}' appears twice.");
-                }
-
-                if (!element.TryGetProperty("limit", out var limitElement)
-                    || limitElement.ValueKind != JsonValueKind.Number
-                    || !double.IsFinite(limitElement.GetDouble()))
-                {
-                    throw Invalid(source, $"the rule '{name}' needs a numeric limit.");
-                }
-
-                var unit = StrictJson.RequireString(element, "unit", source, $"the rule '{name}'");
-                if (!string.Equals(unit, known.Unit, StringComparison.Ordinal))
-                {
-                    throw Invalid(source, $"the rule '{name}' is measured in '{known.Unit}', not '{unit}'.");
-                }
-
-                rules.Add(new StressQualityRule(
-                    name,
-                    limitElement.GetDouble(),
-                    unit,
-                    StrictJson.RequireString(element, "description", source, $"the rule '{name}'")));
-            }
-
-            var missing = knownRules.Keys.Where(name => rules.All(rule => rule.Rule != name)).ToArray();
-            if (missing.Length > 0)
-            {
-                throw Invalid(source, $"the rules {string.Join(", ", missing)} are missing.");
-            }
-
-            return new StressQualityBoundary(rules, allowances, forShards);
+            var (rules, allowances) = ParseRules(root, source, knownRules);
+            return new StressQualityBoundary(rules, allowances, forShards, 1);
         }
+    }
+
+    // Every known rule exactly once, and nothing else.
+    private static (IReadOnlyList<StressQualityRule> Rules, IReadOnlyList<StressLogAllowance> Allowances) ParseRules(
+        JsonElement root,
+        string source,
+        IReadOnlyDictionary<string, (string Unit, StressRuleKind Kind)> knownRules)
+    {
+        if (!root.TryGetProperty("rules", out var rulesElement)
+            || rulesElement.ValueKind != JsonValueKind.Array)
+        {
+            throw Invalid(source, "'rules' must be an array.");
+        }
+
+        var rules = new List<StressQualityRule>();
+        var allowances = new List<StressLogAllowance>();
+        foreach (var element in rulesElement.EnumerateArray())
+        {
+            StrictJson.RequireObject(element, source, "a rule");
+            var name = StrictJson.RequireString(element, "rule", source, "a rule");
+            if (name == "service_log_errors")
+            {
+                StrictJson.RequireOnly(element, source, "a rule", "rule", "limit", "unit", "description", "allow");
+                allowances.AddRange(ParseAllowances(element, source));
+            }
+            else
+            {
+                StrictJson.RequireOnly(element, source, "a rule", "rule", "limit", "unit", "description");
+            }
+
+            if (!knownRules.TryGetValue(name, out var known))
+            {
+                throw Invalid(source, $"the rule '{name}' is unknown.");
+            }
+
+            if (rules.Any(rule => rule.Rule == name))
+            {
+                throw Invalid(source, $"the rule '{name}' appears twice.");
+            }
+
+            if (!element.TryGetProperty("limit", out var limitElement)
+                || limitElement.ValueKind != JsonValueKind.Number
+                || !double.IsFinite(limitElement.GetDouble()))
+            {
+                throw Invalid(source, $"the rule '{name}' needs a numeric limit.");
+            }
+
+            var unit = StrictJson.RequireString(element, "unit", source, $"the rule '{name}'");
+            if (!string.Equals(unit, known.Unit, StringComparison.Ordinal))
+            {
+                throw Invalid(source, $"the rule '{name}' is measured in '{known.Unit}', not '{unit}'.");
+            }
+
+            rules.Add(new StressQualityRule(
+                name,
+                limitElement.GetDouble(),
+                unit,
+                StrictJson.RequireString(element, "description", source, $"the rule '{name}'")));
+        }
+
+        var missing = knownRules.Keys.Where(name => rules.All(rule => rule.Rule != name)).ToArray();
+        if (missing.Length > 0)
+        {
+            throw Invalid(source, $"the rules {string.Join(", ", missing)} are missing.");
+        }
+
+        return (rules, allowances);
     }
 
     // The allow list of service_log_errors: every entry names the service, the level, the logger
@@ -288,7 +341,7 @@ public sealed class StressQualityBoundary
     public StressVerdict Evaluate(StressRunReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
-        RequireMode(report.Configuration.Mode);
+        RequireMode(report.Configuration.Mode, report.Shards?.ShardGroups ?? shardGroups);
         var entries = Rules
             .Where(rule => rule.Rule != GameServiceStopLongest || report.GameServiceStop is not null)
             .Select(rule => JudgeUnderNetwork(rule, Measure(rule.Rule, report), report.Network) with
@@ -340,7 +393,11 @@ public sealed class StressQualityBoundary
     {
         var kind = (rule.Rule == GameServiceStopLongest
             ? GameServiceStopRule
-            : KnownRules.TryGetValue(rule.Rule, out var known) ? known : ShardsQualityRules.KnownRules[rule.Rule]).Kind;
+            : KnownRules.TryGetValue(rule.Rule, out var known)
+                ? known
+                : ShardsQualityRules.KnownRules.TryGetValue(rule.Rule, out var shardsRule)
+                    ? shardsRule
+                    : ShardsGroupsQualityRules.KnownRules[rule.Rule]).Kind;
         var comparison = kind == StressRuleKind.Maximum ? "<=" : ">=";
         if (measurement.NotApplicable)
         {
@@ -368,6 +425,11 @@ public sealed class StressQualityBoundary
         if (ShardsQualityRules.Measure(rule, report.Shards) is { } shardsMeasurement)
         {
             return shardsMeasurement;
+        }
+
+        if (ShardsGroupsQualityRules.KnownRules.ContainsKey(rule))
+        {
+            return ShardsGroupsQualityRules.Measure(rule, report);
         }
 
         var worker = report.WorkerPerformance;
@@ -421,9 +483,9 @@ public sealed class StressQualityBoundary
                     : Measurement.Missing("no PostgreSQL samples."),
             "deadlocks" => !hasDatabase
                 ? Measurement.Skip("no PostgreSQL in worker-only mode")
-                : report.Postgres is { } deadlockSource
+                : report.Postgres is { } deadlockSource && report.Shards?.OtherDatabases.Contains(null) is not true
                     ? Measurement.Of(
-                        deadlockSource.DeadlocksOfBoth,
+                        deadlockSource.DeadlocksOfBoth + (report.Shards?.OtherDatabases.Sum(other => other!.Deadlocks) ?? 0),
                         report.PostgresLog is { } log
                             ? Invariant($"both statements of every deadlock and every lock wait longer than the deadlock timeout are in {log.Path}, which reports {log.DeadlockReports} deadlocks and {log.LockWaitReports} lock waits")
                             : null)
@@ -488,7 +550,7 @@ public sealed class StressQualityBoundary
             "item_invariant_violations" => !hasDatabase
                 ? Measurement.Skip("no durable items in worker-only mode")
                 : report.Postgres?.ItemInvariants is { } invariants
-                    ? MeasureItemInvariants(invariants)
+                    ? MeasureItemInvariants(invariants, report.Shards?.OtherDatabases ?? [])
                     : Measurement.Missing("the item invariants were not checked."),
             "generator_poll_lateness_p99_ms" => report.GeneratorTiming?.PollLateness is { } lateness
                 ? Measurement.Of(lateness.P99Ms, Invariant($"{lateness.Samples} poll rounds of the steady interval, worst {lateness.MaximumMs:0.0} ms"))
@@ -507,6 +569,19 @@ public sealed class StressQualityBoundary
                         : Measurement.Skip("the proxy's counts are read once it stopped, by StackStressGenerator judge, which tools/Test-Load.ps1 runs"),
             _ => throw new InvalidOperationException($"The rule '{rule}' has no measurement.")
         };
+    }
+
+    // Over the database of the first group and those of the others, each with its own note.
+    private static Measurement MeasureItemInvariants(StressItemInvariantSummary invariants, IReadOnlyList<StressPostgresSummary?> others)
+    {
+        var first = MeasureItemInvariants(invariants);
+        return others.Aggregate(first, (sum, other) =>
+        {
+            var next = other?.ItemInvariants is { } held
+                ? MeasureItemInvariants(held)
+                : Measurement.Missing("the item invariants were not checked.");
+            return new Measurement(sum.Value + next.Value, $"{sum.Note}; {other?.Database}: {next.Note}", false);
+        });
     }
 
     // The fixture quantities and every violation of GameService's economy audit. A violation fails
