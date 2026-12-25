@@ -61,8 +61,14 @@ groups:
         annotations:
           summary: No SimulationWorker has reported telemetry for two minutes.
 
+      # The workers of a group that is emptied to be removed are stopped on purpose.
       - alert: ShardOffline
-        expr: max by (mmorpg_shard_group_id, shard_id) (game_service_placement_shard_online) == 0
+        expr: |
+          max by (mmorpg_shard_group_id, shard_id) (game_service_placement_shard_online) == 0
+          unless on (mmorpg_shard_group_id)
+          max by (mmorpg_shard_group_id) (
+            label_replace(game_service_shard_groups_retiring == 1, "mmorpg_shard_group_id", "$1", "shard_group_id", "(.*)")
+          )
         for: 1m
         labels:
           severity: critical

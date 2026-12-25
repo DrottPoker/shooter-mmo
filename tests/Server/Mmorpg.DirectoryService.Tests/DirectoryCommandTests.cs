@@ -22,6 +22,9 @@ public sealed class DirectoryCommandTests
     [InlineData("close directory group-1")]
     [InlineData("holds")]
     [InlineData($"release-character {Character} {Source} checked")]
+    [InlineData("empty-group group-2 group-1 group-3")]
+    [InlineData("keep-group group-2")]
+    [InlineData("remove-group group-2")]
     [InlineData($"chat-mute {Character} 60 spam")]
     [InlineData($"chat-unmute {Character}")]
     public void ACommandIsKnownByItsFirstWord(string line)
@@ -68,6 +71,9 @@ public sealed class DirectoryCommandTests
     [InlineData($"release-character hero {Source} checked", "release-character <character-id> <source-id> <note>")]
     [InlineData($"release-character {Character} move checked", "release-character <character-id> <source-id> <note>")]
     [InlineData($"release-character {Character} {Source} checked twice", "release-character <character-id> <source-id> <note>")]
+    [InlineData("empty-group group-2", "empty-group <group-id> <target-group-id>...")]
+    [InlineData("keep-group", "keep-group <group-id>")]
+    [InlineData("remove-group group-1 group-2", "remove-group <group-id>")]
     [InlineData("audit", "opening-check [--audit]")]
     [InlineData("imprt --plan", "import [--plan | --keep-directory]")]
     public void AnyOtherLineIsRefusedWithItsUsage(string line, string usage)
@@ -177,6 +183,9 @@ public sealed class DirectoryCommandTests
             "opening-check --audit",
             "close directory",
             "holds",
+            "empty-group group-1 group-1",
+            "keep-group group-1",
+            "remove-group group-2",
             $"release-character {Character} {Source} checked",
             $"chat-mute {Character} 60 spam",
             $"chat-unmute {Character}"
@@ -285,6 +294,37 @@ public sealed class DirectoryCommandTests
 
         Assert.Equal((0, "", ""), (open.ExitCode, open.Error, await directory.DataSource.ReadTextAsync(closed)));
         Assert.Contains("The databases are open.", open.Output, StringComparison.Ordinal);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task AGroupIsEmptiedOnlyIntoGroupsOfTheSettings()
+    {
+        await using var group = await TestShardGroup.StartAsync();
+        await using var directory = await DirectoryTestService.CreateAsync(group.DirectorySettings);
+        const string retiring = "select count(*)::text from retiring_shard_groups;";
+
+        foreach (var line in new[] { "empty-group group-9 group-1", "empty-group group-1 group-9", "keep-group group-9" })
+        {
+            var refused = await directory.RunAsync(line.Split(' '));
+            Assert.Equal((1, ""), (refused.ExitCode, refused.Output));
+            Assert.Contains("The settings have no Shard Group 'group-9'.", refused.Error, StringComparison.Ordinal);
+        }
+
+        var itself = await directory.RunAsync("empty-group", "group-1", "group-1");
+        Assert.Equal((1, "0"), (itself.ExitCode, await directory.DataSource.ReadTextAsync(retiring)));
+        Assert.Contains("empty-group did nothing: ", itself.Error, StringComparison.Ordinal);
+        Assert.Equal(1, (await directory.RunAsync("keep-group", "group-1")).ExitCode);
+        Assert.Equal(1, (await directory.RunAsync("remove-group", "group-1")).ExitCode);
+
+        await directory.DataSource.ExecuteAsync(
+            """
+            insert into retiring_shard_groups (group_id, retiring_since)
+            values ('group-1', now()), ('group-9', now() - interval '30 days');
+            """);
+        Assert.Equal(0, (await directory.RunAsync("keep-group", "group-1")).ExitCode);
+        var removed = await directory.RunAsync("remove-group", "group-9");
+        Assert.Equal((0, "0"), (removed.ExitCode, await directory.DataSource.ReadTextAsync(retiring)));
+        Assert.Contains("has forgotten group-9", removed.Output, StringComparison.Ordinal);
     }
 
     [PostgresIntegrationFact]

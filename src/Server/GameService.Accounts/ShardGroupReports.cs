@@ -36,12 +36,13 @@ internal sealed class ShardGroupReports(NpgsqlDataSource dataSource, ShardGroups
     }
 
     // Every Shard once, in the order of the groups, from the group that FindGroupAsync finds for it.
-    // The address of a group is the directory's own setting, whatever the group says.
+    // Those of a group that is retiring are left out, so nobody begins to play there. The address of a
+    // group is the directory's own setting, whatever the group says.
     public async Task<IReadOnlyList<ShardResponse>> ListAsync(CancellationToken cancellationToken)
     {
         var reports = await ReadAsync(cancellationToken);
         return groups.All
-            .SelectMany(group => reports.TryGetValue(group.Id, out var report)
+            .SelectMany(group => reports.TryGetValue(group.Id, out var report) && !report.IsRetiring
                 ? report.Shards.Select(shard => (report.IsFresh ? shard : Offline(shard)) with
                 {
                     GameServiceAddress = group.PublicAddress
@@ -49,6 +50,18 @@ internal sealed class ShardGroupReports(NpgsqlDataSource dataSource, ShardGroups
                 : [])
             .DistinctBy(shard => shard.Id)
             .ToArray();
+    }
+
+    // The Shards that answer, also of a group that is retiring, because its players play on.
+    public async Task<string[]> ReadOnlineIdsAsync(CancellationToken cancellationToken)
+    {
+        var reports = await ReadAsync(cancellationToken);
+        return [.. groups.All
+            .SelectMany(group => reports.TryGetValue(group.Id, out var report) && report.IsFresh ? report.Shards : [])
+            .Where(shard => shard.IsOnline)
+            .Select(shard => shard.Id)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
     }
 
     // The only group is asked about every id, and says itself which ones it does not have. Of
@@ -76,8 +89,9 @@ internal sealed class ShardGroupReports(NpgsqlDataSource dataSource, ShardGroups
                 ? new ShardGroupState(
                     group.Id,
                     report.IsFresh,
+                    report.IsRetiring,
                     [.. report.Shards.Select(shard => shard.Id).Where(shardId => !taken.Add(shardId))])
-                : new ShardGroupState(group.Id, IsAnswering: false, []))
+                : new ShardGroupState(group.Id, IsAnswering: false, IsRetiring: false, []))
             .ToArray();
     }
 
@@ -92,8 +106,11 @@ internal sealed class ShardGroupReports(NpgsqlDataSource dataSource, ShardGroups
         var rows = await connection.QueryAsync<ReportRow>(new CommandDefinition(
             """
             select group_id as "GroupId", shards::text as "Shards",
-                   reported_at > clock_timestamp() - make_interval(secs => @FreshSeconds) as "IsFresh"
-            from shard_group_reports;
+                   reported_at > clock_timestamp() - make_interval(secs => @FreshSeconds) as "IsFresh",
+                   exists (
+                       select 1 from retiring_shard_groups retiring
+                       where retiring.group_id = report.group_id) as "IsRetiring"
+            from shard_group_reports report;
             """,
             new { FreshSeconds = FreshTime.TotalSeconds },
             cancellationToken: cancellationToken));
@@ -101,11 +118,12 @@ internal sealed class ShardGroupReports(NpgsqlDataSource dataSource, ShardGroups
             row => row.GroupId,
             row => new StoredReport(
                 JsonSerializer.Deserialize<ShardResponse[]>(row.Shards, JsonSerializerOptions.Web) ?? [],
-                row.IsFresh),
+                row.IsFresh,
+                row.IsRetiring),
             StringComparer.Ordinal);
     }
 
-    private sealed record ReportRow(string GroupId, string Shards, bool IsFresh);
+    private sealed record ReportRow(string GroupId, string Shards, bool IsFresh, bool IsRetiring);
 
-    private sealed record StoredReport(IReadOnlyList<ShardResponse> Shards, bool IsFresh);
+    private sealed record StoredReport(IReadOnlyList<ShardResponse> Shards, bool IsFresh, bool IsRetiring);
 }

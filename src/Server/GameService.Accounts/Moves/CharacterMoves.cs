@@ -105,12 +105,14 @@ internal sealed class CharacterMoves(
 
     // Brings a character to the group: its first move, a move from another group, or going on with
     // the move that is open. A character that lives there stays. A join names its play, and starts
-    // nothing once that play has ended, because then another join chose the Shard.
+    // nothing once that play has ended, because then another join chose the Shard. With onlyFrom a
+    // character that lives in another group than that one stays too.
     public async Task<MoveResult> BringAsync(
         Guid characterId,
         ShardGroup group,
         Guid? playId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? onlyFrom = null)
     {
         ArgumentNullException.ThrowIfNull(group);
         for (var round = 0; round < MaximumRounds; round++)
@@ -126,7 +128,8 @@ internal sealed class CharacterMoves(
                 }
 
                 if (home is not { IsWanted: true }
-                    || string.Equals(home.GroupId, group.Id, StringComparison.Ordinal))
+                    || string.Equals(home.GroupId, group.Id, StringComparison.Ordinal)
+                    || (onlyFrom is not null && !string.Equals(home.GroupId, onlyFrom, StringComparison.Ordinal)))
                 {
                     return MoveResult.Settled;
                 }

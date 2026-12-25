@@ -787,6 +787,63 @@ both into empty databases, drop `shooter_directory`, and start the old release. 
 played since step 3 is lost, so decide in step 8 and 10, before the players are back. Until step 6
 nothing of the game has changed, and the old release can simply start again.
 
+### Add A Shard Group
+
+A second group opens for players only when every database of the game has a second copy, as
+[Managed Databases](SCALING_DESIGN.md#managed-databases) says. The players in the first group
+play on during all of it, and no client changes: the client reads the Shards and the address
+of their group from the directory.
+
+1. Choose the settings of its GameService: the new id in `Directory:ShardGroupId`, a secret of
+   its own in `Directory:Secret`, and Shard ids that no other group has.
+2. Create an empty database for the group and run `migrate` of GameService with those settings.
+   The database [belongs to that group](GAME_SERVICE_MODULES.md#the-group-of-a-database) from
+   then on.
+3. Add the group to the settings of every DirectoryService process:
+   `ShardGroups:<groupId>:ServiceAddresses`, `ShardGroups:<groupId>:PublicAddress` and
+   `ServiceAuthentication:ShardGroups:<groupId>`. Restart them [one at a
+   time](#replace-one-process-at-a-time). Until the group answers it has no Shards in the list
+   and the alert `ShardGroupDown` fires.
+4. Send the path or the address of the group to its GameService in the proxy.
+5. Start GameService of the group, and then its workers. The Shards come online in the list
+   within seconds, and players can choose them.
+
+The group must run the same release of [the calls](#the-calls-between-directoryservice-and-gameservice)
+as DirectoryService. A character that the group cannot take, because its release lacks something
+that the character has, stays where it is, and the player reads that the Shard is not updated.
+
+### Remove A Shard Group
+
+[Removing A Shard Group](GAME_SERVICE_MODULES.md#removing-a-shard-group) says what each command
+does. The commands here are those of a stack with `$compose` from [The Production-Like
+Stack](#the-production-like-stack).
+
+1. Tell the players of the group, and empty it into one or more others. The command prints what
+   is left. Run it again until it prints that the group is empty and exits with 0.
+
+   ```powershell
+   docker @compose run --rm directory-migrate empty-group group-2 group-1
+   ```
+
+2. When only characters in play are left, stop the workers of the group. They write their last
+   checkpoint and end the sessions, and the players join a Shard of another group. Run the
+   command once more after a minute. From step 1 on no alert says that a Shard of the group is
+   offline, so watch the group yourself while it has players.
+3. Leave GameService and the database of the group running for as long as `Retention:ItemHistory`
+   keeps the moves. They hold what brings a character back if the database that took it is
+   restored.
+4. Stop GameService of the group. Take the group out of the settings of every DirectoryService
+   process and restart them one at a time. After a minute, let the directory forget it. The
+   command refuses and says why while something still needs the group. When characters or plays
+   are left, put the settings back and start its GameService again.
+
+   ```powershell
+   docker @compose run --rm directory-migrate remove-group group-2
+   ```
+
+5. Take its path out of the proxy, and delete its database once its last backup is stored. Keep
+   that backup for as long as any other backup of the game from before the removal.
+
 ### Asset Releases
 
 Use the Windows x64 Unity project that matches the target player's Unity

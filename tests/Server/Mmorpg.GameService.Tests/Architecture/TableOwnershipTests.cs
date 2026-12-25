@@ -22,6 +22,7 @@ public sealed partial class TableOwnershipTests
             ["account_notes"] = GameServiceSourceMap.Accounts,
             ["account_plays"] = GameServiceSourceMap.Accounts,
             ["directory_imports"] = GameServiceSourceMap.DirectoryHost,
+            ["retiring_shard_groups"] = GameServiceSourceMap.Accounts,
             ["shard_group_contacts"] = GameServiceSourceMap.Accounts,
             ["shard_group_reports"] = GameServiceSourceMap.Accounts,
             ["social_tickets"] = GameServiceSourceMap.Accounts,

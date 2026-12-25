@@ -8,6 +8,7 @@ internal static class AccountsSchemaMigrations
 {
     public static IReadOnlyList<DatabaseMigration> All { get; } =
     [
-        new(DirectoryBaselineMigration.Id, DirectoryBaselineMigration.Sql)
+        new(DirectoryBaselineMigration.Id, DirectoryBaselineMigration.Sql),
+        new(RetiringShardGroupsMigration.Id, RetiringShardGroupsMigration.Sql)
     ];
 }

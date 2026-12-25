@@ -68,6 +68,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<IDirectoryShards>(provider => provider.GetRequiredService<ShardGroupReports>());
         services.AddScoped<IAccountLogins, AccountLogins>();
         services.AddSingleton<CharacterMoves>();
+        services.AddSingleton<ShardGroupEmptying>();
         services.AddSingleton<CharacterPreviews>();
         services.AddSingleton<AccountPlays>();
         services.AddSingleton<ClosedDatabases>();

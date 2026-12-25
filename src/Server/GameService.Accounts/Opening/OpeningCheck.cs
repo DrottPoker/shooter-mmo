@@ -123,6 +123,8 @@ internal sealed class OpeningCheck(
         return run.Problems;
     }
 
+    // A group that was emptied and removed is still known to a directory from before the removal. No
+    // character lives or plays there then, so there is nothing to ask it.
     private async Task<IReadOnlyList<string>> FindUnknownGroupsAsync(CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -138,7 +140,8 @@ internal sealed class OpeningCheck(
             union
             select group_id from account_plays where ended_at is null
             union
-            select group_id from shard_group_contacts;
+            select group_id from shard_group_contacts
+            where group_id not in (select group_id from retiring_shard_groups);
             """,
             new { ClosedDatabases.Directory },
             cancellationToken: cancellationToken));

@@ -20,6 +20,12 @@ internal abstract record DirectoryCommand(string Verb)
     public sealed record ReleaseCharacter(Guid CharacterId, Guid SourceId, string Note)
         : DirectoryCommand("release-character");
 
+    public sealed record EmptyGroup(string GroupId, IReadOnlyList<string> Targets) : DirectoryCommand("empty-group");
+
+    public sealed record KeepGroup(string GroupId) : DirectoryCommand("keep-group");
+
+    public sealed record RemoveGroup(string GroupId) : DirectoryCommand("remove-group");
+
     // ChatCommandLine reads the arguments itself.
     public sealed record Chat(IReadOnlyList<string> Arguments) : DirectoryCommand(Arguments[0]);
 }

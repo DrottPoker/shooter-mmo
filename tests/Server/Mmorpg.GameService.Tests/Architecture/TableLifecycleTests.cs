@@ -68,6 +68,7 @@ public sealed class TableLifecycleTests
             ["account_plays"] = TrimmedBy("account_plays"),
             ["directory_imports"] = new(TableClass.Reference, Reason: "One row, for the game that the directory took in."),
             ["shard_group_identity"] = new(TableClass.Reference, Reason: "One row, for the group of the database."),
+            ["retiring_shard_groups"] = new(TableClass.Reference, Reason: "One row per Shard Group that is emptied."),
             ["shard_group_contacts"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["shard_group_reports"] = new(TableClass.Reference, Reason: "One row per Shard Group."),
             ["characters"] = CharacterTable,

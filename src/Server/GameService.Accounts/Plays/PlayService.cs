@@ -27,9 +27,9 @@ internal sealed class PlayService(
     private const int MaximumRounds = 5;
 
     // Opens a play when the login is active, the character is the account's, and no play is in the
-    // way. The account's lock comes in the statement before. A report of a group takes no such
-    // lock, so its insert can still come first.
-    private const string OpenSql = """
+    // way. None opens in a group that is retiring. The account's lock comes in the statement before. A
+    // report of a group takes no such lock, so its insert can still come first.
+    private const string OpenSql = $"""
         insert into account_plays (id, account_id, character_id, account_session_id, group_id, shard_id, attempt)
         select @PlayId, character.account_id, character.id, account_session.id, @GroupId, @ShardId, 1
         from account_characters character
@@ -47,6 +47,7 @@ internal sealed class PlayService(
               where play.account_id = @AccountId
                 and play.ended_at is null
                 and (play.left_behind_at is null or play.character_id = @CharacterId))
+          and not {ShardGroupEmptying.IsRetiringSql}
         on conflict do nothing;
         """;
 
@@ -65,6 +66,7 @@ internal sealed class PlayService(
                        select 1 from character_moves move
                        where move.character_id = character.id and move.ended_at is null) as "MayHaveToMove",
                {CharacterHolds.IsHeldSql("character.id")} as "IsHeld",
+               {ShardGroupEmptying.IsRetiringSql} as "IsRetiring",
                array(select name from closed_databases) as "ClosedDatabases"
         from {AccountFactsSql.From}
         left join account_sessions account_session
@@ -97,7 +99,7 @@ internal sealed class PlayService(
         var normalizedShardId = shardId.Trim();
         if (await shards.FindGroupAsync(normalizedShardId, cancellationToken) is not { } group)
         {
-            return ServiceResult<JoinShardResponse>.NotFound("shard_not_found", "Shard was not found.");
+            return ShardNotFound();
         }
 
         for (var round = 0; round < MaximumRounds; round++)
@@ -284,6 +286,14 @@ internal sealed class PlayService(
             candidate.CharacterId == play.CharacterId && candidate.ShardId == shardId && candidate.GroupId == group.Id);
         var other = open.Value.FirstOrDefault(candidate =>
             candidate != own && (!candidate.LeftBehind || candidate.CharacterId == play.CharacterId));
+
+        // Who plays in a group that is retiring may come back to it. Nobody else begins there, and no
+        // play elsewhere ends for it.
+        if (own is null && admitted.IsRetiring)
+        {
+            return JoinStep.Refuse(ShardNotFound());
+        }
+
         if (other is not null)
         {
             return JoinStep.Clear(other);
@@ -390,6 +400,11 @@ internal sealed class PlayService(
         return ServiceResult<JoinShardResponse>.NotFound("character_not_found", "Character was not found.");
     }
 
+    private static ServiceResult<JoinShardResponse> ShardNotFound()
+    {
+        return ServiceResult<JoinShardResponse>.NotFound("shard_not_found", "Shard was not found.");
+    }
+
     // Another join of the account ended the play that this one had just opened. That one goes on, so
     // this one must not: two joins at once would end each other's plays until both gave up.
     private static ServiceResult<JoinShardResponse> Overtaken()
@@ -438,6 +453,8 @@ internal sealed class PlayService(
         public bool? LoginLasts { get; init; }
 
         public bool LoginRevoked { get; init; }
+
+        public bool IsRetiring { get; init; }
 
         public string? RevocationReason { get; init; }
 

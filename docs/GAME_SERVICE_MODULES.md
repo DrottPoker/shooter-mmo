@@ -245,7 +245,7 @@ only its own processes use.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `retiring_shard_groups`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
 | Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/character-appearance`, `/api/shards`, `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*`, `/internal/directory/*` | Every other route, also the content, and `/internal/group/*` |
 | Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
 
@@ -386,6 +386,8 @@ nothing when many players read it.
   groups report belongs to the first one, by the id of the group. That is a mistake in
   the settings: DirectoryService logs it once as an error, and the alert `ShardInTwoGroups`
   fires.
+- **A group that is [emptied](#removing-a-shard-group) is not in the list**, so nobody
+  chooses it.
 - **The lease says when a silent group has lost its player**, as
   [Plays](#plays) describes. A group that never reported one keeps its players.
 
@@ -983,6 +985,41 @@ with a record of the reason.
 A call between the sides ends within its time limit, and a restore takes longer, so no
 call from before the restore arrives after it.
 
+### Removing A Shard Group
+
+A group leaves the game in three steps, each a command of the
+[DirectoryService](#the-directory-service). The commands and their order in a running game
+are in [Remove A Shard Group](DEPLOYMENT.md#remove-a-shard-group).
+
+1. **`empty-group <group-id> <target-group-id>...`** writes the group into
+   `retiring_shard_groups`. From then on its Shards are not in the Shard list, and a join
+   there is refused as `shard_not_found`, before anything else happens to the account. Who
+   plays there plays on, also after a lost connection. Then it moves every character that is
+   out of play with an ordinary [move](#moves), eight at a time and each to the next of the
+   targets. When a target refuses a character, for example because its release lacks one of
+   the items, the next target is asked. When a group stops answering, the run stops.
+2. The command prints what is left: characters in play, held or refused, moves under way
+   and packages that are not confirmed. It exits with 0 only when nothing is, and can run
+   again at any time, also after it was cut off. `keep-group <group-id>` takes the group
+   back into the list, and the characters that moved stay where they are.
+3. **`remove-group <group-id>`** makes the directory forget the group. It refuses while the
+   settings still name the group, while the group spoke to a DirectoryService within the last
+   minute, while a character lives or plays there, also one that no account has and that
+   `holds` lists, while a database is closed, and **until `Retention:ItemHistory` has passed**
+   since the group began to retire, since its last move, and since the last opening check that
+   opened a database. Until then the group's packages are what
+   [the opening check](#the-opening-check) needs when the database that took the characters
+   goes back to a backup, and a directory that went back may have forgotten the moves
+   themselves. So GameService and the database of an emptied group stay up that long, without
+   workers.
+
+A backup of the directory from before step 1 does not know that the group is retiring. After
+its restore and the opening check, run `empty-group` again. A backup from after the group was
+emptied opens without the group, also when the group is gone: the check asks nothing of a
+retiring group where no character lives or plays.
+`ShardGroupEmptyingIntegrationTests` covers the steps with lost calls, a refusal and a player
+who stays.
+
 ### Transactions And The Other Side
 
 No contract method takes a transaction of the other side, which two databases
@@ -1064,7 +1101,9 @@ the Accounts module and those of the host. `202612260900_directory_baseline` mak
 directory's 14 tables as GameService's history left them, down to the name of each
 constraint, so the import can take the rows over. `202612260910_directory_imports` and
 `202612260920_directory_import_contents` belong to the host and say which game the
-directory took in and what came. `DirectorySchemaTests` pins the ids and the SQL, and a
+directory took in and what came. `202612261010_retiring_shard_groups` belongs to the
+Accounts module and adds the groups that are
+[emptied](#removing-a-shard-group). `DirectorySchemaTests` pins the ids and the SQL, and a
 new migration follows the rules of [Migrations](#migrations).
 
 **Commands.** They run instead of the web host, with settings from `.env`, the
@@ -1084,6 +1123,9 @@ but `migrate` refuses a database that is not current.
 | `opening-check --audit` | Prints what the check would find and changes nothing | 0 without findings, else 1 |
 | `holds` | Prints every unreleased hold on a line, separated by tabs: character id, name, reason, source id, details | 0 |
 | `release-character <character-id> <source-id> <note>` | Releases one hold | 1 when there is no such hold |
+| `empty-group <group-id> <target-group-id>...` | Closes a group for new plays and [moves its characters](#removing-a-shard-group) | 0 when the group is empty, 1 while something is left, or when it did nothing |
+| `keep-group <group-id>` | Takes a group that is emptied back into the Shard list | 1 when it was not being emptied |
+| `remove-group <group-id>` | Makes the directory forget an emptied group that the settings no longer name | 1 while something needs the group |
 | `chat-mute <account-id> <minutes> <reason_code>`, `chat-unmute <account-id>` | Mutes an account in chat, and ends a mute, as [Shard Chat](SERVICE_FEATURES.md#shard-chat) describes | 1 when nothing was changed |
 
 ### The Import Of A Game
@@ -1181,7 +1223,7 @@ brought over by hand or given up on purpose.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `retiring_shard_groups`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
 | Placement | `world_definitions`, `shard_group_identity`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session` |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |

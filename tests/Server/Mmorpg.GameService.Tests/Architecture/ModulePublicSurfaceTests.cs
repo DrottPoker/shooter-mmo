@@ -16,6 +16,7 @@ public sealed class ModulePublicSurfaceTests
                 "Mmorpg.GameService.Accounts.AccountsModuleOptions",
                 "Mmorpg.GameService.Accounts.ChatCommandLine",
                 "Mmorpg.GameService.Accounts.DirectoryOperations",
+                "Mmorpg.GameService.Accounts.EmptyingReport",
                 "Mmorpg.GameService.Accounts.HeldCharacter",
                 "Mmorpg.GameService.Accounts.PasswordHashing.PasswordHashingOptions",
                 "Mmorpg.GameService.Accounts.Redis.RedisAccelerationOptions"
