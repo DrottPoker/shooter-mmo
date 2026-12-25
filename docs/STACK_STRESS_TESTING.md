@@ -408,7 +408,7 @@ groups and both databases, and adds these. One that could not be evaluated fails
 
 | Rule | Limit | Why |
 | --- | --- | --- |
-| `group_move_p99_ms` | p99 <= 2,000 ms over the moves due in the steady interval; not applicable without moves | A player who changes Shard waits this long at a loading screen. Fewer than 100 moves give no p99 worth the name, and the note of the rule says so, except in `groups-smoke` |
+| `group_move_p99_ms` | p99 <= 2,000 ms over the moves due in the steady interval; not applicable without moves and in `groups-smoke`, whose p99 would be its one slowest move | A player who changes Shard waits this long at a loading screen. Fewer than 100 moves give no p99 worth the name, and the note of the rule says so |
 | `unfinished_character_moves` | 0 | A move that is still open, or that its source has not confirmed, a minute after everybody left will not end by itself |
 | `misplaced_characters` | 0 | Every character lives in exactly one group, the one that the directory names |
 | `group_item_difference` | 0 | Both databases together hold the kits and the loot that the players were given, and no item id twice |
@@ -3071,17 +3071,39 @@ another one.
 ## One And Two Shard Groups
 
 What a second [Shard Group](#two-shard-groups) costs, and what a move takes under
-load. Not measured yet: the tables wait for runs on a quiet computer.
+load, on 2026-12-25 on the developer computer with 24 logical processors and
+32 GB. Both runs passed every rule.
 
 | Scenario | Group | Calls per second | Item move p50 | p95 | p99 | GameService per 1,000 calls | PostgreSQL per 1,000 calls | WAL per call |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `groups-1` | `group-1` | | | | | | | |
-| `groups-2` | `group-1` | | | | | | | |
-| `groups-2` | `group-2` | | | | | | | |
+| `groups-1` | `group-1` | 234 | 7.7 ms | 10.3 ms | 14.3 ms | 1.81 s | 3.24 s | 6,799 B |
+| `groups-2` | `group-1` | 242 | 12.7 ms | 55.3 ms | 110.6 ms | 2.63 s | 6.98 s | 6,908 B |
+| `groups-2` | `group-2` | 245 | 12.8 ms | 55.5 ms | 110.1 ms | 2.63 s | 6.73 s | 6,813 B |
 
 | Scenario | Moves | `group_move` p50 | p95 | p99 | `move_join_ticket` p99 | DirectoryService in the steady interval | Other programs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `groups-2` | | | | | | | |
+| `groups-1` | none | | | | | 0.83 s | 2.7 processors |
+| `groups-2` | 399, of them 242 in the steady interval | 182 ms | 427 ms | 625 ms | 520 ms | 4.33 s | 2.2 processors |
+
+- **Two groups did 2.08 times the calls of one**, each group its full load, and no
+  call failed. After 399 moves all 8,000 characters lived in the one group that
+  the directory names, both databases together held exactly the items and the gold
+  that the players were given, and the economy audits and the opening check found
+  nothing.
+- **One computer is what makes a call dearer.** A call writes the same WAL with
+  two groups as with one, so the work is the same, but it takes about twice the
+  processor time in PostgreSQL and 1.45 times in GameService. The whole computer
+  was 93 to 100 percent busy with two groups, with both groups, DirectoryService,
+  the generator and Docker on it. `groups-2` without its moves cost as much, 7.1
+  and 6.7 s, in a run that other programs disturbed, so the moves are not what
+  costs. Whether a call costs the same when each group has machines of its own is
+  for the test on [rented servers](SCALING_DESIGN.md#delivery-steps).
+- **An overloaded computer loses nothing.** In a run of `groups-2` where other
+  programs took 6 processors and nearly all memory, 287 of 430 moves failed and
+  item moves timed out. The run failed, as it should. Every character still lived
+  in the right group, no move stayed open, the gold was exact and the audits and
+  the opening check found nothing. Its items could not be compared with what was
+  given, because the outcome of loot grants that timed out is unknown.
 
 ## What Limits The Next Tier
 

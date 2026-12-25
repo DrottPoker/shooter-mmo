@@ -72,13 +72,19 @@ public static class ShardsGroupsQualityRules
             return StressQualityBoundary.Measurement.Missing("no move was due in the steady interval.");
         }
 
-        var few = moves.SteadyCalls < EnoughMoves && !shards.IsSmoke
-            ? string.Create(CultureInfo.InvariantCulture, $"; fewer than {EnoughMoves} moves, so the p99 is only one of the slowest few")
-            : string.Empty;
+        var measured = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{moves.SteadyCalls} moves due in the steady interval, p50 {latency.P50Ms:0.0} ms, p95 {latency.P95Ms:0.0} ms, worst {latency.MaximumMs:0.0} ms");
+        if (shards.IsSmoke)
+        {
+            // Its p99 is its slowest move, which one hiccup of the computer decides.
+            return StressQualityBoundary.Measurement.Skip($"the smoke proves that moves work, not how fast they are; {measured}");
+        }
+
         return StressQualityBoundary.Measurement.Of(
             latency.P99Ms,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"{moves.SteadyCalls} moves due in the steady interval, p50 {latency.P50Ms:0.0} ms, p95 {latency.P95Ms:0.0} ms, worst {latency.MaximumMs:0.0} ms{few}"));
+            moves.SteadyCalls < EnoughMoves
+                ? string.Create(CultureInfo.InvariantCulture, $"{measured}; fewer than {EnoughMoves} moves, so the p99 is only one of the slowest few")
+                : measured);
     }
 }

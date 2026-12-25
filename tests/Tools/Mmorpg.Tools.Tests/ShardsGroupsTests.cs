@@ -379,9 +379,14 @@ public sealed class ShardsGroupsTests : IDisposable
 
         Assert.Contains("fewer than 100", Move(few).Note, StringComparison.Ordinal);
         Assert.DoesNotContain("fewer than", Move(Shards(Check())).Note, StringComparison.Ordinal);
-        Assert.DoesNotContain("fewer than", Move(few with { IsSmoke = true }).Note, StringComparison.Ordinal);
         Assert.Contains("Not applicable", Move(none).Note, StringComparison.Ordinal);
         Assert.False(Move(Shards(Check(), moves: 100, p99: 2001)).Passed);
+
+        // The smoke has too few moves for a p99, so a slow one does not fail it, and the note keeps the numbers.
+        var smoke = Move(Shards(Check(), moves: 80, p99: 2001) with { IsSmoke = true });
+        Assert.True(smoke.Passed);
+        Assert.Contains("Not applicable", smoke.Note, StringComparison.Ordinal);
+        Assert.Contains("80 moves", smoke.Note, StringComparison.Ordinal);
 
         static StressVerdictEntry Move(ShardsRunSummary shards) =>
             Boundary().Evaluate(Report(shards)).Rules.Single(rule => rule.Rule == ShardsGroupsQualityRules.GroupMove);
