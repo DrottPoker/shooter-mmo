@@ -126,6 +126,54 @@ hub lock on a single friend's change. Presence p95 ranged from 428 to
 p95 overlapped across runs (50 to 57 ms before, 51 to 56 ms after).
 Heartbeat throughput remained close to the pace of the scheduled batches.
 
+### One And Several SocialService Processes
+
+`tools/Measure-SocialInstances.ps1` measures real SocialService processes, one
+run with each number in `-Instances`. Every process has `-Processors`
+processors of its own (default 2), so what two carry beside one shows on one
+computer. The clients and a simulated DirectoryService run in the test process,
+and the clients are spread at random over the instances, so with two half of
+all friends are on the other one. There is no proxy, TLS or gameplay. The run
+needs Docker and 8 GB of free memory, and says what other programs use before
+it starts. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
+
+| Phase | What it measures |
+| --- | --- |
+| `connect` | Connections from the ticket to the snapshot with every friend, 64 at a time |
+| `presence` | `-Concurrency` players (default 1000) turn away and back as fast as all their friends see it |
+| `mail` | As many write to a friend as fast as the receipt returns: send, inbox, delivery and receipt |
+| `normal presence`, `normal mail` | Every player changes presence every 2 minutes and writes a message every minute, both phases with both kinds |
+
+The rates of the normal phases are an assumption, since the game has no real
+players to count yet. `artifacts/social/<timestamp>-instances` holds the results
+and what else ran. A lost, doubled or unanswered message, a missing presence or
+a dropped connection fails the run.
+
+One process with 2 processors and players with 20 friends, on the computer of
+the [measurements above](#socialservice-measurements), while other programs used
+2 to 3 of its 24 processors:
+
+| | 10,000 players, statements planned each time | 10,000 players, prepared statements | 30,000 players, statements planned each time |
+| --- | ---: | ---: | ---: |
+| Connections per second | 1,633 | 1,953 | 1,736 |
+| Presence changes per second | 19,638 | 22,255 | 11,046 |
+| Messages per second | 1,172 | 1,583 | 1,213 |
+| Processors of PostgreSQL during `mail` | 8.0 | 5.5 | 8.6 |
+| Normal use: processors of SocialService | 0.2 | 0.2 | 0.4 |
+| Normal use: processors of PostgreSQL | 0.8 | 0.6 | 2.4 |
+| Memory of SocialService | 0.9 GB | 0.8 GB | 1.3 GB |
+
+- Presence is limited by SocialService, which works through one lock on about
+  one processor. More instances raise it.
+- Private messages are limited by the database. Two thirds of its work was
+  planning the same statements again, so SocialService prepares them. More
+  instances do not raise it.
+- By this measure 100,000 players need about 1.3 processors and 4 GB in
+  SocialService. That is one instance without a margin, so plan for **three
+  instances of 50,000**, of which one can stop. 1,000,000 players need about 20,
+  and by then the database is the limit. These are calculations and not
+  measurements of that many players.
+
 ## Private Message Workload
 
 The separate SocialService integration fixture exercises one hub, the

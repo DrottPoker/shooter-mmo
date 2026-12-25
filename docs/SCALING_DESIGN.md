@@ -375,8 +375,8 @@ decide how many players a group can hold.
   a row, so a join whose answer is on its way is left alone.
 - **Social session check.** SocialService hears about changes instead of
   asking for every connection every 15 seconds. It asks every 2 seconds, in one
-  request, for the changes that it has not confirmed. Several instances, in
-  step 7, need notes of their own each.
+  request, for the changes that it has not confirmed. Several instances pass
+  them on [between themselves](SOCIAL_SYSTEM_DESIGN.md#the-change-feed-with-several-instances).
 - **Checkpoints** stay. They are saved in batches of up to 500 players, and they
   bound what a crash can cost.
 
@@ -554,11 +554,12 @@ guilds, trading and mail from depending on one database.
 
 ## SocialService
 
-SocialService must run as several instances before it can hold 1,000,000
-connections. Accounts are divided over the instances, and a message to an
-account on another instance travels between them. That needs a design of its
-own in [Social System Design](SOCIAL_SYSTEM_DESIGN.md#socialservice). It does
-not depend on the Shard Groups and can wait until after them.
+One instance would hold about 100,000 connections without a margin, as the
+[measurement](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes)
+shows, and when it stops, everyone loses friends and messages. So SocialService
+will run as several instances that share its database, as [Several
+Instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) describes. It does not
+depend on the Shard Groups.
 
 ## Alternatives
 

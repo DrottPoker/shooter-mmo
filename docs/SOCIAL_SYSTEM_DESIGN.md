@@ -517,6 +517,167 @@ None of this extends the
 [account session](SERVICE_FEATURES.md#account-session-lifetime).
 DirectoryService needs no address for SocialService.
 
+### Several Instances
+
+**Decided**, not implemented yet. SocialService runs as one or more instances,
+and a player notices no difference. One instance is the default.
+
+#### How Accounts Are Divided
+
+Any instance takes any account, and an account belongs to the instance that it
+is connected to. The proxy sends a new connection to the ready instance with
+the fewest. A client whose connection breaks asks for a new ticket and connects
+again, as today, and may reach another instance.
+
+The instances meet only in SocialService's own database. They have no
+addresses of each other and no connection between them, so two instances that
+both work cannot lose each other. An instance that reaches its database and
+DirectoryService does everything that a single one does.
+
+| Table | Holds |
+| --- | --- |
+| `instances` | The running instances, a counter that each one raises every 2 seconds, and whether it hears from DirectoryService |
+| `connections` | One row per connected account: its instance, a connection id, the account session, the ticket generation, the client's version, whether it is away, and the place that DirectoryService last answered |
+| `notes` | What an instance has to look at: the kind of change and the accounts |
+| `shard_offers` | The Shard invitations of the last 60 seconds, open and closed |
+
+#### Notes Between Instances
+
+A note says that something changed and never what. The instance that reads it
+looks up what is true now. A repeated, late or reordered note is therefore
+harmless, and a note cannot reveal anything: the lookup returns an invisible
+account as offline. Notes go only to other instances, so a single one writes
+none. Each instance reads its notes about ten times per second and deletes
+exactly those that it handled.
+
+| Kind | Written when | Goes to | The reader |
+| --- | --- | --- | --- |
+| Presence | Accounts connected, left, moved, turned away, or changed visibility | Every other instance, one note for all accounts of the last 100 ms | Looks up the accounts that a friend here watches, and closes a connection here that is no longer its account's current one |
+| Contacts | A request, friendship or block changed, or a block filter was confirmed | The instance of each account | Loads the account's contacts again |
+| Inbox, Receipts | A private message or a receipt was stored | The instance of the account | Tells the client to ask again |
+| Check | DirectoryService named a change of the account | The instance of the account | Checks the session, as [below](#the-change-feed-with-several-instances) |
+| Offer | A Shard invitation was made | The instance of the recipient | Loads that invitation |
+
+A kind that an instance does not know, from a newer release beside it, counts as
+every kind for its accounts.
+
+A note must not miss an account that connects at the same moment:
+
+1. **Everything but presence locks its accounts.** The transaction locks their
+   `preferences` rows in account id order, in a statement of its own, and then
+   checks, changes and writes the notes. Connecting takes the same lock. So a
+   message is stored either before the recipient connects, whose inbox then has
+   it, or after, and then the note finds the connection.
+2. **Presence is saved first and told second.** The new presence is committed,
+   and only then the note is written to every instance. A new connection is
+   registered first and reads the presence of its friends second. One of the
+   two always sees the other.
+
+Every transaction of a player's command also checks, after its lock, that
+`connections` still names the connection that sent it. A replaced connection
+that wakes up late can change nothing. `preferences` is always locked before
+`connections`, and that before anything else. No database lock is held while
+SocialService waits for DirectoryService. What was checked before such a wait is
+checked again in the transaction after it.
+
+#### Presence Across Instances
+
+Friends on the same instance see a change at once. For the others an instance
+saves its changed accounts about ten times per second, at most 1,000 in one
+statement, so a change reaches them within about a quarter of a second.
+
+- A new connection is known in memory first and sends nothing. Then it is
+  registered in the database, loads its contacts and reads their presence, and
+  only then its client gets the snapshot. A note that arrives in between starts
+  the loading over.
+- One reader per instance looks up remote presence, so an older answer never
+  overwrites a newer one. A connection here counts before a remote one. When it
+  ends, the reader looks the account up again.
+- The reader looks for new Contacts notes after it has read presence and before
+  it shows any. Nothing that a player does after a block reaches the blocked
+  friend. The friend's list loses the row within about a quarter of a second.
+- What concerns many players at once is not written per player. A Shard that
+  stops answering is known to every instance from DirectoryService, and an
+  instance that hears nothing says so in its own row.
+- Once a minute, spread out, each instance compares its connections with their
+  rows and looks up its remote friends again. A hint that was lost in a crash
+  heals within a minute.
+
+#### One Connection Per Account
+
+`connections` has the account as its key. Connecting replaces the row only when
+the ticket generation is newer. The older connection closes when its instance
+reads the Presence note, and its late end finds a row with another connection id
+and changes nothing. A client may send the same private message again on its
+new connection while the old one still handles it. The send id is looked up
+again under the lock, so the message is stored once and both get that answer.
+
+#### The Change Feed With Several Instances
+
+Every instance asks DirectoryService every 2 seconds for
+[changes](#keeping-up-with-directoryservice). The contract with DirectoryService
+stays as it is, and no instance is a leader. The instance looks up every named account in
+`connections` first, and confirms nothing while it cannot.
+
+- A change of an account that is connected here is checked and then confirmed.
+- A change of an account on another instance is confirmed once a Check note to
+  that instance is stored. The reader ignores the revision that it handled last,
+  since it usually hears of the change itself too.
+- A change of an account without a connection is confirmed at once. A new
+  connection makes a check of its own after it is registered.
+
+So an instance that hangs, or that has lost only DirectoryService, cannot fill
+the answers of the others with changes that nobody confirms. An answer vouches
+for the connections of an instance only after a read of its Check notes that
+began after the answer: another instance may have confirmed a change that now
+waits as a note. That read and the counter have database connections of their
+own, so presence cannot delay them.
+
+#### When An Instance Or A Line Fails
+
+| What happens | Effect |
+| --- | --- |
+| An instance stops for a release | It reports `stopping`, waits until the proxy has seen it, and closes its connections spread over a few seconds. The clients reconnect to the others |
+| An instance crashes | Its clients reconnect to the others within seconds. An instance that has itself seen the counter stand still for 15 seconds marks it as dead, removes its connections and tells the others |
+| An instance hangs and returns | It finds its row dead, missing or changed, closes every connection and starts over under a new id |
+| An instance loses the database | It is not ready, so the proxy avoids it. After 15 seconds it shows friends on other instances as offline. After 45 seconds nobody has vouched for its connections, and it closes them |
+| An instance loses DirectoryService | It is not ready after 10 seconds. Locations of its players become unknown after 15, and it closes the connections after 45. Players on the other instances notice nothing else |
+| The database is gone | No social features on any instance. When it returns, each instance raises its own counter before it judges another |
+
+Any instance may continue a cleanup that another one began. The row of the dead
+instance goes last, and once a minute connections and notes of an unknown
+instance are removed the same way. `last_visible` becomes the last sign of life
+of the instance, and stays untouched for an invisible account.
+
+A message is confirmed to the sender only after it is stored together with its
+note. None of these failures loses or doubles one.
+
+#### Limits
+
+- The limits of messages, strangers and Shard invitations are counted in the
+  database and are the same with any number of instances. A closed invitation
+  keeps its row for its 60 seconds, so it still counts.
+- The limits on commands and name lookups per minute are counted by each
+  instance. An account has one connection, so it can only gain by reconnecting,
+  which needs a new ticket from DirectoryService each time.
+- Every instance publishes block filters and removes expired rows. Both can be
+  repeated without harm.
+- Every instance shares one database. Presence costs one row per change, and
+  its notes depend on the number of instances and not of players. Private
+  messages are the larger part of the work, and they are the same with any
+  number of instances.
+
+#### Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| Redis to pass messages | One more service that can fail between two instances. It can lose a message without a trace, so the database would still be needed to find what was missed |
+| `LISTEN` and `NOTIFY` in PostgreSQL | It saves about 50 ms, but a listener that lost its connection misses everything until it returns, so the notes are needed anyway. Every notifying commit also takes one lock for the whole server |
+| Direct connections between the instances | They need addresses and credentials of each other, and two instances that both work can lose each other |
+| Dividing accounts by a hash of the id | Friends are still on different instances. The ticket is in the first message, where the proxy cannot see it, so it needs a new client, and every change in the number of instances moves accounts |
+| Presence notes only to the instances of the friends | A search for the friends of every changed account, and one note per account and instance instead of one per 100 ms |
+| One leader that reads the change feed | Needs an election and a takeover, for a request that costs almost nothing every 2 seconds |
+| Changes per instance in DirectoryService | It would have to know every instance and when one is gone for good |
 ### Slow Connections And Load Tests
 
 **Implemented** queue rules, a [cross-Shard workload](STACK_STRESS_TESTING.md#private-message-workload)
@@ -691,5 +852,3 @@ Each slice is playable by itself. The first three need no new process.
 - Sharing a quest with the party.
 - Party members on a map, once a map exists.
 - A word filter.
-- More than one SocialService instance, which needs a way to pass messages
-  between them, such as Redis.

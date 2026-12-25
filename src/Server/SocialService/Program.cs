@@ -32,6 +32,8 @@ var db = new NpgsqlConnectionStringBuilder(connectionString)
 {
     ApplicationName = identity.ProcessName,
     MaxPoolSize = 24,
+    // Planning a statement costs about twice as much as running it.
+    MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements,
     CommandTimeout = 5,
     Timeout = 5
 };
