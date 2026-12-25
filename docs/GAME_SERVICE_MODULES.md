@@ -266,7 +266,7 @@ others. In the other service each of them is a
 | `IGroupPlays` | Placement | What the group does with the [plays](#plays) that the directory gives it: issues a join ticket, ends one that is not in the World, and ends a player's connection |
 | `IDirectoryPlays` | Accounts | Where a group reports which plays began and ended |
 | `ShardGroups` | The host of DirectoryService | The Shard Groups that the directory knows, each with the contracts by which it is reached and the address where players reach it |
-| `IGroupShards` | Placement | Which Shards of the group answer |
+| `IGroupShards` | Placement | Which Shards of the group answer. Only the directory of the release before asks |
 | `AccountRateLimits` | Each host | The limits per account of the routes on both sides, which `AddAccountRateLimits` registers once for a process |
 | `IGroupCharacters` | Characters | Says which looks character creation offers, checks the look of a new character, says what it starts with, and shows the characters that live in the group |
 | `IGroupMoves` | Characters | The group's steps of a [move](#moves): describe, check, seal, cancel, unpack and confirm. For [the opening check](#the-opening-check), what the group has of a character, and taking an older home of it out of the game |
@@ -383,7 +383,9 @@ nothing when many players read it.
   directory. `/` is that address itself.
 - **The join finds the group of a Shard in the reports.** While the directory
   knows only one group, it asks that one about every id without them. An id that two
-  groups report belongs to the first one.
+  groups report belongs to the first one, by the id of the group. That is a mistake in
+  the settings: DirectoryService logs it once as an error, and the alert `ShardInTwoGroups`
+  fires.
 - **The lease says when a silent group has lost its player**, as
   [Plays](#plays) describes. A group that never reported one keeps its players.
 
@@ -534,6 +536,22 @@ left behind, and while its group does not say how it stands, the report waits.
 `PlayIntegrationTests` runs the directory and two groups on a database each and
 joins them by a line that a test can cut: before a request arrives, and before
 its answer does.
+
+### A Group That Does Not Answer
+
+Several groups share one directory, so a group that is down or hangs must cost only its
+own players something. Every call to a group has a time limit, 10 seconds for most, and the
+directory never waits for one group before it turns to the next:
+
+- **The rounds that run every 10 seconds**, the sweep of plays, the resume of moves and
+  the confirmations, handle all groups at once. The next round begins on time and leaves out
+  only what an earlier one still works on.
+- **SocialService's exchange** takes the online Shards from the last [reports](#the-shard-list),
+  not from the groups.
+- **Character select** asks all homes at once, for two seconds at most.
+- **The looks of a new character** and the check of them can come from any group. The
+  directory asks the first group, and the next one too when no answer has come in two seconds.
+  The first answer counts.
 
 ### Moves
 
@@ -1165,7 +1183,7 @@ brought over by hand or given up on purpose.
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
 | Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session` |
+| Placement | `world_definitions`, `shard_group_identity`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session` |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | DirectoryService | `directory_imports`, in the directory's own database; the advisory lock `7104202612260900`, by which an import knows whether both of its databases are the same one |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
@@ -2375,6 +2393,7 @@ topology names.
 | 86 | `202612251510_play_logins` | Placement |
 | 87 | `202612251511_play_login_index` | Placement |
 | 88 | `202612260800_directory_moved_out` | host directory |
+| 89 | `202612261000_shard_group_identity` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2515,6 +2534,18 @@ and builds it again, and keeps a valid one that a run built before it stopped.
 `MigrationHistoryTests` pins a migration outside a transaction with its index
 name.
 
+### The Group Of A Database
+
+`Directory:ShardGroupId` says which Shard Group a GameService is, `group-1` unless it is
+set. The first `migrate`, or the first start that migrates, writes that id into
+`shard_group_identity`, and from then on the database belongs to the group. A GameService
+of another group refuses to migrate, to plan and to start there, before it changes
+anything, and names both ids. Two groups whose connection strings were swapped would
+otherwise each report the other's Shards and answer for characters that live elsewhere.
+
+The id never changes. When a new, empty group was claimed under the wrong id, because
+its setting was forgotten, drop its database, create it again and run `migrate`.
+
 ### Beside A Running Process
 
 `migrate` and a start may happen while [other GameService
@@ -2613,6 +2644,9 @@ back is a backup, as [Moving An Existing
 Game](DEPLOYMENT.md#moving-an-existing-game-to-two-services) describes. A GameService of
 such a release that comes up anyway only warns about a database that is newer than its
 build. It reports ready, and every request about an account fails.
+
+`202612261000_shard_group_identity` adds the table that says [which group a database
+belongs to](#the-group-of-a-database). A release from before it runs on the schema.
 
 `ExpandContractTests` checks the rule for the SQL of every migration after the
 legacy baseline. It scans each migration for a dropped table or column, a renamed
@@ -3090,7 +3124,7 @@ which answers in a transaction of its own.
 | S80 | The worker ability bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterAbilityBars.SaveAsync` in `SimulationAbilityBarService`, through the shared `SimulationCharacterBarChange` |
 | S81 | Ticket consume reads the character's stored action bar | Chr R | `ICharacterActionBars.ReadAsync` in `ShardService` |
 | S82 | The worker action bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterActionBars.SaveAsync` in `SimulationActionBarService`, through the shared `SimulationCharacterBarChange` |
-| S83 | The SocialService changes route names the Shards whose worker answers | Plc R, from Acc | `IGroupShards.ReadOnlineIdsAsync` in `SocialEndpoints` |
+| S83 | The SocialService changes route names the Shards whose worker answers | Acc R | `ShardGroupReports` in `SocialEndpoints`, from what the groups reported |
 | S84 | Items' seeder refuses an item that requires a level above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `ItemsDatabaseSeeder`, before the database is read |
 | S85 | Quests' seeder refuses a quest whose minimum level is above the highest character level | Chr R | `ICharacterProgression.MaximumLevel` in `QuestCatalogSeeder`, before the database is read |
 | S86 | A chat mute or a block filter renews the group's copy of the account and notes it for the worker | Plc W, from Acc | `IGroupNotes.StoreAsync`, after the change committed |

@@ -94,6 +94,7 @@ internal static class GameServiceSchema
         "202612251500_shard_group_reports",
         "202612251510_play_logins",
         "202612251511_play_login_index",
-        "202612260800_directory_moved_out"
+        "202612260800_directory_moved_out",
+        "202612261000_shard_group_identity"
     ];
 }

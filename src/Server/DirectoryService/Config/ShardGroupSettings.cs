@@ -1,6 +1,5 @@
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Calls;
-using Mmorpg.GameService.Platform.Configuration;
 
 namespace Mmorpg.DirectoryService.Config;
 
@@ -64,11 +63,8 @@ internal sealed class ShardGroupSettings(
 
     private static void ValidateId(string id, ICollection<string> errors)
     {
-        if (!ConfigurationValidation.IsValidIdentifier(id))
-        {
-            errors.Add($"{Section}:{id} must use a valid Shard Group identifier.");
-        }
-        else if (id == DirectoryOperations.DirectoryDatabase)
+        ShardGroupIdSetting.Validate($"{Section}:{id}", id, errors);
+        if (id == DirectoryOperations.DirectoryDatabase)
         {
             errors.Add($"{Section}:{id} is the name of the directory's own database, so no Shard Group can have it.");
         }

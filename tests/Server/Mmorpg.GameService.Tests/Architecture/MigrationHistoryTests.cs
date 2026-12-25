@@ -109,7 +109,8 @@ public sealed partial class MigrationHistoryTests
         "202612251500_shard_group_reports 0ac119429010daf7d52d986616743f9f4ec4defedd1218d55150fca29dddcdeb",
         "202612251510_play_logins 04ff5350709da7297a95ff847dce9b5d453dda6d79caba7b1e4b36f257b7e55e",
         "202612251511_play_login_index 80e2803afd93cd0a1de54d1461fd5d8ff187023799cf2975ba3a67b176ad9ec1 outside-transaction ix_simulation_plays_login",
-        "202612260800_directory_moved_out b96e516ffc255a042551daa502a416c7b04293313b0f327c6c394989149aadd9"
+        "202612260800_directory_moved_out b96e516ffc255a042551daa502a416c7b04293313b0f327c6c394989149aadd9",
+        "202612261000_shard_group_identity 595cf167adba20772add953cf634866593883f3abf1fc98bfc068d8189c0cbce"
     ];
 
     [Fact]

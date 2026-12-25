@@ -25,11 +25,15 @@ internal sealed class CharacterService(
     // How long character select waits for a home before it shows the last preview from there.
     public static readonly TimeSpan PreviewTime = TimeSpan.FromSeconds(2);
 
+    // How long a question that any group can answer waits before it goes to the next one too.
+    public static readonly TimeSpan OtherGroupTime = TimeSpan.FromSeconds(2);
+
     // What character creation offers, from a group that also checks the look that comes of it.
     public async Task<ServiceResult<CharacterAppearanceCatalogResponse>> ReadAppearancesAsync(
         CancellationToken cancellationToken)
     {
-        return await AskAnyGroupAsync(group => group.Characters.ReadAppearancesAsync(cancellationToken)) is { } offered
+        return await AskAnyGroupAsync(
+            (group, token) => group.Characters.ReadAppearancesAsync(token), cancellationToken) is { } offered
             ? ServiceResult<CharacterAppearanceCatalogResponse>.Ok(offered)
             : ServiceResult<CharacterAppearanceCatalogResponse>.ServiceUnavailable(
                 PlayService.ShardGroupUnavailableCode, NoGroupMessage);
@@ -104,7 +108,8 @@ internal sealed class CharacterService(
             .Select(choice => new CharacterLookChoice(choice?.Kind ?? "", choice?.Slot ?? "", choice?.Option ?? ""))
             .ToArray();
         var start = await AskAnyGroupAsync(
-            group => group.Characters.PrepareAsync(request.Appearance?.BodyModel, choices, cancellationToken));
+            (group, token) => group.Characters.PrepareAsync(request.Appearance?.BodyModel, choices, token),
+            cancellationToken);
         if (start is null)
         {
             return ServiceResult<CharacterResponse>.ServiceUnavailable(
@@ -128,23 +133,64 @@ internal sealed class CharacterService(
         return ServiceResult<CharacterResponse>.Ok(ToResponse(characterId, name, createdAt, preview));
     }
 
-    // Asks one group after the other, since any of them knows the looks. Null when none answers.
-    private async Task<TAnswer?> AskAnyGroupAsync<TAnswer>(Func<ShardGroup, Task<TAnswer>> askAsync)
+    // Any group knows the looks, so the first answer counts. The next group is asked when one fails or
+    // is silent for a while, and the silent one may still answer. Null when none does.
+    private async Task<TAnswer?> AskAnyGroupAsync<TAnswer>(
+        Func<ShardGroup, CancellationToken, Task<TAnswer>> askAsync,
+        CancellationToken cancellationToken)
         where TAnswer : class
     {
-        foreach (var group in groups.All)
+        using var others = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var waiting = new Queue<ShardGroup>(groups.All);
+        var asked = new List<Task<TAnswer?>>();
+        try
+        {
+            while (waiting.Count > 0 || asked.Count > 0)
+            {
+                if (waiting.TryDequeue(out var group))
+                {
+                    asked.Add(AskAsync(group));
+                }
+
+                var answered = Task.WhenAny(asked);
+                if (waiting.Count > 0
+                    && await Task.WhenAny(answered, Task.Delay(OtherGroupTime, others.Token)) != answered)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                var first = await answered;
+                asked.Remove(first);
+                if (await first is { } answer)
+                {
+                    return answer;
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            await others.CancelAsync();
+        }
+
+        async Task<TAnswer?> AskAsync(ShardGroup group)
         {
             try
             {
-                return await askAsync(group);
+                return await askAsync(group, others.Token);
             }
             catch (ShardGroupUnavailableException exception)
             {
                 logger.LogWarning(exception, "Shard Group {GroupId} did not answer about the looks of characters.", group.Id);
+                return null;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
             }
         }
-
-        return null;
     }
 
     // The creation time of the character, or why it was not created.

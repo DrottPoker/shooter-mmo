@@ -21,11 +21,12 @@ namespace Mmorpg.GameService.Platform.Database;
 // this one replaces a process at a time. What they cannot go on with is refused before anything is
 // applied, as ServicePeers decides.
 //
-// Every path first refuses the database of another service, before it applies, seeds or reads
-// anything else there.
+// Every path first refuses the database of another service and one that an owner check refuses,
+// before it applies, seeds or reads anything else there.
 public sealed class ServiceDatabaseInitializer(
     ServiceSchema schema,
     DatabaseMigrationRunner migrationRunner,
+    IEnumerable<IDatabaseOwnerCheck> ownerChecks,
     IEnumerable<IDatabaseSeeder> seeders,
     IEnumerable<IRunningCatalogCheck> runningCatalogChecks,
     ServicePeers peers,
@@ -200,9 +201,17 @@ public sealed class ServiceDatabaseInitializer(
     private async Task<MigrationPlan> PlanMigrationsAsync(CancellationToken cancellationToken)
     {
         var plan = await migrationRunner.PlanAsync(schema.Migrations, cancellationToken);
-        return plan.IsAhead && plan.Pending.Count == schema.Migrations.Count
-            ? throw new DatabaseOfAnotherServiceException(options.Service)
-            : plan;
+        if (plan.IsAhead && plan.Pending.Count == schema.Migrations.Count)
+        {
+            throw new DatabaseOfAnotherServiceException(options.Service);
+        }
+
+        foreach (var ownerCheck in ownerChecks)
+        {
+            await ownerCheck.EnsureOwnAsync(cancellationToken);
+        }
+
+        return plan;
     }
 
     private async Task<ServiceDatabaseChanges> PlanSeedersAsync(

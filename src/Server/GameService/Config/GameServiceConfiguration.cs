@@ -73,6 +73,7 @@ internal sealed record GameServiceConfiguration(
             CharactersModuleOptions.FromConfiguration(configuration),
             core.Placement with
             {
+                ShardGroupId = core.Directory.ShardGroupId,
                 Worlds = worlds,
                 DevelopmentSimulationBots = developmentSimulationBots,
                 DevelopmentLooks = environment.IsDevelopment()

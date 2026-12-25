@@ -19,25 +19,26 @@ internal sealed class PlaySweepHostedService(
         await base.StartAsync(cancellationToken);
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        return GroupRounds.RepeatAsync(Interval, () => SweepAsync(stoppingToken), stoppingToken);
+    }
+
+    private async Task SweepAsync(CancellationToken stoppingToken)
+    {
+        try
         {
-            try
+            if (!await databases.IsDirectoryClosedAsync(stoppingToken))
             {
-                if (!await databases.IsDirectoryClosedAsync(stoppingToken))
-                {
-                    await plays.SweepAsync(stoppingToken);
-                }
+                await plays.SweepAsync(stoppingToken);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-            }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "The plays that did not finish could not be settled.");
-            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The plays that did not finish could not be settled.");
         }
     }
 }

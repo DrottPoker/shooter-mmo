@@ -168,6 +168,7 @@ public sealed class GameServiceDatabaseCommandTests
             StringComparison.Ordinal);
         Assert.Contains("Character looks: check every stored look", plan, StringComparison.Ordinal);
         Assert.Contains("Topology: add Shard local-shard-1 as configured.", plan, StringComparison.Ordinal);
+        Assert.Contains("Shard Group: the database belongs to group-1 from now on.", plan, StringComparison.Ordinal);
         Assert.Contains("Run migrate without --plan to apply them.", plan, StringComparison.Ordinal);
         Assert.Equal(0, tablesAfterPlan);
 
@@ -289,6 +290,34 @@ public sealed class GameServiceDatabaseCommandTests
         });
         Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from pg_tables where schemaname = 'public';"));
         Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from schema_migrations;"));
+    }
+
+    // Two groups whose connection strings were swapped. The database here is one migration behind, and
+    // even that is not applied.
+    [PostgresIntegrationFact]
+    public async Task TheDatabaseOfAnotherShardGroupIsRefusedBeforeAnythingChanges()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
+        await context.ExecuteAsync("update shard_group_identity set group_id = 'group-2';");
+        await context.ExecuteAsync("update shards set display_name = 'Of group-2';");
+        var initializer = InitializerWith(context, NextMigration);
+
+        var migrate = await RunAsync(initializer, ServiceDatabaseCommand.Migrate);
+        var plan = await RunAsync(initializer, ServiceDatabaseCommand.Plan);
+        var refusals = new List<string> { migrate.Error, plan.Error };
+        foreach (var runsMigrations in new[] { true, false })
+        {
+            refusals.Add((await Assert.ThrowsAsync<InvalidOperationException>(
+                () => initializer.PrepareForStartAsync(
+                    runsMigrations, new RecordingLogger(), CancellationToken.None))).Message);
+        }
+
+        Assert.Equal((1, "", 1, ""), (migrate.ExitCode, migrate.Output, plan.ExitCode, plan.Output));
+        Assert.All(refusals, refusal => Assert.Contains(
+            "belongs to the Shard Group group-2, and Directory:ShardGroupId is group-1", refusal, StringComparison.Ordinal));
+        Assert.Equal(0, await context.ExecuteScalarIntAsync("select count(*) from shards where display_name <> 'Of group-2';"));
+        Assert.Equal(0, await context.ExecuteScalarIntAsync(
+            $"select count(*) from schema_migrations where id = '{NextMigration.Id}';"));
     }
 
     // Two releases migrate at once: the older build must not seed after the newer one finished.
@@ -495,6 +524,7 @@ public sealed class GameServiceDatabaseCommandTests
         return new ServiceDatabaseInitializer(
             schema,
             context.Services.GetRequiredService<DatabaseMigrationRunner>(),
+            context.Services.GetServices<IDatabaseOwnerCheck>(),
             context.Services.GetServices<IDatabaseSeeder>(),
             context.Services.GetServices<IRunningCatalogCheck>(),
             context.Services.GetRequiredService<ServicePeers>(),

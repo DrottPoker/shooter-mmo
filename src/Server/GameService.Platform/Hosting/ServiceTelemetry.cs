@@ -17,7 +17,8 @@ public static class ServiceTelemetry
         string telemetryServiceName,
         TelemetryOptions options,
         Assembly versionSource,
-        IReadOnlyList<string> meterNames)
+        IReadOnlyList<string> meterNames,
+        params KeyValuePair<string, object>[] resourceAttributes)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(telemetryServiceName);
@@ -30,7 +31,7 @@ public static class ServiceTelemetry
             TelemetryResource.ResolveServiceVersion(versionSource),
             ResolveServiceInstanceId(options),
             builder.Environment.EnvironmentName,
-            []);
+            resourceAttributes);
         builder.AddServerTelemetry(
             options,
             resource,

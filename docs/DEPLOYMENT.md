@@ -229,6 +229,7 @@ GameService:
 | --- | --- | --- |
 | `ConnectionStrings:Postgres` | Database and user `shooter_mmo` on `postgres` | The group's database; the password must be real |
 | `Directory:ServiceAddresses` | `http://directory-service:8080;http://directory-service-2:8080` | Private route from the group to every DirectoryService process |
+| `Directory:ShardGroupId` | not set, so `group-1` | Which Shard Group the process belongs to. Its [database belongs to that group](GAME_SERVICE_MODULES.md#the-group-of-a-database) from the first migration on |
 | `Directory:Secret` | `GROUP_1_SECRET` | The same secret as in DirectoryService |
 | `ServiceAuthentication:SimulationWorkers:<workerId>` | the worker's secret | One secret per worker; GameService refuses the shared `SIMULATION_WORKER_SERVICE_SECRET` outside Development |
 
@@ -1083,8 +1084,8 @@ on request on a GitHub-hosted Linux runner, keeping the logs of every service fo
 - Scheduled backups and a tested restore routine for PostgreSQL, and any high availability for it.
 - The processes of a service on different machines. Those of the stack share one, so they survive a
   crash and an update and not the loss of the machine.
-- More than one Shard Group. The id of the group is fixed in GameService, as
-  [Scaling Design](SCALING_DESIGN.md) says.
+- More than one Shard Group. GameService takes its group from
+  [a setting](GAME_SERVICE_MODULES.md#the-group-of-a-database), and the stack starts one.
 - One worker per Shard beyond the first, and a production topology with its own Fleets, Nodes,
   Shards, and Worlds.
 - Alert notifications to a chat or a pager, and a monitoring stack that runs beside a deployment.

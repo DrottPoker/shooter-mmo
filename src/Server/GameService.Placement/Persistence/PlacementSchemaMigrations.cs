@@ -31,6 +31,7 @@ internal static class PlacementSchemaMigrations
         DatabaseMigration.CreateIndexConcurrently(
             PlayLoginIndexMigration.Id,
             PlayLoginIndexMigration.IndexName,
-            PlayLoginIndexMigration.Sql)
+            PlayLoginIndexMigration.Sql),
+        new(ShardGroupIdentityMigration.Id, ShardGroupIdentityMigration.Sql)
     ];
 }

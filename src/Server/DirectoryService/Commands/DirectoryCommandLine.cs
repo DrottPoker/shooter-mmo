@@ -214,6 +214,8 @@ internal static class DirectoryCommandLine
         {
             case DirectoryCommand.Import when services.GetRequiredService<ImportSettings>().GameDatabase is null:
                 return Refused(command.Verb, ImportUsage).Message;
+            case DirectoryCommand.Import when services.GetRequiredService<ShardGroups>().Find(ShardGroups.First) is null:
+                return $"import did not run. The characters of the game get their home in {ShardGroups.First}, and the settings have no such Shard Group.";
             case DirectoryCommand.Close close:
                 var groups = services.GetRequiredService<ShardGroups>();
                 var unknown = close.Databases.FirstOrDefault(name =>

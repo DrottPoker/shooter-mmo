@@ -95,7 +95,7 @@ internal static class SocialEndpoints
     // Forgets the changes that SocialService confirms and names the ones that remain. A change that
     // a producer holds is getting a new revision, so the confirmation of the old one skips it.
     internal static async Task<IResult> Changes(
-        SocialChangesRequest request, NpgsqlDataSource db, ShardGroups groups, CancellationToken ct)
+        SocialChangesRequest request, NpgsqlDataSource db, ShardGroupReports reports, CancellationToken ct)
     {
         if (request.Confirmed is not { Length: <= SocialChanges.MaximumChanges } || request.Confirmed.Any(change => change is null))
         {
@@ -129,24 +129,17 @@ internal static class SocialEndpoints
             }, cancellationToken: ct))).ToArray();
         }
 
-        return Results.Ok(new SocialChanges(changes, await ReadOnlineShardIdsAsync(groups, ct)));
+        return Results.Ok(new SocialChanges(changes, await ReadOnlineShardIdsAsync(reports, ct)));
     }
 
-    // The Shards of a group that does not answer are not online: nobody can reach them.
-    private static async Task<string[]> ReadOnlineShardIdsAsync(ShardGroups groups, CancellationToken ct)
+    // From the last reports, so a group that is slow delays no exchange. The Shards of one that is
+    // silent are not online: nobody can reach them.
+    private static async Task<string[]> ReadOnlineShardIdsAsync(ShardGroupReports reports, CancellationToken ct)
     {
-        var ofGroups = await Task.WhenAll(groups.All.Select(async group =>
-        {
-            try
-            {
-                return await group.Shards.ReadOnlineIdsAsync(ct);
-            }
-            catch (ShardGroupUnavailableException)
-            {
-                return [];
-            }
-        }));
-        return ofGroups.SelectMany(ids => ids).Order(StringComparer.Ordinal).ToArray();
+        return [.. (await reports.ListAsync(ct))
+            .Where(shard => shard.IsOnline)
+            .Select(shard => shard.Id)
+            .Order(StringComparer.Ordinal)];
     }
 
     // A session, over the alias session: its account with the characters that it has, and where

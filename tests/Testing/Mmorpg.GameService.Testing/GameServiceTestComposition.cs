@@ -117,7 +117,7 @@ internal static class GameServiceTestComposition
                 postgresConnectionString,
                 TimeSpan.FromSeconds(1),
                 RunMigrationsOnStartup: true),
-            new DirectorySettings([new Uri("http://127.0.0.1:1")], DirectorySecret),
+            new DirectorySettings(ShardGroups.First, [new Uri("http://127.0.0.1:1")], DirectorySecret),
             AccountRateLimits.Default,
             new CharactersModuleOptions
             {

@@ -4013,6 +4013,7 @@ database that records the migrations of another service, and changes nothing the
 | --- | --- | --- |
 | `ConnectionStrings:Postgres` | from `.env` | Required. The database of the Shard Group. It must name host, database, username, and password |
 | `Directory:ServiceAddresses` | `http://localhost:5000` in `appsettings.Development.json` | Required. Where GameService calls DirectoryService: every process, separated by `;` |
+| `Directory:ShardGroupId` | `group-1` | Which Shard Group this GameService is, 1 to 128 letters, digits, `-` or `_`. Every process of a group has the same. Its [database belongs to it](GAME_SERVICE_MODULES.md#the-group-of-a-database) from the first migration on |
 | `Directory:Secret` | from `.env` | Required. The secret of this Shard Group at the directory, under the rules of `ServiceAuthentication:ShardGroups:<groupId>` above |
 | `Audit:Enabled` | `false` in the Development environment, `true` otherwise | Run the [economy audit](GAME_SERVICE_MODULES.md#economy-audit) at start and then on a schedule. The `audit` command runs it whatever this says |
 | `Audit:IntervalSeconds` | `3600` | How often the scheduled audit runs, 60 to 86,400 seconds |

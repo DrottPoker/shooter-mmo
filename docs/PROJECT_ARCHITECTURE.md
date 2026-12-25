@@ -55,7 +55,8 @@ Accounts and the names of characters are global. A character with its
 progression, items and quests lives in one Shard Group, its home, and can play
 on every Shard of that group, subject to the one-active-session rules. To play on
 a Shard of another group it [moves](GAME_SERVICE_MODULES.md#moves) there. A Fleet
-controls compute placement. There is one Shard Group today, `group-1`.
+controls compute placement. The live game has one Shard Group, `group-1`. Each GameService
+learns [which group it is](GAME_SERVICE_MODULES.md#the-group-of-a-database) from its settings.
 
 ## Naming
 

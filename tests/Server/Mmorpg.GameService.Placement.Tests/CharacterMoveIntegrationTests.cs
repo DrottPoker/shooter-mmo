@@ -191,6 +191,7 @@ public sealed class CharacterMoveIntegrationTests
     public async Task ASealAndACancelAtOnceAgree()
     {
         await using var game = await SplitGameService.CreateAsync();
+        var other = game.CreateMovesOfAnotherProcess();
         for (var round = 0; round < 10; round++)
         {
             var (account, hero) = await MovingHeroes.CreateHeroAsync(game, $"race{(char)('a' + round)}");
@@ -203,7 +204,7 @@ public sealed class CharacterMoveIntegrationTests
             await Task.WhenAll(
                 line.CallsOf(nameof(IGroupMoves.SealAsync))[^1].SendAgainAsync(),
                 game.Moves.ResumeAsync(CancellationToken.None),
-                game.Moves.ResumeAsync(CancellationToken.None));
+                other.ResumeAsync(CancellationToken.None));
 
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
         }
@@ -667,6 +668,84 @@ public sealed class CharacterMoveIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // A group that takes calls and never answers has a move, a package and a play that wait for it.
+    // Those of the other group are finished meanwhile, in this round and in the next one.
+    [PostgresIntegrationFact]
+    public async Task AGroupThatHangsKeepsNoOtherGroupWaiting()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "hangs");
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        await LoseFirstMoveAsync(game, "stuck", game.First);
+        await LoseFirstMoveAsync(game, "born", game.Second);
+        await AgeAsync(game);
+
+        game.First.FromDirectory.Fault = LineFault.Hangs;
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var rounds = StartRounds(game, patience.Token);
+        await WaitForAsync(game, "group-2");
+        Assert.All(rounds, round => Assert.False(round.IsCompleted, "The group that hangs has something waiting in every round."));
+
+        await LoseFirstMoveAsync(game, "later", game.Second);
+        await AgeAsync(game);
+        await Task.WhenAll(StartRounds(game, patience.Token)).WaitAsync(TimeSpan.FromSeconds(30), patience.Token);
+        Assert.Equal(0, await CountWaitingAsync(game, "group-2"));
+        Assert.Equal(3, await CountWaitingAsync(game, "group-1"));
+
+        await patience.CancelAsync();
+        await Task.WhenAll(rounds.Select(round => round.ContinueWith(_ => { }, TaskScheduler.Default)));
+        game.First.FromDirectory.Fault = LineFault.None;
+        await Task.WhenAll(StartRounds(game, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await CountWaitingAsync(game, "group-1"));
+    }
+
+    private static Task[] StartRounds(SplitGameService game, CancellationToken cancellationToken)
+    {
+        return
+        [
+            game.Moves.ResumeAsync(cancellationToken),
+            game.Moves.ConfirmAsync(cancellationToken),
+            game.Plays.SweepAsync(cancellationToken)
+        ];
+    }
+
+    // A new character whose first join stopped before the group unpacked it.
+    private static async Task LoseFirstMoveAsync(SplitGameService game, string name, SplitShardGroup group)
+    {
+        var account = await game.RegisterAsync(name);
+        var character = await game.CreateCharacterAsync(account, name);
+        group.FromDirectory.Choose = call =>
+            call.Method == nameof(IGroupMoves.UnpackAsync) ? LineFault.LosesTheRequest : null;
+        await game.JoinAsync(account, group, character);
+        group.FromDirectory.Choose = null;
+    }
+
+    private static async Task AgeAsync(SplitGameService game)
+    {
+        await MovingHeroes.AgeMovesAsync(game);
+        await game.Directory.ExecuteAsync("update account_plays set attempted_at = attempted_at - interval '1 hour';");
+    }
+
+    // The moves, the packages and the plays that a round has to finish with the group.
+    private static Task<int> CountWaitingAsync(SplitGameService game, string groupId)
+    {
+        return game.Directory.ExecuteScalarIntAsync(
+            $"select ((select count(*) from character_moves where to_group = '{groupId}' and ended_at is null)"
+            + $" + (select count(*) from character_moves where from_group = '{groupId}' and has_arrived and confirmed_at is null)"
+            + $" + (select count(*) from account_plays where group_id = '{groupId}' and ended_at is null))::integer;");
+    }
+
+    private static async Task WaitForAsync(SplitGameService game, string groupId)
+    {
+        for (var attempt = 0; attempt < 300 && await CountWaitingAsync(game, groupId) > 0; attempt++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(0, await CountWaitingAsync(game, groupId));
+    }
+
     // Players who go back and forth on lines that lose every fourth call, between groups that stop
     // knowing an item and learn it again, while the service resumes in two processes at once. At the
     // end everybody has what they had.
@@ -695,13 +774,13 @@ public sealed class CharacterMoveIntegrationTests
         }
 
         var done = false;
-        var service = Enumerable.Range(0, 2).Select(async _ =>
+        var service = new[] { game.Moves, game.CreateMovesOfAnotherProcess() }.Select(async moves =>
         {
             while (!Volatile.Read(ref done))
             {
                 await MovingHeroes.AgeMovesAsync(game);
-                await game.Moves.ResumeAsync(CancellationToken.None);
-                await game.Moves.ConfirmAsync(CancellationToken.None);
+                await moves.ResumeAsync(CancellationToken.None);
+                await moves.ConfirmAsync(CancellationToken.None);
             }
         }).ToArray();
         await Task.WhenAll(players.Select(async player =>

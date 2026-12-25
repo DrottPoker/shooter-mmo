@@ -33,7 +33,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
     public IReadOnlyList<DatabaseMigration> Migrations => AccountsSchemaMigrations.All;
 
     public IReadOnlyList<string> MeterNames { get; } =
-        [PasswordHashingMetrics.MeterName, RedisAccelerationMetrics.MeterName];
+        [PasswordHashingMetrics.MeterName, RedisAccelerationMetrics.MeterName, ShardGroupMetrics.MeterName];
 
     public void AddServices(IServiceCollection services)
     {
@@ -64,6 +64,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddSingleton<IDirectoryNotes, DirectoryDoor>();
         services.AddSingleton<IDirectoryPlays, DirectoryDoor>();
         services.AddSingleton<ShardGroupReports>();
+        services.AddSingleton<ShardGroupMetrics>();
         services.AddSingleton<IDirectoryShards>(provider => provider.GetRequiredService<ShardGroupReports>());
         services.AddScoped<IAccountLogins, AccountLogins>();
         services.AddSingleton<CharacterMoves>();
@@ -92,6 +93,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddScoped<CharacterService>();
         services.AddScoped<PlayService>();
         services.AddHostedService<RedisAccelerationMetricsReporterService>();
+        services.AddHostedService<ShardGroupMetricsReporterService>();
         services.AddHostedService<PlaySweepHostedService>();
         services.AddHostedService<CharacterMoveHostedService>();
         services

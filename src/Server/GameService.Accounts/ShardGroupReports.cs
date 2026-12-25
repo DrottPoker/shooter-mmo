@@ -66,6 +66,21 @@ internal sealed class ShardGroupReports(NpgsqlDataSource dataSource, ShardGroups
             && report.Shards.Any(shard => string.Equals(shard.Id, shardId, StringComparison.Ordinal)));
     }
 
+    // How each group of the settings stands, in their order.
+    public async Task<IReadOnlyList<ShardGroupState>> ReadStatesAsync(CancellationToken cancellationToken)
+    {
+        var reports = await ReadAsync(cancellationToken);
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        return groups.All
+            .Select(group => reports.TryGetValue(group.Id, out var report)
+                ? new ShardGroupState(
+                    group.Id,
+                    report.IsFresh,
+                    [.. report.Shards.Select(shard => shard.Id).Where(shardId => !taken.Add(shardId))])
+                : new ShardGroupState(group.Id, IsAnswering: false, []))
+            .ToArray();
+    }
+
     private static ShardResponse Offline(ShardResponse shard)
     {
         return shard with { IsOnline = false, ActivePlayers = 0, Capacity = 0 };

@@ -14,6 +14,37 @@ groups:
         annotations:
           summary: GameService has not reported telemetry for two minutes, so nobody can join a Shard, and items, trade, and quests are paused for the players in the World.
 
+      # DirectoryService knows every group of its settings, so a group that never started counts too.
+      - alert: ShardGroupDown
+        expr: max by (shard_group_id) (game_service_shard_groups_answering) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The Shard Group {{ $labels.shard_group_id }} has told DirectoryService nothing for more than a minute, so its Shards are offline and its characters cannot play; the other groups play on.
+
+      # Without its telemetry no other alert about the group can fire.
+      - alert: ShardGroupTelemetryMissing
+        expr: |
+          max by (mmorpg_shard_group_id) (
+            label_replace(game_service_shard_groups_answering == 1, "mmorpg_shard_group_id", "$1", "shard_group_id", "(.*)")
+          )
+          unless on (mmorpg_shard_group_id)
+          max by (mmorpg_shard_group_id) (last_over_time(target_info{job="mmorpg/game-service"}[1m]))
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Shard Group {{ $labels.mmorpg_shard_group_id }} answers, but no telemetry of its GameService has come for three minutes, so no other alert about it can fire; check its Telemetry settings.
+
+      - alert: ShardInTwoGroups
+        expr: max by (shard_group_id) (game_service_shard_groups_disputed_shards) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The Shard Group {{ $labels.shard_group_id }} reports {{ $value }} Shards that another group has too, so players never reach them there; the DirectoryService log names them.
+
       - alert: DirectoryServiceDown
         expr: absent_over_time(target_info{job="mmorpg/directory-service"}[1m])
         for: 1m
@@ -31,16 +62,16 @@ groups:
           summary: No SimulationWorker has reported telemetry for two minutes.
 
       - alert: ShardOffline
-        expr: max by (shard_id) (game_service_placement_shard_online) == 0
+        expr: max by (mmorpg_shard_group_id, shard_id) (game_service_placement_shard_online) == 0
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: Shard {{ $labels.shard_id }} is offline in the shard list, so players cannot join it.
+          summary: Shard {{ $labels.shard_id }} of {{ $labels.mmorpg_shard_group_id }} is offline in the shard list, so players cannot join it.
 
       - alert: ShardNearCapacity
         expr: |
-          max by (shard_id) (
+          max by (mmorpg_shard_group_id, shard_id) (
             game_service_placement_shard_players
               / (game_service_placement_shard_capacity > 0)
           ) > 0.9
@@ -48,7 +79,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Shard {{ $labels.shard_id }} is above 90 percent of its player capacity.
+          summary: Shard {{ $labels.shard_id }} of {{ $labels.mmorpg_shard_group_id }} is above 90 percent of its player capacity.
 
   - name: mmorpg-realtime
     rules:
@@ -120,32 +151,32 @@ groups:
     rules:
       - alert: GameServiceErrorRate
         expr: |
-          sum(rate(http_server_request_duration_seconds_count{job="mmorpg/game-service", http_response_status_code=~"5.."}[5m]))
-            / sum(rate(http_server_request_duration_seconds_count{job="mmorpg/game-service"}[5m]))
+          sum by (mmorpg_shard_group_id) (rate(http_server_request_duration_seconds_count{job="mmorpg/game-service", http_response_status_code=~"5.."}[5m]))
+            / sum by (mmorpg_shard_group_id) (rate(http_server_request_duration_seconds_count{job="mmorpg/game-service"}[5m]))
             > 0.01
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: More than 1 percent of the GameService requests fail with a 5xx status.
+          summary: More than 1 percent of the GameService requests of {{ $labels.mmorpg_shard_group_id }} fail with a 5xx status.
 
       - alert: GameServiceSlowRoute
         expr: |
           histogram_quantile(0.95,
-            sum by (http_route, le) (rate(http_server_request_duration_seconds_bucket{job="mmorpg/game-service"}[5m]))
+            sum by (mmorpg_shard_group_id, http_route, le) (rate(http_server_request_duration_seconds_bucket{job="mmorpg/game-service"}[5m]))
           ) > 0.5
           and
-          sum by (http_route) (rate(http_server_request_duration_seconds_count{job="mmorpg/game-service"}[5m])) > 0.1
+          sum by (mmorpg_shard_group_id, http_route) (rate(http_server_request_duration_seconds_count{job="mmorpg/game-service"}[5m])) > 0.1
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: The p95 latency of GameService route {{ $labels.http_route }} is above 500 ms.
+          summary: The p95 latency of GameService route {{ $labels.http_route }} of {{ $labels.mmorpg_shard_group_id }} is above 500 ms.
 
       - alert: DatabasePoolSaturated
         expr: |
-          sum by (job, instance) (db_client_connection_count{job=~"mmorpg/(directory|game)-service", db_client_connection_state="used"})
-            / sum by (job, instance) (db_client_connection_max{job=~"mmorpg/(directory|game)-service"})
+          sum by (job, mmorpg_shard_group_id, instance) (db_client_connection_count{job=~"mmorpg/(directory|game)-service", db_client_connection_state="used"})
+            / sum by (job, mmorpg_shard_group_id, instance) (db_client_connection_max{job=~"mmorpg/(directory|game)-service"})
             > 0.9
         for: 2m
         labels:
@@ -154,18 +185,18 @@ groups:
           summary: The process {{ $labels.instance }} of {{ $labels.job }} uses more than 90 percent of its PostgreSQL connection pool.
 
       - alert: ItemTransactionFailures
-        expr: sum(increase(game_service_items_transactions_total{outcome="failed"}[5m])) > 0
+        expr: sum by (mmorpg_shard_group_id) (increase(game_service_items_transactions_total{outcome="failed"}[5m])) > 0
         labels:
           severity: warning
         annotations:
-          summary: Item transactions failed with an unexpected error in the last five minutes; the GameService logs have the operation ids.
+          summary: Item transactions of {{ $labels.mmorpg_shard_group_id }} failed with an unexpected error in the last five minutes; the GameService logs have the operation ids.
 
       - alert: ItemTransactionTimeouts
-        expr: sum(increase(game_service_items_conflicts_total{kind="timeout"}[5m])) > 0
+        expr: sum by (mmorpg_shard_group_id) (increase(game_service_items_conflicts_total{kind="timeout"}[5m])) > 0
         labels:
           severity: warning
         annotations:
-          summary: Item transactions hit their lock or transaction timeout in the last five minutes.
+          summary: Item transactions of {{ $labels.mmorpg_shard_group_id }} hit their lock or transaction timeout in the last five minutes.
 
   # The accounts, logins, characters and notes. The names of these metrics are from before
   # DirectoryService was a service of its own.
@@ -206,28 +237,28 @@ groups:
   # docs/DEPLOYMENT.md under After A Crash.
   - name: mmorpg-resilience
     rules:
-      # Each worker asks every process that it knows, so the lowest count is the truth of the one
-      # that sees the least.
+      # Each worker asks every process of its Shard Group. A worker does not know the name of its
+      # group, so the alert names its Shard.
       - alert: GameServiceProcessMissing
         expr: |
-          min by (service) (service_endpoints_ready{job="mmorpg/simulation-worker"})
-            < max by (service) (service_endpoints_configured{job="mmorpg/simulation-worker"})
+          min by (mmorpg_shard_id, service) (service_endpoints_ready{job="mmorpg/simulation-worker"})
+            < max by (mmorpg_shard_id, service) (service_endpoints_configured{job="mmorpg/simulation-worker"})
         for: 2m
         labels:
           severity: warning
         annotations:
-          summary: Only {{ $value }} of the {{ $labels.service }} processes that the workers know is ready, so nothing is left to take over when it stops too.
+          summary: Only {{ $value }} of the {{ $labels.service }} processes that the worker of Shard {{ $labels.mmorpg_shard_id }} knows is ready, so nothing is left to take over when it stops too.
 
-      # GameService asks every process of the directory that it knows, as the workers do above.
+      # GameService asks every process of the directory that it knows, as a worker does above.
       - alert: DirectoryServiceProcessMissing
         expr: |
-          min by (service) (service_endpoints_ready{job="mmorpg/game-service", service="DirectoryService"})
-            < max by (service) (service_endpoints_configured{job="mmorpg/game-service", service="DirectoryService"})
+          min by (mmorpg_shard_group_id, service) (service_endpoints_ready{job="mmorpg/game-service", service="DirectoryService"})
+            < max by (mmorpg_shard_group_id, service) (service_endpoints_configured{job="mmorpg/game-service", service="DirectoryService"})
         for: 2m
         labels:
           severity: warning
         annotations:
-          summary: Only {{ $value }} of the DirectoryService processes that GameService knows is ready, so nothing is left to take over when it stops too.
+          summary: Only {{ $value }} of the DirectoryService processes that GameService of {{ $labels.mmorpg_shard_group_id }} knows is ready, so nothing is left to take over when it stops too.
 
       - alert: WorkerLostGameService
         expr: |
@@ -303,41 +334,41 @@ groups:
   - name: mmorpg-economy
     rules:
       - alert: EconomyAuditViolations
-        expr: max by (job, check) (game_service_audit_violations) > 0
+        expr: max by (job, mmorpg_shard_group_id, check) (game_service_audit_violations) > 0
         labels:
           severity: critical
         annotations:
-          summary: The economy audit check {{ $labels.check }} found violations; the log of {{ $labels.job }} names them with example ids.
+          summary: The economy audit check {{ $labels.check }} found violations; the log of {{ $labels.job }}{{ with $labels.mmorpg_shard_group_id }} of {{ . }}{{ end }} names them with example ids.
 
       - alert: EconomyAuditFailed
-        expr: sum by (job) (increase(game_service_audit_runs_total{outcome="failed"}[2h])) > 0
+        expr: sum by (job, mmorpg_shard_group_id) (increase(game_service_audit_runs_total{outcome="failed"}[2h])) > 0
         labels:
           severity: warning
         annotations:
-          summary: The economy audit could not run every check in the last two hours; the log of {{ $labels.job }} says why.
+          summary: The economy audit could not run every check in the last two hours; the log of {{ $labels.job }}{{ with $labels.mmorpg_shard_group_id }} of {{ . }}{{ end }} says why.
 
   - name: mmorpg-retention
     rules:
       # A lone failure is routine, such as a lock timeout that the next pass retries, so only a task
       # that keeps failing alerts: a pass runs every minute by default, and a stuck task fails in each.
       - alert: RetentionTaskFailing
-        expr: sum by (job, task) (increase(game_service_retention_failures_total[10m])) >= 5
+        expr: sum by (job, mmorpg_shard_group_id, task) (increase(game_service_retention_failures_total[10m])) >= 5
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: Retention task {{ $labels.task }} failed at least five times in the last ten minutes, so its table keeps growing; the log of {{ $labels.job }} says why.
+          summary: Retention task {{ $labels.task }} failed at least five times in the last ten minutes, so its table keeps growing; the log of {{ $labels.job }}{{ with $labels.mmorpg_shard_group_id }} of {{ . }}{{ end }} says why.
 
       # The lag stays within about one Retention:IntervalSeconds while a task keeps up, 60 seconds by
       # default; raise this threshold with the interval. A task whose last pass failed has no lag
       # series, which RetentionTaskFailing covers.
       - alert: RetentionLagHigh
-        expr: max by (job, task) (game_service_retention_lag_seconds) > 900
+        expr: max by (job, mmorpg_shard_group_id, task) (game_service_retention_lag_seconds) > 900
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: The oldest due row of retention task {{ $labels.task }} of {{ $labels.job }} had waited more than 15 minutes when its latest pass began, so the task falls behind its table.
+          summary: The oldest due row of retention task {{ $labels.task }} of {{ $labels.job }}{{ with $labels.mmorpg_shard_group_id }} of {{ . }}{{ end }} had waited more than 15 minutes when its latest pass began, so the task falls behind its table.
 
   - name: mmorpg-presence
     rules:
@@ -350,9 +381,9 @@ groups:
           summary: GameService keeps refusing or failing the place and vitals that {{ $labels.instance }} sends, so a crash now loses more than the checkpoint interval of play.
 
       - alert: SessionsUnreleasedPastLease
-        expr: max(game_service_placement_sessions_expired_unreleased) > 0
+        expr: max by (mmorpg_shard_group_id) (game_service_placement_sessions_expired_unreleased) > 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: Sessions that ended are still unreleased on a worker that answers, so neither its heartbeat nor its session comparison lets go of them, and their characters cannot leave that Shard.
+          summary: Sessions of {{ $labels.mmorpg_shard_group_id }} that ended are still unreleased on a worker that answers, so neither its heartbeat nor its session comparison lets go of them, and their characters cannot leave that Shard.

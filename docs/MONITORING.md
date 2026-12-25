@@ -59,10 +59,14 @@ The OpenTelemetry resource of each process carries `service.namespace=mmorpg`,
 `service.version`, `service.instance.id`, and `deployment.environment.name` (the
 ASP.NET Core or .NET host environment). SimulationWorker adds `mmorpg.fleet.id`,
 `mmorpg.node.id`, `mmorpg.shard.id`, `mmorpg.world.id`, and
-`mmorpg.worker.runtime.id`. Prometheus turns `service.namespace/service.name`
+`mmorpg.worker.runtime.id`, and GameService adds `mmorpg.shard_group.id`. Prometheus turns `service.namespace/service.name`
 into the `job` label (`mmorpg/directory-service`, `mmorpg/game-service`,
 `mmorpg/simulation-worker`), `service.instance.id` into `instance`, and promotes
-the environment, fleet, node, Shard, and World attributes to labels.
+the environment, fleet, node, Shard, World, and Shard Group attributes to labels.
+
+A worker does not know the name of its Shard Group, so its series carry the Shard, not
+the group. Give every Shard and every `SimulationWorkerId` a name of its own in the whole
+game, not only in its group, or the series of two workers mix.
 
 ## Run The Monitoring Stack
 
@@ -320,7 +324,7 @@ is back, with the number of calls that moved.
 
 ### DirectoryService
 
-DirectoryService hosts the module Accounts and Platform, so it exports the two meters of that
+DirectoryService hosts the module Accounts and Platform, so it exports the three meters of that
 module and Platform's, which [GameService](#gameservice) lists. The names begin with
 `Mmorpg.GameService` and `game_service`, as the module's code does; the `job` label tells the
 services apart.
@@ -329,6 +333,7 @@ services apart.
 | --- | --- |
 | `Mmorpg.GameService.Accounts` | The password hashing lane: hashes in flight, the queue, how long a hash waited and took, and the requests it refused with `auth_busy`. |
 | `Mmorpg.GameService.Redis` | Session cache results, Redis failures, and distributed authentication rate-limit decisions. |
+| `Mmorpg.GameService.ShardGroups` | Which Shard Groups answer, and Shards that two groups report. |
 
 | Instrument | Type | Meaning |
 | --- | --- | --- |
@@ -337,6 +342,8 @@ services apart.
 | `game_service.accounts.password_hashing.wait.duration` | histogram, ms | How long a hash waited in the queue before a lane thread took it. |
 | `game_service.accounts.password_hashing.duration` | histogram, ms | How long one hash or check took on its lane thread; the lane's queue limit follows it. |
 | `game_service.accounts.password_hashing.refusals` | counter | Requests refused with `auth_busy` because they would have waited longer than `Auth:PasswordHashing:MaxWaitSeconds`, labeled `operation`: `hash` for a registration or `verify` for a login. |
+| `game_service.shard_groups.answering` | gauge | 1 while the last report of a Shard Group is fresh, 0 when it has been silent for 15 seconds, labeled `shard_group_id`. Read every 15 seconds for every group in the settings. |
+| `game_service.shard_groups.disputed_shards` | gauge | How many Shards of a group belong to another group that reports them too, labeled `shard_group_id`. Always 0 in a game with correct settings. |
 | `game_service.redis.session_cache.operations` | counter | Session cache results, labeled `result`: `hit`, `miss`, `tombstone_bypass`, `database_fallback`, `store`, `invalidation`, or `revocation_refused` for a login or logout that found every slot of the revocation bulkhead taken and was refused with `auth_busy`. |
 | `game_service.redis.failures` | counter | Failed Redis operations, labeled `operation`, such as `session_cache_revoke` for revocation tombstones that could not be stored and `session_cache_revoke_retry` for a first attempt that failed for a transient reason and was sent again. |
 | `game_service.redis.authentication_rate_limit.operations` | counter | Distributed rate-limit decisions, labeled `result`: `allowed`, `rejected`, or `local_fallback`. |
@@ -660,7 +667,8 @@ to reload the files.
   deaths (pending shots, arrow batches and player death partitions per minute by
   outcome, and dropped shots), worker CPU, memory, allocation rate, GC, and
   recent warnings and errors of both services.
-- **MMORPG GameService** (`/d/mmorpg-game-service`): Shards online, players,
+- **MMORPG GameService** (`/d/mmorpg-game-service`), for all Shard Groups or the one chosen
+  at the top: Shards online, players,
   request rate, 5xx share, request and database p95 at the top. Below them:
   players and capacity per Shard, requests, p95 latency and errors by route,
   the calls to DirectoryService, PostgreSQL latency and connection pool,
@@ -670,19 +678,25 @@ to reload the files.
 - **MMORPG DirectoryService** (`/d/mmorpg-directory-service`): request rate, 5xx share,
   request and database p95 at the top. Below them: password hashing with its queue and
   refusals, authentication rate limits, session cache and Redis, requests, p95 latency and
-  errors by route, the calls to the Shard Groups, PostgreSQL latency and connection pool,
+  errors by route, the Shard Groups that answer and their players, the calls to them, PostgreSQL latency and connection pool,
   retention, process CPU, memory, thread pool, GC, and DirectoryService warnings and errors.
 
 ## Alerts
 
 The rules in `observability/prometheus/rules/playtest.rules.yml` cover what
 affects a playtest. `critical` means players are affected now; `warning` means
-look before it becomes critical.
+look before it becomes critical. Alerts about GameService, a Shard or the economy audit hold for
+each Shard Group by itself and name it in `mmorpg_shard_group_id`; only `GameServiceDown` is about
+all groups together. What DirectoryService says of a group names it in `shard_group_id`. Alerts about a worker name
+its Shard.
 
 | Alert | Severity | Fires when |
 | --- | --- | --- |
 | `DirectoryServiceDown` | critical | No DirectoryService process sent telemetry for two minutes: nobody can log in, see a character or join, and the players in a World play on. |
 | `GameServiceDown` | critical | No GameService process sent telemetry for two minutes: nobody can join a Shard, and items, trade and quests are paused in the World. |
+| `ShardGroupDown` | critical | DirectoryService has heard nothing from a Shard Group for a minute: nobody can join its Shards, and its characters show their last preview. The other groups play on. |
+| `ShardGroupTelemetryMissing` | warning | A Shard Group answers DirectoryService, but its GameService has sent no telemetry for three minutes, so no other alert about the group can fire. |
+| `ShardInTwoGroups` | critical | Two Shard Groups report the same Shard, so joins to it reach only the first of them. Correct the Shard ids or the settings of the group that the alert names. |
 | `SimulationWorkerDown` | critical | No SimulationWorker sent telemetry for two minutes. |
 | `ShardOffline` | critical | A Shard is offline in the shard list for one minute. |
 | `ShardNearCapacity` | warning | A Shard is above 90 percent of its player capacity for five minutes. |
@@ -699,7 +713,7 @@ look before it becomes critical.
 | `ItemTransactionTimeouts` | warning | An item transaction hit its lock or transaction timeout in the last five minutes. |
 | `RedisFailures` | warning | DirectoryService could not reach Redis in the last five minutes. |
 | `DirectoryServiceProcessMissing` | warning | GameService has found one of several DirectoryService processes not ready for two minutes, as in the next row. |
-| `GameServiceProcessMissing` | warning | A worker has found one of several GameService processes not ready for two minutes. Players notice nothing while another one answers, but nothing is left when that one stops too. |
+| `GameServiceProcessMissing` | warning | A worker has found one of several GameService processes of its group not ready for two minutes. Players notice nothing while another one answers, but nothing is left when that one stops too. |
 | `WorkerLostGameService` | critical | A worker has had no answer from GameService for a minute, by `simulation_worker.game_service.available` or by the age of its last registry heartbeat above 45 seconds: durable actions are paused, and the worker stops itself after its outage tolerance. |
 | `AbandonedDurableOperations` | critical | A worker gave up a durable operation that never committed in the last ten minutes, which is lost progress; its error line names the operation id. |
 | `DurableActionsRefused` | warning | A worker refuses durable player actions at more than one every ten seconds for five minutes, because GameService does not answer. |
