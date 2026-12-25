@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
+using Mmorpg.GameService.Accounts.Opening;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
 
@@ -137,7 +138,6 @@ public sealed class ShardGroupEmptyingIntegrationTests
             }
 
             await MovingHeroes.AgeMovesAsync(game);
-            await game.Moves.ResumeAsync(CancellationToken.None);
             var next = await emptying.MoveAsync(game.First.Id, [game.Second.Id], CancellationToken.None);
             Assert.True(next.IsEmpty, $"{name}: {string.Join(" ", next.Left)}");
             Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
@@ -169,8 +169,7 @@ public sealed class ShardGroupEmptyingIntegrationTests
         await using var game = await SplitGameService.CreateAsync();
         var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "forgotten");
         var emptying = EmptyingOf(game);
-        var afterwards = ActivatorUtilities.CreateInstance<ShardGroupEmptying>(
-            game.Directory.Services, new ShardGroups([game.Shards.Find(game.Second.Id)!]));
+        var afterwards = CreateWithout<ShardGroupEmptying>(game, "group-1");
 
         Assert.Contains("was not emptied", Assert.Single(await afterwards.RemoveAsync("group-1", CancellationToken.None)), StringComparison.Ordinal);
         Assert.Null(await emptying.RetireAsync("group-1", ["group-2"], CancellationToken.None));
@@ -178,12 +177,29 @@ public sealed class ShardGroupEmptyingIntegrationTests
         Assert.Contains(await afterwards.RemoveAsync("group-1", CancellationToken.None), problem => problem.StartsWith("1 characters live", StringComparison.Ordinal));
         Assert.True((await emptying.MoveAsync("group-1", ["group-2"], CancellationToken.None)).IsEmpty);
 
-        // A restore of the other group can still need the package that the character came with.
-        Assert.Contains("still remembered", Assert.Single(await afterwards.RemoveAsync("group-1", CancellationToken.None)), StringComparison.Ordinal);
-        await game.Directory.ExecuteAsync("delete from character_moves;");
+        // Its processes still run, and a restore of the other group can still need the package that
+        // the character came with.
+        await game.First.Context.ReportShardsAsync();
+        var early = await afterwards.RemoveAsync("group-1", CancellationToken.None);
+        Assert.Equal(2, early.Count);
+        Assert.Contains("within the last minute", early[0], StringComparison.Ordinal);
+        Assert.Contains("run the command again after", early[1], StringComparison.Ordinal);
+        await LetTheTimePassAsync(game);
+
         await game.Databases.CloseAsync(["group-2"], CancellationToken.None);
         Assert.Contains("closed", Assert.Single(await afterwards.RemoveAsync("group-1", CancellationToken.None)), StringComparison.Ordinal);
         await game.Directory.ExecuteAsync("delete from closed_databases;");
+
+        // An account was lost, and support has not decided about its character yet.
+        await game.Directory.ExecuteAsync(
+            """
+            insert into character_holds (character_id, source_id, reason, details)
+            values (gen_random_uuid(), gen_random_uuid(), 'character_unknown', '{"homeGroup": "group-1"}');
+            """);
+        Assert.Contains("1 characters live", Assert.Single(await afterwards.RemoveAsync("group-1", CancellationToken.None)), StringComparison.Ordinal);
+        Assert.Contains("without an account", Assert.Single((await emptying.MoveAsync("group-1", ["group-2"], CancellationToken.None)).Left), StringComparison.Ordinal);
+        await game.Directory.ExecuteAsync("delete from character_holds;");
+        await game.Directory.SaveDatabaseAsync();
 
         Assert.Empty(await afterwards.RemoveAsync("group-1", CancellationToken.None));
 
@@ -192,7 +208,72 @@ public sealed class ShardGroupEmptyingIntegrationTests
             Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync($"select count(*) from {table} where group_id = 'group-1';"));
         }
 
+        // A directory from before the removal still knows the group, and opens without it.
+        await game.RestoreAsync(ClosedDatabases.Directory);
+        var opened = await CreateWithout<OpeningCheck>(game, "group-1").RunAsync(CancellationToken.None);
+        Assert.True(opened.IsOpen, string.Join(" ", opened.Problems));
+        account = await game.LogInAsync("forgotten");
         await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+    }
+
+    // The directory went back to before the character left. The check finds its home again, but the
+    // move is forgotten, and only the time since then says that the package may still be needed.
+    [PostgresIntegrationFact]
+    public async Task AGroupStaysAfterARestoreThatForgotTheMoves()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (_, hero) = await MovingHeroes.CreateHeroAsync(game, "wentback");
+        var before = await MovingHeroes.InventoryAsync(game);
+        var emptying = EmptyingOf(game);
+        Assert.Null(await emptying.RetireAsync("group-1", ["group-2"], CancellationToken.None));
+        await game.Directory.ExecuteAsync("update retiring_shard_groups set retiring_since = retiring_since - interval '30 days';");
+        await game.Directory.SaveDatabaseAsync();
+        Assert.True((await emptying.MoveAsync("group-1", ["group-2"], CancellationToken.None)).IsEmpty);
+
+        await game.RestoreAsync(ClosedDatabases.Directory);
+        var opened = await game.Opening.RunAsync(CancellationToken.None);
+
+        Assert.True(opened.IsOpen, string.Join(" ", opened.Problems));
+        Assert.StartsWith("group-2", await MovingHeroes.HomeAsync(game, hero), StringComparison.Ordinal);
+        Assert.Equal(before, await MovingHeroes.InventoryAsync(game));
+        await game.Directory.ExecuteAsync("delete from character_moves;");
+        Assert.True((await emptying.MoveAsync("group-1", ["group-2"], CancellationToken.None)).IsEmpty);
+        Assert.Contains(
+            await CreateWithout<ShardGroupEmptying>(game, "group-1").RemoveAsync("group-1", CancellationToken.None),
+            problem => problem.Contains("run the command again after", StringComparison.Ordinal));
+    }
+
+    // The character moved on by itself after the run had read where it lives.
+    [PostgresIntegrationFact]
+    public async Task OnlyWhoStillLivesInTheGroupIsMoved()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (_, hero) = await MovingHeroes.CreateHeroAsync(game, "movedon");
+
+        var stayed = await game.Moves.BringAsync(
+            hero, game.Shards.Find("group-2")!, playId: null, CancellationToken.None, onlyFrom: "group-3");
+
+        Assert.False(stayed.HasArrived);
+        Assert.Equal("group-1 1", await MovingHeroes.HomeAsync(game, hero));
+    }
+
+    // Everything that remembers the group is as old as when it may go.
+    private static Task LetTheTimePassAsync(SplitGameService game)
+    {
+        return game.Directory.ExecuteAsync(
+            """
+            delete from character_moves;
+            update retiring_shard_groups set retiring_since = retiring_since - interval '30 days';
+            update shard_group_reports set reported_at = reported_at - interval '30 days';
+            update shard_group_contacts set heard_at = heard_at - interval '30 days';
+            """);
+    }
+
+    // As in a process whose settings no longer name the group.
+    private static T CreateWithout<T>(SplitGameService game, string groupId)
+    {
+        return ActivatorUtilities.CreateInstance<T>(
+            game.Directory.Services, new ShardGroups([.. game.Shards.All.Where(group => group.Id != groupId)]));
     }
 
     private static ShardGroupEmptying EmptyingOf(SplitGameService game)

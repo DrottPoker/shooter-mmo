@@ -997,21 +997,26 @@ are in [Remove A Shard Group](DEPLOYMENT.md#remove-a-shard-group).
    plays there plays on, also after a lost connection. Then it moves every character that is
    out of play with an ordinary [move](#moves), eight at a time and each to the next of the
    targets. When a target refuses a character, for example because its release lacks one of
-   the items, the next target is asked. When a group does not answer, the run stops.
+   the items, the next target is asked. When a group stops answering, the run stops.
 2. The command prints what is left: characters in play, held or refused, moves under way
    and packages that are not confirmed. It exits with 0 only when nothing is, and can run
    again at any time, also after it was cut off. `keep-group <group-id>` takes the group
    back into the list, and the characters that moved stay where they are.
 3. **`remove-group <group-id>`** makes the directory forget the group. It refuses while the
-   settings still name the group, while a character lives or plays there, while a database is
-   closed, and **while `character_moves` remembers a move from or to the group**. Until
-   `Retention:ItemHistory` has trimmed those, the group's packages are what
+   settings still name the group, while the group spoke to a DirectoryService within the last
+   minute, while a character lives or plays there, also one that no account has and that
+   `holds` lists, while a database is closed, and **until `Retention:ItemHistory` has passed**
+   since the group began to retire, since its last move, and since the last opening check that
+   opened a database. Until then the group's packages are what
    [the opening check](#the-opening-check) needs when the database that took the characters
-   goes back to a backup. So GameService and the database of an emptied group stay up that
-   long, without workers.
+   goes back to a backup, and a directory that went back may have forgotten the moves
+   themselves. So GameService and the database of an emptied group stay up that long, without
+   workers.
 
 A backup of the directory from before step 1 does not know that the group is retiring. After
-its restore and the opening check, run `empty-group` again.
+its restore and the opening check, run `empty-group` again. A backup from after the group was
+emptied opens without the group, also when the group is gone: the check asks nothing of a
+retiring group where no character lives or plays.
 `ShardGroupEmptyingIntegrationTests` covers the steps with lost calls, a refusal and a player
 who stays.
 

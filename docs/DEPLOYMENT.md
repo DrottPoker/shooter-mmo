@@ -794,10 +794,11 @@ A second group opens for players only when every database of the game has a seco
 play on during all of it, and no client changes: the client reads the Shards and the address
 of their group from the directory.
 
-1. Create an empty database for the group and run `migrate` of GameService with
-   `Directory:ShardGroupId` set to the new id. The database [belongs to that
-   group](GAME_SERVICE_MODULES.md#the-group-of-a-database) from then on.
-2. Give the group a secret of its own, and Shard ids that no other group has.
+1. Choose the settings of its GameService: the new id in `Directory:ShardGroupId`, a secret of
+   its own in `Directory:Secret`, and Shard ids that no other group has.
+2. Create an empty database for the group and run `migrate` of GameService with those settings.
+   The database [belongs to that group](GAME_SERVICE_MODULES.md#the-group-of-a-database) from
+   then on.
 3. Add the group to the settings of every DirectoryService process:
    `ShardGroups:<groupId>:ServiceAddresses`, `ShardGroups:<groupId>:PublicAddress` and
    `ServiceAuthentication:ShardGroups:<groupId>`. Restart them [one at a
@@ -826,20 +827,22 @@ Stack](#the-production-like-stack).
 
 2. When only characters in play are left, stop the workers of the group. They write their last
    checkpoint and end the sessions, and the players join a Shard of another group. Run the
-   command once more after a minute.
+   command once more after a minute. From step 1 on no alert says that a Shard of the group is
+   offline, so watch the group yourself while it has players.
 3. Leave GameService and the database of the group running for as long as `Retention:ItemHistory`
    keeps the moves. They hold what brings a character back if the database that took it is
    restored.
-4. Take the group out of the settings of every DirectoryService process and restart them one at a
-   time. Then let the directory forget it. The command refuses and says why while something still
-   needs the group. In that case put the settings back.
+4. Stop GameService of the group. Take the group out of the settings of every DirectoryService
+   process and restart them one at a time. After a minute, let the directory forget it. The
+   command refuses and says why while something still needs the group. When characters or plays
+   are left, put the settings back and start its GameService again.
 
    ```powershell
    docker @compose run --rm directory-migrate remove-group group-2
    ```
 
-5. Stop GameService of the group, take its path out of the proxy, and delete its database once its
-   last backup is stored.
+5. Take its path out of the proxy, and delete its database once its last backup is stored. Keep
+   that backup for as long as any other backup of the game from before the removal.
 
 ### Asset Releases
 

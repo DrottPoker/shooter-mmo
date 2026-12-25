@@ -100,7 +100,8 @@ internal sealed class ClosedDatabases(NpgsqlDataSource dataSource, TimeProvider 
     }
 
     // Opens what was checked, unless something was closed since. A group that answered the check was
-    // heard from just now, however old the last contact is that the directory remembers.
+    // heard from just now, however old the last contact is that the directory remembers. What came
+    // back may have forgotten the moves out of a retiring group, so its time begins again.
     public async Task OpenAsync(IReadOnlyDictionary<string, Guid> closings, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -109,6 +110,7 @@ internal sealed class ClosedDatabases(NpgsqlDataSource dataSource, TimeProvider 
         await connection.ExecuteAsync(new CommandDefinition(
             """
             update shard_group_contacts set heard_at = clock_timestamp();
+            update retiring_shard_groups set retiring_since = clock_timestamp();
             delete from closed_databases where closing_id = any(@ClosingIds);
             """,
             new { ClosingIds = closings.Values.ToArray() },
