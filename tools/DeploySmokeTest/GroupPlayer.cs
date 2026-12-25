@@ -19,8 +19,8 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
 {
     private const string VendorActor = "npc.city_services";
     private const string Arrows = "ammunition.bronze_arrow";
-    private const string Food = "food.cooked_trout";
-    private const int FoodActionSlot = 3;
+    private const string Potion = "potion.minor_healing";
+    private const int PotionActionSlot = 3;
 
     // Where it stands in front of the vendor: inside the reach of an interaction.
     private const float VendorDistance = 2f;
@@ -104,8 +104,8 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
         return new GroupJoin(state, answered, inWorld);
     }
 
-    // Buys arrows and food and sells one piece of the food, and then stands somewhere else.
-    public async Task TradeAsync(int arrows, int food, CancellationToken cancellationToken)
+    // Buys arrows and potions and sells one of the potions, and then stands somewhere else.
+    public async Task TradeAsync(int arrows, int potions, CancellationToken cancellationToken)
     {
         await UntilAsync(() => Vendor is not null, "sees no vendor", cancellationToken);
         await WalkAsync(Vendor!.Position.X, Vendor.Position.Z - VendorDistance, cancellationToken);
@@ -121,8 +121,8 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
         await UntilAsync(() => World.OpenInteraction is not null, "sees no shop", cancellationToken);
 
         await BuyAsync(session, Arrows, arrows, cancellationToken);
-        await BuyAsync(session, Food, food, cancellationToken);
-        await SellOneAsync(session, Food, cancellationToken);
+        await BuyAsync(session, Potion, potions, cancellationToken);
+        await SellOneAsync(session, Potion, cancellationToken);
 
         var open = World.OpenInteraction!;
         await SendAsync(
@@ -138,12 +138,12 @@ public sealed class GroupPlayer(StackApi api, AuthAnswer account, CharacterAnswe
             cancellationToken);
     }
 
-    // Turns the ability bar around and puts food on the action bar, so neither is a new character's.
+    // Turns the ability bar around and puts a potion on the action bar, so neither is a new character's.
     public async Task ArrangeBarsAsync(CancellationToken cancellationToken)
     {
         var abilities = World.AbilityBar!.Slots.Reverse().ToArray();
         var actions = World.ActionBar!.Slots.ToArray();
-        actions[FoodActionSlot] = Food;
+        actions[PotionActionSlot] = Potion;
         if (abilities.All(string.IsNullOrEmpty))
         {
             throw new SmokeException("The ability bar of a new character is empty, so its order proves nothing.");

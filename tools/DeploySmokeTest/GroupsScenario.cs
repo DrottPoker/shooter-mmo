@@ -86,7 +86,7 @@ public sealed class GroupsScenario(SmokeOptions options, StackApi api, SmokeRepo
     private async Task MoveThereAndBackAsync(GroupPlayer traveller, CancellationToken cancellationToken)
     {
         var born = await traveller.JoinAsync(options.ShardId, cancellationToken);
-        await traveller.TradeAsync(arrows: 30, food: 4, cancellationToken);
+        await traveller.TradeAsync(arrows: 30, potions: 4, cancellationToken);
         await traveller.ArrangeBarsAsync(cancellationToken);
         await traveller.WalkAsync(1.5f, 2f, cancellationToken);
         await traveller.LeaveAsync(cancellationToken);
@@ -97,7 +97,7 @@ public sealed class GroupsScenario(SmokeOptions options, StackApi api, SmokeRepo
             $"{traveller.Name} traded with the vendor: {born.State.Gold} gold became {traveller.LeftWith.Gold}");
 
         await JoinWithEverythingAsync("move to the second group", traveller, options.SecondShardId, cancellationToken);
-        await traveller.TradeAsync(arrows: 5, food: 1, cancellationToken);
+        await traveller.TradeAsync(arrows: 5, potions: 1, cancellationToken);
         await traveller.WalkAsync(-1.5f, 1f, cancellationToken);
         await traveller.LeaveAsync(cancellationToken);
 
@@ -111,7 +111,7 @@ public sealed class GroupsScenario(SmokeOptions options, StackApi api, SmokeRepo
         CancellationToken cancellationToken)
     {
         await resident.JoinAsync(options.SecondShardId, cancellationToken);
-        await resident.TradeAsync(arrows: 10, food: 2, cancellationToken);
+        await resident.TradeAsync(arrows: 10, potions: 2, cancellationToken);
         await resident.LeaveAsync(cancellationToken);
 
         // A client asks for these before it joins, and the group that will be away answers no question.
@@ -140,7 +140,7 @@ public sealed class GroupsScenario(SmokeOptions options, StackApi api, SmokeRepo
                 await PollShardAsync(shard => shard is { IsOnline: true }, TimeSpan.FromSeconds(60), cancellationToken),
                 $"{options.SecondShardId} is online again");
             await JoinWithEverythingAsync("play in the group that came back", resident, options.SecondShardId, cancellationToken);
-            await resident.TradeAsync(arrows: 5, food: 1, cancellationToken);
+            await resident.TradeAsync(arrows: 5, potions: 1, cancellationToken);
             await resident.LeaveAsync(cancellationToken);
         }
         finally
@@ -199,10 +199,10 @@ public sealed class GroupsScenario(SmokeOptions options, StackApi api, SmokeRepo
         await steps.TakenAsync("back-up-group-2", cancellationToken);
 
         await JoinWithEverythingAsync("move after the backup", traveller, options.ShardId, cancellationToken);
-        await traveller.TradeAsync(arrows: 7, food: 1, cancellationToken);
+        await traveller.TradeAsync(arrows: 7, potions: 1, cancellationToken);
         await traveller.LeaveAsync(cancellationToken);
         await resident.JoinAsync(options.SecondShardId, cancellationToken);
-        await resident.TradeAsync(arrows: 3, food: 1, cancellationToken);
+        await resident.TradeAsync(arrows: 3, potions: 1, cancellationToken);
         await resident.LeaveAsync(cancellationToken);
         await traveller.WaitForBodyAsync(cancellationToken);
         await resident.WaitForBodyAsync(cancellationToken);
