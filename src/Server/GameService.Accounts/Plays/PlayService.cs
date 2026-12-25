@@ -146,6 +146,18 @@ internal sealed class PlayService(
                     return CharacterUnavailable();
                 }
 
+                // Another join may have ended the play while the group did not answer it, and then the
+                // group does not know that the play is over.
+                if (!await plays.IsOpenAsync(order.Play.PlayId, cancellationToken))
+                {
+                    if (order.Attempt == 1)
+                    {
+                        return Overtaken();
+                    }
+
+                    continue;
+                }
+
                 answer = await AskAsync(group, order with { Arriving = false }, cancellationToken);
             }
 
@@ -381,8 +393,15 @@ internal sealed class PlayService(
         CancellationToken cancellationToken)
     {
         var sameCharacter = other.CharacterId == characterId;
-        if (await plays.SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken) is not { Count: > 0 } reports)
+        var reports = await plays.SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken);
+        if (reports is not { Count: > 0 })
         {
+            // An answer without the play comes from a group that is only busy.
+            if (reports is null && await plays.EndBeforeArrivalAsync(other, cancellationToken))
+            {
+                return null;
+            }
+
             if (!sameCharacter && await plays.LeaveBehindAsync(other.GroupId, other.Id, cancellationToken))
             {
                 return null;

@@ -16,9 +16,14 @@ using Mmorpg.WorldData.Text;
 namespace Mmorpg.GameService.Testing;
 
 // GameService as Program.cs builds it, with the settings that it ships and the catalogs of the tests,
-// as the first Shard Group. The database belongs to the test.
-internal sealed class GameTestService(string connectionString, Uri directoryAddress, Uri address)
-    : TestServiceProcess(address, port => Build(Settings(connectionString, directoryAddress), port))
+// as the first Shard Group unless the test says which Shard of which group it has. The database belongs
+// to the test.
+internal sealed class GameTestService(
+    string connectionString,
+    Uri directoryAddress,
+    Uri address,
+    (string GroupId, string ShardId)? other = null)
+    : TestServiceProcess(address, port => Build(Settings(connectionString, directoryAddress, other), port))
 {
     public const string WorkerId = "local-simulation-worker-1";
     public const string WorkerSecret = "a-secret-of-the-worker-in-the-service-tests";
@@ -34,14 +39,15 @@ internal sealed class GameTestService(string connectionString, Uri directoryAddr
         return (exitCode, output.ToString(), error.ToString());
     }
 
-    private static Dictionary<string, string?> Settings(string connectionString, Uri directoryAddress)
+    private static Dictionary<string, string?> Settings(
+        string connectionString, Uri directoryAddress, (string GroupId, string ShardId)? other)
     {
-        return new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["AllowedHosts"] = "localhost;127.0.0.1",
             ["ConnectionStrings:Postgres"] = connectionString,
             ["Directory:ServiceAddresses"] = directoryAddress.ToString(),
-            ["Directory:Secret"] = SplitServiceHost.SecretOf(ShardGroups.First),
+            ["Directory:Secret"] = SplitServiceHost.SecretOf(other?.GroupId ?? ShardGroups.First),
             [$"ServiceAuthentication:SimulationWorkers:{WorkerId}"] = WorkerSecret,
             ["Audit:Enabled"] = "true",
             ["Http:ShutdownDrainSeconds"] = "0",
@@ -54,6 +60,14 @@ internal sealed class GameTestService(string connectionString, Uri directoryAddr
             ["Content:TextTablesPath"] =
                 ContentLayout.GeneratedTextDirectory(RepositoryPaths.Generated, TextTableFormat.SourceLocale)
         };
+        if (other is { } own)
+        {
+            settings["Directory:ShardGroupId"] = own.GroupId;
+            settings["Simulation:Topology:Shards:0:Id"] = own.ShardId;
+            settings["Simulation:Topology:Shards:1:Id"] = $"{own.ShardId}-spare";
+        }
+
+        return settings;
     }
 
     private static WebApplication Build(Dictionary<string, string?> settings, int port)

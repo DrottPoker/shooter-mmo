@@ -209,11 +209,12 @@ internal sealed class SplitGameService : IAsyncDisposable
     public Task<ServiceResult<JoinShardResponse>> JoinAsync(
         AuthenticatedAccount account,
         SplitShardGroup group,
-        Guid characterId)
+        Guid characterId,
+        string? shardId = null)
     {
         return Directory.PlayService.JoinAsync(
             account,
-            group.ShardId,
+            shardId ?? group.ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),
             CancellationToken.None);
     }

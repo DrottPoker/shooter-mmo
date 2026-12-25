@@ -508,6 +508,90 @@ public sealed class PlayIntegrationTests
         await AssertBothSidesAgreeAsync(game);
     }
 
+    // The group kept a place for the character and fell silent. The character still lives at home, so it
+    // plays there at once. The old place never keeps it in the group when it has come there after all.
+    [PostgresIntegrationFact]
+    public async Task ACharacterPlaysAtHomeWhenTheGroupThatItChoseIsSilent()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("turns");
+        var character = await game.CreateCharacterAsync(account, game.First, "Turns");
+        game.Second.FromDirectory.Fault = LineFault.LosesTheAnswer;
+        Assert.Equal(PlayService.ShardGroupUnavailableCode, (await game.JoinAsync(account, game.Second, character)).Error!.Code);
+        game.Second.FromDirectory.Fault = LineFault.LosesTheRequest;
+
+        var session = await game.EnterAsync(account, game.First, character);
+
+        Assert.Equal("ended attempt 1, in world attempt 1", await DirectoryPlaysAsync(game));
+        await game.First.ReleaseAsync(session);
+        await game.First.Context.ReportPlaysAsync();
+        game.Second.FromDirectory.Fault = LineFault.None;
+        await game.Second.Context.ExecuteAsync(
+            "update simulation_plays set reserved_until = reserved_until - interval '71 seconds' where reserved_until is not null;");
+        await game.Second.ReleaseAsync(await game.EnterAsync(account, game.Second, character));
+        await game.Second.Context.ReportPlaysAsync();
+        await game.EnterAsync(account, game.First, character);
+    }
+
+    // The first join is about to move the character when its group does not answer another join of the
+    // player, which ends the play of the first one. That one must not go on with it: the group never
+    // heard of the end, and would give it a ticket.
+    [PostgresIntegrationFact]
+    public Task AJoinThatOneToTheSameSilentGroupReplacedGetsNoTicket() => ReplaceInASilentGroupAsync(toTheSameGroup: true);
+
+    [PostgresIntegrationFact]
+    public Task AJoinThatOneHomeFromASilentGroupReplacedGetsNoTicket() => ReplaceInASilentGroupAsync(toTheSameGroup: false);
+
+    private static async Task ReplaceInASilentGroupAsync(bool toTheSameGroup)
+    {
+        const string otherShard = "second-shard-2";
+        await using var game = await SplitGameService.CreateAsync();
+        await game.Second.Context.AddShardAsync(otherShard);
+        await game.Second.Context.ReportShardsAsync();
+        var account = await game.RegisterAsync("hasty");
+        var character = await game.CreateCharacterAsync(account, game.First, "Hasty");
+        var group = toTheSameGroup ? game.Second : game.First;
+        ServiceResult<JoinShardResponse>? later = null;
+        game.Second.FromDirectory.Choose = call =>
+            call.Method == nameof(IGroupPlays.SettleAsync) ? LineFault.LosesTheRequest : null;
+        game.Second.FromDirectory.OnTheWay = async call =>
+        {
+            if (call.Method == nameof(IGroupMoves.CheckAsync))
+            {
+                game.Second.FromDirectory.OnTheWay = null;
+                later = await game.JoinAsync(account, group, character, toTheSameGroup ? otherShard : null);
+            }
+        };
+
+        var earlier = await game.JoinAsync(account, game.Second, character);
+
+        game.Second.FromDirectory.Choose = null;
+        Assert.Equal("account_character_already_active", earlier.Error!.Code);
+        Assert.True(later!.Succeeded, later.Error?.Message);
+        Assert.Equal("ended attempt 1, open attempt 1", await DirectoryPlaysAsync(game));
+        Assert.Equal(1, await group.Context.ExecuteScalarIntAsync(
+            "select count(*) from simulation_join_tickets where consumed_at is null;"));
+    }
+
+    // The package is on its way to the silent group, which may have the character already.
+    [PostgresIntegrationFact]
+    public async Task ACharacterOnItsWayToASilentGroupWaitsForIt()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var account = await game.RegisterAsync("between");
+        var character = await game.CreateCharacterAsync(account, game.First, "Between");
+        game.Second.FromDirectory.Choose = call =>
+            call.Method == nameof(IGroupMoves.UnpackAsync) ? LineFault.LosesTheAnswer : null;
+        Assert.Equal(PlayService.CharacterUnavailableCode, (await game.JoinAsync(account, game.Second, character)).Error!.Code);
+        game.Second.FromDirectory.Choose = null;
+        game.Second.FromDirectory.Fault = LineFault.LosesTheRequest;
+
+        Assert.Equal(PlayService.CharacterUnavailableCode, (await game.JoinAsync(account, game.First, character)).Error!.Code);
+
+        game.Second.FromDirectory.Fault = LineFault.None;
+        await game.EnterAsync(account, game.First, character);
+    }
+
     // The group has a play that the directory does not know, and the directory takes it over.
     [PostgresIntegrationFact]
     public async Task APlayThatBeganWithoutTheDirectoryIsTakenOver()
