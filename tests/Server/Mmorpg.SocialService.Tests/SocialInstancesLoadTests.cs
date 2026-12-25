@@ -143,8 +143,15 @@ public sealed class SocialInstancesLoadTests(ITestOutputHelper output)
 
             var result = new
             {
-                instances, players, friends, processors, concurrency = busy, bytesPerConnection = perConnection,
-                runtime = Environment.Version.ToString(), Environment.ProcessorCount, phases
+                instances,
+                players,
+                friends,
+                processors,
+                concurrency = busy,
+                bytesPerConnection = perConnection,
+                runtime = Environment.Version.ToString(),
+                Environment.ProcessorCount,
+                phases
             };
             await File.WriteAllTextAsync(Setting("RESULT")!, JsonSerializer.Serialize(result,
                 new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }), ct);
