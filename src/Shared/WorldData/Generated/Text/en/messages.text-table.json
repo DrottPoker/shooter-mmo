@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "72d13ef42ff1d2cd2e23cf0f15ae261bbdc5163b03ed87ac934d96d948d1e755",
+  "revision": "35f586e944ca101a0e63ae8c321694b01d49def4d94968529b43d8353cde656f",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -195,6 +195,10 @@
     {
       "key": "message/character_package_rejected",
       "text": "This character could not move to that shard. It is still where it was. Try another shard."
+    },
+    {
+      "key": "message/character_unavailable",
+      "text": "This character last played on a shard that is not answering right now. Try again in a moment, or play another character."
     },
     {
       "key": "message/client_update_required",

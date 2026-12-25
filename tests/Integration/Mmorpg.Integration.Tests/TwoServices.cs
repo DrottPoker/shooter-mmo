@@ -80,7 +80,7 @@ internal sealed class TwoServices : IAsyncDisposable
         await HeartbeatAsync();
         using var player = NewPlayer();
         await UntilAsync(
-            async () => (await player.ReadShardsAsync()).Single(shard => shard.Id == ShardId).IsOnline,
+            async () => (await player.ReadShardsAsync()).Any(shard => shard.Id == ShardId && shard.IsOnline),
             "The directory never showed the Shard as online.");
     }
 
