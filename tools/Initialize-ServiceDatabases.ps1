@@ -1,6 +1,8 @@
 # Provisions the local databases of DirectoryService and SocialService and adds the settings that .env
 # lacks, without changing one that is there. A connection string of your own is left alone, and so is
-# its database.
+# its database. With -ShardGroups 2 also the database and the secret of the second Shard Group.
+param([ValidateRange(1, 2)][int]$ShardGroups = 1)
+
 $ErrorActionPreference = "Stop"
 $StackStepPrefix = "local"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
@@ -10,7 +12,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $file = Join-Path $root ".env"
 if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Configure the local .env file first." }
 $settings = [IO.File]::ReadAllText($file)
-$lines = @(Get-MissingLocalSettings $settings)
+$lines = @(Get-MissingLocalSettings $settings $ShardGroups)
 if ($lines.Count -gt 0) {
     [IO.File]::AppendAllText($file, "`n" + ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
     $settings = [IO.File]::ReadAllText($file)
@@ -18,7 +20,7 @@ if ($lines.Count -gt 0) {
 }
 
 $server = New-LocalServer $root
-foreach ($database in $ProvisionedDatabases) {
+foreach ($database in Get-ProvisionedDatabases $ShardGroups) {
     $password = Get-ProvisionedPassword (Get-LocalSetting $settings "ConnectionStrings__$($database.Setting)") $database.Name
     if (-not $password) {
         Write-Host "Custom connection ConnectionStrings__$($database.Setting) found. Skipping its database."

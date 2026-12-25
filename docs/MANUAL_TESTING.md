@@ -954,6 +954,38 @@ with a character in the World of `Local Shard 1`, and the
 
    Expected result: both Shards are online, and `Enter World` works.
 
+### Two Shard Groups
+
+Needs the Editor and the [second client](#add-a-second-client), each with an account of its own.
+Start the stack with [both groups](LOCAL_DEVELOPMENT.md#two-shard-groups).
+
+```powershell
+./tools/LocalStack.ps1 Stop
+./tools/LocalStack.ps1 Start -ShardGroups 2
+```
+
+1. Log in and enter `Local Shard 1`. Note the character's gold, items, equipment, quests and
+   place, and leave the Shard.
+2. Choose `Group 2 Shard 1` and enter the World. Expected result: it takes no noticeably longer
+   than before, and gold, items, equipment, quests and place are the same. Pick up or move an
+   item and leave.
+3. Enter `Local Shard 1` again. Expected result: the change from the second group is there, and
+   nothing is there twice.
+4. Make friends between the two clients and let them play in one group each. Expected result:
+   each shows the other as online with the name of the Shard, and whispers arrive.
+5. Leave the Shard in the Editor and stop the second group:
+
+   ```powershell
+   ./tools/LocalStack.ps1 Stop Group-2
+   ```
+
+   Press `Refresh` after 20 seconds. Expected result: its Shards show `Offline` and cannot be
+   chosen, a character that lives there is still listed, and the player in `Local Shard 1` plays
+   on. Entering `Local Shard 1` with the character that lives in the stopped group is refused
+   with a message that says so, and works with every other character.
+6. Start it again with `./tools/LocalStack.ps1 Start Group-2` and refresh. Expected result: the
+   character enters either Shard with everything that it had.
+
 ### Remembered Choices And Shortcuts
 
 Needs an account with two characters and the stack with both workers.

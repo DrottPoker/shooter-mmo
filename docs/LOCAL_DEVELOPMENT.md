@@ -143,6 +143,8 @@ The local services use these addresses:
 | `ws://localhost:5010/social` | SocialService |
 | `0.0.0.0:27015/udp` | The default SimulationWorker of `local-shard-1`; clients connect to `127.0.0.1:27015` |
 | `0.0.0.0:27016/udp` | The stress arena SimulationWorker of `local-shard-2`; clients connect to `127.0.0.1:27016` |
+| `http://localhost:5030` | GameService of the Shard Group `group-2`, [when it is asked for](#two-shard-groups) |
+| `0.0.0.0:27017/udp` | The SimulationWorker of `group-2-shard-1`, when it is asked for |
 
 `SIMULATION_WORKER_ADVERTISED_HOST` and `SIMULATION_WORKER_ADVERTISED_UDP_PORT`
 change the endpoint that GameService sends to clients without changing the
@@ -207,6 +209,32 @@ stack turns them off for two, whatever `.env` says. Each of the two still answer
 for 5 seconds after a stop, as in a deployment, so its callers move to the other
 one first.
 
+### Two Shard Groups
+
+One Shard Group is the default. To try what happens
+[between two](GAME_SERVICE_MODULES.md#the-directory-seam), such as a join that brings the
+character to the other group, stop a running stack and start it with both:
+
+```powershell
+./tools/LocalStack.ps1 Stop
+./tools/LocalStack.ps1 Start -ShardGroups 2
+./tools/LocalStack.ps1 Stop Group-2
+./tools/LocalStack.ps1 Start Group-2
+```
+
+The second group is a GameService on port 5030 with the database `shooter_group_2`, and one
+worker on UDP port 27017 for `group-2-shard-1`. Its other Shard, `group-2-shard-2`, has no
+worker and stays offline in the list. The last two commands stop and start the group alone
+while the first one plays on. The stack has both groups until all of it is stopped, whatever
+`-ShardGroups` says meanwhile.
+
+**Characters stay in the group where they played last.** A stack that is started with one
+group again does not know `group-2`, and a character that lives there cannot be played until
+the second group is back. Enter `Local Shard 1` once with each of your characters before you go
+back to one group.
+
+### Other Ways To Run The Services
+
 See [Stop The Services](#stop-the-services) before switching to manual
 processes or restarting after changes to a service.
 
@@ -216,15 +244,16 @@ profiles select Development.
 
 ### The Databases Of The Services
 
-One PostgreSQL container holds three databases, one for each service:
+One PostgreSQL container holds a database for each service:
 
 | Database | Service | Line in `.env` |
 | --- | --- | --- |
 | `POSTGRES_DB`, `shooter_mmo` in `.env.example` | GameService | `ConnectionStrings__Postgres` |
 | `shooter_directory` | DirectoryService | `ConnectionStrings__Directory` |
 | `shooter_social` | SocialService | `ConnectionStrings__Social` |
+| `shooter_group_2` | GameService of the second Shard Group, only after `-ShardGroups 2` | `ConnectionStrings__Group2`, beside `LOCAL_GROUP_2_SECRET` |
 
-The container makes the first one. `LocalStack.ps1` makes the other two with a login each,
+The container makes the first one. `LocalStack.ps1` makes the others with a login each,
 adds the missing lines to `.env` and says which. A connection string of your own is left
 alone: you make that database, and the script says that it skips it. For a manual launch,
 the same step runs alone, once and after recreating the PostgreSQL volume:

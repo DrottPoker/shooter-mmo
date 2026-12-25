@@ -4,12 +4,16 @@
 param(
     [ValidateSet("Start", "Stop", "Status", "Versions")]
     [string]$Action = "Start",
-    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2")]
+    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2", "Group-2")]
     [string]$Target = "All",
     # Two starts a second GameService on the same database, which the workers and DirectoryService
     # know, so either of them can stop while the World plays on. The client gets the first only.
     [ValidateRange(1, 2)]
-    [int]$GameServices = 1
+    [int]$GameServices = 1,
+    # Two starts a second Shard Group: a GameService with a database of its own and one worker. The
+    # target Group-2 stops and starts it alone, and the first group plays on.
+    [ValidateRange(1, 2)]
+    [int]$ShardGroups = 1
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,8 +30,10 @@ $services = @(
     @{ Name = "DirectoryService"; Project = "DirectoryService"; Port = 5000; Url = $directoryUrl }
     @{ Name = "GameService"; Project = "GameService"; Port = 5020; Url = "http://localhost:5020" }
     @{ Name = "GameService-2"; Project = "GameService"; Port = 5021; Url = "http://localhost:5021" }
+    @{ Name = "GameService-Group-2"; Project = "GameService"; Port = 5030; Url = "http://localhost:5030"; Group = 2 }
     @{ Name = "SimulationWorker"; Project = "SimulationWorker"; Port = 27015; Shard = "local-shard-1" }
     @{ Name = "StressArena"; Project = "SimulationWorker"; Port = 27016; Shard = "local-shard-2" }
+    @{ Name = "SimulationWorker-Group-2"; Project = "SimulationWorker"; Port = 27017; Shard = "group-2-shard-1"; Group = 2 }
     @{ Name = "SocialService"; Project = "SocialService"; Port = 5010; Url = $socialUrl }
 )
 foreach ($service in $services) {
@@ -41,9 +47,19 @@ if ($GameServices -lt 2 -and $Target -ne "GameService-2" -and
     -not (Test-Path -LiteralPath (Join-Path $run "GameService-2.json"))) {
     $services = @($services | Where-Object { $_.Name -ne "GameService-2" })
 }
-$gameUrls = @($services | Where-Object { $_.Project -eq "GameService" } | ForEach-Object { $_.Url })
+# The second group too, and it stays while DirectoryService knows it, also when it is stopped alone.
+$directoryRecord = Join-Path $run "DirectoryService.json"
+if ($Target -eq "Group-2" -or @($everyService | Where-Object { $_.Group -and (Test-Path -LiteralPath $_.Record) }).Count -gt 0 -or
+    ((Test-Path -LiteralPath $directoryRecord) -and (Get-Content -Raw -LiteralPath $directoryRecord | ConvertFrom-Json).ShardGroups -eq 2)) {
+    $ShardGroups = 2
+}
+if ($ShardGroups -lt 2) { $services = @($services | Where-Object { -not $_.Group }) }
+$gameUrls = @($services | Where-Object { $_.Project -eq "GameService" -and -not $_.Group } | ForEach-Object { $_.Url })
 if ($Target -eq "Social") {
     $services = @($services | Where-Object { $_.Project -eq "SocialService" })
+}
+elseif ($Target -eq "Group-2") {
+    $services = @($services | Where-Object { $_.Group })
 }
 elseif ($Target -ne "All") {
     $services = @($services | Where-Object { $_.Name -eq $Target })
@@ -157,6 +173,43 @@ function Import-LocalAccounts {
     }
 }
 
+# What the second Shard Group and the DirectoryService that knows it have instead of the settings of a
+# game with one group.
+function Get-SecondGroupEnvironment($Service) {
+    $settings = [IO.File]::ReadAllText((Join-Path $root ".env"))
+    $game = $everyService | Where-Object { $_.Name -eq "GameService-Group-2" }
+    $secret = Get-LocalSetting $settings "LOCAL_GROUP_2_SECRET"
+    if ($Service.Name -eq "DirectoryService") {
+        @{
+            "ShardGroups__group-2__ServiceAddresses" = $game.Url
+            "ShardGroups__group-2__PublicAddress" = $game.Url
+            "ServiceAuthentication__ShardGroups__group-2" = $secret
+        }
+    }
+    elseif ($Service.Name -eq $game.Name) {
+        # Both Shards of the settings get a name of their own, because a Shard belongs to one group.
+        @{
+            Directory__ShardGroupId = "group-2"
+            Directory__Secret = $secret
+            ConnectionStrings__Postgres = Get-LocalSetting $settings "ConnectionStrings__Group2"
+            Simulation__Topology__Shards__0__Id = "group-2-shard-1"
+            Simulation__Topology__Shards__0__DisplayName = "Group 2 Shard 1"
+            Simulation__Topology__Shards__1__Id = "group-2-shard-2"
+            Simulation__Topology__Shards__1__DisplayName = "Group 2 Shard 2"
+        }
+    }
+    elseif ($Service.Group) {
+        @{
+            SimulationWorker__GameServiceBaseUrl = $game.Url
+            SIMULATION_WORKER_ID = "group-2-simulation-worker-1"
+            SIMULATION_SHARD_ID = $Service.Shard
+            SIMULATION_WORKER_UDP_PORT = "$($Service.Port)"
+            SIMULATION_WORKER_ADVERTISED_UDP_PORT = "$($Service.Port)"
+        }
+    }
+    else { @{} }
+}
+
 function Start-LocalService($Service) {
     $name = $Service.Name
     $process = Get-LocalProcess $Service
@@ -169,7 +222,7 @@ function Start-LocalService($Service) {
         $revision = Build-LocalService $Service
         $environment = @{ DOTNET_ENVIRONMENT = "Development"; ASPNETCORE_ENVIRONMENT = "Development" }
         if ($Service.Url) { $environment.ASPNETCORE_URLS = $Service.Url }
-        if ($gameUrls.Count -gt 1) {
+        if ($gameUrls.Count -gt 1 -and -not $Service.Group) {
             $environment.SimulationWorker__GameServiceBaseUrl = $gameUrls -join ";"
             $environment["ShardGroups__group-1__ServiceAddresses"] = $gameUrls -join ";"
             # The development bots live in the memory of one process, so GameService refuses them.
@@ -184,9 +237,11 @@ function Start-LocalService($Service) {
             }
         }
 
+        if ($ShardGroups -gt 1) { $environment += Get-SecondGroupEnvironment $Service }
+
         $process = Start-StackProcess $name $Service.Exe @() $environment $run $root
         try {
-            @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc(); Revision = $revision; GameServices = $gameUrls.Count } |
+            @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc(); Revision = $revision; GameServices = $gameUrls.Count; ShardGroups = $ShardGroups } |
                 ConvertTo-Json | Set-Content -LiteralPath $Service.Record
             Wait-Until {
                 (Get-LocalListener $Service).OwningProcess -eq $process.Id -and (Test-LocalReady $Service)
@@ -206,7 +261,11 @@ function Start-LocalService($Service) {
     elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReady $Service)) {
         throw "$name is running but not ready. See $run."
     }
-    elseif ($name -notin "GameService-2", "SocialService" -and $gameUrls.Count -gt 1 -and
+    elseif ($name -eq "DirectoryService" -and $ShardGroups -gt 1 -and
+        (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).ShardGroups -ne $ShardGroups) {
+        throw "$name was started for one Shard Group. Stop the stack, then start it with -ShardGroups 2."
+    }
+    elseif (-not $Service.Group -and $name -notin "GameService-2", "SocialService" -and $gameUrls.Count -gt 1 -and
         (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).GameServices -ne $gameUrls.Count) {
         throw "$name was started for one GameService. Stop the stack, then start it with -GameServices 2."
     }
@@ -231,7 +290,7 @@ try {
                 throw "Check Docker Desktop and .env. See $composeLog."
             }
         }
-        & (Join-Path $PSScriptRoot "Initialize-ServiceDatabases.ps1")
+        & (Join-Path $PSScriptRoot "Initialize-ServiceDatabases.ps1") -ShardGroups $ShardGroups
         Import-LocalAccounts
     }
     if ($Action -eq "Stop") { [array]::Reverse($services) }
