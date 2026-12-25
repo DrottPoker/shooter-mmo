@@ -25,8 +25,7 @@ public sealed class GameServiceEnvironmentRulesTests
     [InlineData("SIMULATION_WORKER_SERVICE_SECRET", "test-shared-simulation-secret-at-least-32-characters", "give every worker its own secret in ServiceAuthentication:SimulationWorkers:<workerId>")]
     [InlineData("ConnectionStrings:Postgres", "Host=db;Database=game;Username=game;Password=replace-with-local-postgres-password", "ConnectionStrings:Postgres has an empty or placeholder password")]
     [InlineData("ConnectionStrings:Postgres", "Host=db;Database=game;Username=game;Password=stack_stress_local_only", "ConnectionStrings:Postgres has an empty or placeholder password")]
-    [InlineData("ConnectionStrings:Redis", "redis:6379", "ConnectionStrings:Redis has no password or a placeholder one")]
-    [InlineData("ConnectionStrings:Redis", "redis:6379,password=replace-with-redis-password", "ConnectionStrings:Redis has no password or a placeholder one")]
+    [InlineData("Directory:Secret", "stack-stress-local-worker-secret-2026", "Directory:Secret is a secret that the repository publishes")]
     public void OutsideDevelopmentLocalSettingsStopTheStart(string key, string? value, string expected)
     {
         var settings = GameServiceHostSettings.Required();
@@ -67,7 +66,7 @@ public sealed class GameServiceEnvironmentRulesTests
     }
 
     // The checked-in settings and a local .env as LOCAL_DEVELOPMENT describes it: the shared
-    // worker secret, a Redis without a password, and a password from a Compose file.
+    // worker secret, the group's secret, and a password from a Compose file.
     [Fact]
     public void DevelopmentStillStartsWithTodaysLocalSettings()
     {
@@ -80,7 +79,7 @@ public sealed class GameServiceEnvironmentRulesTests
             {
                 ["ConnectionStrings:Postgres"] =
                     "Host=127.0.0.1;Port=5432;Database=shooter_mmo;Username=shooter_mmo;Password=stack_stress_local_only",
-                ["ConnectionStrings:Redis"] = "127.0.0.1:6379",
+                ["Directory:Secret"] = "a-local-secret-of-group-1-of-32-characters",
                 ["SIMULATION_WORKER_SERVICE_SECRET"] = "a-local-simulation-worker-secret-of-32-characters",
                 ["WorldData:WorldsPath"] = RepositoryPaths.Worlds
             });
@@ -90,6 +89,7 @@ public sealed class GameServiceEnvironmentRulesTests
         Assert.Equal("*", configuration.Platform.Http.AllowedHosts);
         Assert.False(configuration.Platform.Http.TrustsProxies);
         Assert.Equal(TimeSpan.Zero, configuration.Platform.Http.ShutdownDrain);
+        Assert.Equal(new Uri("http://localhost:5000"), configuration.Directory.ServiceAddresses.Single());
         Assert.Equal(
             "a-local-simulation-worker-secret-of-32-characters",
             configuration.Placement.SimulationWorkerCredentials.FindSecret("local-simulation-worker-1"));

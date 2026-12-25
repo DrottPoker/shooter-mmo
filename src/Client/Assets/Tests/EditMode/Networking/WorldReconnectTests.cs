@@ -12,7 +12,7 @@ using NUnit.Framework;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The reconnect on the hub of the harness and a GameService whose join tickets the test
+    // The reconnect on the hub of the harness and a DirectoryService whose join tickets the test
     // answers. A frame runs as Unity runs one: the hub's Update, the bootstrap's Update with the
     // reconnect's Tick, then the coroutines. The tests run outside a World scene, so no exit loads
     // a scene; the World counts as shown unless a test says otherwise.
@@ -230,7 +230,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(tickets.Requests, Has.Count.EqualTo(1), "No attempt follows.");
         }
 
-        // GameService refuses the ticket because the versions of the client and of the Shard's
+        // DirectoryService refuses the ticket because the versions of the client and of the Shard's
         // worker differ, and the client's own check refuses the placement for the same reason: both
         // give up at once, and CharacterSelect says which side to update instead of only that the
         // connection was lost.

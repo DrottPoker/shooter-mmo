@@ -17,7 +17,7 @@ and ends with the expected result. What each feature does is described in
 | Combat | [Target](#the-target), [gear](#gear-stats-in-a-fight), [abilities](#abilities), [potions](#drinking-a-potion), [experience](#experience-for-kills-and-quests) |
 | Art or content updates | [Character looks](#character-looks-and-garments), [art](#art-in-the-game), [content at startup](#the-client-resolves-its-content-at-start), [assets](#download-an-asset-release), [ability updates](#update-abilities-with-the-client-open) |
 | Network or performance | [Transport](#sealed-realtime-transport), [bad network](#play-on-a-bad-network), [crowds](#client-under-a-crowd), [load](#load-tooling) |
-| Backend or tooling | [API smoke test](#backend-api-smoke-test), [join versions](#versions-of-a-join), [database](#database-checks), [production-like stack](#production-like-stack), [test runner](#check-the-test-runner) |
+| Backend or tooling | [A service that does not answer](#a-service-that-does-not-answer), [opening check](#the-opening-check), [API smoke test](#backend-api-smoke-test), [join versions](#versions-of-a-join), [database](#database-checks), [production-like stack](#production-like-stack), [test runner](#check-the-test-runner) |
 
 ## When To Use It
 
@@ -135,8 +135,8 @@ With Docker Desktop running, use PowerShell in the repository root.
 ./tools/LocalStack.ps1 Status
 ```
 
-Expect GameService, both workers and SocialService to report ready.
-Run the start command again and check that all four process ids stay
+Expect DirectoryService, GameService, both workers and SocialService to report
+ready. Run the start command again and check that all five process ids stay
 the same. See [Social Window](#social-window) for the maintenance check.
 
 For tests that need a service terminal, Ctrl+C or custom launch arguments,
@@ -202,7 +202,7 @@ describes the script.
 3. When no other work needs the containers, run `docker compose stop`
    followed by `docker compose ps`.
 
-Expect GameService, both workers and SocialService to be offline. After
+Expect DirectoryService, GameService, both workers and SocialService to be offline. After
 stopping the containers the Compose list should have no running services.
 
 ## Development Tools For Testing
@@ -377,6 +377,13 @@ credential appears on the command line:
 docker compose exec postgres sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "<query>"'
 ```
 
+This reads the database of GameService. Accounts, logins, plays and the names of
+characters are in the database of DirectoryService:
+
+```powershell
+docker compose exec postgres sh -lc 'psql -U "$POSTGRES_USER" -d shooter_directory -c "<query>"'
+```
+
 Expected result: `psql` prints the rows. Only read with SQL: item and currency
 changes always go through GameService.
 
@@ -398,8 +405,8 @@ The Skiffer form should appear over a mountain lake, with the crest centered
 on the top rim and the caret in `Password`. Switch from `Log In` to
 `Create Account` and back. The amber line should follow the selected tab.
 Check that Tab and Shift+Tab move the field highlight with the caret and the
-password stays masked. The bottom of the screen shows `Game
-Service: http://localhost:5000`, the address of the `local` environment, and
+password stays masked. The bottom of the screen shows `DirectoryService:
+http://localhost:5000`, the address of the `local` environment, and
 `Request Timeout: 10 seconds` and `Realtime Timeout: 10 seconds`, the values of
 `Assets/Content/Config/ClientConfig.asset`, and above it `Environment local ·
 Unity Editor`. No field changes the endpoint.
@@ -408,20 +415,20 @@ Unity Editor`. No field changes the endpoint.
 
 Close the Unity Editor of the checkout first.
 
-1. Build and start the development player with another GameService address:
+1. Build and start the development player with another DirectoryService address:
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-Client.ps1 -Environment local -Development -StartCheck -OverrideAddress http://127.0.0.1:5999
    ```
 
    Expected result: `Start check passed`, and the printed client lines show
-   `The GameService address is overridden at start: http://127.0.0.1:5999.`
+   `The DirectoryService address is overridden at start: http://127.0.0.1:5999.`
    and a `Login screen shown` line with `Development build` and the override
    sentence.
 2. Build and start the release player the same way, without `-Development`.
    Expected result: `Start check passed`, the client lines show `A release
-   build ignores the GameService override http://127.0.0.1:5999.`, and the
-   `Login screen shown` line names `Release build` and `Game Service:
+   build ignores the DirectoryService override http://127.0.0.1:5999.`, and the
+   `Login screen shown` line names `Release build` and `DirectoryService:
    http://localhost:5000`.
 3. With the stack running, start `src\Client\Builds\local-release\MMORPG.exe`,
    log in, enter the World, and press `F3` and `F2`. Expected result: the
@@ -433,33 +440,33 @@ Close the Unity Editor of the checkout first.
    and `F2` opens the Debug menu, whose Network tab shows the environment and
    the stamp under Build and says that recording is available in the Editor
    and development builds only.
-4. In the Editor, open `MMORPG > Tools > GameService Address Override`, enter
+4. In the Editor, open `MMORPG > Tools > DirectoryService Address Override`, enter
    `http://127.0.0.1:5999`, click `Use This Address`, and enter Play Mode from
-   `LoginMenu`. Expected result: the footer shows `Game Service:
+   `LoginMenu`. Expected result: the footer shows `DirectoryService:
    http://127.0.0.1:5999` and the warning that the address was overridden at
    start. Click `Use The Local Environment` afterwards; the next Play Mode
    shows `http://localhost:5000` again without the warning.
 
 ### Login Keys And Errors
 
-1. Enter Play Mode from `LoginMenu` while GameService is stopped, and press
-   `Enter`. Expected result: the card shows `GameService at
+1. Enter Play Mode from `LoginMenu` while DirectoryService is stopped, and press
+   `Enter`. Expected result: the card shows `DirectoryService at
    http://localhost:5000 does not answer. Is it running? [network_error]` in
    red under the button, and the form is enabled again.
-2. Start GameService, open `Create Account`, and press `Tab` and `Shift+Tab`.
+2. Start DirectoryService, open `Create Account`, and press `Tab` and `Shift+Tab`.
    Expected result: the caret moves between `Email`, `Username`, and
    `Password`, and `Tab` writes no character.
 3. On `Log In`, enter a wrong password and press `Enter`. Expected result: the
    card shows `Login or password is incorrect. [invalid_credentials]`, and the
    password field takes the caret with its text selected.
 
-### A Busy GameService At Login
+### A Busy DirectoryService At Login
 
 The [password hashing lane](SERVICE_FEATURES.md#password-hashing-lane) refuses
 logins with `auth_busy` when its queue is full. A lane of one thread and one
 second of waiting fills with a few parallel logins.
 
-1. Stop GameService, and start it again in its terminal with a lane of one
+1. Stop DirectoryService, and start it again in its terminal with a lane of one
    thread, one second of waiting, and an authentication limit that the flood
    below does not reach:
 
@@ -467,7 +474,7 @@ second of waiting fills with a few parallel logins.
    $env:Auth__PasswordHashing__MaxConcurrency = "1"
    $env:Auth__PasswordHashing__MaxWaitSeconds = "1"
    $env:RateLimiting__Authentication__PermitLimit = "1000"
-   dotnet run --project src/Server/GameService
+   dotnet run --project src/Server/DirectoryService
    ```
 
 2. In another terminal, send one wrong login every 25 milliseconds for 15
@@ -491,15 +498,15 @@ second of waiting fills with a few parallel logins.
    service is busy. Trying again in 1 s (retry 1 of 5). Esc or a change to the
    form stops it.` in yellow, counts down, and the client sends the login again
    by itself; once the flood ends, the login succeeds without a click and
-   CharacterSelect loads. The GameService log shows `[AUTH] Password hashing
+   CharacterSelect loads. The DirectoryService log shows `[AUTH] Password hashing
    refused a verify with auth_busy` at most every 30 seconds, and the Unity
-   Console a `Login waits for a busy GameService` line per retry. After five
+   Console a `Login waits for a busy DirectoryService` line per retry. After five
    retries the client stops and shows the busy text; press Log In again.
 4. Run the flood again, log in, and press `Esc` while the line counts down.
    Expected result: the line reads `Stopped trying again. Send the form when
    you are ready.`, and no further request leaves; typing in a field stops the
    wait the same way.
-5. Stop GameService, clear the variables with
+5. Stop DirectoryService, clear the variables with
    `Remove-Item Env:Auth__PasswordHashing__*, Env:RateLimiting__Authentication__PermitLimit`,
    and start it again.
 
@@ -539,7 +546,7 @@ Expected result:
   [AUTH] Validating login credentials for username '<username>'.
   [AUTH] Account '<username>' (<account-id>) logged in.
   [CLIENT] Character '<name>' (<character-id>) is requesting access to shard 'local-shard-1'.
-  [AUTH] GameService issued a short-lived join ticket for character '<name>' on shard 'local-shard-1'.
+  [AUTH] DirectoryService issued a short-lived join ticket for character '<name>' on shard 'local-shard-1'.
   [CLIENT] Opening UDP connection to SimulationWorker 'local-simulation-worker-1' runtime '<worker-runtime-id>' at 127.0.0.1:27015/udp for shard 'local-shard-1'.
   [CLIENT] UDP transport connected to 127.0.0.1:27015/udp. Sending the join request with the ticket's proof to SimulationWorker.
   [SIMULATION] Account '<account-id>' with character '<name>' (<character-id>) connected to shard 'local-shard-1' for world 'development-world-2' through worker 'local-simulation-worker-1' runtime '<worker-runtime-id>'. Simulation session '<simulation-session-id>' controls network entity '<entity-id>'.
@@ -563,7 +570,7 @@ world, as [The Body That Stays](#the-body-that-stays) describes, and the
 character's page reads `This character is still in the world for about 20 more
 seconds. Enter World takes over its body where it stands.`, counting down to
 `1` and then disappearing. `Log Out`
-revokes the GameService session before the client clears its local state and
+revokes the login at DirectoryService before the client clears its local state and
 returns to LoginMenu, whose `Log In` tab shows the account's login name. The
 logout does not shorten the body: within 10 seconds, with its next registry
 heartbeat, the worker logs `The account session of simulation session <id> ended with
@@ -577,11 +584,11 @@ its simulation session.
 Needs a character that entered `Local Shard 1`, as
 [Register, Create, And Join](#register-create-and-join) describes.
 
-1. As [Look Into The Database](#look-into-the-database) describes, put the login
-   past its idle end and its maximum lifetime: `update account_sessions set
-   created_at = now() - interval '100 days', expires_at = now() - interval '1
-   hour' where revoked_at is null and account_id = (select id from accounts
-   where username = '<your login>');`.
+1. As [Look Into The Database](#look-into-the-database) describes for
+   DirectoryService, put the login past its idle end and its maximum lifetime:
+   `update account_sessions set created_at = now() - interval '100 days',
+   expires_at = now() - interval '1 hour' where revoked_at is null and
+   account_id = (select id from accounts where username = '<your login>');`.
 2. Stay in the World for two minutes: walk, open the inventory, and talk to
    Mira.
 3. Press F2, click `Leave Shard`, and wait at CharacterSelect for one minute.
@@ -841,9 +848,9 @@ one action can take 2 to 3 seconds, because Windows needs two to report that
 nobody listens on a port any more. The worker's log in
 `artifacts/local-stack` says that GameService at that address is stopping or not
 reachable and later that it is ready again, and never `items, trade, and quests
-are paused`. While the first process is away the client's own calls, such as a
-login or opening the bank at character select, fail, because the local client
-knows that address only.
+are paused`. A login and a join work too. While the first process is away the client's own
+calls to the group, such as opening the bank at character select, fail, because
+DirectoryService names only that address to the local client.
 
 ### GameService Goes Away For A Minute
 
@@ -900,6 +907,52 @@ Expected result:
   leave the game at LoginMenu until the player signs in.
   After the restart the character enters at the place of its last checkpoint,
   which was at most 30 seconds before the outage.
+
+### A Service That Does Not Answer
+
+Needs the managed stack of [Start The Stack](#start-the-stack) with both workers, the Editor
+with a character in the World of `Local Shard 1`, and the
+[second client](#add-a-second-client) at LoginMenu with an account of its own.
+
+1. Stop DirectoryService:
+
+   ```powershell
+   ./tools/LocalStack.ps1 Stop DirectoryService
+   ```
+
+2. For 45 seconds walk, cast an ability, open the Inventory and move an item in the Editor.
+   Expected result: everything works, and no message shows. The Social window loses its
+   connection after a while.
+3. In the second client press `Log In`. Expected result: the card shows `DirectoryService at
+   http://localhost:5000 does not answer. Is it running? [network_error]`, and the form is
+   enabled again.
+4. Start it again, and log in and enter the World with the second client:
+
+   ```powershell
+   ./tools/LocalStack.ps1 Start DirectoryService
+   ```
+
+   Expected result: both work without a restart of anything else, the first player never left
+   the World, and the Social window connects again by itself.
+5. Press F2 and click `Leave Shard` in the second client. When its characters show, stop
+   GameService. Do step 6 within two minutes, because a worker stops itself after that time,
+   as [GameService Goes Away For A Minute](#gameservice-goes-away-for-a-minute) shows:
+
+   ```powershell
+   ./tools/LocalStack.ps1 Stop GameService
+   ```
+
+   Wait 20 seconds and press `Refresh` in the second client. Expected result: the characters
+   are listed as they were when the group last answered, with level, gold and figure, and the
+   list takes up to two seconds longer. Both Shards show `Offline` and cannot be chosen. The
+   player in the World goes on walking and fighting.
+6. Start GameService, wait ten seconds and press `Refresh`:
+
+   ```powershell
+   ./tools/LocalStack.ps1 Start GameService
+   ```
+
+   Expected result: both Shards are online, and `Enter World` works.
 
 ### Remembered Choices And Shortcuts
 
@@ -1164,7 +1217,7 @@ The client shows its own text for every code that a server sends, as
 5. A failure that the client finds itself shows the text of its code too. Stop
    Play Mode, start it again, and log in. On the character screen, end the
    SimulationWorker process without a graceful stop, for example by closing
-   its terminal window, so GameService still lists the shard as online, and
+   its terminal window, so the list still shows the shard as online, and
    click `Enter World`. Expected result: within the 10-second realtime timeout
    the status reads the text of a realtime code, such as
    `The shard did not answer in time. Try again shortly.` or
@@ -1172,8 +1225,8 @@ The client shows its own text for every code that a server sends, as
    diagnostic on screen, and the Console holds a line that starts with
    `Message [realtime_timeout]:` or `Message [connection_lost]:` followed by
    the diagnostic, such as `The realtime connection closed: ConnectionFailed.`
-   Then stop GameService and click `Refresh`. Expected result: the status
-   reads `GameService at http://localhost:5000 does not answer. Is it running?
+   Then stop DirectoryService and click `Refresh`. Expected result: the status
+   reads `DirectoryService at http://localhost:5000 does not answer. Is it running?
    [network_error]`, and the Console holds a line that starts with
    `[CLIENT] API request failed: network_error:` followed by Unity's own
    explanation.
@@ -1283,7 +1336,7 @@ again to focus chat. Leave chat and close Inventory before continuing.
    the controls stay disabled until it ends.
 2. Stop SimulationWorker and click `Enter World`. Expected result:
    CharacterSelect shows a structured error and loads no World scene: after a
-   graceful stop GameService reports `shard_unavailable` at once, and a worker
+   graceful stop the join is refused with `shard_unavailable` at once, and a worker
    that ended without one yields a realtime network or timeout error after the
    10-second realtime timeout.
 3. Start SimulationWorker again, join, and click `Leave Shard`. Expected result:
@@ -4744,7 +4797,7 @@ items.
 
 ### Character Creation
 
-Run `./tools/LocalStack.ps1` with the current GameService build. Open
+Run `./tools/LocalStack.ps1` with the current build. Open
 `Assets/Scenes/LoginMenu.unity` in the Unity Editor and enter Play Mode.
 Check both 1920 x 1080 and 1366 x 768.
 
@@ -5022,7 +5075,7 @@ them, as [Interest Management](SERVICE_FEATURES.md#interest-management)
 describes, so a crowd can never fill the reliable queue that disconnects a peer,
 however slowly the client acknowledges.
 
-1. Start the infrastructure, GameService, and the stress arena worker as
+1. Start the infrastructure, DirectoryService, GameService, and the stress arena worker as
    [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md#run-the-local-population)
    describes, and start 200 bots, more than one view takes at once, all inside
    one interest radius:
@@ -5377,7 +5430,7 @@ checkout, so the script shows that it starts and stops both.
 
 1. Run `.\tools\art\Render-ArtViews.ps1 -Outfit Linen -Body Male`, then
    `.\tools\art\Capture-GameViews.ps1 -Outfit Linen -Body Male`. Expected result:
-   the script starts the containers, GameService, and the default worker, opens
+   the script starts the containers, DirectoryService, GameService, and the default worker, opens
    an Editor, enters Play Mode from `LoginMenu`, captures 37 views in a few
    seconds, closes the Editor, stops the services and the containers it
    started, deletes the copy of `.env` in a worktree, and ends with exit code 0
@@ -5698,9 +5751,10 @@ lost, and duplicated packets. Run it after a change to the client's network
 layer, movement prediction, remote players, the reconnect, or the realtime
 protocol, and before a playtest.
 
-1. Start PostgreSQL, Redis, and GameService as in [Start The Stack](#start-the-stack),
-   then the default worker with the proxy's port as its advertised port, and the
-   proxy with the `good` profile, each in its own terminal:
+1. Start PostgreSQL, Redis, DirectoryService, and GameService as in [Start The
+   Stack](#start-the-stack), then the default worker with the proxy's port as
+   its advertised port, and the proxy with the `good` profile, each in its own
+   terminal:
 
    ```powershell
    dotnet run --project src/Server/SimulationWorker -- --SimulationWorker:AdvertisedUdpPort=27115
@@ -6170,7 +6224,7 @@ reference machine, or `The logout burst ended: 500 of 500 completed, 500
 within 60 s, 0 auth_busy refusals`. In the table `burst_incomplete_accounts`,
 `worker_heartbeat_failures`, `auth_service_timeouts`, and
 `http_unexpected_failures` read `pass`, the burst's note names its refusals,
-retries, and median and longest seconds, and the GameService log holds no
+retries, and median and longest seconds, and the DirectoryService log holds no
 `Redis session revocation tombstones could not be stored`. Each run takes about
 three minutes.
 
@@ -6349,8 +6403,10 @@ No manual Unity Editor steps are required for these checks.
 
 ## Backend API Smoke Test
 
-These checks call GameService directly from PowerShell. Start PostgreSQL,
-Redis, and GameService; the shard checks also start and stop the default worker.
+These checks call the services directly from PowerShell: DirectoryService on port
+5000, and GameService, the service of the Shard Group, on port 5020. Start PostgreSQL,
+Redis, DirectoryService and GameService; the shard checks also start and stop the default
+worker.
 
 ### Account And Character
 
@@ -6383,7 +6439,7 @@ no-store` and `Pragma: no-cache`.
 Continue with `$auth` and `$headers` of [Account And Character](#account-and-character):
 
 1. Read the session as [Look Into The Database](#look-into-the-database)
-   describes, with `select created_at, expires_at, expires_at - created_at as
+   describes for DirectoryService, with `select created_at, expires_at, expires_at - created_at as
    lifetime from account_sessions where id = '<sessionId>';`.
 2. Pull its end closer, as if the client had not been used for 13 days:
    `update account_sessions set expires_at = now() + interval '1 day' where id =
@@ -6401,7 +6457,7 @@ hour.
 ### Item Reads
 
 ```powershell
-$snapshot = Invoke-RestMethod "http://localhost:5000/api/characters/$($character.id)/item-state" -Headers $headers
+$snapshot = Invoke-RestMethod "http://localhost:5020/api/characters/$($character.id)/item-state" -Headers $headers
 $snapshot.permanentInventory.slots.Count
 $snapshot.bank.slots.Count
 $snapshot.currency
@@ -6421,7 +6477,7 @@ GameService serves the catalogs and text tables without a login, as
 `curl`:
 
 ```powershell
-curl.exe -i http://localhost:5000/api/content
+curl.exe -i http://localhost:5020/api/content
 ```
 
 Expected result: `200` with `Cache-Control: no-cache`, an `ETag`, and a JSON
@@ -6435,15 +6491,15 @@ and a `url` below `/api/content/`.
 Then fetch one file and compare its revision with the manifest, in `pwsh`:
 
 ```powershell
-$manifest = Invoke-RestMethod http://localhost:5000/api/content
+$manifest = Invoke-RestMethod http://localhost:5020/api/content
 $entry = $manifest.files | Where-Object { $_.kind -eq "text-table" -and $_.id -eq "ui" }
-$file = Invoke-WebRequest -Uri "http://localhost:5000$($entry.url)"
+$file = Invoke-WebRequest -Uri "http://localhost:5020$($entry.url)"
 $file.StatusCode
 $file.Headers.'Cache-Control'
 $file.Headers.ETag
 ($file.Content | ConvertFrom-Json).revision -eq $entry.revision
 $file.RawContentLength -eq $entry.sizeBytes
-(Invoke-WebRequest -SkipHttpErrorCheck -Uri "http://localhost:5000/api/content/item-catalog/core/$('0' * 64)").StatusCode
+(Invoke-WebRequest -SkipHttpErrorCheck -Uri "http://localhost:5020/api/content/item-catalog/core/$('0' * 64)").StatusCode
 ```
 
 Expected result: `200`, `public, max-age=31536000, immutable`, the ETag
@@ -6452,11 +6508,13 @@ has the code `content_not_found`. The file is byte for byte
 `src/Shared/WorldData/Generated/Text/en/ui.text-table.json`. Sending
 `If-None-Match` with the manifest's ETag to `/api/content` returns `304`. The
 old route `/api/item-catalog` returns `404`. The Unity client fetches these
-files at start, as the next check shows.
+files at start, as the next check shows. The same call on port 5000 returns a
+manifest with `formatVersion` `2` and no files, for
+[clients that are too old](DEPLOYMENT.md#players-who-have-not-updated).
 
 ### The Client Resolves Its Content At Start
 
-The client first checks its catalogs and text tables against GameService at
+The client first checks its catalogs and text tables against the Shard Group at
 start, as
 [Content Resolution At Start](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start)
 describes. With the stack from [Start The Stack](#start-the-stack) running:
@@ -6477,14 +6535,15 @@ describes. With the stack from [Start The Stack](#start-the-stack) running:
    named by revision.
 3. Leave Play Mode and enter it again. Expected result: the log and the F2
    `Content` section say `Cache` and `cache` for every file.
-4. Leave Play Mode, stop GameService, and enter Play Mode again. Expected
+4. Leave Play Mode, stop DirectoryService, and enter Play Mode again. Expected
    result: after at most about 6 seconds the login form shows, the Console
    warns `The Shard list could not be read: ...` and `The client runs with its
-   bundled content [content_unavailable]: The
-   content manifest could not be fetched: ...`, and a login attempt shows the
-   unreachable GameService text as before. Start GameService again, log in,
+   bundled content [content_unavailable]: No
+   Shard is known that could serve the content.`, and a login attempt shows the
+   unreachable DirectoryService text as before. Start DirectoryService again, log in,
    and join: F2 lists every file as `bundled`, and `Fell back to bundled` says
-   `Yes: content_unavailable.` with the reason.
+   `Yes: content_unavailable.` with the reason. With GameService stopped instead, which
+   serves the files, the reason is `The content manifest could not be fetched: ...`.
 5. Turn `Ignore Bundled Content` off again. Expected result: the next Play Mode
    lists every file as `bundled` with `Fell back to bundled` `No`, because the
    bundled files equal the served ones.
@@ -6593,9 +6652,9 @@ Remove-Item Env:Content__AbilityCatalogPath, Env:SimulationWorker__AbilityCatalo
 and `$character` from above:
 
 ```powershell
-$itemStateResponse = Invoke-WebRequest -Uri "http://localhost:5000/api/characters/$($character.id)/item-state" -Headers $headers
-$bankResponse = Invoke-WebRequest -Uri "http://localhost:5000/api/characters/$($character.id)/bank" -Headers $headers
-$recoveryResponse = Invoke-WebRequest -Uri "http://localhost:5000/api/characters/$($character.id)/recovery" -Headers $headers
+$itemStateResponse = Invoke-WebRequest -Uri "http://localhost:5020/api/characters/$($character.id)/item-state" -Headers $headers
+$bankResponse = Invoke-WebRequest -Uri "http://localhost:5020/api/characters/$($character.id)/bank" -Headers $headers
+$recoveryResponse = Invoke-WebRequest -Uri "http://localhost:5020/api/characters/$($character.id)/recovery" -Headers $headers
 @($itemStateResponse, $bankResponse, $recoveryResponse).StatusCode
 @($itemStateResponse, $bankResponse, $recoveryResponse) | ForEach-Object { $_.Headers.'Cache-Control' }
 ```
@@ -6608,7 +6667,7 @@ character response reports `no-store`.
 With `$headers` and `$character` from above:
 
 ```powershell
-$questLog = Invoke-WebRequest -Uri "http://localhost:5000/api/characters/$($character.id)/quests" -Headers $headers
+$questLog = Invoke-WebRequest -Uri "http://localhost:5020/api/characters/$($character.id)/quests" -Headers $headers
 $questLog.StatusCode
 $questLog.Headers.'Cache-Control'
 $questLog.Content | ConvertFrom-Json | Format-List
@@ -6623,7 +6682,7 @@ with another account's session returns `404` with the code
 
 ### Shard Topology And Registration
 
-1. With GameService running and no worker, call
+1. With DirectoryService and GameService running and no worker, call
    `Invoke-RestMethod http://localhost:5000/api/shards`.
 2. Start SimulationWorker and call it again.
 3. Stop SimulationWorker with Ctrl+C and call it again.
@@ -6632,10 +6691,11 @@ with another account's session returns `404` with the code
    30 seconds by default, and call it again.
 
 Expected result: `local-shard-1` is offline before the first heartbeat, online
-while fresh heartbeats arrive, offline at once after the graceful stop, and
-offline after the heartbeat timeout following the ungraceful stop. The response
-shows each shard's World, fleet, region, rule set, player count, and capacity,
-but never a worker host, port, or runtime.
+while fresh heartbeats arrive, offline after the graceful stop, and
+offline after the heartbeat timeout following the ungraceful stop, each time with the
+next report of the group, which comes every 5 seconds. The response
+shows each shard's World, fleet, region, rule set, player count, capacity, and the address
+of its group, but never a worker host, port, or runtime.
 
 ### A Short GameService Outage
 
@@ -6676,7 +6736,7 @@ With the worker running and the shard online:
 ```powershell
 $protocol = (Get-Content src/Shared/GameProtocol/Schema~/realtime-protocol.json -Raw | ConvertFrom-Json).protocol.version
 $simulation = (Select-String -Path src/Shared/GameSimulation/Runtime/GameSimulationCompatibility.cs -Pattern 'Revision = "([^"]+)"').Matches[0].Groups[1].Value
-$content = (Invoke-RestMethod http://localhost:5000/api/content).contentRevision
+$content = (Invoke-RestMethod http://localhost:5020/api/content).contentRevision
 $world = (Invoke-RestMethod http://localhost:5000/api/shards |
   ForEach-Object { $_ } | Where-Object id -eq "local-shard-1").worldId
 $collision = (Get-Content "src/Shared/WorldData/Generated/WorldCollision/$world/manifest.json" -Raw | ConvertFrom-Json).Revision
@@ -6815,7 +6875,7 @@ These steps check [Behind A Proxy](SERVICE_FEATURES.md#behind-a-proxy) and
 [Rate Limits](SERVICE_FEATURES.md#rate-limits) on the local stack. Your
 terminal plays a proxy on the same host.
 
-1. Stop GameService, and start it again with 127.0.0.1 as a trusted proxy, a
+1. Stop DirectoryService, and start it again with 127.0.0.1 as a trusted proxy, a
    login limit of two, an account read limit of three, and a drain of ten
    seconds:
 
@@ -6824,7 +6884,7 @@ terminal plays a proxy on the same host.
    $env:RateLimiting__Authentication__PermitLimit = "2"
    $env:RateLimiting__AccountReads__PermitLimit = "3"
    $env:Http__ShutdownDrainSeconds = "10"
-   dotnet run --project src/Server/GameService
+   dotnet run --project src/Server/DirectoryService
    ```
 
    Expected result: the log shows `Client addresses come from X-Forwarded-For
@@ -6859,7 +6919,7 @@ terminal plays a proxy on the same host.
    `204` three times, then `429` with a `Retry-After`, and `204` for the second
    account, because the read limit counts per account.
 
-4. Press Ctrl+C in the GameService terminal, and in the other terminal read
+4. Press Ctrl+C in the DirectoryService terminal, and in the other terminal read
    readiness at once and then every second:
 
    ```powershell
@@ -6871,34 +6931,36 @@ terminal plays a proxy on the same host.
    ```
 
    Expected result: `503` about ten times, with the body status `stopping`,
-   while GameService logs that it still serves for 10 s, then `refused` once it
+   while DirectoryService logs that it still serves for 10 s, then `refused` once it
    has stopped. In Development without the variable it stops at once.
 
-5. Clear the variables and start GameService outside Development with the
+5. Clear the variables and start both services outside Development with the
    local `.env`:
 
    ```powershell
    Remove-Item Env:Http__*, Env:RateLimiting__*
    $env:ASPNETCORE_ENVIRONMENT = "Production"
+   dotnet run --project src/Server/DirectoryService --no-launch-profile
    dotnet run --project src/Server/GameService --no-launch-profile
    ```
 
-   Expected result: GameService does not start. Its error `GameService
-   configuration is invalid` lists `AllowedHosts`, the shared
-   `SIMULATION_WORKER_SERVICE_SECRET` with the per-worker setting
-   `ServiceAuthentication:SimulationWorkers:<workerId>`, and the Redis
-   connection without a password. Remove the variable with
-   `Remove-Item Env:ASPNETCORE_ENVIRONMENT` and start GameService again as
+   Expected result: neither starts. The error `DirectoryService configuration is
+   invalid` lists `AllowedHosts`, the missing `ServiceAddresses` and `PublicAddress` of
+   `ShardGroups:group-1`, and the Redis connection without a password. The error
+   `GameService configuration is invalid` lists `AllowedHosts`, the missing
+   `Directory:ServiceAddresses`, and the shared `SIMULATION_WORKER_SERVICE_SECRET` with
+   the per-worker setting `ServiceAuthentication:SimulationWorkers:<workerId>`. Remove the
+   variable with `Remove-Item Env:ASPNETCORE_ENVIRONMENT` and start the services again as
    usual.
 
 ### The Health Routes Carry No Limit
 
-With GameService running, lower the public limit and read the health routes
+Stop DirectoryService, start it with a lower public limit, and read the health routes
 more often than that limit:
 
 ```powershell
 $env:RateLimiting__Public__PermitLimit = "2"
-dotnet run --project src/Server/GameService
+dotnet run --project src/Server/DirectoryService
 ```
 
 In another terminal:
@@ -6915,8 +6977,8 @@ In another terminal:
 Expected result: the shard list answers `200`, `200`, and `429` with a `Retry-After`, and every
 one of the 30 liveness checks answers `200` although that address spent its public limit.
 Readiness answers `200` or `503` with the state of its dependencies, never `429`. Clear the
-variable with `Remove-Item Env:RateLimiting__Public__PermitLimit` and start GameService again as
-usual.
+variable with `Remove-Item Env:RateLimiting__Public__PermitLimit` and start DirectoryService
+again as usual.
 
 ### A Proxy's Error Page Is An Outage
 
@@ -6928,7 +6990,7 @@ proxy's error page:
 
 ```powershell
 $listener = [System.Net.HttpListener]::new()
-$listener.Prefixes.Add("http://localhost:5000/")
+$listener.Prefixes.Add("http://localhost:5020/")
 $listener.Start()
 while ($true) {
     $context = $listener.GetContext()
@@ -6998,33 +7060,37 @@ startup. Every online worker shows `runs_mirrored_quests` as true.
 
 ### The Directory And The Shard Group Agree
 
-GameService keeps accounts, logins and names apart from the game, as
-[The Directory Seam](GAME_SERVICE_MODULES.md#the-directory-seam) describes. After
-an update from a version before that, and after a few minutes of play with it,
-read what the two sides hold of each other with these queries, as
-[Look Into The Database](#look-into-the-database) describes:
+DirectoryService and GameService each have a database, and
+[The Directory Seam](GAME_SERVICE_MODULES.md#the-directory-seam) says what each keeps of
+the other. Play for a few minutes with one character in the World. Then read the
+database of DirectoryService, as [Look Into The Database](#look-into-the-database)
+describes:
 
 ```text
-select count(*) as characters_without_their_entry from characters c left join account_characters e on e.id = c.id and e.account_id = c.account_id and e.name = c.name and e.deleted_at is not distinct from c.deleted_at where e.id is null;
-select count(*) as players_without_their_copy from character_simulation_sessions s join accounts a on a.id = s.account_id left join simulation_accounts k on k.account_id = a.id and k.chat_muted_until is not distinct from a.chat_muted_until where s.released_at is null and k.account_id is null;
+select count(*), md5(string_agg(id::text || account_id::text || name, ',' order by id)) as characters from account_characters where deleted_at is null;
+select id as play, character_id from account_plays where ended_at is null and started_at is not null order by id;
 select count(*) as notes_that_no_group_confirmed from account_notes where noted_at < now() - interval '1 minute';
-select count(*) as unmarked_sessions_of_ended_logins from character_simulation_sessions s join account_sessions l on l.id = s.account_session_id where s.released_at is null and l.revoked_at is not null and s.account_session_ended_at is null;
-select count(*) as sessions_without_their_play from character_simulation_sessions s left join account_plays p on p.id = s.play_id and p.character_id = s.character_id and p.started_at is not null and p.ended_at is null where s.released_at is null and p.id is null;
-select count(*) as plays_that_nobody_plays from account_plays p where p.ended_at is null and p.attempted_at < now() - interval '90 seconds' and not exists (select 1 from character_simulation_sessions s where s.play_id = p.id and s.released_at is null);
 select count(*) as characters_without_a_home from account_characters where home_number = 0 and deleted_at is null;
 select count(*) as moves_that_nobody_finished from character_moves where ended_at is null and started_at < now() - interval '1 minute';
-select (select count(*) from character_departures) + (select count(*) from characters where moved_away_at is not null) as characters_that_left_their_group;
-select (select count(*) from closed_databases) + (select count(*) from character_holds) + (select count(*) from set_aside_items) as what_an_opening_check_left;
 select count(*) as characters_without_a_preview from account_characters c left join account_character_previews p on p.character_id = c.id where p.character_id is null and c.deleted_at is null;
+select (select count(*) from closed_databases) + (select count(*) from character_holds) as what_an_opening_check_left;
 ```
 
-Expected result: each count is `0`. Right after an update that replaced one
-process at a time, the second and the fourth can be above `0` for up to a minute,
-until the next [session comparison](SERVICE_FEATURES.md#session-comparison), and
-the fifth for up to 10 seconds.
+And the database of GameService:
 
-The two before the last stay `0` while there is one Shard Group, because no character can
-leave it. The [moves](GAME_SERVICE_MODULES.md#moves) between groups and [the opening
+```text
+select count(*), md5(string_agg(id::text || account_id::text || name, ',' order by id)) as characters from characters where deleted_at is null and moved_away_at is null;
+select play_id as play, character_id from character_simulation_sessions where released_at is null order by play_id;
+select (select count(*) from character_departures) + (select count(*) from characters where moved_away_at is not null) as characters_that_left_their_group;
+select count(*) as items_that_an_opening_check_set_aside from set_aside_items;
+```
+
+Expected result: the first query gives the same count and the same sum on both sides, and
+the second one the same rows, up to 10 seconds after somebody entered or left the World.
+Every other count is `0`.
+
+A character cannot leave its group while there is only one. The
+[moves](GAME_SERVICE_MODULES.md#moves) between groups and [the opening
 check](GAME_SERVICE_MODULES.md#the-opening-check) after one database went back in time
 run in tests only, with a database for the directory and one for each of two groups:
 
@@ -7039,6 +7105,39 @@ Then create a character and try its name again, in other letters such as
 `ASTRID` for `Astrid`, on the same and on another account. Expected result:
 CharacterSelect refuses the second one, because the name is taken.
 
+### The Opening Check
+
+[The opening check](GAME_SERVICE_MODULES.md#the-opening-check) keeps a restored database
+closed until both agree. This closes the directory without a restore, with the managed
+stack running and a character in the World. Logins that do not play end in it.
+
+1. Close the directory, and read what is held:
+
+   ```powershell
+   dotnet run --project src/Server/DirectoryService -- close directory
+   dotnet run --project src/Server/DirectoryService -- holds
+   ```
+
+   Expected result: `Closed until opening-check opens them: directory`, and nothing for the
+   holds.
+2. Log in with a second client. Expected result: `The game is being checked and opens again
+   soon. Try again in a while.` with the code `directory_closed`. The character in the
+   World plays on.
+3. Look without changing anything, and then run the check:
+
+   ```powershell
+   dotnet run --project src/Server/DirectoryService -- opening-check --audit
+   dotnet run --project src/Server/DirectoryService -- opening-check
+   $LASTEXITCODE
+   ```
+
+   Expected result: the audit ends with `The audit found nothing.` or names the logins that
+   the check would end, and changes nothing. The check ends with `The databases are open.`
+   and `0`. When it says `The databases stay closed. Run the check again when the problems
+   are solved.`, it has named the problem above.
+4. Log in with the second client and join. Expected result: both work, and the first
+   character never left the World.
+
 ### The Shard List And The Login Of A Group
 
 A Shard Group reports its Shards to the directory and asks it whose login a request
@@ -7047,7 +7146,7 @@ is, as [The Shard List](GAME_SERVICE_MODULES.md#the-shard-list) and
 describe. With the stack from [Start The Stack](#start-the-stack) running:
 
 1. Read the list and the report behind it, the second one as
-   [Look Into The Database](#look-into-the-database) describes:
+   [Look Into The Database](#look-into-the-database) describes for DirectoryService:
 
    ```powershell
    Invoke-RestMethod http://localhost:5000/api/shards | Format-Table id, isOnline, gameServiceAddress
@@ -7058,8 +7157,8 @@ describe. With the stack from [Start The Stack](#start-the-stack) running:
    ```
 
    Expected result: the Shards of the local stack are online and
-   `gameServiceAddress` is empty, because the group has the address that the client
-   uses already. The report of `group-1` is less than about 6 seconds old.
+   `gameServiceAddress` is `http://localhost:5020`. The report of `group-1` is less
+   than about 6 seconds old.
 2. Stop the worker of one Shard and read the list again until it changes. Expected
    result: that Shard is offline soon after its worker has lost its place, as in
    [Shard Topology And Registration](#shard-topology-and-registration). Start the
@@ -7070,7 +7169,7 @@ describe. With the stack from [Start The Stack](#start-the-stack) running:
    character select. Move an item in the first client. Expected result: it is
    logged out with the notice about the other login, and the item did not move.
 
-What happens while the directory is closed or does not answer runs in tests only:
+The tests go through what happens while the directory is closed or does not answer:
 
 ```powershell
 dotnet test tests/Server/Mmorpg.GameService.Placement.Tests --configuration Release --filter "FullyQualifiedName~GroupLogin|FullyQualifiedName~ShardReport"
@@ -7081,8 +7180,8 @@ Expected result: every test passes.
 
 ### The Migrate Command And A Start Without Migrations
 
-Stop GameService, keep PostgreSQL and Redis running, and plan, then apply,
-what a start would do:
+Stop GameService, keep PostgreSQL running, and plan, then apply,
+what a start would do. DirectoryService has the same commands for its database:
 
 ```powershell
 dotnet run --project src/Server/GameService -- migrate --plan
@@ -7286,20 +7385,24 @@ with Docker Desktop running. It can run beside the local development stack.
    docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env ps --all
    ```
 
-   Expect `postgres`, `redis`, `game-service`, `game-service-2`,
-   `social-service`, `simulation-worker` and `proxy` to be healthy. The one-shot jobs
-   `migrate` and `social-init` should have exited successfully. Only the
+   Expect `postgres`, `redis`, `directory-service`, `directory-service-2`, `game-service`,
+   `game-service-2`, `social-service`, `simulation-worker` and `proxy` to be healthy. The
+   one-shot jobs, such as `migrate` and `directory-migrate`, should have exited successfully.
+   Only the
    proxy's `8443` and the worker's `28015/udp` are published on `127.0.0.1`.
 
-3. Call GameService through the proxy, trusting only the stack's own authority:
+3. Call DirectoryService, and then GameService, through the proxy, trusting only the stack's
+   own authority:
 
    ```powershell
    curl.exe --ssl-no-revoke --cacert artifacts/deploy-stack/root-ca.crt https://localhost:8443/health/ready
    curl.exe --ssl-no-revoke --cacert artifacts/deploy-stack/root-ca.crt https://localhost:8443/api/shards
+   curl.exe --ssl-no-revoke --cacert artifacts/deploy-stack/root-ca.crt https://localhost:8443/groups/group-1/api/content
    ```
 
-   Expected result: readiness is `ready` with PostgreSQL and Redis reachable, and the Shard list
-   names `local-shard-1` with `isOnline` true. The same call without `--cacert` fails with a
+   Expected result: readiness is `ready` with PostgreSQL and Redis reachable, the Shard list
+   names `local-shard-1` with `isOnline` true and `gameServiceAddress` `/groups/group-1`, and
+   the content manifest there lists its files. The same call without `--cacert` fails with a
    certificate error, because nothing but the stack's authority vouches for the certificate.
 
 4. Play through it with the smoke test, which stops the stack when it ends:
@@ -7312,14 +7415,14 @@ with Docker Desktop running. It can run beside the local development stack.
    minute of movement over UDP for three players, the leaves, and the logouts; the worker routes
    answer `401 invalid_service_credentials`, the Development routes answer `404`, and a forged
    `X-Forwarded-For` is limited as one client. Then the `audit` command of the GameService image
-   reports `The economy is consistent.` with exit code 0. Then `game-service stop`,
-   `game-service-2 stop`, `game-service kill` and `game-service-2 kill` say how long each GameService
-   was away, and `no question unanswered` names
-   the longest wait of a player meanwhile, well below a second. The stop part shows the hold player told
-   `server_shutdown`, GameService answering `503 stopping` through the proxy before it goes, the
-   worker's last checkpoint, no error in any log, and exit code 0 for every container. The script
-   ends with `Result: every one of <n> checks passed`, and `docker ps` lists no container of the
-   project `shooter-mmo-deploy`.
+   reports `The economy is consistent.` with exit code 0, and `both databases agree` that
+   `opening-check --audit` found nothing. Then lines such as `directory-service stop` and
+   `game-service-2 kill` say how long each process of DirectoryService and GameService was away, and
+   `no question unanswered` names the longest wait of a player meanwhile, well below a second. The
+   stop part shows the hold player told `server_shutdown`, both services answering `503 stopping`
+   through the proxy before they go, the worker's last checkpoint, no error in any log, and exit
+   code 0 for every container. The script ends with `Result: every one of <n> checks passed`, and
+   `docker ps` lists no container of the project `shooter-mmo-deploy`.
 
 5. Stop what is left and remove the stack's data:
 

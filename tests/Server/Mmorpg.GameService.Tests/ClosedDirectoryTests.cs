@@ -17,7 +17,7 @@ namespace Mmorpg.GameService.Tests;
 
 // While the database of the directory is closed, every request that needs it fails as when the
 // service is down. None says that the login is over, because then the client would log the player
-// out.
+// out. The directory and its Shard Group share a process here.
 public sealed class ClosedDirectoryTests
 {
     [PostgresIntegrationFact]
@@ -38,6 +38,7 @@ public sealed class ClosedDirectoryTests
         await using var application = builder.Build();
         application.UseGameServicePipeline();
         application.MapGameService(context.GameServiceConfiguration);
+        new AccountsModule(DirectoryInOneDatabase.CreateOptions()).MapEndpoints(application);
         await application.StartAsync(TestContext.Current.CancellationToken);
         using var client = GameServiceHostSettings.CreateClient(application);
         client.DefaultRequestHeaders.Authorization =

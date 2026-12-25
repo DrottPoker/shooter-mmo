@@ -82,7 +82,7 @@ namespace Mmorpg.Client.App
             }
 
             var session = client.Session;
-            var url = session.Settings.GameServiceBaseUrl;
+            var url = session.Settings.DirectoryServiceBaseUrl;
             Require(url == (role == IsolatedRole ? "http://127.0.0.1:5500" : "http://localhost:5000"),
                 "Only the local test stack is supported.");
             using (var api = new ApiClient(10))

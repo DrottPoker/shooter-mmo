@@ -1,8 +1,8 @@
 # Runs the live stack test: the LiveStack PlayMode test of the Unity client, which joins a real
 # SimulationWorker through the client's real network layer, against a local stack that this
 # script starts. It starts PostgreSQL and Redis with Docker Compose when they do not run, builds
-# GameService and SimulationWorker and starts them in the Development environment as background
-# processes, waits until GameService is ready and the worker listens and has registered its
+# DirectoryService, GameService and SimulationWorker and starts them in the Development environment
+# as background processes, waits until the services are ready and the worker listens and has registered its
 # Shard, and runs only the LiveStack tests headless through tools/Run-UnityTests.ps1.
 #
 # With -Network <profile> it puts tools/NetworkImpairmentProxy with a profile of
@@ -17,16 +17,19 @@
 # -PlayerBuild names, starts it in a window, and the script reads the [LIVE] lines from the
 # player's own log, which it keeps in the log folder.
 #
-# It always stops the two services, with Ctrl+C so the worker saves its characters and goes
+# The client logs in at DirectoryService and learns the address of GameService from its Shard list.
+#
+# It always stops the three services, with Ctrl+C so the worker saves its characters and goes
 # offline, the proxy, and the containers it started, also when the test fails or the script is
 # interrupted with Ctrl+C. It never touches containers or processes it did not start, and it
-# refuses to run while GameService, a worker, or a proxy already uses its ports or a Unity Editor
-# has the project open. The logs of a run stay in a folder below the system temp directory, which
+# refuses to run while DirectoryService, GameService, a worker, or a proxy already uses its ports or a Unity Editor
+# has the project open, and also while the accounts of a game from before are not moved yet, which
+# tools/LocalStack.ps1 does. The logs of a run stay in a folder below the system temp directory, which
 # the script prints, with the result file of the network part.
 #
 # Exit codes: 0 the scenario passed, 1 the test failed, 2 the stack or Unity could not run it.
 param(
-    # How long GameService and the worker may take to become ready.
+    # How long each service may take to become ready.
     [int]$ReadyTimeoutSeconds = 180,
     # The network profile of tools/load/network-profiles between the client and the worker, or
     # none for loopback.
@@ -46,8 +49,8 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $runUnityTests = Join-Path $PSScriptRoot "Run-UnityTests.ps1"
 $logRoot = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-live-stack\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-$gameServiceUrl = "http://localhost:5000"
-$gameServicePort = 5000
+$directoryServiceUrl = "http://localhost:5000"
+$gameServiceUrl = "http://localhost:5020"
 $shardId = "local-shard-1"
 $udpPort = 27015
 # The Unity test checks that its join tickets name the worker this script started.
@@ -59,11 +62,14 @@ $boundsPath = Join-Path $repositoryRoot "tools\load\network-client-bounds.json"
 $proxyDll = Join-Path $repositoryRoot "tools\NetworkImpairmentProxy\bin\Debug\net10.0\Mmorpg.Tools.NetworkImpairmentProxy.dll"
 # The variables the network part of the test reads.
 $networkVariables = @("MMORPG_LIVE_STACK_NETWORK", "MMORPG_LIVE_STACK_WALK_SECONDS", "MMORPG_LIVE_STACK_LEAVES", "MMORPG_LIVE_STACK_RESULTS", "MMORPG_LIVE_STACK_BOUNDS", "MMORPG_LIVE_STACK_DIRECT_UDP_PORT")
+$directoryServiceDll = Join-Path $repositoryRoot "src\Server\DirectoryService\bin\Debug\net10.0\Mmorpg.DirectoryService.dll"
 $gameServiceDll = Join-Path $repositoryRoot "src\Server\GameService\bin\Debug\net10.0\Mmorpg.GameService.dll"
 $workerDll = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Debug\net10.0\Mmorpg.SimulationWorker.dll"
 
 $StackStepPrefix = "live"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
+. (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
+. (Join-Path $PSScriptRoot "LocalDatabase.ps1")
 . (Join-Path $PSScriptRoot "UnityCommon.ps1")
 
 function Start-ServiceProcess([string]$Name, [string]$Dll, [hashtable]$Environment) {
@@ -82,6 +88,7 @@ New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 Write-Step "Logs: $logRoot"
 $total = [Diagnostics.Stopwatch]::StartNew()
 $exitCode = 2
+$directoryService = $null
 $gameService = $null
 $worker = $null
 $proxy = $null
@@ -111,9 +118,11 @@ try {
     }
 
     & $runUnityTests -Preflight | ForEach-Object { Write-Step $_ }
-    $listener = Get-TcpListener $gameServicePort
-    if ($listener) {
-        throw "Process $($listener.OwningProcess) already listens on port $gameServicePort. Stop the GameService that runs, then run the live test again."
+    foreach ($port in ([Uri]$directoryServiceUrl).Port, ([Uri]$gameServiceUrl).Port) {
+        $listener = Get-TcpListener $port
+        if ($listener) {
+            throw "Process $($listener.OwningProcess) already listens on port $port. Stop the local stack that runs, then run the live test again."
+        }
     }
 
     $udpListener = Get-UdpListener $udpPort
@@ -152,13 +161,14 @@ try {
         Write-LogTail (Join-Path $logRoot "docker-compose-up.log")
         throw "docker compose up failed."
     }
+    Confirm-LocalDatabases $repositoryRoot
 
-    $projects = @("src\Server\GameService\Mmorpg.GameService.csproj", "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj")
+    $projects = @("src\Server\DirectoryService\Mmorpg.DirectoryService.csproj", "src\Server\GameService\Mmorpg.GameService.csproj", "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj")
     if ($useProxy) {
         $projects += "tools\NetworkImpairmentProxy\Mmorpg.Tools.NetworkImpairmentProxy.csproj"
     }
 
-    Write-Step "Building $(if ($useProxy) { 'GameService, SimulationWorker, and the network impairment proxy' } else { 'GameService and SimulationWorker' })."
+    Write-Step "Building $(if ($useProxy) { 'DirectoryService, GameService, SimulationWorker, and the network impairment proxy' } else { 'DirectoryService, GameService, and SimulationWorker' })."
     foreach ($project in $projects) {
         $logName = "build-" + [IO.Path]::GetFileNameWithoutExtension($project) + ".log"
         if ((Invoke-Logged "dotnet" @("build", $project, "-nologo", "-v", "q") (Join-Path $logRoot $logName)) -ne 0) {
@@ -166,6 +176,14 @@ try {
             throw "Building $project failed."
         }
     }
+
+    Write-Step "Starting DirectoryService."
+    $directoryService = Start-ServiceProcess "directory-service" $directoryServiceDll @{
+        ASPNETCORE_ENVIRONMENT = "Development"
+        ASPNETCORE_URLS = $directoryServiceUrl
+    }
+    Write-Step "DirectoryService runs as process $($directoryService.Id)."
+    Wait-Ready { Test-HttpReady "$directoryServiceUrl/health/ready" } "DirectoryService readiness" $directoryService "directory-service.log"
 
     Write-Step "Starting GameService."
     $gameService = Start-ServiceProcess "game-service" $gameServiceDll @{
@@ -188,14 +206,14 @@ try {
     $worker = Start-ServiceProcess "simulation-worker" $workerDll $workerEnvironment
     Write-Step "SimulationWorker runs as process $($worker.Id)."
     Wait-Ready { (Get-WorkerLog) -match "Realtime transport listening on UDP port $udpPort" } "The worker's UDP listener" $worker "simulation-worker.log"
-    Wait-Ready { Test-ShardOnline $gameServiceUrl $shardId } "The registration of $shardId" $worker "simulation-worker.log"
+    Wait-Ready { Test-ShardOnline $directoryServiceUrl $shardId } "The registration of $shardId" $worker "simulation-worker.log"
     $runtimeMatch = [regex]::Match((Get-WorkerLog), "with runtime ([^,\s]+),")
     if (-not $runtimeMatch.Success) {
         throw "The worker log names no runtime id; the logs are in '$logRoot'."
     }
 
     $runtimeId = $runtimeMatch.Groups[1].Value
-    Write-Step ("The stack is ready in {0:N0} s: GameService at $gameServiceUrl, worker runtime $runtimeId on UDP $udpPort." -f $stage.Elapsed.TotalSeconds)
+    Write-Step ("The stack is ready in {0:N0} s: DirectoryService at $directoryServiceUrl, GameService at $gameServiceUrl, worker runtime $runtimeId on UDP $udpPort." -f $stage.Elapsed.TotalSeconds)
 
     $stage = [Diagnostics.Stopwatch]::StartNew()
     $category = if ($useProxy) { "LiveStackNetwork" } else { "LiveStack" }
@@ -224,9 +242,9 @@ try {
         Write-Step "The LiveStack test failed: $($_.Exception.Message)"
     }
     finally {
-        [Environment]::SetEnvironmentVariable($runtimeVariable, $null)
+        Set-Item -LiteralPath "Env:$runtimeVariable" -Value $null
         foreach ($name in $networkVariables) {
-            [Environment]::SetEnvironmentVariable($name, $null)
+            Set-Item -LiteralPath "Env:$name" -Value $null
         }
     }
 
@@ -253,6 +271,7 @@ catch {
 finally {
     Stop-StackProcess $worker "SimulationWorker"
     Stop-StackProcess $gameService "GameService"
+    Stop-StackProcess $directoryService "DirectoryService"
     # The proxy stops last and writes its counts.
     Stop-StackProcess $proxy "NetworkImpairmentProxy"
     $toStop = @()

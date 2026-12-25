@@ -56,7 +56,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         // The GameService of the client's configuration, which the script's stack serves.
         private static string BaseUrl
         {
-            get { return PlayModeClient.Session.Settings.GameServiceBaseUrl; }
+            get { return PlayModeClient.Session.Settings.DirectoryServiceBaseUrl; }
         }
 
         private ulong ControlledEntityId
@@ -229,7 +229,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 value => error = value);
             AssertNoApiError(error, "reading what character creation offers");
             var look = new CharacterCreationLook(appearanceCatalog);
-            Assert.That(look.IsAvailable, Is.True, "GameService offers no body model.");
+            Assert.That(look.IsAvailable, Is.True, "DirectoryService offers no body model.");
 
             CharacterResponse character = null;
             yield return api.CreateCharacter(
@@ -245,7 +245,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             yield return api.GetShards(BaseUrl, value => shards = value, value => error = value);
             AssertNoApiError(error, "listing the shards");
             var shard = Array.Find(shards, candidate => candidate.id == ShardId);
-            Assert.That(shard, Is.Not.Null, "GameService lists no " + ShardId + ".");
+            Assert.That(shard, Is.Not.Null, "DirectoryService lists no " + ShardId + ".");
             Assert.That(shard.isOnline, Is.True, ShardId + " is not online.");
             worldId = shard.worldId;
         }
@@ -281,7 +281,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                     Is.LessThan(deadline),
                     untilReleased
                         ? "The body's session was not released in time."
-                        : "GameService places the Shard on runtime " + result.endpoint.runtimeId
+                        : "DirectoryService places the Shard on runtime " + result.endpoint.runtimeId
                           + ", not on the started worker's runtime " + expectedRuntime + ".");
                 yield return new WaitForSecondsRealtime(1f);
             }
@@ -320,7 +320,7 @@ namespace Mmorpg.Client.Tests.PlayMode
 
         // The client's reconnect, composed on this hub as the bootstrap composes it on its own, for
         // a client in the World of the joined session. The line drops so that the client finds the
-        // loss at once, and the reconnect asks GameService for a ticket and joins by itself.
+        // loss at once, and the reconnect asks DirectoryService for a ticket and joins by itself.
         private IEnumerator LoseLineAndReconnect(ulong firstEntity)
         {
             var session = new ClientSession(PlayModeClient.Session.Settings, () => PlayModeClient.Session.ContentRevision);

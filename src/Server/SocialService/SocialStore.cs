@@ -9,7 +9,7 @@ internal sealed record Profile(string Visibility, bool Pending, Contact[] Contac
 
 internal sealed partial class SocialStore(NpgsqlDataSource db)
 {
-    // A filter that GameService confirmed and no longer has, because its database went back in time,
+    // A filter that DirectoryService confirmed and no longer has, because its database went back in time,
     // is pending again. A confirmation that is under way at this moment only sends it once more.
     public async Task<Profile> LoadAsync(Guid account, CancellationToken ct, long? blockRevision = null)
     {

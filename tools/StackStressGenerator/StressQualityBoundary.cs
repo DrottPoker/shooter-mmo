@@ -423,7 +423,7 @@ public sealed class StressQualityBoundary
                 ? Measurement.Skip("no PostgreSQL in worker-only mode")
                 : report.Postgres is { } deadlockSource
                     ? Measurement.Of(
-                        deadlockSource.Deadlocks,
+                        deadlockSource.DeadlocksOfBoth,
                         report.PostgresLog is { } log
                             ? Invariant($"both statements of every deadlock and every lock wait longer than the deadlock timeout are in {log.Path}, which reports {log.DeadlockReports} deadlocks and {log.LockWaitReports} lock waits")
                             : null)
@@ -522,7 +522,7 @@ public sealed class StressQualityBoundary
     // The last fifth's average over the second fifth's, of the worst process; only a planned
     // steady interval of ten minutes or more is judged. The plan decides, not the measured
     // interval, so scheduling jitter at either end cannot take the rule away from a run. The
-    // worker and GameService are judged by their working set, which a host pays for. The generator
+    // worker and the services are judged by their working set, which a host pays for. The generator
     // runs with server GC, whose working set follows the collector's commit decisions on a flat
     // heap, so it is judged by its managed heap, which it samples itself in every mode.
     private static Measurement MeasureMemoryGrowth(StressRunReport report)
@@ -534,7 +534,7 @@ public sealed class StressQualityBoundary
         }
 
         var required = report.Configuration.Mode == "full-stack"
-            ? new[] { "worker", "gameService", "generator" }
+            ? new[] { "worker", "gameService", "directoryService", "generator" }
             : ["worker", "generator"];
         var trends = report.Soak?.Memory ?? [];
         var missing = required

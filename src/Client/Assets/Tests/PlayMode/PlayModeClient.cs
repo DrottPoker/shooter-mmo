@@ -45,13 +45,13 @@ namespace Mmorpg.Client.Tests.PlayMode
             }
         }
 
-        // Points the running client at another GameService, such as an unreachable one, until
+        // Points the running client at another DirectoryService, such as an unreachable one, until
         // the result is disposed.
-        public static IDisposable UseGameService(string baseUrl)
+        public static IDisposable UseDirectoryService(string baseUrl)
         {
             var session = Session;
             var previous = session.Settings;
-            session.UseSettingsForTests(previous.WithGameServiceBaseUrl(baseUrl));
+            session.UseSettingsForTests(previous.WithDirectoryServiceBaseUrl(baseUrl));
             return new SettingsRestore(session, previous);
         }
 

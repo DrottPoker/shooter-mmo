@@ -1,6 +1,6 @@
 # Runs one load scenario from tools/load/scenarios from start to finish and judges it against
 # the quality boundary in tools/load/quality-boundary.json, as docs/STACK_STRESS_TESTING.md
-# describes. It builds GameService, SimulationWorker, and StackStressGenerator in Release, asks
+# describes. It builds DirectoryService, GameService, SimulationWorker, and StackStressGenerator in Release, asks
 # the generator for the scenario's plan, recreates the disposable Docker stack of
 # docker-compose.stack-stress.yml when the mode needs it, starts the services as hidden
 # processes with the plan's settings, runs the generator, and prints the worker's worst interval
@@ -9,6 +9,9 @@
 #
 # A scenario of the game-service mode has no worker and no UDP port: the generator makes the calls
 # of its synthetic Shards, and the verdict uses the boundary file that the plan names.
+#
+# A run with a GameService starts DirectoryService first, with a database of its own: the players log
+# in there, and it sends them to GameService, the Shard Group group-1.
 #
 # Everything of a run goes into artifacts/load/<yyyyMMdd-HHmmss>-<scenario>/: the generator
 # report, the service and generator logs, the worker performance file, the PostgreSQL and Redis
@@ -64,7 +67,7 @@ param(
     [double]$QuietProgramProcessors = 0.75,
     # Prints what the script would start and run, and runs nothing.
     [switch]$Plan,
-    # How long GameService and the worker may take to become ready.
+    # How long each service may take to become ready.
     [int]$ReadyTimeoutSeconds = 180,
     # Lets a calling script collect this exact run without scanning earlier results.
     [ref]$RunDirectory,
@@ -134,6 +137,7 @@ function Assert-LoadActive {
 if ($null -ne $RunDirectory) {
     $RunDirectory.Value = $runFolder
 }
+$directoryServiceExe = Join-Path $repositoryRoot "src\Server\DirectoryService\bin\Release\net10.0\Mmorpg.DirectoryService.exe"
 $gameServiceExe = Join-Path $repositoryRoot "src\Server\GameService\bin\Release\net10.0\Mmorpg.GameService.exe"
 $workerExe = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Release\net10.0\Mmorpg.SimulationWorker.exe"
 $generatorExe = Join-Path $repositoryRoot "tools\StackStressGenerator\bin\Release\net10.0\Mmorpg.Tools.StackStressGenerator.exe"
@@ -141,6 +145,7 @@ $proxyExe = Join-Path $repositoryRoot "tools\NetworkImpairmentProxy\bin\Release\
 $projects = [ordered]@{
     generator = "tools\StackStressGenerator\Mmorpg.Tools.StackStressGenerator.csproj"
     worker = "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj"
+    directoryService = "src\Server\DirectoryService\Mmorpg.DirectoryService.csproj"
     gameService = "src\Server\GameService\Mmorpg.GameService.csproj"
     proxy = "tools\NetworkImpairmentProxy\Mmorpg.Tools.NetworkImpairmentProxy.csproj"
 }
@@ -199,7 +204,7 @@ function Write-Plan($LoadPlan) {
     }
 
     if ($LoadPlan.outage) {
-        Write-Host "  GameService outage: $($LoadPlan.outage.atSeconds) s into the steady interval the generator writes $($LoadPlan.outage.requestPath); the script then stops GameService with Ctrl+C, starts it again $($LoadPlan.outage.seconds) s after the stop with the settings below, logging to game-service-2.log, and writes the stop, exit, start, and ready times to $($LoadPlan.outage.windowPath). Both services write the UTC time of every log entry, so the judge can tell the outage's own lines."
+        Write-Host "  GameService outage: $($LoadPlan.outage.atSeconds) s into the steady interval the generator writes $($LoadPlan.outage.requestPath); the script then stops GameService with Ctrl+C, starts it again $($LoadPlan.outage.seconds) s after the stop with the settings below, logging to game-service-2.log, and writes the stop, exit, start, and ready times to $($LoadPlan.outage.windowPath). Every service writes the UTC time of every log entry, so the judge can tell the outage's own lines."
     }
 
     if (@($LoadPlan.gameServices).Count -gt 1) {
@@ -212,6 +217,7 @@ function Write-Plan($LoadPlan) {
     }
 
     if ($LoadPlan.needsGameService) {
+        Write-PlanSection "DirectoryService ($directoryServiceExe) at $($LoadPlan.directoryServiceUrl):" $LoadPlan.directoryServiceEnvironment $LoadPlan.sensitive
         Write-PlanSection "GameService ($gameServiceExe) at $($LoadPlan.gameServiceUrl):" $LoadPlan.gameServiceEnvironment $LoadPlan.sensitive
     }
 
@@ -229,13 +235,13 @@ function Write-Plan($LoadPlan) {
 
     Write-Host "    arguments: $($arguments -join ' ')"
     if (@($LoadPlan.gameServices).Count -gt 1) {
-        Write-Host "    and --game-service-process-id with the ids of the GameService processes$(if ($LoadPlan.needsWorker) { ' and --worker-process-id with the id of the worker' }) that the script starts."
+        Write-Host "    and --directory-service-process-id with the id of DirectoryService and --game-service-process-id with the ids of the GameService processes$(if ($LoadPlan.needsWorker) { ' and --worker-process-id with the id of the worker' }) that the script starts."
     }
     elseif (-not $LoadPlan.needsWorker) {
-        Write-Host "    and --game-service-process-id with the id of the GameService that the script starts."
+        Write-Host "    and --directory-service-process-id and --game-service-process-id with the ids of the DirectoryService and GameService that the script starts."
     }
     elseif ($LoadPlan.needsGameService) {
-        Write-Host "    and --game-service-process-id and --worker-process-id with the ids of the GameService and worker that the script starts."
+        Write-Host "    and --directory-service-process-id, --game-service-process-id and --worker-process-id with the ids of the DirectoryService, GameService and worker that the script starts."
     }
 
     Write-Host "  Run folder: $runFolder"
@@ -507,6 +513,7 @@ $exitCode = 2
 $machineWarning = $null
 $generatorExit = $null
 $couldNotMeasure = $false
+$directoryService = $null
 $gameService = $null
 # The GameService processes beside the first one, by the name of their logs.
 $otherGameServices = [ordered]@{}
@@ -610,14 +617,15 @@ try {
         }
 
         if ($loadPlan.needsWorker) {
-            Write-Step "Building SimulationWorker$(if ($loadPlan.needsGameService) { ' and GameService' })$(if ($loadPlan.proxy) { ' and the network impairment proxy' }) in Release."
+            Write-Step "Building SimulationWorker$(if ($loadPlan.needsGameService) { ', DirectoryService and GameService' })$(if ($loadPlan.proxy) { ' and the network impairment proxy' }) in Release."
             Build-Project $projects.worker (Join-Path $runFolder "build-worker.log")
         }
         else {
-            Write-Step "Building GameService in Release."
+            Write-Step "Building DirectoryService and GameService in Release."
         }
 
         if ($loadPlan.needsGameService) {
+            Build-Project $projects.directoryService (Join-Path $runFolder "build-directory-service.log")
             Build-Project $projects.gameService (Join-Path $runFolder "build-game-service.log")
         }
 
@@ -672,11 +680,19 @@ try {
         }
 
         if ($loadPlan.needsGameService) {
+            Write-Step "Starting DirectoryService."
+            $directoryEnvironment = ConvertTo-Hashtable $loadPlan.directoryServiceEnvironment
+            $directoryLog = Join-Path $runFolder "directory-service.log"
+            if ($Integrated) {
+                $directoryEnvironment["Social__ServiceKey"] = [Guid]::NewGuid().ToString("N")
+            }
+            $directoryService = Start-StackProcess "directory-service" $directoryServiceExe @() $directoryEnvironment $runFolder $repositoryRoot
+            Wait-Until { Test-HttpReady "$($loadPlan.directoryServiceUrl)/health/ready" } "DirectoryService readiness" $directoryService $directoryLog $ReadyTimeoutSeconds $runFolder
+
             Write-Step "Starting GameService."
             $gameEnvironment = ConvertTo-Hashtable $loadPlan.gameServiceEnvironment
             $workerEnvironment = ConvertTo-Hashtable $loadPlan.workerEnvironment
             if ($Integrated) {
-                $gameEnvironment["Social__ServiceKey"] = [Guid]::NewGuid().ToString("N")
                 $workerEnvironment["MMORPG_BENCHMARK_TRACE"] = Join-Path $runFolder "worker.trace"
             }
             $gameService = Start-StackProcess "game-service" $gameServiceExe @() $gameEnvironment $runFolder $repositoryRoot
@@ -698,13 +714,13 @@ try {
                 Write-Step "Starting SimulationWorker."
                 if ($Integrated) {
                     $socialExe = Join-Path $repositoryRoot "src/Server/SocialService/bin/Release/net10.0/Mmorpg.SocialService.exe"
-                    $socialEnvironment = New-IntegratedSocialEnvironment $gameEnvironment["Social__ServiceKey"]
+                    $socialEnvironment = New-IntegratedSocialEnvironment $directoryEnvironment["Social__ServiceKey"]
                     $social = Start-StackProcess "social-service" $socialExe @() $socialEnvironment $runFolder $repositoryRoot
                     Wait-Until { Test-HttpReady "http://127.0.0.1:5510/health/game" } "SocialService" $social (Join-Path $runFolder "social-service.log") $ReadyTimeoutSeconds $runFolder
                 }
                 $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
                 Wait-Until { (Read-SharedText $workerLog) -match $udpLine } "The worker's UDP listener" $worker $workerLog $ReadyTimeoutSeconds $runFolder
-                Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
+                Wait-Until { Test-ShardOnline $loadPlan.directoryServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
             }
 
             Write-Step "Starting StackStressGenerator."
@@ -716,6 +732,7 @@ try {
             # The ids make the generator measure the processes of this run, also next to a
             # running local stack.
             $generatorArguments = @($loadPlan.generatorArguments) + @(
+                "--directory-service-process-id", "$($directoryService.Id)",
                 "--game-service-process-id", (@($gameService.Id) + @($otherGameServices.Values | ForEach-Object { $_.Id }) -join ";"))
             if ($loadPlan.needsWorker) {
                 $generatorArguments += @("--worker-process-id", "$($worker.Id)")
@@ -747,6 +764,7 @@ try {
         $serverMemory = $null
         if ($Integrated -and (Get-Content -Raw -LiteralPath (Join-Path $runFolder "session.json") | ConvertFrom-Json).distributed) {
             $serverMemory = [Collections.Generic.List[long[]]]::new()
+            $directoryMemory = [Collections.Generic.List[long[]]]::new()
             $sampleTimer = [Diagnostics.Stopwatch]::StartNew()
         }
         $workerStopped = $false
@@ -828,6 +846,12 @@ try {
                 throw "SimulationWorker ended during the run; its log is in '$runFolder'."
             }
 
+            if ($null -ne $directoryService -and $directoryService.HasExited) {
+                Save-LoadCrash $runFolder "DirectoryService ended during the run"
+                Write-LogTail $directoryLog
+                throw "DirectoryService ended during the run; its log is in '$runFolder'."
+            }
+
             if ($null -ne $gameService -and $gameService.HasExited) {
                 Save-LoadCrash $runFolder "GameService ended during the run"
                 Write-LogTail $gameServiceLog
@@ -844,6 +868,8 @@ try {
             if ($null -ne $serverMemory -and $sampleTimer.ElapsedMilliseconds -ge 1000) {
                 $gameService.Refresh()
                 $serverMemory.Add([long[]]@([DateTime]::UtcNow.Ticks, $gameService.WorkingSet64))
+                $directoryService.Refresh()
+                $directoryMemory.Add([long[]]@([DateTime]::UtcNow.Ticks, $directoryService.WorkingSet64))
                 $sampleTimer.Restart()
             }
 
@@ -859,6 +885,7 @@ try {
             $generatorExit = [int][IO.File]::ReadAllText((Join-Path $runFolder "generator.done"))
             if ($null -ne $serverMemory) {
                 Set-IntegratedMarker "game-memory.json" (ConvertTo-Json -InputObject $serverMemory.ToArray() -Compress)
+                Set-IntegratedMarker "directory-memory.json" (ConvertTo-Json -InputObject $directoryMemory.ToArray() -Compress)
             }
             Complete-IntegratedPlayers
         }
@@ -877,6 +904,7 @@ try {
             if ($loadPlan.needsWorker) {
                 $services["SimulationWorker"] = $worker
             }
+            $services["DirectoryService"] = $directoryService
             $services["GameService"] = $gameService
             foreach ($name in $otherGameServices.Keys) {
                 $services[$name] = $otherGameServices[$name]
@@ -893,6 +921,7 @@ try {
                 Assert-LoadActive
                 Assert-ServicesAlive $runFolder $services "during recovery"
                 $worker.Refresh()
+                $directoryService.Refresh()
                 $allGameServices = @($gameService) + @($otherGameServices.Values)
                 $allGameServices | ForEach-Object { $_.Refresh() }
                 $samples += [ordered]@{
@@ -901,8 +930,9 @@ try {
                     seconds = $recovery.Elapsed.TotalSeconds
                     workerBytes = $worker.WorkingSet64
                     gameServiceBytes = ($allGameServices | Measure-Object WorkingSet64 -Sum).Sum
-                    ready = Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready"
-                    online = Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId
+                    directoryServiceBytes = $directoryService.WorkingSet64
+                    ready = (Test-HttpReady "$($loadPlan.gameServiceUrl)/health/ready") -and (Test-HttpReady "$($loadPlan.directoryServiceUrl)/health/ready")
+                    online = Test-ShardOnline $loadPlan.directoryServiceUrl $loadPlan.shardId
                 }
                 ConvertTo-Json -InputObject $samples | Set-Content -Encoding utf8 -LiteralPath (Join-Path $runFolder "recovery.json")
                 if ($samples[-1].seconds -ge $RecoverySeconds) { break }
@@ -935,6 +965,7 @@ finally {
         { Stop-StackProcess $worker "SimulationWorker" },
         { Stop-StackProcess $gameService "GameService" },
         { foreach ($name in $otherGameServices.Keys) { Stop-StackProcess $otherGameServices[$name] $name } },
+        { Stop-StackProcess $directoryService "DirectoryService" },
         # The proxy stops last, so the worker's last packets still pass, and writes its counts.
         { Stop-StackProcess $proxy "NetworkImpairmentProxy" },
         # The containers' logs go with them, so they are kept first: a deadlock's other statement

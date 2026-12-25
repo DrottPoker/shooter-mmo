@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
-using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.WorldData.Characters;
@@ -15,7 +14,8 @@ namespace Mmorpg.GameService.Characters;
 // a change needs a data migration first. A look is checked when it is stored, so only a change
 // of what the storage rule reads can break a stored one. The check therefore runs only when that
 // revision differs from the one the last completed check ran for, and reads the looks in batches
-// by character id, never all at once.
+// by character id, never all at once. A character that no group has had yet has its look in the
+// directory, and GroupMoves refuses one that the content does not offer.
 internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
 {
     public const string StepId = "appearance_verification";
@@ -26,19 +26,15 @@ internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
     private const int ReportedCharacters = 5;
 
     private readonly NpgsqlDataSource dataSource;
-    private readonly IAccountDirectory directory;
     private readonly CharacterAppearanceCatalog catalog;
 
     public CharacterAppearanceVerifier(
         NpgsqlDataSource dataSource,
-        IAccountDirectory directory,
         CharacterAppearanceCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
-        ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(catalog);
         this.dataSource = dataSource;
-        this.directory = directory;
         this.catalog = catalog;
         StorageRevision = ComputeStorageRevision(catalog);
     }
@@ -71,15 +67,9 @@ internal sealed class CharacterAppearanceVerifier : IDatabaseSeeder
             }
         }
 
-        // No connection is held while the directory is asked, because it opens its own.
-        var waiting = await directory.ReadLooksWithoutHomeAsync(cancellationToken);
-        var checkedLooks = waiting.Count;
-        var broken = waiting
-            .Select(look => catalog.StorageError(look.BodyModel, CharacterAppearances.ToCatalog(look.Choices)))
-            .OfType<string>()
-            .Select(error => $"a character without a home: {error}")
-            .ToList();
-        var brokenCount = broken.Count;
+        var checkedLooks = 0;
+        var broken = new List<string>();
+        var brokenCount = 0;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var afterCharacterId = Guid.Empty;
         while (true)

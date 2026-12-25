@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Core
 {
-    // The kinds of content file that GameService serves by revision, as its manifest names them.
+    // The kinds of content file that DirectoryService serves by revision, as its manifest names them.
     public static class ClientContentKinds
     {
         public const string ItemCatalog = "item-catalog";

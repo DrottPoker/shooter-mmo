@@ -13,7 +13,7 @@ namespace Mmorpg.Client.Tests.PlayMode
     public sealed class InventoryClientControllerPlayModeTests
     {
         // Port 9 refuses connections, so the refresh fails fast without a running GameService.
-        private const string UnreachableGameServiceUrl = "http://127.0.0.1:9";
+        private const string UnreachableDirectoryServiceUrl = "http://127.0.0.1:9";
         private const int MaximumListenerDepth = 8;
         // A refused connection takes up to about 2 s to fail on Windows.
         private const float RefusedRequestSeconds = 5f;
@@ -34,7 +34,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(controller.State.Catalog, Is.Not.Null);
 
             var session = PlayModeClient.Session;
-            var gameService = PlayModeClient.UseGameService(UnreachableGameServiceUrl);
+            var directoryService = PlayModeClient.UseDirectoryService(UnreachableDirectoryServiceUrl);
             session.SignOut();
             session.Select(
                 new CharacterResponse
@@ -80,7 +80,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             }
 
             session.SignOut();
-            gameService.Dispose();
+            directoryService.Dispose();
             Assert.That(controller.State.Status, Is.Not.EqualTo(InventoryClientStatus.Loading));
         }
 
@@ -100,7 +100,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             var controller = UnityEngine.Object.FindAnyObjectByType<InventoryClientController>();
             Assert.That(controller, Is.Not.Null);
             var session = PlayModeClient.Session;
-            var gameService = PlayModeClient.UseGameService(UnreachableGameServiceUrl);
+            var directoryService = PlayModeClient.UseDirectoryService(UnreachableDirectoryServiceUrl);
             session.SignOut();
             session.SignIn(new AuthResponse { accountId = Guid.NewGuid().ToString() });
             session.Select(
@@ -142,7 +142,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             finally
             {
                 session.SignOut();
-                gameService.Dispose();
+                directoryService.Dispose();
             }
         }
     }

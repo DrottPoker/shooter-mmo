@@ -56,7 +56,7 @@ namespace Mmorpg.Client.Core
         public string SimulationRevision { get; }
 
         // The Editor and development builds have the development tools, such as the Admin menu and
-        // the override of the GameService address; a release build has none of them.
+        // the override of the DirectoryService address; a release build has none of them.
         public bool HasDevelopmentTools
         {
             get { return Kind != ClientBuildKind.Release; }
@@ -114,7 +114,7 @@ namespace Mmorpg.Client.Core
         public const string DevelopmentKindName = "development";
         public const string ReleaseKindName = "release";
 
-        // The GameService address of a client that has no valid environment: a name that never
+        // The DirectoryService address of a client that has no valid environment: a name that never
         // resolves, so every request fails with an error that names it.
         public const string MissingEnvironmentAddress = "http://environment-missing.invalid";
 
@@ -129,7 +129,7 @@ namespace Mmorpg.Client.Core
         public ClientBuildStamp Stamp { get; }
 
         // The environment and stamp of the running client. The Editor's error and a player's are
-        // logged, and the client then runs with an environment that reaches no GameService.
+        // logged, and the client then runs with an environment that reaches no DirectoryService.
         public static ClientBuildInfo Load()
         {
 #if UNITY_EDITOR

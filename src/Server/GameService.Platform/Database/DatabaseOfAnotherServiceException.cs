@@ -6,5 +6,5 @@ namespace Mmorpg.GameService.Platform.Database;
 // the database of another service. A newer release of this service would have recorded its own too.
 public sealed class DatabaseOfAnotherServiceException(ServiceIdentity service)
     : InvalidOperationException(
-        $"The database in ConnectionStrings:Postgres belongs to another service: it records migrations, and {service.Name} "
-        + $"has none of them. {service.Name} changes nothing there. Correct ConnectionStrings:Postgres.");
+        $"The database in {service.ConnectionStringKey} belongs to another service: it records migrations, and {service.Name} "
+        + $"has none of them. {service.Name} changes nothing there. Correct {service.ConnectionStringKey}.");

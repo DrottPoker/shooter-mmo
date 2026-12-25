@@ -13,14 +13,14 @@ namespace Mmorpg.Client.Tests.PlayMode
     public sealed class QuestWindowsPlayModeTests
     {
         // Port 9 refuses connections, so no request can reach a real GameService.
-        private const string UnreachableGameServiceUrl = "http://127.0.0.1:9";
+        private const string UnreachableDirectoryServiceUrl = "http://127.0.0.1:9";
 
         // The Equipment window stands at the left screen edge, where the quest windows stand too,
         // so the quest dialog and the quest log stand beside it while it is open.
         [UnityTest]
         public IEnumerator TheQuestWindowsStandBesideAnOpenEquipmentWindow()
         {
-            var gameService = PlayModeClient.UseGameService(UnreachableGameServiceUrl);
+            var directoryService = PlayModeClient.UseDirectoryService(UnreachableDirectoryServiceUrl);
             PlayModeClient.Session.SignOut();
             InventoryWindows inventoryWindows = null;
             try
@@ -57,7 +57,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 }
 
                 PlayModeClient.Session.SignOut();
-                gameService.Dispose();
+                directoryService.Dispose();
             }
         }
 

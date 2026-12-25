@@ -34,6 +34,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     private int churnLogouts;
     private int churnLogins;
     private StressProcessSampler? gameServiceProcessSampler;
+    private StressProcessSampler? directoryServiceProcessSampler;
     private StressWorkerRegistration? worker;
     private int registeredBots;
     private int fixtureAccounts;
@@ -62,10 +63,12 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         metrics = new FullStackStressMetrics(options.Seed) { Stop = stop };
         players = new StressPlayersClient(options);
         collisionRevision = SimulationBotNavigation.ReadCollisionRevision(options.WorldDataPath, options.WorldId);
-        client = new FullStackStressClient(players.Http, metrics);
+        client = new FullStackStressClient(players.DirectoryHttp, players.GroupHttp, metrics);
         postgresSampler = StressPostgresSampler.Create(
             options.PostgresConnectionString!,
             options.ConfirmedDisposableDatabase!,
+            options.DirectoryPostgresConnectionString!,
+            options.ConfirmedDisposableDirectoryDatabase!,
             options.WorkerId,
             options.WorkerHeartbeatTimeoutSeconds,
             options.DatabasePoolSize,
@@ -113,7 +116,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
                 }
 
                 lastFailure = selectedShard is null
-                    ? $"Shard '{options.ShardId}' was not returned by GameService."
+                    ? $"Shard '{options.ShardId}' was not returned by DirectoryService."
                     : $"Shard '{options.ShardId}' is not online with available capacity.";
             }
             catch (FullStackApiException exception)
@@ -138,6 +141,14 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
                 $"Shard '{selectedShard.Id}' uses World '{selectedShard.WorldId}', expected '{options.WorldId}'.");
         }
 
+        // The bots play where the directory sends a player, so the run measures the group it names.
+        var groupAddress = ShardGroupAddress.Of(options.DirectoryServiceUrl, selectedShard.GameServiceAddress);
+        if (!options.GameServiceAddresses.Contains(groupAddress))
+        {
+            throw new InvalidOperationException(
+                $"DirectoryService sends the players of Shard '{selectedShard.Id}' to '{groupAddress}', which is not among the GameService addresses of the run: {string.Join(", ", options.GameServiceAddresses)}.");
+        }
+
         await postgresSampler.InitializeAsync(cancellationToken);
         if (options.LiveDirectory is { Length: > 0 } directory)
         {
@@ -157,10 +168,14 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             : livePlayers > 0
                 ? null
                 : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
+        directoryServiceProcessSampler = livePlayers > 0 && options.DirectoryServiceProcessId is null
+            ? null
+            : StressProcessSampler.AttachDirectoryService(options);
         gameServiceProcessSampler?.Sample();
+        directoryServiceProcessSampler?.Sample();
 
         Console.WriteLine(
-            $"Full stack is ready for shard {selectedShard.Id}, World {selectedShard.WorldId}, capacity {selectedShard.Capacity}, and disposable database {options.ConfirmedDisposableDatabase}.");
+            $"Full stack is ready for shard {selectedShard.Id}, World {selectedShard.WorldId}, capacity {selectedShard.Capacity}, and disposable databases {options.ConfirmedDisposableDatabase} and {options.ConfirmedDisposableDirectoryDatabase}.");
         return new StressRunTarget(
             selectedShard.Id,
             selectedShard.WorldId,
@@ -370,6 +385,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             cancellationToken);
         await postgresSampler.SampleAsync(cancellationToken);
         gameServiceProcessSampler?.Sample();
+        directoryServiceProcessSampler?.Sample();
     }
 
     public async Task SampleAsync(CancellationToken cancellationToken)
@@ -380,6 +396,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         }
 
         gameServiceProcessSampler?.Sample();
+        directoryServiceProcessSampler?.Sample();
         await postgresSampler.SampleAsync(cancellationToken);
     }
 
@@ -424,6 +441,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     public void MarkSteadyEnd(long endTimestamp)
     {
         gameServiceProcessSampler?.MarkSteadyEnd(endTimestamp);
+        directoryServiceProcessSampler?.MarkSteadyEnd(endTimestamp);
         postgresSampler.MarkSteadyEnd();
     }
 
@@ -626,6 +644,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     public void MarkSteadyState(long startTimestamp, TimeSpan plannedDuration)
     {
         gameServiceProcessSampler?.MarkSteadyState(startTimestamp, plannedDuration);
+        directoryServiceProcessSampler?.MarkSteadyState(startTimestamp, plannedDuration);
         postgresSampler.MarkSteadyState();
     }
 
@@ -661,6 +680,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             gameServiceProcessSampler?.CreateSummary(),
             postgresSampler.CreateSummary())
         {
+            DirectoryServiceProcess = directoryServiceProcessSampler?.CreateSummary(),
             Storage = tablesAtSteadyStart is not null && tablesAtSteadyEnd is not null
                 ? StressStorageGrowthSummary.Create(
                     tablesAtSteadyStart,
@@ -701,6 +721,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     public async ValueTask DisposeAsync()
     {
         gameServiceProcessSampler?.Dispose();
+        directoryServiceProcessSampler?.Dispose();
         concurrency.Dispose();
         players.Dispose();
         await postgresSampler.DisposeAsync();
@@ -722,7 +743,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         {
             throw new FullStackApiException(
                 "invalid_join_response",
-                "GameService returned a join response that does not match the expected character, shard, World, or worker.",
+                "DirectoryService returned a join response that does not match the expected character, shard, World, or worker.",
                 0);
         }
 
@@ -752,7 +773,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             {
                 throw new FullStackApiException(
                     "worker_placement_changed",
-                    "GameService changed worker runtime placement during the stress run.",
+                    "The Shard Group changed worker runtime placement during the stress run.",
                     0);
             }
 
@@ -795,7 +816,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         }
     }
 
-    // Registration and login hash the password, which GameService's password hashing lane runs
+    // Registration and login hash the password, which DirectoryService's password hashing lane runs
     // for at most half the logical processors at a time, eight on the reference machine, so
     // provisioning runs at most this many accounts at once; more would only wait in its queue.
     public const int ProvisioningConcurrency = 8;

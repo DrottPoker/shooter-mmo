@@ -108,6 +108,41 @@ public sealed class SimulationSessionComparisonIntegrationTests
             players.Select(PostgresIntegrationTestContext.CreateComparisonEntry), game.First.WorkerId, game.First.RuntimeId);
     }
 
+    // A worker whose heartbeat fails loses the lease of all its players, so one account that only the
+    // directory knows may not stop it.
+    [PostgresIntegrationFact]
+    public async Task AHeartbeatNamesTheChangesThatItKnowsWithoutTheDirectory()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var players = new List<ConsumedSimulationJoinTicketResponse>();
+        foreach (var name in new[] { "copied", "uncopied" })
+        {
+            var account = await game.RegisterAsync(name);
+            players.Add(await game.EnterAsync(account, game.First, await game.CreateCharacterAsync(account, game.First, name)));
+            await game.LogInAsync(name);
+        }
+
+        await game.First.Context.Services.GetRequiredService<DirectoryNoteInbox>().CollectAsync(CancellationToken.None);
+        await game.First.Context.ExecuteAsync(
+            $"delete from simulation_accounts where account_id = '{players[1].AccountId}';");
+        game.First.ToDirectory.Fault = LineFault.LosesTheRequest;
+        Assert.Equal([players[0].SimulationSessionId], await ReadChangesAsync());
+
+        game.First.ToDirectory.Fault = LineFault.None;
+        Assert.Equal(players.Select(player => player.SimulationSessionId).Order(), (await ReadChangesAsync()).Order());
+
+        async Task<Guid[]> ReadChangesAsync()
+        {
+            var heartbeat = await game.First.Context.SimulationWorkerRegistryService.HeartbeatAsync(
+                game.First.WorkerId,
+                PostgresIntegrationTestContext.CreateHeartbeatRequest(
+                    game.First.RuntimeId, udpPort: 27016, workerShardId: game.First.ShardId),
+                CancellationToken.None);
+            Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
+            return [.. heartbeat.Value!.SessionChanges.Select(change => change.SimulationSessionId)];
+        }
+    }
+
     // Only the sessions that the worker may not go on with are named, each on its own.
     [PostgresIntegrationFact]
     public async Task EverySessionThatIsNotTheRuntimesLiveOneIsRefusedOnItsOwn()

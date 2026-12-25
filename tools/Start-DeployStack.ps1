@@ -1,5 +1,6 @@
-# Starts the production-like stack of deploy/docker-compose.production-like.yml: GameService and a
-# SimulationWorker in the Production environment behind a TLS proxy, with PostgreSQL and Redis. It
+# Starts the production-like stack of deploy/docker-compose.production-like.yml: DirectoryService,
+# GameService, SocialService and a SimulationWorker in the Production environment behind a TLS
+# proxy, with PostgreSQL and Redis. It
 # makes deploy/stack.env with random secrets when the file is missing, builds the images,
 # starts the containers, waits until every service is healthy, and prints where the stack
 # listens. The stack is never a deployment: it runs on this machine only, and nothing here
@@ -29,7 +30,7 @@ if (-not (Test-DeployDocker)) {
 
 function Build-DeployImages {
     $revision = Get-CleanReleaseCommit $script:DeployRoot
-    Write-DeployStep "Building GameService, SocialService and SimulationWorker images from $revision."
+    Write-DeployStep "Building DirectoryService, GameService, SocialService and SimulationWorker images from $revision."
     if ((Invoke-DeployCompose @("build", "--build-arg", "RELEASE_REVISION=$revision") -Telemetry:$Telemetry) -ne 0) {
         throw 'The image build failed.'
     }
@@ -47,7 +48,7 @@ if (-not (Test-Path -LiteralPath $script:DeployEnvFile)) {
     Write-DeployStep "Made deploy/stack.env with random secrets. Git ignores it, and nothing prints it."
 }
 
-Add-DeploySocialSecrets
+Add-DeployMissingSecrets
 
 # A port that another program holds stops the start with Docker's own message, so say it first. A
 # stack that already runs holds its own ports.
@@ -93,7 +94,7 @@ if (-not (Wait-DeployStackHealthy -TimeoutSeconds 60 -Telemetry:$Telemetry)) {
 $ca = Export-DeployCaCertificate -Telemetry:$Telemetry
 Write-DeployStep ("The stack is healthy after {0:N0} s." -f $watch.Elapsed.TotalSeconds)
 Write-Host ""
-Write-Host "GameService, through the TLS proxy:  $($endpoints.Url)"
+Write-Host "The game, through the TLS proxy:     $($endpoints.Url)"
 Write-Host "Realtime, UDP:                       $($endpoints.Worker) (the address that the worker advertises)"
 if ($ca) {
     Write-Host "Certificate authority to trust:      $ca"

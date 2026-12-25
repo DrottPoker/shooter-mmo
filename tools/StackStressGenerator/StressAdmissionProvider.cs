@@ -49,6 +49,8 @@ public sealed record StressProviderReport(
     StressProcessSummary? GameServiceProcess,
     StressPostgresSummary? Postgres)
 {
+    public StressProcessSummary? DirectoryServiceProcess { get; init; }
+
     // How the database and Redis grew over the steady interval, and the worst drift values.
     public StressStorageGrowthSummary? Storage { get; init; }
 

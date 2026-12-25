@@ -56,6 +56,13 @@
       "url": "/d/mmorpg-game-service",
       "icon": "dashboard",
       "targetBlank": false
+    },
+    {
+      "title": "DirectoryService",
+      "type": "link",
+      "url": "/d/mmorpg-directory-service",
+      "icon": "dashboard",
+      "targetBlank": false
     }
   ],
   "panels": [
@@ -388,7 +395,7 @@
     {
       "type": "stat",
       "title": "HTTP 5xx",
-      "description": "Share of GameService requests that failed with a 5xx status over five minutes.",
+      "description": "Share of DirectoryService and GameService requests that failed with a 5xx status over five minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -433,7 +440,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\"}[5m]))",
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{job=~\"mmorpg/(directory|game)-service\", http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job=~\"mmorpg/(directory|game)-service\"}[5m]))",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",

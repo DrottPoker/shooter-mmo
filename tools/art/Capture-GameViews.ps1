@@ -50,6 +50,8 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "ArtViews.ps1")
 $StackStepPrefix = "game-views"
 . (Join-Path $PSScriptRoot "../LocalStackCommon.ps1")
+. (Join-Path $PSScriptRoot "../DeployStackCommon.ps1")
+. (Join-Path $PSScriptRoot "../LocalDatabase.ps1")
 . (Join-Path $PSScriptRoot "../UnityCommon.ps1")
 
 $repositoryRoot = $script:ArtRepositoryRoot
@@ -62,11 +64,12 @@ if ($scenarioSteps.Count) {
     $outputFolder = Join-Path $repositoryRoot ("artifacts/play-mode/" + (Get-Date -Format "yyyyMMdd-HHmmss-fff"))
 }
 $runFolder = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-game-views\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-$gameServiceUrl = "http://localhost:5000"
-$gameServicePort = 5000
+$directoryServiceUrl = "http://localhost:5000"
+$gameServiceUrl = "http://localhost:5020"
 $shardId = "local-shard-1"
 $udpPort = 27015
 $loginScene = "Assets/Scenes/LoginMenu.unity"
+$directoryServiceDll = Join-Path $repositoryRoot "src\Server\DirectoryService\bin\Release\net10.0\Mmorpg.DirectoryService.dll"
 $gameServiceDll = Join-Path $repositoryRoot "src\Server\GameService\bin\Release\net10.0\Mmorpg.GameService.dll"
 $workerDll = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Release\net10.0\Mmorpg.SimulationWorker.dll"
 # A capture that writes nothing for this long has stopped, and an eval request that a domain reload
@@ -151,19 +154,22 @@ function Get-MainCheckout {
 }
 
 function Use-LocalStack {
-    # Uses the local stack when GameService answers and lists the default shard online, and starts what
-    # does not run otherwise: the containers, GameService, and the default worker, from Release builds.
-    if ((Test-HttpReady "$gameServiceUrl/health/ready") -and (Test-ShardOnline $gameServiceUrl $shardId)) {
-        Write-Step "Using the local stack that runs: GameService and $shardId."
+    # Uses the local stack when DirectoryService answers and lists the default shard online, and starts
+    # what does not run otherwise: the containers, DirectoryService, GameService, and the default
+    # worker, from Release builds.
+    if ((Test-HttpReady "$directoryServiceUrl/health/ready") -and (Test-ShardOnline $directoryServiceUrl $shardId)) {
+        Write-Step "Using the local stack that runs: DirectoryService, GameService and $shardId."
         return
     }
 
-    if (Get-TcpListener $gameServicePort) {
-        throw "A process listens on port $gameServicePort, but no GameService there lists $shardId online; start the default worker, or stop that process, then capture again."
+    foreach ($port in ([Uri]$directoryServiceUrl).Port, ([Uri]$gameServiceUrl).Port) {
+        if (Get-TcpListener $port) {
+            throw "A process listens on port $port, but no DirectoryService lists $shardId online; start the whole local stack, or stop that process, then capture again."
+        }
     }
 
     if (Get-UdpListener $udpPort) {
-        throw "A process uses UDP port $udpPort while GameService does not run; stop it, then capture again."
+        throw "A process uses UDP port $udpPort while the local stack does not run; stop it, then capture again."
     }
 
     # A worktree has no .env: a copy of the main checkout's serves the run, and Compose uses the main
@@ -197,14 +203,15 @@ function Use-LocalStack {
         Write-LogTail (Join-Path $runFolder "docker-compose-up.log")
         throw "docker compose up failed."
     }
+    Confirm-LocalDatabases $repositoryRoot
 
     # The builds leave no MSBuild node or compiler server running after them: node reuse is off in
     # their environment, and the build servers are off.
-    Write-Step "Building GameService and SimulationWorker."
+    Write-Step "Building DirectoryService, GameService and SimulationWorker."
     $nodeReuse = [Environment]::GetEnvironmentVariable("MSBUILDDISABLENODEREUSE")
     [Environment]::SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", "1")
     try {
-        foreach ($build in @("src\Server\GameService\Mmorpg.GameService.csproj", "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj")) {
+        foreach ($build in @("src\Server\DirectoryService\Mmorpg.DirectoryService.csproj", "src\Server\GameService\Mmorpg.GameService.csproj", "src\Server\SimulationWorker\Mmorpg.SimulationWorker.csproj")) {
             $log = Join-Path $runFolder ("build-" + [IO.Path]::GetFileNameWithoutExtension($build) + ".log")
             if ((Invoke-Logged "dotnet" @("build", $build, "-c", "Release", "-nologo", "-v", "q", "--disable-build-servers", "-nodeReuse:false") $log) -ne 0) {
                 Write-LogTail $log
@@ -213,8 +220,15 @@ function Use-LocalStack {
         }
     }
     finally {
-        [Environment]::SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", $nodeReuse)
+        $env:MSBUILDDISABLENODEREUSE = $nodeReuse
     }
+
+    Write-Step "Starting DirectoryService."
+    $script:directoryService = Start-StackProcess "directory-service" "dotnet" @("`"$directoryServiceDll`"") @{
+        ASPNETCORE_ENVIRONMENT = "Development"
+        ASPNETCORE_URLS = $directoryServiceUrl
+    } $runFolder $repositoryRoot
+    Wait-Until { Test-HttpReady "$directoryServiceUrl/health/ready" } "DirectoryService readiness" $script:directoryService (Join-Path $runFolder "directory-service.log") ($TimeoutMinutes * 60) $runFolder
 
     Write-Step "Starting GameService."
     $script:gameService = Start-StackProcess "game-service" "dotnet" @("`"$gameServiceDll`"") @{
@@ -227,11 +241,11 @@ function Use-LocalStack {
     $script:worker = Start-StackProcess "simulation-worker" "dotnet" @("`"$workerDll`"") @{ DOTNET_ENVIRONMENT = "Development" } $runFolder $repositoryRoot
     $workerLog = Join-Path $runFolder "simulation-worker.log"
     Wait-Until { (Read-SharedText $workerLog) -match "Realtime transport listening on UDP port $udpPort" } "The worker's UDP listener" $script:worker $workerLog ($TimeoutMinutes * 60) $runFolder
-    Wait-Until { Test-ShardOnline $gameServiceUrl $shardId } "The registration of $shardId" $script:worker $workerLog ($TimeoutMinutes * 60) $runFolder
+    Wait-Until { Test-ShardOnline $directoryServiceUrl $shardId } "The registration of $shardId" $script:worker $workerLog ($TimeoutMinutes * 60) $runFolder
 }
 
 function Start-ScenarioArena {
-    if (Test-ShardOnline $gameServiceUrl "local-shard-2") { return }
+    if (Test-ShardOnline $directoryServiceUrl "local-shard-2") { return }
     if (-not $script:worker) { throw "Start the second local shard with LocalStack.ps1 for SwitchWorld." }
     if (Get-UdpListener 27016) { throw "The second worker port is busy." }
     $profile = Get-Content "src/Server/SimulationWorker/Properties/launchSettings.json" -Raw | ConvertFrom-Json
@@ -240,7 +254,7 @@ function Start-ScenarioArena {
         $environment[$setting.Name] = $setting.Value
     }
     $script:arena = Start-StackProcess "arena" "dotnet" @("`"$workerDll`"") $environment $runFolder $repositoryRoot
-    Wait-Until { Test-ShardOnline $gameServiceUrl "local-shard-2" } "second shard" $script:arena (Join-Path $runFolder "arena.log") ($TimeoutMinutes * 60) $runFolder
+    Wait-Until { Test-ShardOnline $directoryServiceUrl "local-shard-2" } "second shard" $script:arena (Join-Path $runFolder "arena.log") ($TimeoutMinutes * 60) $runFolder
 }
 
 function Stop-LocalStack {
@@ -248,6 +262,7 @@ function Stop-LocalStack {
     Stop-StackProcess $script:arena "StressArena"
     Stop-StackProcess $script:worker "SimulationWorker"
     Stop-StackProcess $script:gameService "GameService"
+    Stop-StackProcess $script:directoryService "DirectoryService"
     if ($script:containersToStop.Count -gt 0) {
         $nowRunning = Get-NativeLines "docker" @("compose", "ps", "--status", "running", "--services")
         $toStop = @($script:containersToStop | Where-Object { $nowRunning.Lines -contains $_ })
@@ -810,6 +825,7 @@ $script:times = New-Object Collections.Generic.List[object]
 $script:envCopy = $null
 $script:composeNameSet = $false
 $script:containersToStop = @()
+$script:directoryService = $null
 $script:gameService = $null
 $script:worker = $null
 $script:arena = $null

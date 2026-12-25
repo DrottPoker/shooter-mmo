@@ -6,8 +6,8 @@ using Mmorpg.Tools.DeploySmokeTest;
 //
 //   play         a player's whole path through the proxy, and the checks of what a stranger meets
 //   hold         one player who stays in the world until the worker ends the connection
-//   steady       one player who asks GameService all the time while its processes stop in turn
-//   watch-ready  the readiness answers through the proxy while GameService stops
+//   steady       one player who asks both services all the time while their processes stop in turn
+//   watch-ready  the readiness answers of one service through the proxy while it stops
 //
 // The exit code is 0 only when every check held. docs/DEPLOYMENT.md describes the test.
 return await Run(args);

@@ -80,8 +80,8 @@ public sealed class StressLoadPlanTests
     [InlineData("playing-2000", "60")]
     public void OnlyALoginBurstCountsTheLoginsOfItsSharedAddressPerSecond(string name, string seconds)
     {
-        var environment = Plan(LoadShipped(name)).GameServiceEnvironment;
-        // The highest limit that GameService accepts.
+        var environment = Plan(LoadShipped(name)).DirectoryServiceEnvironment;
+        // The highest limit that DirectoryService accepts.
         Assert.Equal("1000", environment["RateLimiting__Authentication__PermitLimit"]);
         Assert.Equal(seconds, environment["RateLimiting__Authentication__WindowSeconds"]);
     }
@@ -102,7 +102,7 @@ public sealed class StressLoadPlanTests
         var scenario = LoadShipped(name);
         var reference = LoadShipped("playing-500");
         Assert.Equal(name, Plan(scenario).Scenario);
-        Assert.Equal("1000", Plan(scenario).GameServiceEnvironment["RateLimiting__Authentication__PermitLimit"]);
+        Assert.Equal("1000", Plan(scenario).DirectoryServiceEnvironment["RateLimiting__Authentication__PermitLimit"]);
         Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
         Assert.Equal(300, scenario.Generator["duration-seconds"]);
         Assert.Equal(bots, scenario.Generator["bots"]);
@@ -171,7 +171,7 @@ public sealed class StressLoadPlanTests
         Assert.Equal((TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60)), (options.Outage!.At, options.Outage.Duration));
         Assert.Equal(plan.Outage.WindowPath, options.Outage.WindowPath);
         Assert.Equal(plan.Outage.RequestPath, options.Outage.RequestPath);
-        foreach (var environment in new[] { plan.WorkerEnvironment, plan.GameServiceEnvironment })
+        foreach (var environment in new[] { plan.WorkerEnvironment, plan.GameServiceEnvironment, plan.DirectoryServiceEnvironment })
         {
             Assert.Equal("simple", environment[StressLoadPlan.LogFormatterSetting]);
             Assert.Equal(StressLoadPlan.LogTimestampFormat, environment[StressLoadPlan.LogTimestampFormatSetting]);
@@ -319,19 +319,18 @@ public sealed class StressLoadPlanTests
 
         Assert.True(plan.NeedsContainers);
         Assert.True(plan.NeedsGameService);
-        Assert.Equal([5500], plan.TcpPorts);
+        Assert.Equal([5500, 5520], plan.TcpPorts);
         Assert.Equal([56432, 56379], plan.ContainerTcpPorts);
         Assert.Equal([27025], plan.UdpPorts);
-        Assert.Equal("http://127.0.0.1:5500", plan.GameServiceEnvironment["ASPNETCORE_URLS"]);
+        Assert.Equal("http://127.0.0.1:5520", plan.GameServiceEnvironment["ASPNETCORE_URLS"]);
         Assert.Equal("Development", plan.GameServiceEnvironment["DOTNET_ENVIRONMENT"]);
         Assert.Equal("true", plan.GameServiceEnvironment["StackStressFixtures__Enabled"]);
-        Assert.Equal("1000", plan.GameServiceEnvironment["RateLimiting__Authentication__PermitLimit"]);
         Assert.Equal("false", plan.GameServiceEnvironment["DevelopmentSimulationBots__Enabled"]);
         Assert.Equal("true", plan.GameServiceEnvironment["Database__RunMigrationsOnStartup"]);
         Assert.Equal(
             plan.GameServiceEnvironment["SIMULATION_WORKER_SERVICE_SECRET"],
             plan.WorkerEnvironment["SIMULATION_WORKER_SERVICE_SECRET"]);
-        Assert.Equal("127.0.0.1:56379", plan.GameServiceEnvironment["ConnectionStrings__Redis"]);
+        Assert.False(plan.GameServiceEnvironment.ContainsKey("ConnectionStrings__Redis"));
         Assert.False(plan.WorkerEnvironment.ContainsKey("ConnectionStrings__Redis"));
         Assert.Equal("27025", plan.WorkerEnvironment["SIMULATION_WORKER_UDP_PORT"]);
         Assert.Equal("1", plan.WorkerEnvironment["SimulationWorker__ItemInteraction__DurableCorpseRefreshSeconds"]);
@@ -340,7 +339,55 @@ public sealed class StressLoadPlanTests
             plan.GeneratorEnvironment["STACK_STRESS_FIXTURE_SECRET"]);
         Assert.Contains("Database=shooter_mmo_stack_stress_test", plan.GeneratorEnvironment["STACK_STRESS_POSTGRES"], StringComparison.Ordinal);
         Assert.False(plan.WorkerEnvironment.ContainsKey("SimulationWorker__LingeringBodySeconds"));
-        Assert.Equal("100000", plan.GameServiceEnvironment["RateLimiting__Public__PermitLimit"]);
+    }
+
+    // Players log in at DirectoryService, which has a database of its own and the raised limits of
+    // the one address that every bot comes from, and it sends them to GameService.
+    [Fact]
+    public void AFullStackPlanStartsDirectoryServiceWithADatabaseOfItsOwn()
+    {
+        var plan = Plan(LoadShipped("smoke"));
+        var directory = plan.DirectoryServiceEnvironment;
+
+        Assert.Equal("http://127.0.0.1:5500", plan.DirectoryServiceUrl);
+        Assert.Equal("http://127.0.0.1:5500", directory["ASPNETCORE_URLS"]);
+        Assert.Equal("Development", directory["DOTNET_ENVIRONMENT"]);
+        Assert.Equal("1000", directory["RateLimiting__Authentication__PermitLimit"]);
+        Assert.Equal("100000", directory["RateLimiting__Public__PermitLimit"]);
+        Assert.Equal("127.0.0.1:56379", directory["ConnectionStrings__Redis"]);
+        Assert.Contains($"Database={StressLoadPlan.DirectoryDatabase}", directory["ConnectionStrings__Directory"], StringComparison.Ordinal);
+        Assert.Equal("http://127.0.0.1:5520", directory["ShardGroups__group-1__PublicAddress"]);
+        Assert.Equal("http://127.0.0.1:5520", directory["ShardGroups__group-1__ServiceAddresses"]);
+        Assert.Equal("http://127.0.0.1:5500", plan.GameServiceEnvironment["Directory__ServiceAddresses"]);
+        Assert.Equal(plan.GameServiceEnvironment["Directory__Secret"], directory["ServiceAuthentication__ShardGroups__group-1"]);
+        Assert.Contains(
+            $"Database={StressLoadPlan.DirectoryDatabase}",
+            plan.GeneratorEnvironment["STACK_STRESS_DIRECTORY_POSTGRES"],
+            StringComparison.Ordinal);
+        Assert.Equal("http://127.0.0.1:5500", ArgumentOf(plan, "--directory-service-url"));
+        Assert.Equal(StressLoadPlan.DirectoryDatabase, ArgumentOf(plan, "--confirm-disposable-directory-database"));
+    }
+
+    // The lookup of a logged-in session goes through Redis in DirectoryService only.
+    [Fact]
+    public void TheSessionCacheScenarioTurnsRedisOffInDirectoryService()
+    {
+        var settings = LoadShipped("session-cache-off").DirectoryServiceSettings;
+
+        Assert.NotEmpty(settings);
+        Assert.All(settings, setting => Assert.Equal(
+            setting.Value,
+            Plan(LoadShipped("session-cache-off")).DirectoryServiceEnvironment[setting.Key]));
+    }
+
+    [Fact]
+    public void AWorkerOnlyPlanStartsNoDirectoryService()
+    {
+        var plan = Plan(LoadShipped("worker-only-200"));
+
+        Assert.Null(plan.DirectoryServiceUrl);
+        Assert.Empty(plan.DirectoryServiceEnvironment);
+        Assert.DoesNotContain("--directory-service-url", plan.GeneratorArguments);
     }
 
     // The disposable stack has published passwords and the shared worker secret, which GameService
@@ -354,8 +401,8 @@ public sealed class StressLoadPlanTests
         Assert.True(plan.NeedsGameService);
         Assert.Equal("Development", plan.GameServiceEnvironment["DOTNET_ENVIRONMENT"]);
         Assert.False(plan.GameServiceEnvironment.ContainsKey("StackStressFixtures__Enabled"));
-        Assert.Equal("100000", plan.GameServiceEnvironment["RateLimiting__Public__PermitLimit"]);
-        Assert.Equal("60", plan.GameServiceEnvironment["RateLimiting__Public__WindowSeconds"]);
+        Assert.Equal("100000", plan.DirectoryServiceEnvironment["RateLimiting__Public__PermitLimit"]);
+        Assert.Equal("60", plan.DirectoryServiceEnvironment["RateLimiting__Public__WindowSeconds"]);
     }
 
     // The worker refuses the load stack's shared and published secrets outside the Development
@@ -397,6 +444,7 @@ public sealed class StressLoadPlanTests
         Assert.Equal("60", ArgumentOf(smoke, "--retention-interval-seconds"));
         Assert.Equal("00:04:00", soak.GameServiceEnvironment["Retention__ItemHistory"]);
         Assert.Equal("00:04:00", soak.GameServiceEnvironment["Retention__SessionHistory"]);
+        Assert.Equal("00:04:00", soak.DirectoryServiceEnvironment["Retention__SessionHistory"]);
         Assert.Equal("240", ArgumentOf(soak, "--retention-item-history-seconds"));
         Assert.Equal("15", ArgumentOf(soak, "--retention-interval-seconds"));
         Assert.DoesNotContain("--retention-item-history-seconds", Plan(LoadShipped("worker-only-200")).GeneratorArguments);
@@ -551,13 +599,15 @@ public sealed class StressLoadPlanTests
         Assert.Contains("--http-concurrency", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void WorkerOnlyScenariosTakeNoGameServiceSettingsAndNoGameplayWorkload()
+    [Theory]
+    [InlineData("gameServiceSettings")]
+    [InlineData("directoryServiceSettings")]
+    public void WorkerOnlyScenariosTakeNoServiceSettingsAndNoGameplayWorkload(string section)
     {
         var withSettings = Scenario(
             "\"mode\": \"worker-only\",",
             "\"bots\": 5, \"duration-seconds\": 10",
-            "\"gameServiceSettings\": { \"X\": \"1\" },",
+            $"\"{section}\": {{ \"X\": \"1\" }},",
             "lifecycle");
         var withGameplay = Scenario("\"mode\": \"worker-only\",", "\"bots\": 5, \"duration-seconds\": 10", workload: "inventory");
 

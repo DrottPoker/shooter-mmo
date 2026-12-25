@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
@@ -35,7 +36,6 @@ public sealed class ModuleCompositionTests
 
     private static readonly (Type Contract, string ImplementingModule)[] Contracts =
     [
-        (typeof(IAccountDirectory), "Mmorpg.GameService.Accounts"),
         (typeof(ICharacterLocks), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterPreviews), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterWallet), "Mmorpg.GameService.Characters"),
@@ -61,6 +61,29 @@ public sealed class ModuleCompositionTests
             Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
             Assert.Equal(module, descriptor.ImplementationType?.Assembly.GetName().Name);
         }
+    }
+
+    // One client answers for the directory, so it has one pool of connections and one secret.
+    [Fact]
+    public void TheContractsOfTheDirectoryAreCallsToDirectoryService()
+    {
+        var services = ComposeProductionServices();
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetRequiredService<DirectoryClient>();
+
+        Type[] contracts =
+        [
+            typeof(IAccountDirectory),
+            typeof(IAccountLogins),
+            typeof(IDirectoryNotes),
+            typeof(IDirectoryPlays),
+            typeof(IDirectoryShards)
+        ];
+        Assert.All(contracts, contract =>
+        {
+            Assert.Single(services, descriptor => descriptor.ServiceType == contract);
+            Assert.Same(client, provider.GetRequiredService(contract));
+        });
     }
 
     [Fact]

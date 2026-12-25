@@ -262,13 +262,13 @@ namespace Mmorpg.Client.Tests.PlayMode
             }
         }
 
-        // GameService's ticket call, whose one pending request the test grants.
+        // DirectoryService's ticket call, whose one pending request the test grants.
         private sealed class GrantedTickets : IJoinTicketApi
         {
             public Request Pending { get; private set; }
 
             public IEnumerator CreateJoinTicket(
-                string gameServiceBaseUrl,
+                string directoryServiceBaseUrl,
                 string sessionToken,
                 string shardId,
                 JoinShardRequest request,

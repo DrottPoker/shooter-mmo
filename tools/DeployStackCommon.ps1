@@ -13,7 +13,8 @@ $script:DeployEnvFile = Join-Path $script:DeployRoot "deploy/stack.env"
 $script:DeployPostgresVolume = "$($script:DeployProject)_postgres_data"
 
 # The services that run until they are stopped, and the setup jobs they depend on.
-$script:DeployLongRunningServices = @("postgres", "redis", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
+$script:DeployLongRunningServices = @("postgres", "redis", "directory-service", "directory-service-2", "game-service", "game-service-2", "social-service", "simulation-worker", "proxy")
+$script:DeploySetupJobs = @("directory-init", "directory-migrate", "migrate", "social-init")
 
 function Write-DeployStep([string]$Message) {
     Write-Host "[deploy] $Message"
@@ -82,10 +83,19 @@ function Get-DeployEndpoints {
     }
 }
 
-# The names of the secrets that the Compose file requires, and what stands in for them in a call
-# that needs none. The stand-in is a placeholder that GameService and the worker refuse to start
-# with outside Development.
-$script:DeploySecretNames = @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET", "SOCIAL_SERVICE_KEY", "SOCIAL_DB_PASSWORD")
+# The secrets that the Compose file requires, each with what it is, and what stands in for them in a
+# call that needs none. The stand-in is a placeholder that the services and the worker refuse to
+# start with outside Development.
+$script:DeploySecrets = [ordered]@{
+    POSTGRES_PASSWORD     = "The login of the game's database, which also provisions the other two."
+    DIRECTORY_DB_PASSWORD = "The login of the directory's database."
+    SOCIAL_DB_PASSWORD    = "The login of the social database."
+    REDIS_PASSWORD        = "Redis, which only DirectoryService uses."
+    SOCIAL_SERVICE_KEY    = "What SocialService presents to DirectoryService."
+    GROUP_1_SECRET        = "What DirectoryService and the Shard Group group-1 present to each other."
+    WORKER_1_SECRET       = "What the worker deploy-worker-1 presents to GameService."
+}
+$script:DeploySecretNames = @($script:DeploySecrets.Keys)
 $script:DeployStandInSecret = "replace-with-a-secret-the-stack-never-started"
 
 # Runs the action with what the Compose file requires. Without the environment file, which only a
@@ -109,7 +119,7 @@ function Invoke-WithDeployEnvironment([scriptblock]$Action) {
     }
     finally {
         foreach ($name in $supplied) {
-            [Environment]::SetEnvironmentVariable($name, $null)
+            Remove-Item -LiteralPath "Env:$name"
         }
     }
 }
@@ -193,10 +203,12 @@ function New-DeployRandomSecret([int]$ByteCount = 24) {
     -join ($bytes | ForEach-Object { $_.ToString("x2") })
 }
 
-# Upgrade an existing stack without changing the credentials of a live volume.
-function Add-DeploySocialSecrets {
-    $missing = @("SOCIAL_SERVICE_KEY", "SOCIAL_DB_PASSWORD") | Where-Object { -not (Get-DeployEnvFileValue $_) }
-    foreach ($name in $missing) {
+# Gives a file from before a secret existed that secret, and changes none that it has: the
+# passwords of a live volume are in it. The three secrets that the first file already had are never
+# made up here, because a stack without its own would only look repaired.
+function Add-DeployMissingSecrets {
+    $later = @($script:DeploySecretNames | Where-Object { $_ -notin @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET") })
+    foreach ($name in @($later | Where-Object { -not (Get-DeployEnvFileValue $_) })) {
         [IO.File]::AppendAllText($script:DeployEnvFile, "`n$name=$(New-DeployRandomSecret)`n", (New-Object Text.UTF8Encoding $false))
     }
 }
@@ -205,15 +217,13 @@ function Add-DeploySocialSecrets {
 function New-DeployEnvFile {
     $lines = @(
         "# Made by tools/New-DeploySecrets.ps1 for the production-like stack. Git ignores this file.",
-        "# The PostgreSQL password lives inside its volume once the stack ran, so changing it here",
-        "# alone does not change it: remove the volumes first with tools/Stop-DeployStack.ps1 -RemoveVolumes.",
-        "POSTGRES_PASSWORD=$(New-DeployRandomSecret)",
-        "REDIS_PASSWORD=$(New-DeployRandomSecret)",
-        "SOCIAL_SERVICE_KEY=$(New-DeployRandomSecret)",
-        "SOCIAL_DB_PASSWORD=$(New-DeployRandomSecret)",
-        "# The secret of the worker deploy-worker-1: GameService holds it, and the worker presents it.",
-        "WORKER_1_SECRET=$(New-DeployRandomSecret)"
+        "# The database passwords live inside the PostgreSQL volume once the stack ran, so changing them here",
+        "# alone does not change them: remove the volumes first with tools/Stop-DeployStack.ps1 -RemoveVolumes."
     )
+    foreach ($name in $script:DeploySecretNames) {
+        $lines += "# $($script:DeploySecrets[$name])", "$name=$(New-DeployRandomSecret)"
+    }
+
     $content = ($lines -join "`n") + "`n"
     [IO.File]::WriteAllText($script:DeployEnvFile, $content, (New-Object Text.UTF8Encoding $false))
     # Only the owner reads it where the platform has such permissions.
@@ -246,7 +256,7 @@ function Get-DeployContainers([switch]$Telemetry) {
     $containers.ToArray()
 }
 
-# Waits until every long-running service is healthy and the migration job ended with exit code 0.
+# Waits until every long-running service is healthy and no setup job failed.
 # Returns $true, or $false after printing why not.
 function Wait-DeployStackHealthy([int]$TimeoutSeconds = 300, [switch]$Telemetry) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -262,9 +272,10 @@ function Wait-DeployStackHealthy([int]$TimeoutSeconds = 300, [switch]$Telemetry)
             if ($container.Health -ne "healthy") { $waiting += "$service ($($container.State), $($container.Health))" }
         }
 
-        $migrate = $containers | Where-Object { $_.Service -eq "migrate" } | Select-Object -First 1
-        if ($migrate -and $migrate.State -eq "exited" -and $migrate.ExitCode -ne 0) {
-            $problems += "migrate exited with code $($migrate.ExitCode)"
+        foreach ($job in @($containers | Where-Object { $_.Service -in $script:DeploySetupJobs })) {
+            if ($job.State -eq "exited" -and $job.ExitCode -ne 0) {
+                $problems += "$($job.Service) exited with code $($job.ExitCode)"
+            }
         }
 
         if ($problems.Count -gt 0) {

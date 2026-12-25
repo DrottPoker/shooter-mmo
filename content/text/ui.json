@@ -204,7 +204,7 @@
     },
     {
       "key": "ui/characters/join-incomplete",
-      "text": "Cannot join {shard}: GameService returned incomplete placement data."
+      "text": "Cannot join {shard}: DirectoryService returned incomplete placement data."
     },
     {
       "key": "ui/characters/join-scene-missing",
@@ -264,7 +264,7 @@
     },
     {
       "key": "ui/characters/no-body-offered",
-      "text": "GameService offers no body to create a character with."
+      "text": "DirectoryService offers no body to create a character with."
     },
     {
       "key": "ui/characters/no-character-chosen",
@@ -280,7 +280,7 @@
     },
     {
       "key": "ui/characters/no-shards",
-      "text": "GameService lists no shard. Press Refresh once a SimulationWorker runs."
+      "text": "DirectoryService lists no shard. Press Refresh once a SimulationWorker runs."
     },
     {
       "key": "ui/characters/other-body-in-world",
@@ -1648,7 +1648,7 @@
     },
     {
       "key": "ui/login/address-override",
-      "text": "The GameService address was overridden at start. The environment's address is {url}."
+      "text": "The DirectoryService address was overridden at start. The environment's address is {url}."
     },
     {
       "key": "ui/login/build-commit-dirty",
@@ -1680,7 +1680,7 @@
     },
     {
       "key": "ui/login/connection",
-      "text": "Game Service: {url}  ·  Request Timeout: {request} seconds  ·  Realtime Timeout: {realtime} seconds"
+      "text": "DirectoryService: {url}  ·  Request Timeout: {request} seconds  ·  Realtime Timeout: {realtime} seconds"
     },
     {
       "key": "ui/login/create-account",
@@ -1732,7 +1732,7 @@
     },
     {
       "key": "ui/login/service-unreachable",
-      "text": "GameService at {url} does not answer. Is it running? [{code}]"
+      "text": "DirectoryService at {url} does not answer. Is it running? [{code}]"
     },
     {
       "key": "ui/login/username",

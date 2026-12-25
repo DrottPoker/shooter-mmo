@@ -10,7 +10,7 @@ namespace Mmorpg.GameService.Testing;
 internal static class RetentionPasses
 {
     public static async Task<RetentionPass> RunAsync(
-        PostgresIntegrationTestContext context,
+        PostgresTestContext context,
         TimeSpan itemHistory,
         TimeSpan sessionHistory,
         int batchSize = 1_000,

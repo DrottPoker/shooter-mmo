@@ -1,6 +1,6 @@
 name: Deploy smoke test
 
-# Once a week, and when started by hand, this builds the two server images, starts the
+# Once a week, and when started by hand, this builds the server images, starts the
 # production-like stack of deploy/docker-compose.production-like.yml on the runner, plays through
 # it as a player does over its TLS proxy, stops it in order, and checks the stop. It is the check
 # that the deploy shape works as a whole, which the pull request job only builds. A failed run

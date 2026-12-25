@@ -411,22 +411,24 @@ public sealed class StressSoakTests
         var complete = SoakReport(minutes: 30, workerGrowth: 0);
         var report = complete with
         {
-            Soak = complete.Soak! with { Memory = [complete.Soak.Memory[0], complete.Soak.Memory[2]] }
+            Soak = complete.Soak! with { Memory = [.. complete.Soak.Memory.Where(trend => trend.Process is "worker" or "generator")] }
         };
         long[] Sample(int minutes, int mib) => [LeftAt.AddMinutes(minutes).Ticks, mib * 1048576L];
         long[][] samples = [Sample(-1, 900), Sample(1, 100), Sample(7, 100), Sample(13, 100),
             Sample(19, 100), Sample(25, 100), Sample(31, 900)];
         const string rule = "process_memory_growth";
         Assert.False(Rule(boundary, report, rule).Passed);
-        var judged = StressGameServiceMemory.Apply(report, samples);
+        var withGame = StressServerMemory.Apply(report, "gameService", samples);
+        Assert.False(Rule(boundary, withGame, rule).Passed);
+        var judged = StressServerMemory.Apply(withGame, "directoryService", samples);
         Assert.True(Rule(boundary, judged, rule).Passed);
         Assert.Equal(5, judged.Soak!.Memory.Single(t => t.Process == "gameService").Samples);
-        Assert.False(Rule(boundary, StressGameServiceMemory.Apply(judged, samples[..5]), rule).Passed);
+        Assert.False(Rule(boundary, StressServerMemory.Apply(judged, "gameService", samples[..5]), rule).Passed);
         samples[5] = Sample(25, 150);
-        var leak = Rule(boundary, StressGameServiceMemory.Apply(judged, samples), rule);
+        var leak = Rule(boundary, StressServerMemory.Apply(judged, "directoryService", samples), rule);
         Assert.False(leak.Passed);
         Assert.Equal(50d, leak.Measured);
-        Assert.Throws<InvalidDataException>(() => StressGameServiceMemory.Apply(report, samples.Reverse()));
+        Assert.Throws<InvalidDataException>(() => StressServerMemory.Apply(report, "gameService", samples.Reverse()));
     }
 
     [Fact]
@@ -455,8 +457,8 @@ public sealed class StressSoakTests
     }
 
     // The generator runs with server GC, whose working set follows the collector's commit
-    // decisions on a flat heap, so its managed heap is judged; the worker and GameService keep
-    // their working set.
+    // decisions on a flat heap, so its managed heap is judged; the services keep their
+    // working set.
     [Fact]
     public void TheMemoryRuleJudgesTheGeneratorByItsManagedHeap()
     {
@@ -473,6 +475,7 @@ public sealed class StressSoakTests
                     [
                         report.Soak.Memory[0],
                         new StressMemoryTrend("gameService", 100, 0, [300, 300, 300, 300, 300 + gameServiceGrowth]),
+                        report.Soak.Memory.Single(trend => trend.Process == "directoryService"),
                         new StressMemoryTrend("generator", 100, 0, [300, 300, 340, 300, 300 + workingSetGrowth], 0, [160, 160, 160, 160, 160 + heapGrowth])
                     ]
                 }
@@ -487,7 +490,7 @@ public sealed class StressSoakTests
         {
             Soak = noHeap.Soak! with
             {
-                Memory = [noHeap.Soak.Memory[0], noHeap.Soak.Memory[1], new StressMemoryTrend("generator", 100, 0, [300, 300, 300, 300, 300])]
+                Memory = [.. noHeap.Soak.Memory.Where(trend => trend.Process != "generator"), new StressMemoryTrend("generator", 100, 0, [300, 300, 300, 300, 300])]
             }
         };
         var unmeasured = Rule(boundary, noHeap, "process_memory_growth");
@@ -911,7 +914,7 @@ public sealed class StressSoakTests
             start.AddMinutes(minutes + 1),
             (minutes + 3) * 60,
             new StressRunConfiguration(
-                "full-stack", "playing", "http://127.0.0.1:5500/", "127.0.0.1", 27025, "worker", "fleet", "node",
+                "full-stack", "playing", "http://127.0.0.1:5520/", "127.0.0.1", 27025, "worker", "fleet", "node",
                 "local-shard-2", "development-world-2", 10, 1, 10, 0, 6, minutes * 60, 8, 3, 1337),
             null,
             null,
@@ -938,6 +941,7 @@ public sealed class StressSoakTests
                 [
                     new StressMemoryTrend("worker", 100, 10, [200, 200, 200, 200, 200 + workerGrowth], 1, [50, 50, 50, 50, 51], 12, 1_000_000),
                     new StressMemoryTrend("gameService", 100, 0, [300, 300, 300, 300, 300]),
+                    new StressMemoryTrend("directoryService", 100, 0, [250, 250, 250, 250, 250]),
                     new StressMemoryTrend("generator", 100, 0, [400, 400, 400, 400, 400], 0, [100, 100, 100, 100, 100])
                 ]),
             ServiceLogs = new StressServiceLogSummary([], [])

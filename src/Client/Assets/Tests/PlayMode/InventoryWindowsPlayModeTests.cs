@@ -26,7 +26,7 @@ namespace Mmorpg.Client.Tests.PlayMode
     public sealed class InventoryWindowsPlayModeTests
     {
         // Port 9 refuses connections, so no request can reach a real GameService.
-        private const string UnreachableGameServiceUrl = "http://127.0.0.1:9";
+        private const string UnreachableDirectoryServiceUrl = "http://127.0.0.1:9";
         private const string AmmunitionSlotId = "ammunition";
 
         [UnityTest]
@@ -765,11 +765,11 @@ namespace Mmorpg.Client.Tests.PlayMode
                 .ToArray();
         }
 
-        // Loads Development World 1 against an unreachable GameService, selects a character,
+        // Loads Development World 1 against an unreachable DirectoryService, selects a character,
         // and applies a committed snapshot; disposing closes the windows and the session.
         private sealed class WindowProbe : IDisposable
         {
-            private IDisposable gameService;
+            private IDisposable directoryService;
 
             public InventoryWindows Windows { get; private set; }
 
@@ -791,7 +791,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Func<ClientItemCatalog, InventoryItem> extraCarried = null,
                 int level = 1)
             {
-                gameService = PlayModeClient.UseGameService(UnreachableGameServiceUrl);
+                directoryService = PlayModeClient.UseDirectoryService(UnreachableDirectoryServiceUrl);
                 PlayModeClient.Session.SignOut();
                 yield return PlayModeClient.WaitForContent();
                 var worldLoad = ClientSceneLoader.LoadWorldScene(SceneNames.DevelopmentWorld1);
@@ -829,8 +829,8 @@ namespace Mmorpg.Client.Tests.PlayMode
                 }
 
                 PlayModeClient.Session.SignOut();
-                gameService?.Dispose();
-                gameService = null;
+                directoryService?.Dispose();
+                directoryService = null;
             }
 
             // Picks items by their rules instead of their ids, so content changes keep the test

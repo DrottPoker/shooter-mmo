@@ -2,7 +2,7 @@
 
 Use this reference for server behavior, API contracts and configuration.
 
-- [GameService routes](#gameservice-http-surface), [rate limits](#rate-limits),
+- [HTTP routes](#http-surface), [rate limits](#rate-limits),
   [Social API](#social-api), [errors](#error-codes) and [defaults](#configuration-defaults).
 - [Shard placement](#shard-discovery-and-placement), [version checks](#versions-of-a-join),
   [UDP transport](#realtime-udp-transport) and [outages](#gameservice-outage).
@@ -21,23 +21,58 @@ the item rules in
 world actor model in [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md),
 and what a player sees in [Game Features](GAME_FEATURES.md).
 
-## GameService HTTP Surface
+## HTTP Surface
+
+Two services answer the client. It logs in at DirectoryService, which has the
+accounts, and asks the GameService of a Shard's group for what belongs to that
+group. `GET /api/shards` and the answer of a join name the group's address as
+`gameServiceAddress`: a full address, or a path below the one that the client uses
+for DirectoryService. SimulationWorker calls GameService only, and SocialService
+DirectoryService only.
+
+Both services have these:
 
 | Route | Authority | Behavior |
 | --- | --- | --- |
 | `GET /` | Public, rate limited | Redirect to `/health/ready` |
+| `GET /health/live` | Public, no rate limit | Report process liveness |
+| `GET /health/ready` | Public, no rate limit | Verify obligatory dependencies, PostgreSQL in both and Redis in DirectoryService; `503` with the status `stopping` from the stop signal on, as [Orderly Shutdown](#orderly-shutdown) describes |
+
+### DirectoryService Routes
+
+| Route | Authority | Behavior |
+| --- | --- | --- |
 | `POST /api/accounts/register` | Public, rate limited | Create an account and its login session |
 | `POST /api/accounts/login` | Public, rate limited | Replace the active login session |
 | `GET /api/accounts/me` | Account session, rate limited | Return the account profile |
 | `GET /api/accounts/session` | Account session, rate limited | Validate the current session |
 | `POST /api/accounts/logout` | Account session, rate limited | Revoke the current session and its dependent access |
 | `DELETE /api/accounts/sessions/{sessionId}` | Account session, rate limited | Revoke an owned session |
+| `GET /api/characters` | Account session, rate limited | List owned characters with their body models and a `preview` containing saved `choices`, `headwearLowered` and worn `equipment` in slot order. Each item exposes only `equipmentSlotId` and `definitionId`. A character whose group does not answer within two seconds comes with its last known preview |
+| `POST /api/characters` | Account session, rate limited | Create a character with its body model and look, which a Shard Group checks against `content/characters/appearance.json`, or with the default look of the default body model when the request names none |
+| `GET /api/character-appearance` | Account session, rate limited | Return what character creation offers, from a Shard Group that answers: the kinds of a look with their rules and every body model with its options per kind and slot |
+| `GET /api/shards` | Public, rate limited | List logical shards, status, players, capacity and `gameServiceAddress` |
+| `POST /api/shards/{shardId}/join` | Account session, rate limited | Place an owned character and issue a ticket: its public id and its transport key. The request names the client's protocol version, simulation revision and content revision, and a client that does not fit the Shard's worker gets `409`, as [Shard Discovery And Placement](#shard-discovery-and-placement) describes |
+| `POST /api/social/tickets` | Account session, rate limited | Issue a [social connection ticket](#social-api) |
+| `GET /api/content` | Public, rate limited | Return an empty manifest of format 2, which tells [a client that is too old](DEPLOYMENT.md#players-who-have-not-updated) to update. The content is at GameService |
+| `POST /internal/social/consume` | SocialService | Consume a ticket |
+| `POST /internal/social/sessions` | SocialService | Validate account sessions and return current locations and mutes |
+| `POST /internal/social/changes` | SocialService | Take the confirmed account changes, and return the remaining ones and the online Shards |
+| `POST /internal/social/lookup` | SocialService | Look up a character by name |
+| `POST /internal/social/filters` | SocialService | Project account filters to Shards |
+| `POST /internal/directory/<contract>/<method>` | The GameService of a Shard Group | [The calls between the two services](GAME_SERVICE_MODULES.md#the-calls-between-two-services) |
+
+### GameService Routes
+
+An account session here is one that DirectoryService confirms, as [The Login Of A
+Request To A Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group)
+describes.
+
+| Route | Authority | Behavior |
+| --- | --- | --- |
 | `GET /api/content` | Public, rate limited | Return the content manifest: every served content file with its revision and URL, as [Content Files](#content-files) describes |
 | `GET /api/content/{kind}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current item, quest or ability catalog as an immutable file |
 | `GET /api/content/text-table/{locale}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current text table of a locale as an immutable file |
-| `GET /api/characters` | Account session, rate limited | List owned characters with their body models and a `preview` containing saved `choices`, `headwearLowered` and worn `equipment` in slot order. Each item exposes only `equipmentSlotId` and `definitionId` |
-| `POST /api/characters` | Account session, rate limited | Create a character with its body model and look, checked against `content/characters/appearance.json`, or with the default look of the default body model when the request names none |
-| `GET /api/character-appearance` | Account session, rate limited | Return what character creation offers: the kinds of a look with their rules and every body model with its options per kind and slot |
 | `GET /api/characters/{characterId}/item-state` | Owning account session, rate limited | Return one coherent no-store character item-state snapshot, including the currency balance |
 | `GET /api/characters/{characterId}/bank` | Owning account session, rate limited | Return focused no-store bank state |
 | `GET /api/characters/{characterId}/recovery` | Owning account session, rate limited | Return focused no-store unclaimed Recovery Storage deliveries |
@@ -46,14 +81,6 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/characters/{characterId}/item-operations/split` | Owning offline account session, rate limited | Split a stack into an exact destination slot |
 | `POST /api/characters/{characterId}/item-operations/merge` | Owning offline account session, rate limited | Merge compatible stacks |
 | `POST /api/characters/{characterId}/item-operations/destroy` | Owning offline account session, rate limited | Perform allowed player destruction with a server-owned reason |
-| `POST /api/social/tickets` | Account session, rate limited | Issue a [social connection ticket](#social-api) |
-| `POST /internal/social/consume` | SocialService | Consume a ticket |
-| `POST /internal/social/sessions` | SocialService | Validate account sessions and return current locations and mutes |
-| `POST /internal/social/changes` | SocialService | Take the confirmed account changes, and return the remaining ones and the online Shards |
-| `POST /internal/social/lookup` | SocialService | Look up a character by name |
-| `POST /internal/social/filters` | SocialService | Project account filters to Shards |
-| `GET /api/shards` | Public, rate limited | List logical shards, status, players, and capacity |
-| `POST /api/shards/{shardId}/join` | Account session, rate limited | Place an owned character and issue a ticket: its public id and its transport key. The request names the client's protocol version, simulation revision and content revision, and a client that does not fit the Shard's worker gets `409`, as [Shard Discovery And Placement](#shard-discovery-and-placement) describes |
 | `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and the one lease of its simulation sessions, take the session changes that the worker confirms, and return the leases, the Shard's rule set, and what changed for its sessions |
 | `POST /api/simulation-workers/{workerId}/offline` | Worker service policy | Release the exact worker runtime's authority |
 | `POST /api/simulation-workers/{workerId}/session-comparison` | Worker service policy | Compare the complete list of the worker runtime's sessions with the database, answer only the sessions that differ, and release the ones that two lists in a row miss |
@@ -79,8 +106,7 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/development/stack-stress/characters/{characterId}/inventory-fixture` | Account session and Development loopback secret | Seed the starting items of a stack stress inventory workload for an owned empty character when explicitly enabled |
 | `POST /api/development/stack-stress/characters/{characterId}/kit` | Account session and Development loopback secret | Grant an owned empty character the configured kit of its stack stress role, such as a weapon and its arrows, when explicitly enabled |
 | `POST /api/development/stack-stress/loot-hotspot` | Account session and Development loopback secret | Create the shared loot corpse of a stack stress workload when explicitly enabled |
-| `GET /health/live` | Public, no rate limit | Report process liveness |
-| `GET /health/ready` | Public, no rate limit | Verify obligatory dependencies; `503` with the status `stopping` from the stop signal on, as [Orderly Shutdown](#orderly-shutdown) describes |
+| `POST /internal/group/<contract>/<method>` | DirectoryService | [The calls between the two services](GAME_SERVICE_MODULES.md#the-calls-between-two-services) |
 
 [Rate Limits](#rate-limits) lists limits and exemptions. The table uses
 `{id}` for the simulation session id. Route parameters named
@@ -113,7 +139,8 @@ uses them.
 ## Rate Limits
 
 Public and account routes use fixed windows, with the exceptions listed
-below. A rejected request gets `429` with `rate_limit_exceeded` in
+below. DirectoryService and GameService count apart, each with settings of its own,
+so a client has a window for each. A rejected request gets `429` with `rate_limit_exceeded` in
 Problem Details and a `Retry-After` in whole seconds that counts down to the end
 of the current window, and the next window starts with its full permits. Limits
 per client address use [the client's address](#the-clients-address), with one
@@ -125,27 +152,26 @@ share a window.
 | Routes | Caller | How often a legitimate client calls | Limit |
 | --- | --- | --- | --- |
 | `POST /api/accounts/register`, `POST /api/accounts/login` | Anonymous | Once per client start, and again after a mistyped password | `register` and `login`: `RateLimiting:Authentication`, 5 per 60 s per client address, each route in a window of its own, also in Redis across processes as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
-| `GET /api/content` and the two content file routes | Anonymous | The manifest at startup and World entry, plus files missing from the build or cache | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
-| `GET /api/shards`, `GET /` | Anonymous: the client's Shard list and the root redirect | The Shard list when the client starts and when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for the two routes |
+| `GET /api/content` and the two content file routes of GameService | Anonymous | The manifest at startup and World entry, plus files missing from the build or cache | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
+| `GET /api/shards`, `GET /`, and `GET /api/content` of DirectoryService | Anonymous: the client's Shard list and the root redirect | The Shard list when the client starts and when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for these routes |
 | `GET /health/live`, `GET /health/ready` | The health checks of a proxy or an orchestrator | A health check every few seconds | None: a prober that is answered `429` is taken for a service that is down, and the routes answer from the stop signal on. Readiness shares one dependency check among the callers that ask within a second, so asking as often as possible costs one check a second, and it lists Redis only while something uses it, as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
 | `POST /api/social/tickets`, `POST /api/shards/{shardId}/join`, `POST /api/characters`, `POST /api/accounts/logout`, `DELETE /api/accounts/sessions/{sessionId}`, and the four offline `item-operations` routes | Account session | Once per social connection, join, new character, logout, revoke or item move, with a few retries | `account-action`: `RateLimiting:AccountActions`, 20 per 60 s per account, each route in a window of its own |
 | `GET /api/accounts/me`, `GET /api/accounts/session`, `GET /api/characters`, `GET /api/character-appearance`, and the character's `item-state`, `bank`, `recovery`, and `quests` | Account session | A few at login and character select, and when a window opens | `account-read`: `RateLimiting:AccountReads`, 300 per 60 s per account, one window for these routes |
 | `/internal/social/*` | SocialService | Ticket consumption, session checks, name lookups and block changes | No rate limit. Requires [service authentication](#social-api). |
+| `/internal/directory/*`, `/internal/group/*` | GameService and DirectoryService | Every login check, join, report and note | None: they need the credentials of a Shard Group |
 | The worker routes | SimulationWorker with its service credentials | Every heartbeat, checkpoint, and player action of a Shard | None: they need worker credentials, and the worker bounds its own requests |
 | The development bot ticket and stack stress fixture routes | Development tools with their own secret | Hundreds at once for a bot population | None: they exist only in Development and answer only loopback callers |
 
 The account limits run after authentication and authorization, so a request
-without a valid session is refused with `401` before it counts. The routes of the
-character's items, bank, Recovery and quests belong to its Shard Group, which
-checks the login as [The Login Of A Request To A
-Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group) describes, and
-answer `503` when it cannot be checked. There is no
+without a valid session is refused with `401` before it counts. A route of GameService
+whose login cannot be checked answers `503` `directory_unavailable`. There is no
 route that deletes a character.
 
 ## Behind A Proxy
 
-GameService speaks plain HTTP. In a deployment a reverse proxy ends TLS in front
-of it, so GameService has no HTTPS redirection and no HSTS, and no CORS either,
+DirectoryService and GameService have the same web host, so this section holds for
+both. They speak plain HTTP. In a deployment a reverse proxy ends TLS in front
+of them, so they have no HTTPS redirection and no HSTS, and no CORS either,
 because the client is a native program and never a browser page. Every response
 carries `X-Content-Type-Options: nosniff`, so a browser that opens an API URL
 never guesses a content type for its body.
@@ -170,48 +196,53 @@ development routes all use it:
   development routes, although its connection is.
 
 Behind a proxy, `Http:TrustedProxies` must name the proxy, or every client
-shares the proxy's address and its per-address limits. At startup GameService
+shares the proxy's address and its per-address limits. At startup a service
 logs whether it trusts proxies and which.
 
 ### Request Limits
 
 Kestrel serves HTTP/1.1 with these limits from the `Http` section, listed in
-[Configuration Defaults](#gameservice): request headers of at most 16 KiB
+[Configuration Defaults](#directoryservice-and-gameservice): request headers of at most 16 KiB
 together and 64 in number, a request line of at most 4 KiB, 15 seconds to
 receive the headers, and keep-alive connections that close after 130 seconds
 idle, longer than the idle timeout of a proxy's upstream connections, so the
 proxy closes them first. A request body may have at most
-`Items:Operations:MaximumHttpRequestBodyBytes`. Kestrel refuses a request over
+`Items:Operations:MaximumHttpRequestBodyBytes` in GameService and 256 KiB in
+DirectoryService, and 8 MiB in a call between the two. Kestrel refuses a request over
 a limit with `431`, `414`, `413`, or `408` before any route runs. The number of
 connections is not limited, so 500 load bots from one machine and a proxy's
 connection pool both fit.
 
 ### Hosts, Secrets, And Passwords Outside Development
 
-Outside the Development environment GameService refuses to start, with one
-message that lists every problem, when:
+Outside the Development environment DirectoryService and GameService refuse to
+start, with one message that lists every problem, when:
 
 - `AllowedHosts` is missing or contains `*`, `0.0.0.0`, or `[::]`, each of
   which ASP.NET Core reads as any host. It names the host names that
-  requests reach GameService with, separated by `;`: the public name that the
-  proxy passes on and the names that health checks and SimulationWorker use. A
+  requests reach the service with, separated by `;`: the public name that the
+  proxy passes on and the names that health checks and the other services use. A
   request for another host gets `400` before any route runs. Development keeps
   `*` in `appsettings.Development.json`.
-- `SIMULATION_WORKER_SERVICE_SECRET` is set, or the secret of a worker is one
+- The password of `ConnectionStrings:Directory`, `ConnectionStrings:Postgres` or
+  `ConnectionStrings:Redis` is
+  empty or a placeholder: a value that starts with `replace-with-`, as in
+  `.env.example`, or one that the repository's Compose files or CI workflow
+  publish. Redis takes its password as `password=` in the connection string,
+  and the readiness probe of DirectoryService authenticates with it.
+- The secret of a Shard Group, `Directory:Secret` in GameService and
+  `ServiceAuthentication:ShardGroups:<groupId>` in DirectoryService, is one that the
+  repository publishes. A placeholder, fewer than 32 characters, white space, and a
+  secret that two groups share are refused in Development too.
+- In GameService, `SIMULATION_WORKER_SERVICE_SECRET` is set, or the secret of a worker is one
   that the repository publishes, such as the one of the load tooling. Every
   worker has its own secret in
   `ServiceAuthentication:SimulationWorkers:<workerId>`, and sets the same value
   as its own `SimulationWorker:GameServiceSecret`. Development keeps the shared
-  secret, so the local stack and the tools work as before.
-- The password of `ConnectionStrings:Postgres` or `ConnectionStrings:Redis` is
-  empty or a placeholder: a value that starts with `replace-with-`, as in
-  `.env.example`, or one that the repository's Compose files or CI workflow
-  publish. Redis takes its password as `password=` in the connection string,
-  and the readiness probe of GameService authenticates with it.
+  secret for the local stack and the tools.
 
 SimulationWorker applies the same rules to its own settings and refuses to
-start, with one message that lists every problem, when outside Development. It
-never talks to Redis, so it neither reads nor judges `ConnectionStrings:Redis`:
+start, with one message that lists every problem, when outside Development:
 
 - `SIMULATION_WORKER_SERVICE_SECRET` is set. The worker's secret is
   `SimulationWorker:GameServiceSecret`, the one that GameService holds for its
@@ -229,17 +260,19 @@ never talks to Redis, so it neither reads nor judges `ConnectionStrings:Redis`:
 
 ### Orderly Shutdown
 
-On the stop signal, Ctrl+C or `SIGTERM`, GameService stops in this order:
+On the stop signal, Ctrl+C or `SIGTERM`, DirectoryService and GameService stop in
+this order:
 
 1. `/health/ready` answers `503` with the status `stopping` at once, without
-   checking its dependencies, so a proxy takes GameService out of rotation.
-2. For `Http:ShutdownDrainSeconds`, 10 by default and 0 in Development,
-   GameService keeps accepting and serving requests, so the proxy, the workers
-   and SocialService have time to notice and to use
-   [another process](#several-gameservice-processes). Set it longer than the proxy's health check interval times the
-   failures it needs.
+   checking its dependencies, so a proxy takes the process out of rotation.
+2. For `Http:ShutdownDrainSeconds`, 10 by default and 0 in Development, the
+   process keeps accepting and serving requests, so the proxy and the services
+   that call it have time to notice and to use [another
+   process](#several-processes-of-a-service). Set it longer than the proxy's
+   health check interval times the failures it needs.
 3. Kestrel stops accepting connections and lets the requests in flight finish.
-4. The background services stop: the retention host, the Recovery and corpse
+4. The background services stop: the retention host, the reports and notes between
+   the two services, the Recovery and corpse
    expiry, and the metric reporters. Each ends at its next wait on the stop
    token. A batch or item operation that the stop interrupts rolls back its
    transaction, and the next pass or start runs it again. Queued password
@@ -259,9 +292,10 @@ when healthy and `1` otherwise:
 
 - `probe http <url> [timeoutSeconds]` is healthy when the URL answers with a
   2xx status within the timeout, 3 seconds by default and at most 60.
-  GameService's check is `probe http http://localhost:8080/health/ready`, so it
-  turns unhealthy at the stop signal and while PostgreSQL or Redis does not
-  answer. The line names the host, port, and path of the URL and never its query.
+  The check of the HTTP services is `probe http http://localhost:8080/health/ready`, so
+  they turn unhealthy while a dependency does not answer, and DirectoryService and
+  GameService also at the stop signal. The line names the host, port, and path of the
+  URL and never its query.
 - `probe file <path> <maxAgeSeconds>` is healthy when the file was written
   within the age. SimulationWorker has no HTTP surface, so while it is ready,
   with its UDP port bound, a valid registration lease, and a realtime loop that
@@ -290,6 +324,8 @@ check of a container.
 
 ## Accounts And Authentication
 
+DirectoryService has the accounts, the logins and the ownership of the characters.
+
 - Email and username are normalized and unique. An email must be a plain
   address; display-name forms such as `Name <a@b.c>` are rejected.
 - Passwords are hashed with BCrypt at work factor 12. A password must be 8 to
@@ -302,7 +338,7 @@ check of a container.
 - Every password hash and check goes through the password hashing lane, as
   [Password Hashing Lane](#password-hashing-lane) describes, so a burst of
   logins and registrations waits or is refused with `auth_busy` instead of
-  taking every core and thread of GameService.
+  taking every core and thread of DirectoryService.
 - Account tokens are opaque and only their SHA-256 hashes are stored.
 - PostgreSQL enforces one unrevoked account session per account. Its lifetime
   is described in [Account Session Lifetime](#account-session-lifetime).
@@ -336,8 +372,8 @@ holds that end and `created_at` the login:
   and its answer's `expiresAt` is that end. Activity moves it later, so a
   client treats it as the end at the time of the answer, not as a deadline, and
   takes a `401` as the only sign that the session ended.
-- Two things count as activity. An authenticated request whose token is
-  resolved from PostgreSQL, which happens when the
+- Two things count as activity. An authenticated request whose token DirectoryService
+  resolves from PostgreSQL, which happens when the
   [session cache](#redis-account-session-acceleration) has no entry for it,
   about once a minute for a client in use. And a live simulation session bound
   to the account session, through the
@@ -361,12 +397,12 @@ holds that end and `created_at` the login:
 ### Password Hashing Lane
 
 BCrypt costs about a quarter of a second of one core per hash at work factor
-12, so GameService runs every hash and check of a password in one lane of its
+12, so DirectoryService runs every hash and check of a password in one lane of its
 own, apart from the threads that serve requests:
 
 - At most `Auth:PasswordHashing:MaxConcurrency` hashes run at once, half of the
   logical processors by default, on the lane's own threads below normal
-  priority, so the rest of GameService keeps its thread pool and the other
+  priority, so the rest of the service keeps its thread pool and the other
   cores.
 - A registration or login that finds every lane thread busy waits in a
   first-in first-out queue. The lane measures how long a hash takes, and a
@@ -388,11 +424,12 @@ own, apart from the threads that serve requests:
 - On shutdown the queued requests are refused with `auth_busy`, and nothing
   waits for them.
 
-The lane's meter and its warning are in [Monitoring](MONITORING.md#gameservice).
+The lane's meter and its warning are in [Monitoring](MONITORING.md#directoryservice).
 
 ## Character Access
 
-- Character names are validated and normalized.
+- DirectoryService validates and normalizes the name of a character and enforces
+  `Game:MaxCharactersPerAccount` in the transaction that creates it.
 - A character's level is at most the highest level of the
   [progression rules](../content/README.md#progression-rules), which
   GameService loads from `Characters:ProgressionRulesPath` and refuses to start
@@ -403,7 +440,6 @@ The lane's meter and its warning are in [Monitoring](MONITORING.md#gameservice).
   name, balance, creation time, body model, and level, which the client reads
   for quest availability.
 - Character ownership is checked on every protected operation.
-- The configured maximum character count is enforced transactionally.
 - Soft-deleted characters are excluded from active queries.
 - The [directory](GAME_SERVICE_MODULES.md#the-directory-seam) keeps the entry of
   every character with its unique name, so the name is unique in the whole game,
@@ -412,11 +448,12 @@ The lane's meter and its warning are in [Monitoring](MONITORING.md#gameservice).
   its [first move](GAME_SERVICE_MODULES.md#moves) gives it its items and gold. Any
   group that answers can check the look, and a group that stops after that check
   never stops the creation.
-- The issue of a join ticket locks both account and character rows.
+- The issue of a join ticket locks the account in the directory and, in the group,
+  its copy of the account and the character.
 
-PostgreSQL permits only one active simulation session per character and one per
-account. A copied account token therefore cannot run two different characters
-at the same time.
+The directory's database permits one open play per account and per character,
+and the group's one active simulation session of each. A copied account token
+therefore cannot run two different characters at the same time.
 
 ## Character Currency
 
@@ -573,7 +610,9 @@ that never ticks is counted from the moment the transport listened.
 ## GameService Outage
 
 An outage means that no GameService process answers. One of
-[several](#several-gameservice-processes) that stops is none. The worker plays on
+[several](#several-processes-of-a-service) that stops is none, and neither is a
+DirectoryService that does not answer: nobody can log in or join meanwhile, and
+whoever is in the World notices nothing. The worker plays on
 for up to `SimulationWorker:GameServiceOutageToleranceSeconds`,
 120 by default, without GameService. Walking, fighting, Mob brains, and
 replication go on; everything durable is paused.
@@ -661,9 +700,11 @@ replication go on; everything durable is paused.
   stops before it plays anyone when it is shorter, as the registry paragraph above
   says.
 
-## Several GameService Processes
+## Several Processes Of A Service
 
-Any number of GameService processes can serve one database and one Redis. They
+Any number of GameService processes can serve the database of a Shard Group, and any
+number of DirectoryService processes the directory's database and Redis. The
+processes of a service
 know nothing of each other and share no memory: every call may land on any of
 them, also the repeat of a call that another one began. One process is the
 default, and everything below then does nothing.
@@ -678,6 +719,7 @@ two calls at once. What a process does keep:
 | In memory | With several processes |
 | --- | --- |
 | The windows of the `account-action`, `account-read`, `content` and `public` [rate limits](#rate-limits) | Each process counts for itself. The proxy sends one client's requests to one process, so a client meets the limits as before, and at most a new window when its process stops |
+| The answers about logins, in GameService for at most 10 seconds | Each process asks DirectoryService itself, as [The Login Of A Request To A Group](GAME_SERVICE_MODULES.md#the-login-of-a-request-to-a-group) describes |
 | The fallback of the login and registration limit | The limit itself is shared in Redis. Without Redis, each process counts for itself |
 | The [password hashing lane](#password-hashing-lane) and the [revocation bulkhead](#redis-account-session-acceleration) | Limits of one process on purpose: they protect its processors and its connections |
 | The catalogs, texts and World definitions | Loaded at start and equal in every process of a release. A client whose process was replaced gets the new content as after [any update](#content-files) |
@@ -693,9 +735,16 @@ Scheduled work runs in every process, as
 
 ### Which Process A Call Goes To
 
-SimulationWorker and SocialService get the addresses of all processes in
-`SimulationWorker:GameServiceBaseUrl` and `Social:GameServiceBaseUrl`, separated
-by `;`. `ServiceEndpointPool` and `ServiceEndpointHandler` in
+Whoever calls a service gets the addresses of all its processes, separated by `;`:
+
+| Caller | Calls | Setting |
+| --- | --- | --- |
+| SimulationWorker | GameService | `SimulationWorker:GameServiceBaseUrl` |
+| SocialService | DirectoryService | `Social:DirectoryServiceBaseUrl` |
+| GameService | DirectoryService | `Directory:ServiceAddresses` |
+| DirectoryService | GameService | `ShardGroups:<groupId>:ServiceAddresses` |
+
+`ServiceEndpointPool` and `ServiceEndpointHandler` in
 `src/Server/Common/Networking` choose for each call:
 
 - The process with the fewest calls under way among those that are ready. When
@@ -722,7 +771,7 @@ by `;`. `ServiceEndpointPool` and `ServiceEndpointHandler` in
 
 With one address nothing is asked and nothing is repeated.
 
-Players reach GameService through the proxy, which must do the same: keep a
+Players reach both services through the proxy, which must do the same: keep a
 client on one process while it answers, ask for readiness, send a request that
 found no connection to another process, and repeat only a `GET` that was cut off.
 [Deployment](DEPLOYMENT.md#the-production-like-stack) has the settings for Caddy.
@@ -739,7 +788,10 @@ call therefore names a `RepeatRule`, and the default is never:
 | `Idempotent` | Worker: registry heartbeat, going offline, session comparison, checkpoint, session release, look, ability bar, action bar. SocialService: confirmed changes, block filters | It sets a state and names the runtime, revision or sequence that it is for, so the second one finds it done, and a late one is refused as stale |
 | `Never` | Worker: the consumption of a join ticket. SocialService: the consumption of a social ticket | A ticket works once, and only the first answer carries the session's token |
 
-A test in each caller pins the rule of every call, so a new call fails until
+The calls between DirectoryService and GameService have a rule each too, and only a
+join is `Never`, as
+[The Calls Between Two Services](GAME_SERVICE_MODULES.md#the-calls-between-two-services)
+describes. A test in each caller pins the rule of every call, so a new call fails until
 someone has decided it.
 
 The same holds for a repeat that the caller makes itself after a timeout: a
@@ -789,8 +841,9 @@ heartbeat reaches none of the processes, so its players notice nothing.
 
 Each process has a pool of `Database:MaximumPoolSize`, 64. When one of them stops,
 the others get its calls, not its connections. So size the processes for the load
-with one fewer, and give PostgreSQL `max_connections` for all of them together,
-with room for SocialService, a migration and an operator. A process that starts
+with one fewer, and give PostgreSQL `max_connections` for all of them together, of both
+services when they share a server,
+with room for SocialService, the migrations and an operator. A process that starts
 where the running ones can open more than PostgreSQL allows logs a warning with
 the numbers.
 
@@ -866,7 +919,8 @@ Join placement:
     Ticket consumption and session leases use the same clock, so time spent
     waiting for a lock never shortens or extends a ticket or lease.
 13. Returns the shard, the exact endpoint metadata, `joinTicketId`, and
-    `transportKey` in base64, the only time the key reaches the client. A new
+    `transportKey` in base64, the only time the key reaches the client.
+    DirectoryService passes the answer on and adds `gameServiceAddress`. A new
     ticket and a reconnect ticket both include `serverTimeUnixMilliseconds`,
     GameService UTC sampled after commit for the client's
     [sky clock](UNITY_CLIENT_ARCHITECTURE.md#surface-lighting). It has no role
@@ -2145,19 +2199,19 @@ SimulationWorker runs gathering as follows:
 
 ## Social API
 
-GameService accepts `POST /api/social/tickets` under the account action
+DirectoryService accepts `POST /api/social/tickets` under the account action
 limit. It requires the account bearer session and does not refresh its idle
 time. Without a configured service key it returns 503. Ticket lifetime,
 consumption and connection replacement follow
 [Connecting](SOCIAL_SYSTEM_DESIGN.md#connecting).
 
 Only in Development, when `Social:ServiceKey` was absent at startup,
-GameService checks the local `.env` on social requests at most once per
+DirectoryService checks the local `.env` on social requests at most once per
 second until it finds a valid key. Ticket issuance and service authentication
 share that key for the life of the process. A missing or unreadable file
 keeps social access disabled. Explicit settings keep their precedence.
 
-The private GameService POST routes under `/internal/social` require
+The private DirectoryService POST routes under `/internal/social` require
 `Authorization: Social <key>` exclusively. `consume` spends a ticket,
 `sessions` checks up to 250 session ids, `lookup` resolves a whole active
 character name, and `filters` accepts a newer account filter or an
@@ -2177,11 +2231,13 @@ changed and not what, so SocialService then asks `sessions`. A note stays until 
 confirmed, so a lost answer or a restart of either service loses none. One
 instance of SocialService reads them; a second one would need notes of its own.
 
-SocialService reads `Social:ServiceKey` (shared only with GameService,
-at least 32 characters), `Social:GameServiceBaseUrl` (default
+SocialService reads `Social:ServiceKey` (shared only with DirectoryService,
+at least 32 characters), `Social:DirectoryServiceBaseUrl` (default
 `http://localhost:5000`, or [several](#which-process-a-call-goes-to) separated
 by `;`) and `ConnectionStrings:Social` (dedicated
-PostgreSQL login, pool limit 24). `/health/live` checks the process and
+PostgreSQL login, pool limit 24). It refuses to start while the unused key
+`Social:GameServiceBaseUrl` is still set, and names the one to set instead.
+`/health/live` checks the process and
 `/health/ready` probes its database. It applies its migrations on startup.
 In Development only, `GET /health/game` tests an authenticated session
 lookup with an empty GUID. It returns 200 on success or 503 if the call
@@ -2194,7 +2250,7 @@ handshakes wait up to eight seconds each. The server sends a `snapshot`
 then `delta` messages. Changed rows replace entire previous rows by
 opaque id, `removed` drops ids, and omitted or null preferences are
 unchanged. Only friends receive presence. `filter` is `pending` until
-GameService acknowledges the current revision, then `confirmed`.
+DirectoryService acknowledges the current revision, then `confirmed`.
 
 - Commands are `request`, `accept`, `remove`, `block`, `unblock`,
   `visibility`, `activity` and `hint`. `value` supplies a name or choice,
@@ -2206,7 +2262,7 @@ GameService acknowledges the current revision, then `confirmed`.
   limit of 16 frames and 256 KiB in total. Overload closes the socket.
   A write times out after five seconds.
   Session checks have four concurrent slots and a four-second HTTP timeout.
-  [Its rules](SOCIAL_SYSTEM_DESIGN.md#keeping-up-with-gameservice) govern
+  [Its rules](SOCIAL_SYSTEM_DESIGN.md#keeping-up-with-directoryservice) govern
   outages and expiry.
 - Expired requests disappear from reads immediately. Cleanup removes up
   to 500 each minute. Every two seconds SocialService retries up to 64
@@ -2222,7 +2278,7 @@ with its own opaque `id`, the inviter's active `name`, `shard` and `shardId`.
 Use that row id for `declineShard` or `acceptShard`. The usual `removed`
 array drops the offer. Only a successful acceptance returns its id in
 `acceptedInvite` on a delta to the recipient. The client still needs an
-ordinary GameService join ticket. See [Invitation To A Shard](SOCIAL_SYSTEM_DESIGN.md#invitation-to-a-shard)
+ordinary join ticket. See [Invitation To A Shard](SOCIAL_SYSTEM_DESIGN.md#invitation-to-a-shard)
 for expiry, limits and admission rules.
 
 ### Private Message Protocol
@@ -2239,7 +2295,7 @@ separate send limits, retention and privacy rules.
 - `send` takes `asName`, `value`, a unique UUID `sendId` and either `to`
   (an exact name) or `id` (friend or conversation). The server checks
   ownership, current character and account mute. Strangers require fresh
-  GameService confirmation for both sessions. Friends can use their last
+  DirectoryService confirmation for both sessions. Friends can use their last
   verified identity during the 45 second grace period. A `sent` response
   returns the same send id and either conversation and message ids or an
   error. A retry matches the original address, author and normalized body.
@@ -2273,15 +2329,17 @@ time gets the young-account limit except on synthetic sessions. A later mute
 arrives as a [session change](#session-changes). The last known deadline
 still applies during a GameService outage.
 
-Operators can run these commands against the configured GameService database.
+Operators can run these commands of DirectoryService against its configured database.
+The Shard Groups hear of the change within 10 seconds, as of any
+[note](GAME_SERVICE_MODULES.md#notes-to-a-group).
 Use a real account GUID in place of the example. The duration is in positive
 whole minutes. Reason codes take 1 to 48 lowercase ASCII letters, digits or
 underscores. No player endpoint grants this permission.
 
 ```powershell
 $account = "00000000-0000-0000-0000-000000000001"
-dotnet run --project src/Server/GameService -- chat-mute $account 15 spam
-dotnet run --project src/Server/GameService -- chat-unmute $account
+dotnet run --project src/Server/DirectoryService -- chat-mute $account 15 spam
+dotnet run --project src/Server/DirectoryService -- chat-unmute $account
 ```
 
 ## Parties
@@ -2980,8 +3038,8 @@ startup outside the Development environment, is on in the worker's
 
 ## Content Files
 
-GameService serves the content files that a client needs to run the current
-content, so a change of rules data or of a text needs no new client build, as
+The GameService of a Shard Group serves the content files that a client needs to run the
+current content there, so a change of rules data or of a text needs no new client build, as
 [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
 sums up. The Content module serves exactly the files the other modules run with:
 
@@ -3686,8 +3744,8 @@ the quest actions of the realtime protocol through these routes:
 ## Error Codes
 
 Error codes are stable contracts for programs; messages are for people and may
-change. GameService returns its codes in RFC Problem Details as the `code`
-extension, SimulationWorker returns realtime codes in the `Error` of protocol
+change. DirectoryService and GameService return their codes in RFC Problem Details as the
+`code` extension, SimulationWorker returns realtime codes in the `Error` of protocol
 results and closures, and Unity adds `item_catalog_update_required`.
 
 A code that a player can meet in normal play has a text in
@@ -3736,11 +3794,16 @@ variable, and codes composed at run time are not seen by it.
   An incomplete request returns `400` with `item_operation_id_required` or
   `item_simulation_operation_invalid`.
 
-### GameService Codes
+### Service Codes
+
+DirectoryService answers with the codes of accounts, sessions and characters, and passes on
+those that a Shard Group gives for a character, a look or a join. The other areas are
+GameService's.
 
 | Area | Codes |
 | --- | --- |
-| Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable`, `directory_closed` |
+| Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable` |
+| Between the two services | From DirectoryService, `shard_group_unavailable` when the group of a Shard or a character does not answer. From GameService, `directory_unavailable` when it cannot ask whose a login is. From both, `directory_closed` while the [opening check](GAME_SERVICE_MODULES.md#the-opening-check) has not passed. All three are `503`, and trying again later is right. The services refuse each other with `invalid_service_credentials` and `service_contract_mismatch`, which no player sees |
 | Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
 | Placement and join tickets | `character_closed`, `character_move_limit`, `character_package_rejected`, `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `simulation_worker_lease_expired`, `wrong_simulation_assignment` |
@@ -3792,7 +3855,10 @@ on the wire is in [Realtime Protocol](REALTIME_PROTOCOL.md).
 
 ## HTTP Security And Error Handling
 
-- Account routes use the `AccountSession` authentication handler and policy.
+- The account routes of DirectoryService use the `AccountSession` authentication handler and
+  policy, and those of GameService `GroupAccountSession`.
+- The calls between the two use `X-Shard-Group-ID` and `X-Shard-Group-Secret`, with one
+  secret per group in both directions.
 - Worker routes use the `SimulationWorker` handler and policy.
 - Worker credentials use `X-Simulation-Worker-ID` and
   `X-Simulation-Worker-Secret`.
@@ -3803,8 +3869,8 @@ on the wire is in [Realtime Protocol](REALTIME_PROTOCOL.md).
   shared fallback is disabled, as
   [Hosts, Secrets, And Passwords Outside Development](#hosts-secrets-and-passwords-outside-development)
   describes.
-- Secrets are compared in fixed time. Every worker secret must have at least 32
-  characters, and startup rejects the `replace-with-` placeholders of
+- Secrets are compared in fixed time. Every secret of a worker or a group must have at least
+  32 characters, and startup rejects the `replace-with-` placeholders of
   `.env.example`.
 - Central middleware converts unhandled failures into RFC Problem Details.
 - Responses carry `X-Correlation-ID`, error responses too, as
@@ -3816,22 +3882,23 @@ on the wire is in [Realtime Protocol](REALTIME_PROTOCOL.md).
 
 ### Redis Account-Session Acceleration
 
-GameService uses Redis as a bounded cache-aside accelerator for successful
-account-session validation. Token hashes, never bearer tokens, identify cache
-entries below the `RedisAcceleration:KeyPrefix`. Every entry carries the end
-that the session had when it was cached and expires no later than both
-`SessionCacheTtlSeconds` and that end, so it never outlives the session's end,
-and a later end that activity wrote shows at the next resolve that reaches
-PostgreSQL. A session that is past its end but held by a live simulation
-session is never cached. A cache miss, corrupt value, tombstone, or Redis read
-failure falls back to PostgreSQL. `RedisAcceleration:SessionCacheEnabled=false` measures the
-PostgreSQL validation path without disabling the distributed rate limit, and
+DirectoryService uses Redis as a bounded cache-aside accelerator for successful
+account-session validation. No other service uses Redis. Token hashes, never
+bearer tokens, identify cache entries below the `RedisAcceleration:KeyPrefix`.
+Every entry carries the end that the session had when it was cached and expires
+no later than both `SessionCacheTtlSeconds` and that end, so it never outlives
+the session's end, and a later end that activity wrote shows at the next resolve
+that reaches PostgreSQL. A session that is past its end but held by a live
+simulation session is never cached. A cache miss, corrupt value, tombstone, or
+Redis read failure falls back to PostgreSQL.
+`RedisAcceleration:SessionCacheEnabled=false` measures the PostgreSQL validation
+path without disabling the distributed rate limit, and
 `RedisAcceleration:Enabled=false` stops every Redis use, the readiness check
-included: readiness neither probes nor lists Redis, so a Redis that is down cannot
-take out of rotation a GameService that never talks to it. A deployment without
-Redis acceleration has no session cache, so every authenticated request reads
-PostgreSQL, and its authentication rate limits count per process, not across
-processes; it needs no Redis for anything else.
+included: readiness neither probes nor lists Redis, so a Redis that is down
+cannot take out of rotation a DirectoryService that never talks to it. A
+deployment without Redis acceleration has no session cache, so every
+authenticated request reads PostgreSQL, and its authentication rate limits count
+per process, not across processes; it needs no Redis for anything else.
 
 Logout, manual revocation, and login replacement write a session-id tombstone
 before committing the PostgreSQL revocation, then delete the cached token key.
@@ -3839,12 +3906,12 @@ The tombstones of one revocation go to Redis together, in one round trip, and
 the token keys after them. A write that fails for a transient reason, a
 timeout or a lost connection, is sent once more, and both attempts together
 keep to `RedisAcceleration:SessionRevocationDeadlineMilliseconds`, 2 seconds by
-default and well below the 5 seconds that a worker gives each call, since a login
+default and well below the 10 seconds that a group gives each call, since a login
 or logout that waits for Redis holds a pooled connection and the row locks of its
 account and sessions for as long; a tombstone write is idempotent, so the second
 attempt is safe. The tombstone lives
 `SessionRevocationTombstoneSeconds`, at least as long as any token cache
-entry. If GameService cannot store the required tombstone, it returns
+entry. If DirectoryService cannot store the required tombstone, it returns
 `503 session_cache_invalidation_unavailable` and does not commit the durable
 revocation. This prevents a successfully revoked session from remaining usable
 through stale cache state.
@@ -3854,7 +3921,7 @@ of refusing keeps every login and logout in that section for the deadline. A
 bulkhead bounds them: at most `RedisAcceleration:SessionRevocationMaxConcurrency`
 logins and logouts together, a quarter of `Database:MaximumPoolSize` by default and
 at most half of it, may be inside, so the pool always has connections for the
-workers' registry heartbeat. The slot is taken before the database connection is
+calls of the groups. The slot is taken before the database connection is
 opened, and a caller that finds none within
 `RedisAcceleration:SessionRevocationWaitMilliseconds`, 250, is refused with
 `503 auth_busy` and `Retry-After: 1`, the answer that a full password hashing lane
@@ -3868,7 +3935,7 @@ remains active as a fallback if Redis is unavailable. Disconnected Redis
 commands fail fast instead of accumulating in a client backlog. The Redis client
 waits `Redis:CommandTimeoutMilliseconds` for a connection or an answer, its own
 timeout apart from the readiness probe's `HealthChecks:TimeoutMilliseconds`.
-The Redis counters and logs are in [Monitoring](MONITORING.md#gameservice).
+The Redis counters and logs are in [Monitoring](MONITORING.md#directoryservice).
 
 ## Configuration Defaults
 
@@ -3879,17 +3946,18 @@ precedence and reload rules are in
 [Configuration Ownership](PROJECT_ARCHITECTURE.md#configuration-ownership). The
 telemetry settings are in [Monitoring](MONITORING.md#configuration).
 
-### GameService
+### DirectoryService And GameService
+
+Both services read these, each from its own `Config` folder:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `ConnectionStrings:Postgres`, `ConnectionStrings:Redis` | from `.env` | Required. The PostgreSQL connection must name host, database, username, and password; GameService connects with the application name `Mmorpg.GameService/<service contract version>/<process id>`, by which the processes [see each other](GAME_SERVICE_MODULES.md#beside-a-running-process). Outside Development neither password may be empty or a placeholder, as [Hosts, Secrets, And Passwords Outside Development](#hosts-secrets-and-passwords-outside-development) describes |
 | `AllowedHosts` | `*` in `appsettings.Development.json`, none otherwise | The host names that requests may name, separated by `;`; outside Development it is required and must not contain `*`, `0.0.0.0`, or `[::]`, which allow any host |
 | `Http:TrustedProxies` | empty | The proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` count, IP addresses and networks such as `10.0.0.0/8` separated by `;` or `,`; empty ignores both headers, as [The Client's Address](#the-clients-address) describes |
 | `Http:ForwardLimit` | `1` | How many `X-Forwarded-For` entries from the right count, one per trusted proxy in the chain, 1 to 10 |
 | `Http:MaxRequestHeadersTotalSizeBytes`, `MaxRequestHeaderCount`, `MaxRequestLineSizeBytes` | `16384`, `64`, `4096` | Kestrel's limits of the request headers together, their number, and the request line; 4,096 to 1,048,576, 16 to 1,000, and 1,024 to 65,536 |
 | `Http:RequestHeadersTimeoutSeconds`, `KeepAliveTimeoutSeconds` | `15`, `130` | How long Kestrel waits for the request headers, 1 to 300, and keeps an idle connection, 1 to 3,600 |
-| `Http:ShutdownDrainSeconds` | `10`, and `0` in `appsettings.Development.json` | How long GameService still serves after its readiness turned to `stopping`, 0 to 300, as [Orderly Shutdown](#orderly-shutdown) describes |
+| `Http:ShutdownDrainSeconds` | `10`, and `0` in `appsettings.Development.json` | How long the service still serves after its readiness turned to `stopping`, 0 to 300, as [Orderly Shutdown](#orderly-shutdown) describes |
 | `Http:ShutdownTimeoutSeconds` | `30` | The host's shutdown timeout, which the drain, the requests in flight, and the background services share; longer than the drain and at most 3,600 |
 | `Database:RunMigrationsOnStartup` | `true` in the Development environment, `false` otherwise | Apply the migrations, the seeds, and the topology at startup. When false, the `migrate` command does it, and a start refuses a database with a pending migration or seed change; a database that a newer release migrated, with nothing else pending, only logs a warning, as [Running Migrations](GAME_SERVICE_MODULES.md#running-migrations) describes |
 | `Database:MigrationLockTimeoutMilliseconds` | `5000` | How long a statement of a migration in a transaction waits for a table lock that other sessions hold before the migration fails and applies nothing, 100 to 600,000. It does not apply to the wait for the migration lock, which never times out, nor to a statement that has its lock |
@@ -3898,35 +3966,60 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `Database:AbandonedTransactionSeconds` | `10` | After how long PostgreSQL ends a transaction whose process says nothing, 0 to 3,600, so the locks of a machine that went away do not stay. It also makes PostgreSQL give up a lost connection after 30 seconds. 0 sends neither limit, which a connection proxy that refuses startup options needs |
 | `Database:MaximumPreparedStatements` | `256` | How many frequent statements each connection keeps prepared, 0 to 5,000, as [Prepared Statements](GAME_SERVICE_MODULES.md#prepared-statements) describes. 0 turns it off, which a proxy that shares server connections between transactions needs |
 | `HealthChecks:TimeoutMilliseconds` | `1000` | Timeout of each readiness probe |
-| `Redis:CommandTimeoutMilliseconds` | `2000` | How long the Redis client waits for a connection or a command's answer, 100 to 60,000 |
 | `Retention:IntervalSeconds` | `60` | How often the retention host runs a pass, 1 to 3,600 seconds |
 | `Retention:BatchSize` | `1000` | Rows one retention batch deletes at most, 1 to 10,000 |
 | `Retention:PassBudgetPercent` | `80` | The share of the interval that one pass may use, 1 to 100 |
-| `Retention:ItemHistory` | `14.00:00:00` | How long item operations with their journal, item destructions, claimed Recovery deliveries, closed corpses with their death events, and live Mob loot grants stay after they ended, a time span from one day to 3,650 days, and from three minutes in the Development environment, for a soak or a test |
-| `Retention:SessionHistory` | `14.00:00:00` | How long account sessions, simulation sessions, join tickets, and released SimulationAssignments stay after they ended, a time span from one day to 3,650 days, and from three minutes in the Development environment |
-| `Audit:Enabled` | `false` in the Development environment, `true` otherwise | Run the [economy audit](GAME_SERVICE_MODULES.md#economy-audit) at start and then on a schedule. The `audit` command runs it whatever this says |
-| `Audit:IntervalSeconds` | `3600` | How often the scheduled audit runs, 60 to 86,400 seconds |
-| `Audit:StatementTimeoutSeconds` | `60` | The statement timeout of every check; a check that hits it is reported as not run, and the next one still runs, 1 to 3,600 seconds |
-| `Audit:ExampleLimit` | `5` | How many violating rows a check reports as examples with their ids, 0 to 100 |
-| `Audit:PendingOperationSeconds` | `300` | How long an item operation may stay pending before `item_operation_pending_too_long` reports it, 0 to 86,400 seconds |
+| `Retention:ItemHistory` | `14.00:00:00` | How long history that belongs to items stays after it ended, a time span from one day to 3,650 days, and from three minutes in the Development environment, for a soak or a test. In GameService item operations with their journal, item destructions, claimed Recovery deliveries, closed corpses with their death events, live Mob loot grants, and the departures and arrivals of moves; in DirectoryService the moves |
+| `Retention:SessionHistory` | `14.00:00:00` | How long history that belongs to logins stays after it ended, with the same limits. In DirectoryService account sessions and plays; in GameService simulation sessions, plays, ended logins, join tickets, and released SimulationAssignments |
+| `RateLimiting:Public:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per client address and window to the service's [public routes](#rate-limits) together; 1 to 100,000 requests and 1 to 3,600 seconds |
+| `RateLimiting:AccountActions:PermitLimit`, `WindowSeconds` | `20`, `60` | Requests per account and window to each route that creates work or state, as [Rate Limits](#rate-limits) lists them; 1 to 100,000 and 1 to 3,600 |
+| `RateLimiting:AccountReads:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per account and window to the account's read routes together; 1 to 100,000 and 1 to 3,600 |
+
+A service connects to PostgreSQL with the application name `Mmorpg.<Service>/<service
+contract version>/<process id>`, by which its processes
+[see each other](GAME_SERVICE_MODULES.md#beside-a-running-process). It refuses to start on a
+database that records the migrations of another service, and changes nothing there.
+
+### DirectoryService
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `ConnectionStrings:Directory` | from `.env` | Required. The directory's own database. It must name host, database, username, and password |
+| `ConnectionStrings:Redis` | from `.env` | Required. The Redis of the directory, which no other service uses |
+| `ServiceAuthentication:ShardGroups:<groupId>` | from `.env` for `group-1` | Required for every Shard Group, and at least one group is required. The secret that the group and the directory present to each other, the same as the group's `Directory:Secret`: at least 32 printable ASCII characters without white space, never a placeholder, and another one for each group |
+| `ShardGroups:<groupId>:ServiceAddresses` | `http://localhost:5020` for `group-1` in `appsettings.Development.json` | Required for every group. Where DirectoryService calls it: every GameService process of the group, separated by `;` |
+| `ShardGroups:<groupId>:PublicAddress` | `http://localhost:5020` for `group-1` in `appsettings.Development.json` | Required for every group. Where players reach it: an absolute `http` or `https` URL without user, query, and fragment, or a path that begins with exactly one `/`, below the address that the client uses for DirectoryService. `/` means that players reach the group where they reach the directory |
+| `Social:ServiceKey` | from `.env` | What SocialService presents, at least 32 characters. Without it the [Social API](#social-api) is off |
+| `Import:GameDatabase` | none | Read only by the `import` command: the connection to the database of the game that [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game) takes in |
+| `Redis:CommandTimeoutMilliseconds` | `2000` | How long the Redis client waits for a connection or a command's answer, 100 to 60,000 |
 | `Auth:SessionIdleLifetimeDays` | `14` | How long an account session lasts without activity, 1 to 365 days, as [Account Session Lifetime](#account-session-lifetime) describes |
 | `Auth:SessionMaximumLifetimeDays` | `90` | How long an account session lasts after its login at most, outside the World, from the idle lifetime to 3,650 days. A start that still sets the removed `Auth:SessionLifetimeHours` fails and names these two settings |
 | `Auth:PasswordHashing:MaxConcurrency` | half of the logical processors, at least `1` | Password hashes that run at once, 1 to 256, as [Password Hashing Lane](#password-hashing-lane) describes |
 | `Auth:PasswordHashing:MaxWaitSeconds` | `10` | The longest a registration or login waits for its hash before it is refused with `auth_busy`, 1 to 10 seconds: a client allows a queued login 10 seconds on top of its request timeout, so the server may not queue longer |
 | `RateLimiting:Authentication:PermitLimit`, `WindowSeconds` | `5`, `60` | Login and registration requests per client address and window, each limited separately |
-| `RateLimiting:Public:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per client address and window to the Shard list and `/` together; 1 to 100,000 requests and 1 to 3,600 seconds |
-| `RateLimiting:AccountActions:PermitLimit`, `WindowSeconds` | `20`, `60` | Requests per account and window to each route that creates work or state, as [Rate Limits](#rate-limits) lists them; 1 to 100,000 and 1 to 3,600 |
-| `RateLimiting:AccountReads:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per account and window to the account's read routes together; 1 to 100,000 and 1 to 3,600 |
 | `RedisAcceleration:Enabled`, `SessionCacheEnabled`, `AuthenticationRateLimitingEnabled` | `true` | Redis session cache and distributed rate limit |
 | `RedisAcceleration:KeyPrefix` | `shooter-mmo` | Prefix of every Redis key, 1 to 64 letters, digits, `-`, `_`, or `.` |
 | `RedisAcceleration:SessionCacheTtlSeconds` | `60` | Lifetime of a cached session, 1 to 300 seconds |
 | `RedisAcceleration:SessionRevocationTombstoneSeconds` | `120` | Lifetime of a revocation tombstone, at least the cache lifetime and at most 3,600 seconds |
-| `RedisAcceleration:SessionRevocationDeadlineMilliseconds` | `2000` | How long storing the tombstones of one revocation may take, a retry of a transient failure included, 100 to 30,000. Keep it well below the workers' `GameServiceTimeoutSeconds`, 5 by default; a test pins the defaults at half of it at most |
+| `RedisAcceleration:SessionRevocationDeadlineMilliseconds` | `2000` | How long storing the tombstones of one revocation may take, a retry of a transient failure included, 100 to 30,000 |
 | `RedisAcceleration:SessionRevocationMaxConcurrency` | a quarter of `Database:MaximumPoolSize`, at least 1 | How many logins and logouts may be inside the section that writes the tombstones at once, from 1 to half of `Database:MaximumPoolSize` |
 | `RedisAcceleration:SessionRevocationWaitMilliseconds` | `250` | How long a login or logout waits for a slot before it is refused with `auth_busy`, 0 to 5,000 |
 | `RedisAcceleration:MetricsIntervalSeconds` | `30` | Interval of the Redis counter log |
-| `SIMULATION_WORKER_SERVICE_SECRET` or `ServiceAuthentication:SimulationWorkers:<workerId>` | from `.env` | The shared worker secret, which only the Development environment accepts, or one secret per worker id |
 | `Game:MaxCharactersPerAccount` | `5` | Characters an account may own |
+
+### GameService
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `ConnectionStrings:Postgres` | from `.env` | Required. The database of the Shard Group. It must name host, database, username, and password |
+| `Directory:ServiceAddresses` | `http://localhost:5000` in `appsettings.Development.json` | Required. Where GameService calls DirectoryService: every process, separated by `;` |
+| `Directory:Secret` | from `.env` | Required. The secret of this Shard Group at the directory, under the rules of `ServiceAuthentication:ShardGroups:<groupId>` above |
+| `Audit:Enabled` | `false` in the Development environment, `true` otherwise | Run the [economy audit](GAME_SERVICE_MODULES.md#economy-audit) at start and then on a schedule. The `audit` command runs it whatever this says |
+| `Audit:IntervalSeconds` | `3600` | How often the scheduled audit runs, 60 to 86,400 seconds |
+| `Audit:StatementTimeoutSeconds` | `60` | The statement timeout of every check; a check that hits it is reported as not run, and the next one still runs, 1 to 3,600 seconds |
+| `Audit:ExampleLimit` | `5` | How many violating rows a check reports as examples with their ids, 0 to 100 |
+| `Audit:PendingOperationSeconds` | `300` | How long an item operation may stay pending before `item_operation_pending_too_long` reports it, 0 to 86,400 seconds |
+| `SIMULATION_WORKER_SERVICE_SECRET` or `ServiceAuthentication:SimulationWorkers:<workerId>` | from `.env` | The shared worker secret, which only the Development environment accepts, or one secret per worker id |
 | `Characters:AppearancePath` | `WorldData/Characters/appearance.json` in the output | The character appearance content |
 | `Characters:ProgressionRulesPath` | `WorldData/Progression/progression-rules.json` in the output | The [progression rules](../content/README.md#progression-rules), loaded strictly at startup |
 | `Simulation:JoinTicketLifetimeSeconds` | `30` | Join ticket lifetime, 1 to 59 seconds: a join that has not brought its character to the World within 60 seconds is [over](GAME_SERVICE_MODULES.md#plays) |
@@ -3969,7 +4062,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `JoinHandshakeTimeoutSeconds` | `10` | Time for a new peer to send its join request; also LiteNetLib's disconnect timeout. It covers the wait for the join request only: a join that started is bounded by its own GameService calls, each with its call timeout, and ends in an acceptance or a rejection |
 | `NetworkPollIntervalMilliseconds` | `15` | Longest wait between transport polls, at most 1,000 |
 | `GracefulDisconnectMaximumMilliseconds` | `2000` | Longest wait for the client to acknowledge the message that says why the worker ends its connection, before the disconnect, from 1 to the `JoinHandshakeTimeoutSeconds` that is also LiteNetLib's disconnect timeout, as [Realtime UDP Transport](#realtime-udp-transport) describes |
-| `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5000`, `5` | The address of GameService, or of [all its processes](#which-process-a-call-goes-to) separated by `;`, and the HTTP timeout, which must be more than 3 seconds with several addresses |
+| `GameServiceBaseUrl`, `GameServiceTimeoutSeconds` | `http://localhost:5020`, `5` | The address of GameService, or of [all its processes](#which-process-a-call-goes-to) separated by `;`, and the HTTP timeout, which must be more than 3 seconds with several addresses |
 | `GameServiceSecret` | from `SIMULATION_WORKER_SERVICE_SECRET` | Worker service secret, at least 32 characters; outside Development the secret that GameService holds for this worker id in `ServiceAuthentication:SimulationWorkers:<workerId>`, never a placeholder or a published one |
 | `SessionComparisonSeconds` | `60` | How often the worker sends the list of its sessions, 10 to 60 seconds, as [Session Comparison](#session-comparison) describes |
 | `SessionReleaseMaxConcurrency` | `8` | Session releases at shutdown that run at once, at most 128 |
@@ -4043,11 +4136,9 @@ content fail before UDP admission.
   system-authority operations to destroy expired Recovery items with durable
   audit.
 - The retention host deletes history once it is older than its window:
-  `Retention:ItemHistory` for item operations with their journal, item
-  destructions, claimed Recovery deliveries, empty closed corpses with their
-  death events, and live Mob loot grants, and `Retention:SessionHistory` for
-  account sessions, simulation sessions, join tickets, and released
-  SimulationAssignments, each counted from the moment it ended. An item
+  `Retention:ItemHistory` or `Retention:SessionHistory`, as
+  [the settings](#directoryservice-and-gameservice) list, each counted from the moment it
+  ended. An item
   operation goes only after the death event that names it left with its
   corpse; a destruction no longer holds its operation. After its row went, a
   retried operation id runs again, which every deterministic system operation
@@ -4070,7 +4161,7 @@ content fail before UDP admission.
   [Economy Audit](GAME_SERVICE_MODULES.md#economy-audit), how to run the
   command in [Audit The Economy](LOCAL_DEVELOPMENT.md#audit-the-economy), and
   its logs and metrics in [Monitoring](MONITORING.md#gameservice).
-- Scheduled work runs in every GameService process, with no leader, so several
+- Scheduled work runs in every process of a service, with no leader, so several
   processes do the same work at once, and each kind stays safe in its own way.
   Every retention batch has a statement timeout, a lock timeout, and
   `skip locked` row selection, so two processes never delete the same row or

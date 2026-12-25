@@ -34,7 +34,7 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
     internal int QueuedBytes => queuedBytes;
     public bool SupportsMail => version >= 2;
     public bool SupportsInvites => version >= 3;
-    // As GameService last answered.
+    // As DirectoryService last answered.
     public SocialAccount Answered { get; private set; } = account;
 
     // Answered, without the place while the worker of its Shard does not answer.

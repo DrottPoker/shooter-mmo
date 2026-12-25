@@ -69,7 +69,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void AnUnansweredRequestNamesTheGameServiceAddress()
+        public void AnUnansweredRequestNamesTheDirectoryServiceAddress()
         {
             var network = new ApiError(ApiErrorKind.Network, 0, "network_error", "Cannot connect to destination host", null);
             var refused = new ApiError(ApiErrorKind.Http, 401, "invalid_credentials", "Login or password is incorrect.", "c-1");
@@ -91,7 +91,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EqualTo("The login or the password is incorrect."));
         }
 
-        // The sentence GameService sends is for the log. The player reads the client's text for
+        // The sentence DirectoryService sends is for the log. The player reads the client's text for
         // the code, and a code without a text shows the code.
         [Test]
         public void ARefusedRequestShowsTheClientsTextForItsCode()
@@ -282,7 +282,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EqualTo(Summary(texts, "ui/characters/character-count-many", 0, 0, "ui/characters/shard-count-many", 0)));
         }
 
-        // The login footer names the environment and the build, and says when the GameService
+        // The login footer names the environment and the build, and says when the DirectoryService
         // address was overridden at start.
         [Test]
         public void TheLoginFooterNamesTheEnvironmentAndTheBuild()

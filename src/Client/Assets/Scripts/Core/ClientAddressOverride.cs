@@ -3,17 +3,17 @@ using System.Collections.Generic;
 
 namespace Mmorpg.Client.Core
 {
-    // The development override of the GameService address, read once at start: a development
+    // The development override of the DirectoryService address, read once at start: a development
     // player takes it from its command line, the Editor from the switch of the Editor command
-    // MMORPG > Tools > GameService Address Override, and a release build ignores both.
+    // MMORPG > Tools > DirectoryService Address Override, and a release build ignores both.
     public static class ClientAddressOverride
     {
         // The player's command line argument, followed by the address:
-        // MMORPG.exe -gameServiceBaseUrl http://192.168.1.20:5000
-        public const string CommandLineArgument = "-gameServiceBaseUrl";
+        // MMORPG.exe -directoryServiceBaseUrl http://192.168.1.20:5000
+        public const string CommandLineArgument = "-directoryServiceBaseUrl";
 
         // The Editor's switch, a PlayerPrefs key of the Editor, read at the start of Play Mode.
-        public const string EditorPreference = "Mmorpg.Debug.GameServiceOverride";
+        public const string EditorPreference = "Mmorpg.Debug.DirectoryServiceOverride";
 
         // The address that replaces the environment's for a client of this kind, or empty. The
         // diagnostic says what happened to an override that was asked for, and is empty
@@ -35,18 +35,18 @@ namespace Mmorpg.Client.Core
 
             if (kind == ClientBuildKind.Release)
             {
-                diagnostic = "A release build ignores the GameService override " + requested + ".";
+                diagnostic = "A release build ignores the DirectoryService override " + requested + ".";
                 return string.Empty;
             }
 
             if (!ClientEnvironment.TryNormalizeAddress(requested, out var address))
             {
-                diagnostic = "The GameService override " + requested
+                diagnostic = "The DirectoryService override " + requested
                     + " is no absolute http or https URL and is ignored.";
                 return string.Empty;
             }
 
-            diagnostic = "The GameService address is overridden at start: " + address + ".";
+            diagnostic = "The DirectoryService address is overridden at start: " + address + ".";
             return address;
         }
 

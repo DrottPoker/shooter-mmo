@@ -34,7 +34,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 Assert.That(ClientBuildInfo.TryParse(written.ToJson(), out var read, out var error), Is.True, error);
                 Assert.That(read.Environment.Name, Is.EqualTo("staging"));
-                Assert.That(read.Environment.GameServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
+                Assert.That(read.Environment.DirectoryServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
                 Assert.That(read.Stamp.Kind, Is.EqualTo(kind));
                 Assert.That(read.Stamp.Commit, Is.EqualTo("0123456789abcdef0123456789abcdef01234567"));
                 Assert.That(read.Stamp.Dirty, Is.True);
@@ -81,7 +81,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // A release build has none of the development tools: no Admin menu and no override of
-        // the GameService address. The Editor and development builds have them.
+        // the DirectoryService address. The Editor and development builds have them.
         [Test]
         public void OnlyTheEditorAndDevelopmentBuildsHaveTheDevelopmentTools()
         {
@@ -172,14 +172,14 @@ namespace Mmorpg.Client.Tests.EditMode
             var plain = new ClientSettings(info, string.Empty, 10, 10, 5);
             Assert.That(plain.Environment, Is.SameAs(Staging));
             Assert.That(plain.Build.Kind, Is.EqualTo(ClientBuildKind.Development));
-            Assert.That(plain.GameServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
-            Assert.That(plain.IsGameServiceOverridden, Is.False);
+            Assert.That(plain.DirectoryServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
+            Assert.That(plain.IsDirectoryServiceOverridden, Is.False);
 
             var overridden = new ClientSettings(info, "http://192.168.1.20:5000/", 10, 10, 5);
-            Assert.That(overridden.GameServiceBaseUrl, Is.EqualTo("http://192.168.1.20:5000"));
-            Assert.That(overridden.GameServiceOverride, Is.EqualTo("http://192.168.1.20:5000"));
-            Assert.That(overridden.Environment.GameServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
-            Assert.That(overridden.IsGameServiceOverridden, Is.True);
+            Assert.That(overridden.DirectoryServiceBaseUrl, Is.EqualTo("http://192.168.1.20:5000"));
+            Assert.That(overridden.DirectoryServiceOverride, Is.EqualTo("http://192.168.1.20:5000"));
+            Assert.That(overridden.Environment.DirectoryServiceBaseUrl, Is.EqualTo("https://staging.example.org"));
+            Assert.That(overridden.IsDirectoryServiceOverridden, Is.True);
             Assert.Throws<ArgumentException>(() => new ClientSettings(info, "not a url", 10, 10, 5));
         }
 

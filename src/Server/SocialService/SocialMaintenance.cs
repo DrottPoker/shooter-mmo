@@ -2,7 +2,7 @@ using Mmorpg.Server.Common.Social;
 
 namespace Mmorpg.SocialService;
 
-internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGateway game,
+internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, DirectoryGateway directory,
     ILogger<SocialMaintenance> log) : BackgroundService
 {
     // Milliseconds between two exchanges, and between two looks at which checks are due.
@@ -13,7 +13,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
         Task.WhenAll(ChangesAsync(stoppingToken), ChecksAsync(stoppingToken), FiltersAsync(stoppingToken),
             RetentionAsync(stoppingToken));
 
-    // One request for all connections. GameService names a change until it is confirmed, so the
+    // One request for all connections. DirectoryService names a change until it is confirmed, so the
     // exchange after a missed one, or after a restart of either service, brings it all. An answer
     // that was full may have left changes out, and the next one has room for them only once some
     // are confirmed, which the checks of their connections do. So it goes as soon as one is, and
@@ -27,7 +27,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
             try
             {
                 var confirmed = hub.Confirmations();
-                full = hub.Learn(await game.ChangesAsync(confirmed, ct), confirmed, sent);
+                full = hub.Learn(await directory.ChangesAsync(confirmed, ct), confirmed, sent);
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
@@ -69,7 +69,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
         SocialAccount[]? result = null;
         try
         {
-            result = await game.ValidateAsync(batch.Select(p => p.Account.SessionId).ToArray(), ct);
+            result = await directory.ValidateAsync(batch.Select(p => p.Account.SessionId).ToArray(), ct);
         }
         catch (Exception error)
         {
@@ -93,7 +93,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
                     CancellationToken = ct
                 }, async (filter, token) =>
                 {
-                    if (await game.PublishAsync(filter, token))
+                    if (await directory.PublishAsync(filter, token))
                     {
                         await store.AcknowledgeAsync(filter, token);
                         await hub.ReloadAsync(filter.AccountId, token);

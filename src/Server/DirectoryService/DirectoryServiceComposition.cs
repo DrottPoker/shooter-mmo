@@ -27,11 +27,12 @@ internal static class DirectoryServiceComposition
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        var accounts = new AccountsModule(configuration.Accounts);
         services.AddGameServicePlatform(configuration.Platform);
-        services.AddSingleton(DirectorySchema.Create());
+        services.AddSingleton(DirectorySchema.Create(accounts));
         services.AddSingleton<ServiceDatabaseInitializer>();
         services.AddAccountRateLimits(configuration.AccountRateLimits);
-        new AccountsModule(configuration.Accounts).AddServices(services);
+        accounts.AddServices(services);
 
         services.AddShardGroupAuthentication(new ShardGroupSecrets(
             configuration.ShardGroups.Select(group => KeyValuePair.Create(group.Id, group.Secret))));
@@ -44,7 +45,10 @@ internal static class DirectoryServiceComposition
         return services;
     }
 
-    // The pipeline of GameService, whose comment says why the order is this one.
+    // UseRouting stays implicit, so WebApplication inserts it first and the endpoint is known to the
+    // distributed rate limiter and the sensitive response middleware. The forwarded headers come
+    // first, so everything after them sees the client's address. The in-process limiter runs after
+    // authorization, so the account limits know the account.
     public static WebApplication UseDirectoryServicePipeline(this WebApplication app)
     {
         app.UseForwardedClientAddresses();
@@ -75,6 +79,7 @@ internal static class DirectoryServiceComposition
         app.MapServiceHealthEndpoints();
         new AccountsModule(configuration.Accounts).MapEndpoints(app);
         app.MapDirectoryCalls();
+        app.MapContentManifestOfOldClients();
         return app;
     }
 }

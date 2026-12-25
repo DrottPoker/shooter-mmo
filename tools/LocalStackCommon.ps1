@@ -74,10 +74,8 @@ public static class StackConsoleInput
     [void][StackConsoleInput]::SetConsoleCtrlHandler([IntPtr]::Zero, $false)
 }
 
-# Starts a process in its own hidden console, so it can get Ctrl+C on its own, with its output
-# in <LogRoot>/<Name>.log and <Name>.err.log and the given environment variables set for it only.
-function Start-StackProcess([string]$Name, [string]$FilePath, [string[]]$ArgumentList, [hashtable]$Environment, [string]$LogRoot, [string]$WorkingDirectory) {
-    Enable-ControlC
+# Runs a block with environment variables that only it and the processes it starts see.
+function Invoke-WithEnvironment([hashtable]$Environment, [scriptblock]$Action) {
     $previous = @{}
     foreach ($key in $Environment.Keys) {
         $previous[$key] = [Environment]::GetEnvironmentVariable($key)
@@ -85,6 +83,22 @@ function Start-StackProcess([string]$Name, [string]$FilePath, [string[]]$Argumen
     }
 
     try {
+        & $Action
+    }
+    finally {
+        # Set-Item removes a variable that was not there. In PowerShell 7 SetEnvironmentVariable
+        # would leave it empty, and an empty value still goes before the one in .env.
+        foreach ($key in $previous.Keys) {
+            Set-Item -LiteralPath "Env:$key" -Value $previous[$key]
+        }
+    }
+}
+
+# Starts a process in its own hidden console, so it can get Ctrl+C on its own, with its output
+# in <LogRoot>/<Name>.log and <Name>.err.log and the given environment variables set for it only.
+function Start-StackProcess([string]$Name, [string]$FilePath, [string[]]$ArgumentList, [hashtable]$Environment, [string]$LogRoot, [string]$WorkingDirectory) {
+    Enable-ControlC
+    Invoke-WithEnvironment $Environment {
         $startArguments = @{
             FilePath = $FilePath
             WorkingDirectory = $WorkingDirectory
@@ -101,11 +115,6 @@ function Start-StackProcess([string]$Name, [string]$FilePath, [string[]]$Argumen
         }
 
         Start-Process @startArguments
-    }
-    finally {
-        foreach ($key in $previous.Keys) {
-            [Environment]::SetEnvironmentVariable($key, $previous[$key])
-        }
     }
 }
 
@@ -170,10 +179,10 @@ function Test-HttpReady([string]$Url) {
     }
 }
 
-function Test-ShardOnline([string]$GameServiceUrl, [string]$ShardId) {
+function Test-ShardOnline([string]$DirectoryUrl, [string]$ShardId) {
     try {
         # Invoke-RestMethod emits a JSON array as one object. Filter its rows, not the array.
-        $shards = Invoke-RestMethod -Uri "$GameServiceUrl/api/shards" -TimeoutSec 2
+        $shards = Invoke-RestMethod -Uri "$DirectoryUrl/api/shards" -TimeoutSec 2
         @($shards | Where-Object { $_.id -eq $ShardId -and $_.isOnline }).Count -eq 1
     }
     catch {

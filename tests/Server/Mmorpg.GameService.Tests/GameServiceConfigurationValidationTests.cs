@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Configuration;
-using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.StackStress;
@@ -15,86 +14,12 @@ namespace Mmorpg.GameService.Tests;
 public sealed class GameServiceConfigurationValidationTests
 {
     [Fact]
-    public void RedisAccelerationDefaultsAreSafeAndBounded()
-    {
-        var configuration = new ConfigurationBuilder().Build();
-
-        var options = RedisAccelerationOptions.FromConfiguration(configuration);
-
-        Assert.True(options.Enabled);
-        Assert.True(options.SessionCacheEnabled);
-        Assert.Equal(TimeSpan.FromSeconds(60), options.SessionCacheTtl);
-        Assert.True(options.SessionRevocationTombstoneLifetime >= options.SessionCacheTtl);
-    }
-
-    [Fact]
-    public void RedisAccelerationRejectsTombstonesShorterThanCacheEntries()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["RedisAcceleration:SessionCacheTtlSeconds"] = "60",
-                ["RedisAcceleration:SessionRevocationTombstoneSeconds"] = "30"
-            })
-            .Build();
-
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            RedisAccelerationOptions.FromConfiguration(configuration));
-
-        Assert.Contains("at least SessionCacheTtlSeconds", exception.Message);
-    }
-
-    [Fact]
-    public void AccountSessionLifetimesAreReadInDays()
-    {
-        var configuration = GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: true))
-            .Build());
-
-        Assert.Equal(TimeSpan.FromDays(14), configuration.Accounts.SessionIdleLifetime);
-        Assert.Equal(TimeSpan.FromDays(90), configuration.Accounts.SessionMaximumLifetime);
-    }
-
-    // The Redis client has its own command timeout, apart from the readiness probe's, and the
-    // tombstones of a revocation their own deadline.
-    [Fact]
-    public void RedisTimeoutsDefaultApartFromTheHealthCheckAndAreBounded()
-    {
-        var defaults = GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: true))
-            .Build());
-        var acceleration = RedisAccelerationOptions.FromConfiguration(new ConfigurationBuilder().Build());
-        var settings = AuthSettings(includeSecrets: true);
-        settings["Redis:CommandTimeoutMilliseconds"] = "50";
-        settings["Auth:PasswordHashing:MaxWaitSeconds"] = "11";
-
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
-                .AddInMemoryCollection(settings)
-                .Build()));
-        var deadline = Assert.Throws<InvalidOperationException>(() =>
-            RedisAccelerationOptions.FromConfiguration(new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["RedisAcceleration:SessionRevocationDeadlineMilliseconds"] = "50"
-                })
-                .Build()));
-
-        Assert.Equal(TimeSpan.FromSeconds(2), defaults.Accounts.Redis.CommandTimeout);
-        Assert.Equal(TimeSpan.FromSeconds(10), defaults.Accounts.PasswordHashing.MaxWait);
-        Assert.Equal(TimeSpan.FromSeconds(2), acceleration.SessionRevocationDeadline);
-        Assert.Contains("Redis:CommandTimeoutMilliseconds must be an integer from 100 to 60000", exception.Message);
-        Assert.Contains("Auth:PasswordHashing:MaxWaitSeconds must be an integer from 1 to 10", exception.Message);
-        Assert.Contains("SessionRevocationDeadlineMilliseconds must be between 100 and 30000", deadline.Message);
-    }
-
-    [Fact]
     public void TheMigrationLockTimeoutIsOptionalAndBounded()
     {
         var defaults = GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: true))
+            .AddInMemoryCollection(Settings(includeSecrets: true))
             .Build());
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings["Database:MigrationLockTimeoutMilliseconds"] = "50";
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
@@ -113,9 +38,9 @@ public sealed class GameServiceConfigurationValidationTests
     public void TheMigrationCommandTimeoutIsOptionalAndBounded(string invalid)
     {
         var defaults = GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: true))
+            .AddInMemoryCollection(Settings(includeSecrets: true))
             .Build());
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings["Database:MigrationCommandTimeoutSeconds"] = "900";
         var set = GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
@@ -136,7 +61,7 @@ public sealed class GameServiceConfigurationValidationTests
     public void GameServiceRejectsMissingSecretsAndConnections()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: false))
+            .AddInMemoryCollection(Settings(includeSecrets: false))
             .Build();
 
         var exception = Assert.Throws<InvalidOperationException>(
@@ -144,13 +69,14 @@ public sealed class GameServiceConfigurationValidationTests
 
         Assert.Contains("ConnectionStrings:Postgres is required", exception.Message);
         Assert.Contains("SIMULATION_WORKER_SERVICE_SECRET", exception.Message);
+        Assert.Contains("Directory:Secret must be at least 32 characters", exception.Message);
     }
 
     [Fact]
     public void GameServiceAcceptsCompleteConfiguration()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: true))
+            .AddInMemoryCollection(Settings(includeSecrets: true))
             .Build();
 
         var config = GameServiceCoreConfiguration.FromConfiguration(configuration);
@@ -168,9 +94,9 @@ public sealed class GameServiceConfigurationValidationTests
     public void PlacementMetricsIntervalIsOptionalAndBounded()
     {
         var defaults = GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
-            .AddInMemoryCollection(AuthSettings(includeSecrets: true))
+            .AddInMemoryCollection(Settings(includeSecrets: true))
             .Build());
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings["Simulation:MetricsIntervalSeconds"] = "0";
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
@@ -183,13 +109,52 @@ public sealed class GameServiceConfigurationValidationTests
     }
 
     [Theory]
+    [InlineData("Directory:ServiceAddresses", null, "Directory:ServiceAddresses is required.")]
+    [InlineData("Directory:ServiceAddresses", "localhost:5000", "Directory:ServiceAddresses must be an absolute HTTP or HTTPS URL")]
+    [InlineData("Directory:ServiceAddresses", "http://one;http://one", "Directory:ServiceAddresses must not name the same address twice.")]
+    [InlineData("Directory:Secret", null, "Directory:Secret must be at least 32 characters")]
+    [InlineData("Directory:Secret", "hidden-word", "Directory:Secret must be at least 32 characters")]
+    [InlineData("Directory:Secret", "replace-with-a-long-hidden-word-of-a-group", "Directory:Secret")]
+    public void AGroupNeedsAddressesAndASecretOfTheDirectory(string key, string? value, string expected)
+    {
+        var settings = Settings(includeSecrets: true);
+        settings[key] = value;
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            GameServiceCoreConfiguration.FromConfiguration(new ConfigurationBuilder()
+                .AddInMemoryCollection(settings)
+                .Build()));
+
+        Assert.Contains($"- {expected}", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden-word", exception.Message, StringComparison.Ordinal);
+    }
+
+    // What a deployment from before the directory still has in its environment does no harm.
+    [Fact]
+    public void ALeftOverSettingOfTheDirectoryIsIgnored()
+    {
+        var settings = Settings(includeSecrets: true);
+        settings["ConnectionStrings:Redis"] = "not a connection string";
+        settings["Auth:SessionIdleLifetimeDays"] = "never";
+        settings["RedisAcceleration:Enabled"] = "perhaps";
+        settings["Game:MaxCharactersPerAccount"] = "many";
+        settings["RateLimiting:Authentication:PermitLimit"] = "0";
+        settings["Social:ServiceKey"] = "short";
+
+        var configuration = GameServiceCoreConfiguration.FromConfiguration(
+            new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+
+        Assert.Equal(new Uri("http://127.0.0.1:1"), configuration.Directory.ServiceAddresses.Single());
+    }
+
+    [Theory]
     [InlineData("0", "positive integer")]
     [InlineData("1001", "must not exceed")]
     public void GameServiceRejectsUnsafePostgresPoolSize(
         string maximumPoolSize,
         string expectedMessage)
     {
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings["Database:MaximumPoolSize"] = maximumPoolSize;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
@@ -209,7 +174,7 @@ public sealed class GameServiceConfigurationValidationTests
     [InlineData("5001", null)]
     public void PreparedStatementsAreBoundedAndCanBeTurnedOff(string value, int? expected)
     {
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings[PlatformOptions.MaximumPreparedStatementsKey] = value;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
@@ -230,20 +195,13 @@ public sealed class GameServiceConfigurationValidationTests
     }
 
     [Theory]
-    [InlineData("Auth:SessionIdleLifetimeDays", "0", "from 1 to 365")]
-    [InlineData("Auth:SessionIdleLifetimeDays", "366", "from 1 to 365")]
-    [InlineData("Auth:SessionMaximumLifetimeDays", "3651", "from 1 to 3650")]
-    [InlineData("Auth:SessionMaximumLifetimeDays", "13", "Auth:SessionMaximumLifetimeDays must be at least Auth:SessionIdleLifetimeDays")]
-    [InlineData("Auth:SessionLifetimeHours", "24", "Auth:SessionLifetimeHours was removed")]
-    [InlineData("RateLimiting:Authentication:WindowSeconds", "0", "from 1 to 3600")]
-    [InlineData("RateLimiting:Authentication:PermitLimit", "1001", "from 1 to 1000")]
     [InlineData("Simulation:JoinTicketLifetimeSeconds", "60", "from 1 to 59")]
     public void GameServiceRejectsOutOfRangeAccessLimits(
         string key,
         string value,
         string expectedMessage)
     {
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings[key] = value;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
@@ -258,7 +216,7 @@ public sealed class GameServiceConfigurationValidationTests
     [Fact]
     public void GameServiceRejectsThePlaceholderWorkerSecret()
     {
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings.Remove("ServiceAuthentication:SimulationWorkers:local-simulation-worker-1");
         settings["SIMULATION_WORKER_SERVICE_SECRET"] =
             "replace-with-a-long-local-simulation-worker-secret";
@@ -275,7 +233,7 @@ public sealed class GameServiceConfigurationValidationTests
     [Fact]
     public void GameServiceAcceptsSharedWorkerSecretWithoutEnvironmentWorkerIdentity()
     {
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings.Remove("ServiceAuthentication:SimulationWorkers:local-simulation-worker-1");
         settings["SIMULATION_WORKER_SERVICE_SECRET"] =
             "test-shared-simulation-secret-at-least-32-characters";
@@ -425,7 +383,7 @@ public sealed class GameServiceConfigurationValidationTests
     [Fact]
     public void GameServiceRejectsInvalidTopologyAndWorkerCredentialIdentity()
     {
-        var settings = AuthSettings(includeSecrets: true);
+        var settings = Settings(includeSecrets: true);
         settings.Remove("ServiceAuthentication:SimulationWorkers:local-simulation-worker-1");
         settings["ServiceAuthentication:SimulationWorkers:invalid/worker"] =
             "test-simulation-worker-secret-at-least-32-characters";
@@ -441,17 +399,14 @@ public sealed class GameServiceConfigurationValidationTests
         Assert.Contains("FleetId references an unknown fleet", exception.Message);
     }
 
-    private static Dictionary<string, string?> AuthSettings(bool includeSecrets)
+    private static Dictionary<string, string?> Settings(bool includeSecrets)
     {
         var settings = new Dictionary<string, string?>
         {
-            ["ConnectionStrings:Redis"] = "localhost:6379",
             ["HealthChecks:TimeoutMilliseconds"] = "1000",
             ["Database:RunMigrationsOnStartup"] = "true",
             ["Database:MaximumPoolSize"] = "64",
-            ["Auth:SessionIdleLifetimeDays"] = "14",
-            ["Auth:SessionMaximumLifetimeDays"] = "90",
-            ["Game:MaxCharactersPerAccount"] = "5",
+            ["Directory:ServiceAddresses"] = "http://127.0.0.1:1",
             ["Simulation:JoinTicketLifetimeSeconds"] = "30",
             ["Simulation:SessionLeaseLifetimeSeconds"] = "30",
             ["Simulation:WorkerHeartbeatTimeoutSeconds"] = "30",
@@ -465,8 +420,6 @@ public sealed class GameServiceConfigurationValidationTests
             ["Simulation:Topology:Shards:0:FleetId"] = "local-fleet",
             ["Simulation:Topology:Shards:0:DisplayName"] = "Local Shard 1",
             ["Simulation:Topology:Shards:0:RuleSet"] = "mvp-open-risk",
-            ["RateLimiting:Authentication:PermitLimit"] = "5",
-            ["RateLimiting:Authentication:WindowSeconds"] = "60",
             ["Items:NpcLifecycle:InsurancePrice"] = "100",
             ["Items:NpcLifecycle:QuestGrantId"] = "quest.fixture.letter",
             ["Items:NpcLifecycle:QuestItemDefinitionId"] = "fixture.letter",
@@ -479,6 +432,7 @@ public sealed class GameServiceConfigurationValidationTests
                 "Host=localhost;Port=5432;Database=game;Username=game;Password=test-password";
             settings["ServiceAuthentication:SimulationWorkers:local-simulation-worker-1"] =
                 "test-simulation-worker-secret-at-least-32-characters";
+            settings["Directory:Secret"] = "the-secret-of-group-1-in-the-settings-tests";
         }
 
         return settings;

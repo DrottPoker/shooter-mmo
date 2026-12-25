@@ -7,7 +7,7 @@ using Mmorpg.GameService.Testing;
 
 namespace Mmorpg.DirectoryService.Tests;
 
-// The first Shard Group behind a real socket, on a database with only the tables of a group. It
+// The first Shard Group behind a real socket, on a database of its own. It
 // calls the DirectoryService that the test starts afterwards.
 internal sealed class TestShardGroup : IAsyncDisposable
 {
@@ -46,10 +46,8 @@ internal sealed class TestShardGroup : IAsyncDisposable
         PostgresIntegrationTestContext? context = null;
         try
         {
-            context = await PostgresIntegrationTestContext.CreateAsync(
-                SplitGameService.GroupTemplate,
-                configuration => configuration,
-                services =>
+            context = await PostgresIntegrationTestContext.CreateShardGroupAsync(
+                changeServices: services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IAccountDirectory>(client));
                     services.Replace(ServiceDescriptor.Singleton<IDirectoryNotes>(client));

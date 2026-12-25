@@ -28,8 +28,11 @@ public sealed partial class MessageCoverageTests
     private static readonly string[] ServerProjects =
     [
         "Common",
+        "DirectoryService",
         "GameService",
         "GameService.Accounts",
+        "GameService.Accounts.Calls",
+        "GameService.Accounts.Contracts",
         "GameService.Characters",
         "GameService.Content",
         "GameService.Placement",

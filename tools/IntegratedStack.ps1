@@ -11,7 +11,7 @@ function New-IntegratedSocialEnvironment([string]$Key) {
         DOTNET_ENVIRONMENT = "Development"
         ASPNETCORE_URLS = "http://127.0.0.1:5510"
         Social__ServiceKey = $Key
-        Social__GameServiceBaseUrl = $loadPlan.gameServiceUrl
+        Social__DirectoryServiceBaseUrl = $loadPlan.directoryServiceUrl
         ConnectionStrings__Social = "Host=127.0.0.1;Port=56432;Database=benchmark_social;Username=benchmark_social;Password=$password"
     }
 }
@@ -32,7 +32,7 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
         if ($watch.Elapsed.TotalSeconds -gt $Seconds) { throw "Timed out waiting for $Name." }
         # A dead proxy is a fault of the measurement, not of the game.
         if ($proxy -and $proxy.HasExited) { throw "The network impairment proxy ended while waiting for $Name." }
-        if ($gameService.HasExited -or $worker.HasExited -or $social.HasExited) {
+        if ($directoryService.HasExited -or $gameService.HasExited -or $worker.HasExited -or $social.HasExited) {
             Save-LoadCrash $runFolder "A service ended while waiting for $Name"
             throw "Service stopped during $Name."
         }
@@ -41,7 +41,7 @@ function Wait-IntegratedMarker([string]$Name, [int]$Seconds) {
 }
 
 function Start-IntegratedPlayers {
-    Set-IntegratedMarker "generator.start" "[$($gameService.Id),$($worker.Id)]"
+    Set-IntegratedMarker "generator.start" "[$($gameService.Id),$($worker.Id),$($directoryService.Id)]"
     foreach ($role in "BenchA", "BenchB") {
         Wait-IntegratedMarker "$role.request" 480
         Grant-RouteSword $gameServiceExe ([IO.File]::ReadAllText((Join-Path $runFolder "$role.request"))) $gameEnvironment $repositoryRoot
@@ -57,7 +57,7 @@ function Start-IntegratedPlayers {
 function Save-IntegratedFailure {
     if (Test-Path -LiteralPath (Join-Path $runFolder "go")) {
         try {
-            Assert-ServicesAlive $runFolder ([ordered]@{ SimulationWorker = $worker; GameService = $gameService; SocialService = $social }) "during the run"
+            Assert-ServicesAlive $runFolder ([ordered]@{ SimulationWorker = $worker; GameService = $gameService; DirectoryService = $directoryService; SocialService = $social }) "during the run"
             Save-PlayerFailure $runFolder $proxy
         }
         catch {
@@ -85,7 +85,7 @@ function Complete-IntegratedPlayers {
     Set-IntegratedMarker "finish"
     Wait-IntegratedMarker "client.done" 180
     if (-not (Test-HttpReady "http://127.0.0.1:5510/health/game")) {
-        throw "SocialService lost GameService."
+        throw "SocialService lost DirectoryService."
     }
     Set-IntegratedMarker "social.checked"
     # Allow one full worker measurement interval after the last graceful departure.

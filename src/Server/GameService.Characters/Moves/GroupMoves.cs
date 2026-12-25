@@ -265,7 +265,7 @@ internal sealed class GroupMoves(
         var refusal = rejection
             ?? WhyUnreadable(arrival.Package)
             ?? (packed is null
-                ? WhyLookIsMissing(arrival.Package)
+                ? WhyLookIsMissing(arrival)
                 : await packages.CheckAsync(scope, packed.Needs, cancellationToken));
         if (refusal is not null && arrival.ComesBack && !await HasArrivedAsync(scope, arrival, cancellationToken))
         {
@@ -318,12 +318,21 @@ internal sealed class GroupMoves(
             : CharacterPackages.NotUpdated($"The Shard cannot read a {package.Kind} package of format {package.Format}.");
     }
 
-    private ErrorResponse? WhyLookIsMissing(CharacterPackage birth)
+    // No start of a service checks the look of a character without a home, so this says who cannot
+    // play until the content has the look again.
+    private ErrorResponse? WhyLookIsMissing(CharacterArrival arrival)
     {
-        var look = BirthPackage.Read(birth);
-        return appearances.Catalog.StorageError(look.BodyModel, CharacterAppearances.ToCatalog(look.Choices)) is { } error
-            ? CharacterPackages.NotUpdated(error)
-            : null;
+        var look = BirthPackage.Read(arrival.Package);
+        if (appearances.Catalog.StorageError(look.BodyModel, CharacterAppearances.ToCatalog(look.Choices)) is not { } error)
+        {
+            return null;
+        }
+
+        logger.LogError(
+            "Character {CharacterId} cannot join its first Shard, because the content of this group lacks its look: {Reason}",
+            arrival.CharacterId,
+            error);
+        return CharacterPackages.NotUpdated(error);
     }
 
     // False when the move was decided before, or when the character lives here with its number or a

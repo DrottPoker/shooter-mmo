@@ -11,10 +11,10 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // The temporary LoginMenu screen: one card with a Log In and a Create Account tab, and the
-    // GameService connection below it. Log In takes an email or a username; it starts with the
+    // DirectoryService connection below it. Log In takes an email or a username; it starts with the
     // last login name of this computer and puts the caret in the password. Tab moves between the
     // fields and Enter sends the open tab. A failed request shows its reason in the card. When
-    // GameService is busy, the card says so, counts down the answer's Retry-After, and sends the
+    // DirectoryService is busy, the card says so, counts down the answer's Retry-After, and sends the
     // request again by itself, as AuthBusyRetry allows; Esc, which the window manager hands the
     // screen also while a field has focus, a change to the form, or another tab stops it.
     public sealed class LoginMenuPanel : MonoBehaviour
@@ -306,14 +306,14 @@ namespace Mmorpg.Client.Ui
             BuildFooter();
         }
 
-        // The footer: the connection, the environment and build, and, when the GameService
+        // The footer: the connection, the environment and build, and, when the DirectoryService
         // address was overridden at start, a warning line that says so. The log gets the same
         // lines, so a started player shows them without a screen.
         private void BuildFooter()
         {
             var settings = clientSession.Settings;
             var connectionText = AccountEntryPresentation.ConnectionLine(
-                settings.GameServiceBaseUrl,
+                settings.DirectoryServiceBaseUrl,
                 settings.RequestTimeoutSeconds,
                 settings.RealtimeTimeoutSeconds,
                 texts);
@@ -407,7 +407,7 @@ namespace Mmorpg.Client.Ui
             };
 
             yield return apiClient.Register(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 request,
                 response => OnAuthSuccess(response, username, "registered and logged in"),
                 error => SetError("Registration", error, registerPasswordField));
@@ -427,7 +427,7 @@ namespace Mmorpg.Client.Ui
             };
 
             yield return apiClient.Login(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 request,
                 response => OnAuthSuccess(response, login, "logged in"),
                 error => SetError("Login", error, logInPasswordField));
@@ -455,13 +455,13 @@ namespace Mmorpg.Client.Ui
                 SetStatus(AccountEntryPresentation.BusyRetryText(busyRetry, now, texts), windowManager.Panels.WarningColor);
                 ClientLog.Warning(
                     ClientLogCategory.Auth,
-                    operation + " waits for a busy GameService, retry " + busyRetry.Retries + " of "
+                    operation + " waits for a busy DirectoryService, retry " + busyRetry.Retries + " of "
                     + AuthBusyRetry.MaximumRetries + " in " + shownSecondsLeft + " s: " + error.ToDiagnostic());
                 return;
             }
 
             SetStatus(
-                AccountEntryPresentation.ErrorText(error, clientSession.Settings.GameServiceBaseUrl, texts),
+                AccountEntryPresentation.ErrorText(error, clientSession.Settings.DirectoryServiceBaseUrl, texts),
                 windowManager.Panels.DangerColor);
             ClientLog.Error(ClientLogCategory.Auth, operation + " failed: " + error.ToDiagnostic());
             // The form is enabled again once the routine ends, so the field takes the caret then.

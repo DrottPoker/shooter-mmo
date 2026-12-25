@@ -246,10 +246,16 @@ public sealed class SimulationSessionChangeFeedIntegrationTests
             insert into characters (id, account_id, name, normalized_name)
             select md5('character' || n)::uuid, md5('account' || n)::uuid, 'Many' || n, 'many' || n
             from generate_series(1, {Sessions}) n;
+            insert into account_characters (id, account_id, name, normalized_name, home_group, home_number)
+            select id, account_id, name, normalized_name, 'group-1', 1 from characters;
+            insert into simulation_plays (id, account_id, character_id, shard_id, attempt, started_at)
+            select md5('play' || n)::uuid, md5('account' || n)::uuid, md5('character' || n)::uuid,
+                '{JoinedPlayers.ShardId}', 1, now()
+            from generate_series(1, {Sessions}) n;
             insert into character_simulation_sessions (
-                id, session_token_hash, account_id, character_id, shard_id, expires_at,
+                play_id, id, session_token_hash, account_id, character_id, shard_id, expires_at,
                 simulation_worker_id, worker_runtime_id, session_lease_epoch)
-            select md5('session' || n)::uuid, repeat(md5('session' || n), 2), md5('account' || n)::uuid,
+            select md5('play' || n)::uuid, md5('session' || n)::uuid, repeat(md5('session' || n), 2), md5('account' || n)::uuid,
                 md5('character' || n)::uuid, '{JoinedPlayers.ShardId}', now() + interval '1 minute',
                 '{JoinedPlayers.WorkerId}', '{JoinedPlayers.RuntimeId}', {lease.SessionLeaseEpoch}
             from generate_series(1, {Sessions}) n;

@@ -42,7 +42,7 @@ public sealed class ShardsLoadPlanTests : IDisposable
     // The mode measures GameService with its own limits, so the plan sets nothing but the
     // disposable stack, the fixtures, and the Shards.
     [Fact]
-    public void ThePlanChangesNoLimitOfGameService()
+    public void ThePlanChangesNoLimitOfTheServices()
     {
         var others = Plan(SmokePath).GameServiceEnvironment.Keys
             .Where(name => !name.StartsWith("Simulation__Topology__Shards__", StringComparison.Ordinal));
@@ -51,15 +51,19 @@ public sealed class ShardsLoadPlanTests : IDisposable
             [
                 "ASPNETCORE_URLS",
                 "ConnectionStrings__Postgres",
-                "ConnectionStrings__Redis",
                 "DOTNET_ENVIRONMENT",
                 "Database__RunMigrationsOnStartup",
                 "DevelopmentSimulationBots__Enabled",
+                "Directory__Secret",
+                "Directory__ServiceAddresses",
                 "SIMULATION_WORKER_SERVICE_SECRET",
                 "STACK_STRESS_FIXTURE_SECRET",
                 "StackStressFixtures__Enabled"
             ],
             others.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(
+            Plan(SmokePath).DirectoryServiceEnvironment.Keys,
+            name => name.StartsWith("RateLimiting__", StringComparison.Ordinal));
     }
 
     [Fact]

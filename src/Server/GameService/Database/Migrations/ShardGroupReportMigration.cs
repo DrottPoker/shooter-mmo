@@ -1,4 +1,4 @@
-namespace Mmorpg.GameService.Accounts.Persistence;
+namespace Mmorpg.GameService.Database.Migrations;
 
 internal static class ShardGroupReportMigration
 {

@@ -7,7 +7,6 @@ using Microsoft.Extensions.Hosting;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Database;
-using Mmorpg.GameService.Database.Migrations;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Database;
@@ -99,7 +98,7 @@ public sealed class GameServiceAuditCommandTests
         var schema = ServiceSchema.Create(
             GameServiceIdentity.Value,
             GameServiceSchema.FrozenHistory,
-            LegacyBaselineMigrations.All,
+            GameServiceComposition.HostMigrations,
             [.. GameServiceComposition.CreateModules(context.GameServiceConfiguration), new NextReleaseModule(next)]);
         var initializer = new ServiceDatabaseInitializer(
             schema,

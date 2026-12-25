@@ -25,6 +25,7 @@ public sealed class DeploySmokeTestTests
         Assert.Equal(3, options.Accounts);
         Assert.Equal(TimeSpan.FromSeconds(30), options.Walk);
         Assert.Equal(6, options.RunId.Length);
+        Assert.Equal(SmokeOptions.GameService, options.Service);
         Assert.All(options.RunId, character => Assert.True(char.IsAsciiLetterOrDigit(character)));
     }
 
@@ -34,7 +35,8 @@ public sealed class DeploySmokeTestTests
         var options = SmokeOptions.Parse([
             "--url", Url, "--ca", "root.crt", "--shard", "local-shard-2", "--worker-id", "w-2",
             "--expected-endpoint", "127.0.0.1:28015", "--accounts", "2", "--walk-seconds", "5",
-            "--timeout-seconds", "40", "--run-id", "AB12", "--stop-file", "steady.stop"]);
+            "--timeout-seconds", "40", "--run-id", "AB12", "--stop-file", "steady.stop",
+            "--service", "DirectoryService"]);
 
         Assert.Equal("local-shard-2", options.ShardId);
         Assert.Equal("w-2", options.WorkerId);
@@ -44,6 +46,7 @@ public sealed class DeploySmokeTestTests
         Assert.Equal(TimeSpan.FromSeconds(40), options.Timeout);
         Assert.Equal("ab12", options.RunId);
         Assert.Equal("steady.stop", options.StopFile);
+        Assert.Equal(SmokeOptions.DirectoryService, options.Service);
     }
 
     [Theory]
@@ -55,6 +58,7 @@ public sealed class DeploySmokeTestTests
     [InlineData("--url", Url, "--ca", "root.crt", "--accounts", "5")]
     [InlineData("--url", Url, "--ca", "root.crt", "--walk-seconds", "soon")]
     [InlineData("--url", Url, "--ca", "root.crt", "--run-id", "has space")]
+    [InlineData("--url", Url, "--ca", "root.crt", "--service", "SocialService")]
     [InlineData("--url", Url, "--ca")]
     public void WrongOptionsAreRefusedAndSaySo(params string[] args)
     {
@@ -208,25 +212,28 @@ public sealed class DeploySmokeTestTests
     }
 
     // A join names the versions of this build, so a worker of other versions refuses it with a
-    // code before a ticket exists, and the smoke test reports that code.
+    // code before a ticket exists, and the smoke test reports that code. The directory takes the
+    // join, and the content is the group's.
     [Fact]
     public async Task AJoinNamesTheProtocolVersionAndSimulationRevisionOfThisBuildAndReportsItsRefusal()
     {
         string? body = null;
+        var paths = new List<string>();
         using var handler = new StubHandler(request =>
         {
+            paths.Add(request.RequestUri!.AbsolutePath);
             if (request.RequestUri?.AbsolutePath == "/api/shards")
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = System.Net.Http.Json.JsonContent.Create(new[]
                     {
-                        new { id = "local-shard-1", worldId = "development-world-2" }
+                        new { id = "local-shard-1", worldId = "development-world-2", gameServiceAddress = "/groups/group-1" }
                     })
                 };
             }
 
-            if (request.RequestUri?.AbsolutePath == "/api/content")
+            if (request.RequestUri?.AbsolutePath == "/groups/group-1/api/content")
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -255,6 +262,7 @@ public sealed class DeploySmokeTestTests
             Mmorpg.GameSimulation.GameSimulationCompatibility.Revision,
             request.RootElement.GetProperty("simulationRevision").GetString());
         Assert.Equal("join answered 409 incompatible_protocol.", exception.Message);
+        Assert.Equal(["/api/shards", "/groups/group-1/api/content", "/api/shards/local-shard-1/join"], paths);
     }
 
     [Fact]

@@ -37,7 +37,7 @@ public static class ServiceCalls
 {
     // The version of the calls in both directions. Bump it by the rules of ServiceContract, which
     // is the version between a worker and GameService.
-    public const int Version = 1;
+    public const int Version = 2;
 
     public const string VersionHeader = "X-Directory-Contract";
 

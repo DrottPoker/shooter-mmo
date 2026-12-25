@@ -1,6 +1,7 @@
 # Stops the production-like stack in order and removes its containers and its network. Compose
-# stops what depends on another service first, so the proxy and the worker stop before GameService,
-# which stops before PostgreSQL and Redis, each within its own grace period. The PostgreSQL data and
+# stops what depends on another service first, so the proxy and the worker stop before
+# DirectoryService and GameService, which stop before PostgreSQL and Redis, each within its own grace
+# period. The PostgreSQL data and
 # the proxy's certificate authority stay in their volumes, so the next start continues where this
 # one ended.
 #

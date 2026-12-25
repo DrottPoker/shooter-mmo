@@ -13,7 +13,7 @@ namespace Mmorpg.Client.Ui
     {
         public const string Separator = "  ·  ";
 
-        // The limits GameService enforces, so a field cannot take more.
+        // The limits DirectoryService enforces, so a field cannot take more.
         public const int EmailLimit = 320;
         public const int UsernameLimit = 32;
         public const int PasswordLimit = 128;
@@ -190,8 +190,8 @@ namespace Mmorpg.Client.Ui
         }
 
         // The client's text for the code of a failed request. A request that never reached
-        // GameService names the address it tried instead, and its caller logs the diagnostic.
-        public static string ErrorText(ApiError error, string gameServiceBaseUrl, TextCatalog texts)
+        // DirectoryService names the address it tried instead, and its caller logs the diagnostic.
+        public static string ErrorText(ApiError error, string directoryServiceBaseUrl, TextCatalog texts)
         {
             if (error == null)
             {
@@ -202,7 +202,7 @@ namespace Mmorpg.Client.Ui
             {
                 return texts.Format(
                     "ui/login/service-unreachable",
-                    MessageArgument.Text("url", gameServiceBaseUrl),
+                    MessageArgument.Text("url", directoryServiceBaseUrl),
                     MessageArgument.Text("code", error.Code));
             }
 
@@ -238,14 +238,14 @@ namespace Mmorpg.Client.Ui
         }
 
         public static string ConnectionLine(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             int requestTimeoutSeconds,
             int realtimeTimeoutSeconds,
             TextCatalog texts)
         {
             return texts.Format(
                 "ui/login/connection",
-                MessageArgument.Text("url", gameServiceBaseUrl),
+                MessageArgument.Text("url", directoryServiceBaseUrl),
                 MessageArgument.Text("request", requestTimeoutSeconds.ToString(CultureInfo.InvariantCulture)),
                 MessageArgument.Text("realtime", realtimeTimeoutSeconds.ToString(CultureInfo.InvariantCulture)));
         }
@@ -275,12 +275,12 @@ namespace Mmorpg.Client.Ui
                 MessageArgument.Text("simulation", stamp.SimulationRevision));
         }
 
-        // Says that the GameService address was overridden at start, with the environment's own
+        // Says that the DirectoryService address was overridden at start, with the environment's own
         // address, or is empty without an override.
         public static string OverrideLine(ClientSettings settings, TextCatalog texts)
         {
-            return settings.IsGameServiceOverridden
-                ? texts.Format("ui/login/address-override", MessageArgument.Text("url", settings.Environment.GameServiceBaseUrl))
+            return settings.IsDirectoryServiceOverridden
+                ? texts.Format("ui/login/address-override", MessageArgument.Text("url", settings.Environment.DirectoryServiceBaseUrl))
                 : string.Empty;
         }
 

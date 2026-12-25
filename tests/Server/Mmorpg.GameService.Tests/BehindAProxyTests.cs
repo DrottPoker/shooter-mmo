@@ -21,35 +21,6 @@ public sealed class BehindAProxyTests
     private const string FirstClient = "203.0.113.20";
     private const string SecondClient = "203.0.113.21";
 
-    [Fact]
-    public async Task TheLoginLimitCountsEachClientBehindATrustedProxy()
-    {
-        var settings = Settings(trustedProxies: "127.0.0.1");
-        settings["RateLimiting:Authentication:PermitLimit"] = "2";
-        await using var application = await GameServiceHostSettings.StartAsync(settings);
-        using var client = GameServiceHostSettings.CreateClient(application);
-
-        Assert.Equal(HttpStatusCode.BadRequest, await LoginAsync(client, FirstClient));
-        Assert.Equal(HttpStatusCode.BadRequest, await LoginAsync(client, FirstClient));
-        Assert.Equal(HttpStatusCode.TooManyRequests, await LoginAsync(client, FirstClient));
-        Assert.Equal(HttpStatusCode.BadRequest, await LoginAsync(client, SecondClient));
-    }
-
-    // A caller that is not a trusted proxy keeps its own address, so naming another client in
-    // X-Forwarded-For neither escapes its limit nor fails the request.
-    [Fact]
-    public async Task AForwardedAddressFromAnUntrustedCallerIsIgnored()
-    {
-        var settings = Settings(trustedProxies: "10.0.0.1");
-        settings["RateLimiting:Authentication:PermitLimit"] = "2";
-        await using var application = await GameServiceHostSettings.StartAsync(settings);
-        using var client = GameServiceHostSettings.CreateClient(application);
-
-        Assert.Equal(HttpStatusCode.BadRequest, await LoginAsync(client, FirstClient));
-        Assert.Equal(HttpStatusCode.BadRequest, await LoginAsync(client, SecondClient));
-        Assert.Equal(HttpStatusCode.TooManyRequests, await LoginAsync(client, "203.0.113.22"));
-    }
-
     // Behind a proxy on the same host the connection is loopback, but the client is not: the
     // development routes answer as for any remote caller.
     [Fact]
@@ -81,6 +52,21 @@ public sealed class BehindAProxyTests
         Assert.Equal(HttpStatusCode.Redirect, await RootAsync(client, FirstClient));
         Assert.Equal(HttpStatusCode.TooManyRequests, await RootAsync(client, FirstClient));
         Assert.Equal(HttpStatusCode.Redirect, await RootAsync(client, SecondClient));
+    }
+
+    // A caller that is not a trusted proxy keeps its own address, so naming another client in
+    // X-Forwarded-For neither escapes its limit nor fails the request.
+    [Fact]
+    public async Task AForwardedAddressFromAnUntrustedCallerIsIgnored()
+    {
+        var settings = Settings(trustedProxies: "10.0.0.1");
+        settings["RateLimiting:Public:PermitLimit"] = "2";
+        await using var application = await GameServiceHostSettings.StartAsync(settings);
+        using var client = CreateClientWithoutRedirects(application);
+
+        Assert.Equal(HttpStatusCode.Redirect, await RootAsync(client, FirstClient));
+        Assert.Equal(HttpStatusCode.Redirect, await RootAsync(client, SecondClient));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await RootAsync(client, "203.0.113.22"));
     }
 
     // The proxy and the container ask for health every few seconds from one address, and a prober
@@ -136,18 +122,6 @@ public sealed class BehindAProxyTests
         var settings = GameServiceHostSettings.Required();
         settings["Http:TrustedProxies"] = trustedProxies;
         return settings;
-    }
-
-    private static async Task<HttpStatusCode> LoginAsync(HttpClient client, string forwardedFor)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/accounts/login")
-        {
-            // Empty credentials are refused before PostgreSQL, after the limit counted them.
-            Content = JsonContent.Create(new { login = "", password = "" })
-        };
-        request.Headers.Add("X-Forwarded-For", forwardedFor);
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        return response.StatusCode;
     }
 
     private static async Task<HttpStatusCode> LiveAsync(HttpClient client, string forwardedFor)

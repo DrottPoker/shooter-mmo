@@ -122,7 +122,11 @@ internal static class ServerMeasurements
         {
             return (Verdict.Incomplete, "Missing post-load worker intervals.");
         }
-        foreach (string service in new[] { "worker", "gameService" })
+        // A run from before the directory had a service of its own has no samples of it.
+        string[] services = samples.All(s => s.TryGetProperty("directoryServiceBytes", out _))
+            ? ["worker", "gameService", "directoryService"]
+            : ["worker", "gameService"];
+        foreach (string service in services)
         {
             double Memory(JsonElement sample) => sample.GetProperty(service + "Bytes").GetDouble() / 1048576d;
             Add(service + ".idleMiB", Memory(samples[^1]));

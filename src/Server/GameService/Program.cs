@@ -1,5 +1,4 @@
 using Mmorpg.GameService;
-using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement.Development;
@@ -15,13 +14,14 @@ if (ContainerProbe.IsProbe(args))
 }
 
 // `migrate`, `migrate --plan`, and `audit` run instead of the web host; the other arguments configure.
-// A command line that names one of them but is not one it understands is refused here, before
+// A command line that names one of them but is not one it understands, or that names no command of
+// this service, is refused here, before
 // the configuration or the database is touched.
 ServiceDatabaseCommand? databaseCommand;
 string[] configurationArgs;
 try
 {
-    (databaseCommand, configurationArgs) = ServiceDatabaseCommandLine.Parse(GameServiceIdentity.Value, args);
+    (databaseCommand, configurationArgs) = GameServiceCommandLine.Parse(args);
 }
 catch (ServiceDatabaseCommandLineException exception)
 {
@@ -65,8 +65,7 @@ app.UseGameServicePipeline();
 
 await app.PrepareDatabaseAsync(CancellationToken.None);
 
-var commandExitCode = await ChatCommandLine.TryRunAsync(app.Services, args)
-    ?? await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);
+var commandExitCode = await ItemsCommandLine.TryRunAsync(app.Services, args, app.Logger);
 if (commandExitCode is not null)
 {
     Environment.ExitCode = commandExitCode.Value;

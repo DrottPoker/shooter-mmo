@@ -77,9 +77,9 @@ public sealed record PlatformOptions(
         ArgumentNullException.ThrowIfNull(errors);
 
         var previousErrorCount = errors.Count;
-        var postgres = ConfigurationValidation.RequireConnectionString(configuration, "Postgres", errors);
+        var postgres = ConfigurationValidation.RequireConnectionString(configuration, service.ConnectionStringName, errors);
 
-        ValidatePostgres(postgres, errors);
+        ValidatePostgres(service, postgres, errors);
         var runMigrationsOnStartup = ConfigurationValidation.ValidateBoolean(
             configuration,
             "Database:RunMigrationsOnStartup",
@@ -171,7 +171,7 @@ public sealed record PlatformOptions(
         if (ConfigurationValidation.IsPlaceholderPassword(PostgresPassword(PostgresConnectionString)))
         {
             errors.Add(
-                "ConnectionStrings:Postgres has an empty or placeholder password; outside the Development environment it needs a real secret, never one of .env.example or the repository's Compose files.");
+                $"{Service.ConnectionStringKey} has an empty or placeholder password; outside the Development environment it needs a real secret, never one of .env.example or the repository's Compose files.");
         }
 
         return errors;
@@ -213,7 +213,7 @@ public sealed record PlatformOptions(
         return builder.ConnectionString;
     }
 
-    private static void ValidatePostgres(string? connectionString, ICollection<string> errors)
+    private static void ValidatePostgres(ServiceIdentity service, string? connectionString, ICollection<string> errors)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -228,12 +228,12 @@ public sealed record PlatformOptions(
                 || string.IsNullOrWhiteSpace(builder.Username)
                 || string.IsNullOrWhiteSpace(builder.Password))
             {
-                errors.Add("ConnectionStrings:Postgres must include host, database, username, and password.");
+                errors.Add($"{service.ConnectionStringKey} must include host, database, username, and password.");
             }
         }
         catch (ArgumentException exception)
         {
-            errors.Add($"ConnectionStrings:Postgres is invalid: {exception.Message}");
+            errors.Add($"{service.ConnectionStringKey} is invalid: {exception.Message}");
         }
     }
 }

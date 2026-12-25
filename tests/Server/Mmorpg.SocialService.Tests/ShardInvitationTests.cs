@@ -180,7 +180,7 @@ public sealed class ShardInvitationTests
         var friendship = await PrivateMessageTests.BefriendAsync(store, source.AccountId, other.AccountId);
         using var sessions = new Sessions(source, other);
         using var http = new HttpClient(sessions) { BaseAddress = new Uri("http://localhost") };
-        var hub = new SocialHub(store, new GameGateway(http));
+        var hub = new SocialHub(store, new DirectoryGateway(http));
         using var a = new CancellationTokenSource();
         using var b = new CancellationTokenSource();
         var sender = await hub.AttachAsync(source, Environment.TickCount64, a, 3);

@@ -150,7 +150,7 @@ internal sealed partial class SocialHub
                 SocialAccount[] sessions;
                 try
                 {
-                    sessions = await game.ValidateAsync([sender.SessionId, recipient.Account.SessionId], ct);
+                    sessions = await directory.ValidateAsync([sender.SessionId, recipient.Account.SessionId], ct);
                 }
                 catch (Exception failure) when (!ct.IsCancellationRequested &&
                     failure is HttpRequestException or OperationCanceledException)
@@ -233,7 +233,7 @@ internal sealed partial class SocialHub
             }
         }
 
-        var target = await game.LookupAsync(name, ct);
+        var target = await directory.LookupAsync(name, ct);
         return target is null ? null : new Destination(target.AccountId, target.Name);
     }
 }

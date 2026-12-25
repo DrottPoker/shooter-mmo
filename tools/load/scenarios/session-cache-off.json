@@ -14,7 +14,7 @@
     "report-interval-seconds": 10,
     "seed": 1337
   },
-  "gameServiceSettings": {
+  "directoryServiceSettings": {
     "RedisAcceleration__SessionCacheEnabled": "false"
   }
 }

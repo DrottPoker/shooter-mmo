@@ -1369,7 +1369,7 @@ public sealed class OpeningCheckIntegrationTests
         return gold;
     }
 
-    private static async Task<IReadOnlyList<Guid>> IdsAsync(PostgresIntegrationTestContext context, string sql)
+    private static async Task<IReadOnlyList<Guid>> IdsAsync(PostgresTestContext context, string sql)
     {
         await using var connection = await context.DataSource.OpenConnectionAsync();
         return (await connection.QueryAsync<Guid>(sql)).AsList();

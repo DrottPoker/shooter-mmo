@@ -37,12 +37,13 @@ remaining reporting work. [Decisions](#decisions) are settled. Values in
 2. A party lives on one Shard, in the memory of its worker. It is never
    stored, and a character that leaves the Shard for another leaves its party.
 3. SimulationWorker and SocialService never talk to each other, and neither
-   waits for the other. Both know GameService only.
+   waits for the other. The worker knows GameService only, and SocialService
+   DirectoryService only.
 4. SocialService is a process of its own with a database of its own. It never
-   reads a table of GameService, and it decides nothing in the simulation or
+   reads a table of another service, and it decides nothing in the simulation or
    the economy.
 5. Clients reach SocialService over a WebSocket with TLS (WSS), beside HTTPS to
-   GameService and UDP to the worker.
+   DirectoryService and GameService and UDP to the worker.
 
 ## Who Owns What
 
@@ -50,7 +51,8 @@ remaining reporting work. [Decisions](#decisions) are settled. Values in
 | --- | --- |
 | SimulationWorker | Parties, shared kills, loot allocation, Shard chat, rate limits, delivery filters and recent Shard messages for reports |
 | SocialService | Friends, requests, blocks, presence and privacy, conversations, receipts, private message evidence, invitations between Shards and later guilds |
-| GameService | Account sessions, characters, names, social tickets, Shard placement and join tickets, the Shard block filter copy, moderation cases, chat mutes and durable rewards. SocialService talks only to its [directory side](GAME_SERVICE_MODULES.md#the-directory-seam) |
+| DirectoryService | Account sessions, character names, social tickets, the Shard block filter copy and chat mutes. It is the only service that SocialService talks to |
+| GameService | Shard placement and join tickets, durable rewards, (planned) moderation cases, and what [the directory tells it](GAME_SERVICE_MODULES.md#the-directory-seam) about mutes and filters |
 | Unity client | Party frames, loot choices, chat and speech bubbles, privacy controls, notifications and the report form |
 
 A party is gameplay: it decides who may loot, who gets experience, and who may
@@ -320,7 +322,7 @@ A block takes precedence over every preference.
 | Status | What a friend sees |
 | --- | --- |
 | Online | The player is connected while the location is being confirmed. |
-| In World | The current character and Shard confirmed by GameService. |
+| In World | The current character and Shard confirmed by DirectoryService. |
 | Character Select | The player is choosing a character. |
 | Away | The player is idle. Activity clears the status. |
 | Do Not Disturb | The player wants quiet. Messages still arrive and count as unread, but social alerts are silent. |
@@ -352,10 +354,10 @@ A block takes precedence over every preference.
 - The client sees the name it blocked and an opaque reference for unblocking.
   It never receives the account's character list or a shared identifier on
   messages that would link those characters.
-- SocialService owns the block list. On each change it sends GameService a
-  versioned copy of the blocked account ids for that recipient. GameService
-  keeps the latest copy across restarts and supplies it to the worker at join
-  and on changes through the
+- SocialService owns the block list. On each change it sends DirectoryService a
+  versioned copy of the blocked account ids for that recipient. DirectoryService
+  keeps the latest copy across restarts and hands it to the Shard Group of the player,
+  whose GameService supplies it to the worker at join and on changes through the
   [answers to its registry heartbeat](SERVICE_FEATURES.md#session-changes). Older revisions
   cannot overwrite newer ones.
 - A player can silence an account for the current session even while
@@ -365,10 +367,10 @@ A block takes precedence over every preference.
   45 seconds. The permanent filter lasts until an explicit unblock reaches
   the worker. A separate session silence still lasts for that session.
 - A permanent block stays pending until SocialService has saved it and
-  GameService has acknowledged the copy. SocialService retries unconfirmed
+  DirectoryService has acknowledged the copy. SocialService retries unconfirmed
   changes after an outage, including an empty list after the last unblock.
   Previously confirmed blocks stay in force on a fresh login.
-- GameService says with each connection which copy it has. When its database went
+- DirectoryService says with each connection which copy it has. When its database went
   back to before a confirmed change, SocialService sends the change again.
 
 ### Private Messages
@@ -424,7 +426,7 @@ It never reserves capacity, changes the order of admission or creates a party.
 
 1. A player in a World invites a visible friend on another Shard or at
    Character Select. SocialService checks both connections, the friendship,
-   visibility and both sessions with GameService. The destination comes
+   visibility and both sessions with DirectoryService. The destination comes
    from the inviter's confirmed character and Shard.
 2. The recipient can decline or accept once within 60 seconds. Each account
    can send up to six invitations per minute, at most one to each friend.
@@ -453,12 +455,12 @@ See [Social API](SERVICE_FEATURES.md#social-api) for the contract.
 
 ### Connecting
 
-1. The client asks GameService for a social ticket with its account session.
-   The ticket works once and for 30 seconds, and GameService stores only its
+1. The client asks DirectoryService for a social ticket with its account session.
+   The ticket works once and for 30 seconds, and DirectoryService stores only its
    hash.
 2. The client opens the WebSocket and sends the ticket as its first message,
    never in the address, where a proxy would log it.
-3. SocialService consumes the ticket at GameService with service credentials of
+3. SocialService consumes the ticket at DirectoryService with service credentials of
    its own and learns the account, the account session, the names of its
    characters, and its chat mute.
 4. On login and reconnect the client replaces its social state with a fresh
@@ -472,7 +474,7 @@ World. The messages are JSON with a contract version in the first one. A client
 whose version does not fit plays without social features instead of being kept
 out of the game.
 
-### Keeping Up With GameService
+### Keeping Up With DirectoryService
 
 **Implemented**
 
@@ -482,10 +484,10 @@ Every 2 seconds it sends one request for all of them, which confirms the
 ones that remain, together with the Shards whose worker answers.
 
 - A change names an account whose login, place in the World or chat mute
-  changed. SocialService then checks that connection at once: GameService
+  changed. SocialService then checks that connection at once: DirectoryService
   returns session validity, location and chat mute. A refusal closes the
   connection. So a login elsewhere, a mute and a friend who enters a Shard take
-  effect within a few seconds. Only GameService confirms the character and
+  effect within a few seconds. Only DirectoryService confirms the character and
   Shard.
 - The change is confirmed only after its check was answered. A change that was
   missed, also over a restart of either service, comes with the next request.
@@ -506,14 +508,14 @@ ones that remain, together with the Shards whose worker answers.
   change. When none comes for 15 seconds, locations become unknown: friends see no
   stale Shard or invitation option, and visible accounts show as Online.
   Invisible and blocked accounts stay hidden.
-- If GameService stops answering, each connection has 45 seconds from the
+- If DirectoryService stops answering, each connection has 45 seconds from the
   moment it was last vouched for, initially its ticket. The last known mute
   still applies. Failed retries never extend the deadline. SocialService closes
   each unverified connection at its deadline and requires a fresh ticket.
 
 None of this extends the
 [account session](SERVICE_FEATURES.md#account-session-lifetime).
-GameService needs no address for SocialService.
+DirectoryService needs no address for SocialService.
 
 ### Slow Connections And Load Tests
 
@@ -536,7 +538,7 @@ Full-stack capacity testing remains planned.
   10,000 connections, plus players at character select, whose changes come in
   one request every 2 seconds.
   Exercise one instance with increasing populations, busy friend lists,
-  private messages, slow readers, simultaneous reconnects and GameService
+  private messages, slow readers, simultaneous reconnects and DirectoryService
   outages.
 - Measure session check delays, message delivery time, queue sizes, memory and
   database load. Check that healthy sessions are verified on time, retries
@@ -561,8 +563,8 @@ A failed insert rolls back all those writes. The database orders concurrent
 sends by a sequence. Only opaque ids leave the service. History and unread
 queries filter on the retention deadline even before the cleanup pass runs.
 
-Accounts and characters are named by their GameService ids, without foreign
-keys, because they live in another database. Names are asked from GameService
+Accounts and characters are named by the ids of DirectoryService, without foreign
+keys, because they live in another database. Names are asked from DirectoryService
 and never owned here. The database is on the same PostgreSQL server with a user
 of its own, and it has its own migrations, retention and backup. A bounded
 connection pool limits its share of database connections. A failure of the
@@ -591,13 +593,14 @@ shared PostgreSQL server affects both services.
 
 ## Moderation
 
-- A chat mute belongs to the account in GameService, with an end time and a
+- A chat mute belongs to the account in DirectoryService, with an end time and a
   reason code. The worker gets it with the join and as a
   [session change](SERVICE_FEATURES.md#session-changes), and SocialService with
-  the ticket and [as a change](#keeping-up-with-gameservice), so one mute covers
+  the ticket and [as a change](#keeping-up-with-directoryservice), so one mute covers
   every channel. A muted player can still read and play, and sees until when the
   mute lasts.
-- A GameService command sets and lifts a mute until there is an admin screen.
+- A [command of DirectoryService](SERVICE_FEATURES.md#social-api) sets and lifts a mute until
+  there is an admin screen.
 
 ### Reporting A Message
 
@@ -633,8 +636,9 @@ remains a proposal.
 | Down | Still works | Does not work |
 | --- | --- | --- |
 | SocialService | Parties, shared kills, all Shard channels, confirmed blocks and session silencing | Friends, presence, private messages, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
-| SimulationWorker | Friends, the social connection and private messages | The affected Shard, its parties and chat. Friends lose the Shard location once GameService detects the outage. |
-| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [45 second grace period](#keeping-up-with-gameservice). | New social connections, confirmed locations, Shard invitations, name lookups and Shard filter updates. Unverified social connections close at the deadline. |
+| SimulationWorker | Friends, the social connection and private messages | The affected Shard, its parties and chat. Friends lose the Shard location once the group reports the Shard as offline. |
+| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). The social connection, friends, private messages and name lookups go on, because they need DirectoryService only. | The Shards go offline in the friend list, so there are no Shard invitations, and changed filters reach the World late. |
+| DirectoryService | Parties, Shard chat and cached filters. Connected friends can message during the [45 second grace period](#keeping-up-with-directoryservice). | New social connections, confirmed locations, Shard invitations, name lookups and Shard filter updates. Unverified social connections close at the deadline. |
 
 A failure of SocialService never blocks a login, a join, or the client's start,
 and no message about it covers the World.
@@ -649,7 +653,7 @@ and no message about it covers the World.
 - A name lookup answers only for a whole name and has a limit of its own, so it
   cannot be used to list the characters of the game.
 - SocialService has service credentials of its own, which open only its routes at
-  GameService. If it is taken over, it can change no item, no character, and
+  DirectoryService. If it is taken over, it can change no item, no character, and
   nothing in the World.
 - Private messages and report evidence are personal data. Each service
   enforces its retention period, including after a backup restore. Message

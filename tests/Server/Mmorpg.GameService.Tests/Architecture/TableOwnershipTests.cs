@@ -101,12 +101,22 @@ public sealed partial class TableOwnershipTests
     private static readonly IReadOnlySet<string> FrozenFiles = new HashSet<string>(StringComparer.Ordinal)
     {
         "GameService/Database/Migrations/LegacyBaselineMigrations.cs",
-        "DirectoryService/Database/Migrations/DirectoryBaselineMigration.cs",
+        // The directory's tables from when GameService held them.
+        "GameService/Database/Migrations/AccountCharacterMigration.cs",
+        "GameService/Database/Migrations/AccountNoteMigration.cs",
+        "GameService/Database/Migrations/AccountPlayMigration.cs",
+        "GameService/Database/Migrations/AccountSessionRetentionIndexMigration.cs",
+        "GameService/Database/Migrations/CharacterBirthMigration.cs",
+        "GameService/Database/Migrations/CharacterMoveConfirmationMigration.cs",
+        "GameService/Database/Migrations/ChatMuteMigration.cs",
+        "GameService/Database/Migrations/DirectoryMovedOutMigration.cs",
+        "GameService/Database/Migrations/OpeningCheckMigration.cs",
+        "GameService/Database/Migrations/ShardGroupReportMigration.cs",
         "GameService.Items/Persistence/ItemPersistenceFoundationMigration.cs",
         "GameService.Items/Persistence/PlayerCorpsePersistenceMigration.cs",
         "GameService.Items/Persistence/PlayerDeathCarryOverflowMigration.cs",
         "GameService.Items/Persistence/ItemOperationsHardeningMigration.cs",
-        // Their triggers cross the directory seam, which DirectorySeamTests lists.
+        // Their triggers crossed the directory seam until its tables moved out.
         "GameService.Characters/Persistence/CharacterDirectoryEntryMigration.cs",
         "GameService.Placement/Persistence/EndedLoginTicketMigration.cs",
         "GameService.Placement/Persistence/DevelopmentWorldIdentityMigration.cs",

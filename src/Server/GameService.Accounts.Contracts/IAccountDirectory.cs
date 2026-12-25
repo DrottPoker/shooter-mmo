@@ -9,15 +9,6 @@ public sealed record PlayingLogin(Guid AccountId, Guid? AccountSessionId, long K
 // leave BlockedAccounts out unless the filter is newer than the one that the group holds.
 public sealed record PlayingLoginAnswer(Guid AccountId, Guid? AccountSessionId, string? EndReason, AccountFacts Facts);
 
-// A character that the group had before the directory kept an entry for it.
-public sealed record RegisteredCharacter(
-    Guid Id,
-    Guid AccountId,
-    string Name,
-    string NormalizedName,
-    DateTime CreatedAt,
-    DateTime? DeletedAt);
-
 // What a group asks the directory, each question in a transaction of the directory's own. The
 // caller holds no lock and no connection while it asks. Every method may be repeated. A group hears
 // only of its own accounts, those with a character that lives in it or with an open play there, and
@@ -45,17 +36,6 @@ public interface IAccountDirectory
         string groupId,
         IReadOnlyCollection<PlayingLogin> logins,
         CancellationToken cancellationToken);
-
-    // Keeps an entry for each character from before the directory that has none, with this group as
-    // its home. An entry that exists stays as it is. Only the first group has such characters.
-    Task RegisterCharactersAsync(
-        string groupId,
-        IReadOnlyCollection<RegisteredCharacter> characters,
-        CancellationToken cancellationToken);
-
-    // The looks of the characters that no group has had yet, each different look once. Their packages
-    // wait in the directory, so no group finds them among its own.
-    Task<IReadOnlyList<CharacterLook>> ReadLooksWithoutHomeAsync(CancellationToken cancellationToken);
 
     // Keeps the previews for character select, which shows them when the group does not answer. One
     // that is older than the preview that the directory has changes nothing, nor does one from a

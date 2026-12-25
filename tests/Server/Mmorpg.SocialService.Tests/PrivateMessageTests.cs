@@ -211,7 +211,7 @@ public sealed class PrivateMessageTests
         var other = Guid.NewGuid();
         var friend = await BefriendAsync(store, account.AccountId, other);
         using var http = new HttpClient();
-        var hub = new SocialHub(store, new GameGateway(http));
+        var hub = new SocialHub(store, new DirectoryGateway(http));
         using var life = new CancellationTokenSource();
         var now = Environment.TickCount64;
         var peer = (await hub.AttachAsync(account, now, life, 2))!;

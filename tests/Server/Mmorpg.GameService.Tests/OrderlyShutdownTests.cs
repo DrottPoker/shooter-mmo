@@ -22,13 +22,8 @@ public sealed class OrderlyShutdownTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
-        await using var redis = FakeRedisServer.Start();
         var configuration = context.GameServiceConfiguration with
         {
-            Accounts = context.GameServiceConfiguration.Accounts with
-            {
-                Redis = context.GameServiceConfiguration.Accounts.Redis with { ConnectionString = redis.ConnectionString() }
-            },
             Platform = context.GameServiceConfiguration.Platform with
             {
                 Http = HttpServerOptions.Default with

@@ -1,4 +1,4 @@
 {
   "name": "local",
-  "gameServiceBaseUrl": "http://localhost:5000"
+  "directoryServiceBaseUrl": "http://localhost:5000"
 }

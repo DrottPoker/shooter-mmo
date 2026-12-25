@@ -185,11 +185,15 @@ One manifest read supplies the content revision for the run's player joins.
 Start a new run after changing the served content.
 
 ```text
-StackStressGenerator ---- player HTTP APIs ----> GameService ---- SQL ----> PostgreSQL
-SimulationWorker ------- service HTTP APIs ----> GameService
-StackStressGenerator ---- LiteNetLib UDP ------> SimulationWorker
-GameService --- session cache, auth rate limits, and readiness -----> Redis
+StackStressGenerator -- login, characters, join --> DirectoryService -- SQL --> its database
+StackStressGenerator -- items and content --------> GameService ------- SQL --> its database
+SimulationWorker ------ service HTTP APIs --------> GameService
+DirectoryService <----- their calls to each other -> GameService
+StackStressGenerator -- LiteNetLib UDP -----------> SimulationWorker
+DirectoryService ------ session cache, auth rate limits, readiness --> Redis
 ```
+
+Both databases are on the disposable PostgreSQL server.
 
 Each full-stack bot completes the normal public lifecycle:
 
@@ -201,9 +205,10 @@ Each full-stack bot completes the normal public lifecycle:
 5. Optionally repeat authenticated session validation requests to isolate the
    Redis cache and PostgreSQL fallback cost.
 6. List characters and shards.
-7. Request a normal join ticket through GameService placement. Like the Unity
+7. Request a normal join ticket from DirectoryService, and play in the Shard Group that
+   its Shard list names. Like the Unity
    client, the request names the bot's protocol version and simulation
-   revision, so GameService refuses a bot whose worker runs other versions, as
+   revision, so the group refuses a bot whose worker runs other versions, as
    [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join) describes, and
    the bot refuses a placement whose worker runs another protocol version, with
    `protocol_version_mismatch`.
@@ -216,7 +221,7 @@ first bot joins, because players have accounts and characters before they play:
 steps 1 to 4 and the kit of
 [Kits](#kits) run for all bots first, with the same HTTP concurrency, and the
 ramp then measures only the way into the game, steps 6 to 9. This keeps the
-registration and login burst, whose BCrypt work kept GameService busy for
+registration and login burst, whose BCrypt work kept the service busy for
 seconds in `mixed-100`, out of the measured gameplay.
 
 All bots use production account authentication, placement, join tickets, UDP
@@ -228,13 +233,15 @@ The measured gameplay operations never call those routes.
 
 ### Game-service Mode
 
-All Shards of a game share one GameService, one PostgreSQL and one Redis. This
-mode loads those three as several full Shards would, without running a World.
+All Shards of a group share one GameService and its database, and all groups share
+DirectoryService with its database and Redis. This
+mode loads them as several full Shards would, without running a World.
 
 ```text
 StackStressGenerator
-  synthetic Shards, as SimulationWorkers --- service HTTP APIs ---> GameService ---> PostgreSQL
-  their players, as clients             ---- player HTTP APIs ---> GameService ---> Redis
+  synthetic Shards, as SimulationWorkers --- service HTTP APIs ---> GameService ---> its database
+  their players, as clients             ---- player HTTP APIs ---> GameService and DirectoryService
+  DirectoryService ---> its database and Redis
 
 SimulationWorker: not running
 UDP bots: none
@@ -268,11 +275,11 @@ GameService for each synthetic one, `stress-shard-1` and on, and uses the
 shared development worker secret. Unlike full-stack mode it raises no rate
 limit. The generator then:
 
-1. Writes the accounts and their login sessions into the database with SQL,
+1. Writes the accounts and their login sessions into the directory's database with SQL,
    with one password hash for all of them. A login costs a password hash, and
    [login bursts](#burst-scenarios) measure that. The guards of
    [Full-stack Database Safety](#full-stack-database-safety) apply, and this
-   write also refuses any database but `shooter_mmo_stack_stress_test` and one
+   write also refuses any database but `shooter_mmo_stack_stress_directory_test` and one
    that already holds an account.
 2. Registers every Shard, and starts its loops at its own offset, as workers
    that started at different times.
@@ -380,20 +387,24 @@ A crowd in one interest radius drives two overload paths of the worker:
 
 ## Full-stack Database Safety
 
-Full-stack mode is restricted to a disposable local database. The generator
+Full-stack mode is restricted to two disposable local databases,
+`shooter_mmo_stack_stress_test` of GameService and
+`shooter_mmo_stack_stress_directory_test` of DirectoryService. The generator
 refuses to start unless all of these checks pass:
 
-- GameService and PostgreSQL use loopback addresses.
-- The PostgreSQL database name contains `stress` or `test`.
-- `--confirm-disposable-database` exactly matches the connected database name.
-- GameService has initialized the schema.
-- The `accounts` table is empty before the run.
+- The services and PostgreSQL use loopback addresses.
+- Both PostgreSQL database names contain `stress` or `test`.
+- `--confirm-disposable-database` and `--confirm-disposable-directory-database` exactly
+  match the connected database names.
+- Each service has initialized its schema.
+- The `characters` table of the one and the `accounts` table of the other are empty before
+  the run.
 
 After the run, the account row count must equal the accounts the run
-registered, including the loot fixture account. GameService reads `.env` like in
-normal development, so its connection strings must come from its environment,
+registered, including the loot fixture account. The services read `.env` like in
+normal development, so their connection strings must come from their environment,
 as [What The Script Sets](#what-the-script-sets) does; this final check fails
-when GameService wrote to another database.
+when DirectoryService wrote to another database.
 
 Gameplay fixtures add another safety boundary. GameService refuses to start
 with `StackStressFixtures:Enabled` set to true unless:
@@ -431,7 +442,8 @@ The generator does not delete accounts or other durable rows. Recreate the
 disposable stack before every full-stack run. Never point this mode at a normal
 developer, staging, or production database. Prefer the `STACK_STRESS_POSTGRES`
 environment variable instead of `--postgres-connection-string`, so the password
-is not exposed through process arguments. Database credentials and session
+is not exposed through process arguments. The connection to the directory's database
+comes from `STACK_STRESS_DIRECTORY_POSTGRES` alone. Database credentials and session
 secrets are not written to the JSON report.
 
 `docker-compose.stack-stress.yml` provides PostgreSQL on `127.0.0.1:56432` and
@@ -442,14 +454,14 @@ below 49152, where the dynamic port range of Windows starts; when Windows
 reserves one anyway, `docker compose up` fails with a bind error, and both
 ports move together in the compose file and in `StressLoadPlan`.
 
-GameService caps its Npgsql pool at `Database:MaximumPoolSize`, 64 in the
-checked-in configuration. Do not raise it merely to make a stress tier pass.
-Without the cap, one GameService process can open as many connections as
+DirectoryService and GameService cap their Npgsql pools at `Database:MaximumPoolSize`, 64 in
+the checked-in configuration. Do not raise it merely to make a stress tier pass.
+Without the cap, one process can open as many connections as
 PostgreSQL allows and fail requests with `too many clients already`. The
-combined pool limits of all GameService processes plus worker, health,
+combined pool limits of all processes of both services plus worker, health,
 monitoring, and administrative clients must stay below PostgreSQL's
 non-reserved connection capacity, so pool saturation queues bounded work. The
-stress container allows 300 connections, enough for four processes. A
+stress container allows 300 connections, enough for four processes in all. A
 transient database connection failure returns `503 database_unavailable`.
 
 ## Run A Scenario
@@ -467,13 +479,14 @@ The script:
 1. Builds StackStressGenerator in Release and asks it for the scenario's plan
    with `StackStressGenerator plan`, which validates the scenario and the
    quality boundary file and returns every setting below.
-2. Refuses to start when another process uses a port the run needs: TCP 5500
-   and UDP 27025 in full-stack mode, only TCP 5500 in
+2. Refuses to start when another process uses a port the run needs: TCP 5500 for
+   DirectoryService, TCP 5520 for GameService
+   and UDP 27025 in full-stack mode, only the two TCP ports in
    [game-service mode](#game-service-mode), one TCP port more for each further
    [GameService process](#several-gameservice-processes), TCP 5099 and UDP 27016 in
    worker-only mode, and under a [network profile](#load-runs-under-a-network-profile) the
    proxy's UDP 27035 or 27026, so it never meets a stack it did not start.
-3. Builds SimulationWorker, GameService in full-stack mode, and the network
+3. Builds SimulationWorker, both services in full-stack mode, and the network
    impairment proxy under a network profile, in Release.
    Then it samples for ten seconds what every other program uses of the
    processors, prints the sum and the three largest, and keeps them in
@@ -490,18 +503,18 @@ The script:
 4. In full-stack mode, recreates the disposable stack with
    `docker compose -f docker-compose.stack-stress.yml down` and
    `up -d --wait`. Under a network profile it starts the proxy next and waits
-   until it listens. In full-stack mode it starts GameService and waits for
-   `/health/ready`, then the other GameService processes when the run has
+   until it listens. In full-stack mode it starts DirectoryService and then GameService, and
+   waits for `/health/ready` of each, then the other GameService processes when the run has
    several, then starts the worker and waits until it listens on UDP
    and its Shard is online.
-   In game-service mode it starts GameService alone.
+   In game-service mode it starts DirectoryService and GameService and no worker.
    In worker-only mode it starts the generator first, because the generator is
-   the worker's authority, and then the worker; no container and no
-   GameService run.
+   the worker's authority, and then the worker; no container, DirectoryService or
+   GameService runs.
 5. Runs the generator and shows its output, judges the run, and writes the
    verdict.
 6. Always stops what it started, also when the run fails or the script is
-   interrupted with `Ctrl+C`: the generator, the worker, and GameService with
+   interrupted with `Ctrl+C`: the generator, the worker, GameService, and DirectoryService with
    `Ctrl+C`, so the worker saves its characters, releases their sessions, and
    goes offline as on a normal shutdown, then the proxy, so the worker's last
    packets still pass and the proxy writes its counts, then keeps the logs of
@@ -540,9 +553,9 @@ therefore turns `Ctrl+C` handling on for itself before it starts a process, in
 It starts the apphost executables, such as `Mmorpg.SimulationWorker.exe`, so
 the id of each process it starts is the id of the service itself. In
 full-stack mode it hands the generator those ids with
-`--game-service-process-id` and `--worker-process-id`, so a run measures its
-own GameService and worker also next to a running local stack, whose
-GameService and worker run under the same names. A process the generator
+`--directory-service-process-id`, `--game-service-process-id` and `--worker-process-id`, so
+a run measures its own services also next to a running local stack, whose
+processes run under the same names. A process the generator
 cannot measure by its id makes the run fail as could not run. In worker-only
 mode the generator starts before the worker and gets no id, so it picks the
 worker as `--worker-process-id` in the [Command Reference](#command-reference)
@@ -577,7 +590,7 @@ ignores:
 | `generator-report.json` | The generator's full JSON report, with the folded worker numbers and the verdict |
 | `summary.json` | The small summary described in [Baselines](#baselines) |
 | `worker-performance.jsonl` | The worker's performance file, one JSON object per metrics interval |
-| `generator.log`, `game-service.log`, `simulation-worker.log` | The output of each process, with `.err.log` files for standard error |
+| `generator.log`, `directory-service.log`, `game-service.log`, `simulation-worker.log` | The output of each process, with `.err.log` files for standard error |
 | `network-proxy.json`, `network-proxy.log` | Under a network profile: the proxy's counts, which it writes when it stops, and its output with a progress line every 10 seconds |
 | `postgres.log`, `redis.log` | The logs of the PostgreSQL and Redis containers, kept before the containers are removed; `postgres.log` holds both statements of every deadlock and every lock wait longer than the deadlock timeout of one second, because the compose file starts PostgreSQL with `log_lock_waits=on` |
 | `build-*.log`, `docker-compose-*.log` | The build and container output |
@@ -601,15 +614,16 @@ with every baseline.
 A game-service or full-stack scenario can run against several GameService
 processes on one database, and one of them can go away in the middle of it. That
 is how the promise of [Several GameService
-Processes](SERVICE_FEATURES.md#several-gameservice-processes) is tested under
+Processes](SERVICE_FEATURES.md#several-processes-of-a-service) is tested under
 load:
 
 ```powershell
 ./tools/Test-Load.ps1 -Scenario shards-5x2000 -GameServices 2 -StopGameService kill -DurationSeconds 90
 ```
 
-- Process `n` listens on port 5500 + n - 1. All have the same settings and
-  database. The first starts alone and migrates, then the others start.
+- Process `n` listens on port 5520 + n - 1. All have the same settings and
+  database. The first starts alone and migrates, then the others start. There is one
+  DirectoryService, which knows every address.
 - The worker, or each synthetic Shard, knows every address and picks a process
   for each call with the same code as in production. The players' own calls are
   spread as the proxy spreads them, and like the proxy the generator sends only a
@@ -758,7 +772,7 @@ The properties of a `game-service` scenario are in
 | `shardId`, `worldId` | The Shard the worker registers and its World |
 | `generator` | Generator options without their dashes and their integer values: `bots` and `duration-seconds` are required, and `ramp-step`, `ramp-interval-seconds`, `http-concurrency`, `session-validation-requests-per-bot`, the operation intervals and timeouts, `report-interval-seconds`, `seed`, and the other shape options of the [Command Reference](#command-reference) are allowed |
 | `workerSettings` | Extra worker environment variables, such as `SimulationWorker__ItemInteraction__DurableCorpseRefreshSeconds` |
-| `gameServiceSettings` | Extra GameService environment variables, full-stack only |
+| `directoryServiceSettings`, `gameServiceSettings` | Extra environment variables of that service, full-stack only |
 | `playing` | The roles, home grounds, and churn of the `playing` workload, which needs it, as [Playing Scenarios](#playing-scenarios) describes |
 | `worldVariant` | Extra Mob areas and node groups of a [World Variant](#world-variant), full-stack only |
 | `network` | The [network profile](#load-runs-under-a-network-profile) the bots' traffic goes through, `none` by default; `-Network` overrides it |
@@ -815,7 +829,7 @@ traders stay there, and fighters and gatherers walk there to sell.
 ### Burst Scenarios
 
 A burst measures what many players who log in or out at the same moment do to
-GameService, without the World: the generator option `login-burst-accounts`
+DirectoryService, without the World: the generator option `login-burst-accounts`
 or `logout-burst-accounts` names how many accounts take part,
 `burst-at-seconds` when in the steady interval the burst starts, 10 by
 default, and `burst-deadline-seconds` how long every account has to end logged
@@ -830,14 +844,14 @@ interval. A run has at most one burst, and only in full-stack mode.
    login burst logs every account in again, so each login replaces a session
    and stores its revocation tombstone in Redis; a logout burst logs every
    account out, each with its own tombstone.
-3. A login that GameService refuses with `auth_busy`, because its
+3. A login that DirectoryService refuses with `auth_busy`, because its
    [password hashing lane](SERVICE_FEATURES.md#password-hashing-lane) is
    full, waits for its `Retry-After` and is sent again, as every registration
    and login of the generator does; a refusal is counted and expected, never a
    failure. The time of an account runs from the burst's start to its success,
    so it holds its waits.
 4. When the run ends, every burst account that still holds a session logs out,
-   and the account count of the disposable database includes the burst's
+   and the account count of the directory's database includes the burst's
    accounts.
 
 The bots of the scenario play meanwhile, so the worker's registry heartbeats
@@ -1015,27 +1029,31 @@ masked. The local secrets and the connection string are the test values that
 - Worker-only: the generator's in-memory authority on `http://127.0.0.1:5099`
   as the worker's GameService, a random worker secret that only this run knows,
   and as many worker connections as bots, at least 100.
-- Full-stack: GameService in the Development environment on
-  `http://127.0.0.1:5500` with the disposable PostgreSQL and Redis,
-  `Database:RunMigrationsOnStartup`, the shared worker secret, no development
-  bots, an authentication limit of 1,000 requests per minute, or per second
+- Full-stack: DirectoryService in the Development environment on
+  `http://127.0.0.1:5500` with its disposable database and Redis,
+  `Database:RunMigrationsOnStartup`, `group-1` as its only Shard Group with a secret of the
+  load stack, an authentication limit of 1,000 requests per minute, or per second
   with a [login burst](#burst-scenarios), instead of the normal five, and a
   public limit of 100,000 requests per minute instead of 300, because every
-  bot reads the Shard list from the same address. Every
+  bot reads the Shard list from the same address.
+- Full-stack: GameService in the Development environment on
+  `http://127.0.0.1:5520` as that group, with its own disposable database,
+  `Database:RunMigrationsOnStartup`, the shared worker secret, and no development
+  bots. Every
   full-stack run, the lifecycle workload too, uses the Development environment,
-  because GameService accepts the published passwords of
+  because the services accept the published passwords of
   `docker-compose.stack-stress.yml`, a Redis without a password, and the shared
-  worker secret only there, as
+  secrets only there, as
   [Hosts, Secrets, And Passwords Outside Development](SERVICE_FEATURES.md#hosts-secrets-and-passwords-outside-development)
   describes. The account limits count per account, so they need no setting for
   a run. Gameplay workloads add `StackStressFixtures:Enabled` and the fixture
   secret to GameService, and the scenarios with a shared corpse set a
   one-second durable corpse reconciliation, so the stress corpse becomes
-  visible quickly. GameService counts registration and login against two
+  visible quickly. DirectoryService counts registration and login against two
   separate limits per client address, `register` and `login`, both with the
   `RateLimiting:Authentication` permit limit, so a run may register 1,000 bots
   and log in 1,000 bots in a minute. The generator provisions inside the limit
-  instead of raising it further: when GameService answers 429, it waits the
+  instead of raising it further: when a service answers 429, it waits the
   answer's `Retry-After`, five seconds without one and at most 60, and sends
   again, up to ten times, and the report counts every wait as the operation's
   `rateLimitWaits`. Every registration and login of the generator waits out a
@@ -1045,11 +1063,12 @@ masked. The local secrets and the connection string are the test values that
   `busyWaits`; a refusal after the last wait is a failure with the code
   `auth_busy`. The playing workload provisions at most eight accounts at
   once, whatever `http-concurrency` says: registration and login hash the
-  password, which GameService's
+  password, which DirectoryService's
   [password hashing lane](SERVICE_FEATURES.md#password-hashing-lane) runs for
   at most half the logical processors at a time, eight on the reference
   machine, so more at once would only wait in its queue. The generator
-  gets the connection string in `STACK_STRESS_POSTGRES` and the fixture secret
+  gets the connection strings in `STACK_STRESS_POSTGRES` and
+  `STACK_STRESS_DIRECTORY_POSTGRES` and the fixture secret
   in `STACK_STRESS_FIXTURE_SECRET`, never as arguments. For the [Soak](#soak)
   numbers it gets `--redis-endpoint` with the disposable Redis, and
   `--database-pool-size`, `--worker-heartbeat-timeout-seconds`,
@@ -1562,7 +1581,7 @@ beside it belong to the [client tasks](BENCHMARK.md#client-tasks), which
 The A/B method measures what the Redis account-session cache saves. It runs
 the same full-stack `lifecycle` profile twice with many session validations
 per bot, so session validation dominates: `session-cache-off` sets
-`RedisAcceleration__SessionCacheEnabled` to `false` for GameService, and
+`RedisAcceleration__SessionCacheEnabled` to `false` for DirectoryService, and
 `session-cache-on` keeps the default, the cache on. Every run recreates the
 disposable stack and both keep the distributed Redis authentication rate limit:
 
@@ -1665,7 +1684,8 @@ the visits of one remote player instead of keeping one entry per visit.
 ### Storage Growth
 
 At both ends of the steady interval the generator counts every user table of
-the disposable database with an exact `count(*)` and takes its total size with
+the two disposable databases, those of DirectoryService as `directory.<table>`, with an
+exact `count(*)` and takes its total size with
 `pg_total_relation_size`, which holds the table, its indexes, and its TOAST
 data; the database of a run holds at most a few hundred thousand rows per
 table, so the count stays cheap, and the report says how many milliseconds it
@@ -1676,7 +1696,7 @@ player hour, sorted by bytes per hour, and the summary carries the top ten.
 
 Read the list from the top: a table that grows by bytes per player hour grows
 with play and needs a [retention](GAME_SERVICE_MODULES.md#retention) task; a
-table whose growth stays near zero at a steady population, such as `accounts`
+table whose growth stays near zero at a steady population, such as `directory.accounts`
 or `characters`, grows only with new players. Rows per player hour show which
 operation writes it, and bytes per row show whether the payloads or the indexes
 dominate. A player hour is one bot playing for an hour; the players are the
@@ -1685,7 +1705,8 @@ bots joined when the steady interval began.
 GameService keeps its history 14 days, which no run lasts, so both soak
 scenarios give it retention windows of four minutes and a pass every 15
 seconds, `Retention__ItemHistory`, `Retention__SessionHistory`, and
-`Retention__IntervalSeconds` in their `gameServiceSettings`. Once the window and
+`Retention__IntervalSeconds` in their `gameServiceSettings`, and the last two in their
+`directoryServiceSettings`. Once the window and
 two passes went by in the steady interval, every row written before it is due,
 and the generator counts `item_operations` and `item_operation_changes` again:
 the retention sample. The counts leave out the operations of deaths with their
@@ -1711,14 +1732,14 @@ judges neither rule.
 
 ### Memory And GC Trend
 
-For the worker, GameService, and the generator, `soak.memory` holds the
+For the worker, both services, and the generator, `soak.memory` holds the
 least-squares slope of the working set over the steady interval in MiB per
 hour and the average of each fifth of the interval. For the worker it adds,
 from its own performance file, the slope and fifths of its managed heap, its
 generation 2 collections per hour, and its allocation per second, and for the
 generator its own managed heap. The rule `process_memory_growth` of the
 [Quality Boundary](#quality-boundary) judges the last fifth against the second:
-the working set of the worker and GameService, which is what a host pays for,
+the working set of the worker and the services, which is what a host pays for,
 and the managed heap of the generator. The generator runs with the server
 garbage collector, whose working set follows the collector's decisions to
 commit and release memory even while the heap stays flat: a 600 s run of
@@ -1897,9 +1918,9 @@ Full-stack reports additionally contain:
 - Per-gameplay-operation request, success, expected-conflict,
   unexpected-rejection, timeout, incomplete-request, stable result-code, and
   latency summaries.
-- GameService process CPU, memory, and thread summaries of the process that
-  `--game-service-process-id` in the [Command Reference](#command-reference)
-  selects, or of the sum of several.
+- Process CPU, memory, and thread summaries of DirectoryService and GameService, of the
+  processes that `--directory-service-process-id` and `--game-service-process-id` in the
+  [Command Reference](#command-reference) select, or of the sum of several GameServices.
 - PostgreSQL connection, active wait, idle-in-transaction, transaction, row,
   temporary-file, I/O timing, and deadlock statistics.
 - Maximum active and expired unreleased simulation sessions, minimum observed
@@ -1947,7 +1968,7 @@ process CPU beside it also holds the transport's own threads, which send what
 the loop queued. The same values are published as metrics of
 the `Mmorpg.SimulationWorker.Performance` and `Mmorpg.SimulationWorker.Realtime`
 meters, listed in [Monitoring](MONITORING.md#simulationworker). Set
-`Telemetry__OtlpEndpoint` for GameService and SimulationWorker and start the
+`Telemetry__OtlpEndpoint` for DirectoryService, GameService and SimulationWorker and start the
 [monitoring stack](MONITORING.md) to watch a run live in Grafana; the
 generator's own report remains the measurement of record.
 
@@ -2096,20 +2117,20 @@ worker-only mode, passes and says so. A
 | `gameplay_operation_p95_ms` | p95 <= 1,000 ms for every operation kind of the workload | An item or corpse action must answer within a second |
 | `bot_failures` | 0 | Every bot joins and leaves cleanly and every account logs out; a disconnect, protocol error, timeout, or admission failure counts |
 | `gameplay_unexpected_failures` | 0 | No unexpected item or corpse rejection, timeout, incomplete operation, or failed inventory refresh; expected revision conflicts stay visible in the report |
-| `http_unexpected_failures` | 0 | No failed GameService request |
+| `http_unexpected_failures` | 0 | No failed request to DirectoryService or GameService |
 | `quota_rejections` | 0 over the run | Normal input must never hit a UDP quota |
 | `snapshot_drops` | 0 over the run | Overload must degrade through deferred remote updates, never through dropped frames |
 | `owner_snapshot_gaps` | 0 | A player's own state stays at the full rate |
 | `expired_unreleased_sessions` | 0 | Worker registration and session leases remain valid |
 | `deadlocks` | 0 | PostgreSQL contention stays bounded |
 | `item_invariant_violations` | 0 fixture quantities that differ and 0 violations of the [economy audit](GAME_SERVICE_MODULES.md#economy-audit), whose every check must run; the note names the violated checks | A duplicated, lost, or invalid item, gold that does not match its ledger, or an operation left pending is a broken economy, whatever the load |
-| `process_memory_growth` | Last fifth's average at most 20 MiB above the second fifth's, of the working set for the worker and GameService and of the managed heap for the generator, whose server GC working set moves on a flat heap, as [Memory And GC Trend](#memory-and-gc-trend) explains, when the planned steady interval lasts ten minutes or more; not applicable otherwise. The plan decides, so a measured interval that ends a little early cannot take the rule away from `soak-10min` | A leak grows the working set steadily after the warm-up, which the first fifth holds. The limit is set from the `soak-10min` rehearsal, as [Memory Limit](#memory-limit) explains, and errs on the side of catching a leak |
+| `process_memory_growth` | Last fifth's average at most 20 MiB above the second fifth's, of the working set for the worker, DirectoryService and GameService and of the managed heap for the generator, whose server GC working set moves on a flat heap, as [Memory And GC Trend](#memory-and-gc-trend) explains, when the planned steady interval lasts ten minutes or more; not applicable otherwise. The plan decides, so a measured interval that ends a little early cannot take the rule away from `soak-10min` | A leak grows the working set steadily after the warm-up, which the first fifth holds. The limit is set from the `soak-10min` rehearsal, as [Memory Limit](#memory-limit) explains, and errs on the side of catching a leak |
 | `retained_table_growth` | `item_operations` and `item_operation_changes`, without the operations of deaths, which stay until their corpse is gone, grow at most 25 percent from the retention sample to the end of the steady interval, the worse table judged, when GameService's retention window and two passes leave two minutes of the planned steady interval; not applicable otherwise | While retention keeps up, the tables hold one window of operations and stay level, apart from how play varies; without it they grow with every operation, by more than half over the rest of `soak-10min` |
 | `retention_lag` | At most 60 s in every drift check of the steady interval, for the same runs | An operation becomes due at most one pass interval, 15 s in the soaks, before the next pass deletes it; a lag beyond a minute means the passes do not drain what is due |
 | `service_log_errors` | 0 error and critical lines outside the allow list | An error line is something an operator must look at; the allow list in the boundary file names every class that is expected in every run, with its reason, and holds none; its entries for a GameService outage hold only inside one |
 | `worker_heartbeat_failures` | 0 warning lines of a failed worker registry heartbeat over the run, counted once the services stopped; inside a [GameService outage](#gameservice-outage-scenario) the lines its allowance names are left out | A failed heartbeat means that GameService did not answer the worker, which then refuses durable actions until it answers again and stops itself after its outage tolerance |
 | `auth_service_timeouts` | 0 warning, error, or critical lines of the worker log that name `auth_service_timeout` over the run; inside a GameService outage the lines its allowance names are left out | A call of the worker that GameService did not answer within the worker's timeout refuses a join or loses a heartbeat |
-| `burst_incomplete_accounts` | 0 accounts of a [burst](#burst-scenarios) that did not end logged in or out within its deadline, after waiting out every `auth_busy`; not applicable without a burst | A busy GameService may make a player wait and try again, never fail |
+| `burst_incomplete_accounts` | 0 accounts of a [burst](#burst-scenarios) that did not end logged in or out within its deadline, after waiting out every `auth_busy`; not applicable without a burst | A busy DirectoryService may make a player wait and try again, never fail |
 | `worker_loop_failures` | 0 failed steps of the worker's realtime loop and failures that it isolated to one player or peer, from `loopStepFailures` and `loopIsolatedFailures` of the worker intervals of the run | A failure that the loop survives still ends a player's session or loses a step of the World |
 | `outage_notice_mismatches` | 0 bots joined across a [GameService outage](#gameservice-outage-scenario) without exactly one notice of each kind; not applicable without an outage | Clients must receive both state changes to clear action errors on recovery |
 | `outage_kill_corpses_missing` | 0 kills while saving was paused whose corpse the killer did not see within 10 s; not applicable without an outage | Fighting goes on during an outage, corpses included |
@@ -2879,7 +2900,7 @@ What the profiles show:
 
 ## One And Two GameService Processes
 
-What [several GameService processes](SERVICE_FEATURES.md#several-gameservice-processes)
+What [several GameService processes](SERVICE_FEATURES.md#several-processes-of-a-service)
 change under load, measured on 2026-12-23 with
 [Several GameService Processes](#several-gameservice-processes) on the
 development computer (Core Ultra 7 270K Plus, 24 logical processors). Everything
@@ -3421,9 +3442,12 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--mode` | `worker-only` | `worker-only`, `full-stack`, or `game-service` |
 | `--workload` | `lifecycle` | `lifecycle`, `chat`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`. Only `lifecycle` and `chat` support `worker-only`. `shards` goes with `game-service` and with no other mode |
 | `--authority-url` | `http://127.0.0.1:5099` | Loopback URL of the worker-only in-memory authority |
-| `--game-service-url` | `http://127.0.0.1:5000` | Loopback URL of the full-stack GameService, or of each of several processes on one database, separated by `;` |
+| `--directory-service-url` | `http://127.0.0.1:5000` | Loopback URL of the full-stack DirectoryService |
+| `--game-service-url` | `http://127.0.0.1:5020` | Loopback URL of the full-stack GameService, or of each of several processes on one database, separated by `;` |
 | `--postgres-connection-string` | `STACK_STRESS_POSTGRES` | Full-stack metrics and safety connection; prefer the variable |
-| `--confirm-disposable-database` | none | The exact disposable database name, required in every mode with a database |
+| `--confirm-disposable-database` | none | The exact name of GameService's disposable database, required in every mode with a database |
+| `--confirm-disposable-directory-database` | none | The same for DirectoryService's database, whose connection string always comes from `STACK_STRESS_DIRECTORY_POSTGRES` |
+| `--directory-service-process-id` | none | Full-stack: the id of the `Mmorpg.DirectoryService` process to measure; the run fails when no process with that name runs under the id. Without it, the generator measures the one it finds by name |
 | `--run-id` | random | 1 to 12 ASCII letters or digits in the names of the full-stack accounts and characters |
 | `--http-timeout-seconds` | `30` | Full-stack HTTP timeout |
 | `--http-concurrency` | `32` | Concurrent full-stack account lifecycles, 1 to 512 |

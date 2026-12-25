@@ -96,6 +96,7 @@ public sealed class StressProcessSampler : IDisposable
     }
 
     public const string GameServiceProcessName = "Mmorpg.GameService";
+    public const string DirectoryServiceProcessName = "Mmorpg.DirectoryService";
     public const string WorkerProcessName = "Mmorpg.SimulationWorker";
 
     public static StressProcessSampler? TryAttach(DateTime workerStartedAt)
@@ -108,6 +109,15 @@ public sealed class StressProcessSampler : IDisposable
     public static StressProcessSampler AttachById(int processId, string expectedName)
     {
         return new StressProcessSampler(OpenById(processId, expectedName), false, Label(expectedName));
+    }
+
+    // DirectoryService of the run, by its id when the run was given one.
+    public static StressProcessSampler? AttachDirectoryService(StressGeneratorOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.DirectoryServiceProcessId is { } processId
+            ? AttachById(processId, DirectoryServiceProcessName)
+            : TryAttach(DirectoryServiceProcessName);
     }
 
     // The same for several processes, which are measured as one.
@@ -234,6 +244,7 @@ public sealed class StressProcessSampler : IDisposable
         {
             WorkerProcessName => "worker",
             GameServiceProcessName => "gameService",
+            DirectoryServiceProcessName => "directoryService",
             _ => processName
         };
     }

@@ -75,7 +75,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             var info = ClientBuildFile.DefaultBuild(ClientBuildKind.Development);
             Assert.That(info.Environment.Name, Is.EqualTo(ClientEnvironment.LocalName));
-            Assert.That(info.Environment.GameServiceBaseUrl, Is.EqualTo(expected.GameServiceBaseUrl));
+            Assert.That(info.Environment.DirectoryServiceBaseUrl, Is.EqualTo(expected.DirectoryServiceBaseUrl));
             Assert.That(info.Stamp.Kind, Is.EqualTo(ClientBuildKind.Development));
             Assert.That(ClientBuildInfo.TryParse(info.ToJson(), out _, out var error), Is.True, error);
         }

@@ -30,7 +30,7 @@ public sealed class FullStackStressClientTests
             BaseAddress = new Uri("http://127.0.0.1:5000")
         };
         var metrics = new FullStackStressMetrics(1337);
-        var client = new FullStackStressClient(httpClient, metrics);
+        var client = new FullStackStressClient(httpClient, httpClient, metrics);
 
         var response = await client.RegisterAsync(
             "stress@example.test",
@@ -82,7 +82,7 @@ public sealed class FullStackStressClientTests
             BaseAddress = new Uri("http://127.0.0.1:5000")
         };
         var metrics = new FullStackStressMetrics(1337);
-        var client = new FullStackStressClient(httpClient, metrics);
+        var client = new FullStackStressClient(httpClient, httpClient, metrics);
 
         var response = await client.LoginAsync(
             "stress_run_1",
@@ -99,7 +99,7 @@ public sealed class FullStackStressClientTests
         Assert.Equal(2, operation.RateLimitWaits);
     }
 
-    // A login refused by GameService's password hashing lane waits its Retry-After and sends
+    // A login refused by DirectoryService's password hashing lane waits its Retry-After and sends
     // again; the refusal is counted as a wait, never as a failure.
     [Fact]
     public async Task ALoginWaitsOutAuthBusyAndCountsTheWait()
@@ -130,7 +130,7 @@ public sealed class FullStackStressClientTests
         });
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5000") };
         var metrics = new FullStackStressMetrics(1337);
-        var client = new FullStackStressClient(httpClient, metrics);
+        var client = new FullStackStressClient(httpClient, httpClient, metrics);
         var waited = 0;
 
         var response = await client.LoginAsync(
@@ -165,7 +165,7 @@ public sealed class FullStackStressClientTests
         });
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5000") };
         var metrics = new FullStackStressMetrics(1337);
-        var client = new FullStackStressClient(httpClient, metrics);
+        var client = new FullStackStressClient(httpClient, httpClient, metrics);
 
         var exception = await Assert.ThrowsAsync<FullStackApiException>(() =>
             client.LoginAsync("stress_run_1", "TestPassword123!", CancellationToken.None));
@@ -185,6 +185,70 @@ public sealed class FullStackStressClientTests
         Assert.Equal(TimeSpan.FromSeconds(30), FullStackStressClient.BusyWait(TimeSpan.FromSeconds(90)));
     }
 
+    // The account, the characters, the Shards and the join are the directory's; the content and what
+    // a character has are the group's. A run is ready only when both are.
+    [Fact]
+    public async Task EveryCallGoesToTheServiceThatHasIt()
+    {
+        var calls = new List<string>();
+        using var directoryHandler = Recording("directory");
+        using var groupHandler = Recording("group");
+        using var directory = new HttpClient(directoryHandler) { BaseAddress = new Uri("http://127.0.0.1:5000") };
+        using var group = new HttpClient(groupHandler) { BaseAddress = new Uri("http://127.0.0.1:5020") };
+        var client = new FullStackStressClient(directory, group, new FullStackStressMetrics(1337));
+        var token = CancellationToken.None;
+        var character = Guid.NewGuid();
+
+        await client.CheckReadyAsync(token);
+        await Send(() => client.RegisterAsync("stress@example.test", "stress_run_1", "TestPassword123!", token));
+        await Send(() => client.LoginAsync("stress_run_1", "TestPassword123!", token));
+        await Send(() => client.CreateCharacterAsync("session", "Stack 1", token));
+        await Send(() => client.ListCharactersAsync("session", token));
+        await Send(() => client.ListShardsAsync(token));
+        await Send(() => client.JoinShardAsync("session", "local-shard-1", "world", "collision", character, token));
+        await Send(() => client.GetInventoryAsync("session", character, token));
+        await Send(() => client.SeedKitAsync("session", character, "fighter", "run1", "a fixture secret", token));
+        await Send(() => client.LogoutAsync("session", token));
+
+        Assert.Equal(
+            [
+                "directory /health/ready",
+                "group /health/ready",
+                "directory /api/accounts/register",
+                "directory /api/accounts/login",
+                "directory /api/characters",
+                "directory /api/characters",
+                "directory /api/shards",
+                "group /api/content",
+                "directory /api/shards/local-shard-1/join",
+                $"group /api/characters/{character}/item-state",
+                $"group /api/development/stack-stress/characters/{character}/kit",
+                "directory /api/accounts/logout"
+            ],
+            calls);
+
+        StubHttpMessageHandler Recording(string service) => new(request =>
+        {
+            calls.Add($"{service} {request.RequestUri!.AbsolutePath}");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { contentRevision = "current" })
+            });
+        });
+
+        // Only the way of the call matters here, not that the client can read the empty answer.
+        static async Task Send(Func<Task> call)
+        {
+            try
+            {
+                await call();
+            }
+            catch (FullStackApiException)
+            {
+            }
+        }
+    }
+
     [Fact]
     public async Task RateLimitProblemPreservesStableFailureCode()
     {
@@ -202,7 +266,7 @@ public sealed class FullStackStressClientTests
             BaseAddress = new Uri("http://127.0.0.1:5000")
         };
         var metrics = new FullStackStressMetrics(1337);
-        var client = new FullStackStressClient(httpClient, metrics);
+        var client = new FullStackStressClient(httpClient, httpClient, metrics);
 
         var exception = await Assert.ThrowsAsync<FullStackApiException>(() =>
             client.LoginAsync(
@@ -233,7 +297,7 @@ public sealed class FullStackStressClientTests
             BaseAddress = new Uri("http://127.0.0.1:5000")
         };
         var metrics = new FullStackStressMetrics(1337);
-        var client = new FullStackStressClient(httpClient, metrics);
+        var client = new FullStackStressClient(httpClient, httpClient, metrics);
 
         await client.ValidateSessionAsync("session-token", CancellationToken.None);
 
@@ -269,6 +333,7 @@ public sealed class FullStackStressClientTests
             BaseAddress = new Uri("http://127.0.0.1:5000")
         };
         var client = new FullStackStressClient(
+            httpClient,
             httpClient,
             new FullStackStressMetrics(1337));
 
@@ -316,7 +381,7 @@ public sealed class FullStackStressClientTests
             };
         });
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5000") };
-        var client = new FullStackStressClient(httpClient, new FullStackStressMetrics(1337));
+        var client = new FullStackStressClient(httpClient, httpClient, new FullStackStressMetrics(1337));
         var characterId = Guid.NewGuid();
 
         await Assert.ThrowsAnyAsync<Exception>(() => client.JoinShardAsync(

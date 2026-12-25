@@ -5,7 +5,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 namespace Mmorpg.Client.Core
 {
     // The configuration that every build shares. Where the client connects is not part of it:
-    // the environment owns the GameService address, as ClientBuildInfo describes.
+    // the environment owns the DirectoryService address, as ClientBuildInfo describes.
     [CreateAssetMenu(fileName = "ClientConfig", menuName = "MMORPG/Client Config")]
     public sealed class ClientConfig : ScriptableObject
     {

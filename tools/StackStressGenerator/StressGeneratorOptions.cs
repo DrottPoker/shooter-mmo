@@ -85,6 +85,15 @@ public sealed record StressGeneratorOptions(
     // Integrated runs without server process IDs have a remote server.
     internal string? LiveDirectory { get; init; }
 
+    // DirectoryService, which every player logs in at. Worker-only has none.
+    public Uri DirectoryServiceUrl { get; init; } = new(DefaultDirectoryServiceUrl);
+
+    public string? DirectoryPostgresConnectionString { get; init; }
+
+    public string? ConfirmedDisposableDirectoryDatabase { get; init; }
+
+    public int? DirectoryServiceProcessId { get; init; }
+
     // Every GameService process of the run; AuthorityUrl is the first. Worker-only: the authority.
     public IReadOnlyList<Uri> GameServiceAddresses { get; init; } = [AuthorityUrl];
 
@@ -168,7 +177,9 @@ public sealed record StressGeneratorOptions(
     public static string DefaultItemCatalogPath =>
         Path.Combine(AppContext.BaseDirectory, "WorldData", "Items", "core.item-catalog.json");
 
+    public const string DefaultDirectoryServiceUrl = "http://127.0.0.1:5000";
     public const string PostgresConnectionEnvironmentVariable = "STACK_STRESS_POSTGRES";
+    public const string DirectoryPostgresConnectionEnvironmentVariable = "STACK_STRESS_DIRECTORY_POSTGRES";
     public const string FixtureSecretEnvironmentVariable = "STACK_STRESS_FIXTURE_SECRET";
 
     // The game-service mode's worker secret, by the name that GameService and the worker read.
@@ -236,16 +247,18 @@ public sealed record StressGeneratorOptions(
             : "game-service-url";
         var addresses = mode == StressRunMode.WorkerOnly
             ? [ParseHttpUri(Get(values, authorityKey, "http://127.0.0.1:5099"), authorityKey)]
-            : ParseGameServiceAddresses(Get(values, authorityKey, "http://127.0.0.1:5000"), authorityKey);
-        if (addresses.Any(address => !address.IsLoopback))
-        {
-            throw new StressGeneratorOptionException(
-                $"--{authorityKey} must use a loopback address so stress traffic is not sent to a remote environment.");
-        }
+            : ParseGameServiceAddresses(Get(values, authorityKey, "http://127.0.0.1:5020"), authorityKey);
+        RequireLoopback(addresses, authorityKey);
+        var directoryServiceUrl = ParseHttpUri(
+            Get(values, "directory-service-url", DefaultDirectoryServiceUrl),
+            "directory-service-url");
+        RequireLoopback([directoryServiceUrl], "directory-service-url");
 
         string? workerSecret = null;
         string? postgresConnectionString = null;
         string? confirmedDisposableDatabase = null;
+        string? directoryPostgresConnectionString = null;
+        string? confirmedDisposableDirectoryDatabase = null;
         string? fixtureSecret = null;
         var workerSecretGenerated = false;
         if (mode == StressRunMode.WorkerOnly)
@@ -274,6 +287,20 @@ public sealed record StressGeneratorOptions(
             {
                 throw new StressGeneratorOptionException(
                     $"{modeName} mode requires --confirm-disposable-database with the exact stress database name.");
+            }
+
+            directoryPostgresConnectionString = environment(DirectoryPostgresConnectionEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(directoryPostgresConnectionString))
+            {
+                throw new StressGeneratorOptionException(
+                    $"{modeName} mode requires {DirectoryPostgresConnectionEnvironmentVariable}, the database of DirectoryService.");
+            }
+
+            confirmedDisposableDirectoryDatabase = GetOptional(values, "confirm-disposable-directory-database");
+            if (string.IsNullOrWhiteSpace(confirmedDisposableDirectoryDatabase))
+            {
+                throw new StressGeneratorOptionException(
+                    $"{modeName} mode requires --confirm-disposable-directory-database with the exact name of DirectoryService's stress database.");
             }
 
             if (workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat))
@@ -331,10 +358,12 @@ public sealed record StressGeneratorOptions(
         var outage = ParseOutage(values, mode, playing, steadySeconds, workingDirectory);
         var outputPath = Path.GetFullPath(output, workingDirectory);
         var gameServiceStop = ParseGameServiceStop(values, addresses.Count, outage, steadySeconds, outputPath);
-        if (mode == StressRunMode.WorkerOnly && values.ContainsKey("game-service-process-id"))
+        foreach (var key in new[] { "game-service-process-id", "directory-service-process-id" })
         {
-            throw new StressGeneratorOptionException(
-                "--game-service-process-id requires --mode full-stack.");
+            if (mode == StressRunMode.WorkerOnly && values.ContainsKey(key))
+            {
+                throw new StressGeneratorOptionException($"--{key} requires --mode full-stack.");
+            }
         }
 
         return new StressGeneratorOptions(
@@ -388,6 +417,12 @@ public sealed record StressGeneratorOptions(
             ParseInt(values, "seed", 1337, int.MinValue, int.MaxValue),
             outputPath)
         {
+            DirectoryServiceUrl = directoryServiceUrl,
+            DirectoryPostgresConnectionString = directoryPostgresConnectionString?.Trim(),
+            ConfirmedDisposableDirectoryDatabase = confirmedDisposableDirectoryDatabase?.Trim(),
+            DirectoryServiceProcessId = values.ContainsKey("directory-service-process-id")
+                ? ParseInt(values, "directory-service-process-id", 0, 1, int.MaxValue)
+                : null,
             GameServiceAddresses = addresses,
             QualityBoundaryPath = OptionalPath(values, "quality-boundary", workingDirectory),
             WorkerPerformanceFilePath = OptionalPath(values, "worker-performance-file", workingDirectory),
@@ -610,18 +645,21 @@ public sealed record StressGeneratorOptions(
         StackStressGenerator
 
         Drives headless LiteNetLib bots through worker-only or full-stack account,
-        placement, session, join, movement, item, loot, and leave flows, or GameService alone
-        with the calls of several full Shards.
+        placement, session, join, movement, item, loot, and leave flows, or DirectoryService and
+        GameService alone with the calls of several full Shards.
 
         Options:
           --mode <worker-only|full-stack|game-service> Run mode. Default: worker-only
           --workload <profile>              lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, playing, or, with
                                             game-service only, shards. Default: lifecycle
           --authority-url <url>             Loopback authority URL. Default: http://127.0.0.1:5099
+          --directory-service-url <url>     Full-stack DirectoryService URL. Default: http://127.0.0.1:5000
           --game-service-url <url>          Full-stack GameService URL, or the URLs of several processes on one
-                                            database, separated by ';'. Default: http://127.0.0.1:5000
+                                            database, separated by ';'. Default: http://127.0.0.1:5020
           --postgres-connection-string <cs> Full-stack metrics and safety connection. Prefer STACK_STRESS_POSTGRES.
           --confirm-disposable-database <n> Exact disposable database name required by full-stack mode.
+          --confirm-disposable-directory-database <n> The same for DirectoryService's database, whose connection
+                                            is always taken from STACK_STRESS_DIRECTORY_POSTGRES.
           --run-id <id>                     Short identifier used in durable stress identities.
           --http-timeout-seconds <seconds>  Full-stack HTTP timeout. Default: 30
           --http-concurrency <count>        Maximum concurrent full-stack lifecycles. Default: 32
@@ -637,6 +675,8 @@ public sealed record StressGeneratorOptions(
           --game-service-process-id <pid>   Full-stack: measure exactly this Mmorpg.GameService process, or the sum
                                             of several separated by ';', or fail the run. Default: the one
                                             GameService process found by name
+          --directory-service-process-id <pid> Full-stack: measure exactly this Mmorpg.DirectoryService process, or
+                                            fail the run. Default: the one found by name
           --worker-process-id <pid>         Measure exactly this Mmorpg.SimulationWorker process, or fail the run.
                                             Default: the worker process found by name and start time
           --bots <count>                    Total bots. Default: 100
@@ -746,9 +786,11 @@ public sealed record StressGeneratorOptions(
             "mode",
             "workload",
             "authority-url",
+            "directory-service-url",
             "game-service-url",
             "postgres-connection-string",
             "confirm-disposable-database",
+            "confirm-disposable-directory-database",
             "run-id",
             "http-timeout-seconds",
             "http-concurrency",
@@ -761,6 +803,7 @@ public sealed record StressGeneratorOptions(
             "shard-id",
             "world-id",
             "worker-secret",
+            "directory-service-process-id",
             "game-service-process-id",
             "worker-process-id",
             "bots",
@@ -953,6 +996,15 @@ public sealed record StressGeneratorOptions(
         return addresses.All(address => address.Scheme == Uri.UriSchemeHttp)
             ? addresses
             : throw new StressGeneratorOptionException($"--{key} must be an absolute HTTP URL.");
+    }
+
+    private static void RequireLoopback(IReadOnlyList<Uri> addresses, string key)
+    {
+        if (addresses.Any(address => !address.IsLoopback))
+        {
+            throw new StressGeneratorOptionException(
+                $"--{key} must use a loopback address so stress traffic is not sent to a remote environment.");
+        }
     }
 
     private static Uri ParseHttpUri(string value, string key)

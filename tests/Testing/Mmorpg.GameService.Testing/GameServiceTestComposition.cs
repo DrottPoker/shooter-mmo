@@ -12,7 +12,6 @@ using Mmorpg.GameService.Items.Development;
 using Mmorpg.GameService.Items.StackStress;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Configuration;
-using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Quests;
 using Mmorpg.Server.Common.Worlds;
 using Mmorpg.Testing;
@@ -22,12 +21,16 @@ using Npgsql;
 
 namespace Mmorpg.GameService.Testing;
 
-// Builds the production GameService service graph for tests. The test owns the data
-// source, and the module background services are removed so tests control all work.
+// Builds the production service graphs for tests. The test owns the data source, and the background
+// services are removed so tests control all work.
 internal static class GameServiceTestComposition
 {
-    // The default test configuration. Module test projects use this overload, because a
-    // kit member typed with a host configuration type is inaccessible to them.
+    // A secret that no environment refuses, for calls that never leave the process.
+    private const string DirectorySecret = "the-secret-of-group-1-in-the-gameplay-tests";
+
+    // GameService with the directory in the same process and the default test configuration. Module
+    // test projects use this overload, because a kit member typed with a host configuration type is
+    // inaccessible to them.
     public static IServiceCollection AddGameServiceForTests(
         this IServiceCollection services,
         NpgsqlDataSource dataSource)
@@ -40,24 +43,42 @@ internal static class GameServiceTestComposition
     public static IServiceCollection AddGameServiceForTests(
         this IServiceCollection services,
         NpgsqlDataSource dataSource,
+        GameServiceConfiguration configuration,
+        AccountsModuleOptions? accounts = null)
+    {
+        services.AddLogging();
+        services.AddGameService(configuration);
+        DirectoryInOneDatabase.Add(services, configuration, accounts ?? DirectoryInOneDatabase.CreateOptions());
+        services.Replace(ServiceDescriptor.Singleton(dataSource));
+        services.RemoveServerBackgroundServices();
+        return services;
+    }
+
+    // GameService as it runs live, which reaches the directory only through its clients.
+    public static IServiceCollection AddShardGroupForTests(
+        this IServiceCollection services,
+        NpgsqlDataSource dataSource,
         GameServiceConfiguration configuration)
     {
         services.AddLogging();
         services.AddGameService(configuration);
         services.Replace(ServiceDescriptor.Singleton(dataSource));
+        services.RemoveServerBackgroundServices();
+        return services;
+    }
 
-        var moduleHostedServices = services
+    public static void RemoveServerBackgroundServices(this IServiceCollection services)
+    {
+        var backgroundServices = services
             .Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
                 && descriptor.ImplementationType?.Assembly.GetName().Name?.StartsWith(
                     "Mmorpg.GameService",
                     StringComparison.Ordinal) == true)
             .ToArray();
-        foreach (var descriptor in moduleHostedServices)
+        foreach (var descriptor in backgroundServices)
         {
             services.Remove(descriptor);
         }
-
-        return services;
     }
 
     // A standalone service provider for tests that need services without a web host.
@@ -69,17 +90,17 @@ internal static class GameServiceTestComposition
 
     public static ServiceProvider BuildServiceProvider(
         NpgsqlDataSource dataSource,
-        GameServiceConfiguration configuration)
+        GameServiceConfiguration configuration,
+        AccountsModuleOptions? accounts = null)
     {
         var services = new ServiceCollection();
-        services.AddGameServiceForTests(dataSource, configuration);
+        services.AddGameServiceForTests(dataSource, configuration, accounts);
         return services.BuildServiceProvider(validateScopes: true);
     }
 
     public static NpcItemLifecycleOptions FixtureNpcLifecycle { get; } = new(100);
 
-    // The settings every integration test runs with. Redis acceleration stays disabled,
-    // so tests never reach Redis.
+    // The settings every integration test runs with. Nothing answers at the address of the directory.
     public static GameServiceConfiguration CreateConfiguration(string postgresConnectionString)
     {
         var topology = new SimulationTopologyConfig(
@@ -96,13 +117,7 @@ internal static class GameServiceTestComposition
                 postgresConnectionString,
                 TimeSpan.FromSeconds(1),
                 RunMigrationsOnStartup: true),
-            new AccountsModuleOptions(
-                TimeSpan.FromDays(14),
-                TimeSpan.FromDays(90),
-                5,
-                TimeSpan.FromSeconds(60),
-                5,
-                new RedisOptions("localhost:6379", TimeSpan.FromSeconds(2))),
+            new DirectorySettings([new Uri("http://127.0.0.1:1")], DirectorySecret),
             AccountRateLimits.Default,
             new CharactersModuleOptions
             {

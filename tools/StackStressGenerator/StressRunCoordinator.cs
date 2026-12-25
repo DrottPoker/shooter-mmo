@@ -288,7 +288,7 @@ public sealed class StressRunCoordinator(
                 Soak = new StressSoakSummary(
                     providerReport.Storage,
                     providerReport.Drift,
-                    new[] { workerProcess?.Memory, providerReport.GameServiceProcess?.Memory, generatorProcess?.Memory }
+                    new[] { workerProcess?.Memory, providerReport.GameServiceProcess?.Memory, providerReport.DirectoryServiceProcess?.Memory, generatorProcess?.Memory }
                         .OfType<StressMemoryTrend>()
                         .ToArray())
                 {

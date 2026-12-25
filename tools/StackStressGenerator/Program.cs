@@ -295,11 +295,16 @@ public static class Program
             var summary = StressRunSummary.Parse(await File.ReadAllTextAsync(summaryPath));
             report = StressRunJudge.AddLogs(report, runFolder, boundary.LogAllowances, boundary.OutageReturnLimitSeconds);
             report = StressNetworkProfiles.AddProxyCounts(report, runFolder);
-            var memory = Path.Combine(runFolder, "game-memory.json");
-            if (File.Exists(memory))
+            foreach (var (file, process) in StressServerMemory.Files)
             {
+                var memory = Path.Combine(runFolder, file);
+                if (!File.Exists(memory))
+                {
+                    continue;
+                }
+
                 var samples = System.Text.Json.JsonSerializer.Deserialize<long[][]>(await File.ReadAllTextAsync(memory));
-                report = StressGameServiceMemory.Apply(report, samples ?? throw new InvalidDataException("Missing server samples."));
+                report = StressServerMemory.Apply(report, process, samples ?? throw new InvalidDataException("Missing server samples."));
             }
             report = report with { Verdict = boundary.Evaluate(report) };
             var exitCode = report.Verdict is { Valid: false }
@@ -439,6 +444,7 @@ public static class Program
         WriteProcessSummary(
             report.GameServiceProcess is { Processes: > 1 and var processes } ? $"GameService (sum of {processes})" : "GameService",
             report.GameServiceProcess);
+        WriteProcessSummary("DirectoryService", report.DirectoryServiceProcess);
         WriteProcessSummary("Generator", report.GeneratorProcess);
         if (report.WorkerPerformance is { } workerPerformance)
         {
@@ -475,6 +481,12 @@ public static class Program
         {
             Console.WriteLine(
                 $"PostgreSQL: {report.Postgres.CommittedTransactions} commits, {report.Postgres.RolledBackTransactions} rollbacks, max {report.Postgres.MaximumConnections} connections, max {report.Postgres.MaximumWaitingConnections} active waits, {report.Postgres.SimulationSessionRowsUpdated} simulation-session updates, {report.Postgres.MaximumExpiredUnreleasedSimulationSessions} expired unreleased sessions, {report.Postgres.Deadlocks} deadlocks.");
+        }
+
+        if (report.Postgres?.Directory is { } directory)
+        {
+            Console.WriteLine(
+                $"DirectoryService's PostgreSQL: {directory.CommittedTransactions} commits, {directory.RolledBackTransactions} rollbacks, max {directory.MaximumConnections} connections, max {directory.MaximumWaitingConnections} active waits, {directory.Deadlocks} deadlocks.");
         }
 
         if (report.Postgres?.ItemInvariants is { } invariants)

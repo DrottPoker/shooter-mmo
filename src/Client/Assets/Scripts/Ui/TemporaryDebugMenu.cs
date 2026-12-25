@@ -453,10 +453,10 @@ namespace Mmorpg.Client.Ui
 
             var settings = clientSession.Settings;
             TemporaryMenuWindow.AddValue(page, "Environment").text =
-                settings.Environment.Name + "  " + settings.Environment.GameServiceBaseUrl;
-            TemporaryMenuWindow.AddValue(page, "GameService").text = settings.IsGameServiceOverridden
-                ? settings.GameServiceBaseUrl + ", overridden at start"
-                : settings.GameServiceBaseUrl;
+                settings.Environment.Name + "  " + settings.Environment.DirectoryServiceBaseUrl;
+            TemporaryMenuWindow.AddValue(page, "DirectoryService").text = settings.IsDirectoryServiceOverridden
+                ? settings.DirectoryServiceBaseUrl + ", overridden at start"
+                : settings.DirectoryServiceBaseUrl;
             TemporaryMenuWindow.AddValue(page, "Stamp").text = settings.Build.Describe();
         }
 

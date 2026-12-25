@@ -108,7 +108,8 @@ public sealed partial class MigrationHistoryTests
         "202612251422_moved_item_end_index 59503126cc8700508d997fe908f6c7e0cf7e46d6e4b90416b72bf6c9641666d8 outside-transaction ix_item_destructions_moved",
         "202612251500_shard_group_reports 0ac119429010daf7d52d986616743f9f4ec4defedd1218d55150fca29dddcdeb",
         "202612251510_play_logins 04ff5350709da7297a95ff847dce9b5d453dda6d79caba7b1e4b36f257b7e55e",
-        "202612251511_play_login_index 80e2803afd93cd0a1de54d1461fd5d8ff187023799cf2975ba3a67b176ad9ec1 outside-transaction ix_simulation_plays_login"
+        "202612251511_play_login_index 80e2803afd93cd0a1de54d1461fd5d8ff187023799cf2975ba3a67b176ad9ec1 outside-transaction ix_simulation_plays_login",
+        "202612260800_directory_moved_out b96e516ffc255a042551daa502a416c7b04293313b0f327c6c394989149aadd9"
     ];
 
     [Fact]
@@ -195,13 +196,13 @@ public sealed partial class MigrationHistoryTests
             () => ServiceSchema.Create(
                 GameServiceIdentity.Value,
                 GameServiceSchema.FrozenHistory,
-                LegacyBaselineMigrations.All,
+                GameServiceComposition.HostMigrations,
                 [.. ProductionModules(), duplicate]));
         var insertedError = Assert.Throws<InvalidOperationException>(
             () => ServiceSchema.Create(
                 GameServiceIdentity.Value,
                 GameServiceSchema.FrozenHistory,
-                LegacyBaselineMigrations.All,
+                GameServiceComposition.HostMigrations,
                 [.. ProductionModules(), beforeLastShipped]));
 
         Assert.Contains("defined more than once", duplicateError.Message, StringComparison.Ordinal);
@@ -217,7 +218,7 @@ public sealed partial class MigrationHistoryTests
         var schema = ServiceSchema.Create(
             GameServiceIdentity.Value,
             GameServiceSchema.FrozenHistory,
-            LegacyBaselineMigrations.All,
+            GameServiceComposition.HostMigrations,
             [.. ProductionModules(), newer]);
 
         Assert.Equal("209912310000_newer_than_history", schema.Migrations[^1].Id);
@@ -260,13 +261,18 @@ public sealed partial class MigrationHistoryTests
         return rows;
     }
 
-    // The owner column of the table: the host baseline, or the module that lists the migration.
+    // The owner column of the table: the host baseline, the directory that moved out, or the module that lists the migration.
     private static Dictionary<string, string> MigrationOwners()
     {
         var owners = LegacyBaselineMigrations.All.ToDictionary(
             migration => migration.Id,
             _ => "host baseline",
             StringComparer.Ordinal);
+        foreach (var migration in DirectoryMigrations.All)
+        {
+            owners[migration.Id] = "host directory";
+        }
+
         foreach (var module in ProductionModules())
         {
             foreach (var migration in module.Migrations)

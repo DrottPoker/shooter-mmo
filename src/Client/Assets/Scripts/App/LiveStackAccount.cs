@@ -52,7 +52,7 @@ namespace Mmorpg.Client.App
             credentials?.Invoke(new LoginAccountRequest { login = username, password = prefix.ToLowerInvariant() + "-" + suffix });
         }
 
-        // Registers an account and waits out GameService's auth_busy as the login screen does: the
+        // Registers an account and waits out DirectoryService's auth_busy as the login screen does: the
         // answer's Retry-After, then the request again, as AuthBusyRetry allows.
         public static IEnumerator Register(
             ApiClient api,

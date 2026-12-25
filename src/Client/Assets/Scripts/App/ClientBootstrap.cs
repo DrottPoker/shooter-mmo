@@ -246,31 +246,31 @@ namespace Mmorpg.Client.App
         }
 
         // The environment and stamp of this client, with the development override of the
-        // GameService address that a development player takes from its command line and the
+        // DirectoryService address that a development player takes from its command line and the
         // Editor from its switch; a release build ignores both.
         private static ClientSettings LoadSettings(ClientConfig configuration)
         {
             var build = ClientBuildInfo.Load();
-            var gameServiceOverride = ClientAddressOverride.Resolve(
+            var directoryServiceOverride = ClientAddressOverride.Resolve(
                 build.Stamp.Kind,
                 Environment.GetCommandLineArgs(),
                 Application.isEditor
                     ? PlayerPrefs.GetString(ClientAddressOverride.EditorPreference, string.Empty)
                     : string.Empty,
                 out var overrideDiagnostic);
-            var settings = ClientSettings.From(configuration, build, gameServiceOverride);
+            var settings = ClientSettings.From(configuration, build, directoryServiceOverride);
 #if MMORPG_CROWD_BENCHMARK
-            if (settings.GameServiceBaseUrl == "http://localhost:5000"
+            if (settings.DirectoryServiceBaseUrl == "http://localhost:5000"
                 && Environment.GetEnvironmentVariable("MMORPG_BENCHMARK_ROLE") is string role
                 && (role == "BenchA" || role == "BenchB" || role == CrowdBenchmarkRunner.IsolatedRole))
             {
-                settings = settings.WithGameServiceBaseUrl("http://127.0.0.1:5500");
+                settings = settings.WithDirectoryServiceBaseUrl("http://127.0.0.1:5500");
             }
 #endif
             ClientLog.Info(
                 ClientLogCategory.Client,
-                "Environment " + settings.Environment.Name + " at " + settings.Environment.GameServiceBaseUrl
-                + ", " + settings.Build.Describe() + "; requests go to " + settings.GameServiceBaseUrl + ".");
+                "Environment " + settings.Environment.Name + " at " + settings.Environment.DirectoryServiceBaseUrl
+                + ", " + settings.Build.Describe() + "; requests go to " + settings.DirectoryServiceBaseUrl + ".");
             if (overrideDiagnostic.Length > 0)
             {
                 ClientLog.Warning(ClientLogCategory.Client, overrideDiagnostic);
@@ -305,7 +305,7 @@ namespace Mmorpg.Client.App
             // The groups serve the content, so the Shard list comes first. A server that does not
             // answer holds the start up no longer than the manifest may.
             ShardResponse[] shards = null;
-            var configuredAddress = clientSession.Settings.GameServiceBaseUrl;
+            var configuredAddress = clientSession.Settings.DirectoryServiceBaseUrl;
             yield return apiClient.GetShards(
                 configuredAddress,
                 value => shards = value,
@@ -355,7 +355,7 @@ namespace Mmorpg.Client.App
         {
             var token = clientSession.SessionToken;
             var resolver = CreateResolver(
-                ShardGroupAddress.Of(shard, clientSession.Settings.GameServiceBaseUrl),
+                ShardGroupAddress.Of(shard, clientSession.Settings.DirectoryServiceBaseUrl),
                 BundledContentRequests(config),
                 InstalledContentRevision() == "unavailable");
             ClientContentReport next = null;
@@ -820,7 +820,7 @@ namespace Mmorpg.Client.App
 
                 ApiError error = null;
                 yield return apiClient.ValidateSession(
-                    clientSession.Settings.GameServiceBaseUrl,
+                    clientSession.Settings.DirectoryServiceBaseUrl,
                     token,
                     () => { },
                     value => error = value);

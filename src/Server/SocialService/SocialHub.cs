@@ -5,9 +5,9 @@ namespace Mmorpg.SocialService;
 
 // One instance. Account locks serialize a roster change with sign-in and sign-out.
 // The registry lock protects only local state, never a database or network wait.
-internal sealed partial class SocialHub(SocialStore store, GameGateway game)
+internal sealed partial class SocialHub(SocialStore store, DirectoryGateway directory)
 {
-    // How long a connection is trusted after GameService last vouched for it, and its place shown.
+    // How long a connection is trusted after DirectoryService last vouched for it, and its place shown.
     internal const long TrustedFor = 45_000;
     internal const long PlacedFor = 15_000;
 
@@ -248,11 +248,11 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         {
             try
             {
-                target = await game.LookupAsync(name, ct);
+                target = await directory.LookupAsync(name, ct);
                 if (intent.Action == "request")
                 {
                     // A name can be created or retired between periodic checks.
-                    var accounts = await game.ValidateAsync([peer.Account.SessionId], ct);
+                    var accounts = await directory.ValidateAsync([peer.Account.SessionId], ct);
                     if (accounts.SingleOrDefault() is not { } current || current.AccountId != peer.Id)
                     {
                         peer.Close();
@@ -394,7 +394,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
 
     // Applies an exchange that was sent at the given time. A change is only a reason to check the
     // account's connection at once: the check answers what is true now, and confirms the change.
-    // Returns whether the answer was full, so GameService may know of more changes.
+    // Returns whether the answer was full, so DirectoryService may know of more changes.
     public bool Learn(SocialChanges answer, SocialAccountChange[] confirmed, long sent)
     {
         lock (sync)
@@ -447,7 +447,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         }
     }
 
-    // When GameService last vouched for the connection.
+    // When DirectoryService last vouched for the connection.
     private long VerifiedAt(SocialPeer peer) => peer.Change == 0 ? Math.Max(peer.Verified, exchanged) : peer.Verified;
 
     public SocialPeer[] Due(long now, int count)

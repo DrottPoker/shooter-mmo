@@ -71,7 +71,7 @@ public sealed class ActiveSimulationBotOptionsTests
         var configuration = CreateConfiguration(
             new Dictionary<string, string?>
             {
-                ["ActiveSimulationBots:AuthorityUrl"] = "http://127.0.0.1:5000",
+                ["ActiveSimulationBots:AuthorityUrl"] = "http://127.0.0.1:5020",
                 ["ACTIVE_SIMULATION_BOTS_SECRET"] = new string('s', 32),
                 ["ActiveSimulationBots:ShardId"] = "local-shard-1",
                 ["ActiveSimulationBots:MinimumActiveBots"] = "3",
@@ -112,7 +112,7 @@ public sealed class ActiveSimulationBotOptionsTests
         var configuration = CreateConfiguration(
             new Dictionary<string, string?>
             {
-                ["ActiveSimulationBots:AuthorityUrl"] = "http://127.0.0.1:5000",
+                ["ActiveSimulationBots:AuthorityUrl"] = "http://127.0.0.1:5020",
                 ["ACTIVE_SIMULATION_BOTS_SECRET"] = new string('s', 32),
                 ["ActiveSimulationBots:ShardId"] = "local-shard-1",
                 ["ActiveSimulationBots:MinimumActiveBots"] = "10",

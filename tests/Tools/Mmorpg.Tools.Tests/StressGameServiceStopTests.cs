@@ -26,21 +26,21 @@ public sealed class StressGameServiceStopTests : IDisposable
 
         Assert.Equal(
             [
-                new StressGameServiceProcess("game-service", "http://127.0.0.1:5500"),
-                new StressGameServiceProcess("game-service-process-2", "http://127.0.0.1:5501")
+                new StressGameServiceProcess("game-service", "http://127.0.0.1:5520"),
+                new StressGameServiceProcess("game-service-process-2", "http://127.0.0.1:5521")
             ],
             plan.GameServices);
-        Assert.Equal([5500, 5501], plan.TcpPorts);
-        Assert.Equal("http://127.0.0.1:5500", plan.GameServiceUrl);
+        Assert.Equal([5500, 5520, 5521], plan.TcpPorts);
+        Assert.Equal("http://127.0.0.1:5520", plan.GameServiceUrl);
         // The script gives every process these settings with its own address, so no limit differs.
         Assert.Equal(one.GameServiceEnvironment, plan.GameServiceEnvironment);
-        Assert.Equal("http://127.0.0.1:5500", plan.GameServiceEnvironment["ASPNETCORE_URLS"]);
+        Assert.Equal("http://127.0.0.1:5520", plan.GameServiceEnvironment["ASPNETCORE_URLS"]);
         if (plan.NeedsWorker)
         {
-            Assert.Equal("http://127.0.0.1:5500;http://127.0.0.1:5501", plan.WorkerEnvironment["GAME_SERVICE_BASE_URL"]);
+            Assert.Equal("http://127.0.0.1:5520;http://127.0.0.1:5521", plan.WorkerEnvironment["GAME_SERVICE_BASE_URL"]);
         }
 
-        Assert.Equal([new Uri("http://127.0.0.1:5500"), new Uri("http://127.0.0.1:5501")], options.GameServiceAddresses);
+        Assert.Equal([new Uri("http://127.0.0.1:5520"), new Uri("http://127.0.0.1:5521")], options.GameServiceAddresses);
         Assert.Equal(options.GameServiceAddresses[0], options.AuthorityUrl);
         Assert.Equal(128, options.DatabasePoolSize);
         Assert.Equal(StressGameServiceStopKind.Kill, options.GameServiceStop!.Kind);
@@ -66,7 +66,7 @@ public sealed class StressGameServiceStopTests : IDisposable
         var plan = Plan("shards-smoke", "--game-services", "4", "--stop-game-service", "orderly", "--duration-seconds", "90");
         var logs = StressRunJudge.ServiceLogFiles.ToArray();
 
-        Assert.Equal([5500, 5501, 5502, 5503], plan.TcpPorts);
+        Assert.Equal([5500, 5520, 5521, 5522, 5523], plan.TcpPorts);
         foreach (var name in plan.GameServices.Select(process => process.Name).Append(plan.GameServiceStop!.RestartedName))
         {
             Assert.Contains(("game-service", name + ".log", false), logs);
@@ -80,9 +80,9 @@ public sealed class StressGameServiceStopTests : IDisposable
         var plan = Plan("playing-smoke", "--game-services", "1", "--stop-game-service", "none");
 
         Assert.Equal(Plan("playing-smoke").GeneratorArguments, plan.GeneratorArguments);
-        Assert.Equal([5500], plan.TcpPorts);
-        Assert.Equal("http://127.0.0.1:5500", plan.WorkerEnvironment["GAME_SERVICE_BASE_URL"]);
-        Assert.Equal(new StressGameServiceProcess("game-service", "http://127.0.0.1:5500"), Assert.Single(plan.GameServices));
+        Assert.Equal([5500, 5520], plan.TcpPorts);
+        Assert.Equal("http://127.0.0.1:5520", plan.WorkerEnvironment["GAME_SERVICE_BASE_URL"]);
+        Assert.Equal(new StressGameServiceProcess("game-service", "http://127.0.0.1:5520"), Assert.Single(plan.GameServices));
         Assert.Null(plan.GameServiceStop);
         Assert.Null(Options(plan).GameServiceStop);
         Assert.Empty(Plan("worker-only-200").GameServices);
@@ -150,25 +150,25 @@ public sealed class StressGameServiceStopTests : IDisposable
     [Fact]
     public void TheGeneratorReadsSeveralAddressesAndProcessIds()
     {
-        var options = Parse("--game-service-url", "http://127.0.0.1:5500;http://127.0.0.1:5501", "--game-service-process-id", "4242;4343");
+        var options = Parse("--game-service-url", "http://127.0.0.1:5520;http://127.0.0.1:5521", "--game-service-process-id", "4242;4343");
 
-        Assert.Equal([new Uri("http://127.0.0.1:5500"), new Uri("http://127.0.0.1:5501")], options.GameServiceAddresses);
-        Assert.Equal(new Uri("http://127.0.0.1:5500"), options.AuthorityUrl);
+        Assert.Equal([new Uri("http://127.0.0.1:5520"), new Uri("http://127.0.0.1:5521")], options.GameServiceAddresses);
+        Assert.Equal(new Uri("http://127.0.0.1:5520"), options.AuthorityUrl);
         Assert.Equal([4242, 4343], options.GameServiceProcessIds);
         Assert.Null(options.GameServiceStop);
     }
 
     [Theory]
-    [InlineData("loopback", "--game-service-url", "http://127.0.0.1:5500;http://example.test:5501")]
-    [InlineData("must not name the same address twice", "--game-service-url", "http://127.0.0.1:5500;http://127.0.0.1:5500")]
-    [InlineData("absolute HTTP URL", "--game-service-url", "https://127.0.0.1:5500")]
+    [InlineData("loopback", "--game-service-url", "http://127.0.0.1:5520;http://example.test:5521")]
+    [InlineData("must not name the same address twice", "--game-service-url", "http://127.0.0.1:5520;http://127.0.0.1:5520")]
+    [InlineData("absolute HTTP URL", "--game-service-url", "https://127.0.0.1:5520")]
     [InlineData("--game-service-process-id must", "--game-service-process-id", "4242;")]
     [InlineData("--game-service-process-id must", "--game-service-process-id", "4242;4242")]
     [InlineData("--game-service-process-id must", "--game-service-process-id", "0")]
     [InlineData("needs --game-service-stop-at-seconds", "--game-service-stop-at-seconds", "20")]
     [InlineData("must name several", "--game-service-stop-at-seconds", "20", "--game-service-stop-seconds", "20", "--game-service-stop-kind", "kill")]
-    [InlineData("orderly or kill", "--game-service-url", "http://127.0.0.1:5500;http://127.0.0.1:5501", "--game-service-stop-at-seconds", "20", "--game-service-stop-seconds", "20", "--game-service-stop-kind", "none")]
-    [InlineData("leaves less than 30 s", "--duration-seconds", "60", "--game-service-url", "http://127.0.0.1:5500;http://127.0.0.1:5501", "--game-service-stop-at-seconds", "20", "--game-service-stop-seconds", "20", "--game-service-stop-kind", "kill")]
+    [InlineData("orderly or kill", "--game-service-url", "http://127.0.0.1:5520;http://127.0.0.1:5521", "--game-service-stop-at-seconds", "20", "--game-service-stop-seconds", "20", "--game-service-stop-kind", "none")]
+    [InlineData("leaves less than 30 s", "--duration-seconds", "60", "--game-service-url", "http://127.0.0.1:5520;http://127.0.0.1:5521", "--game-service-stop-at-seconds", "20", "--game-service-stop-seconds", "20", "--game-service-stop-kind", "kill")]
     public void TheGeneratorRefusesOptionsThatDoNotFit(string expected, params string[] arguments)
     {
         var exception = Assert.Throws<StressGeneratorOptionException>(() => Parse(arguments));
@@ -312,16 +312,16 @@ public sealed class StressGameServiceStopTests : IDisposable
     {
         var log = Path.Combine(folder.FullName, "simulation-worker.log");
         const string Pool = "info: Mmorpg.Server.Common.Networking.ServiceEndpointPool[0]";
-        const string Repeated = "      A call to GameService at http://127.0.0.1:5500/ was cut off and is sent once more to http://127.0.0.1:5501/, which its repeat rule ";
+        const string Repeated = "      A call to GameService at http://127.0.0.1:5520/ was cut off and is sent once more to http://127.0.0.1:5521/, which its repeat rule ";
         File.WriteAllLines(
             log,
             [
                 Pool, Repeated + "OperationId allows.",
                 Pool, Repeated + "Read allows.",
-                Pool, "      A call found no connection to GameService at http://127.0.0.1:5501/ in time and goes to http://127.0.0.1:5500/.",
-                Pool, "      GameService at http://127.0.0.1:5500/ is ready again and gets calls. 5 calls on their way to it went to another process.",
+                Pool, "      A call found no connection to GameService at http://127.0.0.1:5521/ in time and goes to http://127.0.0.1:5520/.",
+                Pool, "      GameService at http://127.0.0.1:5520/ is ready again and gets calls. 5 calls on their way to it went to another process.",
                 "info: Mmorpg.SimulationWorker.Other[0]",
-                "      GameService at http://127.0.0.1:5500/ is ready again and gets calls. 9 calls on their way to it went to another process."
+                "      GameService at http://127.0.0.1:5520/ is ready again and gets calls. 9 calls on their way to it went to another process."
             ]);
 
         var logs = StressServiceLogs.Read([(StressServiceLogs.WorkerService, log, false)], []);
@@ -374,10 +374,13 @@ public sealed class StressGameServiceStopTests : IDisposable
                 "--mode", "full-stack",
                 "--postgres-connection-string", "Host=127.0.0.1;Database=shooter_mmo_stack_stress_test;Username=test;Password=test",
                 "--confirm-disposable-database", "shooter_mmo_stack_stress_test",
+                "--confirm-disposable-directory-database", StressLoadPlan.DirectoryDatabase,
                 .. arguments
             ],
             RepositoryPaths.Root,
-            _ => null);
+            name => name == StressGeneratorOptions.DirectoryPostgresConnectionEnvironmentVariable
+                ? $"Host=127.0.0.1;Database={StressLoadPlan.DirectoryDatabase};Username=test;Password=test"
+                : null);
     }
 
     private sealed class RuleHandler : HttpMessageHandler

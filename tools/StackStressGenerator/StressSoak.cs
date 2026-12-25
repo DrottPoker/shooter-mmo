@@ -228,9 +228,16 @@ public sealed record StressMemoryTrend(
 }
 
 // A remote load generator cannot sample the server's process IDs.
-public static class StressGameServiceMemory
+public static class StressServerMemory
 {
-    public static StressRunReport Apply(StressRunReport report, IEnumerable<long[]> samples)
+    // The file of the run folder with the samples of each process, by the name of its trend.
+    public static readonly IReadOnlyList<(string File, string Process)> Files =
+    [
+        ("game-memory.json", "gameService"),
+        ("directory-memory.json", "directoryService")
+    ];
+
+    public static StressRunReport Apply(StressRunReport report, string process, IEnumerable<long[]> samples)
     {
         if (report.SteadyStartedAt is not { } start || report.SteadyEndedAt is not { } end || end <= start ||
             report.Soak is not { } soak)
@@ -243,7 +250,7 @@ public static class StressGameServiceMemory
         {
             if (sample is not [var ticks, > 0] || ticks <= previous)
             {
-                throw new InvalidDataException("Invalid GameService working set sample.");
+                throw new InvalidDataException($"Invalid working set sample of {process}.");
             }
             previous = ticks;
             if (ticks >= start.Ticks && ticks <= end.Ticks)
@@ -251,7 +258,7 @@ public static class StressGameServiceMemory
                 trend.Add(ticks, sample[1] / 1048576d);
             }
         }
-        var memory = new StressMemoryTrend("gameService", trend.Samples, trend.SlopePerHour(), trend.Fifths());
+        var memory = new StressMemoryTrend(process, trend.Samples, trend.SlopePerHour(), trend.Fifths());
         return report with
         {
             Soak = soak with { Memory = [.. soak.Memory.Where(m => m.Process != memory.Process), memory] }

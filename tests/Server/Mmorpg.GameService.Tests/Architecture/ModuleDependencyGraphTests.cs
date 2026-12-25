@@ -3,8 +3,9 @@ using Mmorpg.GameService.Testing;
 namespace Mmorpg.GameService.Tests.Architecture;
 
 // The project references enforce Platform <- Characters <- Placement <- Items <- Quests <- Economy
-// <- Content <- host, and Accounts beside them: the two sides meet only in Accounts.Contracts. This
-// pins the compiled graph, so a new edge is a deliberate decision.
+// <- Content <- host. Accounts is the other side and runs in DirectoryService: both meet only in
+// Accounts.Contracts and Accounts.Calls. This pins the compiled graph, so a new edge is a
+// deliberate decision.
 public sealed class ModuleDependencyGraphTests
 {
     private static readonly IReadOnlyDictionary<string, string[]> ExpectedReferences =
@@ -56,7 +57,7 @@ public sealed class ModuleDependencyGraphTests
                 ["Mmorpg.GameService.Placement", "Mmorpg.GameService.Platform"],
             ["Mmorpg.GameService"] =
             [
-                "Mmorpg.GameService.Accounts",
+                "Mmorpg.GameService.Accounts.Calls",
                 "Mmorpg.GameService.Accounts.Contracts",
                 "Mmorpg.GameService.Characters",
                 "Mmorpg.GameService.Content",

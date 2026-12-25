@@ -93,7 +93,7 @@ public sealed class ActiveSimulationBotAuthorityClientTests
             new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["ActiveSimulationBots:AuthorityUrl"] = "http://127.0.0.1:5000",
+                    ["ActiveSimulationBots:AuthorityUrl"] = "http://127.0.0.1:5020",
                     ["ActiveSimulationBots:AuthoritySecret"] = new string('s', 40),
                     ["ActiveSimulationBots:ShardId"] = "local-shard-2"
                 })

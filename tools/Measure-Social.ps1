@@ -63,7 +63,7 @@ try {
 }
 finally {
     foreach ($name in $previous.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $previous[$name])
+        Set-Item -LiteralPath "Env:$name" -Value $previous[$name]
     }
     if ($started) {
         docker @compose down

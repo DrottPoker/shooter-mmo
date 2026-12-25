@@ -12,7 +12,7 @@ namespace Mmorpg.Client.Core
     // revision is the one GameService serves, else the cached copy of that revision, else a
     // download. A cached or downloaded file is used only when its content hashes to the revision
     // the manifest names. It is all or nothing: a failure returns the bundled set for startup,
-    // which a refresh discards. The manifest comes from the configured GameService like every API
+    // which a refresh discards. The manifest comes from the GameService of a group like every API
     // answer; the catalogs feed prediction and UI only, and the servers stay the authority.
     public sealed class ClientContentResolver
     {

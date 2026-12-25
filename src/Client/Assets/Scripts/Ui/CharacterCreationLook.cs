@@ -5,7 +5,7 @@ using Mmorpg.WorldData.Text;
 
 namespace Mmorpg.Client.Ui
 {
-    // The body model and look that character creation chooses, from the offers GameService sends:
+    // The body model and look that character creation chooses, from the offers DirectoryService sends:
     // one option per kind and slot the body model offers, the first by default, and none allowed
     // for a kind a character may go without, such as a bald head. Another body model starts from
     // its own defaults. Temporary until the custom character creation screen.

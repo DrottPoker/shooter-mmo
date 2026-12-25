@@ -88,13 +88,13 @@ and discards unapplied changes.
   LoginMenu underlines the active tab and the focused field. `Log In`
   takes an email or a username and a password; `Create Account` takes an email,
   a username, and a password, with the rules of each below its field, and logs
-  the new account in. The GameService address and the request and realtime
+  the new account in. The DirectoryService address and the request and realtime
   timeouts show at the bottom of the screen, and above them the environment the
   client was built for and which build it is: the Unity Editor, or a
   development or release build with its commit, its build time, and the
   protocol version and simulation revision of its code, which say which servers
   it can play on. When the
-  GameService address was overridden at start, a warning line says so.
+  DirectoryService address was overridden at start, a warning line says so.
 - `Log In` starts with the last login name used on this computer and puts the
   caret in the password. In the Editor and in development builds, the fields
   start with the local development account `player_one` and its password.
@@ -102,9 +102,9 @@ and discards unapplied changes.
   tab. A successful request loads CharacterSelect. While a request runs, the
   form is disabled, so a second click or `Enter` cannot send it again. A failed
   request shows its reason in red under the button, with its stable error
-  code; when GameService does not answer, the message names its address.
+  code; when DirectoryService does not answer, the message names its address.
 - When too many players log in or create accounts at once, a login waits for
-  up to 10 seconds. When GameService is too busy even for that, the card says
+  up to 10 seconds. When DirectoryService is too busy even for that, the card says
   `The game service is busy.` with a countdown, and the client tries again by
   itself, up to five times. `Esc`, a change to the form, or the other tab
   stops it; when every try was busy, the card says
@@ -752,7 +752,7 @@ mark deeper water. See
     endpoint and protocol, the observed server tick, round trip time, snapshot
     age and observed rate, application packets and payload in and out,
     estimated snapshot loss, and known entities. Its `Build` section shows the
-    environment with its GameService address, the address the client uses and
+    environment with its DirectoryService address, the address the client uses and
     whether it was overridden at start, and the build stamp. Its `Content` section lists
     each content file the client currently uses, by kind and id, with the
     first 8 characters of its revision and where it came from, `bundled`,

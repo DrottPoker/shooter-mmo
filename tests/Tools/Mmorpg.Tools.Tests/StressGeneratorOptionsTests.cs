@@ -75,16 +75,19 @@ public sealed class StressGeneratorOptionsTests
             "--mode", "full-stack",
             "--postgres-connection-string", "Host=127.0.0.1;Database=shooter_mmo_stack_stress_test;Username=test;Password=test",
             "--confirm-disposable-database", "shooter_mmo_stack_stress_test",
+            "--confirm-disposable-directory-database", StressLoadPlan.DirectoryDatabase,
             "--duration-seconds", "90"
         ];
 
         var login = StressGeneratorOptions.Parse(
             [.. fullStack, "--login-burst-accounts", "500", "--burst-at-seconds", "10", "--burst-deadline-seconds", "60"],
-            Directory.GetCurrentDirectory());
+            Directory.GetCurrentDirectory(),
+            DirectoryDatabase);
         var logout = StressGeneratorOptions.Parse(
             [.. fullStack, "--logout-burst-accounts", "250"],
-            Directory.GetCurrentDirectory());
-        var none = StressGeneratorOptions.Parse(fullStack, Directory.GetCurrentDirectory());
+            Directory.GetCurrentDirectory(),
+            DirectoryDatabase);
+        var none = StressGeneratorOptions.Parse(fullStack, Directory.GetCurrentDirectory(), DirectoryDatabase);
 
         Assert.Equal(new StressBurstOptions(StressBurstKind.Login, 500, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)), login.Burst);
         Assert.Equal(new StressBurstOptions(StressBurstKind.Logout, 250, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)), logout.Burst);
@@ -97,7 +100,7 @@ public sealed class StressGeneratorOptionsTests
         static void AssertRefused(string[] arguments, string expected)
         {
             var exception = Assert.Throws<StressGeneratorOptionException>(() =>
-                StressGeneratorOptions.Parse(arguments, Directory.GetCurrentDirectory()));
+                StressGeneratorOptions.Parse(arguments, Directory.GetCurrentDirectory(), DirectoryDatabase));
             Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
         }
     }
@@ -120,6 +123,28 @@ public sealed class StressGeneratorOptionsTests
             StringComparison.OrdinalIgnoreCase);
     }
 
+    // The run writes to the databases of both services, so both are named and confirmed.
+    [Theory]
+    [InlineData(false, true, "STACK_STRESS_DIRECTORY_POSTGRES")]
+    [InlineData(true, false, "confirm-disposable-directory-database")]
+    public void FullStackRequiresTheDatabaseOfDirectoryServiceAndItsConfirmation(bool named, bool confirmed, string expected)
+    {
+        string[] confirmation = confirmed ? ["--confirm-disposable-directory-database", StressLoadPlan.DirectoryDatabase] : [];
+        var exception = Assert.Throws<StressGeneratorOptionException>(() =>
+            StressGeneratorOptions.Parse(
+                [
+                    "--mode", "full-stack",
+                    "--postgres-connection-string",
+                    "Host=127.0.0.1;Database=shooter_mmo_stack_stress_test;Username=test;Password=test",
+                    "--confirm-disposable-database", "shooter_mmo_stack_stress_test",
+                    .. confirmation
+                ],
+                Directory.GetCurrentDirectory(),
+                name => named ? DirectoryDatabase(name) : null));
+
+        Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ParsesSafeFullStackMode()
     {
@@ -129,13 +154,16 @@ public sealed class StressGeneratorOptionsTests
                 "--postgres-connection-string",
                 "Host=127.0.0.1;Database=shooter_mmo_stack_stress_test;Username=test;Password=test",
                 "--confirm-disposable-database", "shooter_mmo_stack_stress_test",
+                "--confirm-disposable-directory-database", StressLoadPlan.DirectoryDatabase,
                 "--run-id", "smoke01",
                 "--session-validation-requests-per-bot", "20"
             ],
-            Directory.GetCurrentDirectory());
+            Directory.GetCurrentDirectory(),
+            DirectoryDatabase);
 
         Assert.Equal(StressRunMode.FullStack, options.Mode);
-        Assert.Equal(new Uri("http://127.0.0.1:5000"), options.AuthorityUrl);
+        Assert.Equal(new Uri("http://127.0.0.1:5020"), options.AuthorityUrl);
+        Assert.Equal(new Uri("http://127.0.0.1:5000"), options.DirectoryServiceUrl);
         Assert.Null(options.WorkerSecret);
         Assert.Equal("smoke01", options.RunId);
         Assert.Equal(20, options.SessionValidationRequestsPerBot);
@@ -150,13 +178,17 @@ public sealed class StressGeneratorOptionsTests
                 "--postgres-connection-string",
                 "Host=127.0.0.1;Database=shooter_mmo_stack_stress_test;Username=test;Password=test",
                 "--confirm-disposable-database", "shooter_mmo_stack_stress_test",
+                "--confirm-disposable-directory-database", StressLoadPlan.DirectoryDatabase,
                 "--game-service-process-id", "4242",
-                "--worker-process-id", "4343"
+                "--worker-process-id", "4343",
+                "--directory-service-process-id", "4444"
             ],
-            Directory.GetCurrentDirectory());
+            Directory.GetCurrentDirectory(),
+            DirectoryDatabase);
 
         Assert.Equal([4242], options.GameServiceProcessIds);
         Assert.Equal(4343, options.WorkerProcessId);
+        Assert.Equal(4444, options.DirectoryServiceProcessId);
     }
 
     [Fact]
@@ -246,4 +278,9 @@ public sealed class StressGeneratorOptionsTests
             exception.Message,
             StringComparison.OrdinalIgnoreCase);
     }
+
+    private static string? DirectoryDatabase(string name) =>
+        name == StressGeneratorOptions.DirectoryPostgresConnectionEnvironmentVariable
+            ? $"Host=127.0.0.1;Database={StressLoadPlan.DirectoryDatabase};Username=test;Password=test"
+            : null;
 }

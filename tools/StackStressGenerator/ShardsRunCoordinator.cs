@@ -26,11 +26,17 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
 
     public async Task<StressRunReport> RunAsync(CancellationToken cancellationToken)
     {
-        // Both refuse the database before anything connects to it.
-        await using var database = ShardsDatabase.Create(options.PostgresConnectionString!, options.ConfirmedDisposableDatabase!);
+        // Both refuse the databases before anything connects to them.
+        await using var database = ShardsDatabase.Create(
+            options.PostgresConnectionString!,
+            options.ConfirmedDisposableDatabase!,
+            options.DirectoryPostgresConnectionString!,
+            options.ConfirmedDisposableDirectoryDatabase!);
         await using var postgres = StressPostgresSampler.Create(
             options.PostgresConnectionString!,
             options.ConfirmedDisposableDatabase!,
+            options.DirectoryPostgresConnectionString!,
+            options.ConfirmedDisposableDirectoryDatabase!,
             options.WorkerId,
             options.WorkerHeartbeatTimeoutSeconds,
             options.DatabasePoolSize);
@@ -41,15 +47,17 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
         using var playersHttp = new StressPlayersClient(options);
         // The run counts its calls itself, from when they were due, so the client's own count of
         // its requests is not used.
-        var client = new FullStackStressClient(playersHttp.Http, new FullStackStressMetrics(options.Seed));
-        await WaitForGameServiceAsync(client, cancellationToken);
+        var client = new FullStackStressClient(playersHttp.DirectoryHttp, playersHttp.GroupHttp, new FullStackStressMetrics(options.Seed));
+        await WaitForServicesAsync(client, cancellationToken);
         using var gameServiceProcess = options.GameServiceProcessIds.Count > 0
             ? StressProcessSampler.AttachByIds(options.GameServiceProcessIds, StressProcessSampler.GameServiceProcessName)
             : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
+        using var directoryServiceProcess = StressProcessSampler.AttachDirectoryService(options);
         PutGeneratorFirst();
         using var generatorProcess = StressProcessSampler.AttachCurrent();
         await postgres.InitializeAsync(cancellationToken);
         gameServiceProcess?.Sample();
+        directoryServiceProcess?.Sample();
         generatorProcess.Sample();
 
         var startedAt = DateTime.UtcNow;
@@ -62,7 +70,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
         try
         {
             var lootStackSize = await StartShardsAsync(schedule, stop.Token);
-            sampling = SampleLoopAsync(postgres, gameServiceProcess, generatorProcess, stop.Token);
+            sampling = SampleLoopAsync(postgres, gameServiceProcess, directoryServiceProcess, generatorProcess, stop.Token);
             var play = new ShardsPlay(
                 options,
                 scenario.PerPlayer,
@@ -91,6 +99,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
                     steadyStartedAt = DateTime.UtcNow;
                     calls.BeginSteady(steadyStart);
                     gameServiceProcess?.MarkSteadyState(steadyStart, options.SteadyDuration);
+                    directoryServiceProcess?.MarkSteadyState(steadyStart, options.SteadyDuration);
                     generatorProcess.MarkSteadyState(steadyStart, options.SteadyDuration);
                     postgres.MarkSteadyState();
                     Volatile.Write(ref steadyStarted, steadyStart);
@@ -109,6 +118,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
                 {
                     var steadyEnded = Stopwatch.GetTimestamp();
                     gameServiceProcess?.MarkSteadyEnd(steadyEnded);
+                    directoryServiceProcess?.MarkSteadyEnd(steadyEnded);
                     generatorProcess.MarkSteadyEnd(steadyEnded);
                     postgres.MarkSteadyEnd();
                 },
@@ -122,6 +132,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
             var refused = shards.SelectMany(shard => shard.RefusedLeases).ToHashSet();
             await sampling;
             gameServiceProcess?.Sample();
+            directoryServiceProcess?.Sample();
             generatorProcess.Sample();
             await postgres.SampleAsync(cancellationToken);
             var tablesAtEnd = await postgres.CountTablesAsync(cancellationToken);
@@ -134,6 +145,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
 
             var (lateness, neverSent) = calls.CaptureLateness();
             var gameService = gameServiceProcess?.CreateSummary();
+            var directoryService = directoryServiceProcess?.CreateSummary();
             var generator = generatorProcess.CreateSummary();
             return StressRunReport.CreateShards(
                 startedAt,
@@ -159,6 +171,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
                     NeverSentCalls = neverSent
                 }) with
             {
+                DirectoryServiceProcess = directoryService,
                 SteadyStartedAt = steadyStartedAt,
                 SteadyEndedAt = steadyEndedAt,
                 GameServiceStop = gameServiceStop?.Capture(
@@ -167,7 +180,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
                 Soak = new StressSoakSummary(
                     StressStorageGrowthSummary.Create(tablesAtStart, tablesAtEnd, redisAtStart, redisAtEnd, joined),
                     postgres.CaptureDrift(),
-                    new[] { gameService?.Memory, generator?.Memory }.OfType<StressMemoryTrend>().ToArray())
+                    new[] { gameService?.Memory, directoryService?.Memory, generator?.Memory }.OfType<StressMemoryTrend>().ToArray())
             };
         }
         finally
@@ -191,7 +204,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
         }
     }
 
-    private async Task WaitForGameServiceAsync(FullStackStressClient client, CancellationToken cancellationToken)
+    private async Task WaitForServicesAsync(FullStackStressClient client, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
         while (true)
@@ -205,7 +218,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
             {
                 if (Stopwatch.GetElapsedTime(started) > options.WorkerWaitTimeout)
                 {
-                    throw new TimeoutException($"GameService did not become ready before the timeout. Last result: {exception.Code}");
+                    throw new TimeoutException($"The services did not become ready before the timeout. Last result: {exception.Code}: {exception.Message}");
                 }
             }
 
@@ -381,6 +394,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
     private async Task SampleLoopAsync(
         StressPostgresSampler postgres,
         StressProcessSampler? gameServiceProcess,
+        StressProcessSampler? directoryServiceProcess,
         StressProcessSampler generatorProcess,
         CancellationToken cancellationToken)
     {
@@ -405,6 +419,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
                     }
 
                     gameServiceProcess?.Sample();
+                    directoryServiceProcess?.Sample();
                     generatorProcess.Sample();
                     await postgres.SampleAsync(cancellationToken);
                     if (Stopwatch.GetTimestamp() >= nextDrift)

@@ -1,6 +1,6 @@
 # Monitoring
 
-This document owns how GameService and SimulationWorker report what they do: the
+This document owns how DirectoryService, GameService and SimulationWorker report what they do: the
 telemetry configuration, the catalog of meters, metrics, log categories, and
 traces, the local monitoring stack that collects them, the dashboards and
 alerts, what to watch during a playtest, the cost on the realtime loop, and
@@ -9,14 +9,14 @@ security.
 ## Overview
 
 ```text
-GameService ------\                       /--> Prometheus (metrics, alert rules)
-                   OTLP gRPC :4317 -->  OpenTelemetry Collector --> Loki (logs)
+DirectoryService -\                       /--> Prometheus (metrics, alert rules)
+GameService ------ OTLP gRPC :4317 -->  OpenTelemetry Collector --> Loki (logs)
 SimulationWorker -/                       \--> Tempo (traces)
                                                  |
                                 Grafana :3000 (dashboards, Explore, alerts)
 ```
 
-- Both processes use the OpenTelemetry .NET SDK through the shared project
+- The three services use the OpenTelemetry .NET SDK through the shared project
   `src/Server/Telemetry` (`Mmorpg.Server.Telemetry`). They push metrics, traces,
   and logs over OTLP gRPC to one OpenTelemetry Collector.
 - The collector is the only receiver, so the services never depend on a storage
@@ -30,7 +30,7 @@ SimulationWorker -/                       \--> Tempo (traces)
   second lookback: the values of a stopped process disappear from instant
   queries and panels 30 seconds after its last export instead of five minutes.
 - Prometheus evaluates the alert rules in `observability/prometheus/rules`.
-  Firing alerts show in Grafana under Alerting and on both dashboards. They are
+  Firing alerts show in Grafana under Alerting and on every dashboard. They are
   not routed to a notifier yet.
 
 Export is off until `Telemetry:OtlpEndpoint` is set. Without it nothing leaves
@@ -42,7 +42,7 @@ received traffic.
 
 ## Configuration
 
-Both processes read the same `Telemetry` section. Defaults live in each
+The three services read the same `Telemetry` section. Defaults live in each
 service's `Config/appsettings.json`; `.env.example` sets the endpoint for local
 development.
 
@@ -51,18 +51,18 @@ development.
 | `Telemetry:OtlpEndpoint` | empty | OTLP gRPC endpoint of the collector, such as `http://127.0.0.1:4317`. Empty disables export. Only scheme, host, and port are accepted. |
 | `Telemetry:MetricExportIntervalSeconds` | `10` | Metric export interval, 1 to 300 seconds. The local Prometheus forgets a series 30 seconds after its last sample, so keep this at 15 seconds or less with the local stack. |
 | `Telemetry:TraceSampleRatio` | `1.0` | Share of new traces that are kept, 0 to 1. A trace started by a sampled caller is always kept, so a worker operation and the GameService request and database commands it causes stay together. |
-| `Telemetry:ServiceInstanceId` | host name or worker id | Overrides the Prometheus `instance` label, 1 to 128 letters, digits, `-`, `_`, `.`, or `:`. GameService defaults to the lowercase host name and SimulationWorker to its `SimulationWorkerId`, so a restarted process continues its series. Two GameService processes that share a host name must set different values, or their series mix. |
+| `Telemetry:ServiceInstanceId` | host name or worker id | Overrides the Prometheus `instance` label, 1 to 128 letters, digits, `-`, `_`, `.`, or `:`. DirectoryService and GameService default to the lowercase host name and SimulationWorker to its `SimulationWorkerId`, so a restarted process continues its series. Two processes of one service that share a host name must set different values, or their series mix. |
 | `Simulation:MetricsIntervalSeconds` | `15` | GameService only: how often the Shard gauges re-read the shard list, 1 to 3600 seconds. |
 
 The OpenTelemetry resource of each process carries `service.namespace=mmorpg`,
-`service.name` (`game-service` or `simulation-worker`), `service.version`,
-`service.instance.id`, and `deployment.environment.name` (the ASP.NET Core or
-.NET host environment). SimulationWorker adds `mmorpg.fleet.id`,
+`service.name` (`directory-service`, `game-service` or `simulation-worker`),
+`service.version`, `service.instance.id`, and `deployment.environment.name` (the
+ASP.NET Core or .NET host environment). SimulationWorker adds `mmorpg.fleet.id`,
 `mmorpg.node.id`, `mmorpg.shard.id`, `mmorpg.world.id`, and
 `mmorpg.worker.runtime.id`. Prometheus turns `service.namespace/service.name`
-into the `job` label (`mmorpg/game-service`, `mmorpg/simulation-worker`),
-`service.instance.id` into `instance`, and promotes the environment, fleet,
-node, Shard, and World attributes to labels.
+into the `job` label (`mmorpg/directory-service`, `mmorpg/game-service`,
+`mmorpg/simulation-worker`), `service.instance.id` into `instance`, and promotes
+the environment, fleet, node, Shard, and World attributes to labels.
 
 ## Run The Monitoring Stack
 
@@ -90,13 +90,13 @@ to an older `.env` if it is missing:
 Telemetry__OtlpEndpoint=http://127.0.0.1:4317
 ```
 
-Then start GameService and SimulationWorker as
+Then start DirectoryService, GameService and SimulationWorker as
 [Local Development](LOCAL_DEVELOPMENT.md#backend-services) describes. The
 [production-like stack](DEPLOYMENT.md#telemetry) exports to this stack through
 an overlay that joins its network, so it needs no setting in `.env`.
 
-Expected result: both processes log `Exporting metrics, traces, and logs over
-OTLP to http://127.0.0.1:4317/.` at startup. Without the setting they log
+Expected result: each of them logs `Exporting metrics, traces, and logs over
+OTLP to http://127.0.0.1:4317/.` at startup. Without the setting it logs
 `Telemetry export is disabled. Set Telemetry:OtlpEndpoint to export metrics,
 traces, and logs.` and nothing leaves the process.
 
@@ -112,7 +112,7 @@ Manual check:
    [Backend API Smoke Test](MANUAL_TESTING.md#backend-api-smoke-test) does,
    and copy the `X-Correlation-ID` response header. In Grafana Explore, choose
    Loki and run
-   `{service_name="game-service"} | CorrelationId="<header value>"`. The account
+   `{service_name="directory-service"} | CorrelationId="<header value>"`. The account
    log entry appears; open it and follow **View trace** to the request with its
    PostgreSQL commands in Tempo.
 4. Stop SimulationWorker. Within about three minutes `Shards online` drops to
@@ -130,7 +130,7 @@ anything:
 ```
 
 Expected result: `Observability verification passed: collector, Prometheus,
-alert tests, and 2 dashboards.`
+alert tests, and 3 dashboards.`
 
 Stop the stack and keep its data, or remove the data too:
 
@@ -305,18 +305,41 @@ describes, and when the worker holds its registration back:
 | `simulation_worker.registry.renewals_withheld` | counter | Episodes in which the worker stopped renewing its registry lease because its realtime loop was silent for more than 5 seconds. Each also writes one error line, and any value above zero needs a restart of that worker. |
 
 The instruments of `Mmorpg.Server.ServiceEndpoints`, which count what happens
-when one of [several GameService
-processes](SERVICE_FEATURES.md#several-gameservice-processes) goes away. With one
-address nothing moves and one of one is ready:
+when one of [several processes](SERVICE_FEATURES.md#several-processes-of-a-service) of a
+called service goes away. With one address nothing moves and one of one is ready.
+DirectoryService and GameService publish them for their own calls to each other:
 
 | Instrument | Type | Meaning |
 | --- | --- | --- |
-| `service.endpoints.configured` | gauge | The processes that the worker knows, labeled `service`: `GameService`. |
+| `service.endpoints.configured` | gauge | The processes that the caller knows, labeled `service`: `GameService` at a worker, `DirectoryService` at GameService, and `ShardGroup <groupId>` at DirectoryService. |
 | `service.endpoints.ready` | gauge | How many of them are ready by their last answer. One that was too busy for the question but answered calls keeps its state, and one that broke a connection is left out until it answers again. |
 | `service.endpoints.moved_calls` | counter | Calls that went to another process, labeled `service` and `reason`: `not_connected` when the first one took no connection, so nothing had been sent, or `cut_off` when it lost the call and the call's rule allowed a repeat. A few at a stop are normal. |
 
 SocialService exports no telemetry. It logs when a process goes away and when it
 is back, with the number of calls that moved.
+
+### DirectoryService
+
+DirectoryService hosts the module Accounts and Platform, so it exports the two meters of that
+module and Platform's, which [GameService](#gameservice) lists. The names begin with
+`Mmorpg.GameService` and `game_service`, as the module's code does; the `job` label tells the
+services apart.
+
+| Meter | What it measures |
+| --- | --- |
+| `Mmorpg.GameService.Accounts` | The password hashing lane: hashes in flight, the queue, how long a hash waited and took, and the requests it refused with `auth_busy`. |
+| `Mmorpg.GameService.Redis` | Session cache results, Redis failures, and distributed authentication rate-limit decisions. |
+
+| Instrument | Type | Meaning |
+| --- | --- | --- |
+| `game_service.accounts.password_hashing.in_flight` | gauge | Password hashes running on the lane's threads. |
+| `game_service.accounts.password_hashing.queue_length` | gauge | Registrations and logins waiting in the lane's queue. |
+| `game_service.accounts.password_hashing.wait.duration` | histogram, ms | How long a hash waited in the queue before a lane thread took it. |
+| `game_service.accounts.password_hashing.duration` | histogram, ms | How long one hash or check took on its lane thread; the lane's queue limit follows it. |
+| `game_service.accounts.password_hashing.refusals` | counter | Requests refused with `auth_busy` because they would have waited longer than `Auth:PasswordHashing:MaxWaitSeconds`, labeled `operation`: `hash` for a registration or `verify` for a login. |
+| `game_service.redis.session_cache.operations` | counter | Session cache results, labeled `result`: `hit`, `miss`, `tombstone_bypass`, `database_fallback`, `store`, `invalidation`, or `revocation_refused` for a login or logout that found every slot of the revocation bulkhead taken and was refused with `auth_busy`. |
+| `game_service.redis.failures` | counter | Failed Redis operations, labeled `operation`, such as `session_cache_revoke` for revocation tombstones that could not be stored and `session_cache_revoke_retry` for a first attempt that failed for a transient reason and was sent again. |
+| `game_service.redis.authentication_rate_limit.operations` | counter | Distributed rate-limit decisions, labeled `result`: `allowed`, `rejected`, or `local_fallback`. |
 
 ### GameService
 
@@ -326,13 +349,11 @@ own in `PlatformMeters.Names`:
 
 | Meter | What it measures |
 | --- | --- |
-| `Mmorpg.GameService.Accounts` | The password hashing lane: hashes in flight, the queue, how long a hash waited and took, and the requests it refused with `auth_busy`. |
 | `Mmorpg.GameService.Characters` | The experience that grants counted and the levels they gained, by source. |
 | `Mmorpg.GameService.Placement` | Per Shard, as the public shard list reports it: online (1 or 0), active players, and connection capacity, labeled by `shard.id`; the joins that a version mismatch refused; the character states that workers save, by source and outcome; and the sessions that ended and that a live worker left unreleased. |
 | `Mmorpg.GameService.Items` | Item transaction count and duration by operation kind and outcome, lock waits, conflicts by kind, death partitions, policy actions, Recovery expiry, open and closed corpses, and the Recovery backlog. |
 | `Mmorpg.GameService.Retention` | The retention host of Platform, per retention task: the rows deleted, the time of each pass, the failed passes by reason, and the lag. |
 | `Mmorpg.GameService.Audit` | The economy audit of Platform: when its last run ended, how long it took, its runs by outcome, and the violations that each check found. |
-| `Mmorpg.GameService.Redis` | Session cache results, Redis failures, and distributed authentication rate-limit decisions. |
 
 | Instrument | Type | Meaning |
 | --- | --- | --- |
@@ -349,16 +370,8 @@ own in `PlatformMeters.Names`:
 | `game_service.items.cleanup` | counter | Unclaimed Recovery deliveries that the maintenance expired, labeled `target`: `recovery_delivery`. What retention trims counts in `game_service.retention.deleted`. |
 | `game_service.items.corpses` | gauge | Durable corpses, labeled `state`: `open` or `closed`. |
 | `game_service.items.recovery.backlog` | gauge | Unclaimed Recovery deliveries. |
-| `game_service.accounts.password_hashing.in_flight` | gauge | Password hashes running on the lane's threads. |
-| `game_service.accounts.password_hashing.queue_length` | gauge | Registrations and logins waiting in the lane's queue. |
-| `game_service.accounts.password_hashing.wait.duration` | histogram, ms | How long a hash waited in the queue before a lane thread took it. |
-| `game_service.accounts.password_hashing.duration` | histogram, ms | How long one hash or check took on its lane thread; the lane's queue limit follows it. |
-| `game_service.accounts.password_hashing.refusals` | counter | Requests refused with `auth_busy` because they would have waited longer than `Auth:PasswordHashing:MaxWaitSeconds`, labeled `operation`: `hash` for a registration or `verify` for a login. |
 | `game_service.characters.experience.granted` | counter | Experience that counted for characters, labeled `source`: `kill` for a Mob kill credit, `quest` for a quest's experience reward, or `admin` for the Admin menu's grant. A grant counts in the transaction that makes it, so one whose transaction rolls back afterwards still counts. |
 | `game_service.characters.level_ups` | counter | Levels that experience grants gained, labeled `source` as above. Setting a level counts nothing. |
-| `game_service.redis.session_cache.operations` | counter | Session cache results, labeled `result`: `hit`, `miss`, `tombstone_bypass`, `database_fallback`, `store`, `invalidation`, or `revocation_refused` for a login or logout that found every slot of the revocation bulkhead taken and was refused with `auth_busy`. |
-| `game_service.redis.failures` | counter | Failed Redis operations, labeled `operation`, such as `session_cache_revoke` for revocation tombstones that could not be stored and `session_cache_revoke_retry` for a first attempt that failed for a transient reason and was sent again. |
-| `game_service.redis.authentication_rate_limit.operations` | counter | Distributed rate-limit decisions, labeled `result`: `allowed`, `rejected`, or `local_fallback`. |
 | `game_service.retention.deleted` | counter | Rows that a retention task deleted, labeled `task` with the task's name from [Retention](GAME_SERVICE_MODULES.md#retention), such as `item_operations` or `account_sessions`. Rows that go along by cascade, such as an operation's journal rows, are not counted. |
 | `game_service.retention.duration` | histogram, ms | The time one task spent in one pass, all its batches together, labeled `task`. |
 | `game_service.retention.failures` | counter | Passes in which a task's batch failed, labeled `task` and `reason`: `lock_timeout` for a lock that other sessions held longer than the batch's one-second lock timeout, `statement_timeout` for a statement that outlasted the batch's statement timeout, or `error` for anything else, such as a lost connection. A task fails at most once per pass, and waits for the next one while the others go on. One failure now and then is routine; a task that keeps failing is the `RetentionTaskFailing` alert. |
@@ -379,14 +392,15 @@ judges the balances and the ledger as a whole.
 
 ### Built-in .NET Metrics
 
-- `System.Runtime` in both processes: CPU time, working set, GC collections,
+- `System.Runtime` in every service: CPU time, working set, GC collections,
   pause time, heap sizes, allocation, thread pool, and lock contention.
-- ASP.NET Core in GameService: `http.server.request.duration` by route, method,
+- ASP.NET Core in DirectoryService and GameService: `http.server.request.duration` by route, method,
   and status, active requests, Kestrel connections, routing, rate limiting,
   authentication, and authorization.
-- `System.Net.Http` in both processes: `http.client.request.duration`, which in
-  SimulationWorker is the latency of every call to GameService.
-- `Npgsql` in GameService: `db.client.operation.duration` and the connection
+- `System.Net.Http` in every service: `http.client.request.duration`, which in
+  SimulationWorker is the latency of every call to GameService, and in GameService and
+  DirectoryService that of their calls to each other.
+- `Npgsql` in DirectoryService and GameService: `db.client.operation.duration` and the connection
   pool (`db.client.connection.count` by state and `db.client.connection.max`),
   with the pool named `postgres`.
 
@@ -440,7 +454,7 @@ Useful queries in Grafana Explore with the Loki data source:
 
 ### Correlation Ids
 
-Every GameService request has one correlation id: the caller's valid
+Every request to DirectoryService and GameService has one correlation id: the caller's valid
 `X-Correlation-ID`, otherwise the W3C trace id of the request. The response
 header carries it, also on error responses, every log entry written during the
 request carries it as the `CorrelationId` scope value, whichever module writes
@@ -454,18 +468,18 @@ entries of both processes, and the trace share one id.
 
 ### Log Categories
 
-- GameService components log under their namespaces, such as
-  `Mmorpg.GameService.Accounts`, `Mmorpg.GameService.Accounts.Redis`,
-  `Mmorpg.GameService.Placement`, `Mmorpg.GameService.Items`, and
-  `Mmorpg.GameService.Platform.Database`. The logout entry uses the explicit
-  category `Mmorpg.GameService.Auth`. No configuration filters on these
-  categories.
+- The components of DirectoryService and GameService log under their namespaces, such as
+  `Mmorpg.GameService.Accounts` and `Mmorpg.GameService.Accounts.Redis` in
+  DirectoryService, `Mmorpg.GameService.Placement` and `Mmorpg.GameService.Items` in
+  GameService, and `Mmorpg.GameService.Platform.Database` in both. The logout entry of
+  DirectoryService uses the explicit category `Mmorpg.GameService.Auth`. No
+  configuration filters on these categories.
 - The realtime components of SimulationWorker log through
   `Mmorpg.SimulationWorker.Realtime.RealtimeSimulationService`, so their
   category and templates stay stable; other worker services log under their own
   types.
-- Some server messages start with a prefix that names their area, `[AUTH]` in
-  GameService and `[SIMULATION]` in SimulationWorker. The Unity client's console
+- Some server messages start with a prefix that names their area, such as `[AUTH]` in
+  DirectoryService and `[SIMULATION]` in SimulationWorker. The Unity client's console
   categories are described in
   [Client Diagnostics](UNITY_CLIENT_ARCHITECTURE.md#client-diagnostics).
 
@@ -564,7 +578,7 @@ entries of both processes, and the trace share one id.
   contract for anything else.
 - GameService logs a cumulative item summary of transaction, contention,
   lifecycle, corpse, Recovery, and Recovery expiry counts every
-  `Items:Operations:MetricsIntervalSeconds`, and the Redis counters every
+  `Items:Operations:MetricsIntervalSeconds`. DirectoryService logs the Redis counters every
   `RedisAcceleration:MetricsIntervalSeconds`. Item transaction logs include the
   correlation and operation ids, classify expected contention below warning,
   promote significant lifecycle commits, and exclude credentials, tokens, and
@@ -599,7 +613,7 @@ entries of both processes, and the trace share one id.
   and leaves are logged at `Debug`. Successful real-player lifecycle events stay
   at `Information`, and every admission failure stays visible. The synthetic bot
   population appears in the status line.
-- GameService throttles repeated Redis warning logs per operation, and the
+- DirectoryService throttles repeated Redis warning logs per operation, and the
   password hashing lane logs a refusal with `auth_busy` as a warning at most
   every 30 seconds, with the queue, the hashes in flight, and the measured time
   of a hash.
@@ -608,8 +622,9 @@ entries of both processes, and the trace share one id.
 
 Spans exist where a request crosses a process or reaches the database:
 
-- GameService: one server span per HTTP request except `/health/*`, with the
-  Npgsql command spans of that request below it. Npgsql only creates spans
+- DirectoryService and GameService: one server span per HTTP request except `/health/*`,
+  with the Npgsql command spans of that request below it, and the spans of its calls to the
+  other service. Npgsql only creates spans
   inside a traced request or operation, so background polling and maintenance
   do not create root traces.
 - SimulationWorker: the activity source `Mmorpg.SimulationWorker` starts one
@@ -627,30 +642,36 @@ links back to the log entries with the same trace id.
 
 ## Dashboards
 
-Both dashboards are provisioned from the repository and refresh every 10
+The dashboards are provisioned from the repository and refresh every 10
 seconds. Changes made in the Grafana UI cannot be saved; edit the JSON in
 `observability/grafana/dashboards` instead, then restart Grafana or wait for it
 to reload the files.
 
 - **MMORPG Playtest** (`/d/mmorpg-playtest`, the Grafana home page): players,
-  bots, Shards online, tick p99 against the budget, overruns, GameService 5xx
-  share, and the firing alerts at the top. Below them: tick duration
-  percentiles with the 33.3 ms budget line, tick phases, tick lag, overruns and
-  resynchronizations, backlogs, population, bandwidth including snapshot bytes,
-  packets, drops and rejections, joins, worker calls to GameService, world
-  actors, interactions, corpses, gathering (active gatherers, depleted nodes,
-  and gathering cycles per minute by outcome), combat (combatants, engaged and
-  moving Mobs, attacks, hits, and deaths per minute by kind, and Mob routes per
-  minute by outcome), arrows and deaths (pending shots, arrow batches and player
-  death partitions per minute by outcome, and dropped shots), worker CPU,
-  memory, allocation rate, GC, and recent warnings and errors of both services.
+  bots, Shards online, tick p99 against the budget, overruns, the 5xx share of
+  DirectoryService and GameService together, and the firing alerts at the top.
+  Below them: tick duration percentiles with the 33.3 ms budget line, tick
+  phases, tick lag, overruns and resynchronizations, backlogs, population,
+  bandwidth including snapshot bytes, packets, drops and rejections, joins,
+  worker calls to GameService, world actors, interactions, corpses, gathering
+  (active gatherers, depleted nodes, and gathering cycles per minute by
+  outcome), combat (combatants, engaged and moving Mobs, attacks, hits, and
+  deaths per minute by kind, and Mob routes per minute by outcome), arrows and
+  deaths (pending shots, arrow batches and player death partitions per minute by
+  outcome, and dropped shots), worker CPU, memory, allocation rate, GC, and
+  recent warnings and errors of both services.
 - **MMORPG GameService** (`/d/mmorpg-game-service`): Shards online, players,
   request rate, 5xx share, request and database p95 at the top. Below them:
   players and capacity per Shard, requests, p95 latency and errors by route,
-  rate limits, session cache and Redis, PostgreSQL latency and connection pool,
+  the calls to DirectoryService, PostgreSQL latency and connection pool,
   item transactions by outcome and kind, contention, corpses and Recovery,
   lifecycle operations, the rows that retention deleted and its lag by task,
   process CPU, memory, thread pool, GC, and GameService warnings and errors.
+- **MMORPG DirectoryService** (`/d/mmorpg-directory-service`): request rate, 5xx share,
+  request and database p95 at the top. Below them: password hashing with its queue and
+  refusals, authentication rate limits, session cache and Redis, requests, p95 latency and
+  errors by route, the calls to the Shard Groups, PostgreSQL latency and connection pool,
+  retention, process CPU, memory, thread pool, GC, and DirectoryService warnings and errors.
 
 ## Alerts
 
@@ -660,7 +681,8 @@ look before it becomes critical.
 
 | Alert | Severity | Fires when |
 | --- | --- | --- |
-| `GameServiceDown` | critical | No GameService process sent telemetry for two minutes. |
+| `DirectoryServiceDown` | critical | No DirectoryService process sent telemetry for two minutes: nobody can log in, see a character or join, and the players in a World play on. |
+| `GameServiceDown` | critical | No GameService process sent telemetry for two minutes: nobody can join a Shard, and items, trade and quests are paused in the World. |
 | `SimulationWorkerDown` | critical | No SimulationWorker sent telemetry for two minutes. |
 | `ShardOffline` | critical | A Shard is offline in the shard list for one minute. |
 | `ShardNearCapacity` | warning | A Shard is above 90 percent of its player capacity for five minutes. |
@@ -670,22 +692,23 @@ look before it becomes critical.
 | `CompletedOperationBacklog` | warning | More than 50 completed authority operations wait for the loop for one minute. |
 | `JoinRejections` | warning | More than 20 percent of a worker's joins are rejected for five minutes. |
 | `SimulationEntityIdsHalfUsed` | warning | A worker gave out more than half of its entity ids; [Entity Ids](#entity-ids) says what to do. |
-| `GameServiceErrorRate` | critical | More than 1 percent of GameService requests return 5xx for five minutes. |
-| `GameServiceSlowRoute` | warning | A route's p95 latency is above 500 ms for five minutes. |
-| `DatabasePoolSaturated` | warning | GameService uses more than 90 percent of its PostgreSQL pool for two minutes. |
+| `DirectoryServiceErrorRate`, `GameServiceErrorRate` | critical | More than 1 percent of the requests to that service return 5xx for five minutes. |
+| `DirectoryServiceSlowRoute`, `GameServiceSlowRoute` | warning | The p95 latency of a route of that service is above 500 ms for five minutes. |
+| `DatabasePoolSaturated` | warning | A process of DirectoryService or GameService uses more than 90 percent of its PostgreSQL pool for two minutes. |
 | `ItemTransactionFailures` | warning | An item transaction failed with an unexpected error in the last five minutes. |
 | `ItemTransactionTimeouts` | warning | An item transaction hit its lock or transaction timeout in the last five minutes. |
-| `RedisFailures` | warning | GameService could not reach Redis in the last five minutes. |
+| `RedisFailures` | warning | DirectoryService could not reach Redis in the last five minutes. |
+| `DirectoryServiceProcessMissing` | warning | GameService has found one of several DirectoryService processes not ready for two minutes, as in the next row. |
 | `GameServiceProcessMissing` | warning | A worker has found one of several GameService processes not ready for two minutes. Players notice nothing while another one answers, but nothing is left when that one stops too. |
 | `WorkerLostGameService` | critical | A worker has had no answer from GameService for a minute, by `simulation_worker.game_service.available` or by the age of its last registry heartbeat above 45 seconds: durable actions are paused, and the worker stops itself after its outage tolerance. |
 | `AbandonedDurableOperations` | critical | A worker gave up a durable operation that never committed in the last ten minutes, which is lost progress; its error line names the operation id. |
 | `DurableActionsRefused` | warning | A worker refuses durable player actions at more than one every ten seconds for five minutes, because GameService does not answer. |
 | `WorkerCallsToGameServiceFail` | warning | The calls of a worker keep failing, more than one in twenty seconds for five minutes, on one route group for one reason. |
 | `WorkerRenewalsWithheld` | critical | A worker's realtime loop went silent and it stopped renewing its registration, so GameService takes its Shard offline; the worker needs a restart. |
-| `LoginsRefusedAsBusy` | warning | GameService answers logins, registrations, or logouts with `auth_busy` at more than one every twenty seconds for five minutes, because its password hashing is full or too many sessions wait for Redis. |
-| `EconomyAuditViolations` | critical | A check of the economy audit found a violation in its latest run: an item lost or in two places, an invalid stack or slot, or gold that does not match its ledger. The GameService log names the examples by id. |
+| `LoginsRefusedAsBusy` | warning | DirectoryService answers logins, registrations, or logouts with `auth_busy` at more than one every twenty seconds for five minutes, because its password hashing is full or too many sessions wait for Redis. |
+| `EconomyAuditViolations` | critical | A check of the economy audit found a violation in its latest run: an item lost or in two places, an invalid stack or slot, or gold that does not match its ledger. The log of the service that the alert names has the examples by id. |
 | `EconomyAuditFailed` | warning | A run of the economy audit could not run every check in the last two hours, such as one that hit its statement timeout. |
-| `RetentionTaskFailing` | warning | A retention task failed at least five times in the last ten minutes and has kept doing so for five minutes. A pass runs every minute by default, so a task that fails in each pass shows here while a lone lock timeout does not. The GameService log names the task and why. |
+| `RetentionTaskFailing` | warning | A retention task failed at least five times in the last ten minutes and has kept doing so for five minutes. A pass runs every minute by default, so a task that fails in each pass shows here while a lone lock timeout does not. The alert names the service, whose log names the task and why. |
 | `RetentionLagHigh` | warning | The oldest due row of a retention task had waited more than 15 minutes when its latest pass began, and this has held for ten minutes, so the task falls behind its table. The lag stays within about one `Retention:IntervalSeconds` while a task keeps up, 60 seconds by default, so raise the threshold in the rule with the interval. A task whose last pass failed has no lag series, which `RetentionTaskFailing` covers. |
 | `CharacterCheckpointsFailing` | warning | A worker's checkpoints keep failing for three minutes, so GameService does not save the places and vitals and a crash would lose more than the checkpoint interval. |
 | `SessionsUnreleasedPastLease` | warning | Sessions that ended stay unreleased for five minutes on a worker that still answers. |
@@ -730,15 +753,16 @@ line never appears.
 
 ## During A Playtest
 
-1. Start the stack and both services with export enabled, as in
+1. Start the stack and the services with export enabled, as in
    [Run The Monitoring Stack](#run-the-monitoring-stack).
 2. Keep **MMORPG Playtest** open. The top row answers whether players can play:
    Shards online must be at least 1, tick p99 well below 33.3 ms, overruns 0,
-   GameService 5xx at 0 percent, and no firing alert.
+   the 5xx share at 0 percent, and no firing alert.
 3. When players report a hitch, check tick duration, tick phases, and GC for the
    same minute. A phase that grows with the player count points at the system to
    profile; a GC spike points at allocations.
-4. When players report failed actions, open **MMORPG GameService**, find the
+4. When players report failed logins, characters or joins, open **MMORPG
+   DirectoryService**, and for failed actions in the World **MMORPG GameService**. Find the
    route with errors or latency, and open its warnings in the log panel. Follow
    the trace id from a log entry to the trace to see the worker call, the
    GameService request, and the database commands with their durations.

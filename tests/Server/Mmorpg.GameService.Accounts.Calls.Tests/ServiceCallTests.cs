@@ -70,7 +70,7 @@ public sealed class ServiceCallTests
     [InlineData(HttpStatusCode.OK, "null")]
     [InlineData(HttpStatusCode.OK, "<html></html>")]
     [InlineData(HttpStatusCode.OK, "{\"version\":999,\"value\":null}")]
-    [InlineData(HttpStatusCode.OK, "{\"version\":1}")]
+    [InlineData(HttpStatusCode.OK, "{\"version\":2}")]
     [InlineData(HttpStatusCode.OK, "{\"value\":null}")]
     [InlineData(HttpStatusCode.NotFound, "")]
     [InlineData(HttpStatusCode.BadGateway, "<html></html>")]
@@ -87,7 +87,7 @@ public sealed class ServiceCallTests
     public async Task ThatThereIsNoneIsNoAnswerWhereThereMustBeOne()
     {
         await using var host = await CallTestHost.StartAsync();
-        var group = host.CreateGroupClient(handler: new FixedAnswer(HttpStatusCode.OK, "{\"version\":1,\"value\":null}"));
+        var group = host.CreateGroupClient(handler: new FixedAnswer(HttpStatusCode.OK, "{\"version\":2,\"value\":null}"));
 
         Assert.Null(await group.DescribeAsync(Guid.NewGuid(), 1, CancellationToken.None));
         await Assert.ThrowsAsync<ShardGroupUnavailableException>(() => group.SealAsync(Order, CancellationToken.None));
@@ -97,7 +97,7 @@ public sealed class ServiceCallTests
     public async Task AnAnswerInAnUnknownEncodingIsNoAnswer()
     {
         await using var host = await CallTestHost.StartAsync();
-        var answer = new FixedAnswer(HttpStatusCode.OK, "{\"version\":1,\"value\":null}", "no-such-encoding");
+        var answer = new FixedAnswer(HttpStatusCode.OK, "{\"version\":2,\"value\":null}", "no-such-encoding");
 
         await Assert.ThrowsAsync<ShardGroupUnavailableException>(
             () => host.CreateGroupClient(handler: answer).DescribeAsync(Guid.NewGuid(), 1, CancellationToken.None));

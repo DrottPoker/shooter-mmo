@@ -8,14 +8,14 @@ using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Retention;
+using Mmorpg.GameService.Testing;
 using Mmorpg.Server.Common.Networking;
 
 namespace Mmorpg.DirectoryService.Tests;
 
 public sealed class DirectoryRoutesTests
 {
-    // The routes that GameService serves for the directory, as DirectorySeamTests lists them, and what
-    // answers for the process itself.
+    // The routes of players and SocialService, and what answers for the process itself.
     private static readonly string[] PublicRoutes =
     [
         "DELETE /api/accounts/sessions/{sessionId:guid}",
@@ -24,6 +24,7 @@ public sealed class DirectoryRoutesTests
         "GET /api/accounts/session",
         "GET /api/character-appearance",
         "GET /api/characters/",
+        "GET /api/content",
         "GET /api/shards",
         "GET /health/live",
         "GET /health/ready",
@@ -79,7 +80,7 @@ public sealed class DirectoryRoutesTests
 
         var groups = application.Services.GetRequiredService<ShardGroups>();
 
-        Assert.Equal([(ShardGroups.First, null), ("group-2", "/groups/group-2")], groups.All.Select(group => (group.Id, group.PublicAddress)));
+        Assert.Equal([(ShardGroups.First, "/groups/group-1"), ("group-2", "/groups/group-2")], groups.All.Select(group => (group.Id, group.PublicAddress)));
         Assert.All(groups.All, group => Assert.IsType<GroupClient>(group.Moves));
         Assert.Same(groups, application.Services.GetRequiredService<ShardGroupConnections>().Groups);
     }

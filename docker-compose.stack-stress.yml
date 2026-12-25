@@ -5,18 +5,23 @@ services:
     image: postgres:16-alpine
     # A deadlock logs both statements by default; log_lock_waits also logs every lock wait that
     # outlasts deadlock_timeout, one second, so the other side of a contention can be found in
-    # the log that tools/Test-Load.ps1 keeps. A GameService process opens at most 64 connections,
-    # so the default of 100 would refuse the second one before GameService's own limit does.
+    # the log that tools/Test-Load.ps1 keeps. DirectoryService and each of at most four GameService
+    # processes open at most 64 connections, so a lower limit would refuse one of them before its
+    # own limit does.
     command:
       - postgres
       - -c
       - log_lock_waits=on
       - -c
-      - max_connections=300
+      - max_connections=400
     environment:
       POSTGRES_DB: shooter_mmo_stack_stress_test
       POSTGRES_USER: shooter_mmo_stack_stress
       POSTGRES_PASSWORD: stack_stress_local_only
+    # The image creates the game's database, and this one creates the directory's.
+    configs:
+      - source: directory-database
+        target: /docker-entrypoint-initdb.d/directory-database.sql
     ports:
       - "127.0.0.1:56432:5432"
     tmpfs:
@@ -24,7 +29,8 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - pg_isready -U shooter_mmo_stack_stress -d shooter_mmo_stack_stress_test
+        # Over TCP, which the server that runs the scripts above does not listen on.
+        - psql -h 127.0.0.1 -U shooter_mmo_stack_stress -d shooter_mmo_stack_stress_directory_test -c "select 1"
       interval: 2s
       timeout: 3s
       retries: 20
@@ -48,3 +54,8 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+
+configs:
+  directory-database:
+    content: |
+      create database shooter_mmo_stack_stress_directory_test;

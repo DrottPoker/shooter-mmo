@@ -41,22 +41,26 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 
 ## Local Environment File
 
-GameService, SocialService, SimulationWorker, and Docker Compose read local credentials and
+The services and Docker Compose read local credentials and
 connection strings from the ignored `.env` file in the repository root.
 [LocalStack.ps1](#backend-services) creates a missing file from `.env.example`
-with random credentials. If setting it up by hand, create it once and replace
-every `replace-with-...` placeholder:
+with random credentials, and adds the lines that an older file lacks: the connections
+of DirectoryService and SocialService, `Social__ServiceKey`, and the secret between
+DirectoryService and GameService. It never changes a line that is there. If setting the
+file up by hand, create it once and replace every `replace-with-...` placeholder:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
 `.env.example` documents every key: the PostgreSQL database, user, and password
-with the matching `ConnectionStrings__Postgres`, `ConnectionStrings__Redis`, the
+with the matching `ConnectionStrings__Postgres` of GameService, `ConnectionStrings__Redis`, the
 `SIMULATION_WORKER_SERVICE_SECRET` that the workers share with GameService, the
 development bot settings, `Telemetry__OtlpEndpoint` for the optional monitoring
 stack, and the credentials and connection strings of the test containers. Keep
-each password the same in both of its entries. Use `127.0.0.1`, not
+each password the same in both of its entries, and `Directory__Secret` the same as
+`ServiceAuthentication__ShardGroups__group-1`: GameService shows the one, and
+DirectoryService knows it by the other. Use `127.0.0.1`, not
 `localhost`, as the host: Docker publishes the ports on IPv4 loopback only, and
 on Windows every new connection to `localhost` first waits about two seconds for
 `::1` to fail.
@@ -64,8 +68,8 @@ on Windows every new connection to `localhost` first waits about two seconds for
 `.env` selects no topology. The worker, fleet, node, shard, and World of a
 worker live together in `src/Server/SimulationWorker/Config/appsettings.json`,
 and GameService owns the fleet, node, and shard topology in
-`src/Server/GameService/Config/appsettings.json`. GameService and the worker keep their
-non-secret defaults in their `Config` folders. For SocialService see
+`src/Server/GameService/Config/appsettings.json`. DirectoryService, GameService and the
+worker keep their non-secret defaults in their `Config` folders. For SocialService see
 [Social API](SERVICE_FEATURES.md#social-api).
 [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) describes
 the options.
@@ -74,7 +78,7 @@ The local stack relies on settings that only the Development environment
 accepts, which `dotnet run` selects: the shared
 `SIMULATION_WORKER_SERVICE_SECRET`, a Redis without a password, any host name,
 which `appsettings.Development.json` allows with `AllowedHosts` `*`, and an
-immediate stop without a drain. Outside Development GameService refuses to
+immediate stop without a drain. Outside Development the services refuse to
 start with them, as
 [Hosts, Secrets, And Passwords Outside Development](SERVICE_FEATURES.md#hosts-secrets-and-passwords-outside-development)
 describes.
@@ -111,6 +115,10 @@ Run `\password shooter_mmo` inside `psql`. Recreating the volume, as
 [Reset The Local Development Database](#reset-the-local-development-database)
 describes, also applies the new password, but it deletes all local data.
 
+The logins `shooter_directory` and `shooter_social` have passwords of their own, in
+`ConnectionStrings__Directory` and `ConnectionStrings__Social`. Nothing changes them once
+the logins exist.
+
 ## Local Infrastructure
 
 The [development script](#backend-services) starts PostgreSQL and Redis.
@@ -130,7 +138,8 @@ The local services use these addresses:
 | --- | --- |
 | `127.0.0.1:5432` | PostgreSQL |
 | `127.0.0.1:6379` | Redis |
-| `http://localhost:5000` | GameService |
+| `http://localhost:5000` | DirectoryService, where the client logs in |
+| `http://localhost:5020` | GameService of the Shard Group `group-1` |
 | `ws://localhost:5010/social` | SocialService |
 | `0.0.0.0:27015/udp` | The default SimulationWorker of `local-shard-1`; clients connect to `127.0.0.1:27015` |
 | `0.0.0.0:27016/udp` | The stress arena SimulationWorker of `local-shard-2`; clients connect to `127.0.0.1:27016` |
@@ -153,10 +162,11 @@ repository root. The first command starts the whole development stack.
 ./tools/LocalStack.ps1 Status
 ```
 
-The script waits for PostgreSQL and Redis, provisions the social database
-before starting GameService, and builds and starts the missing servers in
-Development. Both Shards must be online with their UDP ports bound. SocialService
-must reach its own database and authenticate with GameService. The script
+The script waits for PostgreSQL and Redis, prepares
+[the databases](#the-databases-of-the-services), and builds and starts the missing
+servers in Development: DirectoryService, GameService, both workers and SocialService. Both
+Shards must be online in the list of DirectoryService with their UDP ports bound.
+SocialService must reach its own database and authenticate with DirectoryService. The script
 prints process ids and writes separate builds and logs to
 `artifacts/local-stack`. Repeating Start keeps running processes. It refuses to
 take over a port held by another process, including a manual `dotnet run`.
@@ -172,10 +182,14 @@ SocialService. The second command rebuilds it and checks the connection.
 ./tools/LocalStack.ps1 Start Social
 ```
 
+`DirectoryService` and `GameService` are targets like `Social`, to try what the game does
+without one of them, as
+[A Service That Does Not Answer](MANUAL_TESTING.md#a-service-that-does-not-answer) shows.
+
 One GameService is the default. To try what happens when one of
-[several](SERVICE_FEATURES.md#several-gameservice-processes) goes away, start a
-second one on port 5001 with the same database, then stop and start either of
-them. The workers and SocialService learn both addresses when they start, so
+[several](SERVICE_FEATURES.md#several-processes-of-a-service) goes away, start a
+second one on port 5021 with the same database, then stop and start either of
+them. The workers and DirectoryService learn both addresses when they start, so
 stop a running stack first.
 
 ```powershell
@@ -184,8 +198,9 @@ stop a running stack first.
 ./tools/LocalStack.ps1 Start GameService-2
 ```
 
-The client calls the first process only, so with that one stopped the World
-goes on, while logins and character select wait for it. The second one belongs to
+DirectoryService names only the first process to the client. With that one stopped the
+World goes on and logins and joins work, but what the client asks the group itself, such as
+the bank at character select, waits for it. The second one belongs to
 the stack until it is stopped, and Status and Stop include it. The
 [development bots](ACTIVE_SIMULATION_BOTS.md) need a single GameService, so the
 stack turns them off for two, whatever `.env` says. Each of the two still answers
@@ -193,25 +208,72 @@ for 5 seconds after a stop, as in a deployment, so its callers move to the other
 one first.
 
 See [Stop The Services](#stop-the-services) before switching to manual
-processes or restarting after changes to GameService or the workers.
+processes or restarting after changes to a service.
 
 For individual processes in separate terminals, use the commands below
 with [local infrastructure](#local-infrastructure) running. Their launch
 profiles select Development.
 
-### Run SocialService
+### The Databases Of The Services
 
-For a manual launch, run the initializer once and after recreating the
-PostgreSQL volume. It adds only missing social settings to `.env` and
-creates a separate database and login. Provision a custom database yourself.
+One PostgreSQL container holds three databases, one for each service:
+
+| Database | Service | Line in `.env` |
+| --- | --- | --- |
+| `POSTGRES_DB`, `shooter_mmo` in `.env.example` | GameService | `ConnectionStrings__Postgres` |
+| `shooter_directory` | DirectoryService | `ConnectionStrings__Directory` |
+| `shooter_social` | SocialService | `ConnectionStrings__Social` |
+
+The container makes the first one. `LocalStack.ps1` makes the other two with a login each,
+adds the missing lines to `.env` and says which. A connection string of your own is left
+alone: you make that database, and the script says that it skips it. For a manual launch,
+the same step runs alone, once and after recreating the PostgreSQL volume:
 
 ```powershell
 docker compose up -d --wait
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Initialize-SocialService.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Initialize-ServiceDatabases.ps1
 ```
 
-With [GameService](#run-gameservice) running, start SocialService in a
-separate terminal. GameService can stay up through first setup and restarts.
+**A game whose accounts are still in the game's database** is moved by the next
+`./tools/LocalStack.ps1`, once and by itself. Nothing of the stack may run then, so run
+`./tools/LocalStack.ps1 Stop` first. The script:
+
+1. writes a dump of the game's database to
+   `artifacts/database-backups/<database>-before-directory-<time>.dump` and prints its path;
+2. brings the game's database to the version that the import takes, and makes the tables in
+   the directory's database;
+3. runs [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game), prints
+   `The accounts are in the directory's database now.`, and starts the services as always.
+
+Expected result: every account logs in with the same password and has the same characters. A
+start that stops half way says so, and the next one goes on from there.
+
+**The dump holds account data**, with e-mail addresses and password hashes. Git ignores the
+folder. Keep the file to yourself, and delete it when the game has proven to work.
+
+To go back to the game as it was, restore the dump into a database of its own, from the main
+checkout, with the path that the script printed:
+
+```powershell
+$dump = "artifacts/database-backups/<database>-before-directory-<time>.dump"
+docker compose cp $dump postgres:/tmp/before.dump
+docker compose exec postgres sh -c 'createdb -U $POSTGRES_USER shooter_before'
+docker compose exec postgres sh -c 'pg_restore -U $POSTGRES_USER -d shooter_before /tmp/before.dump'
+docker compose exec postgres rm /tmp/before.dump
+```
+
+Then name `shooter_before` in `ConnectionStrings__Postgres` of the checkout that runs the
+older commit. The databases of the present game stay as they are.
+
+The other tools that start the services, such as `Test-LiveStack.ps1` and
+`Measure-ClientCrowd.ps1`, neither add lines to `.env` nor move accounts. They stop and name
+`LocalStack.ps1`.
+
+### Run SocialService
+
+With its [database](#the-databases-of-the-services) made and
+[DirectoryService](#run-directoryservice) running, start SocialService in a
+separate terminal. DirectoryService can stay up through first setup and restarts.
 
 ```powershell
 dotnet run --project src/Server/SocialService
@@ -230,39 +292,36 @@ Gameplay remains available without the social process.
 dotnet run --project src/Server/GameService
 ```
 
-Expected result: GameService listens on `http://localhost:5000`, applies
+Expected result: GameService listens on `http://localhost:5020`, applies
 pending database migrations, seeds the topology, the World definitions, and the
 item catalog mirror, and reports ready, as the [health checks](#health-checks)
 show. It migrates at start because the Development environment sets
 `Database:RunMigrationsOnStartup`; elsewhere the `migrate` command does it, as
-[Migrate The Database](#migrate-the-database) describes.
+[Migrate The Database](#migrate-the-database) describes. It starts without
+DirectoryService too, and then warns every few seconds that its Shards could not be
+reported.
 
 ### Run DirectoryService
 
-The live game does not use [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service)
-yet, and `LocalStack.ps1` does not start it. To try it by hand, stop GameService first,
-because both listen on `http://localhost:5000`, and give it a database of its own on the
-[local infrastructure](#local-infrastructure). The settings below stand over `.env`
-in this terminal only:
-
 ```powershell
-docker compose exec postgres sh -c 'createdb -U "$POSTGRES_USER" shooter_directory'
-$line = Get-Content .env | Where-Object { $_ -like "ConnectionStrings__Postgres=*" } |
-    Select-Object -First 1
-$env:ConnectionStrings__Postgres = $line.Split("=", 2)[1].Trim('"') -replace
-    "Database=[^;]*", "Database=shooter_directory"
-$env:RedisAcceleration__KeyPrefix = "shooter-directory"
-${env:ServiceAuthentication__ShardGroups__group-1} = [guid]::NewGuid().ToString("N")
 dotnet run --project src/Server/DirectoryService
 ```
 
-Expected result: it applies its two migrations and `http://localhost:5000/health/ready`
-returns 200. A new account can register and log in at `/api/accounts/register` and
-`/api/accounts/login`. No Shard Group answers the calls of a directory yet, so
-`/api/character-appearance`, the creation of a character and a join return 503
-`shard_group_unavailable`. The commands run in the same terminal, such as
-`dotnet run --project src/Server/DirectoryService -- holds`, which prints nothing and
-exits with 0. Close the terminal afterwards, so nothing else starts with these settings.
+Expected result: [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) listens
+on `http://localhost:5000`, applies its pending migrations, and
+`http://localhost:5000/health/ready` returns 200. An account can register and log in at once.
+With GameService and a worker running, `GET http://localhost:5000/api/shards` reports the
+Shard online within a few seconds. Without GameService a new character and a join get `503`
+`shard_group_unavailable`.
+
+Its [commands](GAME_SERVICE_MODULES.md#the-directory-service) run in the same way. Beside a
+running DirectoryService of the same checkout, add `--no-build`:
+
+```powershell
+dotnet run --no-build --project src/Server/DirectoryService -- holds
+```
+
+Expected result: nothing is printed when no character is held, and the exit code is 0.
 
 ### Run The Default Worker
 
@@ -382,15 +441,17 @@ describes.
 
 ### Health Checks
 
-Check GameService:
+Check DirectoryService on port 5000 and GameService on port 5020:
 
 ```powershell
 Invoke-RestMethod http://localhost:5000/health/live
 Invoke-RestMethod http://localhost:5000/health/ready
+Invoke-RestMethod http://localhost:5020/health/live
+Invoke-RestMethod http://localhost:5020/health/ready
 ```
 
 Expected result: liveness reports status `live`, and readiness reports `ready`,
-or answers HTTP 503 while PostgreSQL or Redis does not answer, as
+or answers HTTP 503 while PostgreSQL, or in DirectoryService Redis, does not answer, as
 [Health And Operations](PROJECT_ARCHITECTURE.md#health-and-operations)
 describes.
 
@@ -420,12 +481,12 @@ Expected result: an IPv4 and possibly an IPv6 listener on port 27015.
 ### Stop The Services
 
 Run `./tools/LocalStack.ps1 Stop` from the checkout that started the stack.
-It stops the managed processes with GameService last. Run
+It stops the managed processes with GameService and then DirectoryService last. Run
 `./tools/LocalStack.ps1 Status` to check that each service is offline.
 For work on SocialService alone, follow [social maintenance](#backend-services).
 
 For a manual launch, press Ctrl+C in each service terminal, leaving
-GameService until last. A clean worker stop marks its Shard offline.
+GameService and then DirectoryService until last. A clean worker stop marks its Shard offline.
 After an unexpected exit, the Shard stays online until the heartbeat
 timeout. See [Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown).
 
@@ -508,11 +569,11 @@ docker @compose logs --no-log-prefix game-service
 ## Unity Client
 Open `src/Client` in the Unity Editor of the [requirements](#requirements),
 with Unity Hub or with `unity open src/Client`, and wait until the import and
-script compilation finish. With GameService and a worker running, open
+script compilation finish. With the [local stack](#backend-services) running, open
 `Assets/Scenes/LoginMenu.unity` and enter Play Mode;
 [Manual Testing](MANUAL_TESTING.md#shared-setup) walks through the flow.
 
-- The Editor always talks to the GameService of the `local` environment,
+- The Editor always talks to the DirectoryService of the `local` environment,
   `src/Client/Environments/local.json`, which points to
   `http://localhost:5000`; a player build talks to the environment it was built
   for, as [Build The Client](#build-the-client) describes. The login panel
@@ -547,7 +608,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-Client.ps1 -Envi
 | `-Development` | A development build; without it the build is a release build |
 | `-Publish` | Build and publish a clean release to the local folder for that environment. Includes `-StartCheck`. Development and crowd builds are excluded. |
 | `-StartCheck` | Starts the built player once after the build, as [The Start Check](#the-start-check) describes |
-| `-OverrideAddress <url>` | With `-StartCheck`: starts the player with `-gameServiceBaseUrl <url>` and checks that a development build uses that address and a release build ignores it |
+| `-OverrideAddress <url>` | With `-StartCheck`: starts the player with `-directoryServiceBaseUrl <url>` and checks that a development build uses that address and a release build ignores it |
 | `-Plan` | Prints the environment, the build kind with its settings, the output, and the checks, and runs nothing |
 | `-TimeoutMinutes <n>` | Ends Unity after this long, 60 by default |
 
@@ -613,17 +674,19 @@ Library takes the longest; the measured times and sizes are in
 #### Environments
 
 An environment is a checked-in file in `src/Client/Environments`, named after
-the environment, and owns the GameService address of a client:
+the environment, and owns the address of DirectoryService for a client, which names the
+addresses of the Shard Groups:
 
 ```json
 {
   "name": "local",
-  "gameServiceBaseUrl": "http://localhost:5000"
+  "directoryServiceBaseUrl": "http://localhost:5000"
 }
 ```
 
 `name` is lowercase letters, digits, and hyphens and equals the file name, and
-`gameServiceBaseUrl` is an absolute http or https URL. `local` is the stack of
+`directoryServiceBaseUrl` is an absolute http or https URL. A file without that key is
+refused with `has no absolute http or https directoryServiceBaseUrl`. `local` is the stack of
 [Backend Services](#backend-services) on this machine. To add an environment,
 add its file and build with `-Environment <name>`; `ClientEnvironmentTests`
 checks every file. The Editor always runs `local`, without a build step; a
@@ -632,23 +695,24 @@ player runs the one environment its build baked in, with the build stamp, as
 describes. A build that this script does not start, from `File > Build
 Profiles` or a test player, bakes `local`.
 
-#### Another GameService For Development
+#### Another DirectoryService For Development
 
-A development player and the Editor can talk to another GameService than their
+A development player and the Editor can talk to another DirectoryService than their
 environment's, such as one on another machine; a release build ignores every
-such override:
+such override. `ShardGroups:group-1:PublicAddress` of that DirectoryService must then name
+an address of its GameService that this machine reaches:
 
-- Development player: start it with `-gameServiceBaseUrl <url>`, for example
-  `src\Client\Builds\local-development\MMORPG.exe -gameServiceBaseUrl http://192.168.1.20:5000`.
-- Editor: `MMORPG > Tools > GameService Address Override` takes the address,
+- Development player: start it with `-directoryServiceBaseUrl <url>`, for example
+  `src\Client\Builds\local-development\MMORPG.exe -directoryServiceBaseUrl http://192.168.1.20:5000`.
+- Editor: `MMORPG > Tools > DirectoryService Address Override` takes the address,
   which Play Mode uses from its next start; `Use The Local Environment` ends
   the override.
 
 Expected result: the login screen's footer says that the address was
 overridden at start, the connection line shows the new address, and the client
-log has the line `The GameService address is overridden at start: <url>.` A
+log says that the address is overridden at start. A
 release build started with the argument logs `A release build ignores the
-GameService override <url>.` and keeps its environment's address.
+DirectoryService override <url>.` and keeps its environment's address.
 
 #### Build Kinds
 
@@ -692,9 +756,9 @@ environment, the build stamp, and the login footer.
 It proves that the player starts under IL2CPP and stripping: the bootstrap,
 Addressables with the configuration, the bundled content and the baked
 environment, the text tables through `JsonUtility`, the content check against
-the environment's GameService, and the login screen with its TextMesh Pro
+the environment's Shard Group, and the login screen with its TextMesh Pro
 texts. It does not prove that the client can log in, join a World, or move:
-no GameService needs to run, so the content check falls back to the bundled
+no service needs to run, so the content check falls back to the bundled
 content, and nothing reaches a World scene, the realtime protocol, or
 LiteNetLib. It does not judge what the screen looks like.
 
@@ -757,8 +821,9 @@ time only for an outage.
 
 ### Start The Proxy By Hand
 
-Use the individual commands for [GameService](#run-gameservice) and the
-default worker, giving the worker the proxy's port as its advertised port:
+Use the individual commands for [DirectoryService](#run-directoryservice),
+[GameService](#run-gameservice) and the default worker, giving the worker the proxy's port as its
+advertised port:
 
 ```powershell
 dotnet run --project src/Server/SimulationWorker -- --SimulationWorker:AdvertisedUdpPort=27115
@@ -1621,17 +1686,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-LiveStack.ps1
 
 The script needs Docker, the `.env` file, the Unity Editor of the
 [requirements](#requirements), and a free project: it refuses to run while an
-Editor has `src/Client` open, or while a GameService or worker already uses port
-5000 or UDP port 27015, so it never meets a stack it did not start. It starts
+Editor has `src/Client` open, or while a service or worker already uses port
+5000, port 5020 or UDP port 27015, so it never meets a stack it did not start. It starts
 PostgreSQL and Redis with `docker compose up -d --wait` when they do not run,
-builds GameService and SimulationWorker, starts them in the Development
+builds DirectoryService, GameService and SimulationWorker, starts them in the Development
 environment as background processes, each in its own hidden console, waits until
-GameService answers `/health/ready` and the worker listens and has registered
+both services answer `/health/ready` and the worker listens and has registered
 `local-shard-1`, and runs only the `LiveStack` category headless through
 `tools/Run-UnityTests.ps1`. The test checks that every join ticket names the
 worker runtime that the script started. When the test ends, passed or failed,
-and when the script is interrupted with `Ctrl+C`, the script stops the worker and
-GameService with `Ctrl+C`, so the worker saves its characters and marks itself
+and when the script is interrupted with `Ctrl+C`, the script stops the worker,
+GameService and DirectoryService with `Ctrl+C`, so the worker saves its characters and marks itself
 offline, ends a service that does not stop within 30 seconds, and stops the
 containers that it started; containers that ran before keep running.
 
@@ -1724,7 +1789,7 @@ kinds, populations and memory cycles in detail. The weighted
 disposable stack and give a score.
 
 For the [client route](BENCHMARK.md#client-route), close this project's
-Editor and free TCP 5000 and UDP 27015. Use `-Route -Platform Editor`
+Editor and free TCP 5000 and 5020 and UDP 27015. Use `-Route -Platform Editor`
 for rendered Play Mode or `-Route -PlayerBuild StandaloneRelease`
 for the separate local release. Pick a single population with `-Bots 100`.
 The route uses Development World 2 on `local-shard-1` with four added
@@ -1749,10 +1814,10 @@ The normal arena runs below keep their separate settings and baselines.
 `tools/Measure-ClientCrowd.ps1` measures how the client copes with a crowd of
 dressed players and of Mobs, the baseline of
 [Crowd Performance](UNITY_CLIENT_ARCHITECTURE.md#crowd-performance). It starts
-PostgreSQL and Redis when they do not run, GameService with the development bot
-endpoint, and the stress arena worker, `local-shard-2` with Development World 1
+PostgreSQL and Redis when they do not run, DirectoryService, GameService with the
+development bot endpoint, and the stress arena worker, `local-shard-2` with Development World 1
 on UDP 27016, where every player stays inside one interest radius. Bot admission
-leaves eight of the worker's connections free for players. Both
+leaves eight of the worker's connections free for players. The
 services and the bots run from Release builds, so they take as little of the
 machine as they can. Each measurement runs the PlayMode test
 `LiveStackCrowdPlayModeTests`, category `ClientCrowd`, in an IL2CPP test player
@@ -2155,7 +2220,11 @@ minutes.
 
 ### Migrate The Database
 
-Only the Development environment migrates the database when GameService starts.
+DirectoryService and GameService each have a database and a `migrate` command of their
+own. The commands below are GameService's. DirectoryService has the same ones for its
+database, without anything to seed.
+
+Only the Development environment migrates a database when its service starts.
 Everywhere else `Database:RunMigrationsOnStartup` is false: the `migrate`
 command applies the pending migrations and seed changes before the new version
 starts, and a start refuses a database that is not current, with a message that
@@ -2245,8 +2314,8 @@ object with `outcome` (`clean`, `violations`, or `failed`), `exitCode`,
 GameService refuses to start when a catalog change would invalidate live item
 state, and the error names the affected definition, equipment slot, tier, or
 character setting. On a local development database the alternative to an
-explicit data migration is a reset. **This deletes the whole local PostgreSQL volume, including both the
-game and social databases.** Back up any data you need first.
+explicit data migration is a reset. **This deletes the whole local PostgreSQL volume, with the
+databases of all three services.** Back up any data you need first.
 
 1. [Stop the services](#stop-the-services), including SocialService.
 2. From the main checkout, run the following commands. Compose names the
@@ -2258,7 +2327,7 @@ game and social databases.** Back up any data you need first.
    ./tools/LocalStack.ps1
    ```
 
-The stack recreates the databases, provisions the social login, applies
+The stack recreates the databases and their logins, applies
 migrations and seeds the current game content. Expect all managed processes
 to report ready. Create a new account and character in the client.
 
@@ -2320,6 +2389,23 @@ Addressables World scenes; [Development Worlds](DEVELOPMENT_WORLDS.md)
 describes them and the checks to repeat after changing one.
 
 ## Troubleshooting
+
+### Errors Of The Local Services
+
+| What it says | What it means, and what to do |
+| --- | --- |
+| `.env lacks <settings>` | The checkout's `.env` is older than the services. Run `./tools/LocalStack.ps1` once in the checkout that owns the file, usually the main one, and copy the file again to a worktree that has a copy |
+| `The accounts are not in the directory's database yet.` | [The accounts](#the-databases-of-the-services) are still in the game's database. Run `./tools/LocalStack.ps1` once |
+| `The game must be stopped for that, and this still runs: ...` | The move of the accounts needs a stopped game. Run `./tools/LocalStack.ps1 Stop`. A process on port 5000 that the stack does not know was started by hand or by another checkout: stop it there |
+| `This game has not been imported: ...`, from GameService | The accounts are still in the game's database, which is one of your own, so `LocalStack.ps1` leaves it alone. Run [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game) yourself |
+| `The accounts of <game> were taken in by another directory's database`, `The game's database did not reach <migration>` | [The Import Of A Game](GAME_SERVICE_MODULES.md#the-import-of-a-game) says what to do in each case |
+| A warning that the game has characters and `the directory's database has no account` | This is what a lost directory database looks like. Nobody can play these characters. Stop the stack and restore the directory's database from a backup, as [Restoring A Database](GAME_SERVICE_MODULES.md#restoring-a-database) describes |
+| `PostgreSQL has <database> already, with another password than ConnectionStrings__<X> in .env` | The line in `.env` is a new one, and the login in the volume has the password of the earlier one. Nothing changes the password of an existing login. Put the earlier line back, for example from a copy of the file in another checkout |
+| `Directory__Secret and ServiceAuthentication__ShardGroups__group-1 in .env must have the same value.` | It is one secret under two names. Give both lines the same value, and restart DirectoryService and GameService |
+| `Social:GameServiceBaseUrl is no longer used.` | A setting is left over in `.env`, the environment or the command line. Remove `Social__GameServiceBaseUrl`, and set `Social__DirectoryServiceBaseUrl` only when DirectoryService is not at its default address |
+| `The database in ConnectionStrings:<X> belongs to another service` | A line in `.env` names the database of another service. The service changed nothing there. Correct the line |
+| The Shard list is empty or every Shard is offline, and GameService logs `was answered with 401 invalid_service_credentials` | DirectoryService does not know the group `group-1`, or not with this secret. Compare the two secrets above, and check that nothing else sets `ServiceAuthentication__ShardGroups__group-1` in the terminal of either service |
+| `A call for Shard Group group-1 failed: ... service_contract_mismatch` | DirectoryService and GameService are builds of different commits. Start both again from one checkout |
 
 ### LiteNetLib Package Resolution
 

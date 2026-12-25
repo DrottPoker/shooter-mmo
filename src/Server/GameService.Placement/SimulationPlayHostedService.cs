@@ -10,16 +10,11 @@ internal sealed class SimulationPlayHostedService(
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
-    // The plays that are open when the process starts are reported before it answers anyone, since
-    // the first process with plays finds the sessions of the version before.
-    public override async Task StartAsync(CancellationToken cancellationToken)
-    {
-        await ReportAsync(cancellationToken);
-        await base.StartAsync(cancellationToken);
-    }
-
+    // What a process before this one left unreported goes at once. The start does not wait for it, so
+    // a group starts also while the directory is down.
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await ReportAsync(stoppingToken);
         var lastRelease = TimeProvider.System.GetTimestamp();
         while (!stoppingToken.IsCancellationRequested)
         {

@@ -1,7 +1,7 @@
 {
   "uid": "mmorpg-game-service",
   "title": "MMORPG GameService",
-  "description": "GameService detail: shards, HTTP routes, PostgreSQL, item transactions, Redis, and the process.",
+  "description": "GameService detail: shards, HTTP routes, PostgreSQL, item transactions, the calls to DirectoryService, and the process.",
   "tags": [
     "mmorpg"
   ],
@@ -54,6 +54,13 @@
       "title": "Playtest",
       "type": "link",
       "url": "/d/mmorpg-playtest",
+      "icon": "dashboard",
+      "targetBlank": false
+    },
+    {
+      "title": "DirectoryService",
+      "type": "link",
+      "url": "/d/mmorpg-directory-service",
       "icon": "dashboard",
       "targetBlank": false
     }
@@ -761,8 +768,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Authentication rate limits and Redis",
-      "description": "Distributed authentication rate-limit decisions, session cache results, and Redis failures per minute.",
+      "title": "Calls to DirectoryService",
+      "description": "HTTP calls to DirectoryService: p95 latency in seconds, failures per minute, the calls that went to another process when one was away, and the processes that are ready.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -797,8 +804,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (increase(game_service_redis_authentication_rate_limit_operations_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
-          "legendFormat": "rate limit {{result}}",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_client_request_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "legendFormat": "p95 latency",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -806,8 +813,8 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (result) (increase(game_service_redis_session_cache_operations_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
-          "legendFormat": "session cache {{result}}",
+          "expr": "sum(increase(http_client_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\", error_type!=\"\"}[1m])) or vector(0)",
+          "legendFormat": "failures/min",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -815,8 +822,17 @@
         },
         {
           "refId": "C",
-          "expr": "sum by (operation) (increase(game_service_redis_failures_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
-          "legendFormat": "Redis failure {{operation}}",
+          "expr": "sum by (service, reason) (increase(service_endpoints_moved_calls_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "legendFormat": "moved to another process/min, {{service}} {{reason}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "min by (service) (service_endpoints_ready{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "legendFormat": "ready processes, {{service}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

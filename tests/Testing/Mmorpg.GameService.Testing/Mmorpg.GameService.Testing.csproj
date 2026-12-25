@@ -4,7 +4,9 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Mmorpg.Testing\Mmorpg.Testing.csproj" />
+    <ProjectReference Include="..\..\..\src\Server\DirectoryService\Mmorpg.DirectoryService.csproj" />
     <ProjectReference Include="..\..\..\src\Server\GameService\Mmorpg.GameService.csproj" />
+    <ProjectReference Include="..\..\..\src\Server\GameService.Accounts\Mmorpg.GameService.Accounts.csproj" />
     <ProjectReference Include="..\..\..\src\Server\GameService.Accounts.Calls\Mmorpg.GameService.Accounts.Calls.csproj" />
     <ProjectReference Include="..\..\..\src\Shared\DotNet\GameProtocol\Mmorpg.GameProtocol.csproj" />
     <ProjectReference Include="..\..\..\src\Shared\DotNet\GameSimulation\Mmorpg.GameSimulation.csproj" />

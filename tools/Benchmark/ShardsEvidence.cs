@@ -36,7 +36,7 @@ internal static class ShardsEvidence
         }
         double seconds = report.GetProperty("configuration").GetProperty("steadyDurationSeconds").GetDouble();
         values["detail.callsPerSecond"] = (decimal)(calls.EnumerateObject().Sum(c => c.Value.GetProperty("steadyCalls").GetInt64()) / seconds);
-        foreach (string process in new[] { "gameService", "generator" })
+        foreach (string process in new[] { "gameService", "directoryService", "generator" })
         {
             if (report.TryGetProperty(process + "Process", out var usage) && usage.ValueKind == JsonValueKind.Object)
             {

@@ -218,28 +218,6 @@ public sealed class CharacterAppearanceIntegrationTests
         Assert.Contains(plan.SeedChanges, change => change.StartsWith("Character looks: check every stored look", StringComparison.Ordinal));
     }
 
-    // The look of a character that never joined waits in the directory.
-    [PostgresIntegrationFact]
-    public async Task StartIsRefusedWhenTheContentNoLongerOffersTheLookOfACharacterWithoutAHome()
-    {
-        await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
-        var player = await context.RegisterPlayerAsync();
-        await context.ExecuteAsync(
-            $$"""
-            insert into account_characters (id, account_id, name, normalized_name, home_group, home_number, birth_look)
-            values (gen_random_uuid(), '{{player.Account.AccountId}}', 'Unborn', 'unborn', null, 0,
-                '{"bodyModel": "Human_Male", "choices": [{"kind": "hair", "slot": "", "option": "Mohawk"}]}'::jsonb);
-
-            update character_data_steps set revision = 'older-appearance-content' where id = 'appearance_verification';
-            """);
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => context.DatabaseInitializer.InitializeAsync(CancellationToken.None));
-
-        Assert.Contains("the stored looks of 1 characters", exception.Message);
-        Assert.Contains("a character without a home: No body model offers hair=Mohawk.", exception.Message);
-    }
-
     // The look of a character that is on its way to another group is in its package only.
     [PostgresIntegrationFact]
     public async Task AStartAlsoChecksTheLooksInPackages()

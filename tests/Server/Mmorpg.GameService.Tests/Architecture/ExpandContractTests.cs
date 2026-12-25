@@ -32,11 +32,22 @@ public sealed partial class ExpandContractTests
                 "Dropped the display_name columns of the catalog tables in the release that stopped reading them."
         };
 
-    // A contract migration from RuleBegins on, with the id of the expand migration that it
-    // completes. Add the contract here in the pull request that writes it, and remove the expand
-    // from OpenContracts in the same one.
-    private static readonly IReadOnlyDictionary<string, string> Contracts =
-        new Dictionary<string, string>(StringComparer.Ordinal);
+    // A contract migration from RuleBegins on, with the ids of the expand migrations that it
+    // completes and the tables that another database took over. Add the contract here in the pull
+    // request that writes it, and remove its expands from OpenContracts in the same one.
+    private static readonly IReadOnlyDictionary<string, Contract> Contracts =
+        new Dictionary<string, Contract>(StringComparer.Ordinal)
+        {
+            // The triggers of the three expands kept the directory and the group together for the
+            // versions that knew one database.
+            [DirectoryMovedOutMigration.Id] = new(
+                [
+                    "202612240910_character_directory_entries",
+                    "202612240940_ended_login_tickets",
+                    "202612251010_simulation_plays"
+                ],
+                SplitGameService.DirectoryTables)
+        };
 
     // Expands whose contract has not been written. Each names what the contract drops, so the
     // list says what is owed. The contract waits until no running version reads the old column.
@@ -63,7 +74,7 @@ public sealed partial class ExpandContractTests
         Assert.True(
             unlisted.Length == 0,
             "These migrations drop, rename, or tighten something, so they are contract migrations: add each "
-            + "to Contracts with the id of the expand that it completes, or split the change into an expand "
+            + "to Contracts with the ids of the expands that it completes, or split the change into an expand "
             + "and a later contract:" + Environment.NewLine + string.Join(Environment.NewLine, unlisted));
     }
 
@@ -79,14 +90,15 @@ public sealed partial class ExpandContractTests
             Assert.NotEmpty(DestructiveKinds(scanned[id]));
         }
 
-        foreach (var (contract, expand) in Contracts)
+        foreach (var (contract, completes) in Contracts)
         {
             Assert.True(scanned.ContainsKey(contract), $"{contract} is listed as a contract but is not a migration.");
             Assert.True(string.CompareOrdinal(contract, RuleBegins) >= 0, $"{contract} is before the rule, so it belongs in ShippedBeforeTheRule.");
             Assert.NotEmpty(DestructiveKinds(scanned[contract]));
-            Assert.True(
+            Assert.True(completes.Expands.Count + completes.MovedOut.Count > 0, $"{contract} says nothing about what it completes.");
+            Assert.All(completes.Expands, expand => Assert.True(
                 scanned.ContainsKey(expand) && string.CompareOrdinal(expand, contract) < 0,
-                $"{contract} completes {expand}, which must be an earlier migration.");
+                $"{contract} completes {expand}, which must be an earlier migration."));
         }
     }
 
@@ -103,7 +115,21 @@ public sealed partial class ExpandContractTests
             Assert.False(string.IsNullOrWhiteSpace(open.Table), $"{open.Expand} names no table.");
             Assert.False(string.IsNullOrWhiteSpace(open.Column), $"{open.Expand} names no column.");
             Assert.False(string.IsNullOrWhiteSpace(open.Owed), $"{open.Expand} says nothing about what the contract drops.");
-            Assert.DoesNotContain(open.Expand, Contracts.Values);
+            Assert.DoesNotContain(open.Expand, Contracts.Values.SelectMany(contract => contract.Expands));
+        }
+    }
+
+    // A table that moved out is in the database that took it over, and gone from this one.
+    [PostgresIntegrationFact]
+    public async Task ATableThatMovedOutIsInTheDatabaseOfItsNewOwnerAlone()
+    {
+        const string sql = "select count(*) from information_schema.tables where table_schema = 'public' and table_name = '";
+        await using var game = await SplitGameService.CreateAsync();
+
+        foreach (var table in Contracts.Values.SelectMany(contract => contract.MovedOut))
+        {
+            Assert.True(await game.First.Context.ExecuteScalarIntAsync($"{sql}{table}';") == 0, $"{table} is still in the database of GameService.");
+            Assert.True(await game.Directory.ExecuteScalarIntAsync($"{sql}{table}';") == 1, $"{table} is not in the database of the directory.");
         }
     }
 
@@ -160,6 +186,8 @@ public sealed partial class ExpandContractTests
 
         Assert.Empty(DestructiveKinds(expand));
     }
+
+    private sealed record Contract(IReadOnlyList<string> Expands, IReadOnlyList<string> MovedOut);
 
     private sealed record OpenContract(string Expand, string Table, string Column, string Owed);
 

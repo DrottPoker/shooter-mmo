@@ -215,7 +215,8 @@ internal static class Participants
                 if (!session.Distributed)
                 {
                     var ids = Files.Read<int[]>(FileInRun("generator.start"));
-                    arguments.AddRange(["--game-service-process-id", ids[0].ToString(), "--worker-process-id", ids[1].ToString()]);
+                    arguments.AddRange(["--game-service-process-id", ids[0].ToString(), "--worker-process-id", ids[1].ToString(),
+                        "--directory-service-process-id", ids[2].ToString()]);
                 }
                 var generator = Start(arguments, new Dictionary<string, string>(plan.GeneratorEnvironment)
                 {

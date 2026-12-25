@@ -15,6 +15,7 @@ public sealed class DirectoryCommandTests
     [InlineData("migrate --plan")]
     [InlineData("import")]
     [InlineData("import --plan")]
+    [InlineData("import --keep-directory")]
     [InlineData("opening-check")]
     [InlineData("opening-check --audit")]
     [InlineData("close directory")]
@@ -55,9 +56,9 @@ public sealed class DirectoryCommandTests
 
     [Theory]
     [InlineData("migrate --now", "migrate")]
-    [InlineData("import --now", "import [--plan]")]
-    [InlineData("import Host=db;Password=hidden-word", "import [--plan]")]
-    [InlineData("import --plan --plan", "import [--plan]")]
+    [InlineData("import --now", "import [--plan | --keep-directory]")]
+    [InlineData("import Host=db;Password=hidden-word", "import [--plan | --keep-directory]")]
+    [InlineData("import --plan --plan", "import [--plan | --keep-directory]")]
     [InlineData("opening-check --fix", "opening-check [--audit]")]
     [InlineData("opening-check --audit group-1", "opening-check [--audit]")]
     [InlineData("close", "close <name>...")]
@@ -68,7 +69,7 @@ public sealed class DirectoryCommandTests
     [InlineData($"release-character {Character} move checked", "release-character <character-id> <source-id> <note>")]
     [InlineData($"release-character {Character} {Source} checked twice", "release-character <character-id> <source-id> <note>")]
     [InlineData("audit", "opening-check [--audit]")]
-    [InlineData("imprt --plan", "import [--plan]")]
+    [InlineData("imprt --plan", "import [--plan | --keep-directory]")]
     public void AnyOtherLineIsRefusedWithItsUsage(string line, string usage)
     {
         var refusal = Assert.Throws<DirectoryCommandLineException>(() => DirectoryCommandLine.Parse(line.Split(' ')));
@@ -128,8 +129,7 @@ public sealed class DirectoryCommandTests
     [PostgresIntegrationFact]
     public async Task TheDatabaseOfAGameIsRefusedBeforeAnythingChanges()
     {
-        await using var game = await PostgresIntegrationTestContext.CreateAsync(
-            SplitGameService.GroupTemplate, configuration => configuration, _ => { });
+        await using var game = await PostgresIntegrationTestContext.CreateShardGroupAsync();
         const string state = """
             select string_agg(relname::text, ',' order by oid)
                 || (select string_agg(id || applied_at, ',' order by id) from schema_migrations)
@@ -141,7 +141,7 @@ public sealed class DirectoryCommandTests
         {
             await using var directory = await DirectoryTestService.CreateAsync(new()
             {
-                ["ConnectionStrings:Postgres"] = game.ConnectionString,
+                ["ConnectionStrings:Directory"] = game.ConnectionString,
                 ["Database:RunMigrationsOnStartup"] = runsMigrations
             });
             var start = await Assert.ThrowsAsync<DatabaseOfAnotherServiceException>(directory.StartAsync);
@@ -155,7 +155,7 @@ public sealed class DirectoryCommandTests
 
             Assert.All(refusals, refusal =>
             {
-                Assert.Contains("ConnectionStrings:Postgres belongs to another service", refusal, StringComparison.Ordinal);
+                Assert.Contains("ConnectionStrings:Directory belongs to another service", refusal, StringComparison.Ordinal);
                 Assert.DoesNotContain("Password", refusal, StringComparison.OrdinalIgnoreCase);
             });
         }
@@ -172,6 +172,7 @@ public sealed class DirectoryCommandTests
         [
             "import",
             "import --plan",
+            "import --keep-directory",
             "opening-check",
             "opening-check --audit",
             "close directory",

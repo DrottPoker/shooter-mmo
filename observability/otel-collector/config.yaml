@@ -1,4 +1,4 @@
-# The only telemetry receiver. GameService and SimulationWorker export OTLP here, and
+# The only telemetry receiver. DirectoryService, GameService and SimulationWorker export OTLP here, and
 # the collector routes metrics to Prometheus, traces to Tempo, and logs to Loki, so a
 # staging environment can change backends without touching the services.
 receivers:

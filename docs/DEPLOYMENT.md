@@ -16,23 +16,27 @@ has the start and stop commands. No real host is deployed.
 
 | Part | What it is | How many | Faces the internet |
 | --- | --- | --- | --- |
-| Proxy | Ends TLS, forwards the HTTP API to GameService, sets the forwarded headers. Caddy in the stack | One per public name | TCP 443 |
-| GameService | The HTTP API: accounts, characters, placement, items, and the routes of the workers | Two or more, so that one can stop. They share PostgreSQL and Redis, as [Service Features](SERVICE_FEATURES.md#several-gameservice-processes) describes | Through the proxy only |
+| Proxy | Ends TLS, sends each request to the service that owns it, sets the forwarded headers. Caddy in the stack | One per public name | TCP 443 |
+| DirectoryService | The HTTP API for accounts, logins, the character list, the Shard list and the join | Two or more, so that one can stop. They share a database and Redis, as [Service Features](SERVICE_FEATURES.md#several-processes-of-a-service) describes | Through the proxy only |
+| GameService | The HTTP API of one Shard Group: characters in play, placement, items, content, and the routes of the workers | Two or more per group, which share the group's database | Through the proxy only |
 | SocialService | Account social features over WSS | One | Through the proxy only |
 | SimulationWorker | The realtime simulation of one Shard over UDP | One per Shard | One UDP port |
-| PostgreSQL | The durable authority for everything GameService owns | One | No |
-| Redis | Session acceleration and distributed rate limits; no game state | One | No |
-| Migration job | `migrate`, which applies the migrations and seeds and ends | Once per update | No |
+| PostgreSQL | The durable authority. DirectoryService, SocialService and each Shard Group have a database and a role each | One server is enough | No |
+| Redis | Session acceleration and distributed rate limits of DirectoryService; no game state | One | No |
+| Migration jobs | `migrate` of DirectoryService and of GameService, which apply the migrations and seeds and end | Once per update | No |
 
 ```text
-player ---HTTPS---> proxy ---HTTP---> GameService (n) ---> game database and Redis
+player ---HTTPS---> proxy ---HTTP---> DirectoryService (n) ---> directory database and Redis
+                          |               ^ HTTP + group secret, both ways
+                          |               v
+                          +--HTTP---> GameService (n) ---> game database
 player ---WSS-----> proxy ---WS-----> SocialService ---> social database
-                                          +---HTTP---> GameService
+                                          +---HTTP + social key---> DirectoryService
 player ---sealed UDP---> SimulationWorker ---HTTP + worker secret---> GameService
 ```
 
 A player talks to the proxy for everything but the game itself, and to the worker's UDP port for
-the game. The worker never talks to a player over HTTP and never reaches PostgreSQL or Redis: it
+the game. The worker never talks to a player over HTTP and never reaches PostgreSQL: it
 asks GameService for everything durable, as [Project Architecture](PROJECT_ARCHITECTURE.md)
 describes.
 GameService also audits its own database, at start and every hour, as
@@ -43,6 +47,7 @@ GameService also audits its own database, at start and every hour, as
 Build the service targets of `deploy/Dockerfile` from the repository root.
 
 ```powershell
+docker build -f deploy/Dockerfile --target directory-service -t shooter-mmo/directory-service:local .
 docker build -f deploy/Dockerfile --target game-service -t shooter-mmo/game-service:local .
 docker build -f deploy/Dockerfile --target social-service -t shooter-mmo/social-service:local .
 docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simulation-worker:local .
@@ -52,12 +57,12 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
   package, and publishes them in Release as framework-dependent applications. A layer holds only
   the project, lock, and props files for the restore, so it stays cached while only code changes.
 - The runtime stages are the official chiseled .NET images of the version the projects target,
-  `aspnet` for GameService and SocialService and `runtime` for the worker. A chiseled image is Ubuntu without a
+  `aspnet` for the three HTTP services and `runtime` for the worker. A chiseled image is Ubuntu without a
   shell, a package manager, or ICU, so globalization is invariant, and it runs as the user `app`,
   never as root. The services write nothing outside `/tmp`, so a read-only root file system works.
-- GameService and SimulationWorker carry their `Config` folders and the
+- DirectoryService, GameService and SimulationWorker carry their `Config` folders, and the last two the
   [content each service loads](LOCAL_DEVELOPMENT.md#content-the-services-load).
-  SocialService reads its database and GameService settings from the
+  SocialService reads its settings from the
   environment. The build removes Development settings and item packages so an
   image cannot run Development with its wide-open settings. The Unity client, the art, the
   tools, and the tests never enter the build context, as `.dockerignore` keeps them out.
@@ -66,36 +71,49 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
 - Every image tag is pinned to a version, and Dependabot watches the Dockerfile and the Compose
   files in `deploy` and proposes the newer patch of each tag. Update the .NET runtime image by
   changing all runtime stages and the SDK stage together to the newest patch.
-- CI builds all three images for every pull request that changes more than documentation, without
+- CI builds all four images for every pull request that changes more than documentation, without
   pushing them anywhere, with layer caching.
-
-On the reference machine a build with nothing cached, including the restore, takes about 45
-seconds, and the images are about 60 MB for GameService and 47 MB for the worker by
-`docker image inspect`.
 
 ## The Production-Like Stack
 
-`deploy/docker-compose.production-like.yml` runs the three service images with PostgreSQL, Redis, and a
+`deploy/docker-compose.production-like.yml` runs the four service images with PostgreSQL, Redis, and a
 Caddy proxy in the Production environment, under the Compose project `shooter-mmo-deploy`. It
 shares no port, container, volume, or network with the development stack, the monitoring stack, or
 the load stack, and it assumes no real host. The scripts in `tools` start, test, and stop it, as
-[Local Development](LOCAL_DEVELOPMENT.md#run-the-production-like-stack) describes.
+[Local Development](LOCAL_DEVELOPMENT.md#run-the-production-like-stack) describes. The commands of
+this document that start with `docker @compose` run in the repository root, after this line:
+
+```powershell
+$compose = "compose", "-p", "shooter-mmo-deploy", "-f", "deploy/docker-compose.production-like.yml", "--env-file", "deploy/stack.env"
+```
 
 | Service | Image | Does | Health check |
 | --- | --- | --- | --- |
-| `postgres` | `postgres:16.16-alpine` | The database, with its data in the volume `postgres_data` | `pg_isready` |
+| `postgres` | `postgres:16.16-alpine` | The databases `shooter_directory`, `shooter_mmo` and `shooter_social`, with their data in the volume `postgres_data` | `pg_isready` |
 | `redis` | `redis:7.4.12-alpine` | Redis with a password and no persistence | `redis-cli ping` |
+| `directory-init` | `postgres:16.16-alpine` | Provisions the login and the database of the directory if absent | none, it ends |
+| `directory-migrate` | the DirectoryService image | `migrate`, once; DirectoryService starts only after it ended with exit code 0. The [operator commands](GAME_SERVICE_MODULES.md#the-directory-service) run in it too | none, it ends |
+| `directory-service`, `directory-service-2` | `shooter-mmo/directory-service:local` | The directory on port 8080 inside the stack: two processes with the same settings, either of which can stop | `probe http` of `/health/ready` |
 | `migrate` | the GameService image | `migrate`, once; GameService starts only after it ended with exit code 0 | none, it ends |
-| `game-service`, `game-service-2` | `shooter-mmo/game-service:local` | The HTTP API on port 8080 inside the stack: two processes with the same settings, either of which can stop | `probe http` of `/health/ready` |
-| `social-init` | `postgres:16.16-alpine` | Provisions the separate login and database if absent | One-shot |
+| `game-service`, `game-service-2` | `shooter-mmo/game-service:local` | The Shard Group `group-1` on port 8080 inside the stack: two processes with the same settings, either of which can stop | `probe http` of `/health/ready` |
+| `social-init` | `postgres:16.16-alpine` | Provisions the login and the database of SocialService if absent | none, it ends |
 | `social-service` | `shooter-mmo/social-service:local` | Migrates the social database and handles WebSocket connections | `probe http` of `/health/ready` |
 | `simulation-worker` | `shooter-mmo/simulation-worker:local` | One worker for `local-shard-1`, UDP port 27015 inside | `probe file` of its health file |
-| `proxy` | `caddy:2.11.9-alpine` | TLS on port 8443 inside, to GameService and SocialService | Caddy's admin API on its loopback |
+| `proxy` | `caddy:2.11.9-alpine` | TLS on port 8443 inside, to DirectoryService, GameService and SocialService | Caddy's admin API on its loopback |
 
-Caddy routes `/social` to SocialService and refuses public `/internal/*`.
-No gameplay service waits for the social process to start.
+GameService waits for neither DirectoryService nor SocialService to start, because a group plays
+on without them.
 
-Caddy sends the rest to the two GameService processes, as
+Caddy decides by the path, in this order:
+
+| Path | Goes to |
+| --- | --- |
+| `/internal` and all below it | Nowhere: `404`. These are the calls between the services |
+| `/groups/group-1/*` | GameService, without the prefix, which it does not know. What is left is refused too when it begins with `/internal` |
+| `/social` | SocialService |
+| Everything else | DirectoryService |
+
+The two processes of a service share its requests, as
 [Which Process A Call Goes To](SERVICE_FEATURES.md#which-process-a-call-goes-to)
 asks of a proxy. `lb_policy client_ip_hash` keeps a client on one process, so
 the rate limits that each process counts hold. A process that answers readiness
@@ -106,30 +124,40 @@ is answered with a gateway error, because it may have been done.
 
 | Network | Holds | Reaches outside |
 | --- | --- | --- |
-| `edge` | The proxy and the GameService processes, with the fixed range `EDGE_SUBNET` | No |
+| `edge` | The proxy and the processes of DirectoryService and GameService, with the fixed range `EDGE_SUBNET` | No |
 | `social-edge` | The proxy and SocialService | No |
-| `backend` | GameService, SocialService, the setup jobs, the worker, PostgreSQL and Redis | No |
+| `backend` | DirectoryService, GameService, SocialService, the setup jobs, the worker, PostgreSQL and Redis | No |
 | `public` | The proxy and the worker, where their published ports live | Yes |
 
-`Http:TrustedProxies` of GameService is the `edge` range, which only the proxy and GameService
-join, so GameService trusts `X-Forwarded-For` from exactly the proxy and from nothing else. Every
+`Http:TrustedProxies` of DirectoryService and GameService is the `edge` range, which only the proxy
+and these two join, so they trust `X-Forwarded-For` from exactly the proxy. Every
 service restarts unless it was stopped, writes its logs through Docker's `json-file` driver with
-rotation, and has a read-only root file system with a `tmpfs` for what it writes. The three .NET
+rotation, and has a read-only root file system with a `tmpfs` for what it writes. The .NET
 containers and the proxy also drop every capability and set `no-new-privileges`. The
-`stop_grace_period` of each GameService is 45 seconds and that of the worker 60, longer than the
+`stop_grace_period` of each HTTP service is 45 seconds and that of the worker 60, longer than the
 shutdown timeouts of their hosts, 30 and 40 seconds, as
-[Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) requires. PostgreSQL allows 200
-connections, enough for both pools of 64, SocialService's 24 and an operator.
+[Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) requires. PostgreSQL allows 300
+connections, enough for the four pools of 64, SocialService's 24 and an operator.
 
 ### The Secrets
 
-The stack keeps `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `WORKER_1_SECRET`,
-`SOCIAL_SERVICE_KEY` and `SOCIAL_DB_PASSWORD` in `deploy/stack.env`. The start
-script adds missing social keys without changing existing credentials.
-`tools/New-DeploySecrets.ps1`
-makes the file with random hexadecimal values when it does not exist, and
-`tools/Start-DeployStack.ps1` calls it. Git ignores the file, the Compose file requires each of
-the five and has no default for any of them, and no script prints a secret. The file is the only
+The stack keeps these in `deploy/stack.env`:
+
+| Secret | Is |
+| --- | --- |
+| `POSTGRES_PASSWORD` | The login of the game's database, `shooter_mmo`, which also provisions the other two |
+| `DIRECTORY_DB_PASSWORD` | The login of the directory's database, `shooter_directory` |
+| `SOCIAL_DB_PASSWORD` | The login of the social database, `shooter_social` |
+| `REDIS_PASSWORD` | Redis, which only DirectoryService uses |
+| `SOCIAL_SERVICE_KEY` | What SocialService presents to DirectoryService |
+| `GROUP_1_SECRET` | What DirectoryService and the Shard Group `group-1` present to each other |
+| `WORKER_1_SECRET` | What the worker `deploy-worker-1` presents to GameService |
+
+`tools/New-DeploySecrets.ps1` makes the file with random hexadecimal values when it does not exist.
+To a file that lacks `DIRECTORY_DB_PASSWORD`, `SOCIAL_DB_PASSWORD`, `SOCIAL_SERVICE_KEY` or
+`GROUP_1_SECRET` it adds them and changes nothing else. `tools/Start-DeployStack.ps1` does the same
+at its start. Git ignores the file, the Compose file requires each of
+them and has no default for any, and no script prints a secret. The file is the only
 place the stack's secrets live; a container sees them as environment variables, which anyone who
 can run `docker inspect` on the host can read. A real deployment keeps its secrets in the secret
 store of its platform instead.
@@ -160,13 +188,13 @@ and Worlds as [Topology Bootstrap](SERVICE_FEATURES.md#topology-bootstrap) descr
 
 ### Telemetry
 
-`deploy/docker-compose.telemetry.yml` is an overlay that points GameService and the worker at the
-monitoring stack. A Compose profile selects services and cannot change the settings of one, so the
-export is an overlay file, started by `tools/Start-DeployStack.ps1 -Telemetry` after the
-monitoring stack of [Monitoring](MONITORING.md#run-the-monitoring-stack) runs. It sets
-`Telemetry__OtlpEndpoint` to the collector on the monitoring network and joins that network, which
-is `shooter-mmo-observability_default` unless `OBSERVABILITY_NETWORK` names another. Each GameService
-container has a host name of its own, so the two report as two instances.
+`deploy/docker-compose.telemetry.yml` is an overlay that points DirectoryService, GameService and
+the worker at the monitoring stack. A Compose profile selects services and cannot change the
+settings of one, so the export is an overlay file, started by `tools/Start-DeployStack.ps1
+-Telemetry` after the monitoring stack of [Monitoring](MONITORING.md#run-the-monitoring-stack) runs.
+It sets `Telemetry__OtlpEndpoint` to the collector on the monitoring network and joins that network,
+which is `shooter-mmo-observability_default` unless `OBSERVABILITY_NETWORK` names another. Each
+container has a host name of its own, so the processes of a service report as separate instances.
 
 ## Settings That Must Be Set
 
@@ -174,38 +202,58 @@ Use `__` for `:` in environment variables. For example, `Http:TrustedProxies`
 becomes `Http__TrustedProxies`. See [Configuration Ownership](PROJECT_ARCHITECTURE.md#configuration-ownership)
 for precedence.
 
-GameService, set in the Compose file for the stack. Every process has the same values, which
-`tools/Verify-Deployment.ps1` checks, because a call may land on any of them:
+Every process of a service has the same values, which `tools/Verify-Deployment.ps1` checks, because a
+call may land on any of them. The Compose file sets them for the stack. DirectoryService and
+GameService both need these:
 
 | Setting | Value in the stack | Means |
 | --- | --- | --- |
 | `DOTNET_ENVIRONMENT` | `Production` | Selects the rules of a deployment; `Development` has local settings the services refuse elsewhere |
-| `ConnectionStrings:Postgres` | `Host=postgres;...;Password=<secret>` | The database; the password must be real |
-| `ConnectionStrings:Redis` | `redis:6379,password=<secret>` | Redis; the password must be real |
-| `AllowedHosts` | `localhost;game-service;game-service-2` | The host names that requests may name: the public name that the proxy passes on and the names that the worker, SocialService and the health check use; never `*` |
+| `AllowedHosts` | `localhost` and the names of the service's two containers | The host names that requests may name: the public name that the proxy passes on and the names that the other services and the health check use; never `*` |
 | `Http:TrustedProxies` | the `edge` range | The proxies whose `X-Forwarded-For` counts, so rate limits see the player and not the proxy |
+
+DirectoryService:
+
+| Setting | Value in the stack | Means |
+| --- | --- | --- |
+| `ConnectionStrings:Directory` | Database and user `shooter_directory` on `postgres` | The directory's database; the password must be real |
+| `ConnectionStrings:Redis` | `redis:6379,password=<secret>` | Redis; the password must be real |
+| `Social:ServiceKey` | `SOCIAL_SERVICE_KEY` | The same secret in DirectoryService and SocialService |
+| `ServiceAuthentication:ShardGroups:<groupId>` | `GROUP_1_SECRET` | One secret per Shard Group, the same as the group's `Directory:Secret` |
+| `ShardGroups:<groupId>:ServiceAddresses` | `http://game-service:8080;http://game-service-2:8080` | Private route from the directory to every process of the group |
+| `ShardGroups:<groupId>:PublicAddress` | `/groups/group-1` | Where players reach the group: a full `https` address, or a path below the address of the directory. `/` when both have the same address |
+
+GameService:
+
+| Setting | Value in the stack | Means |
+| --- | --- | --- |
+| `ConnectionStrings:Postgres` | Database and user `shooter_mmo` on `postgres` | The group's database; the password must be real |
+| `Directory:ServiceAddresses` | `http://directory-service:8080;http://directory-service-2:8080` | Private route from the group to every DirectoryService process |
+| `Directory:Secret` | `GROUP_1_SECRET` | The same secret as in DirectoryService |
 | `ServiceAuthentication:SimulationWorkers:<workerId>` | the worker's secret | One secret per worker; GameService refuses the shared `SIMULATION_WORKER_SERVICE_SECRET` outside Development |
 
 `Audit:Enabled` needs no setting: it is on outside Development, so GameService audits the economy
 at start and every hour, as [The Economy Audit](#the-economy-audit) describes.
-`Database:RunMigrationsOnStartup` is false outside Development, so the `migrate` job brings the
-database up to date before GameService starts, and a start refuses a database that is not current.
+`Database:RunMigrationsOnStartup` is false outside Development, so the migration jobs bring the
+databases up to date before the services start, and a start refuses a database that is not current.
 `Http:ShutdownDrainSeconds`, 10 by default, must be longer than the proxy's health check interval
 times the failures it needs, so that nobody still sends requests to a process when it closes, and `Http:ShutdownTimeoutSeconds`, 30, must be shorter than the
-runtime's stop grace period. `RedisAcceleration:SessionRevocationMaxConcurrency`, a quarter of
+runtime's stop grace period. In DirectoryService,
+`RedisAcceleration:SessionRevocationMaxConcurrency`, a quarter of
 `Database:MaximumPoolSize` by default and at most half of it, bounds the logins and logouts that
 wait for Redis at once, as
 [Redis Account-Session Acceleration](SERVICE_FEATURES.md#redis-account-session-acceleration)
-describes, and `Simulation:WorkerHeartbeatTimeoutSeconds` and `Simulation:SessionLeaseLifetimeSeconds`
+describes. In GameService, `Simulation:WorkerHeartbeatTimeoutSeconds` and
+`Simulation:SessionLeaseLifetimeSeconds`
 must fit the workers' timing, as the paragraph after the worker table says.
 
-The stack connects SocialService to GameService and its own database using
+The stack connects SocialService to DirectoryService and its own database using
 the [social settings](SERVICE_FEATURES.md#social-api).
 
 | Setting | Value in the stack | Purpose |
 | --- | --- | --- |
-| `Social:ServiceKey` | `SOCIAL_SERVICE_KEY` | Same secret in GameService and SocialService |
-| `Social:GameServiceBaseUrl` | `http://game-service:8080;http://game-service-2:8080` | Private route from SocialService to every GameService process |
+| `Social:ServiceKey` | `SOCIAL_SERVICE_KEY` | Same secret as in DirectoryService |
+| `Social:DirectoryServiceBaseUrl` | `http://directory-service:8080;http://directory-service-2:8080` | Private route from SocialService to every DirectoryService process |
 | `ConnectionStrings:Social` | Database and user `shooter_social` on `postgres` | Dedicated login, provisioned by `social-init` with `SOCIAL_DB_PASSWORD` |
 
 SimulationWorker uses the following settings.
@@ -233,7 +281,7 @@ Raise a tolerance or a timeout on the worker only together with the lease.
 The worker also refuses, outside Development, the shared secret variable, a secret that is a
 placeholder or that the repository publishes, and plain HTTP to a public IP address, as
 [Hosts, Secrets, And Passwords Outside Development](SERVICE_FEATURES.md#hosts-secrets-and-passwords-outside-development)
-describes. The other settings of both services have defaults that need no change to start; the
+describes. The other settings of the services have defaults that need no change to start; the
 tables in [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) list them.
 
 ## Ports And What Faces The Internet
@@ -242,16 +290,19 @@ tables in [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) l
 | --- | --- | --- | --- |
 | 443, `8443` in the stack | TCP | The proxy | Yes: every HTTP client |
 | One per worker, `28015` in the stack | UDP | The worker, `27015` inside its container | Yes: every player |
-| 8080 | TCP | GameService | Private on `edge` for the proxy and `backend` for workers and SocialService |
+| 8080 | TCP | DirectoryService | Private on `edge` for the proxy and `backend` for GameService and SocialService |
+| 8080 | TCP | GameService | Private on `edge` for the proxy and `backend` for workers and DirectoryService |
 | 8080 | TCP | SocialService | Private on `social-edge` for the proxy and `backend` for internal traffic |
 | 5432 | TCP | PostgreSQL | No |
 | 6379 | TCP | Redis | No |
 | 2019 | TCP | The proxy's admin API | No: the loopback of its container |
 
 The stack publishes only the first two, on `127.0.0.1` unless `STACK_BIND_ADDRESS` says
-otherwise, and none of them is a port of the development stack (5000, 5010, 27015, 27016, 5432, 6379),
+otherwise, and none of them is a port of the
+[development stack](LOCAL_DEVELOPMENT.md#backend-services),
 the monitoring stack, or the load stack. A firewall in front of a real host allows exactly
-those two and nothing else inbound.
+those two and nothing else inbound. No proxy in front of the services may forward `/internal/*`, on
+any of their public addresses.
 
 The worker admits a player by its UDP address. Behind Docker's userland proxy, as on Docker
 Desktop, every player appears to come from one address, so the per-address admission limits of
@@ -260,7 +311,7 @@ On a Linux host Docker forwards the port with its own NAT rules and keeps the pl
 
 ## TLS
 
-The proxy ends TLS, and GameService speaks plain HTTP on the private `edge` network, as
+The proxy ends TLS, and the services speak plain HTTP on the private `edge` network, as
 [Behind A Proxy](SERVICE_FEATURES.md#behind-a-proxy) describes.
 
 In the stack, Caddy makes a certificate for `localhost` from its own local certificate authority,
@@ -284,15 +335,16 @@ TLS covers the HTTP API only, and the realtime traffic needs none of its own. Ev
 player and the worker exchange over UDP is encrypted and authenticated by keys that never travel
 over UDP, in one mode that no setting turns off, as
 [Transport Security](REALTIME_PROTOCOL.md#transport-security) describes. GameService makes a
-transport key with every join ticket and hands it out only in HTTPS answers: to the player in the
+transport key with every join ticket. The player gets it from DirectoryService, in the
 answer of `POST /api/shards/{shardId}/join`, which is why that answer must travel over TLS, and
-to the worker in the answer of its call that consumes the ticket, as
+the worker gets it in the answer of its call that consumes the ticket, as
 [Join Tickets And Simulation Sessions](SERVICE_FEATURES.md#join-tickets-and-simulation-sessions)
 describes. The player proves that it holds the key before GameService lets a ticket be used, so
 someone who sees the ticket id on the wire can neither join with it nor spend it. A join answer
-through a proxy without TLS would give the key away, and so would a worker call that is not
-private, as [The Call Between Worker And GameService](#the-call-between-worker-and-gameservice)
-says. The worker's UDP port therefore needs a firewall rule and nothing else: no certificate, no
+through a proxy without TLS would give the key away, and so would a call between
+[a worker](#the-call-between-worker-and-gameservice) or
+[the directory](#the-calls-between-directoryservice-and-gameservice) and GameService that is not
+private. The worker's UDP port therefore needs a firewall rule and nothing else: no certificate, no
 proxy, and no TLS in front of it.
 
 ## The Call Between Worker And GameService
@@ -318,7 +370,7 @@ must stay on a private network, or go over TLS: point `SimulationWorker:GameServ
 plain HTTP to a public IP address, but it cannot know whether a host name is private, so keeping
 the call off the internet is the operator's rule.
 
-The proxy forwards every route, the worker routes too, and GameService authenticates them. A
+The proxy forwards the worker routes below `/groups/group-1` too, and GameService authenticates them. A
 request without the right secret gets `401` and the code `invalid_service_credentials`, which the
 smoke test checks through the proxy. A deployment whose workers share a private network with
 GameService can also refuse those routes at the proxy, with a Caddy matcher on
@@ -329,11 +381,33 @@ value in `ServiceAuthentication:SimulationWorkers:<workerId>` of every GameServi
 worker's `SimulationWorker:GameServiceSecret`, and restart them; until all run with it, the worker is
 refused.
 
+## The Calls Between DirectoryService And GameService
+
+DirectoryService and the GameService of each Shard Group call each other below `/internal`, as
+[The Calls Between Two Services](GAME_SERVICE_MODULES.md#the-calls-between-two-services) describes.
+Both directions carry the group's secret, and the order of a join answers with the player's transport
+key. The rules are those of the worker's call:
+
+- The calls stay on a private network, `backend` in the stack, or go over TLS. The proxy answers
+  `404` for `/internal/*`, also below the prefix of a group.
+- Each side knows every process of the other and chooses one per call itself, so no load balancer
+  stands between them.
+- Every group has a secret of its own. To rotate it, set the new value in
+  `ServiceAuthentication:ShardGroups:<groupId>` of every DirectoryService process and in
+  `Directory:Secret` of every GameService process of the group, and restart them. Until all run with
+  it, some calls between them are refused: logins still work, joins of the group can fail, and the
+  players in the World play on.
+
+SocialService calls `/internal/social/*` of DirectoryService with `Social:ServiceKey`, over the same
+private network.
+
 ## Health Checks
 
 | Service | Check | Healthy when |
 | --- | --- | --- |
-| GameService | `dotnet Mmorpg.GameService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: PostgreSQL and Redis answer, and GameService is not stopping |
+| DirectoryService | `dotnet Mmorpg.DirectoryService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: PostgreSQL and Redis answer, and DirectoryService is not stopping |
+| GameService | `dotnet Mmorpg.GameService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: PostgreSQL answers, and GameService is not stopping |
+| SocialService | `dotnet Mmorpg.SocialService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: its database answers |
 | SimulationWorker | `dotnet Mmorpg.SimulationWorker.dll probe file /tmp/worker-ready 20` | The worker wrote its health file within 20 seconds: its UDP port is bound, its registration lease is valid, and its realtime loop completed a tick in the last 5 seconds |
 | Proxy | `wget` of Caddy's admin API on its loopback | Caddy runs and holds its configuration |
 | PostgreSQL | `pg_isready` | It accepts connections |
@@ -373,8 +447,12 @@ configuration and content, which takes seconds, and it needs the UDP port that t
 holds, so it always fails there. It is the check of a worker that is not running, such as the last
 step before a start.
 
-The proxy asks GameService for `/health/ready` every 3 seconds and sends it no request while it
-answers anything but 2xx. GameService answers 503 from the stop signal on, so the proxy takes it
+The readiness of DirectoryService says nothing about its groups, and that of GameService nothing
+about the directory, so one that is down never takes the other out of rotation.
+
+The proxy asks each process of DirectoryService and GameService for `/health/ready` every 3 seconds
+and sends it no request while it answers anything but 2xx. A process answers 503 from the stop
+signal on, so the proxy takes it
 out of rotation within one interval, long before its 10-second drain ends.
 
 ## Release Impact
@@ -400,7 +478,8 @@ changes are excluded and trigger a warning for every row.
   source revision. Its diff is provisional until the next clean rebuild.
 - Compose reads the revision label from the running container's image id.
   Rebuilding a tag alone leaves this result unchanged. Use
-  `Start-DeployStack.ps1` to stamp images. The two GameService processes have
+  `Start-DeployStack.ps1` to stamp images. The two processes of DirectoryService
+  and those of GameService have
   separate rows. Older, unstamped or dirty builds and scaled services need
   manual verification.
 - Offline or unmanaged services, missing Git history and missing or invalid
@@ -422,13 +501,13 @@ or supply a known baseline with `-Base` to compare any two snapshots.
 
 | Decision | Action |
 | --- | --- |
-| `SERVER ONLY` | Rebuild and deploy the named services with their [content](LOCAL_DEVELOPMENT.md#content-the-services-load). Restarting an old image keeps its old code and data. The report says whether GameService can be replaced [one process at a time](#replace-gameservice-one-process-at-a-time). |
+| `SERVER ONLY` | Rebuild and deploy the named services with their [content](LOCAL_DEVELOPMENT.md#content-the-services-load). Restarting an old image keeps its old code and data. The report says whether DirectoryService and GameService can be replaced [one process at a time](#replace-one-process-at-a-time). |
 | `PUBLISH ASSETS AND UPDATE SERVER` | Follow [Asset Releases](#asset-releases). Check the installed player supports the assets and has the required shaders and types. |
 | `BUILD A NEW CLIENT` | [Build the client](LOCAL_DEVELOPMENT.md#build-the-client) to ship the change. Check [older players](#players-who-have-not-updated) before enforcing new requirements. |
 | `REVIEW BEFORE RELEASE` | Resolve uncertain paths and check the existing build before deciding what to publish. |
 | `NO GAME UPDATE` | No game changes detected. Check any separate tooling or operations work. |
 
-Read the GameService, SocialService and SimulationWorker rows even when
+Read the DirectoryService, GameService, SocialService and SimulationWorker rows even when
 the headline calls for a client build or assets. SimulationWorker covers
 workers using the affected code or World data. Check the deployment
 topology to identify individual instances. Resolve every review item
@@ -436,11 +515,12 @@ before choosing a partial rollout. Check database changes on the owning
 service. SocialService migrates its own database at startup.
 
 For `SERVER ONLY - SocialService` with compatible contracts, keep
-GameService and the workers running. Use the
+the other services and the workers running. Use the
 [local social maintenance commands](LOCAL_DEVELOPMENT.md#backend-services)
 in development. A shared change can require more services. For example,
-the internal social contracts affect GameService and SocialService, while
-chat normalization affects SocialService and SimulationWorker. Shared
+the internal social contracts affect DirectoryService and SocialService, while
+chat normalization affects SocialService and SimulationWorker. The contracts
+between DirectoryService and GameService affect both. Shared
 libraries without a narrower rule include all potential consumers.
 
 The report groups up to three example paths per reason and service set.
@@ -466,46 +546,54 @@ ways, and what the release changes decides which one:
 
 | The release changes | Way |
 | --- | --- |
-| GameService alone, with or without SocialService: its code, texts, settings, or migrations that [the version before can run on](GAME_SERVICE_MODULES.md#compatible-migrations) | [One process at a time](#replace-gameservice-one-process-at-a-time). Everyone plays on |
+| DirectoryService, GameService and SocialService only: their code, texts, settings, or migrations that [the version before can run on](GAME_SERVICE_MODULES.md#compatible-migrations) | [One process at a time](#replace-one-process-at-a-time). Everyone plays on |
 | The workers, the service contract version, or the item, quest or ability catalogs | [Stop everything](#stop-everything), because a worker and a GameService must agree on them |
-
-The first update from a release that ran a single GameService stops everything, because that one does
-not say which release it is.
+| The version of [the calls between DirectoryService and GameService](GAME_SERVICE_MODULES.md#the-calls-between-two-services) | [Stop everything](#stop-everything), because the two refuse each other's calls until both have it |
+| From a release whose accounts are in the database of GameService | [Moving An Existing Game To Two Services](#moving-an-existing-game-to-two-services) |
 
 Choosing wrong harms no data. `migrate` refuses to run beside a process that it does not fit,
 names the reason and changes nothing, as
 [Beside A Running Process](GAME_SERVICE_MODULES.md#beside-a-running-process) describes. Then stop
 everything instead.
 
-### Replace GameService One Process At A Time
+### Replace One Process At A Time
 
-1. Build the new images and back up the database.
-2. Run `migrate --plan`, then `migrate`, while the old processes serve.
+1. Build the new images and [back up the databases](#back-up-postgresql).
+2. Run `migrate --plan`, then `migrate`, of each service that changed, while the old processes
+   serve.
 3. Replace the first process and wait until it is ready. It says `stopping`, the callers move to
    the other one within its drain, and the new one gets calls when it is ready.
-4. Replace the next one in the same way, then SocialService when it changed.
-5. Run `audit`.
+4. Replace the next one in the same way, then those of the other service, and last SocialService,
+   each only when it changed.
+5. Run both audits.
 
-In the stack, from the repository root:
+In the stack, with `$compose` from [The Production-Like Stack](#the-production-like-stack), for a
+release that changes DirectoryService and GameService:
 
 ```powershell
-$compose = "compose", "-p", "shooter-mmo-deploy", "-f", "deploy/docker-compose.production-like.yml", "--env-file", "deploy/stack.env"
 ./tools/Start-DeployStack.ps1 -BuildOnly
+docker @compose run --rm directory-migrate migrate --plan
+docker @compose run --rm directory-migrate
 docker @compose run --rm migrate migrate --plan
 docker @compose run --rm migrate
+docker @compose up -d --no-deps --no-build --wait directory-service
+docker @compose up -d --no-deps --no-build --wait directory-service-2
 docker @compose up -d --no-deps --no-build --wait game-service
 docker @compose up -d --no-deps --no-build --wait game-service-2
 docker @compose run --rm migrate audit
+docker @compose run --rm directory-migrate opening-check --audit
 ```
 
-Never replace both at once, and never leave two releases side by side for longer than the update
-takes. Between step 2 and 4 the old process runs on the new schema, and its hourly audit pauses.
+`audit` exits with 0 when the economy is consistent. `opening-check --audit` compares the databases
+with each other, changes nothing, and prints `The audit found nothing.` A character that moves
+through a join or a logout at that moment can be a finding for a few seconds, so run it again
+before believing one.
+
+Never replace both processes of a service at once, and never leave two releases side by side for
+longer than the update takes. Between step 2 and 4 the old process runs on the new schema, and the
+hourly audit of an old GameService pauses.
 A release can bring its own short differences for that time, which
-[Compatible Migrations](GAME_SERVICE_MODULES.md#compatible-migrations) names. In the one that gave
-the directory its own tables, a chat mute or a block that the old process stores can take up to a
-minute to reach a player in the World. In the one that brought the
-[plays](GAME_SERVICE_MODULES.md#plays), a character that enters the World through the old process shows
-up to 10 seconds late at its friends.
+[Compatible Migrations](GAME_SERVICE_MODULES.md#compatible-migrations) names.
 A client whose requests move to a process with new texts gets the new content the next time it
 enters the World.
 
@@ -523,43 +611,49 @@ The order matters:
 2. Stop the workers. A worker saves the place and vitals of every player in one last checkpoint,
    goes offline, and tells each player `server_shutdown`; a player returns to character select
    and joins again when the worker is back.
-3. Stop every GameService process. Readiness turns to 503 at once, the proxy takes it out of
-   rotation, and GameService serves what is in flight for the drain, then stops.
-4. Run `migrate --plan` to see what the new version would change, then `migrate`. A migration
+3. Stop every GameService process, then every DirectoryService process, so the group reports to the
+   directory to the end. Readiness turns to 503 at once, the proxy takes the process out of
+   rotation, and it serves what is in flight for the drain, then stops.
+4. Run `migrate --plan` of both to see what the new version would change, then `migrate`. A migration
    that waits too long for a lock fails and applies nothing; run it again. The schema never rolls
    back: what an older version can and cannot do against a database that a newer one migrated
    is in [Rolling Back A Release](GAME_SERVICE_MODULES.md#rolling-back-a-release).
-5. Start GameService, then SocialService and the workers. SocialService asks GameService for account
-   changes, so a new one against an older GameService without that route closes its connections
-   after 45 seconds. GameService starts only against a current database, and a
+5. Start DirectoryService and GameService, in any order, then SocialService and the workers.
+   SocialService asks DirectoryService for account
+   changes and closes its connections after 45 seconds without an answer. Both services start only
+   against a current database, and a
    worker registers when GameService answers. The two must run the same service contract version,
    which the registry heartbeat checks: GameService refuses a heartbeat of another version with
    `service_contract_mismatch`, and the worker logs an error that says which side is older, plays
    nobody, and tries again every heartbeat interval until the older side is updated. That is why the
    workers stop first and start last: no worker of the old version ever calls a GameService of the
    new one, or the other way round, while players are on it.
-6. Run `audit` once the workers are back, as [The Economy Audit](#the-economy-audit) describes,
-   so an update that left the economy inconsistent shows at once and not at the next hour.
+6. Run both audits once the workers are back, as above,
+   so an update that left the databases inconsistent shows at once and not at the next hour.
 
-In the stack, from the repository root:
+In the stack, with `$compose` from [The Production-Like Stack](#the-production-like-stack):
 
 ```powershell
-$compose = "compose", "-p", "shooter-mmo-deploy", "-f", "deploy/docker-compose.production-like.yml", "--env-file", "deploy/stack.env"
 ./tools/Start-DeployStack.ps1 -BuildOnly
 docker @compose stop simulation-worker
 docker @compose stop game-service game-service-2
+docker @compose stop directory-service directory-service-2
+docker @compose run --rm directory-migrate migrate --plan
 docker @compose run --rm migrate migrate --plan
 docker @compose up -d --no-build --wait
+docker @compose run --rm migrate audit
+docker @compose run --rm directory-migrate opening-check --audit
 ```
 
-`up` runs `migrate` again as GameService's dependency, which does nothing when the plan was
-applied already, recreates the services whose image changed, and waits until they are healthy.
-Then `docker @compose run --rm migrate audit` checks the economy. Run the smoke test afterwards with
+`up` runs both `migrate` jobs, which the services wait for, recreates the services whose image
+changed, and waits until they are healthy. Run the smoke test afterwards with
 `-NoBuild`, as [Local Development](LOCAL_DEVELOPMENT.md#run-the-production-like-stack) describes.
 
 What players see: a player on a worker that stops returns to character select with the text of
-`server_shutdown`, and the character keeps its place and vitals. While GameService is stopped, the
-proxy answers requests for it with 503, no new login or join succeeds, and a worker that stays up
+`server_shutdown`, and the character keeps its place and vitals. While a service is stopped, the
+proxy answers requests for it with 503. Without DirectoryService no login and no join succeeds, and
+whoever is in the World plays on. Without GameService players log in and see their characters, no
+join succeeds, and a worker that stays up
 plays on for its outage tolerance, 120 seconds by default, with everything durable paused, as
 [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. A short GameService restart
 shows no general warning. Players see a message if they try an action that
@@ -584,6 +678,113 @@ Keep serving the previous compatible text table until older clients that
 read the label are retired. For example, a build that still shows the
 automatic saving warning would display `[ui/world/saving-paused]` if it
 received the new table during an outage.
+
+### Moving An Existing Game To Two Services
+
+A release from before DirectoryService keeps the accounts in the database of GameService. This moves
+them, once, into a database of their own, with [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game).
+Nobody can play from step 2 until step 9. `tools/LocalStack.ps1` does all of it by itself for a
+[local database](LOCAL_DEVELOPMENT.md#the-databases-of-the-services). The production-like stack does
+not: the start script adds the missing secrets, and the `migrate` job of GameService then refuses
+the game, with `This game has not been imported`, until these steps are done. That changes nothing,
+so a stack that was started too early goes on with step 2.
+
+Players need a client that knows the two services. [An older one](#players-who-have-not-updated) is
+told to update.
+
+The commands are those of the stack, with the new release checked out and `$compose` from
+[The Production-Like Stack](#the-production-like-stack).
+
+1. Add the secrets of the new release, and build its images. The first command prints `Existing
+   secrets kept. Added any that a later version needs.`
+
+   ```powershell
+   ./tools/New-DeploySecrets.ps1
+   ./tools/Start-DeployStack.ps1 -BuildOnly
+   ```
+
+2. Send the players out, stop every service, and remove its containers. The database keeps running.
+
+   ```powershell
+   docker @compose stop simulation-worker
+   docker @compose stop proxy social-service directory-service directory-service-2 game-service game-service-2
+   docker @compose rm -f simulation-worker proxy social-service directory-service directory-service-2 game-service game-service-2
+   docker @compose ps -a
+   ```
+
+   DirectoryService runs already where the stack was started too early, and the import needs its
+   database for itself. The last command lists `postgres`, `redis` and ended jobs, and no process of
+   the game. **An older GameService must never start again**, here or on another machine: on the new
+   database it reports that it is ready, and every request about an account fails.
+
+3. Back up the game's database and the social one, and test both by a restore, as [Back Up
+   PostgreSQL](#back-up-postgresql) describes. Keep these two: they are the only way back.
+4. Make the directory's database and its tables. The job `directory-init` runs first by itself.
+
+   ```powershell
+   docker @compose run --rm directory-migrate
+   ```
+
+5. Look at what the import would bring, and compare the number of accounts and characters with what
+   the game has. It ends with `This was the plan. Nothing was changed.`
+
+   ```powershell
+   docker @compose run --rm directory-migrate import --plan
+   ```
+
+   When it asks for `migrate` of GameService first, the game is older than the import can read. Run
+   `docker @compose run --rm migrate`, which brings it up to the last step before the move and then
+   fails with `This game has not been imported`, and go on here.
+
+6. Import. It prints the rows of each table, that the old tables are in the schema
+   `moved_to_directory`, and `The import is done.` A line `import did nothing: <reason>.` means that
+   nothing changed; put the reason right and run it again.
+
+   ```powershell
+   docker @compose run --rm directory-migrate import
+   ```
+
+7. Start the directory and the proxy, and nothing else.
+
+   ```powershell
+   docker @compose up -d --no-build --wait directory-service directory-service-2
+   docker @compose up -d --no-build --no-deps --wait proxy
+   ```
+
+8. Log in with an account that you know, and look for its characters, **before** the next step drops
+   the last old copy of the accounts. In PowerShell 7:
+
+   ```powershell
+   $account = Get-Credential -Message "Login and password of a known account"
+   $body = @{ login = $account.UserName; password = $account.GetNetworkCredential().Password } | ConvertTo-Json
+   $login = Invoke-RestMethod https://localhost:8443/api/accounts/login -Method Post -ContentType application/json -Body $body -SkipCertificateCheck
+   Invoke-RestMethod https://localhost:8443/api/characters -Headers @{ Authorization = "Bearer $($login.sessionToken)" } -SkipCertificateCheck | ConvertTo-Json -Depth 5
+   ```
+
+   The answer has every character of the account, with the level and look that the directory knows.
+
+9. Migrate the game, which drops the schema `moved_to_directory`, and start the rest. Both exit
+   with 0.
+
+   ```powershell
+   docker @compose run --rm migrate
+   ./tools/Start-DeployStack.ps1 -NoBuild
+   ```
+
+10. Check that nothing was lost. The economy is consistent, and the databases say the same about
+    every character.
+
+    ```powershell
+    docker @compose run --rm migrate audit
+    docker @compose run --rm directory-migrate opening-check --audit
+    ```
+
+11. Back up all three databases from now on, and let the players in.
+
+**The way back** is the backups of step 3, with the release from before: stop everything, restore
+both into empty databases, drop `shooter_directory`, and start the old release. Everything that was
+played since step 3 is lost, so decide in step 8 and 10, before the players are back. Until step 6
+nothing of the game has changed, and the old release can simply start again.
 
 ### Asset Releases
 
@@ -627,6 +828,12 @@ An older worker without a compatibility advertisement stays exact. Upgrade
 GameService and workers before enabling older wire clients. Historical builds
 without content revision support still need the prerequisite client update.
 
+A client that does not know that a Shard Group has an address of its own asks
+DirectoryService for the content. It gets a manifest that it cannot read, so the
+login screen says at once `This client is out of date. Install the new version to
+keep playing.` Login and the character list still work, and Enter World stops with
+the same message. It never gets into a World.
+
 Stopping a worker sends players back to character selection. During a
 rolling update or rollback, an older worker can refuse a newer client.
 [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join) maps failures
@@ -639,53 +846,58 @@ Content revision failures have separate checks.
 
 ## Back Up PostgreSQL
 
-Back up `shooter_social` separately on the same schedule as `shooter_mmo`.
-Keep the pair together, encrypt the dumps and restrict access. Test a
-restore into a separate database owned by `shooter_social`, using
-`pg_restore --no-owner` as that role. Restore both services to the same
-recovery point before reopening access. An older copy must never overwrite
-a newer block filter. Expired requests are ignored even before cleanup.
+Back up every database on one schedule and before every update, directly after each other:
 
-```powershell
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_social -d shooter_social -Fc > social.dump"
-```
+| Database and role | Holds |
+| --- | --- |
+| `shooter_directory` | Accounts, logins, who owns which character and where it lives, the plays |
+| `shooter_mmo` | The Shard Group: characters, items, quests, corpses, places |
+| `shooter_social` | Contacts, blocks, preferences, private messages |
 
-PostgreSQL holds every account, character, item, and corpse; Redis holds nothing that cannot be
-rebuilt, and the proxy's authority and the images are rebuilt from the volumes and the sources. Back
-up the database on a schedule and before every update. In the stack, a custom-format dump goes to
+**Keep the three together, because each says things about the others.** The directory knows which
+characters exist and who may play them, and the group has the characters themselves. A backup of the
+group alone has characters that nobody can log in to, and one of the directory alone has names
+without a character. Two backups are never from exactly the same moment, so a restore ends with the
+opening check, which finds and settles the differences. An older copy must also never overwrite a
+newer block filter.
+
+The dumps hold account data, e-mail addresses and password hashes among it. Encrypt them and
+restrict who can read them. Redis holds nothing that cannot be
+rebuilt, and the proxy's authority and the images are rebuilt from the volumes and the sources.
+
+In the stack, a custom-format dump goes to
 stdout, which cmd on Windows and any POSIX shell write to a file without changing a byte:
 
 ```powershell
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_mmo -d shooter_mmo -Fc > backup.dump"
+cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_directory -d shooter_directory -Fc > directory.dump"
+cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_mmo -d shooter_mmo -Fc > game.dump"
+cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_social -d shooter_social -Fc > social.dump"
 ```
 
-Restore into an empty database of the same server, here a scratch one to check the backup, and
-drop it after:
+A backup counts when it was restored. Restore each into a scratch database of the same server that
+belongs to the same role, compare its tables, and drop it after. For the game:
 
 ```powershell
-docker @compose exec -T postgres createdb -U shooter_mmo restore_check
-cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_restore -U shooter_mmo -d restore_check --no-owner < backup.dump"
+docker @compose exec -T postgres createdb -U shooter_mmo -O shooter_mmo restore_check
+cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_restore -U shooter_mmo -d restore_check --no-owner < game.dump"
 docker @compose exec -T postgres dropdb -U shooter_mmo restore_check
 ```
 
-For a full restore, stop the workers, SocialService and GameService before
-restoring the matched pair into empty databases. Follow the
-[update order](#update-a-deployment) for the game and start SocialService
-against the restored social database. Check both services before reopening
-access. Test both dumps in scratch databases and compare their tables.
-Backups are currently manual.
+For the others, `-O` of `createdb` and `-U` of `pg_restore` are `shooter_directory` or
+`shooter_social`.
 
-GameService has one database, so all of its parts go back to the same moment. The
-[opening check](GAME_SERVICE_MODULES.md#the-opening-check) is for several databases
-and has nothing to do here.
+[Restoring A Database](GAME_SERVICE_MODULES.md#restoring-a-database) has the steps for a real
+restore, of one database or of all: what to stop, what to close before anything starts, and the
+check that opens the databases again. Restore `shooter_social` from the same moment as
+`shooter_directory`. Its expired requests are ignored even before cleanup. Backups are manual.
 
 ## The Economy Audit
 
-GameService audits its own database: whether every item is in exactly one place, whether every
-slot, stack, and definition is valid, whether every character's gold equals its ledger, and what
-the retained history says about conservation. It reads in one snapshot and repairs nothing. The
-checks and what they cannot answer are in
-[Economy Audit](GAME_SERVICE_MODULES.md#economy-audit), and the settings are the `Audit:*` rows of
+GameService audits its own database, which has everything the economy is made of: whether every item
+is in exactly one place, whether every slot, stack, and definition is valid, whether every
+character's gold equals its ledger, and what the retained history says about conservation. It reads
+in one snapshot and repairs nothing. The checks and what they cannot answer are in [Economy
+Audit](GAME_SERVICE_MODULES.md#economy-audit), and the settings are the `Audit:*` rows of
 [Configuration Defaults](SERVICE_FEATURES.md#gameservice).
 
 - **It runs by itself.** `Audit:Enabled` is on outside Development, so GameService in the stack runs
@@ -729,25 +941,30 @@ sees.
 | Crash of | What it leaves | What repairs itself | What to check | What is lost |
 | --- | --- | --- | --- | --- |
 | The worker | Its players' connections time out. At GameService the Shard stays assigned to the dead runtime, and its sessions stay held, so a character cannot join again and the account cannot start another character | The Shard shows offline once the registry lease ended, within 30 seconds. A restarted worker keeps retrying while the previous runtime's lease is live and takes the Shard over then, which releases the old runtime's sessions and tickets at once; without a restart the sessions end when their worker's lease does, within 150 seconds. Players join again once the worker is back | The alerts `SimulationWorkerDown` and `ShardOffline`; `docker compose ps` and the worker's log; `GET /api/shards` after the restart | Place and vitals since the last checkpoint, at most 30 seconds, and the durable work that only the dead process held: arrow shots and quest credits that had not committed. An item action in flight at GameService either committed or did not, and the player sees which after joining |
-| One of several GameService processes | The calls that were under way in it are cut off. The others get the rest at once | Everything. Calls that may be repeated go to another process, and transactions that were open rolled back, as [What A Stop Costs](SERVICE_FEATURES.md#what-a-stop-costs) describes. Docker starts the process again, and it gets calls when it is ready | The alert `GameServiceProcessMissing`; `docker compose ps` and the log of the process | Nothing. A login, a new character or a join that was under way in it can fail, and the player tries again |
-| Every GameService process | Every route answers 503 from the proxy. Players cannot log in or join; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with durable actions paused and a message only on a refused action, then goes on as before when GameService answers, since the session lease outlasts the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
-| PostgreSQL | GameService answers `database_unavailable` or 503 for everything that needs the database, and its readiness is 503, so the proxy takes it out of rotation. The workers see server errors, which count as an outage | Connections come back by themselves when the database answers. A transaction that was open rolled back, and an item operation that is repeated with its operation id returns the committed result. Within the outage tolerance the workers go on as after a GameService restart | The database's own log and health; `docker compose run --rm migrate migrate --plan` shows nothing pending; the alerts `GameServiceErrorRate` and `DatabasePoolSaturated`; then `audit` | What the database did not acknowledge; its durability is its configuration, not the service's, and backups are in [Back Up PostgreSQL](#back-up-postgresql) |
-| Redis | The session cache and the distributed rate limits are gone and nothing durable, since Redis never decides item custody, simulation authority, or durable session truth. GameService validates sessions in PostgreSQL and limits per instance. A login or logout writes revocation tombstones to Redis before it commits, so while Redis refuses connections it is answered `session_cache_invalidation_unavailable`, and while Redis stalls only a bounded number at once may wait for it and the rest are answered `auth_busy`. Readiness lists Redis, so it is 503 | The cache refills within its lifetime, 60 seconds, once Redis answers again, and a restarted Redis holds no stale entry that a tombstone would have to guard. The worker does not use Redis | `docker compose ps`; the alerts `RedisFailures` and `LoginsRefusedAsBusy`. With `RedisAcceleration:Enabled=false` GameService never contacts Redis, readiness ignores it, and a deployment loses the session cache, so every authenticated request reads PostgreSQL, and the limits that span instances, which become per instance | Nothing durable |
+| One of several processes of DirectoryService or GameService | The calls that were under way in it are cut off. The others get the rest at once | Everything. Calls that may be repeated go to another process, and transactions that were open rolled back, as [What A Stop Costs](SERVICE_FEATURES.md#what-a-stop-costs) describes. Docker starts the process again, and it gets calls when it is ready | The alerts `DirectoryServiceProcessMissing` and `GameServiceProcessMissing`; `docker compose ps` and the log of the process | Nothing. A login, a new character or a join that was under way in it can fail, and the player tries again |
+| Every DirectoryService process | Nobody can log in, see their characters, create one or join, and a request that changes something at the group outside the World answers `directory_unavailable`. SocialService closes its connections after 45 seconds. Whoever is in the World plays on, trades and saves as before | Everything, once a process answers: the groups send the plays and Shards that they kept, and collect the notes that waited, within 10 seconds. A play that a group ended meanwhile is reported then. No login ends because the directory was away | The alert `DirectoryServiceDown`; `docker compose ps`, DirectoryService's log, `GET /health/ready` through the proxy | Nothing that was committed |
+| Every GameService process of a group | The group's routes answer 503 from the proxy. Players log in and see their characters with the last preview, the group's Shards show as offline after 15 seconds, and a join there says that the Shard does not answer; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with durable actions paused and a message only on a refused action, then goes on as before when GameService answers, since the session lease outlasts the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /groups/group-1/health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
+| PostgreSQL | DirectoryService and GameService answer `database_unavailable` or 503 for everything that needs the database, and their readiness is 503, so the proxy takes them out of rotation. The workers see server errors, which count as an outage | Connections come back by themselves when the database answers. A transaction that was open rolled back, and an item operation that is repeated with its operation id returns the committed result. Within the outage tolerance the workers go on as after a GameService restart | The database's own log and health; `migrate --plan` of both services shows nothing pending; the alerts `DirectoryServiceErrorRate`, `GameServiceErrorRate` and `DatabasePoolSaturated`; then both audits | What the database did not acknowledge; its durability is its configuration, not the service's, and backups are in [Back Up PostgreSQL](#back-up-postgresql) |
+| Redis | The session cache and the distributed rate limits are gone and nothing durable, since Redis never decides item custody, simulation authority, or durable session truth. DirectoryService, the only one that uses Redis, validates sessions in PostgreSQL and limits per instance. A login or logout writes revocation tombstones to Redis before it commits, so while Redis refuses connections it is answered `session_cache_invalidation_unavailable`, and while Redis stalls only a bounded number at once may wait for it and the rest are answered `auth_busy`. Readiness lists Redis, so it is 503 | The cache refills within its lifetime, 60 seconds, once Redis answers again, and a restarted Redis holds no stale entry that a tombstone would have to guard. GameService and the worker do not use Redis | `docker compose ps`; the alerts `RedisFailures` and `LoginsRefusedAsBusy`. With `RedisAcceleration:Enabled=false` DirectoryService never contacts Redis, readiness ignores it, and a deployment loses the session cache, so every authenticated request reads PostgreSQL, and the limits that span instances, which become per instance | Nothing durable |
 
-A crash of the proxy takes the front door and nothing else: the workers call GameService directly,
+A crash of the proxy takes the front door and nothing else: the services and the workers call each
+other directly,
 and players already in the world are connected to their worker over UDP. Whatever the crash, run
-`audit` once everything is back, as [The Economy Audit](#the-economy-audit) describes, and read the
-alerts of [Monitoring](MONITORING.md#alerts) that fired.
+`audit` once everything is back, as [The Economy Audit](#the-economy-audit) describes, then
+`docker @compose run --rm directory-migrate opening-check --audit`, which changes nothing either, and
+read the alerts of [Monitoring](MONITORING.md#alerts) that fired.
 
 ## What To Watch
 
 | What | Where | Healthy |
 | --- | --- | --- |
-| GameService is ready | `GET /health/ready` through the proxy, and the health of each container | `200` with the status `ready`, and both dependencies reachable. The proxy answers as long as one process does, so look at the containers too |
+| DirectoryService and GameService are ready | `GET /health/ready` and `GET /groups/group-1/health/ready` through the proxy, and the health of each container | `200` with the status `ready` and the name of the service, and every dependency reachable. The proxy answers as long as one process does, so look at the containers too |
 | The Shard is online | `GET /api/shards` | `isOnline` is true with free capacity; false means no worker with a valid registration holds it |
-| Every container is healthy | `docker compose ps` | `healthy`, and `migrate` exited with 0 |
+| Every container is healthy | `docker compose ps` | `healthy`, and the four jobs exited with 0 |
 | No service logs an error | The console logs, level `fail` and `crit` for the .NET services | None |
 | The economy audit | The `Error` lines of the scheduled audit in GameService's log, `docker compose run --rm migrate audit`, and the alerts `EconomyAuditViolations` and `EconomyAuditFailed` | The audit ends `clean` and finds no violation |
+| The databases agree | `docker compose run --rm directory-migrate opening-check --audit` | `The audit found nothing.` |
+| No character is held | `docker compose run --rm directory-migrate holds` | No line |
 | The service meters and the alerts | The monitoring stack of [Monitoring](MONITORING.md), with the `-Telemetry` overlay | No alert fires |
 
 [Monitoring](MONITORING.md) owns the metrics, the logs, the dashboards, and the alerts, including
@@ -758,7 +975,7 @@ alert means. The alerts have no notification target yet, as
 ### What Players See When A Worker Crashes
 
 A player on a worker that crashed loses the connection and tries to reconnect.
-While no worker answers for its session, GameService refuses the ticket with
+While no worker answers for its session, the join is refused with
 `simulation_session_worker_unavailable`, which the client treats as "try
 again", as [Restoring A Lost Connection](UNITY_CLIENT_ARCHITECTURE.md#restoring-a-lost-connection)
 describes. The refusal starts when the worker's last heartbeat is older than
@@ -788,7 +1005,7 @@ cannot save, before a crash makes it matter.
 ## Sizing
 
 [Stack Stress Testing](STACK_STRESS_TESTING.md#measured-tiers) owns the measurements, taken on one
-machine with 16 logical processors where the generator, the worker, GameService, PostgreSQL, and
+machine with 16 logical processors where the generator, the worker, the services, PostgreSQL, and
 Redis shared the cores. Read the numbers from there; these are the ones that size a deployment:
 
 | Players on one Shard | Worker CPU | Worker sends per player | Worker memory |
@@ -806,11 +1023,16 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
 - **GameService.** It held about 250 MiB in the 30-minute soak at 500 players. Two cores and 1 GiB
   is a start here too. Run two, each with room for all the players, because one must carry them while
   the other is away. Its pool of PostgreSQL connections is at most `Database:MaximumPoolSize`, 64.
+- **DirectoryService.** Its load comes with the logins, the joins and character select, not with the
+  players in the World, and most of it is the [checking of
+  passwords](SERVICE_FEATURES.md#password-hashing-lane). Run two, as of GameService, with the same
+  pool.
 - **PostgreSQL.** The database work grew with the logins, the joins, and the item operations of
   the tiers, with no deadlock and no lock wait above the timeout. Give it a disk with room for the
   history that [Persistence And Maintenance](SERVICE_FEATURES.md#persistence-and-maintenance)
   keeps for 14 days, and memory for its working set. Set `max_connections` above the pools of all
-  GameService processes together, SocialService's 24, and some for `migrate` and an operator.
+  DirectoryService and GameService processes together, SocialService's 24, and some for the
+  migration jobs and an operator.
 - **Redis.** It holds sessions and counters only; a small instance is enough.
 - **The proxy.** It forwards small JSON requests, and the content files once per client start.
 
@@ -823,23 +1045,26 @@ it, so a smaller host needs its own measurement before the number is believed.
 it in order, and checks the stop. Exit code 0 means every check held:
 
 - Through the TLS proxy, trusting the stack's own root certificate and nothing else, it registers
-  accounts, logs in, creates characters, lists the Shards, joins, moves for half a minute over UDP,
-  leaves, and logs out.
-- It checks `/health/ready`, that the Development routes are absent, that a request that forges
-  `X-Forwarded-For` is limited as its real client, and that the worker routes refuse a missing
-  secret, a wrong secret, another worker's id, and a player's session.
+  accounts, logs in, creates characters, lists the Shards, asks the Shard's group for items and
+  content, joins, moves for half a minute over UDP, leaves, and logs out.
+- It checks the readiness of DirectoryService and GameService, that the Development routes are
+  absent, that a request that forges
+  `X-Forwarded-For` is limited as its real client, that the worker routes refuse a missing
+  secret, a wrong secret, another worker's id, and a player's session, and that the calls between the
+  services are not reachable from outside.
 - After the play, the `audit` command of the GameService image reads the whole database and must
-  find the economy that the players left consistent, with exit code 0.
-- While a player stays in the world, each GameService process in turn is stopped in order and started
-  again, and then each is killed and started again. Another player, whom the proxy keeps on one of
-  them, asks for the character list and the
-  Shard list three times a second meanwhile. Every question must be answered, none after more than
-  5 seconds.
+  find the economy that the players left consistent, and `opening-check --audit` of the
+  DirectoryService image must find that the databases say the same, both with exit code 0.
+- While a player stays in the world, each process of DirectoryService and GameService in turn is
+  stopped in order and started
+  again, and then each is killed and started again. Another player, whom the proxy keeps on one
+  process of each service, asks both without a pause meanwhile. Every question must be answered, none
+  after more than 5 seconds.
 - The player stays in the world through the stop of the stack. The worker stops first and writes its last
-  checkpoint, goes offline, and tells that player `server_shutdown`. GameService stops next, first
-  `game-service-2` and then the other, with
-  a watcher asking the proxy for readiness: it must see `ready`, then `503 stopping` while
-  GameService still serves, then the proxy taking it out of rotation. Everything else stops, every
+  checkpoint, goes offline, and tells that player `server_shutdown`. GameService stops next, and then
+  DirectoryService, each first with its second process and then with the other, and
+  a watcher asks the proxy for readiness: it must see `ready`, then `503 stopping` while
+  the service still serves, then the proxy taking it out of rotation. Everything else stops, every
   container ends with exit code 0, and no service logged an error.
 
 The player path is `tools/DeploySmokeTest`, built on the bot client library, so it speaks the
@@ -856,8 +1081,10 @@ on request on a GitHub-hosted Linux runner, keeping the logs of every service fo
 - A secret store: the stack keeps its secrets in one environment file, and `docker inspect` shows
   them to anyone with Docker access.
 - Scheduled backups and a tested restore routine for PostgreSQL, and any high availability for it.
-- GameService processes on different machines. The two of the stack share one, so they survive a
+- The processes of a service on different machines. Those of the stack share one, so they survive a
   crash and an update and not the loss of the machine.
+- More than one Shard Group. The id of the group is fixed in GameService, as
+  [Scaling Design](SCALING_DESIGN.md) says.
 - One worker per Shard beyond the first, and a production topology with its own Fleets, Nodes,
   Shards, and Worlds.
 - Alert notifications to a chat or a pager, and a monitoring stack that runs beside a deployment.

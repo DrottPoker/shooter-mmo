@@ -6,10 +6,18 @@ namespace Mmorpg.GameService.Accounts.Plays;
 // not know which ones a player went on with.
 internal sealed class PlaySweepHostedService(
     AccountPlays plays,
+    AccountNotes notes,
     ClosedDatabases databases,
     ILogger<PlaySweepHostedService> logger) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
+
+    // Before the first request, or a join could leave behind the play of a group that is there.
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await notes.ForgetSilenceAsync(cancellationToken);
+        await base.StartAsync(cancellationToken);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

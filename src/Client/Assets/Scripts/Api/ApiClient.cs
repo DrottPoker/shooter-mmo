@@ -13,12 +13,12 @@ namespace Mmorpg.Client.Api
         public string ticket;
     }
 
-    // The GameService call that issues a join ticket for a character on a shard: the one call
+    // The DirectoryService call that issues a join ticket for a character on a shard: the one call
     // that entering a World shares with the reconnect, which tests replace.
     public interface IJoinTicketApi
     {
         IEnumerator CreateJoinTicket(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string shardId,
             JoinShardRequest request,
@@ -31,9 +31,9 @@ namespace Mmorpg.Client.Api
     // its native resources.
     public sealed class ApiClient : IDisposable, IJoinTicketApi
     {
-        // A login or registration may wait this long in GameService's password hashing queue
+        // A login or registration may wait this long in DirectoryService's password hashing queue
         // before it is hashed, so it gets this much more than the request timeout. It is the
-        // largest wait GameService accepts as a setting (Auth:PasswordHashing:MaxWaitSeconds).
+        // largest wait DirectoryService accepts as a setting (Auth:PasswordHashing:MaxWaitSeconds).
         public const int AuthenticationQueueSeconds = 10;
 
         private readonly int timeoutSeconds;
@@ -68,14 +68,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator Register(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             RegisterAccountRequest request,
             Action<AuthResponse> onSuccess,
             Action<ApiError> onError)
         {
             return SendJson(
                 "POST",
-                CombineUrl(gameServiceBaseUrl, "/api/accounts/register"),
+                CombineUrl(directoryServiceBaseUrl, "/api/accounts/register"),
                 JsonUtility.ToJson(request),
                 null,
                 onSuccess,
@@ -84,14 +84,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator Login(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             LoginAccountRequest request,
             Action<AuthResponse> onSuccess,
             Action<ApiError> onError)
         {
             return SendJson(
                 "POST",
-                CombineUrl(gameServiceBaseUrl, "/api/accounts/login"),
+                CombineUrl(directoryServiceBaseUrl, "/api/accounts/login"),
                 JsonUtility.ToJson(request),
                 null,
                 onSuccess,
@@ -100,14 +100,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator Logout(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             Action onSuccess,
             Action<ApiError> onError)
         {
             return SendEmpty(
                 "POST",
-                CombineUrl(gameServiceBaseUrl, "/api/accounts/logout"),
+                CombineUrl(directoryServiceBaseUrl, "/api/accounts/logout"),
                 null,
                 sessionToken,
                 onSuccess,
@@ -115,7 +115,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator RevokeSession(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string sessionId,
             Action onSuccess,
@@ -123,7 +123,7 @@ namespace Mmorpg.Client.Api
         {
             return SendEmpty(
                 "DELETE",
-                CombineUrl(gameServiceBaseUrl, "/api/accounts/sessions/" + Uri.EscapeDataString(sessionId)),
+                CombineUrl(directoryServiceBaseUrl, "/api/accounts/sessions/" + Uri.EscapeDataString(sessionId)),
                 null,
                 sessionToken,
                 onSuccess,
@@ -131,14 +131,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator ValidateSession(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             Action onSuccess,
             Action<ApiError> onError)
         {
             return SendEmpty(
                 "GET",
-                CombineUrl(gameServiceBaseUrl, "/api/accounts/session"),
+                CombineUrl(directoryServiceBaseUrl, "/api/accounts/session"),
                 null,
                 sessionToken,
                 onSuccess,
@@ -153,14 +153,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetCharacters(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             Action<CharacterResponse[]> onSuccess,
             Action<ApiError> onError)
         {
             return SendArray(
                 "GET",
-                CombineUrl(gameServiceBaseUrl, "/api/characters"),
+                CombineUrl(directoryServiceBaseUrl, "/api/characters"),
                 null,
                 sessionToken,
                 onSuccess,
@@ -168,7 +168,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator CreateCharacter(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             CreateCharacterRequest request,
             Action<CharacterResponse> onSuccess,
@@ -176,7 +176,7 @@ namespace Mmorpg.Client.Api
         {
             return SendJson(
                 "POST",
-                CombineUrl(gameServiceBaseUrl, "/api/characters"),
+                CombineUrl(directoryServiceBaseUrl, "/api/characters"),
                 JsonUtility.ToJson(request),
                 sessionToken,
                 onSuccess,
@@ -184,14 +184,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetCharacterAppearanceCatalog(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             Action<CharacterAppearanceCatalogResponse> onSuccess,
             Action<ApiError> onError)
         {
             return SendJson(
                 "GET",
-                CombineUrl(gameServiceBaseUrl, "/api/character-appearance"),
+                CombineUrl(directoryServiceBaseUrl, "/api/character-appearance"),
                 null,
                 sessionToken,
                 onSuccess,
@@ -199,14 +199,14 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetShards(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             Action<ShardResponse[]> onSuccess,
             Action<ApiError> onError,
             int maximumTimeoutSeconds = int.MaxValue)
         {
             return SendArray(
                 "GET",
-                CombineUrl(gameServiceBaseUrl, "/api/shards"),
+                CombineUrl(directoryServiceBaseUrl, "/api/shards"),
                 null,
                 null,
                 onSuccess,
@@ -215,7 +215,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator CreateJoinTicket(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string shardId,
             JoinShardRequest request,
@@ -224,7 +224,7 @@ namespace Mmorpg.Client.Api
         {
             return SendJson(
                 "POST",
-                CombineUrl(gameServiceBaseUrl, "/api/shards/" + Uri.EscapeDataString(shardId) + "/join"),
+                CombineUrl(directoryServiceBaseUrl, "/api/shards/" + Uri.EscapeDataString(shardId) + "/join"),
                 JsonUtility.ToJson(request),
                 sessionToken,
                 onSuccess,
@@ -232,7 +232,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetCharacterInventory(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string characterId,
             Action<CharacterInventorySnapshotResponse> onSuccess,
@@ -241,7 +241,7 @@ namespace Mmorpg.Client.Api
             return SendJson(
                 "GET",
                 CombineUrl(
-                    gameServiceBaseUrl,
+                    directoryServiceBaseUrl,
                     "/api/characters/" + Uri.EscapeDataString(characterId) + "/item-state"),
                 null,
                 sessionToken,
@@ -250,7 +250,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetCharacterQuests(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string characterId,
             Action<CharacterQuestLogResponse> onSuccess,
@@ -259,7 +259,7 @@ namespace Mmorpg.Client.Api
             return SendJson(
                 "GET",
                 CombineUrl(
-                    gameServiceBaseUrl,
+                    directoryServiceBaseUrl,
                     "/api/characters/" + Uri.EscapeDataString(characterId) + "/quests"),
                 null,
                 sessionToken,
@@ -268,7 +268,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetCharacterBank(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string characterId,
             Action<CharacterBankSnapshotResponse> onSuccess,
@@ -277,7 +277,7 @@ namespace Mmorpg.Client.Api
             return SendJson(
                 "GET",
                 CombineUrl(
-                    gameServiceBaseUrl,
+                    directoryServiceBaseUrl,
                     "/api/characters/" + Uri.EscapeDataString(characterId) + "/bank"),
                 null,
                 sessionToken,
@@ -286,7 +286,7 @@ namespace Mmorpg.Client.Api
         }
 
         public IEnumerator GetCharacterRecovery(
-            string gameServiceBaseUrl,
+            string directoryServiceBaseUrl,
             string sessionToken,
             string characterId,
             Action<CharacterRecoverySnapshotResponse> onSuccess,
@@ -295,7 +295,7 @@ namespace Mmorpg.Client.Api
             return SendJson(
                 "GET",
                 CombineUrl(
-                    gameServiceBaseUrl,
+                    directoryServiceBaseUrl,
                     "/api/characters/" + Uri.EscapeDataString(characterId) + "/recovery"),
                 null,
                 sessionToken,

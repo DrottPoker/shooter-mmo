@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
-using Mmorpg.GameService.Accounts;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameService.Testing;
@@ -14,16 +14,16 @@ namespace Mmorpg.GameService.Tests.Architecture;
 
 // Guards the seam between the directory, which is Accounts, and the Shard Group, which is every
 // module that knows about play. docs/GAME_SERVICE_MODULES.md describes it under The Directory Seam.
-// The two sides must be able to live in a process and a database each, so nothing crosses the seam
-// except the triggers that the list here names, with the delivery step of docs/SCALING_DESIGN.md
-// that removes them.
+// The two sides live in a process and a database each, so nothing crosses the seam but the calls of
+// GameService.Accounts.Calls.
 public sealed partial class DirectorySeamTests
 {
     private const string Directory = "directory";
     private const string Group = "group";
 
-    // Platform and the host of the live game serve both sides, so they are on neither. The host of
-    // the directory alone holds nothing of its own but the import, which reads both.
+    // Platform serves both sides, so it is on neither. The hosts hold what no module owns: GameService
+    // the history of the tables that the directory took over, and DirectoryService the import that
+    // brought them.
     private static readonly IReadOnlyDictionary<string, string> SideOfModule =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -35,43 +35,6 @@ public sealed partial class DirectorySeamTests
             [GameServiceSourceMap.Economy] = Group,
             [GameServiceSourceMap.Content] = Group
         };
-
-    // The database functions that write to the other side, by the table whose trigger runs them.
-    private static readonly IReadOnlyDictionary<string, string> CrossingTriggers =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["characters: register_account_character"] =
-                "Step 5 at the latest: enters a character in the directory for a GameService from before the "
-                + "directory, which runs beside this release while it is rolled out and after a rollback.",
-            ["account_sessions: use_up_tickets_with_login"] =
-                "Step 5 at the latest: the end of a login in such a GameService uses up its tickets before it marks "
-                + "the sessions, as this release does.",
-            ["simulation_join_tickets: use_up_ticket_of_ended_login"] =
-                "Step 5 at the latest: such a GameService issues a ticket without asking whether the login ended."
-        };
-
-    // Every route is on one side. These are the directory's, and every other route is the group's
-    // or belongs to the process, which both sides will have one of.
-    private static readonly string[] DirectoryRoutes =
-    [
-        "DELETE /api/accounts/sessions/{sessionId:guid}",
-        "GET /api/accounts/me",
-        "GET /api/accounts/session",
-        "GET /api/character-appearance",
-        "GET /api/characters/",
-        "GET /api/shards",
-        "POST /api/accounts/login",
-        "POST /api/accounts/logout",
-        "POST /api/accounts/register",
-        "POST /api/characters/",
-        "POST /api/shards/{shardId}/join",
-        "POST /api/social/tickets",
-        "POST /internal/social/changes",
-        "POST /internal/social/consume",
-        "POST /internal/social/filters",
-        "POST /internal/social/lookup",
-        "POST /internal/social/sessions"
-    ];
 
     private static readonly string[] ProcessRoutes =
     [
@@ -145,7 +108,7 @@ public sealed partial class DirectorySeamTests
     }
 
     [PostgresIntegrationFact]
-    public async Task OnlyTheListedTriggersCrossTheSeam()
+    public async Task NoTriggerAndNoViewCrossesTheSeam()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(heartbeatSeedShard: false);
         var triggers = await ReadAsync(
@@ -166,17 +129,13 @@ public sealed partial class DirectorySeamTests
         var crossing = triggers
             .Where(trigger => SidesNamedIn(trigger.Source).Append(SideOfTable(trigger.Table)!).Distinct().Count() > 1)
             .Select(trigger => $"{trigger.Table}: {trigger.Function}")
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
+            .Distinct(StringComparer.Ordinal);
 
-        Assert.Equal(CrossingTriggers.Keys.Order(StringComparer.Ordinal), crossing);
+        Assert.NotEmpty(triggers);
+        Assert.Empty(crossing);
         Assert.All(views, view => Assert.True(
             SidesNamedIn(view.Definition).Count <= 1,
             $"The view {view.Name} reads tables of both sides."));
-
-        // The trigger gives a character the same home as the directory's own code.
-        var home = triggers.Single(trigger => trigger.Function == "register_account_character").Source;
-        Assert.Contains($"'{ShardGroups.First}', {CharacterHome.HomeNumber},", home, StringComparison.Ordinal);
     }
 
     // Stricter than TableOwnershipTests, which reads what follows from, join, into and update: here
@@ -294,7 +253,9 @@ public sealed partial class DirectorySeamTests
         Assert.Empty(Reached(calls).Intersect([directory, .. group], StringComparer.Ordinal));
         Assert.All([directory, contracts, .. group], project => Assert.DoesNotContain(calls, Reached(project)));
 
-        // The directory's own host knows nothing of a group, nor of the host that has both sides.
+        // Each host has its own side and the calls of the other one.
+        Assert.DoesNotContain(directory, Reached("Mmorpg.GameService"));
+        Assert.Superset(group.Append(calls).ToHashSet(StringComparer.Ordinal), Reached("Mmorpg.GameService"));
         Assert.Equal(
             [directory, calls, contracts, "Mmorpg.GameService.Platform"],
             Reached("Mmorpg.DirectoryService")
@@ -336,12 +297,17 @@ public sealed partial class DirectorySeamTests
             .ToArray();
 
         Assert.Empty(shared);
-        Assert.All(CrossingTriggers.Values, reason => Assert.Matches("^Step 5\\b", reason));
     }
 
+    // DirectoryRoutesTests lists the routes of the directory.
     [Fact]
-    public async Task EveryRouteIsServedByItsOwnSide()
+    public async Task AGroupServesNoRouteOfTheDirectory()
     {
+        var calls = typeof(GroupCalls).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Select(field => field.GetValue(null))
+            .OfType<ServiceCall>()
+            .Select(call => $"POST {call.Path}")
+            .ToArray();
         var routes = (await GameServiceRoutes.LoadAsync())
             .Select(route => (
                 Name: string.Join(',', route.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [])
@@ -349,8 +315,9 @@ public sealed partial class DirectorySeamTests
                 Side: SideOfHandler(route)))
             .ToArray();
 
-        Assert.Equal(DirectoryRoutes, NamesOf(Directory));
-        Assert.Equal(ProcessRoutes, NamesOf(null));
+        Assert.NotEmpty(calls);
+        Assert.Empty(NamesOf(Directory));
+        Assert.Equal(ProcessRoutes.Concat(calls).Order(StringComparer.Ordinal), NamesOf(null));
         Assert.NotEmpty(NamesOf(Group));
 
         IEnumerable<string> NamesOf(string? side) => routes
@@ -361,17 +328,15 @@ public sealed partial class DirectorySeamTests
 
     // The directory knows a login and a group has to ask it, so neither can use the other's check.
     [Fact]
-    public async Task EveryRouteWithALoginUsesTheCheckOfItsOwnSide()
+    public async Task EveryRouteWithALoginAsksTheDirectory()
     {
-        var checks = (await GameServiceRoutes.LoadAsync())
-            .SelectMany(route => route.Metadata.GetOrderedMetadata<IAuthorizeData>()
-                .Select(authorize => (Side: SideOfHandler(route), authorize.Policy)))
+        var policies = (await GameServiceRoutes.LoadAsync())
+            .SelectMany(route => route.Metadata.GetOrderedMetadata<IAuthorizeData>())
+            .Select(authorize => authorize.Policy)
             .ToArray();
 
-        Assert.Contains((Group, AuthenticationConstants.GroupAccountSessionPolicy), checks);
-        Assert.Contains((Directory, AuthenticationConstants.AccountSessionPolicy), checks);
-        Assert.DoesNotContain((Group, AuthenticationConstants.AccountSessionPolicy), checks);
-        Assert.DoesNotContain((Directory, AuthenticationConstants.GroupAccountSessionPolicy), checks);
+        Assert.Contains(AuthenticationConstants.GroupAccountSessionPolicy, policies);
+        Assert.DoesNotContain(AuthenticationConstants.AccountSessionPolicy, policies);
     }
 
     private static string? SideOfTable(string table)

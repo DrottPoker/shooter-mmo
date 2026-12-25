@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace Mmorpg.SocialService.Tests;
 
-// SocialService learns from GameService which accounts changed instead of asking for every one. Any
+// SocialService learns from DirectoryService which accounts changed instead of asking for every one. Any
 // exchange and any check may be lost, so a change waits until a check answered it, its confirmation is
 // repeated until an exchange succeeded, and a connection that nobody vouches for is not trusted long.
 public sealed class SocialChangesTests
@@ -15,7 +15,7 @@ public sealed class SocialChangesTests
     // Within this time every new connection makes its first check.
     private const long FirstCheck = 2_000;
 
-    // The change asks for one check, however often GameService repeats it, and nobody else is checked
+    // The change asks for one check, however often DirectoryService repeats it, and nobody else is checked
     // for it. The check answers what is true now, and only then is the change confirmed.
     [PostgresIntegrationFact]
     public async Task ANamedChangeMakesOnlyThatAccountsCheckDueAtOnce()
@@ -65,7 +65,7 @@ public sealed class SocialChangesTests
     public void AConfirmationIsRepeatedUntilAnExchangeSucceeded()
     {
         using var http = new HttpClient();
-        var hub = new SocialHub(null!, new GameGateway(http));
+        var hub = new SocialHub(null!, new DirectoryGateway(http));
         var change = new SocialAccountChange(Guid.NewGuid(), 5);
         var now = Environment.TickCount64;
         hub.Learn(new([change], []), [], now);
@@ -178,7 +178,7 @@ public sealed class SocialChangesTests
         Assert.True(Shown(peer));
     }
 
-    // The worker of the Shard stopped answering, so nobody is in its World as far as GameService knows.
+    // The worker of the Shard stopped answering, so nobody is in its World as far as DirectoryService knows.
     // One exchange says so for everyone there, and the next one that names the Shard brings the places
     // back. A connection that comes meanwhile is treated alike.
     [PostgresIntegrationFact]
@@ -247,25 +247,25 @@ public sealed class SocialChangesTests
     public async Task TheExchangeGoesOnAtOnceWhileMoreChangesWaitAndRepeatsWhatGotLost()
     {
         var changes = Changes(SocialChanges.MaximumChanges);
-        var gameService = new ExchangeHandler(exchange => exchange switch
+        var directoryService = new ExchangeHandler(exchange => exchange switch
         {
             1 => new SocialChanges(changes, []),
             2 => null,
             _ => new SocialChanges([], [])
         });
-        using var http = new HttpClient(gameService) { BaseAddress = new Uri("http://game-service.test/") };
+        using var http = new HttpClient(directoryService) { BaseAddress = new Uri("http://directory-service.test/") };
         // Nothing listens there: the loops that need the database only log that they try again.
         await using var db = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Timeout=1");
         var store = new SocialStore(db);
-        var game = new GameGateway(http);
+        var directory = new DirectoryGateway(http);
         using var maintenance = new SocialMaintenance(
-            new SocialHub(store, game), store, game, NullLogger<SocialMaintenance>.Instance);
+            new SocialHub(store, directory), store, directory, NullLogger<SocialMaintenance>.Instance);
 
         await maintenance.StartAsync(TestContext.Current.CancellationToken);
-        await gameService.WaitForExchangesAsync(4);
+        await directoryService.WaitForExchangesAsync(4);
         await maintenance.StopAsync(TestContext.Current.CancellationToken);
 
-        var exchanges = gameService.Exchanges.ToArray();
+        var exchanges = directoryService.Exchanges.ToArray();
         Assert.Empty(exchanges[0].Confirmed);
         Assert.Equal(changes.ToHashSet(), exchanges[1].Confirmed.ToHashSet());
         Assert.Equal(changes.ToHashSet(), exchanges[2].Confirmed.ToHashSet());
@@ -282,16 +282,16 @@ public sealed class SocialChangesTests
     {
         const int Count = 3 * SocialChanges.MaximumChanges;
         await using var social = await ConnectedAsync(Count);
-        var gameService = new ChangedAccountsHandler(social.Peers);
-        using var http = new HttpClient(gameService) { BaseAddress = new Uri("http://game-service.test/") };
+        var directoryService = new ChangedAccountsHandler(social.Peers);
+        using var http = new HttpClient(directoryService) { BaseAddress = new Uri("http://directory-service.test/") };
         using var maintenance = new SocialMaintenance(
-            social.Hub, social.Store, new GameGateway(http), NullLogger<SocialMaintenance>.Instance);
+            social.Hub, social.Store, new DirectoryGateway(http), NullLogger<SocialMaintenance>.Instance);
 
         await maintenance.StartAsync(TestContext.Current.CancellationToken);
-        await gameService.WaitUntilConfirmedAsync();
+        await directoryService.WaitUntilConfirmedAsync();
         await maintenance.StopAsync(TestContext.Current.CancellationToken);
 
-        var exchanges = gameService.Exchanges.ToArray();
+        var exchanges = directoryService.Exchanges.ToArray();
         Assert.InRange(exchanges.Length, 4, int.MaxValue);
         var waits = exchanges.Zip(exchanges.Skip(1))
             .Where(pair => pair.First.Full)
@@ -341,7 +341,7 @@ public sealed class SocialChangesTests
             this.lease = lease;
             db = NpgsqlDataSource.Create(lease.ConnectionString);
             Store = new SocialStore(db);
-            Hub = new SocialHub(Store, new GameGateway(http));
+            Hub = new SocialHub(Store, new DirectoryGateway(http));
         }
 
         public SocialStore Store { get; }
@@ -374,7 +374,7 @@ public sealed class SocialChangesTests
         }
     }
 
-    // A GameService that knows of one change for every peer's account, names as many as an answer
+    // A DirectoryService that knows of one change for every peer's account, names as many as an answer
     // holds until each is confirmed, and answers the checks one after the other, as under load, so
     // an exchange confirms a part of the last answer.
     private sealed class ChangedAccountsHandler(SocialPeer[] peers) : HttpMessageHandler
@@ -443,7 +443,7 @@ public sealed class SocialChangesTests
             return new HttpResponseMessage
             {
                 Content = JsonContent.Create(answer(Exchanges.Count)
-                    ?? throw new HttpRequestException("GameService cannot be reached."))
+                    ?? throw new HttpRequestException("DirectoryService cannot be reached."))
             };
         }
     }

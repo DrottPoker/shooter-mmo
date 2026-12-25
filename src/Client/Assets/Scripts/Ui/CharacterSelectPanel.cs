@@ -210,7 +210,7 @@ namespace Mmorpg.Client.Ui
 
             ApiError error = null;
             yield return apiClient.Logout(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 clientSession.SessionToken,
                 () => { },
                 value => error = value);
@@ -262,7 +262,7 @@ namespace Mmorpg.Client.Ui
                 yield break;
             }
 
-            // JsonUtility writes a missing appearance as an empty one, which GameService refuses, so
+            // JsonUtility writes a missing appearance as an empty one, which DirectoryService refuses, so
             // a character is always created with the offers loaded.
             if (state.CreationLook == null || !state.CreationLook.IsAvailable)
             {
@@ -287,7 +287,7 @@ namespace Mmorpg.Client.Ui
             };
 
             yield return apiClient.CreateCharacter(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 clientSession.SessionToken,
                 request,
                 result => createdCharacter = result,
@@ -320,7 +320,7 @@ namespace Mmorpg.Client.Ui
             CharacterAppearanceCatalogResponse result = null;
             ApiError error = null;
             yield return apiClient.GetCharacterAppearanceCatalog(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 clientSession.SessionToken,
                 value => result = value,
                 value => error = value);
@@ -343,7 +343,7 @@ namespace Mmorpg.Client.Ui
             CharacterResponse[] result = null;
             ApiError error = null;
             yield return apiClient.GetCharacters(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 clientSession.SessionToken,
                 value => result = value,
                 value => error = value);
@@ -361,7 +361,7 @@ namespace Mmorpg.Client.Ui
             ShardResponse[] result = null;
             ApiError error = null;
             yield return apiClient.GetShards(
-                clientSession.Settings.GameServiceBaseUrl,
+                clientSession.Settings.DirectoryServiceBaseUrl,
                 value => result = value,
                 value => error = value);
 
@@ -544,7 +544,7 @@ namespace Mmorpg.Client.Ui
             if (!recovery.ReturnToLoginIfUnauthorized(error))
             {
                 SetStatus(
-                    AccountEntryPresentation.ErrorText(error, clientSession.Settings.GameServiceBaseUrl, texts),
+                    AccountEntryPresentation.ErrorText(error, clientSession.Settings.DirectoryServiceBaseUrl, texts),
                     panels.DangerColor);
                 ClientLog.Error(ClientLogCategory.Client, "API request failed: " + error.ToDiagnostic());
             }

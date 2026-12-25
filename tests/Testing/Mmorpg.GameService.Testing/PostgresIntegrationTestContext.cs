@@ -1,16 +1,15 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
-using Mmorpg.GameService.Accounts.Plays;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Config;
 using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement;
-using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.GameService.Platform.Database;
 using Mmorpg.GameSimulation;
 using Mmorpg.Server.Common.Contracts;
@@ -22,37 +21,71 @@ using Npgsql;
 
 namespace Mmorpg.GameService.Testing;
 
-internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
+// By default GameService and the directory in one process on one database, so a gameplay test needs
+// no second service. It can also be a Shard Group alone, or a game from before the directory had a
+// database of its own.
+internal sealed class PostgresIntegrationTestContext : PostgresTestContext
 {
     // Built once per test run, then copied for every context that initializes its database.
     private static readonly PostgresTestTemplate InitializedTemplate = new(
         "initialized",
-        InitializeTemplateAsync);
+        async connectionString =>
+        {
+            await using var context = new PostgresIntegrationTestContext(null, connectionString);
+            await context.InitializeDatabaseAsync();
+        });
 
-    private readonly PostgresTestDatabaseLease? lease;
-    private readonly ServiceProvider serviceProvider;
-    private readonly AsyncServiceScope scope;
+    private static readonly PostgresTestTemplate ShardGroupTemplate = new(
+        "shardgroup",
+        async connectionString =>
+        {
+            await using var context = new PostgresIntegrationTestContext(null, connectionString, isShardGroupAlone: true);
+            await context.DatabaseInitializer.InitializeAsync(CancellationToken.None);
+        });
+
+    private static readonly PostgresTestTemplate OldGameTemplate = new(
+        "oldgame",
+        async connectionString =>
+        {
+            await using var context = new PostgresIntegrationTestContext(
+                null, connectionString, changeServices: UseSchemaOfAnOldGame);
+            await context.DatabaseInitializer.InitializeAsync(CancellationToken.None);
+        });
 
     private PostgresIntegrationTestContext(
         PostgresTestDatabaseLease? lease,
-        NpgsqlDataSource dataSource,
+        string connectionString,
+        Func<GameServiceConfiguration, GameServiceConfiguration>? configure = null,
+        Action<IServiceCollection>? changeServices = null,
+        bool isShardGroupAlone = false)
+        : this(lease, connectionString, CreateSettings(), CreateConfiguration(connectionString, configure), changeServices, isShardGroupAlone)
+    {
+    }
+
+    private PostgresIntegrationTestContext(
+        PostgresTestDatabaseLease? lease,
+        string connectionString,
         IConfiguration configuration,
         GameServiceConfiguration gameServiceConfiguration,
-        Action<IServiceCollection>? changeServices = null)
+        Action<IServiceCollection>? changeServices,
+        bool isShardGroupAlone)
+        : base(lease, connectionString, (services, dataSource) =>
+        {
+            services.AddSingleton(configuration);
+            if (isShardGroupAlone)
+            {
+                services.AddShardGroupForTests(dataSource, gameServiceConfiguration);
+            }
+            else
+            {
+                services.AddGameServiceForTests(dataSource, gameServiceConfiguration);
+            }
+
+            changeServices?.Invoke(services);
+        })
     {
-        this.lease = lease;
-        DataSource = dataSource;
         Configuration = configuration;
         GameServiceConfiguration = gameServiceConfiguration;
-
-        var services = new ServiceCollection();
-        services.AddSingleton(configuration);
-        services.AddGameServiceForTests(dataSource, gameServiceConfiguration);
-        changeServices?.Invoke(services);
-        serviceProvider = services.BuildServiceProvider(validateScopes: true);
-        scope = serviceProvider.CreateAsyncScope();
-        Services = scope.ServiceProvider;
-
         CatalogSource = Services.GetRequiredService<ItemCatalogSource>();
         ItemCatalogSeeder = Services.GetRequiredService<ItemCatalogSeeder>();
         CharacterItemStateBootstrapper = Services.GetRequiredService<CharacterItemStateBootstrapper>();
@@ -63,28 +96,12 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         CorpseService = Services.GetRequiredService<CorpseService>();
         ItemPolicyService = new ItemPolicyService(ItemTransactionService);
         QuestItemService = new QuestItemService(ItemTransactionService);
-        DatabaseInitializer = Services.GetRequiredService<ServiceDatabaseInitializer>();
-        SessionService = Services.GetRequiredService<SessionService>();
-        AccountService = Services.GetRequiredService<AccountService>();
-        CharacterService = Services.GetRequiredService<CharacterService>();
-        PlayService = Services.GetRequiredService<PlayService>();
         ShardService = Services.GetRequiredService<ShardService>();
         SimulationSessionService = Services.GetRequiredService<SimulationSessionService>();
         SimulationSessionComparisonService = Services.GetRequiredService<SimulationSessionComparisonService>();
         SimulationWorkerRegistryService = Services.GetRequiredService<SimulationWorkerRegistryService>();
         SimulationTopologySeeder = Services.GetRequiredService<SimulationTopologySeeder>();
     }
-
-    public NpgsqlDataSource DataSource { get; }
-
-    // The full connection string of this test assembly's database, for tests that build
-    // their own data source. DataSource.ConnectionString omits the password.
-    public string ConnectionString => GameServiceConfiguration.Platform.PostgresConnectionString;
-
-    // The production service graph, built by GameServiceTestComposition.
-    public IServiceProvider Services { get; }
-
-    public ServiceDatabaseInitializer DatabaseInitializer { get; }
 
     public ItemCatalogSource CatalogSource { get; }
 
@@ -110,14 +127,6 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
 
     public GameServiceConfiguration GameServiceConfiguration { get; }
 
-    public SessionService SessionService { get; }
-
-    public AccountService AccountService { get; }
-
-    public CharacterService CharacterService { get; }
-
-    public PlayService PlayService { get; }
-
     public ShardService ShardService { get; }
 
     public SimulationSessionService SimulationSessionService { get; }
@@ -135,53 +144,61 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         bool initializeDatabase = true,
         bool heartbeatSeedShard = true)
     {
-        var lease = await PostgresTestDatabase.LeaseAsync(
-            initializeDatabase ? InitializedTemplate : PostgresTestTemplate.Empty);
-        PostgresIntegrationTestContext? context = null;
-        try
-        {
-            context = Create(lease.ConnectionString, lease);
-            if (initializeDatabase && heartbeatSeedShard)
-            {
-                var heartbeat = await context.SimulationWorkerRegistryService.HeartbeatAsync(
-                    "local-simulation-worker-1",
-                    CreateHeartbeatRequest(),
-                    CancellationToken.None);
-                Assert.True(heartbeat.Succeeded, heartbeat.Error?.Message);
-            }
-
-            return context;
-        }
-        catch
-        {
-            if (context is null)
-            {
-                await lease.DisposeAsync();
-            }
-            else
-            {
-                await context.DisposeAsync();
-            }
-
-            throw;
-        }
+        var context = await LeaseAsync(
+            initializeDatabase ? InitializedTemplate : PostgresTestTemplate.Empty,
+            (lease, connectionString) => new PostgresIntegrationTestContext(lease, connectionString));
+        return initializeDatabase && heartbeatSeedShard ? await WithSeedShardAsync(context) : context;
     }
 
-    // A context on a copy of the given template, with its own configuration and services.
-    public static async Task<PostgresIntegrationTestContext> CreateAsync(
-        PostgresTestTemplate template,
-        Func<GameServiceConfiguration, GameServiceConfiguration> configure,
-        Action<IServiceCollection> changeServices,
+    // GameService as it runs live, without its background services: a Shard Group with nothing of the
+    // directory in its database. The test puts its directory in place of the clients.
+    public static Task<PostgresIntegrationTestContext> CreateShardGroupAsync(
+        Func<GameServiceConfiguration, GameServiceConfiguration>? configure = null,
+        Action<IServiceCollection>? changeServices = null,
         bool withOneConnection = false)
+    {
+        return LeaseAsync(
+            ShardGroupTemplate,
+            (lease, connectionString) => new PostgresIntegrationTestContext(
+                lease,
+                withOneConnection ? OneConnectionTo(connectionString) : connectionString,
+                configure,
+                changeServices,
+                isShardGroupAlone: true));
+    }
+
+    // A game that has not been imported: the last release with the directory's tables in the database
+    // of GameService, and everything that this kit can do with them.
+    public static async Task<PostgresIntegrationTestContext> CreateOldGameAsync()
+    {
+        return await WithSeedShardAsync(await LeaseAsync(
+            OldGameTemplate,
+            (lease, connectionString) => new PostgresIntegrationTestContext(
+                lease, connectionString, changeServices: UseSchemaOfAnOldGame)));
+    }
+
+    // A second GameService on the same database whose pool holds one connection.
+    public PostgresIntegrationTestContext WithOneConnection()
+    {
+        return new PostgresIntegrationTestContext(null, OneConnectionTo(ConnectionString));
+    }
+
+    // GameService's migrations and startup seeds, and then the directory's tables next to them. The
+    // worker heartbeat stays per test, because it records the current time.
+    public async Task InitializeDatabaseAsync()
+    {
+        await DatabaseInitializer.InitializeAsync(CancellationToken.None);
+        await DirectoryInOneDatabase.AddTablesAsync(DataSource);
+    }
+
+    private static async Task<PostgresIntegrationTestContext> LeaseAsync(
+        PostgresTestTemplate template,
+        Func<PostgresTestDatabaseLease, string, PostgresIntegrationTestContext> create)
     {
         var lease = await PostgresTestDatabase.LeaseAsync(template);
         try
         {
-            return Create(
-                withOneConnection ? OneConnectionTo(lease.ConnectionString) : lease.ConnectionString,
-                lease,
-                configure,
-                changeServices);
+            return create(lease, lease.ConnectionString);
         }
         catch
         {
@@ -190,73 +207,44 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         }
     }
 
-    // A null lease leaves the database to the caller, as the template build does.
-    private static PostgresIntegrationTestContext Create(
-        string connectionString,
-        PostgresTestDatabaseLease? lease,
-        Func<GameServiceConfiguration, GameServiceConfiguration>? configure = null,
-        Action<IServiceCollection>? changeServices = null)
+    private static async Task<PostgresIntegrationTestContext> WithSeedShardAsync(PostgresIntegrationTestContext context)
     {
-        // Prepares frequent statements, as GameService's pool does.
-        var dataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements
-        });
         try
         {
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Auth:SessionIdleLifetimeDays"] = "14",
-                    ["Auth:SessionMaximumLifetimeDays"] = "90",
-                    ["Game:MaxCharactersPerAccount"] = "5",
-                    ["Simulation:JoinTicketLifetimeSeconds"] = "30",
-                    ["Simulation:SessionLeaseLifetimeSeconds"] = "60",
-                    ["Simulation:WorkerHeartbeatTimeoutSeconds"] = "30",
-                    ["Items:CatalogPath"] = RepositoryPaths.ItemCatalogFixtureRuntimePath
-                })
-                .Build();
-
-            var gameServiceConfiguration = GameServiceTestComposition.CreateConfiguration(connectionString);
-            return new PostgresIntegrationTestContext(
-                lease,
-                dataSource,
-                configuration,
-                configure?.Invoke(gameServiceConfiguration) ?? gameServiceConfiguration,
-                changeServices);
+            await context.HeartbeatWorkerAsync();
+            return context;
         }
         catch
         {
-            dataSource.Dispose();
+            await context.DisposeAsync();
             throw;
         }
     }
 
-    // Migrations and startup seeds with the topology, through the same service graph and
-    // configuration as every test context. The worker heartbeat stays per test, because it
-    // records the current time.
-    internal static async Task InitializeTemplateAsync(string connectionString)
+    private static void UseSchemaOfAnOldGame(IServiceCollection services)
     {
-        await using var context = Create(connectionString, lease: null);
-        await context.InitializeDatabaseAsync();
+        services.Replace(ServiceDescriptor.Singleton(DirectoryInOneDatabase.SchemaOfAnOldGame()));
     }
 
-    // A second GameService on the same database whose pool holds one connection, which
-    // Database:MaximumPoolSize allows. A call that holds a connection while it opens another
-    // fails there after three seconds.
-    public PostgresIntegrationTestContext WithOneConnection()
+    private static GameServiceConfiguration CreateConfiguration(
+        string connectionString,
+        Func<GameServiceConfiguration, GameServiceConfiguration>? configure)
     {
-        return Create(OneConnectionTo(ConnectionString), lease: null);
+        var configuration = GameServiceTestComposition.CreateConfiguration(connectionString);
+        return configure?.Invoke(configuration) ?? configuration;
     }
 
-    private static string OneConnectionTo(string connectionString)
+    private static IConfiguration CreateSettings()
     {
-        return new NpgsqlConnectionStringBuilder(connectionString) { MaxPoolSize = 1, Timeout = 3 }.ConnectionString;
-    }
-
-    public async Task InitializeDatabaseAsync()
-    {
-        await DatabaseInitializer.InitializeAsync(CancellationToken.None);
+        return new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Simulation:JoinTicketLifetimeSeconds"] = "30",
+                ["Simulation:SessionLeaseLifetimeSeconds"] = "60",
+                ["Simulation:WorkerHeartbeatTimeoutSeconds"] = "30",
+                ["Items:CatalogPath"] = RepositoryPaths.ItemCatalogFixtureRuntimePath
+            })
+            .Build();
     }
 
     // The fixture catalog GameService mirrors in tests, which a worker heartbeat reports.
@@ -473,49 +461,6 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
                 : new CurrencyChange(true, current, current);
         Assert.True(change.Succeeded);
         await transaction.CommitAsync();
-    }
-
-    public async Task<int> ExecuteScalarIntAsync(string sql)
-    {
-        await using var command = DataSource.CreateCommand(sql);
-        return Convert.ToInt32(await command.ExecuteScalarAsync());
-    }
-
-    public async Task<string?> ExecuteScalarStringAsync(string sql)
-    {
-        await using var command = DataSource.CreateCommand(sql);
-        return await command.ExecuteScalarAsync() as string;
-    }
-
-    public async Task ExecuteAsync(string sql)
-    {
-        await using var command = DataSource.CreateCommand(sql);
-        await command.ExecuteNonQueryAsync();
-    }
-
-    // Keeps the database as it is now, for RestoreDatabaseAsync. Nothing may use it meanwhile.
-    public Task SaveDatabaseAsync()
-    {
-        DataSource.Clear();
-        return lease!.SaveAsync();
-    }
-
-    // Puts the database back to when it was saved, as a restored backup does.
-    public Task RestoreDatabaseAsync()
-    {
-        DataSource.Clear();
-        return lease!.RestoreAsync();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await scope.DisposeAsync();
-        await serviceProvider.DisposeAsync();
-        await DataSource.DisposeAsync();
-        if (lease is not null)
-        {
-            await lease.DisposeAsync();
-        }
     }
 }
 
