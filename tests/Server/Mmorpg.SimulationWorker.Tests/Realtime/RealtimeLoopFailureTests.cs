@@ -358,11 +358,13 @@ public sealed class RealtimeLoopFailureTests
             ExpectLoopFailures = true
         });
         await harness.StartAsync();
-        await harness.PollUntilAsync(() => harness.LoopFailures > 0, "a failed collision streaming phase");
-        Assert.Contains(
-            harness.Logger.Entries,
-            entry => entry.Level == LogLevel.Error
-                && entry.Message.Contains("tick phase collision streaming failed", StringComparison.Ordinal));
+
+        // The loop counts a failure before it logs it, so the test waits for the log.
+        await harness.PollUntilAsync(
+            () => harness.Logger.Entries.Any(entry => entry.Level == LogLevel.Error
+                && entry.Message.Contains("tick phase collision streaming failed", StringComparison.Ordinal)),
+            "the logged failure of the collision streaming phase");
+        Assert.True(harness.LoopFailures > 0);
     }
 
     // A collision streaming store whose one chunk file is missing, so every tick that needs the
