@@ -221,6 +221,32 @@ public sealed class DirectoryCommandTests
         Assert.Contains("Usage: Mmorpg.DirectoryService ", error.ToString(), StringComparison.Ordinal);
     }
 
+    // The import writes that every character lives in the first group.
+    [Fact]
+    public async Task AnImportNeedsTheGroupThatTheCharactersLiveIn()
+    {
+        var settings = DirectoryTestService.Settings();
+        foreach (var key in settings.Keys.Where(key => key.Contains("group-1", StringComparison.Ordinal)).ToArray())
+        {
+            settings.Remove(key);
+        }
+
+        DirectoryTestService.AddShardGroup(settings, "group-2", "http://127.0.0.1:1");
+        settings["Import:GameDatabase"] = "Host=127.0.0.1;Port=1;Database=game;Username=game;Password=a-real-postgres-secret";
+        await using var application = DirectoryTestService.Build(settings);
+        await using var error = new StringWriter();
+
+        var exitCode = await DirectoryCommandLine.RunAsync(
+            DirectoryCommandLine.Parse(["import"]).Command!,
+            application.Services,
+            TextWriter.Null,
+            error,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("get their home in group-1", error.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ADatabaseThatDoesNotAnswerIsAFailureWithoutItsSecret()
     {

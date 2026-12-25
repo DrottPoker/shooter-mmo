@@ -62,6 +62,7 @@ public sealed class CharacterTableTests
         "quest_catalogs",
         "quest_definitions",
         "schema_migrations",
+        "shard_group_identity",
         "shards",
         "simulation_accounts",
         "simulation_assignments",

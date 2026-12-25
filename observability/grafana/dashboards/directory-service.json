@@ -816,13 +816,121 @@
       }
     },
     {
+      "type": "timeseries",
+      "title": "Shard Groups answering",
+      "description": "1 while a Shard Group reports its Shards to DirectoryService, 0 while it is silent.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bool",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by (shard_group_id) (game_service_shard_groups_answering{job=\"mmorpg/directory-service\", instance=~\"$instance\"})",
+          "legendFormat": "{{shard_group_id}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "id": 27,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Players per Shard Group",
+      "description": "The players in the shard list, summed over the Shards of each group.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (mmorpg_shard_group_id) (max by (mmorpg_shard_group_id, shard_id) (game_service_placement_shard_players{job=\"mmorpg/game-service\"}))",
+          "legendFormat": "{{mmorpg_shard_group_id}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "id": 28,
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
       "type": "row",
       "id": 15,
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 38,
         "w": 24,
         "h": 1
       },
@@ -895,7 +1003,7 @@
       "id": 16,
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 39,
         "w": 12,
         "h": 8
       }
@@ -958,7 +1066,7 @@
       "id": 17,
       "gridPos": {
         "x": 12,
-        "y": 32,
+        "y": 39,
         "w": 12,
         "h": 8
       }
@@ -1012,7 +1120,7 @@
       "id": 18,
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 47,
         "w": 12,
         "h": 7
       }
@@ -1066,7 +1174,7 @@
       "id": 19,
       "gridPos": {
         "x": 12,
-        "y": 40,
+        "y": 47,
         "w": 12,
         "h": 7
       }
@@ -1078,7 +1186,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 54,
         "w": 24,
         "h": 1
       },
@@ -1133,7 +1241,7 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 55,
         "w": 6,
         "h": 7
       }
@@ -1196,7 +1304,7 @@
       "id": 22,
       "gridPos": {
         "x": 6,
-        "y": 48,
+        "y": 55,
         "w": 6,
         "h": 7
       }
@@ -1259,7 +1367,7 @@
       "id": 23,
       "gridPos": {
         "x": 12,
-        "y": 48,
+        "y": 55,
         "w": 6,
         "h": 7
       }
@@ -1322,7 +1430,7 @@
       "id": 24,
       "gridPos": {
         "x": 18,
-        "y": 48,
+        "y": 55,
         "w": 6,
         "h": 7
       }
@@ -1334,7 +1442,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 62,
         "w": 24,
         "h": 1
       },
@@ -1372,7 +1480,7 @@
       "id": 26,
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 63,
         "w": 24,
         "h": 10
       }

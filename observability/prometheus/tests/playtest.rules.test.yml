@@ -9,11 +9,11 @@ tests:
   - name: A worker that stops reporting and its offline shard alert, GameService stays quiet
     interval: 15s
     input_series:
-      - series: 'target_info{job="mmorpg/game-service", instance="g1"}'
+      - series: 'target_info{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1"}'
         values: '1x40'
       - series: 'target_info{job="mmorpg/simulation-worker", instance="local-simulation-worker-1"}'
         values: '1x8 _x32'
-      - series: 'game_service_placement_shard_online{job="mmorpg/game-service", instance="g1", shard_id="local-shard-1"}'
+      - series: 'game_service_placement_shard_online{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", shard_id="local-shard-1"}'
         values: '1x8 0x32'
     alert_rule_test:
       - eval_time: 2m
@@ -37,10 +37,11 @@ tests:
         alertname: ShardOffline
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: critical
               shard_id: local-shard-1
             exp_annotations:
-              summary: Shard local-shard-1 is offline in the shard list, so players cannot join it.
+              summary: Shard local-shard-1 of group-1 is offline in the shard list, so players cannot join it.
 
   - name: Tick overruns alert above one percent of ticks only
     interval: 15s
@@ -88,9 +89,9 @@ tests:
   - name: GameService 5xx responses above one percent
     interval: 15s
     input_series:
-      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", http_route="/api/shards", http_response_status_code="200"}'
+      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", http_route="/api/shards", http_response_status_code="200"}'
         values: '0+100x40'
-      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", http_route="/api/shards", http_response_status_code="500"}'
+      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", http_route="/api/shards", http_response_status_code="500"}'
         values: '0+5x40'
     alert_rule_test:
       - eval_time: 2m
@@ -100,9 +101,10 @@ tests:
         alertname: GameServiceErrorRate
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: critical
             exp_annotations:
-              summary: More than 1 percent of the GameService requests fail with a 5xx status.
+              summary: More than 1 percent of the GameService requests of group-1 fail with a 5xx status.
 
   - name: DirectoryService 5xx responses above one percent say nothing about GameService
     interval: 15s
@@ -111,7 +113,7 @@ tests:
         values: '0+100x40'
       - series: 'http_server_request_duration_seconds_count{job="mmorpg/directory-service", http_route="/api/shards", http_response_status_code="500"}'
         values: '0+5x40'
-      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", http_route="/api/content", http_response_status_code="200"}'
+      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", http_route="/api/content", http_response_status_code="200"}'
         values: '0+100x40'
     alert_rule_test:
       - eval_time: 8m
@@ -149,7 +151,7 @@ tests:
   - name: DirectoryService that stops reporting alerts, GameService stays quiet
     interval: 15s
     input_series:
-      - series: 'target_info{job="mmorpg/game-service", instance="g1"}'
+      - series: 'target_info{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1"}'
         values: '1x40'
       - series: 'target_info{job="mmorpg/directory-service", instance="d1"}'
         values: '1x8 _x32'
@@ -172,11 +174,11 @@ tests:
   - name: Database pool saturation
     interval: 15s
     input_series:
-      - series: 'db_client_connection_count{job="mmorpg/game-service", instance="g1", db_client_connection_state="used"}'
+      - series: 'db_client_connection_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", db_client_connection_state="used"}'
         values: '60x20'
-      - series: 'db_client_connection_count{job="mmorpg/game-service", instance="g1", db_client_connection_state="idle"}'
+      - series: 'db_client_connection_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", db_client_connection_state="idle"}'
         values: '4x20'
-      - series: 'db_client_connection_max{job="mmorpg/game-service", instance="g1"}'
+      - series: 'db_client_connection_max{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1"}'
         values: '64x20'
       - series: 'db_client_connection_count{job="mmorpg/directory-service", instance="d1", db_client_connection_state="used"}'
         values: '30x20'
@@ -187,6 +189,7 @@ tests:
         alertname: DatabasePoolSaturated
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: warning
               instance: g1
               job: mmorpg/game-service
@@ -196,11 +199,11 @@ tests:
   - name: An economy audit violation alerts by check, and a failed run warns
     interval: 15m
     input_series:
-      - series: 'game_service_audit_violations{job="mmorpg/game-service", instance="g1", check="item_custody_missing"}'
+      - series: 'game_service_audit_violations{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", check="item_custody_missing"}'
         values: '0 0 2 2'
-      - series: 'game_service_audit_violations{job="mmorpg/game-service", instance="g1", check="currency_balance_matches_ledger"}'
+      - series: 'game_service_audit_violations{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", check="currency_balance_matches_ledger"}'
         values: '0 0 0 0'
-      - series: 'game_service_audit_runs_total{job="mmorpg/game-service", instance="g1", outcome="failed"}'
+      - series: 'game_service_audit_runs_total{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", outcome="failed"}'
         values: '0 0 0 1'
     alert_rule_test:
       - eval_time: 15m
@@ -210,11 +213,12 @@ tests:
         alertname: EconomyAuditViolations
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: critical
               check: item_custody_missing
               job: mmorpg/game-service
             exp_annotations:
-              summary: The economy audit check item_custody_missing found violations; the log of mmorpg/game-service names them with example ids.
+              summary: The economy audit check item_custody_missing found violations; the log of mmorpg/game-service of group-1 names them with example ids.
       - eval_time: 30m
         alertname: EconomyAuditFailed
         exp_alerts: []
@@ -222,19 +226,20 @@ tests:
         alertname: EconomyAuditFailed
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: warning
               job: mmorpg/game-service
             exp_annotations:
-              summary: The economy audit could not run every check in the last two hours; the log of mmorpg/game-service says why.
+              summary: The economy audit could not run every check in the last two hours; the log of mmorpg/game-service of group-1 says why.
 
   - name: A retention task that keeps failing alerts, a lone failure and a task that recovers do not
     interval: 1m
     input_series:
       # One failure a minute for 12 minutes, then none.
-      - series: 'game_service_retention_failures_total{job="mmorpg/game-service", instance="g1", task="item_operations", reason="lock_timeout"}'
+      - series: 'game_service_retention_failures_total{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", task="item_operations", reason="lock_timeout"}'
         values: '0+1x12 12x28'
       # A single failure, which is routine.
-      - series: 'game_service_retention_failures_total{job="mmorpg/game-service", instance="g1", task="account_sessions", reason="error"}'
+      - series: 'game_service_retention_failures_total{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", task="account_sessions", reason="error"}'
         values: '0 0 1 1x38'
     alert_rule_test:
       - eval_time: 3m
@@ -247,11 +252,12 @@ tests:
         alertname: RetentionTaskFailing
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: warning
               task: item_operations
               job: mmorpg/game-service
             exp_annotations:
-              summary: Retention task item_operations failed at least five times in the last ten minutes, so its table keeps growing; the log of mmorpg/game-service says why.
+              summary: Retention task item_operations failed at least five times in the last ten minutes, so its table keeps growing; the log of mmorpg/game-service of group-1 says why.
       - eval_time: 35m
         alertname: RetentionTaskFailing
         exp_alerts: []
@@ -259,12 +265,12 @@ tests:
   - name: A retention task that falls behind alerts, a steady task and one that lost its lag series do not
     interval: 1m
     input_series:
-      - series: 'game_service_retention_lag_seconds{job="mmorpg/game-service", instance="g1", task="item_operations"}'
+      - series: 'game_service_retention_lag_seconds{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", task="item_operations"}'
         values: '0 0 0 1200x37'
-      - series: 'game_service_retention_lag_seconds{job="mmorpg/game-service", instance="g1", task="account_sessions"}'
+      - series: 'game_service_retention_lag_seconds{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", task="account_sessions"}'
         values: '60x40'
       # High for two minutes, then no series, as a task whose pass failed.
-      - series: 'game_service_retention_lag_seconds{job="mmorpg/game-service", instance="g1", task="join_tickets"}'
+      - series: 'game_service_retention_lag_seconds{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", task="join_tickets"}'
         values: '2000 2000 _x38'
     alert_rule_test:
       - eval_time: 12m
@@ -274,11 +280,12 @@ tests:
         alertname: RetentionLagHigh
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: warning
               task: item_operations
               job: mmorpg/game-service
             exp_annotations:
-              summary: The oldest due row of retention task item_operations of mmorpg/game-service had waited more than 15 minutes when its latest pass began, so the task falls behind its table.
+              summary: The oldest due row of retention task item_operations of mmorpg/game-service of group-1 had waited more than 15 minutes when its latest pass began, so the task falls behind its table.
 
   - name: Checkpoints that keep failing alert, a worker whose checkpoints are saved stays quiet
     interval: 15s
@@ -307,7 +314,7 @@ tests:
   - name: Sessions past their lease on a live worker alert after five minutes
     interval: 15s
     input_series:
-      - series: 'game_service_placement_sessions_expired_unreleased{job="mmorpg/game-service", instance="g1"}'
+      - series: 'game_service_placement_sessions_expired_unreleased{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1"}'
         values: '0x12 2x28'
     alert_rule_test:
       - eval_time: 3m
@@ -320,9 +327,10 @@ tests:
         alertname: SessionsUnreleasedPastLease
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: warning
             exp_annotations:
-              summary: Sessions that ended are still unreleased on a worker that answers, so neither its heartbeat nor its session comparison lets go of them, and their characters cannot leave that Shard.
+              summary: Sessions of group-1 that ended are still unreleased on a worker that answers, so neither its heartbeat nor its session comparison lets go of them, and their characters cannot leave that Shard.
 
   - name: A worker that lost GameService alerts after a minute, one that answers does not
     interval: 15s
@@ -351,9 +359,9 @@ tests:
   - name: One of two GameService processes that stays away alerts, a replaced one does not
     interval: 15s
     input_series:
-      - series: 'service_endpoints_configured{job="mmorpg/simulation-worker", instance="w1", service="GameService"}'
+      - series: 'service_endpoints_configured{job="mmorpg/simulation-worker", instance="w1", mmorpg_shard_id="local-shard-1", service="GameService"}'
         values: '2x60'
-      - series: 'service_endpoints_ready{job="mmorpg/simulation-worker", instance="w1", service="GameService"}'
+      - series: 'service_endpoints_ready{job="mmorpg/simulation-worker", instance="w1", mmorpg_shard_id="local-shard-1", service="GameService"}'
         values: '2x8 1x3 2x20 1x28'
     alert_rule_test:
       - eval_time: 5m
@@ -364,16 +372,17 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              mmorpg_shard_id: local-shard-1
               service: GameService
             exp_annotations:
-              summary: Only 1 of the GameService processes that the workers know is ready, so nothing is left to take over when it stops too.
+              summary: Only 1 of the GameService processes that the worker of Shard local-shard-1 knows is ready, so nothing is left to take over when it stops too.
 
   - name: One of two DirectoryService processes that stays away alerts by the pool of GameService
     interval: 15s
     input_series:
-      - series: 'service_endpoints_configured{job="mmorpg/game-service", instance="g1", service="DirectoryService"}'
+      - series: 'service_endpoints_configured{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", service="DirectoryService"}'
         values: '2x60'
-      - series: 'service_endpoints_ready{job="mmorpg/game-service", instance="g1", service="DirectoryService"}'
+      - series: 'service_endpoints_ready{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1", service="DirectoryService"}'
         values: '2x8 1x52'
     alert_rule_test:
       - eval_time: 3m
@@ -383,10 +392,11 @@ tests:
         alertname: DirectoryServiceProcessMissing
         exp_alerts:
           - exp_labels:
+              mmorpg_shard_group_id: group-1
               severity: warning
               service: DirectoryService
             exp_annotations:
-              summary: Only 1 of the DirectoryService processes that GameService knows is ready, so nothing is left to take over when it stops too.
+              summary: Only 1 of the DirectoryService processes that GameService of group-1 knows is ready, so nothing is left to take over when it stops too.
       - eval_time: 8m
         alertname: GameServiceProcessMissing
         exp_alerts: []
@@ -581,3 +591,64 @@ tests:
               severity: warning
             exp_annotations:
               summary: DirectoryService keeps answering logins, registrations, or logouts with auth_busy, because its password hashing is full or too many sessions wait for Redis.
+
+  - name: A Shard Group that falls silent alerts by its name, and the other group does not hide it
+    interval: 15s
+    input_series:
+      - series: 'game_service_shard_groups_answering{job="mmorpg/directory-service", instance="d1", shard_group_id="group-1"}'
+        values: '1x40'
+      - series: 'game_service_shard_groups_answering{job="mmorpg/directory-service", instance="d1", shard_group_id="group-2"}'
+        values: '1x8 0x32'
+      - series: 'target_info{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", instance="g1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ShardGroupDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ShardGroupDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              shard_group_id: group-2
+            exp_annotations:
+              summary: The Shard Group group-2 has told DirectoryService nothing for more than a minute, so its Shards are offline and its characters cannot play; the other groups play on.
+      - eval_time: 5m
+        alertname: GameServiceDown
+        exp_alerts: []
+
+  - name: Two groups that report the same Shard alert by the group that loses it
+    interval: 15s
+    input_series:
+      - series: 'game_service_shard_groups_disputed_shards{job="mmorpg/directory-service", instance="d1", shard_group_id="group-1"}'
+        values: '0x20'
+      - series: 'game_service_shard_groups_disputed_shards{job="mmorpg/directory-service", instance="d1", shard_group_id="group-2"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ShardInTwoGroups
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              shard_group_id: group-2
+            exp_annotations:
+              summary: The Shard Group group-2 reports 1 Shards that another group has too, so players never reach them there; the DirectoryService log names them.
+
+  - name: Errors of a small group alert although a large group answers well
+    interval: 15s
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-1", http_route="/api/content", http_response_status_code="200"}'
+        values: '0+10000x60'
+      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-2", http_route="/api/content", http_response_status_code="200"}'
+        values: '0+90x60'
+      - series: 'http_server_request_duration_seconds_count{job="mmorpg/game-service", mmorpg_shard_group_id="group-2", http_route="/api/content", http_response_status_code="500"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GameServiceErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              mmorpg_shard_group_id: group-2
+            exp_annotations:
+              summary: More than 1 percent of the GameService requests of group-2 fail with a 5xx status.

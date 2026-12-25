@@ -167,29 +167,9 @@ internal sealed class CharacterMoves(
             return 0;
         }
 
-        var arrived = 0;
-        foreach (var way in await ReadUnfinishedWaysAsync(cancellationToken))
-        {
-            var isAnswered = true;
-            var last = Guid.Empty;
-            IReadOnlyList<OpenMove> moves;
-            do
-            {
-                // Each move once, so those that stay open never keep the others waiting.
-                moves = await ReadUnfinishedAsync(way, last, cancellationToken);
-                if (moves.Count == 0)
-                {
-                    break;
-                }
-
-                last = moves[^1].MoveId;
-                (var brought, isAnswered) = await ResumeEachAsync(
-                    moves, move => SettleAsync(move, cancellationToken), cancellationToken);
-                arrived += brought;
-            }
-            while (isAnswered && moves.Count == BatchSize);
-        }
-
+        // All ways at once, so a group that hangs holds up only its own characters.
+        var ways = await ReadUnfinishedWaysAsync(cancellationToken);
+        var arrived = (await Task.WhenAll(ways.Select(way => ResumeWayAsync(way, cancellationToken)))).Sum();
         if (groups.All is [var only])
         {
             var (brought, _) = await ResumeEachAsync(
@@ -198,6 +178,31 @@ internal sealed class CharacterMoves(
                 cancellationToken);
             arrived += brought;
         }
+
+        return arrived;
+    }
+
+    private async Task<int> ResumeWayAsync(Way way, CancellationToken cancellationToken)
+    {
+        var arrived = 0;
+        var isAnswered = true;
+        var last = Guid.Empty;
+        IReadOnlyList<OpenMove> moves;
+        do
+        {
+            // Each move once, so those that stay open never keep the others waiting.
+            moves = await ReadUnfinishedAsync(way, last, cancellationToken);
+            if (moves.Count == 0)
+            {
+                break;
+            }
+
+            last = moves[^1].MoveId;
+            (var brought, isAnswered) = await ResumeEachAsync(
+                moves, move => SettleAsync(move, cancellationToken), cancellationToken);
+            arrived += brought;
+        }
+        while (isAnswered && moves.Count == BatchSize);
 
         return arrived;
     }
@@ -211,34 +216,36 @@ internal sealed class CharacterMoves(
             return 0;
         }
 
+        return (await Task.WhenAll(groups.All.Select(group => ConfirmAsync(group, cancellationToken)))).Sum();
+    }
+
+    private async Task<int> ConfirmAsync(ShardGroup group, CancellationToken cancellationToken)
+    {
         var confirmed = 0;
-        foreach (var group in groups.All)
+        IReadOnlyList<ArrivedMove> arrived;
+        do
         {
-            IReadOnlyList<ArrivedMove> arrived;
-            do
+            arrived = await ReadUnconfirmedAsync(group.Id, cancellationToken);
+            if (arrived.Count == 0)
             {
-                arrived = await ReadUnconfirmedAsync(group.Id, cancellationToken);
-                if (arrived.Count == 0)
-                {
-                    break;
-                }
-
-                try
-                {
-                    await group.Moves.ConfirmAsync(
-                        arrived.Select(move => move.PackageMoveId).ToArray(), cancellationToken);
-                }
-                catch (ShardGroupUnavailableException exception)
-                {
-                    logger.LogWarning(exception, "Shard Group {GroupId} did not confirm its packages.", group.Id);
-                    break;
-                }
-
-                await StoreConfirmedAsync(arrived.Select(move => move.MoveId).ToArray(), cancellationToken);
-                confirmed += arrived.Count;
+                break;
             }
-            while (arrived.Count == BatchSize);
+
+            try
+            {
+                await group.Moves.ConfirmAsync(
+                    arrived.Select(move => move.PackageMoveId).ToArray(), cancellationToken);
+            }
+            catch (ShardGroupUnavailableException exception)
+            {
+                logger.LogWarning(exception, "Shard Group {GroupId} did not confirm its packages.", group.Id);
+                break;
+            }
+
+            await StoreConfirmedAsync(arrived.Select(move => move.MoveId).ToArray(), cancellationToken);
+            confirmed += arrived.Count;
         }
+        while (arrived.Count == BatchSize);
 
         return confirmed;
     }

@@ -43,6 +43,7 @@ public sealed partial class TableOwnershipTests
             ["simulation_workers"] = GameServiceSourceMap.Placement,
             ["simulation_assignments"] = GameServiceSourceMap.Placement,
             ["simulation_accounts"] = GameServiceSourceMap.Placement,
+            ["shard_group_identity"] = GameServiceSourceMap.Placement,
             ["simulation_ended_logins"] = GameServiceSourceMap.Placement,
             ["simulation_plays"] = GameServiceSourceMap.Placement,
             ["simulation_join_tickets"] = GameServiceSourceMap.Placement,

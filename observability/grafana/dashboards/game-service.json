@@ -18,6 +18,33 @@
   "templating": {
     "list": [
       {
+        "name": "group",
+        "label": "Shard Group",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(target_info{job=\"mmorpg/game-service\"}, mmorpg_shard_group_id)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values(target_info{job=\"mmorpg/game-service\"}, mmorpg_shard_group_id)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      },
+      {
         "name": "instance",
         "label": "Instance",
         "type": "query",
@@ -26,10 +53,10 @@
           "uid": "prometheus"
         },
         "query": {
-          "query": "label_values(target_info{job=\"mmorpg/game-service\"}, instance)",
+          "query": "label_values(target_info{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\"}, instance)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
-        "definition": "label_values(target_info{job=\"mmorpg/game-service\"}, instance)",
+        "definition": "label_values(target_info{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\"}, instance)",
         "refresh": 2,
         "includeAll": true,
         "multi": true,
@@ -126,7 +153,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (shard_id) (game_service_placement_shard_online{job=\"mmorpg/game-service\", instance=~\"$instance\"})) or vector(0)",
+          "expr": "sum(max by (shard_id) (game_service_placement_shard_online{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})) or vector(0)",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -185,7 +212,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (shard_id) (game_service_placement_shard_players{job=\"mmorpg/game-service\", instance=~\"$instance\"}))",
+          "expr": "sum(max by (shard_id) (game_service_placement_shard_players{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}))",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -245,7 +272,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -309,7 +336,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\", http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m]))",
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\", http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m]))",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -377,7 +404,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m])))",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -445,7 +472,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m])))",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -512,7 +539,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (shard_id) (game_service_placement_shard_players{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "max by (shard_id) (game_service_placement_shard_players{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "players {{shard_id}}",
           "datasource": {
             "type": "prometheus",
@@ -521,7 +548,7 @@
         },
         {
           "refId": "B",
-          "expr": "max by (shard_id) (game_service_placement_shard_capacity{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "max by (shard_id) (game_service_placement_shard_capacity{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "capacity {{shard_id}}",
           "datasource": {
             "type": "prometheus",
@@ -575,7 +602,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (shard_id) (game_service_placement_shard_online{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "max by (shard_id) (game_service_placement_shard_online{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "{{shard_id}}",
           "datasource": {
             "type": "prometheus",
@@ -642,7 +669,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "{{http_route}}",
           "datasource": {
             "type": "prometheus",
@@ -696,7 +723,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (http_route, le) (rate(http_server_request_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (http_route, le) (rate(http_server_request_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m])))",
           "legendFormat": "{{http_route}}",
           "datasource": {
             "type": "prometheus",
@@ -750,7 +777,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (http_route, http_response_status_code) (increase(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\", http_response_status_code=~\"[45]..\"}[1m]))",
+          "expr": "sum by (http_route, http_response_status_code) (increase(http_server_request_duration_seconds_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\", http_response_status_code=~\"[45]..\"}[1m]))",
           "legendFormat": "{{http_response_status_code}} {{http_route}}",
           "datasource": {
             "type": "prometheus",
@@ -804,7 +831,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_client_request_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_client_request_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m])))",
           "legendFormat": "p95 latency",
           "datasource": {
             "type": "prometheus",
@@ -813,7 +840,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(increase(http_client_request_duration_seconds_count{job=\"mmorpg/game-service\", instance=~\"$instance\", error_type!=\"\"}[1m])) or vector(0)",
+          "expr": "sum(increase(http_client_request_duration_seconds_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\", error_type!=\"\"}[1m])) or vector(0)",
           "legendFormat": "failures/min",
           "datasource": {
             "type": "prometheus",
@@ -822,7 +849,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum by (service, reason) (increase(service_endpoints_moved_calls_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (service, reason) (increase(service_endpoints_moved_calls_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "moved to another process/min, {{service}} {{reason}}",
           "datasource": {
             "type": "prometheus",
@@ -831,7 +858,7 @@
         },
         {
           "refId": "D",
-          "expr": "min by (service) (service_endpoints_ready{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "min by (service) (service_endpoints_ready{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "ready processes, {{service}}",
           "datasource": {
             "type": "prometheus",
@@ -898,7 +925,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m])))",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -907,7 +934,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m])))",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -916,7 +943,7 @@
         },
         {
           "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m])))",
           "legendFormat": "p99",
           "datasource": {
             "type": "prometheus",
@@ -970,7 +997,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (db_client_connection_state) (db_client_connection_count{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "sum by (db_client_connection_state) (db_client_connection_count{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "{{db_client_connection_state}}",
           "datasource": {
             "type": "prometheus",
@@ -979,7 +1006,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(db_client_connection_max{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "sum(db_client_connection_max{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "maximum",
           "datasource": {
             "type": "prometheus",
@@ -1046,7 +1073,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (increase(game_service_items_transactions_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (outcome) (increase(game_service_items_transactions_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -1100,7 +1127,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (operation_kind, le) (rate(game_service_items_transactions_duration_milliseconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (operation_kind, le) (rate(game_service_items_transactions_duration_milliseconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m])))",
           "legendFormat": "{{operation_kind}}",
           "datasource": {
             "type": "prometheus",
@@ -1154,7 +1181,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (kind) (increase(game_service_items_conflicts_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (kind) (increase(game_service_items_conflicts_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "conflict {{kind}}/min",
           "datasource": {
             "type": "prometheus",
@@ -1163,7 +1190,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (scope, le) (rate(game_service_items_locks_wait_duration_milliseconds_bucket{job=\"mmorpg/game-service\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (scope, le) (rate(game_service_items_locks_wait_duration_milliseconds_bucket{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[5m])))",
           "legendFormat": "lock wait p95 ms {{scope}}",
           "datasource": {
             "type": "prometheus",
@@ -1217,7 +1244,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (state) (game_service_items_corpses{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "max by (state) (game_service_items_corpses{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "corpses {{state}}",
           "datasource": {
             "type": "prometheus",
@@ -1226,7 +1253,7 @@
         },
         {
           "refId": "B",
-          "expr": "max(game_service_items_recovery_backlog{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "max(game_service_items_recovery_backlog{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "Recovery backlog",
           "datasource": {
             "type": "prometheus",
@@ -1280,7 +1307,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(game_service_items_death_partitions_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum(increase(game_service_items_death_partitions_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "death partitions",
           "datasource": {
             "type": "prometheus",
@@ -1289,7 +1316,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (action) (increase(game_service_items_policy_actions_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (action) (increase(game_service_items_policy_actions_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "policy {{action}}",
           "datasource": {
             "type": "prometheus",
@@ -1298,7 +1325,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum(increase(game_service_items_cleanup_total{job=\"mmorpg/game-service\", instance=~\"$instance\", target=\"recovery_delivery\"}[1m]))",
+          "expr": "sum(increase(game_service_items_cleanup_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\", target=\"recovery_delivery\"}[1m]))",
           "legendFormat": "Recovery expiry",
           "datasource": {
             "type": "prometheus",
@@ -1352,7 +1379,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (task) (increase(game_service_retention_deleted_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (task) (increase(game_service_retention_deleted_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "{{task}}",
           "datasource": {
             "type": "prometheus",
@@ -1406,7 +1433,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (task) (game_service_retention_lag_seconds{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "max by (task) (game_service_retention_lag_seconds{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "{{task}}",
           "datasource": {
             "type": "prometheus",
@@ -1473,7 +1500,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (instance) (rate(dotnet_process_cpu_time_seconds_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (instance) (rate(dotnet_process_cpu_time_seconds_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "{{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -1527,7 +1554,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (instance) (dotnet_process_memory_working_set_bytes{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "sum by (instance) (dotnet_process_memory_working_set_bytes{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "working set",
           "datasource": {
             "type": "prometheus",
@@ -1536,7 +1563,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (instance) (dotnet_gc_last_collection_heap_size_bytes{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "sum by (instance) (dotnet_gc_last_collection_heap_size_bytes{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "managed heap",
           "datasource": {
             "type": "prometheus",
@@ -1590,7 +1617,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(dotnet_thread_pool_thread_count_total{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "sum(dotnet_thread_pool_thread_count_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "threads",
           "datasource": {
             "type": "prometheus",
@@ -1599,7 +1626,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(dotnet_thread_pool_queue_length_total{job=\"mmorpg/game-service\", instance=~\"$instance\"})",
+          "expr": "sum(dotnet_thread_pool_queue_length_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"})",
           "legendFormat": "queued",
           "datasource": {
             "type": "prometheus",
@@ -1653,7 +1680,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (gc_heap_generation) (increase(dotnet_gc_collections_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (gc_heap_generation) (increase(dotnet_gc_collections_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "{{gc_heap_generation}}/min",
           "datasource": {
             "type": "prometheus",
@@ -1662,7 +1689,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(rate(dotnet_gc_pause_time_seconds_total{job=\"mmorpg/game-service\", instance=~\"$instance\"}[1m]))",
+          "expr": "sum(rate(dotnet_gc_pause_time_seconds_total{job=\"mmorpg/game-service\", mmorpg_shard_group_id=~\"$group\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "pause s/s",
           "datasource": {
             "type": "prometheus",

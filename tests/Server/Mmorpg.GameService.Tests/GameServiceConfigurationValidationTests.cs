@@ -112,6 +112,8 @@ public sealed class GameServiceConfigurationValidationTests
     [InlineData("Directory:ServiceAddresses", null, "Directory:ServiceAddresses is required.")]
     [InlineData("Directory:ServiceAddresses", "localhost:5000", "Directory:ServiceAddresses must be an absolute HTTP or HTTPS URL")]
     [InlineData("Directory:ServiceAddresses", "http://one;http://one", "Directory:ServiceAddresses must not name the same address twice.")]
+    [InlineData("Directory:ShardGroupId", "", "Directory:ShardGroupId must use a valid Shard Group identifier.")]
+    [InlineData("Directory:ShardGroupId", "group 2", "Directory:ShardGroupId must use a valid Shard Group identifier.")]
     [InlineData("Directory:Secret", null, "Directory:Secret must be at least 32 characters")]
     [InlineData("Directory:Secret", "hidden-word", "Directory:Secret must be at least 32 characters")]
     [InlineData("Directory:Secret", "replace-with-a-long-hidden-word-of-a-group", "Directory:Secret")]
@@ -127,6 +129,21 @@ public sealed class GameServiceConfigurationValidationTests
 
         Assert.Contains($"- {expected}", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("hidden-word", exception.Message, StringComparison.Ordinal);
+    }
+
+    // A game with one group has no setting for it.
+    [Theory]
+    [InlineData(null, "group-1")]
+    [InlineData("group-2", "group-2")]
+    public void TheGroupComesFromTheSettings(string? setting, string expected)
+    {
+        var settings = Settings(includeSecrets: true);
+        settings["Directory:ShardGroupId"] = setting;
+
+        var configuration = GameServiceCoreConfiguration.FromConfiguration(
+            new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+
+        Assert.Equal(expected, configuration.Directory.ShardGroupId);
     }
 
     // What a deployment from before the directory still has in its environment does no harm.

@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using System.Reflection;
 using Mmorpg.DirectoryService;
 using Mmorpg.GameService;
+using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Config;
@@ -84,6 +85,7 @@ public sealed class GameServiceTelemetryTests
         listener.Start();
         using var redisMetrics = new RedisAccelerationMetrics();
         using var passwordHashingMetrics = new PasswordHashingMetrics();
+        using var shardGroupMetrics = new ShardGroupMetrics();
         using var itemMetrics = new ItemOperationsMetrics();
         using var placementMetrics = new PlacementMetrics();
         using var retentionMetrics = new RetentionMetrics();

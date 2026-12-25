@@ -172,16 +172,11 @@ internal sealed class AccountPlays(
     }
 
     // Settles the joins that never finished, and ends the connections of the plays that their
-    // accounts left behind. Returns how many plays it asked about.
+    // accounts left behind. It asks all groups at once, so one that hangs holds up only its own plays.
+    // Returns how many plays it asked about.
     public async Task<int> SweepAsync(CancellationToken cancellationToken)
     {
-        var asked = 0;
-        foreach (var group in groups.All)
-        {
-            asked += await SweepAsync(group, cancellationToken);
-        }
-
-        return asked;
+        return (await Task.WhenAll(groups.All.Select(group => SweepAsync(group, cancellationToken)))).Sum();
     }
 
     // Asks about each play once, so those that stay open never keep the others waiting. A group

@@ -229,6 +229,7 @@ GameService:
 | --- | --- | --- |
 | `ConnectionStrings:Postgres` | Database and user `shooter_mmo` on `postgres` | The group's database; the password must be real |
 | `Directory:ServiceAddresses` | `http://directory-service:8080;http://directory-service-2:8080` | Private route from the group to every DirectoryService process |
+| `Directory:ShardGroupId` | not set, so `group-1` | Which Shard Group the process belongs to. Its [database belongs to that group](GAME_SERVICE_MODULES.md#the-group-of-a-database) from the first migration on |
 | `Directory:Secret` | `GROUP_1_SECRET` | The same secret as in DirectoryService |
 | `ServiceAuthentication:SimulationWorkers:<workerId>` | the worker's secret | One secret per worker; GameService refuses the shared `SIMULATION_WORKER_SERVICE_SECRET` outside Development |
 

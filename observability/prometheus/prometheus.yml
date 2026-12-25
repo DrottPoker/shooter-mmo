@@ -12,6 +12,7 @@ otlp:
     - mmorpg.fleet.id
     - mmorpg.node.id
     - mmorpg.shard.id
+    - mmorpg.shard_group.id
     - mmorpg.world.id
 
 storage:

@@ -64,6 +64,24 @@ public sealed class ShardReportIntegrationTests
         Assert.Equal(StatusCodes.Status404NotFound, unknown.StatusCode);
     }
 
+    // What the alerts of the groups read. Both groups of the kit have local-shard-1.
+    [PostgresIntegrationFact]
+    public async Task TheDirectorySeesWhichGroupIsSilentAndWhichShardIsDisputed()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        Assert.Equal(["group-1 True ", "group-2 True local-shard-1"], await StatesAsync(game));
+
+        await AgeReportAsync(game, game.First, seconds: 16);
+        await game.Directory.ExecuteAsync("delete from shard_group_reports where group_id = 'group-2';");
+        Assert.Equal(["group-1 False ", "group-2 False "], await StatesAsync(game));
+    }
+
+    private static async Task<string[]> StatesAsync(SplitGameService game)
+    {
+        var states = await game.Directory.Services.GetRequiredService<ShardGroupReports>().ReadStatesAsync(CancellationToken.None);
+        return [.. states.Select(state => $"{state.GroupId} {state.IsAnswering} {string.Join(",", state.DisputedShardIds)}")];
+    }
+
     private static async Task<(string Id, bool IsOnline, int ActivePlayers, string? Address)[]> ListAsync(SplitGameService game)
     {
         var shards = await game.Directory.Services.GetRequiredService<ShardGroupReports>().ListAsync(CancellationToken.None);

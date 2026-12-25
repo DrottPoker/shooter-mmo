@@ -667,6 +667,48 @@ public sealed class CharacterMoveIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // A group that takes calls and never answers holds up a round of the others neither for the moves,
+    // the confirmations, nor the plays.
+    [PostgresIntegrationFact]
+    public async Task AGroupThatHangsKeepsNoOtherGroupWaiting()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "hangs");
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.LeaveAsync(game.First, await game.EnterAsync(account, game.First, hero));
+        var other = await game.RegisterAsync("born");
+        var born = await game.CreateCharacterAsync(other, "Born");
+        game.Second.FromDirectory.Choose = call =>
+            call.Method == nameof(IGroupMoves.UnpackAsync) ? LineFault.LosesTheRequest : null;
+        await game.JoinAsync(other, game.Second, born);
+        game.Second.FromDirectory.Choose = null;
+        await MovingHeroes.AgeMovesAsync(game);
+        await game.Directory.ExecuteAsync("update account_plays set attempted_at = attempted_at - interval '1 hour';");
+
+        game.First.FromDirectory.Fault = LineFault.Hangs;
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        Task[] rounds =
+        [
+            game.Moves.ResumeAsync(patience.Token),
+            game.Moves.ConfirmAsync(patience.Token),
+            game.Plays.SweepAsync(patience.Token)
+        ];
+        const string waiting =
+            "select (select count(*) from character_moves where to_group = 'group-2' and ended_at is null)"
+            + " + (select count(*) from character_moves where from_group = 'group-2' and has_arrived and confirmed_at is null)"
+            + " + (select count(*) from account_plays where group_id = 'group-2' and ended_at is null);";
+        for (var attempt = 0; attempt < 300 && await game.Directory.ExecuteScalarIntAsync(waiting) > 0; attempt++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync(waiting));
+        Assert.Equal("group-2 1", await MovingHeroes.HomeAsync(game, born));
+        Assert.False(rounds[1].IsCompleted, "The group that hangs has a package to confirm, so its part goes on.");
+        await patience.CancelAsync();
+        await Task.WhenAll(rounds.Select(round => round.ContinueWith(_ => { }, TaskScheduler.Default)));
+    }
+
     // Players who go back and forth on lines that lose every fourth call, between groups that stop
     // knowing an item and learn it again, while the service resumes in two processes at once. At the
     // end everybody has what they had.

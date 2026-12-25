@@ -13,7 +13,10 @@ internal enum LineFault
     LosesTheRequest,
 
     // The other side did what it was asked and the caller never hears that it did.
-    LosesTheAnswer
+    LosesTheAnswer,
+
+    // The other side takes the call and never answers, so it ends when the caller gives up.
+    Hangs
 }
 
 // One call as it went over a line. A test sends it again as a repeated or a late request.
@@ -60,6 +63,11 @@ internal sealed class ServiceLine(Func<CallFailure, Exception> unavailable)
         if (fault == LineFault.LosesTheRequest)
         {
             throw unavailable(new CallFailure("The test lost the request."));
+        }
+
+        if (fault == LineFault.Hangs)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, arguments.OfType<CancellationToken>().Single());
         }
 
         if (OnTheWay is { } onTheWay)

@@ -11,6 +11,9 @@ internal static class GameServiceTelemetry
 {
     public const string ServiceName = "game-service";
 
+    // On every metric, log and trace of the process, so an alert says which Shard Group it is about.
+    public const string ShardGroupAttribute = "mmorpg.shard_group.id";
+
     public static IReadOnlyList<string> MeterNames(GameServiceConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -36,6 +39,7 @@ internal static class GameServiceTelemetry
             ServiceName,
             configuration.Telemetry,
             typeof(GameServiceTelemetry).Assembly,
-            MeterNames(configuration));
+            MeterNames(configuration),
+            new KeyValuePair<string, object>(ShardGroupAttribute, configuration.Placement.ShardGroupId));
     }
 }

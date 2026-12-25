@@ -25,11 +25,15 @@ internal sealed class CharacterService(
     // How long character select waits for a home before it shows the last preview from there.
     public static readonly TimeSpan PreviewTime = TimeSpan.FromSeconds(2);
 
+    // How long a question that any group can answer waits before it goes to the next one.
+    public static readonly TimeSpan OtherGroupTime = TimeSpan.FromSeconds(2);
+
     // What character creation offers, from a group that also checks the look that comes of it.
     public async Task<ServiceResult<CharacterAppearanceCatalogResponse>> ReadAppearancesAsync(
         CancellationToken cancellationToken)
     {
-        return await AskAnyGroupAsync(group => group.Characters.ReadAppearancesAsync(cancellationToken)) is { } offered
+        return await AskAnyGroupAsync(
+            (group, token) => group.Characters.ReadAppearancesAsync(token), cancellationToken) is { } offered
             ? ServiceResult<CharacterAppearanceCatalogResponse>.Ok(offered)
             : ServiceResult<CharacterAppearanceCatalogResponse>.ServiceUnavailable(
                 PlayService.ShardGroupUnavailableCode, NoGroupMessage);
@@ -104,7 +108,8 @@ internal sealed class CharacterService(
             .Select(choice => new CharacterLookChoice(choice?.Kind ?? "", choice?.Slot ?? "", choice?.Option ?? ""))
             .ToArray();
         var start = await AskAnyGroupAsync(
-            group => group.Characters.PrepareAsync(request.Appearance?.BodyModel, choices, cancellationToken));
+            (group, token) => group.Characters.PrepareAsync(request.Appearance?.BodyModel, choices, token),
+            cancellationToken);
         if (start is null)
         {
             return ServiceResult<CharacterResponse>.ServiceUnavailable(
@@ -128,17 +133,28 @@ internal sealed class CharacterService(
         return ServiceResult<CharacterResponse>.Ok(ToResponse(characterId, name, createdAt, preview));
     }
 
-    // Asks one group after the other, since any of them knows the looks. Null when none answers.
-    private async Task<TAnswer?> AskAnyGroupAsync<TAnswer>(Func<ShardGroup, Task<TAnswer>> askAsync)
+    // Asks one group after the other, since any of them knows the looks. Null when none answers. Only
+    // the last one gets all the time that a call may take, so one that hangs holds nobody up for long.
+    private async Task<TAnswer?> AskAnyGroupAsync<TAnswer>(
+        Func<ShardGroup, CancellationToken, Task<TAnswer>> askAsync,
+        CancellationToken cancellationToken)
         where TAnswer : class
     {
         foreach (var group in groups.All)
         {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (group != groups.All[^1])
+            {
+                limit.CancelAfter(OtherGroupTime);
+            }
+
             try
             {
-                return await askAsync(group);
+                return await askAsync(group, limit.Token);
             }
-            catch (ShardGroupUnavailableException exception)
+            catch (Exception exception) when (
+                exception is ShardGroupUnavailableException
+                || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
                 logger.LogWarning(exception, "Shard Group {GroupId} did not answer about the looks of characters.", group.Id);
             }

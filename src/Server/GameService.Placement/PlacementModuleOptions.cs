@@ -12,7 +12,7 @@ public sealed record PlacementModuleOptions(
     SimulationTopologyConfig Topology,
     SimulationWorkerCredentials SimulationWorkerCredentials)
 {
-    // Which Shard Group this service runs. There is one until step 6 of docs/SCALING_DESIGN.md.
+    // Which Shard Group this service runs. The host reads it with the settings of the directory.
     public string ShardGroupId { get; init; } = ShardGroups.First;
 
     // Read by their own factories after the core settings are valid.
