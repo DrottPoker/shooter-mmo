@@ -1,3 +1,4 @@
+using System.Net;
 using Mmorpg.DirectoryService.Config;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Testing;
@@ -119,7 +120,7 @@ internal sealed class TwoGroups : IAsyncDisposable
         var player = new PlayerClient(Directory.Address);
         await player.RegisterAsync(name);
         var hero = await player.CreateCharacterAsync(char.ToUpperInvariant(name[0]) + name[1..]);
-        var session = await First.ConsumeAsync(await player.JoinAsync(hero.Id, First.ShardId));
+        var session = await EnterAsync(player, hero.Id, First);
         await First.GrantAsync(hero.Id, slotIndex: 0);
         await First.GrantAsync(hero.Id, slotIndex: 4);
         await TwoServices.CreditAsync(First.Database, hero.Id, 777);
@@ -132,14 +133,16 @@ internal sealed class TwoGroups : IAsyncDisposable
     {
         for (var attempt = 0; ; attempt++)
         {
-            var (status, code) = await player.TryJoinAsync(characterId, group.ShardId);
-            if (status == System.Net.HttpStatusCode.OK)
+            // The worker beats all the time, however long the test took to come here.
+            await group.HeartbeatAsync();
+            var (ticket, status, code) = await player.AskToJoinAsync(characterId, group.ShardId);
+            if (ticket is not null)
             {
-                return await group.ConsumeAsync(await player.JoinAsync(characterId, group.ShardId));
+                return await group.ConsumeAsync(ticket);
             }
 
             Assert.True(
-                attempt < 60 && status is System.Net.HttpStatusCode.ServiceUnavailable or System.Net.HttpStatusCode.Conflict,
+                attempt < 60 && status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.Conflict,
                 $"The join to {group.ShardId} got {status} {code}.");
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }

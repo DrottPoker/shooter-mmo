@@ -33,7 +33,7 @@ internal sealed class FaultyWire : IAsyncDisposable
 
     private readonly HttpClient toService;
     private readonly WebApplication application;
-    private readonly ConcurrentQueue<string> calls = new();
+    private readonly ConcurrentQueue<string> faulted = new();
 
     private FaultyWire(Uri service)
     {
@@ -54,8 +54,8 @@ internal sealed class FaultyWire : IAsyncDisposable
     // Runs before a call goes on to the service.
     public Func<string, Task>? OnTheWay { get; set; }
 
-    // The paths of the calls that came, in order.
-    public IReadOnlyList<string> Calls => [.. calls];
+    // The paths of the calls that something happened to, in order.
+    public IReadOnlyList<string> Faulted => [.. faulted];
 
     public static async Task<FaultyWire> StartAsync(Uri service)
     {
@@ -75,13 +75,14 @@ internal sealed class FaultyWire : IAsyncDisposable
         var path = context.Request.Path.Value!;
         var isCall = path.StartsWith("/internal/", StringComparison.Ordinal);
         var fault = isCall ? Fault(path) : WireFault.None;
-        if (isCall)
+        if (isCall && OnTheWay is { } onTheWay)
         {
-            calls.Enqueue(path);
-            if (OnTheWay is { } onTheWay)
-            {
-                await onTheWay(path);
-            }
+            await onTheWay(path);
+        }
+
+        if (fault != WireFault.None)
+        {
+            faulted.Enqueue(path);
         }
 
         if (fault == WireFault.LosesTheRequest)

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.Testing;
 
 namespace Mmorpg.Integration.Tests;
@@ -37,17 +39,14 @@ public sealed class TwoGroupsBadLineIntegrationTests
         using var client = player;
         var before = await game.ReadBelongingsAsync();
 
-        // Each call is lost, or comes twice, the first time that it is made. A slow line is always slow.
+        // The first and the third call to each address go wrong: the third order of a join is the one
+        // that asks for the ticket. A slow line is always slow.
         Func<string, WireFault> Bad()
         {
-            var seen = new HashSet<string>();
-            return path =>
-            {
-                lock (seen)
-                {
-                    return fault == WireFault.Slow || seen.Add(path) ? fault : WireFault.None;
-                }
-            };
+            var counts = new ConcurrentDictionary<string, int>();
+            return path => fault == WireFault.Slow || counts.AddOrUpdate(path, 1, (_, count) => count + 1) is 1 or 3
+                ? fault
+                : WireFault.None;
         }
 
         game.ToSecond.Fault = Bad();
@@ -60,6 +59,15 @@ public sealed class TwoGroupsBadLineIntegrationTests
         await game.LeaveAsync(game.First, await game.EnterAsync(player, hero, game.First));
         Assert.Equal("group-1", await game.ReadHomeAsync(hero));
         Assert.Equal(before, await game.ReadBelongingsAsync());
+
+        // What a move and a play need went wrong, in both directions.
+        Assert.Superset(
+            new HashSet<string>
+            {
+                GroupCalls.Join.Path, GroupCalls.Check.Path, GroupCalls.Unpack.Path, GroupCalls.Seal.Path
+            },
+            game.ToSecond.Faulted.ToHashSet());
+        Assert.Contains(DirectoryCalls.ReportPlays.Path, game.FromSecond.Faulted);
         game.ToSecond.Fault = _ => WireFault.None;
         game.FromSecond.Fault = _ => WireFault.None;
         await game.AssertAllAgreeAsync();

@@ -59,8 +59,22 @@ internal sealed class PlayerClient(Uri directory) : IDisposable
     public async Task<(HttpStatusCode Status, string? Code)> TryJoinAsync(
         Guid characterId, string shardId = TwoServices.ShardId)
     {
+        var (_, status, code) = await AskToJoinAsync(characterId, shardId);
+        return (status, code);
+    }
+
+    // The ticket, or the refusal.
+    public async Task<(JoinShardResponse? Ticket, HttpStatusCode Status, string? Code)> AskToJoinAsync(
+        Guid characterId, string shardId)
+    {
         using var response = await SendJoinAsync(characterId, shardId);
-        return await RefusalAsync(response);
+        if (response.IsSuccessStatusCode)
+        {
+            return (await ReadAsync<JoinShardResponse>(response), response.StatusCode, null);
+        }
+
+        var (status, code) = await RefusalAsync(response);
+        return (null, status, code);
     }
 
     public async Task<(HttpStatusCode Status, string? Code)> TryReadItemsAsync(Uri group, Guid characterId)

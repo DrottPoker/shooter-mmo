@@ -533,6 +533,46 @@ public sealed class PlayIntegrationTests
         await game.EnterAsync(account, game.First, character);
     }
 
+    // The first join is about to move the character when its group does not answer another join of the
+    // player, which ends the play of the first one. That one must not go on with it: the group never
+    // heard of the end, and would give it a ticket.
+    [PostgresIntegrationFact]
+    public Task AJoinThatOneToTheSameSilentGroupReplacedGetsNoTicket() => ReplaceInASilentGroupAsync(toTheSameGroup: true);
+
+    [PostgresIntegrationFact]
+    public Task AJoinThatOneHomeFromASilentGroupReplacedGetsNoTicket() => ReplaceInASilentGroupAsync(toTheSameGroup: false);
+
+    private static async Task ReplaceInASilentGroupAsync(bool toTheSameGroup)
+    {
+        const string otherShard = "second-shard-2";
+        await using var game = await SplitGameService.CreateAsync();
+        await game.Second.Context.AddShardAsync(otherShard);
+        await game.Second.Context.ReportShardsAsync();
+        var account = await game.RegisterAsync("hasty");
+        var character = await game.CreateCharacterAsync(account, game.First, "Hasty");
+        var group = toTheSameGroup ? game.Second : game.First;
+        ServiceResult<JoinShardResponse>? later = null;
+        game.Second.FromDirectory.Choose = call =>
+            call.Method == nameof(IGroupPlays.SettleAsync) ? LineFault.LosesTheRequest : null;
+        game.Second.FromDirectory.OnTheWay = async call =>
+        {
+            if (call.Method == nameof(IGroupMoves.CheckAsync))
+            {
+                game.Second.FromDirectory.OnTheWay = null;
+                later = await game.JoinAsync(account, group, character, toTheSameGroup ? otherShard : null);
+            }
+        };
+
+        var earlier = await game.JoinAsync(account, game.Second, character);
+
+        game.Second.FromDirectory.Choose = null;
+        Assert.Equal("account_character_already_active", earlier.Error!.Code);
+        Assert.True(later!.Succeeded, later.Error?.Message);
+        Assert.Equal("ended attempt 1, open attempt 1", await DirectoryPlaysAsync(game));
+        Assert.Equal(1, await group.Context.ExecuteScalarIntAsync(
+            "select count(*) from simulation_join_tickets where consumed_at is null;"));
+    }
+
     // The package is on its way to the silent group, which may have the character already.
     [PostgresIntegrationFact]
     public async Task ACharacterOnItsWayToASilentGroupWaitsForIt()

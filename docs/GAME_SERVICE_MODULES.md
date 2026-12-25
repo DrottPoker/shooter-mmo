@@ -517,7 +517,7 @@ another transaction that is storing the same play comes again.
 | A worker is gone for longer than its [lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker) | Its characters are out of the World, and their sessions are still open | Any process of the group releases them within 10 seconds, which ends their plays, or the next join of the account does |
 | The group does not answer | The join answers `503` `shard_group_unavailable`, and the client tries a reconnect again by itself | The player, when the group is back |
 | The group of the Shard answers, and the one where the character lives does not | The join answers `503` `character_unavailable`. The account's other characters can play | The player, when the group is back |
-| The group of the Shard stops answering before the character came to it | The character still lives in its own group and no move is open, so the group can have nothing but a kept place. The next join ends the play in the directory and goes on, also with the same character | Nobody has to. The place runs out after 70 seconds |
+| The group of the Shard stops answering before the character came to it | No move is open and the character's home is not that group, so the group can have nothing but a kept place. The next join of the account ends the play in the directory and goes on, also with the same character. The join that opened the play looks once more whether it is open before it asks for its ticket, and otherwise answers `account_character_already_active` | Nobody has to. The place runs out after 60 seconds, and until then the group refuses to seal the character if it came there meanwhile |
 | The group does not answer for longer than the lease that it [reported](#the-shard-list) and 20 seconds more | The account's other characters may play again. The play is left behind, and its own character stays with it, because only the group knows what became of it | When the group answers, the sweep ends the connection there as a login elsewhere does |
 
 **The sweep** runs in every process of the directory every 10 seconds. It
@@ -615,7 +615,7 @@ one. The join first keeps a place for it, as for a new character. Then:
 | 1. Describe | Source | Reads what the character needs: the format of its package, its look, every item and quest that it has with the fingerprint of its structure, and how much it wears in each slot |
 | 2. Check | Target | Says whether it offers all of that. Otherwise the join answers `shard_not_updated` and nothing has happened |
 | 3. Start | Directory | Locks the entry, checks that the play still wants it and that no move is open, counts the moves of the last 10 minutes, and writes the move with the next home number |
-| 4. Seal | Source | Locks the character, checks its home number and that it has no session and no open play, packs its rows into `character_departures`, deletes them, and marks its row as moved away |
+| 4. Seal | Source | Locks the character, checks its home number and that it has no session and no open play (a kept place whose time is out does not count), packs its rows into `character_departures`, deletes them, and marks its row as moved away |
 | 5. Unpack | Target | Stores the package in `character_arrivals`, checks it again, creates the same rows, and counts them |
 | 6. Switch | Directory | Writes the home, its number and the preview, and ends the move |
 | 7. Confirm | Source | Learns within 10 seconds that the package arrived. Only a package that arrived is ever deleted |
