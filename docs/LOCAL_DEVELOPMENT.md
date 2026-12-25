@@ -579,7 +579,8 @@ leaves the stack up, `-RemoveVolumes` removes the volumes when it ends, `-NoBuil
 `-Telemetry` act as for the start, and `-WalkSeconds` sets the length of the movement.
 `-ShardGroups 2` gives the stack the second group, as for the start, and adds players who move
 between the groups, a group that goes away and comes back, one that is restored from a backup, and
-one that is emptied. Have at least 4 GB of memory free for it. The stack keeps the
+one that is emptied. It takes about twelve minutes. The running stack uses about 0.8 GB of
+memory, but have 4 GB free, because the build of the images needs more. The stack keeps the
 group, so a later test without the switch tests two groups too; `-RemoveVolumes` and then
 `tools/New-DeploySecrets.ps1 -Force` begin again with one. A weekly
 workflow runs both in CI, and `tools/Verify-Deployment.ps1` checks the deploy files without
