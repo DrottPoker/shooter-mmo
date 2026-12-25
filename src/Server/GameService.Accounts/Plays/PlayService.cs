@@ -383,6 +383,11 @@ internal sealed class PlayService(
         var sameCharacter = other.CharacterId == characterId;
         if (await plays.SettleAsync(other.GroupId, [other.AsOfNow], cancellationToken) is not { Count: > 0 } reports)
         {
+            if (await plays.EndBeforeArrivalAsync(other.GroupId, other.Id, cancellationToken))
+            {
+                return null;
+            }
+
             if (!sameCharacter && await plays.LeaveBehindAsync(other.GroupId, other.Id, cancellationToken))
             {
                 return null;

@@ -171,6 +171,31 @@ internal sealed class AccountPlays(
             cancellationToken: cancellationToken)) == 1;
     }
 
+    // Ends a play in a group that the character never came to: it lives elsewhere and no move is on its
+    // way. All that the group can have is a place that it kept, which runs out by itself, so a group that
+    // does not answer keeps nobody from playing at home. False when the group may have the character.
+    public async Task<bool> EndBeforeArrivalAsync(string groupId, Guid playId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            """
+            update account_plays play
+            set ended_at = clock_timestamp()
+            from account_characters character
+            where play.id = @PlayId
+              and play.group_id = @GroupId
+              and play.ended_at is null
+              and play.started_at is null
+              and character.id = play.character_id
+              and character.home_group is distinct from play.group_id
+              and not exists (
+                  select 1 from character_moves move
+                  where move.character_id = play.character_id and move.ended_at is null);
+            """,
+            new { PlayId = playId, GroupId = groupId },
+            cancellationToken: cancellationToken)) == 1;
+    }
+
     private readonly GroupRounds sweeps = new();
 
     // Settles the joins that never finished, and ends the connections of the plays that their

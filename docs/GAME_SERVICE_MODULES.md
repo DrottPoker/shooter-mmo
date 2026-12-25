@@ -517,6 +517,7 @@ another transaction that is storing the same play comes again.
 | A worker is gone for longer than its [lease](SERVICE_FEATURES.md#the-session-lease-of-a-worker) | Its characters are out of the World, and their sessions are still open | Any process of the group releases them within 10 seconds, which ends their plays, or the next join of the account does |
 | The group does not answer | The join answers `503` `shard_group_unavailable`, and the client tries a reconnect again by itself | The player, when the group is back |
 | The group of the Shard answers, and the one where the character lives does not | The join answers `503` `character_unavailable`. The account's other characters can play | The player, when the group is back |
+| The group of the Shard stops answering before the character came to it | The character still lives in its own group and no move is open, so the group can have nothing but a kept place. The next join ends the play in the directory and goes on, also with the same character | Nobody has to. The place runs out after 70 seconds |
 | The group does not answer for longer than the lease that it [reported](#the-shard-list) and 20 seconds more | The account's other characters may play again. The play is left behind, and its own character stays with it, because only the group knows what became of it | When the group answers, the sweep ends the connection there as a login elsewhere does |
 
 **The sweep** runs in every process of the directory every 10 seconds. It
