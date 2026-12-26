@@ -184,12 +184,55 @@ public sealed class CapacityCalculationTests
 
         var answer = Answer(runs, 10_000);
 
+        // 0.3 processors more for each of the ten Shards, and then half as much again.
         CapacityCorrection For(string metric) => Assert.Single(answer.Corrections, correction => correction.Metric == metric);
         var database = For(CapacityMetric.DatabaseProcessors);
-        Assert.Equal((1.5, 1.5), (database.RealGame, database.Deletes));
-        Assert.Equal(6 * 1.5 * 1.5, Need(answer, "Game database").Processors.High, 6);
-        Assert.Equal((1.5, 1), (For(CapacityMetric.WalBytes).RealGame, For(CapacityMetric.WalBytes).Deletes));
-        Assert.Equal(1, For(CapacityMetric.Transactions).Factor);
+        Assert.Equal((0.3, 1.5), (Math.Round(database.RealGame, 6), database.Deletes));
+        Assert.Equal((6 + (10 * 0.3)) * 1.5, Need(answer, "Game database").Processors.High, 6);
+        Assert.Equal((500, 1), (For(CapacityMetric.WalBytes).RealGame, For(CapacityMetric.WalBytes).Deletes));
+        Assert.Equal((0, 1), (For(CapacityMetric.Transactions).RealGame, For(CapacityMetric.Transactions).Deletes));
+    }
+
+    [Fact]
+    public void OldLoginsRaiseTheDirectorysCostForEveryNumberOfGroups()
+    {
+        // With 100 groups nobody measured the history, which doubles the database's work with 10.
+        CapacityRun[] runs =
+        [
+            .. Everything().Where(run => run.Part != CapacityPart.DirectoryWithHistory),
+            Service(CapacityPart.DirectoryVisits, 1_000_000, 10, 20) with { Groups = 100 },
+            Service(CapacityPart.DirectoryWithHistory, 100_000, 1, 4)
+        ];
+
+        Assert.Equal(4, Need(Answer(runs, 100_000), "Directory database").Processors.High, 6);
+        Assert.Equal(40, Need(Answer(runs, 1_000_000), "Directory database").Processors.High, 6);
+        Assert.Contains(Answer(Everything().Where(run => run.Part != CapacityPart.DirectoryWithHistory).ToArray(), 100_000).Missing,
+            line => line.Contains("old logins", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheShardListThroughTheProxyGrowsWithTheShards()
+    {
+        CapacityEstimate Lists(int players) =>
+            Assert.Single(Answer(Everything(), players).Amounts, amount => amount.Name.StartsWith("Shard and character lists", StringComparison.Ordinal)).Value;
+
+        // The run had ten groups and sent 5,000 bytes for a request.
+        Assert.Equal(Lists(100_000).Low * 10, Lists(1_000_000).Low, 6);
+        Assert.Equal(Lists(100_000).High * 100, Lists(1_000_000).High, 6);
+    }
+
+    [Fact]
+    public void AFailedRunWithOneSocialProcessIsNoLimitOfSeveral()
+    {
+        CapacityRun[] runs =
+        [
+            .. Everything(),
+            Service(CapacityPart.Social, 30_000, 3, 1) with { Instances = 1, Verdict = CapacityVerdict.Failed, Reasons = ["Slow."], BusyPercent = 40 }
+        ];
+
+        var room = Room(Answer(runs, 100_000), "Players in SocialService");
+        Assert.False(room.LimitFound);
+        Assert.Equal(100_000, room.Reaches, 6);
     }
 
     [Fact]
@@ -263,6 +306,9 @@ public sealed class CapacityCalculationTests
         var larger = Group(2_000, 2) with { Servers = "a" };
 
         Assert.Equal([repeated, larger], CapacityCollector.Merge([old, larger], [repeated]));
+        var broken = Group(5_000, 0) with { Servers = "a", Id = "directory" };
+        var good = Group(5_000, 3) with { Servers = "a", Id = "directory/visits x1" };
+        Assert.Equal([good], CapacityCollector.Merge([broken], [good]));
         Assert.Equal([larger with { Servers = "b" }], CapacityCollector.Merge([old], [larger with { Servers = "b" }]));
         Assert.Throws<InvalidDataException>(() => CapacityCollector.Merge([], [old, larger with { Computer = "other" }]));
     }
@@ -305,11 +351,12 @@ public sealed class CapacityCalculationTests
         Group(10_000, 4, 6),
         Group(10_000, 4, 6) with { Part = CapacityPart.GroupWithDeletes },
         Service(CapacityPart.DirectoryVisits, 100_000, 1, 2),
+        Service(CapacityPart.DirectoryWithHistory, 100_000, 1, 2),
         With(Service(CapacityPart.DirectoryLogins, 100_000, 5, 0), (CapacityMetric.PerSecond, 20)),
         Service(CapacityPart.Social, 100_000, 3, 1) with { Instances = 2 },
         Service(CapacityPart.Social, 100_000, 3, 1) with { Instances = 1 },
         With(Service(CapacityPart.ProxySocial, 10_000, 0.5, 0), (CapacityMetric.BytesSent, 1_000)),
-        Service(CapacityPart.ProxyRequests, 1_000, 0.1, 0)
+        With(Service(CapacityPart.ProxyRequests, 1_000, 0.1, 0), (CapacityMetric.BytesSent, 500_000)) with { Groups = 10 }
     ];
 
     private static CapacityRun Worker(int players, double processors) => Run(CapacityPart.Worker, players,

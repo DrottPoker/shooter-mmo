@@ -8,6 +8,7 @@ internal static class CapacityPart
     internal const string GroupWithDeletes = "group-with-deletes";
     internal const string DirectoryLogins = "directory-logins";
     internal const string DirectoryVisits = "directory-visits";
+    internal const string DirectoryWithHistory = "directory-with-history";
     internal const string DirectoryWhole = "directory-whole";
     internal const string DirectoryReturn = "directory-return";
     internal const string Social = "social";

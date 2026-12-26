@@ -88,13 +88,16 @@ internal static partial class CapacityCollector
 
         return
         [
-            .. earlier.Where(old => kinds.Contains((old.Servers, old.Computer)) && later.All(run => run.Id != old.Id))
+            .. earlier.Where(old => kinds.Contains((old.Servers, old.Computer)) && later.All(run => Step(run) != Step(old)))
                 .Concat(later)
                 .OrderBy(run => run.Part, StringComparer.Ordinal)
                 .ThenBy(run => run.Players)
                 .ThenBy(run => run.Id, StringComparer.Ordinal)
         ];
     }
+
+    // A step that broke has one run without the name of a phase, and a good repeat has several.
+    private static string Step(CapacityRun run) => run.Id.Split('/')[0];
 
     private static string Servers(string root, string commit)
     {

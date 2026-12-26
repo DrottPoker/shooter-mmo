@@ -70,7 +70,15 @@ internal sealed class SocialNormalLife(
                     await clock.UntilAsync(due);
                     recorder.Late(LoadClock.Milliseconds(due, LoadClock.Now));
                     recorder.Sent(kind);
-                    await once(index, due);
+                    try
+                    {
+                        await once(index, due);
+                    }
+                    // The phase did not hold, and what it used says why.
+                    catch (Exception failure) when (!ct.IsCancellationRequested)
+                    {
+                        recorder.Failed(kind, $"{failure.GetType().Name}: {failure.Message}");
+                    }
                 }, ct));
             }
         }

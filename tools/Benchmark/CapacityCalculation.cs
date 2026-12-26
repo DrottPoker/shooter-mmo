@@ -59,10 +59,11 @@ internal sealed record CapacityRoom(string Name, double Needed, double Reaches, 
 
 internal sealed record CapacityAmount(string Name, CapacityEstimate Value, string Unit);
 
-// What the real game adds to a synthetic group, and what deleting old history does.
+// What the real game adds to every synthetic Shard, and how many times as much a group needs that deletes old history.
 internal sealed record CapacityCorrection(string Metric, string Name, double RealGame, double Deletes)
 {
-    public double Factor => RealGame * Deletes;
+    internal CapacityEstimate Apply(CapacityEstimate group, int shards) =>
+        new CapacityEstimate(group.Low + (RealGame * shards), group.High + (RealGame * shards), group.Basis).Scale(Deletes);
 }
 
 internal sealed record CapacityAnswer(
@@ -99,7 +100,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         List<CapacityAmount> amounts = [];
         List<CapacityRoom> rooms = [];
         AddWorkers(size, needs, amounts, rooms);
-        AddGroups(size, metric => corrections.Single(correction => correction.Metric == metric).Factor, needs, amounts, rooms);
+        AddGroups(size, (metric, group) => corrections.Single(correction => correction.Metric == metric).Apply(group, size.PlayersPerGroup / size.PlayersPerShard), needs, amounts, rooms);
         AddDirectory(size, needs, amounts, rooms);
         AddSocial(size, needs, amounts, rooms);
         AddProxy(size, needs, amounts);
@@ -108,8 +109,8 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             corrections, [.. missing.Distinct()]);
     }
 
-    // The two things that a synthetic group lacks, for each value by itself and never below 1: the game's own
-    // work, such as deaths, corpses, quests and vendors, and deleting the history that got too old.
+    // The two things that a synthetic group lacks, for each value by itself and never less than nothing: the
+    // game's own work, such as deaths, corpses, quests and vendors, and deleting the history that got too old.
     private CapacityCorrection[] Corrections(int playersPerShard)
     {
         CapacityRun[] Of(string part) => [.. costs.Where(run => run.Part == part)];
@@ -130,7 +131,10 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         CapacityCorrection Create(string metric, string name)
         {
             var size = sizes.OrderBy(players => Math.Abs(players - playersPerShard)).FirstOrDefault();
-            var real = size == 0 ? 1 : Ratio(At(CapacityPart.Worker, metric, size), At(CapacityPart.Group, metric, size));
+            // An amount and not a ratio, because GameService also costs something without players.
+            var real = size == 0 || At(CapacityPart.Worker, metric, size) is not { } game || At(CapacityPart.Group, metric, size) is not { } synthetic
+                ? 0
+                : Math.Max(0, game.High - synthetic.High) * playersPerShard / size;
             var deletes = deleting.Select(run => run.Values.TryGetValue(metric, out var value)
                 ? Ratio(new(value, value, CapacityBasis.Measured), At(CapacityPart.Group, metric, run.Players)) : 1).DefaultIfEmpty(1).Max();
             return new(metric, name, real, deletes);
@@ -141,8 +145,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             Create(CapacityMetric.ServiceProcessors, "GameService's processor time"),
             Create(CapacityMetric.DatabaseProcessors, "The game database's processor time"),
             Create(CapacityMetric.WalBytes, "The game database's log"),
-            Create(CapacityMetric.Transactions, "The game database's transactions"),
-            Create(CapacityMetric.HistoryBytesPerPlayerHour, "The history that a group keeps") with { Deletes = 1 }
+            Create(CapacityMetric.Transactions, "The game database's transactions")
         ];
     }
 
@@ -168,7 +171,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         }
     }
 
-    private void AddGroups(CapacitySize size, Func<string, double> correction, List<CapacityNeed> needs, List<CapacityAmount> amounts, List<CapacityRoom> rooms)
+    private void AddGroups(CapacitySize size, Func<string, CapacityEstimate, CapacityEstimate> correct, List<CapacityNeed> needs, List<CapacityAmount> amounts, List<CapacityRoom> rooms)
     {
         var players = size.PlayersPerGroup;
         if (Need(CapacityPart.Group, CapacityMetric.ServiceProcessors, players) is not { } service
@@ -180,8 +183,8 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var joins = assumptions.RushLoginsPerSecond(players) * assumptions.JoinsPerVisit;
         var joining = Joins(CapacityMetric.JoinServiceSeconds, players).Scale(joins);
         var joiningDatabase = Joins(CapacityMetric.JoinDatabaseSeconds, players).Scale(joins);
-        service = service.Scale(correction(CapacityMetric.ServiceProcessors)) + joining;
-        database = database.Scale(correction(CapacityMetric.DatabaseProcessors)) + joiningDatabase;
+        service = correct(CapacityMetric.ServiceProcessors, service) + joining;
+        database = correct(CapacityMetric.DatabaseProcessors, database) + joiningDatabase;
         needs.Add(CreateNeed("GameService, two processes per Shard Group", size.Groups, service,
             At(CapacityPart.Group, CapacityMetric.ServiceMegabytes, players)!.High * 2, "Both processes of a group together"));
         needs.Add(CreateDatabase("Game database, one per Shard Group", size.Groups, database));
@@ -191,16 +194,15 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             rooms.Add(PlayerRoom("Players in one Shard Group", players, limit));
         }
 
-        var wal = At(CapacityPart.Group, CapacityMetric.WalBytes, players)!.Scale(correction(CapacityMetric.WalBytes)) + Joins(CapacityMetric.JoinWalBytes, players).Scale(joins);
+        var wal = correct(CapacityMetric.WalBytes, At(CapacityPart.Group, CapacityMetric.WalBytes, players)!) + Joins(CapacityMetric.JoinWalBytes, players).Scale(joins);
         amounts.Add(new("Database log written, one group", wal.Scale(1 / Megabits), "MB/s"));
-        amounts.Add(new("Database transactions, one group", At(CapacityPart.Group, CapacityMetric.Transactions, players)!.Scale(correction(CapacityMetric.Transactions)), "a second"));
+        amounts.Add(new("Database transactions, one group", correct(CapacityMetric.Transactions, At(CapacityPart.Group, CapacityMetric.Transactions, players)!), "a second"));
         if (At(CapacityPart.Group, CapacityMetric.HistoryBytesPerPlayerHour, players) is not null)
         {
             // Per player hour, so it does not grow with the number of players and is never on a line.
             var hours = players * assumptions.AverageShareOfPeak * 24;
             amounts.Add(new("History kept, one group",
-                PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(
-                    correction(CapacityMetric.HistoryBytesPerPlayerHour) * hours * assumptions.HistoryDays / Gigabyte)
+                PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(hours * assumptions.HistoryDays / Gigabyte)
                 + PerPlayer(CapacityMetric.JoinHistoryBytes, players).Scale(
                     hours * assumptions.HistoryDays * assumptions.JoinsPerVisit * 60 / assumptions.VisitMinutes / Gigabyte), "GB"));
             // Only the real Worlds sell and buy.
@@ -216,7 +218,18 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         // A rush needs the visits of more players than are online.
         var visits = size.Players * assumptions.RushFactor;
         var runs = ForGroups(CapacityPart.DirectoryVisits, size.Groups);
-        var service = Require(CapacityLine.At(runs, CapacityMetric.ServiceProcessors, visits), CapacityPart.DirectoryVisits);
+        // The run with the most traffic, which says more than one where the service mostly waited.
+        var history = costs.Where(run => run.Part == CapacityPart.DirectoryWithHistory).MaxBy(run => run.Players);
+        if (history is null)
+        {
+            missing.Add("No run with old logins in the directory's tables, so its cost has nothing for them.");
+        }
+
+        // The runs with few and with many Shard Groups lack the history. This is what it does at the same traffic.
+        CapacityEstimate? Visits(string metric) => CapacityLine.At(runs, metric, visits)?.Scale(history is null ? 1 : Ratio(
+            new(history.Values[metric], history.Values[metric], CapacityBasis.Measured),
+            CapacityLine.At(costs.Where(run => run.Part == CapacityPart.DirectoryVisits && run.Groups == history.Groups), metric, history.Players)));
+        var service = Require(Visits(CapacityMetric.ServiceProcessors), CapacityPart.DirectoryVisits);
         var logins = costs.Where(run => run.Part == CapacityPart.DirectoryLogins && run.Values.GetValueOrDefault(CapacityMetric.PerSecond) > 0).ToArray();
         if (logins.Length == 0)
         {
@@ -242,7 +255,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             CapacityBasis.Multiplied);
         var rush = assumptions.RushLoginsPerSecond(size.Players);
         var hashing = PerLogin(CapacityMetric.ServiceProcessors).Scale(rush);
-        var database = CapacityLine.At(runs, CapacityMetric.DatabaseProcessors, visits)! with { Basis = service.Basis } + PerLogin(CapacityMetric.DatabaseProcessors).Scale(rush);
+        var database = Visits(CapacityMetric.DatabaseProcessors)! with { Basis = service.Basis } + PerLogin(CapacityMetric.DatabaseProcessors).Scale(rush);
         var redis = CapacityLine.At(runs, CapacityMetric.RedisProcessors, visits)! with { Basis = service.Basis } + PerLogin(CapacityMetric.RedisProcessors).Scale(rush);
         var megabytes = runs.Max(run => run.Values[CapacityMetric.ServiceMegabytes] / run.Instances);
         needs.Add(CreateService("DirectoryService", service + hashing, megabytes,
@@ -257,7 +270,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             rooms.Add(PlayerRoom("Visits of players in DirectoryService", visits, limit));
         }
 
-        amounts.Add(new("Directory database log written", (CapacityLine.At(runs, CapacityMetric.WalBytes, visits)! + PerLogin(CapacityMetric.WalBytes).Scale(rush)).Scale(1 / Megabits), "MB/s"));
+        amounts.Add(new("Directory database log written", (Visits(CapacityMetric.WalBytes)! + PerLogin(CapacityMetric.WalBytes).Scale(rush)).Scale(1 / Megabits), "MB/s"));
         var rows = costs.Concat(all).Where(run => run.Values.ContainsKey(CapacityMetric.SessionRowBytes) && run.Values.ContainsKey(CapacityMetric.PlayRowBytes)).ToArray();
         if (rows.Length > 0)
         {
@@ -307,7 +320,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         needs.Add(CreateDatabase("Social database", 1, database));
         rooms.Add(DatabaseRoom("Social database", database));
         amounts.Add(new("Social database log written", CapacityLine.At(several, CapacityMetric.WalBytes, size.Players)!.Scale(1 / Megabits), "MB/s"));
-        if (Limit([CapacityPart.Social]) is { } limit)
+        if (Limit([CapacityPart.Social], instances: 2) is { } limit)
         {
             rooms.Add(PlayerRoom("Players in SocialService", size.Players, limit));
         }
@@ -350,10 +363,15 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var processors = sockets + rate.Times(1).Scale(perRequest);
         var megabytes = At(CapacityPart.ProxySocial, CapacityMetric.ServiceMegabytes, size.Players)!;
         // The container sends every byte twice: to the player and to the service.
-        var megabits = At(CapacityPart.ProxySocial, CapacityMetric.BytesSent, size.Players)!.Scale(8 / Megabits);
+        var social = At(CapacityPart.ProxySocial, CapacityMetric.BytesSent, size.Players)!.Scale(8 / Megabits);
+        // The Shard list grows with the Shards. It is most of these bytes, so all of them grow here.
+        var bytes = busiest.Values[CapacityMetric.BytesSent] / busiest.Values[CapacityMetric.Requests] * 8 / Megabits;
+        var longer = Math.Max(1, size.Groups / (double)Math.Max(1, busiest.Groups));
+        var web = new CapacityEstimate(rate.Low * bytes, rate.High * bytes * longer, longer > 1 ? CapacityBasis.Extrapolated : CapacityBasis.Multiplied);
         needs.Add(CreateService("Proxy (Caddy)", processors with { Basis = CapacityBasis.Extrapolated },
-            megabytes.High / Processes(processors), "Every connection to a service with TLS", megabits.High));
-        amounts.Add(new("Social traffic through the proxy", megabits, "Mbit/s, both sides"));
+            megabytes.High / Processes(processors), "Every connection to a service with TLS", social.High + web.High));
+        amounts.Add(new("Social traffic through the proxy", social, "Mbit/s, both sides"));
+        amounts.Add(new("Shard and character lists through the proxy", web, "Mbit/s, both sides"));
     }
 
     // Widened by the worst miss of a prediction, unless a run had just this size.
@@ -434,9 +452,10 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
     }
 
     // The largest size of a part that held, and the smallest one above it that did not.
-    private (int Held, bool Found, string Why)? Limit(string[] parts, int? groups = null)
+    private (int Held, bool Found, string Why)? Limit(string[] parts, int? groups = null, int? instances = null)
     {
-        var runs = all.Where(run => parts.Contains(run.Part) && run.Verdict != CapacityVerdict.Invalid).ToArray();
+        var runs = all.Where(run => parts.Contains(run.Part) && run.Verdict != CapacityVerdict.Invalid
+            && (instances is null || run.Instances == instances)).ToArray();
         if (groups is { } count)
         {
             runs = [.. runs.Where(run => run.Groups == NearestGroups(runs, count))];

@@ -21,6 +21,11 @@ internal static partial class CapacityCollector
                 continue;
             }
 
+            if (part == CapacityPart.DirectoryVisits && result.GetProperty("historyRows").GetInt32() > 0)
+            {
+                part = CapacityPart.DirectoryWithHistory;
+            }
+
             var (from, to) = (phase.GetProperty("startedAt").GetDateTime(), phase.GetProperty("endedAt").GetDateTime());
             var multiple = phase.GetProperty("multiple").GetDouble();
             try

@@ -115,7 +115,7 @@ internal static class CapacityPage
         yield return $"Every player has {given.FriendsPerPlayer} friends. A computer has {Amount(given.ComputerProcessors)} processors, {Amount(given.ComputerMemoryGigabytes)} GB and {Amount(given.ComputerGigabits)} Gbit/s.";
         foreach (var correction in corrections)
         {
-            yield return $"{correction.Name}: times {Amount(correction.RealGame)} for what only the real game does and {Amount(correction.Deletes)} for deleting old history.";
+            yield return $"{correction.Name}: {Amount(correction.RealGame)} more for each Shard for what only the real game does, and times {Amount(correction.Deletes)} for deleting old history.";
         }
     }
 
@@ -151,7 +151,7 @@ internal static class CapacityPage
         answer.Rooms.FirstOrDefault(room => room.LimitFound) is { } room ? $"{room.Name} ({Amount(room.Times)} times what is needed)" : "unknown";
 
     private static string Computers(CapacityAnswer answer) =>
-        Count(answer.Needs.Sum(need => need.Computers ?? 0)) + (answer.Needs.Any(need => need.Computers is null) ? " and a database that does not fit" : string.Empty);
+        Count(answer.Needs.Sum(need => need.Computers ?? 0)) + (answer.Needs.Any(need => need.Computers is null) ? " and what does not fit on one" : string.Empty);
 
     private static string Name(CapacityBasis basis) => basis switch
     {

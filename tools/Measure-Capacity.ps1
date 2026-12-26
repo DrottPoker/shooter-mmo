@@ -58,9 +58,14 @@ if ($Plan) {
     exit 0
 }
 
-# The results are filed under the commit, so it must hold the servers that run.
-if (git -C $root status --porcelain -- src content) { throw "Commit the changes below src and content first." }
+# The results are filed under the commit, so it must hold the servers that run. Every step builds them again.
 $commit = git -C $root rev-parse HEAD
+function Assert-SameServers {
+    if (git -C $root status --porcelain -- src content) { throw "Commit the changes below src and content first." }
+    git -C $root diff --quiet $commit HEAD -- src content
+    if ($LASTEXITCODE -ne 0) { throw "The servers changed since this measurement began. Start it again with -Folder." }
+}
+Assert-SameServers
 if (-not $Folder) { $Folder = Join-Path $root ("artifacts\capacity\" + (Get-Date -Format "yyyyMMdd-HHmmss")) }
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $Folder = (Resolve-Path -LiteralPath $Folder).Path
@@ -112,6 +117,7 @@ while ($queue.Count -gt 0) {
     New-Item -ItemType Directory -Force $place | Out-Null
     Get-ChildItem -LiteralPath $place -File | Remove-Item
     Wait-QuietMachine $client $PID $QuietProcessors 100 $QuietTimeoutMinutes 5
+    Assert-SameServers
     Write-Step "$($step.Id) starts."
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $monitor = Start-LoadMonitor (Join-Path $place "load.csv") $client
@@ -152,8 +158,11 @@ while ($queue.Count -gt 0) {
             elseif ($scenario.scaleFrom) { $scenario.bots }
             else { $scenario.generator.bots }
         }
-        "directory" { "directory-visits"; $step.Arguments.Players }
-        default { "social"; $step.Arguments.Players }
+        "directory" {
+            if ($step.Arguments.Proxy) { "proxy-requests" } elseif ($step.Arguments.HistoryRows) { "directory-with-history" } else { "directory-visits" }
+            $step.Arguments.Players
+        }
+        default { if ($step.Arguments.Proxy) { "proxy-social" } else { "social" }; $step.Arguments.Players }
     }
     [ordered]@{
         kind = $step.Kind; result = "$result"; quietFrom = $quietFrom.ToString("o"); quietTo = $quietTo.ToString("o"); exitCode = $script:exitCode
