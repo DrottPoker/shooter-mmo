@@ -448,8 +448,9 @@ It never reserves capacity, changes the order of admission or creates a party.
 
 ## SocialService
 
-SocialService is an ASP.NET Core process, `src/Server/SocialService`, with one
-instance. It shares the configuration and container probe in Server.Common
+SocialService is an ASP.NET Core process, `src/Server/SocialService`, that runs
+as [one or more instances](#several-instances). It shares the configuration and
+container probe in Server.Common
 and the migration runner and PostgreSQL probe in GameService.Platform.
 See [Social API](SERVICE_FEATURES.md#social-api) for the contract.
 
@@ -519,8 +520,11 @@ DirectoryService needs no address for SocialService.
 
 ### Several Instances
 
-**Decided**, not implemented yet. SocialService runs as one or more instances,
-and a player notices no difference. One instance is the default.
+**Implemented** in the service. The stacks still start one instance: starting
+several of them, the proxy's choice between them, readiness by more than the
+database, and the stop that reports `stopping` first are **decided** and not
+implemented yet. A player notices no difference between one and several
+instances. One is the default.
 
 #### How Accounts Are Divided
 
@@ -548,7 +552,8 @@ looks up what is true now. A repeated, late or reordered note is therefore
 harmless, and a note cannot reveal anything: the lookup returns an invisible
 account as offline. Notes go only to other instances, so a single one writes
 none. Each instance reads its notes about ten times per second and deletes
-exactly those that it handled.
+exactly those that it handled. A note about contacts stays visible until then,
+so the reader remembers which ones it acted on.
 
 | Kind | Written when | Goes to | The reader |
 | --- | --- | --- | --- |
@@ -590,9 +595,15 @@ statement, so a change reaches them within about a quarter of a second.
   registered in the database, loads its contacts and reads their presence, and
   only then its client gets the snapshot. A note that arrives in between starts
   the loading over.
-- One reader per instance looks up remote presence, so an older answer never
-  overwrites a newer one. A connection here counts before a remote one. When it
-  ends, the reader looks the account up again.
+- One look at the database at a time per instance reads remote presence, for
+  every account that waits, so an older answer never overwrites a newer one. An
+  account that changes during a look waits for the next one. The reader of notes
+  waits only for what was asked before it began, so a rush of new connections
+  cannot keep it from the next notes.
+- A connection here counts before a remote one. When it ends, the account is
+  looked up again.
+- A load of a player's contacts that a newer choice overtakes starts over. It
+  never shows a player who has just turned invisible.
 - The reader looks for new Contacts notes after it has read presence and before
   it shows any. Nothing that a player does after a block reaches the blocked
   friend. The friend's list loses the row within about a quarter of a second.
@@ -644,7 +655,9 @@ own, so presence cannot delay them.
 | An instance loses DirectoryService | It is not ready after 10 seconds. Locations of its players become unknown after 15, and it closes the connections after 45. Players on the other instances notice nothing else |
 | The database is gone | No social features on any instance. When it returns, each instance raises its own counter before it judges another |
 
-Any instance may continue a cleanup that another one began. The row of the dead
+Any instance may continue a cleanup that another one began. It runs apart from
+the counter, so a long one never makes a healthy instance look dead. The row of
+the dead
 instance goes last, and once a minute connections and notes of an unknown
 instance are removed the same way. `last_visible` becomes the last sign of life
 of the instance, and stays untouched for an invisible account.
@@ -716,10 +729,12 @@ Full-stack capacity testing remains planned.
 | `preferences` | Visibility, last visible time, filter revisions, private audience and next send time |
 | `conversations` | Sorted account pair, optional corresponding character ids, labels, mute for each side and latest position |
 | `private_messages` | Server and client ids, routing and author, text, send time and private and published receipt states |
+| `instances`, `connections`, `notes`, `shard_offers` | What [several instances](#how-accounts-are-divided) share while they run |
 
-The `mailboxes` view selects each owner's side of the conversation. While
-the hub holds both account locks, a single PostgreSQL statement checks
-policy, spends the send quota, advances the thread and inserts the message.
+The `mailboxes` view selects each owner's side of the conversation. One
+transaction locks both accounts, looks for the same send id, checks the
+connection and the policy, spends the send quota, advances the thread, and
+inserts the message with the note to the recipient's instance.
 A failed insert rolls back all those writes. The database orders concurrent
 sends by a sequence. Only opaque ids leave the service. History and unread
 queries filter on the retention deadline even before the cleanup pass runs.

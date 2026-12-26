@@ -149,7 +149,8 @@ players to count yet. `artifacts/social/<timestamp>-instances` holds the results
 and what else ran. A lost, doubled or unanswered message, a missing presence or
 a dropped connection fails the run.
 
-One process with 2 processors and players with 20 friends, on the computer of
+One process before it could share accounts, with 2 processors and players with 20
+friends, on the computer of
 the [measurements above](#socialservice-measurements), while other programs used
 2 to 3 of its 24 processors:
 
@@ -163,15 +164,39 @@ the [measurements above](#socialservice-measurements), while other programs used
 | Normal use: processors of PostgreSQL | 0.8 | 0.6 | 2.4 |
 | Memory of SocialService | 0.9 GB | 0.8 GB | 1.3 GB |
 
-- Presence is limited by SocialService, which works through one lock on about
-  one processor. More instances raise it.
+One and two processes that share the accounts, with 10,000 players and 2
+processors each. The first two columns have 1,000 players busy at a time and the
+last two 8,000. Other programs used 1.6 and 0.3 processors:
+
+| | One | Two | One, 8,000 busy | Two, 8,000 busy |
+| --- | ---: | ---: | ---: | ---: |
+| Connections per second | 1,088 | 1,568 | 519 | 1,593 |
+| Presence changes per second | 22,208 | 6,560 | 21,277 | 19,427 |
+| Presence, median milliseconds | 27 | 147 | 304 | 359 |
+| Messages per second | 1,511 | 1,999 | 1,166 | 2,045 |
+| Processors of PostgreSQL during `mail` | 7.8 | 11.3 | 7.8 | 11.6 |
+| Normal use: presence, median milliseconds | 0.6 | 129 | 0.9 | 112 |
+| Normal use: processors of SocialService | 0.2 | 0.3 | 0.2 | 0.3 |
+| Normal use: processors of PostgreSQL | 0.7 | 0.6 | 0.9 | 0.5 |
+
+- Two processes connect and write more than one, but not twice as much. Both
+  share one database, which already used half of the computer's processors.
+- Presence does not show the gain on one computer. A change to the other
+  instance takes about 0.13 seconds, so 1,000 busy players cannot make more than
+  about 7,000 changes per second, and two processes then use 0.7 of their 4
+  processors. With 8,000 busy players the clients, the processes and the database
+  together use every processor of the computer. Only separate computers can show
+  what two instances carry there.
+- A change that crosses instances costs more work: 83 microseconds of
+  SocialService's processors for each change with two, 50 with one.
 - Private messages are limited by the database. Two thirds of its work was
-  planning the same statements again, so SocialService prepares them. More
-  instances do not raise it.
+  planning the same statements again, so SocialService prepares them.
+- The connections of one process vary between runs, from 519 to 1,261 per second,
+  because the clients use the same processors.
 - By this measure 100,000 players need about 1.3 processors and 4 GB in
   SocialService. That is one instance without a margin, so plan for **three
   instances of 50,000**, of which one can stop. 1,000,000 players need about 20,
-  and by then the database is the limit. These are calculations and not
+  and by then the database is the limit. These are calculations from one process and not
   measurements of that many players.
 
 ## Private Message Workload
