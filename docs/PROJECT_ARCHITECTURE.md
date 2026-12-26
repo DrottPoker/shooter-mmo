@@ -325,10 +325,10 @@ namespace, in folders that mirror the protocol families:
 
 One dedicated thread, named `SimulationWorker realtime loop`, owns the realtime
 state. Each iteration polls the transport, drains completed operations within a
-budget, runs due simulation ticks, supervises a quarter of the peers, sweeps orphaned sessions,
-and hands the queued packets to the transport at once. The thread then blocks
-in a high-resolution timer wait until the next tick or the next transport poll,
-whichever comes first. Every change to these types must keep the following
+budget, runs due simulation ticks, supervises a quarter of the peers, sweeps
+orphaned sessions, and hands the queued packets to the transport at once. The
+thread then blocks in a high-resolution timer wait until the next tick or the
+next transport poll, whichever comes first. Every change to these types must keep the following
 contract:
 
 - Loop confinement. Every component except `RealtimeCompletionQueue` and
