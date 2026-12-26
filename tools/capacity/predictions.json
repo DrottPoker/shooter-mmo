@@ -174,5 +174,47 @@
     },
     "servers": "eb1ea3c78a-9907a1ae31-5532e611cb",
     "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
+  },
+  {
+    "part": "social",
+    "players": 100000,
+    "instances": 2,
+    "madeAt": "2026-12-26T19:21:03.5279148Z",
+    "from": [
+      "social-10000/normal",
+      "social-30000-again/normal",
+      "social-30000/normal",
+      "social-60000/normal",
+      "social-80000/normal"
+    ],
+    "values": {
+      "databaseProcessors": {
+        "low": 3.595,
+        "high": 3.941,
+        "basis": "Extrapolated"
+      },
+      "serviceMegabytes": {
+        "low": 4710,
+        "high": 4736,
+        "basis": "Extrapolated"
+      },
+      "serviceProcessors": {
+        "low": 2.132,
+        "high": 2.157,
+        "basis": "Extrapolated"
+      },
+      "transactions": {
+        "low": 6948,
+        "high": 7304,
+        "basis": "Extrapolated"
+      },
+      "walBytes": {
+        "low": 6139113,
+        "high": 6404326,
+        "basis": "Extrapolated"
+      }
+    },
+    "servers": "97fd7e8999-9907a1ae31-5532e611cb",
+    "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
   }
 ]

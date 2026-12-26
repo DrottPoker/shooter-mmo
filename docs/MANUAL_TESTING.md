@@ -3504,6 +3504,15 @@ Expect one table with six phases after about two minutes, as [One And Several
 SocialService Processes](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes)
 describes, and no `Mmorpg.SocialService` process or test container afterwards.
 
+To check that messages do not wait for each other, let every player do twice as much:
+
+```powershell
+./tools/Measure-SocialInstances.ps1 -Instances 2 -Players 10000 -Multiple 2 -Phases normal
+```
+
+Expect the row `normal` with True under `held` after about two minutes, so every call was
+answered and the slowest 1 percent of each kind took less than a second.
+
 ## DirectoryService Load
 
 With Docker running, the [test settings](../tests/README.md#databases-and-redis) in
