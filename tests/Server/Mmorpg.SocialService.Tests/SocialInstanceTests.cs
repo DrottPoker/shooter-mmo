@@ -371,6 +371,24 @@ public sealed class SocialInstanceTests
         Assert.Equal(0L, await game.CountAsync("shard_offers where open"));
     }
 
+    // With many accounts to look up, the sender may still wait for its turn when the invitation is read.
+    [PostgresIntegrationFact]
+    public async Task AnInvitationBringsThePlaceOfItsSender()
+    {
+        await using var game = await Game.StartAsync(2);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee", "South"));
+        var friendship = await game.BefriendAsync(ash, bee);
+        var a = await game.ConnectAsync(ash, 0);
+        var b = await game.ConnectAsync(bee, 1);
+        await game.SettleAsync();
+        game.Move(a, "East");
+        await a.DoAsync(new("inviteShard", Id: friendship));
+        await game.ExecuteAsync("update notes set accounts = '{}'");
+        await game.Hubs[1].ReadAsync(default);
+        game.Hubs[1].Due(Environment.TickCount64, 0);
+        Assert.Equal("East", Assert.Single(b.Peer.Offers).Value.Shard);
+    }
+
     // The answer of a load that began before the choice must not bring the player back.
     [PostgresIntegrationFact]
     public async Task ALoadOnItsWayNeverShowsAPlayerWhoTurnedInvisible()
@@ -596,7 +614,7 @@ public sealed class SocialInstanceTests
             foreach (var hub in game.Hubs)
             {
                 await hub.KeepAliveAsync(default);
-                hub.Learn(new([], ["north", "south"]), [], Environment.TickCount64);
+                hub.Learn(new([], ["north", "south", "east"]), [], Environment.TickCount64);
             }
 
             return game;

@@ -243,8 +243,9 @@ internal sealed partial class SocialStore
         return ((await rows.ReadAsync<Neighbor>()).ToArray(), (await rows.ReadAsync<Note>()).ToArray());
     }
 
-    // What is true now about the accounts, then the offers, and last which accounts changed their
-    // contacts meanwhile: a block that came before the first read is always in the last one.
+    // What is true now about the accounts and the two friends of each offer, then the offers, and last
+    // which accounts changed their contacts meanwhile: a block that came before the first read is always
+    // in the last one.
     public async Task<(Remote[] Accounts, StoredOffer[] Offers, Note[] Contacts)> LookUpAsync(
         Guid[] accounts, Guid[] offers, CancellationToken ct)
     {
@@ -254,7 +255,7 @@ internal sealed partial class SocialStore
                    coalesce(c.instance, @nobody) as instance, coalesce(c.session, @nobody) as session, coalesce(c.version, 0::smallint) as version, coalesce(c.away, false) as away,
                    coalesce(c.known, false) as known, coalesce(p.visibility, 'visible') as visibility,
                    c.character, c.shard, c.shard_id as "ShardId", p.last_visible as "LastVisible", c.id as current
-            from unnest(@accounts) as a(id)
+            from (select unnest(@accounts) union select unnest(array[source, target]) from shard_offers where id = any(@offers)) as a(id)
             left join preferences p on p.account_id = a.id
             left join (connections c join instances i on i.id = c.instance and not i.dead) on c.account_id = a.id;
             {OfferColumns} where id = any(@offers) and open and created > now() - interval '1 minute';

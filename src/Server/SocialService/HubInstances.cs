@@ -175,7 +175,13 @@ internal sealed partial class SocialHub
         }
 
         // Only what waits now: connections that load ask for more all the time.
-        await LookAsync(accounts, offers);
+        // One batch each time, since after an outage that is everybody.
+        await LookAsync([], offers);
+        foreach (var batch in accounts.Chunk(Batch))
+        {
+            await LookAsync(batch, []);
+        }
+
         lock (sync)
         {
             registry.SetCut(false);
@@ -328,6 +334,9 @@ internal sealed partial class SocialHub
                             TakeContacts(note);
                         }
 
+                        // A note that was deleted while this look read it is not remembered.
+                        taken.IntersectWith(contacts.Select(note => note.Id).Concat(handled));
+
                         foreach (var state in states)
                         {
                             See(state, look);
@@ -356,6 +365,7 @@ internal sealed partial class SocialHub
             }
         }
     }
+
     private void See(Remote state, long look)
     {
         if (registry.Peers.TryGetValue(state.Account, out var peer))
@@ -474,6 +484,7 @@ internal sealed partial class SocialHub
         lastOrphans = now;
         return removed;
     }
+
     private void CloseAll()
     {
         lock (sync)

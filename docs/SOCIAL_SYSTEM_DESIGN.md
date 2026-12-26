@@ -593,8 +593,8 @@ statement, so a change reaches them within about a quarter of a second.
 
 - A new connection is known in memory first and sends nothing. Then it is
   registered in the database, loads its contacts and reads their presence, and
-  only then its client gets the snapshot. A note that arrives in between starts
-  the loading over.
+  only then its client gets the snapshot. A Contacts note that arrives in
+  between starts the loading over.
 - One look at the database at a time per instance reads remote presence, for
   every account that waits, so an older answer never overwrites a newer one. An
   account that changes during a look waits for the next one. The reader of notes
@@ -657,10 +657,9 @@ own, so presence cannot delay them.
 
 Any instance may continue a cleanup that another one began. It runs apart from
 the counter, so a long one never makes a healthy instance look dead. The row of
-the dead
-instance goes last, and once a minute connections and notes of an unknown
-instance are removed the same way. `last_visible` becomes the last sign of life
-of the instance, and stays untouched for an invisible account.
+the dead instance goes last, and once a minute connections and notes of an
+unknown instance are removed the same way. `last_visible` becomes the last sign
+of life of the instance, and stays untouched for an invisible account.
 
 A message is confirmed to the sender only after it is stored together with its
 note. None of these failures loses or doubles one.

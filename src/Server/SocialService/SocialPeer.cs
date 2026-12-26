@@ -50,6 +50,7 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
     // How many looks at the database had begun when this became the account's connection here. One of
     // them may still answer with what was true before.
     public long Since { get; set; }
+
     public Profile Profile { get; set; } = profile;
 
     // The friends that the registry follows for this peer.

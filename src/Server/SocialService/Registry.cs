@@ -12,6 +12,7 @@ internal sealed class Registry
     {
         public Remote? State { get; set; }
         public bool Read { get; set; }
+
         // With the friendship that each of them has with the account.
         public List<(SocialPeer Peer, Guid Friendship)> Watchers { get; } = [];
     }
@@ -95,6 +96,7 @@ internal sealed class Registry
             }
         }
     }
+
     // Takes what the database said about an account.
     public void Learn(Remote state, Guid self)
     {
