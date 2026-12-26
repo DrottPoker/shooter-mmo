@@ -241,6 +241,26 @@ public sealed class SimulationWorkerConfigurationValidationTests
         Assert.True(options.GlobalBankAndRecoveryAccess);
     }
 
+    // A snapshot record names a position within 256 m of the recipient, so no view may reach further.
+    [Theory]
+    [InlineData("240", false)]
+    [InlineData("241", true)]
+    public void SimulationWorkerRejectsAnInterestBeyondTheReachOfASnapshotRecord(string exitRadius, bool rejected)
+    {
+        var settings = WorkerSettings();
+        settings["SimulationWorker:InterestManagement:ExitRadius"] = exitRadius;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        if (!rejected)
+        {
+            Assert.Equal(240f, SimulationWorkerConfig.FromConfiguration(configuration).InterestManagement.ExitRadius);
+            return;
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => SimulationWorkerConfig.FromConfiguration(configuration));
+        Assert.Contains("SimulationWorker:InterestManagement:ExitRadius must be at most 240 m", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void SimulationWorkerRejectsUnsafeResilienceLimits()
     {

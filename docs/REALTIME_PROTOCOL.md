@@ -233,7 +233,7 @@ Encoding validates the value, computes the exact packet size with generated
 `PacketWriter` in `RealtimeProtocol.cs`. Decoding reads through `PacketReader`, a
 view over the packet bytes, so it allocates only the decoded values. Both use
 `BinaryPrimitives` for explicit little-endian access, so the bytes do not depend
-on the platform. A struct or message with `encodeInto` is also encoded into a
+on the platform. A message with `encodeInto` is also encoded into a
 caller's buffer without allocating, as
 [Encoding Into A Buffer](#encoding-into-a-buffer) describes.
 
@@ -244,7 +244,7 @@ schema cannot say:
 | --- | --- |
 | `Session` | None |
 | `Movement` | `Movement/RealtimeProtocol.Movement.cs`: cross-field rules |
-| `Replication` | `Replication/RealtimeProtocol.Replication.cs`: the player archetype ids and the precision of the remote entity record |
+| `Replication` | `Replication/RealtimeProtocol.Replication.cs`: the player archetype ids and the precision of the remote entity record. `Replication/RealtimeSnapshotRecords.cs`: the codec and the rules of the records in `SimulationSnapshot` |
 | `Items` | `Items/RealtimeProtocol.Items.cs`: cross-field rules |
 | `Corpses` | `Corpses/RealtimeProtocol.Corpses.cs`: cross-field rules, the shorter `RealtimeCorpseSlot` constructors, and the corpse view closure codes |
 | `WorldActors` | `WorldActors/RealtimeProtocol.WorldActors.cs`: cross-field rules |
@@ -364,33 +364,37 @@ message with arrays, become public `RealtimeProtocol` constants such as
 `OwnerSimulationSnapshotPacketSize`, so code that budgets packets never repeats
 a size by hand.
 
+### Hand-Written Array Codecs
+
+An array of structs whose layout the field types cannot express sets
+`"codec": { "minimumSize": 9, "maximumSize": 1000 }`, the bounds of its bytes
+with its count. The generator then calls three hand-written methods in the
+family folder: `Write<Message><Field>`, `SizeOf<Message><Field>`, and
+`TryRead<Message><Field>`, which gets every field before the array. The array
+must be the last field of a message without variants, after fields that are
+numbers, enums, or bit fields, and a codec never stands in a struct. The
+elements keep their generated class and validation; the reader and the writer
+of a struct that only such arrays use are not generated. Only
+`SimulationSnapshot` uses it, for its [records](#remote-entity-record).
+
 ### Encoding Into A Buffer
 
-`"encodeInto": true` adds an encoder that writes into a caller's `Span<byte>`
+`"encodeInto": true` on a message adds an encoder that writes into a caller's `Span<byte>`
 instead of allocating a packet, for a path that sends many packets per tick:
 
-- On a struct of fixed size without `rules`, whose fields are numbers, enums,
-  or bit fields, `Encode<Struct>(destination, members)` validates the members as
-  the struct's own validation does and writes the struct's bytes.
-- On a message without `rules` or variants whose last field is an array of
-  such a struct, after fields of the same kinds, and without `distinct` rules,
-  `Encode<Message>Header(destination, fields, count)` validates the fields and
-  the count, writes the frame header, the fields, and the count, and returns
-  how many bytes it wrote. The caller appends exactly count structs, each
-  written by the struct's encoder.
-- On a message without `rules` or variants whose fields are numbers, enums,
-  bit fields, or structs of them, `Encode<Message>(destination, members)` takes
-  every member, a struct field's members named after the field, such as
-  `stateIsGrounded`, validates them as the message's validation does, writes
-  the whole frame, and returns how many bytes it wrote. A struct field with
-  `rules` needs a hand-written `Satisfies<Struct>Rules(members)` beside the
-  struct's own rule, which the encoder calls.
+`Encode<Message>(destination, members)` takes every member, a struct field's
+members named after the field, such as `stateIsGrounded`, validates them as the
+message's validation does, writes the whole frame, and returns how many bytes it
+wrote. The message has no `rules` and no variants, and its fields are numbers,
+enums, bit fields, or structs of them. A struct field with `rules` needs a
+hand-written `Satisfies<Struct>Rules(members)` beside the struct's own rule,
+which the encoder calls.
 
-They throw `ArgumentException` for an invalid value or a destination that is
+It throws `ArgumentException` for an invalid value or a destination that is
 too short. The option shapes only the C# API, so the wire contract and its
-fingerprint stay the same. `SimulationSnapshot` and its `EntitySnapshot` use it,
-and so does `OwnerSimulationSnapshot`, so the worker builds every snapshot
-packet without allocating.
+fingerprint stay the same. `OwnerSimulationSnapshot` uses it. The records of a
+`SimulationSnapshot` have their own functions for the same purpose, so the worker
+builds every snapshot packet without allocating.
 
 ## Variants And Conditional Fields
 
@@ -719,25 +723,42 @@ channel in bursts that a budget per connection bounds, so a crowd that enters a
 view can never fill the reliable queue that disconnects a peer, as
 [Interest Management](SERVICE_FEATURES.md#interest-management) describes. A
 remote simulation snapshot chunk carries the snapshot sequence, server tick,
-chunk index and count, and up to `MaximumSnapshotEntitiesPerChunk` (71) `EntitySnapshot`
-records, as many as fit the 1,023-byte unreliable packet: the 20 bytes of the
-frame header and chunk fields, and 14 bytes per record.
+chunk index and count, the origin of its positions, and up to
+`MaximumSnapshotEntitiesPerChunk` (124) `EntitySnapshot` records, as many as fit
+the 1,023-byte unreliable packet: the 24 bytes of the frame header and chunk
+fields, and 8 to 12 bytes per record.
 
 ### Remote Entity Record
 
 An `EntitySnapshot` carries only what a client shows of another entity,
-quantized, in 14 bytes:
+quantized. `Replication/RealtimeSnapshotRecords.cs` writes the records of a
+chunk by hand, ascending by entity id, each as one little-endian `u64`:
 
-| Bytes | Field | Encoding |
+| Bits | Field | Encoding |
 | ---: | --- | --- |
-| 4 | `EntityId` | `u32`, at least 1; every other message carries the same id in a `u64` |
-| 3 | `QuantizedX` | `i24` in steps of 1/128 m |
-| 2 | `QuantizedY` | `i16` in steps of 1/64 m |
-| 3 | `QuantizedZ` | `i24` in steps of 1/128 m |
-| 2 | `Pose` | `bits16`: `YawStep` in the low 10 bits, in steps of 360/1024 degrees, then `IsGrounded`; the other 5 bits must be 0 |
+| 0 to 15 | `QuantizedX` | The low 16 bits of its step of 1/128 m |
+| 16 to 31 | `QuantizedY` | `i16` in steps of 1/64 m |
+| 32 to 47 | `QuantizedZ` | The low 16 bits of its step of 1/128 m |
+| 48 to 57 | `YawStep` | Steps of 360/1024 degrees |
+| 58 | `IsGrounded` | |
+| 59 to 63 | `EntityId` | How many ids lie between this one and the one before it in the chunk, which is 0 for the first. 28 to 31 mean at least 28: 1 to 4 bytes after the `u64` hold the rest, little-endian, in as few bytes as hold it |
 
-The precision is in the hand-written
-`Replication/RealtimeProtocol.Replication.cs`. The worker rounds every value to
+The chunk's `OriginX` and `OriginZ`, `i16` in steps of 2 m, complete x and z: a
+position is the step with those low 16 bits that lies from 32,768 steps below
+the origin to 32,767 above it, so a record reaches 256 m from the origin. The
+worker takes the origin nearest to the recipient's own entity. `ExitRadius`,
+within which an entity stays in view, may be at most 240 m for that reason. An
+entity beyond the window, because it or the recipient was just moved, stays due
+until the next interest refresh takes it out of the view.
+
+Nothing in a chunk refers to another packet. A chunk that is lost, late, or
+reordered harms no other, a client needs no state to decode one, and the worker
+keeps none about what a client received. That is why the record is relative to
+an origin in its own chunk and not to an earlier record of the entity: deltas
+need acknowledged baselines per recipient, and every recipient would get
+records of its own to compute instead of the same 59 bits.
+
+The precision is in `Replication/RealtimeProtocol.Replication.cs`. The worker rounds every value to
 the nearest step and clamps it to the range: x and z reach from -65,536 m to
 65,535.99 m in steps of 7.8 mm, y from -512 m to 511.98 m in steps of 15.6 mm,
 and the yaw any facing in steps of 0.35 degrees. A client multiplies back with
@@ -1466,7 +1487,7 @@ describes.
 
 ## Versioning
 
-The current worker speaks 63 and can also serve a client speaking 62. This
+The current worker speaks 64 and can also serve a client speaking 63. This
 is the only exception to exact protocol matching. The worker advertises
 `compatibleProtocolVersion` on registration and renewal. Both its advertisement
 and the explicit pair in `RealtimeCompatibility` must agree. Absence of the
@@ -1477,10 +1498,12 @@ GameService returns the client's selected wire version in the endpoint and
 persists it with the ticket. The proof covers this same version. The first
 join fixes the version for that peer. The transport adapts the header before
 strict decoding and emits replies, including disconnect data, in the peer's
-version. Version 62 has identical requests and omits only the last
-`FallsForward` byte of `CombatantState` and `OwnerCombatState`. Its players
-see the original death pose. The worker copies shared packets before adapting
-them. The regular codecs still reject foreign versions.
+version. Version 63 differs only in `SimulationSnapshot`: its header has no
+origin, and a record is 14 bytes, the `u32` id, x as `i24`, y as `i16`, z as
+`i24`, and the pose in a `u16`, with the same precision. The worker rewrites a
+chunk for such a client as one or two packets of at most 71 records, so its
+players see the same movement at the old traffic. The worker copies shared
+packets before adapting them. The regular codecs still reject foreign versions.
 
 A client must also implement the HTTP content check. Historical binaries
 without `contentRevision` still need the one-time client update. There is no
@@ -1528,8 +1551,8 @@ C# API are left out, so a rename needs no new version. Generation fails when
 the contract of a locked version changes, records a new entry when
 `protocol.version` grows, and refuses a version below the newest locked one, so
 a version number is never reused. The fingerprint cannot see inside a
-hand-written `SatisfiesRules` overload or the precision of the remote entity
-record: a change there that alters what a peer accepts or what a value means
+hand-written `SatisfiesRules` overload, a hand-written array codec beyond its
+size bounds, or the precision of the remote entity record: a change there that alters what a peer accepts or what a value means
 needs a version bump by hand.
 
 Content that travels as free text, such as player archetypes, corpse
