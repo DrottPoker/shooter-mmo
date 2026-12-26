@@ -1,7 +1,8 @@
 # Checks the deploy files of the production-like stack without starting it: deploy/Dockerfile,
 # .dockerignore, deploy/docker-compose.production-like.yml with its overlays, the routes of the proxy, and
 # the generator of its secrets. The stack is rendered with one and with two Shard Groups and
-# SocialService instances, and every rule holds for all of them. Needs Docker Compose to render the Compose file; nothing is built,
+# SocialService instances, and every rule holds for all of them. Needs Docker Compose to render the
+# Compose file; nothing is built,
 # started, or left behind. CI and tools/Test-Changes.ps1 run it. docs/DEPLOYMENT.md describes the
 # rules.
 #

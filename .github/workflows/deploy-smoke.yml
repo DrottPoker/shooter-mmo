@@ -4,8 +4,9 @@ name: Deploy smoke test
 # production-like stack of deploy/docker-compose.production-like.yml on the runner, plays through
 # it as a player does over its TLS proxy, stops it in order, and checks the stop. One job runs it
 # with one Shard Group and one with two, between which characters move, and with two
-# SocialService instances. It is the check that the deploy shape works as a whole, which the pull request job only builds. A failed run
-# keeps the logs of every service for two weeks. docs/DEPLOYMENT.md describes the stack.
+# SocialService instances. It is the check that the deploy shape works as a whole, which the pull
+# request job only builds. A failed run keeps the logs of every service for two weeks.
+# docs/DEPLOYMENT.md describes the stack.
 on:
   schedule:
     - cron: "23 4 * * 1"

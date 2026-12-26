@@ -2073,7 +2073,8 @@ as
 [Container Health Checks](SERVICE_FEATURES.md#container-health-checks) describes.
 
 SocialService is ready when its own database answers and it has heard from
-DirectoryService recently. Only Development exposes a separate check of the DirectoryService connection. See the
+DirectoryService recently. Only Development exposes a separate check of the
+DirectoryService connection. See the
 [health routes](SERVICE_FEATURES.md#social-api).
 
 See [Deployment](DEPLOYMENT.md) for network exposure, TLS, updates and
