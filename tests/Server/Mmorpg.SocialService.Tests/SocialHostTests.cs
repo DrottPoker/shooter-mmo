@@ -99,6 +99,30 @@ public sealed class SocialHostTests
         Assert.Contains("Nothing was changed", refused.Message);
     }
 
+    [PostgresIntegrationFact]
+    public async Task AStartWaitsForABusyDatabaseAndNotForAWrongPassword()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(PostgresTestTemplate.Empty);
+        var settings = new NpgsqlConnectionStringBuilder(lease.ConnectionString) { Pooling = false, Timeout = 2 };
+        using var line = new TestLine(settings.Host!, settings.Port);
+        (settings.Host, settings.Port) = ("127.0.0.1", line.Port);
+        await using var db = NpgsqlDataSource.Create(settings.ConnectionString);
+        line.Cut(true);
+        var waiting = SocialHost.WaitForDatabaseAsync(db, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.False(waiting.IsCompleted);
+        line.Cut(false);
+        await waiting;
+
+        line.Cut(true);
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => SocialHost.WaitForDatabaseAsync(db, TimeSpan.Zero, default));
+        line.Cut(false);
+
+        settings.Password = "wrong";
+        await using var refused = NpgsqlDataSource.Create(settings.ConnectionString);
+        await Assert.ThrowsAsync<PostgresException>(() => SocialHost.WaitForDatabaseAsync(refused, TimeSpan.FromMinutes(5), default));
+    }
+
     private static Host Build(string connection, TimeSpan drain)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(null);

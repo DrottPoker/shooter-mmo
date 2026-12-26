@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Dapper;
 using Mmorpg.GameService.Platform;
 using Mmorpg.GameService.Platform.Health;
@@ -14,6 +15,23 @@ internal static class SocialHost
     {
         services.AddHostedService<SocialDeparture>();
         return services.AddOrderlyStop();
+    }
+
+    // A database that is busy or still starts is worth waiting for, and a wrong password is not.
+    public static async Task WaitForDatabaseAsync(NpgsqlDataSource db, TimeSpan patience, CancellationToken ct)
+    {
+        for (var waited = Stopwatch.StartNew(); ; await Task.Delay(250, ct))
+        {
+            try
+            {
+                await using var connection = await db.OpenConnectionAsync(ct);
+                return;
+            }
+            catch (NpgsqlException busy) when (busy.IsTransient && waited.Elapsed < patience)
+            {
+                // Again until the time is up.
+            }
+        }
     }
 
     // A build from before several instances knows nothing of the shared tables. It would serve an account

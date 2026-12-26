@@ -94,8 +94,9 @@ builder.Services.AddSocialStop();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 await using var app = builder.Build();
 var runner = app.Services.GetRequiredService<DatabaseMigrationRunner>();
-await SocialHost.EnsureNoOlderBuildAsync(
-    app.Services.GetRequiredService<NpgsqlDataSource>(), identity.ProcessName, app.Lifetime.ApplicationStopping);
+var database = app.Services.GetRequiredService<NpgsqlDataSource>();
+await SocialHost.WaitForDatabaseAsync(database, TimeSpan.FromSeconds(20), app.Lifetime.ApplicationStopping);
+await SocialHost.EnsureNoOlderBuildAsync(database, identity.ProcessName, app.Lifetime.ApplicationStopping);
 await app.Services.GetRequiredService<ServicePeers>().EnsureMayRunBesideAsync(
     _ => Task.FromResult<IReadOnlyList<string>>([]), app.Lifetime.ApplicationStopping);
 await runner.ApplyUnlessAheadAsync(SocialSchema.All, app.Lifetime.ApplicationStopping);

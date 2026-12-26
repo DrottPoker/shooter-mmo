@@ -2247,8 +2247,9 @@ refuses to start while the unused key
 heard from DirectoryService for 10 seconds, and `stopping` from the stop signal
 on. It then serves for the same [drain](#orderly-shutdown) as the other services,
 refuses new connections and closes the open ones over up to 5 seconds, so that
-the clients spread over the other instances. It applies its migrations on
-startup, and changes nothing while a release from before [several
+the clients spread over the other instances. At startup it waits up to 20
+seconds for a database that is busy or still starts, and then applies its
+migrations. It changes nothing while a release from before [several
 instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) still uses the database.
 In Development only, `GET /health/game` tests an authenticated session
 lookup with an empty GUID. It returns 200 on success or 503 if the call
