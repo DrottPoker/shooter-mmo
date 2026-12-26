@@ -109,6 +109,12 @@ function Test-LocalReady($Service) {
     Test-HttpReady "$($Service.Url)/health/ready"
 }
 
+# A SocialService that runs, and that DirectoryService does not answer.
+function Test-LocalDirectoryRefused($Service) {
+    $Service.Project -eq "SocialService" -and (Test-HttpReady "$($Service.Url)/health/live") -and
+        -not (Test-HttpReady "$($Service.Url)/health/game")
+}
+
 # A running SocialService is ready again a moment after the DirectoryService that this start brought back.
 function Test-LocalReadySoon($Service) {
     $deadline = (Get-Date).AddSeconds($(if ($Service.Project -eq "SocialService") { 15 } else { 0 }))
@@ -261,12 +267,14 @@ function Start-LocalService($Service) {
         try {
             @{ Id = $process.Id; Start = $process.StartTime.ToFileTimeUtc(); Revision = $revision; GameServices = $gameUrls.Count; ShardGroups = $ShardGroups } |
                 ConvertTo-Json | Set-Content -LiteralPath $Service.Record
+            if ($Service.Project -eq "SocialService") {
+                # It is not ready without DirectoryService, so ask first what tells the two apart.
+                Wait-Until { Test-HttpReady "$($Service.Url)/health/live" } "$name start" $process $null 150 $run
+                Wait-Until { Test-HttpReady "$($Service.Url)/health/game" } "$name authentication with DirectoryService" $process $null 10 $run
+            }
             Wait-Until {
                 (Get-LocalListener $Service).OwningProcess -eq $process.Id -and (Test-LocalReady $Service)
             } "$name readiness" $process $null 150 $run
-            if ($Service.Project -eq "SocialService") {
-                Wait-Until { Test-HttpReady "$($Service.Url)/health/game" } "$name authentication with DirectoryService" $process $null 10 $run
-            }
         }
         catch {
             Stop-StackProcess $process $name
@@ -277,6 +285,9 @@ function Start-LocalService($Service) {
         }
     }
     elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReadySoon $Service)) {
+        if (Test-LocalDirectoryRefused $Service) {
+            throw "The running $name cannot authenticate with DirectoryService. Check the shared key and $run."
+        }
         throw "$name is running but not ready. See $run."
     }
     elseif ($name -eq "DirectoryService" -and $ShardGroups -gt 1 -and
@@ -286,9 +297,6 @@ function Start-LocalService($Service) {
     elseif (-not $Service.Group -and $name -ne "GameService-2" -and $Service.Project -ne "SocialService" -and $gameUrls.Count -gt 1 -and
         (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).GameServices -ne $gameUrls.Count) {
         throw "$name was started for one GameService. Stop the stack, then start it with -GameServices 2."
-    }
-    elseif ($Service.Project -eq "SocialService" -and -not (Test-HttpReady "$($Service.Url)/health/game")) {
-        throw "The running $name cannot authenticate with DirectoryService. Check the shared key and $run."
     }
     Write-Step "$name ready on $($Service.Port) (PID $($process.Id))."
 }
@@ -345,10 +353,8 @@ try {
         }
         if (-not $listener) { Write-Step "$name offline." }
         elseif ($listener.OwningProcess -ne $process.Id) { Write-Step "$name port in use by unmanaged PID $($listener.OwningProcess)." }
+        elseif (Test-LocalDirectoryRefused $service) { Write-Step "$name cannot authenticate with DirectoryService." }
         elseif (-not (Test-LocalReady $service)) { Write-Step "$name not ready." }
-        elseif ($service.Project -eq "SocialService" -and -not (Test-HttpReady "$($service.Url)/health/game")) {
-            Write-Step "$name cannot authenticate with DirectoryService."
-        }
         else {
             $record = Get-Content -Raw -LiteralPath $service.Record | ConvertFrom-Json
             $version = Get-LocalReleaseVersion $service $process $record

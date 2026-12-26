@@ -49,9 +49,9 @@ public sealed class SocialPlayer(
                 await StayAsync(cancellationToken);
             }
             catch (Exception end) when (!cancellationToken.IsCancellationRequested
-                && end is WebSocketException or HttpRequestException or SmokeException or OperationCanceledException or IOException or JsonException)
+                && end is WebSocketException or HttpRequestException or SmokeException or OperationCanceledException or IOException or JsonException or ObjectDisposedException)
             {
-                // Its instance stopped, or none answers yet.
+                // Its instance stopped, it was told to reconnect, or none answers yet.
             }
 
             if (current is not null)
@@ -67,6 +67,12 @@ public sealed class SocialPlayer(
 
             await Task.Delay(Retry, cancellationToken);
         }
+    }
+
+    // Breaks the connection, and the next one may reach another instance.
+    public void Reconnect()
+    {
+        current?.Abort();
     }
 
     public Task RequestAsync(SocialPlayer friend, CancellationToken cancellationToken)

@@ -946,6 +946,8 @@ runs here too.
    docker @compose stop simulation-worker social-service game-service game-service-2 directory-service directory-service-2
    # With two groups, before that:
    docker @compose stop simulation-worker-group-2 game-service-group-2
+   # With two SocialService instances:
+   docker @compose stop social-service-2
    ```
 
 2. Clear the cached logins in Redis, as above.
@@ -965,6 +967,8 @@ runs here too.
    docker @compose start directory-service directory-service-2 game-service game-service-2 social-service simulation-worker
    # With two groups:
    docker @compose start game-service-group-2 simulation-worker-group-2
+   # With two SocialService instances:
+   docker @compose start social-service-2
    ```
 
 6. Run `opening-check`, as above, until it exits with 0.

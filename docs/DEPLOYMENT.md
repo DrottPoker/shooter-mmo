@@ -191,8 +191,10 @@ The file adds the service with the settings of the first one and names both to t
 `SOCIAL_SERVICES`. Both use the database `shooter_social`, and need no address of each other.
 
 `-SocialServices 1` goes back to one. It stops the second instance in order, so its players
-reconnect to the first, and nothing is lost. Either way only the proxy is recreated, which breaks
-its open connections for a few seconds. The players in the World notice nothing.
+reconnect to the first, and nothing is lost. With `-NoBuild` only the proxy is recreated, which
+breaks its open connections for a few seconds, and the players in the World notice nothing. Without
+it the script also builds the images, and a service whose image or settings changed is recreated
+too.
 
 ### The Secrets
 
@@ -1032,7 +1034,7 @@ Back up every database on one schedule and before every update, directly after e
 | `shooter_directory` | Accounts, logins, who owns which character and where it lives, the plays | `directory-service`, `directory-service-2` |
 | `shooter_mmo` | The Shard Group `group-1`: characters, items, quests, corpses, places | `simulation-worker`, `game-service`, `game-service-2` |
 | `shooter_group_2`, with [two Shard Groups](#two-shard-groups) | The same of `group-2` | `simulation-worker-group-2`, `game-service-group-2` |
-| `shooter_social` | Contacts, blocks, preferences, private messages | `social-service` |
+| `shooter_social` | Contacts, blocks, preferences, private messages | `social-service`, and `social-service-2` with [two instances](#two-socialservice-instances) |
 
 **Keep them together, because each says things about the others.** The directory knows which
 characters exist and who may play them, and a group has the characters themselves. A backup of a
@@ -1268,7 +1270,8 @@ Four friends stay connected to SocialService meanwhile and write to each other w
 Each SocialService instance is stopped and killed like the other processes. Every message must
 arrive exactly once with its receipts, every friend must be shown online again, and nobody may be
 away for longer than a minute. With [two instances](#two-socialservice-instances),
-`-SocialServices 2`, the friends must be spread over both, and the longest time away is 15 seconds.
+`-SocialServices 2`, two friends are on each of them before each stop and kill, and the longest time
+away is 15 seconds.
 
 With [two Shard Groups](#two-shard-groups), `tools/Test-DeployStack.ps1 -ShardGroups 2` checks all
 of that, and the player path on the Shard of the second group too. After the audits, players of

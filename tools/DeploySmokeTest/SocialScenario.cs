@@ -7,11 +7,14 @@ namespace Mmorpg.Tools.DeploySmokeTest;
 // Four players who are all friends and write to each other all the time, while the instances of
 // SocialService stop, are killed, and come back one at a time. The proxy divides them over the
 // instances. It prints WRITING once everyone sees everyone online, runs until the caller makes the stop
-// file, and then every letter must have arrived once and been read, with everyone online again.
+// file, and then every letter must have arrived once and been read, with everyone online again. When
+// an instance is back nobody returns to it by itself, so two of them reconnect when the caller makes the
+// spread file, which is deleted once everyone is online again.
 public sealed class SocialScenario(
     SmokeOptions options, StackApi api, RemoteCertificateValidationCallback trust, SmokeReport report, TextWriter output)
 {
     public const string WritingMarker = "WRITING";
+    public const string SpreadSuffix = ".spread";
     private const int Players = 4;
 
     // One letter a second is what a player may write for long.
@@ -54,6 +57,12 @@ public sealed class SocialScenario(
             var deadline = Stopwatch.GetTimestamp() + (long)(options.Timeout.TotalSeconds * Stopwatch.Frequency);
             while (!File.Exists(stopFile) && Stopwatch.GetTimestamp() < deadline)
             {
+                if (File.Exists(stopFile + SpreadSuffix))
+                {
+                    await SpreadAsync(players, cancellationToken);
+                    File.Delete(stopFile + SpreadSuffix);
+                }
+
                 await Task.Delay(250, cancellationToken);
             }
 
@@ -83,6 +92,19 @@ public sealed class SocialScenario(
                 await UntilAsync(() => to.RowOf(from) is not null, 10, $"{to.Name} has the request of {from.Name}", cancellationToken);
                 await to.AcceptAsync(to.RowOf(from)!.Id, cancellationToken);
             }
+        }
+
+        await UntilAsync(() => AllOnline(players), 15, "everyone sees everyone online", cancellationToken);
+    }
+
+    // One at a time, because the proxy sends each to the instance that has the fewest then.
+    private static async Task SpreadAsync(List<SocialPlayer> players, CancellationToken cancellationToken)
+    {
+        foreach (var player in players.Take(Players / 2))
+        {
+            var before = player.Connections;
+            player.Reconnect();
+            await UntilAsync(() => player.Connections > before && player.IsConnected, 30, $"{player.Name} connected again", cancellationToken);
         }
 
         await UntilAsync(() => AllOnline(players), 15, "everyone sees everyone online", cancellationToken);

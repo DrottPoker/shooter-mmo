@@ -303,7 +303,9 @@ function Get-ErrorLines([string]$Service) {
                 $entry = $null
                 try { $entry = $_ | ConvertFrom-Json } catch { }
                 $entry -and $entry.level -in @("error", "fatal", "panic") -and "$($entry.logger)" -notlike "http.log.access*" -and
-                -not ("$($entry.logger)" -like "http.log.error*" -and $entry.msg -eq "no upstreams available")
+                -not ("$($entry.logger)" -like "http.log.error*" -and ($entry.msg -eq "no upstreams available" -or
+                    # Nobody else can take a player while the only SocialService is away.
+                    ($socialCount -eq 1 -and $entry.request.uri -eq "/social")))
             })
     }
 
@@ -312,6 +314,12 @@ function Get-ErrorLines([string]$Service) {
     }
 
     @()
+}
+
+function Test-FriendsDivided([string]$Name) {
+    $divided = Get-DeployComposeLines @("exec", "-T", "postgres", "psql", "-U", "shooter_mmo", "-d", "shooter_social", "-tAc", "select count(distinct instance) from connections") -Telemetry:$Telemetry
+    $count = "$($divided.Lines -join '')".Trim()
+    Add-Result $Name ($count -eq "$socialCount") "the friends are connected to $count of $socialCount SocialService instances"
 }
 
 $smokeProject = Join-Path $script:DeployRoot "tools/DeploySmokeTest/Mmorpg.Tools.DeploySmokeTest.csproj"
@@ -387,14 +395,21 @@ try {
         $social = Start-SmokeProcess "social" "social" @("--timeout-seconds", "900", "--stop-file", "`"$socialStopFile`"", "--longest-away-seconds", "$longestAway")
         $writing = Wait-Marker $social "WRITING" 240
         Add-Result "friends writing" $writing "four friends see each other online and write to each other"
-        $divided = Get-DeployComposeLines @("exec", "-T", "postgres", "psql", "-U", "shooter_mmo", "-d", "shooter_social", "-tAc", "select count(distinct instance) from connections") -Telemetry:$Telemetry
-        Add-Result "friends on every instance" ("$($divided.Lines -join '')".Trim() -eq "$socialCount") "the friends are connected to $("$($divided.Lines -join '')".Trim()) of $socialCount SocialService instances"
+        Test-FriendsDivided "friends on every instance"
 
         # The proxy keeps the player on one process and nothing outside says on which, so each of
         # them is both stopped and killed.
         $watch = [Diagnostics.Stopwatch]::StartNew()
         foreach ($way in "stop", "kill") {
             foreach ($service in @("directory-service", "directory-service-2", "game-service", "game-service-2") + $socialInstances) {
+                if ($socialInstances -contains $service -and $socialCount -gt 1) {
+                    # Those of the instance that went away before are all on the other one.
+                    $spreadFile = "$socialStopFile.spread"
+                    [IO.File]::WriteAllText($spreadFile, "")
+                    for ($waited = 0; $waited -lt 120 -and (Test-Path -LiteralPath $spreadFile); $waited++) { Start-Sleep -Milliseconds 500 }
+                    Test-FriendsDivided "friends before $service $way"
+                }
+
                 $watch.Restart()
                 $gone = (Invoke-DeployCompose @($way, $service) -Telemetry:$Telemetry) -eq 0
                 if ($way -eq "kill") { Start-Sleep -Seconds 4 }

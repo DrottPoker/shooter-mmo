@@ -260,7 +260,8 @@ services:
       interval: 5s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      # Ready only once DirectoryService answers, which waits for its migration.
+      start_period: 120s
     stop_grace_period: 45s
     restart: unless-stopped
     logging: *logging

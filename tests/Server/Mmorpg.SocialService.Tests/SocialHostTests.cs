@@ -52,14 +52,19 @@ public sealed class SocialHostTests
         var hub = host.Services.GetRequiredService<SocialHub>();
         await hub.KeepAliveAsync(default);
         await host.StartAsync(TestContext.Current.CancellationToken);
-        var peers = await Task.WhenAll(Enumerable.Range(0, 250).Select(async i => (await hub.AttachAsync(
+        var lifetimes = Enumerable.Range(0, 250).Select(_ => new CancellationTokenSource()).ToArray();
+        var peers = await Task.WhenAll(lifetimes.Select(async (lifetime, i) => (await hub.AttachAsync(
             new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), [$"Hero{i}"], null, null, null, 1),
-            Environment.TickCount64, new CancellationTokenSource(), 3))!));
+            Environment.TickCount64, lifetime, 3))!));
 
         var stop = host.StopAsync(TestContext.Current.CancellationToken);
         Assert.Equal("stopping", await host.Services.GetRequiredService<SocialHealth>().CheckAsync(default));
         await Task.Delay(300, TestContext.Current.CancellationToken);
         Assert.DoesNotContain(peers, peer => peer.Closed);
+
+        // One ends by itself while the instance goes through its list.
+        await lifetimes[0].CancelAsync();
+        lifetimes[0].Dispose();
 
         // In steps, so that they do not all reach the other instances at once.
         var seen = new HashSet<int>();
@@ -71,7 +76,7 @@ public sealed class SocialHostTests
 
         await stop;
         Assert.All(peers, peer => Assert.True(peer.Closed));
-        Assert.Contains(seen, closed => closed is > 0 and < 250);
+        Assert.Contains(seen, closed => closed is > 1 and < 250);
     }
 
     [PostgresIntegrationFact]
