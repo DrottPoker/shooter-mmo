@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.Server.Common.Social;
 using Npgsql;
 
@@ -55,6 +56,11 @@ internal sealed class SocialSocketLoad(SocialAccount[] accounts) : HttpMessageHa
         builder.Services.AddSingleton<SocialHub>();
         builder.Services.AddSingleton<SocialSocket>();
         builder.Services.AddHostedService<SocialMaintenance>();
+        builder.Services.AddSingleton(new PlatformOptions(SocialHostTests.Identity, db.ConnectionString, TimeSpan.FromSeconds(2), true)
+        {
+            Http = HttpServerOptions.Default with { ShutdownDrain = TimeSpan.Zero }
+        });
+        builder.Services.AddSocialStop();
         var app = builder.Build();
         app.UseWebSockets();
         app.Map("/social", (HttpContext context, SocialSocket socket) => socket.RunAsync(context));

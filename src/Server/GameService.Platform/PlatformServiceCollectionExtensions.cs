@@ -36,10 +36,9 @@ public static class PlatformServiceCollectionExtensions
         services.AddSingleton(options.Audit);
         services.AddSingleton<AuditMetrics>();
         services.AddHostedService<AuditHostedService>();
-        services.AddSingleton<ServiceStopState>();
         services.AddSingleton<IDependencyProbe, PostgresHealthProbe>();
         services.AddSingleton<ServiceHealthService>();
-        services.AddHostedService<ShutdownDrainService>();
+        services.AddOrderlyStop();
         services.AddRateLimiter(rateLimiterOptions =>
         {
             // Every policy answers its own rejection; this covers any that would not.
@@ -52,6 +51,16 @@ public static class PlatformServiceCollectionExtensions
                     ClientAddress.PartitionKey,
                     "Too many requests. Try again later."));
         });
+        return services;
+    }
+
+    // Readiness that turns to "stopping" at the stop signal, and the drain after it. It needs
+    // PlatformOptions. The host stops in reverse order, so what is registered before this waits for the
+    // drain, and what is registered after it does not.
+    public static IServiceCollection AddOrderlyStop(this IServiceCollection services)
+    {
+        services.AddSingleton<ServiceStopState>();
+        services.AddHostedService<ShutdownDrainService>();
         return services;
     }
 
