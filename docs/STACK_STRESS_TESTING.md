@@ -3008,6 +3008,24 @@ completing the chunks 0.8 ms. The load runs before the compact record sent 115
 records of 41.96 bytes per player and snapshot in `playing-500`, 70.8 KiB of
 snapshots per player and second.
 
+### The 8 Byte Record
+
+On 2026-12-26 the record went from 14 bytes to 8, with positions relative to
+the recipient, as [Remote Entity Record](REALTIME_PROTOCOL.md#remote-entity-record)
+describes. Two runs gave the same deterministic numbers. The left number of
+each pair is the 14 byte record of the baseline, with its near radius of 48 m:
+
+| Layout | Snapshot KiB/s per player | Packets/s | Records per player and snapshot | Deferred | Near walkers avg |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `spread-500` | 15.7 / 9.6 | 20,707 / 17,550 | 71.8 / 73.0 | 0 / 0 % | 15.0 / 15.0 Hz |
+| `crowd-500` | 30.3 / 28.6 | 22,500 / 22,500 | 142 / 232 | 65.1 / 27.7 % | 9.9 / 14.3 Hz |
+
+At `crowd-500` a walker beyond the near radius comes 4.3 times a second instead
+of 1.2. `crowd-1000` still fills the budget: it defers 70.3 % of the due
+records, but a near walker comes 8.3 times a second instead of 4.1 and one
+within 16 m 13.2 times instead of 8.1. A crowd that fits the budget gets
+cheaper, and one that does not gets smoother at the same traffic.
+
 ## Load Runs Under A Network Profile
 
 Every tier above ran on loopback. The game is played over the internet, so any
