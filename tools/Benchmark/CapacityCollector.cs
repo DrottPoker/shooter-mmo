@@ -208,7 +208,8 @@ internal static partial class CapacityCollector
             $"{Path.GetFileName(place)}", part, players, usage, source, from, to, passed && slow is null, why, report.SteadyStartedAt.Value,
             summary.GetProperty("commit").GetString() ?? "unknown",
             summary.GetProperty("machine").GetProperty("cpu").GetString()!.Trim(),
-            values) with { GivenProcessors = GivenProcessors(source.Result) };
+            values) with
+        { GivenProcessors = GivenProcessors(source.Result) };
         return unjudged ? run with { Verdict = CapacityVerdict.Invalid, Reasons = [.. run.Reasons, "The run could not be judged."] } : run;
     }
 

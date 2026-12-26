@@ -36,15 +36,15 @@ $all = @(
     New-Step group "group-10000-again" load @{ Scenario = "capacity-group-10000" }
     New-Step group "group-history" load @{ Scenario = "capacity-group-history" }
     New-Step group "group-20000" load @{ Scenario = "capacity-group-20000" }
-    New-Step directory "directory" directory @{ Players = 100000 }
-    New-Step directory "directory-again" directory @{ Players = 100000 }
-    New-Step directory "directory-history" directory @{ Players = 100000; HistoryRows = 3000000; Phases = @("visits"); Multiples = @(1, 2) }
-    New-Step directory "directory-100-groups" directory @{ Players = 100000; Groups = 100; Phases = @("visits"); Multiples = @(1, 5, 10) }
-    foreach ($players in 10000, 30000, 60000, 100000) { New-Step social "social-$players" social @{ Players = $players; Instances = 2; Processors = 4; Phases = @("normal") } }
-    New-Step social "social-30000-one" social @{ Players = 30000; Instances = 1; Processors = 4; Phases = @("normal") }
-    New-Step social "social-30000-again" social @{ Players = 30000; Instances = 2; Processors = 4; Phases = @("normal") }
-    foreach ($players in 5000, 10000) { New-Step proxy "proxy-social-$players" social @{ Players = $players; Instances = 1; Processors = 4; Phases = @("normal"); Proxy = $true } }
-    New-Step proxy "proxy-requests" directory @{ Players = 10000; Proxy = $true }
+    New-Step directory "directory" directory @{ Players = 100000; Seconds = 60 }
+    New-Step directory "directory-again" directory @{ Players = 100000; Seconds = 60 }
+    New-Step directory "directory-history" directory @{ Players = 100000; Seconds = 60; HistoryRows = 3000000; Phases = @("visits"); Multiples = @(1, 2) }
+    New-Step directory "directory-100-groups" directory @{ Players = 100000; Seconds = 60; Groups = 100; Phases = @("visits"); Multiples = @(1, 5, 10) }
+    foreach ($players in 10000, 30000, 60000, 100000) { New-Step social "social-$players" social @{ Players = $players; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") } }
+    New-Step social "social-30000-one" social @{ Players = 30000; Seconds = 60; Instances = 1; Processors = 4; Phases = @("normal") }
+    New-Step social "social-30000-again" social @{ Players = 30000; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") }
+    foreach ($players in 5000, 10000) { New-Step proxy "proxy-social-$players" social @{ Players = $players; Seconds = 60; Instances = 1; Processors = 4; Phases = @("normal"); Proxy = $true } }
+    New-Step proxy "proxy-requests" directory @{ Players = 10000; Seconds = 60; Proxy = $true }
 ) | Where-Object { $step = $_; $Parts -contains $step.Part -and @($Steps | Where-Object { $step.Id -like $_ }).Count -gt 0 }
 
 if (@($all).Count -eq 0) { throw "No step is like $($Steps -join ', '). -Plan lists them." }
@@ -78,7 +78,7 @@ function Invoke-Step($Step, [string]$Log) {
         return
     }
 
-    $script, $name = if ($Step.Kind -eq "directory") { "Measure-Directory.ps1", "directory.json" } else { "Measure-SocialInstances.ps1", "social.json" }
+    $script, $name = if ($Step.Kind -eq "directory") { "Measure-Directory.ps1", "directory.json" } else { "Measure-SocialInstances.ps1", "instances-*.json" }
     $before = Get-Date
     & (Join-Path $PSScriptRoot $script) @arguments *> $Log
     $script:exitCode = $LASTEXITCODE

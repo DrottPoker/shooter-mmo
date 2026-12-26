@@ -195,7 +195,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         {
             // Per player hour, so it does not grow with the number of players and is never on a line.
             var hours = players * assumptions.AverageShareOfPeak * 24;
-            amounts.Add(new("History kept, one group", 
+            amounts.Add(new("History kept, one group",
                 PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(correction * hours * assumptions.HistoryDays / Gigabyte)
                 + PerPlayer(CapacityMetric.JoinHistoryBytes, players).Scale(
                     hours * assumptions.HistoryDays * assumptions.JoinsPerVisit * 60 / assumptions.VisitMinutes / Gigabyte), "GB"));
