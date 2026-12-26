@@ -144,6 +144,8 @@ $rules = @(
         Checks = @("unity"); Reason = "the generated list of a World's rooms, which a Unity test compares with the room maps" },
     @{ Pattern = '\.md$'
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
+    @{ Pattern = '^deploy/(Caddyfile|docker-compose\.production-like\.yml)$'
+        Checks = @("deploy", "test:Mmorpg.DirectoryService.Tests"); Reason = "the proxy, which the load measurements start as it is deployed" },
     @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment)\.ps1)$'
         Checks = @("deploy"); Reason = "the production-like stack: its Compose file, Dockerfile, build context, and secrets are checked without starting it; the weekly workflow starts it" },
     @{ Pattern = '^\.github/workflows/ci\.yml$'
