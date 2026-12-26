@@ -66,7 +66,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-Capacity.ps1
 
 It takes some hours and needs a computer that nothing else uses. `-Plan` prints the
 steps and starts nothing. `-Parts group,social` and `-Steps group-*` choose some.
-Every step waits until other programs are quiet. A step without a result is named
+Every step waits until other programs are quiet. A step during which they
+used more than 2.5 processors on average is thrown away and runs again last, at
+most four times in all. A step without a result is named
 at the end, and `-Folder <folder>` goes on with an earlier measurement and repeats
 only those. It refuses to start with uncommitted changes below `src` or `content`,
 because a result is filed under the commit. Then collect the folder.

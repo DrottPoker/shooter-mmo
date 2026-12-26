@@ -228,6 +228,9 @@ public sealed class SocialInstancesLoadTests(ITestOutputHelper output)
                 await PhaseAsync("normal", null, recorder => life.RunAsync(recorder, ct), life.FinishAsync);
             }
 
+            // tools/Measure-Capacity.ps1 needs a sample of every process after the last phase.
+            await Task.Delay(TimeSpan.FromSeconds(3), ct);
+
             Assert.All(crowd, player => Assert.Null(player.Failure));
             await using var check = db.CreateCommand("select count(*)::int, count(*) filter (where published = 1)::int from private_messages");
             await using var totals = await check.ExecuteReaderAsync(ct);
