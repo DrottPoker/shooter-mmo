@@ -66,7 +66,7 @@ internal static class CapacityPage
         Row(html, "", ["Part", "Players", "Value", "Predicted", "Measured", "Miss"], compared.Select(row => new[]
         {
             row.Part, Count(row.Players), Units.GetValueOrDefault(row.Metric, row.Metric), Range(row.Predicted), Amount(row.Measured),
-            string.Create(CultureInfo.InvariantCulture, $"{row.Miss:+0%;-0%;0%}{(row.Counts ? string.Empty : " (full computer, not judged)")}")
+            string.Create(CultureInfo.InvariantCulture, $"{row.Miss:+0%;-0%;0%}{(row.Counts ? string.Empty : " (not judged)")}")
         }));
         html.Append("<h2>How it was calculated</h2><ul>");
         foreach (var line in Assumptions(assumptions, answers[0].Corrections))

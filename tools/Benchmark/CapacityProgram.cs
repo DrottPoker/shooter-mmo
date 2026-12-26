@@ -44,7 +44,7 @@ internal static class CapacityProgram
                 foreach (var row in CapacityPredictions.Compare(ReadList<CapacityPrediction>(predictions), ReadList<CapacityRun>(measurements)))
                 {
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                        $"{row.Part} {row.Players} {row.Metric}: predicted {row.Predicted.Low:0.####} to {row.Predicted.High:0.####}, measured {row.Measured:0.####}, miss {row.Miss:+0.0%;-0.0%;0%}{(row.Counts ? string.Empty : " (not judged: the computer was full)")}"));
+                        $"{row.Part} {row.Players} {row.Metric}: predicted {row.Predicted.Low:0.####} to {row.Predicted.High:0.####}, measured {row.Measured:0.####}, miss {row.Miss:+0.0%;-0.0%;0%}{(row.Counts ? string.Empty : " (not judged: the run failed or the computer was full)")}"));
                 }
 
                 return 0;

@@ -159,7 +159,8 @@ players on.
 The rates of the normal phases are an assumption, since the game has no real
 players to count yet. `artifacts/social/<timestamp>-instances` holds the results
 and what else ran. A lost, doubled or unanswered message, a missing presence or
-a dropped connection fails the run.
+a dropped connection fails the run. In `normal` a call that fails is counted, and the
+phase then says that it did not hold.
 
 One process before it could share accounts, with 2 processors and players with 20
 friends, on the computer of

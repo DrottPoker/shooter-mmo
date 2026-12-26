@@ -1273,6 +1273,36 @@
     "groups": 0
   },
   {
+    "id": "social-80000/normal",
+    "part": "social",
+    "players": 80000,
+    "verdict": "Cost",
+    "reasons": [],
+    "date": "2026-12-26T13:31:40.2714326Z",
+    "commit": "eae95a3e390d7a43bf0cd980d2cf2010a00eb8aa",
+    "computer": "Intel(R) Core(TM) Ultra 7 270K Plus",
+    "busyPercent": 67.1,
+    "otherProcessors": 0.31,
+    "hiddenProcessors": 3.87,
+    "values": {
+      "databaseMegabytes": 187.3,
+      "databaseProcessors": 7.67,
+      "messages": 16379,
+      "p95Ms": 327.6,
+      "p99Ms": 397,
+      "requests": 22.22,
+      "serviceMegabytes": 3744,
+      "serviceProcessors": 1.75,
+      "transactions": 13971,
+      "walBytes": 5119167
+    },
+    "instances": 2,
+    "givenProcessors": 8,
+    "online": 80000,
+    "servers": "eb1ea3c78a-9907a1ae31-5532e611cb",
+    "groups": 0
+  },
+  {
     "id": "social-100000/normal",
     "part": "social",
     "players": 100000,

@@ -42,7 +42,7 @@ $all = @(
     New-Step directory "directory-again" directory @{ Players = 100000; Seconds = 60 }
     New-Step directory "directory-history" directory @{ Players = 100000; Seconds = 60; HistoryRows = 3000000; Phases = @("visits"); Multiples = @(1, 2) }
     New-Step directory "directory-100-groups" directory @{ Players = 100000; Seconds = 60; Groups = 100; Phases = @("visits"); Multiples = @(1, 5, 10) }
-    foreach ($players in 10000, 30000, 60000, 100000) { New-Step social "social-$players" social @{ Players = $players; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") } }
+    foreach ($players in 10000, 30000, 60000, 80000, 100000) { New-Step social "social-$players" social @{ Players = $players; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") } }
     New-Step social "social-30000-one" social @{ Players = 30000; Seconds = 60; Instances = 1; Processors = 4; Phases = @("normal") }
     New-Step social "social-30000-again" social @{ Players = 30000; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") }
     foreach ($players in 5000, 10000) { New-Step proxy "proxy-social-$players" social @{ Players = $players; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal"); Proxy = $true } }

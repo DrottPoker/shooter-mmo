@@ -294,6 +294,9 @@ public sealed class CapacityCalculationTests
         Assert.False(Assert.Single(full, row => row.Metric == CapacityMetric.ServiceProcessors).Counts);
         Assert.True(Assert.Single(full, row => row.Metric == CapacityMetric.WalBytes).Counts);
         Assert.Null(CapacityPredictions.Widening(full));
+        var failed = CapacityPredictions.Compare([prediction], [after with { Verdict = CapacityVerdict.Failed }]);
+        Assert.NotEmpty(failed);
+        Assert.DoesNotContain(failed, row => row.Counts);
         Assert.Empty(CapacityPredictions.Compare([prediction], [after with { Servers = "newer" }]));
         Assert.Throws<InvalidDataException>(() => CapacityPredictions.Create(before, CapacityPart.Group, 5_000, 1, Day));
     }

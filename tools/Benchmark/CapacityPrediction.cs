@@ -71,13 +71,14 @@ internal static class CapacityPredictions
     [
         .. from prediction in predictions
            from run in all
-           where run.Verdict is CapacityVerdict.Cost or CapacityVerdict.Holds
+           where run.Verdict != CapacityVerdict.Invalid
                && prediction.IsFor(run) && run.Date > prediction.MadeAt
            from value in prediction.Values
            where run.Values.ContainsKey(value.Key)
-           // A full computer changes what a processor second does, so there that value is shown and not judged.
+           // A full computer changes what a processor second does, and a run that failed did not do all of its
+           // work in time. Both are shown and not judged.
            select new CapacityComparison(run.Part, prediction.Players, value.Key, value.Value, run.Values[value.Key],
-               run.Verdict == CapacityVerdict.Cost || !Processors.Contains(value.Key))
+               run.Verdict == CapacityVerdict.Cost || (run.Verdict == CapacityVerdict.Holds && !Processors.Contains(value.Key)))
     ];
 
     // How much a calculated processor time may be too low, by the worst prediction that was tried.
