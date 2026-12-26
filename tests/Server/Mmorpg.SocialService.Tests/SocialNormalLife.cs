@@ -53,6 +53,9 @@ internal sealed class SocialNormalLife(
         await Parallel.ForEachAsync(Ahead(visits), together, async (_, token) => await LogOutAsync(token));
         await Parallel.ForEachAsync(Enumerable.Range(0, Math.Min(strangerLetters.Count, steady.Length)), together,
             async (index, token) => await StrangerOf(index).OpenToEveryoneAsync(token));
+
+        // They stay out as long as the others: SocialService follows a player's place once in two seconds.
+        await Task.Delay(TimeSpan.FromSeconds(OutSeconds), ct);
     }
 
     // Returns when the time is up. FinishAsync waits for the rest.
