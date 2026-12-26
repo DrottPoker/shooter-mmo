@@ -26,6 +26,9 @@ internal sealed class LiteNetLibRealtimeTransport(
     private readonly List<NetPeer> retiringPeers = [];
     private NetManager? server;
 
+    // The reliable packets of one connection that wait for their acknowledgement in a crowd.
+    private const int ReliablePacketsInFlight = 16;
+
     // The keys of the sealed peers and the counts of every datagram.
     public RealtimeWorkerTransportSecurity Security => security;
 
@@ -150,11 +153,13 @@ internal sealed class LiteNetLibRealtimeTransport(
 
     // A snapshot broadcast queues an owner packet for every connection plus the remote chunks
     // that the aggregate snapshot budget allows before the update thread sends and recycles
-    // them. The pool covers that at half the 1 KB chunk size. The default pool of 1000 packets
-    // made every packet beyond it a new allocation that survived into the older GC generations.
+    // them. The pool covers that at half the 1 KB chunk size. A reliable packet leaves the pool
+    // until the client acknowledged it, so every connection adds what it has on its way in a crowd:
+    // about 100 messages a second, each away for a round trip. A pool that is too small makes every
+    // packet beyond it a new allocation that survives into the older GC generations.
     internal static int PacketPoolSizeFor(int maxConnections, int aggregateSnapshotBytesPerBroadcast)
     {
-        var packets = (long)maxConnections + (aggregateSnapshotBytesPerBroadcast / 512L);
+        var packets = ((1L + ReliablePacketsInFlight) * maxConnections) + (aggregateSnapshotBytesPerBroadcast / 512L);
         return (int)Math.Clamp(packets, 1_000L, 65_536L);
     }
 

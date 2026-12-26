@@ -13,8 +13,9 @@ public sealed class LiteNetLibRealtimeTransportTests
     [Fact]
     public void PacketPoolCoversOneBroadcastOfTheDefaultBudget()
     {
-        // 1000 owner packets plus 38 MiB/s at 15 snapshots per second in 512-byte shares.
-        Assert.Equal(6_188, LiteNetLibRealtimeTransport.PacketPoolSizeFor(1_000, 39_845_888 / 15));
+        // 1000 owner packets, 16 reliable packets in flight for each player, and 38 MiB/s at 15
+        // snapshots per second in 512-byte shares.
+        Assert.Equal(22_188, LiteNetLibRealtimeTransport.PacketPoolSizeFor(1_000, 39_845_888 / 15));
 
         // 200 connections that all see each other queue 200 owner packets and 200 times nine
         // remote chunks, which the pool must hold.
