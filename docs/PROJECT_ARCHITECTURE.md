@@ -247,8 +247,10 @@ plans in the memory of that connection, as
 
 SocialService is a separate ASP.NET Core process. It owns friendships,
 blocks, presence, preferences and private messages in a dedicated database.
-It keeps Shard invitations in memory. It consumes tickets, checks sessions
-and publishes filters through the [Social API](SERVICE_FEATURES.md#social-api).
+It consumes tickets, checks sessions and publishes filters through the [Social
+API](SERVICE_FEATURES.md#social-api). [Several
+instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) can share the database and
+divide the connected accounts between them.
 GameService decides admission to a Shard and passes filters to the worker.
 
 SocialService and SimulationWorker never call each other. Parties and Shard
@@ -2070,8 +2072,8 @@ container health check reads the file that the worker writes while it is ready,
 as
 [Container Health Checks](SERVICE_FEATURES.md#container-health-checks) describes.
 
-SocialService checks its own database for readiness. Only Development exposes
-a separate check of the DirectoryService connection. See the
+SocialService is ready when its own database answers and it has heard from
+DirectoryService recently. Only Development exposes a separate check of the DirectoryService connection. See the
 [health routes](SERVICE_FEATURES.md#social-api).
 
 See [Deployment](DEPLOYMENT.md) for network exposure, TLS, updates and

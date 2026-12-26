@@ -65,7 +65,8 @@ Platform never names a service itself. `PlatformOptions.Service` carries a
 `ServiceIdentity`, which has no default, so whoever builds the options names the
 service: `GameServiceIdentity.Value` in the GameService host,
 `DirectoryServiceIdentity.Value` in the DirectoryService host, and an own value in
-SocialService, which uses Platform's migration runner and PostgreSQL probe.
+SocialService, which uses Platform's migration runner, PostgreSQL probe and
+orderly stop.
 
 | Value | GameService | DirectoryService | Used for |
 | --- | --- | --- | --- |

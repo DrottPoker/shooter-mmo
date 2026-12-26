@@ -261,7 +261,8 @@ start, with one message that lists every problem, when outside Development:
 ### Orderly Shutdown
 
 On the stop signal, Ctrl+C or `SIGTERM`, DirectoryService and GameService stop in
-this order:
+this order. SocialService does the same, and [closes its
+connections](#social-api) between steps 2 and 3:
 
 1. `/health/ready` answers `503` with the status `stopping` at once, without
    checking its dependencies, so a proxy takes the process out of rotation.
@@ -843,7 +844,7 @@ Each process has a pool of `Database:MaximumPoolSize`, 64. When one of them stop
 the others get its calls, not its connections. So size the processes for the load
 with one fewer, and give PostgreSQL `max_connections` for all of them together, of both
 services when they share a server,
-with room for SocialService, the migrations and an operator. A process that starts
+with room for 24 per SocialService instance, the migrations and an operator. A process that starts
 where the running ones can open more than PostgreSQL allows logs a warning with
 the numbers.
 
@@ -2241,8 +2242,14 @@ PostgreSQL login). Each instance opens at most 24 connections, 4 of them kept fo
 its sign of life and its notes, so that a rush of players cannot delay those. It
 refuses to start while the unused key
 `Social:GameServiceBaseUrl` is still set, and names the one to set instead.
-`/health/live` checks the process and
-`/health/ready` probes its database. It applies its migrations on startup.
+`/health/live` checks the process. `/health/ready` answers `200` with the status
+`ready`, or `503`: `not_ready` while its database does not answer or it has not
+heard from DirectoryService for 10 seconds, and `stopping` from the stop signal
+on. It then serves for the same [drain](#orderly-shutdown) as the other services,
+refuses new connections and closes the open ones over up to 5 seconds, so that
+the clients spread over the other instances. It applies its migrations on
+startup, and changes nothing while a release from before [several
+instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) still uses the database.
 In Development only, `GET /health/game` tests an authenticated session
 lookup with an empty GUID. It returns 200 on success or 503 if the call
 fails. Neither service depends on this check for readiness.

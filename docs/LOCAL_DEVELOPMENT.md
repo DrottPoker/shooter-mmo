@@ -141,6 +141,7 @@ The local services use these addresses:
 | `http://localhost:5000` | DirectoryService, where the client logs in |
 | `http://localhost:5020` | GameService of the Shard Group `group-1` |
 | `ws://localhost:5010/social` | SocialService |
+| `ws://localhost:5011/social` | A second SocialService, [when it is asked for](#two-socialservice-instances) |
 | `0.0.0.0:27015/udp` | The default SimulationWorker of `local-shard-1`; clients connect to `127.0.0.1:27015` |
 | `0.0.0.0:27016/udp` | The stress arena SimulationWorker of `local-shard-2`; clients connect to `127.0.0.1:27016` |
 | `http://localhost:5030` | GameService of the Shard Group `group-2`, [when it is asked for](#two-shard-groups) |
@@ -208,6 +209,23 @@ the stack until it is stopped, and Status and Stop include it. The
 stack turns them off for two, whatever `.env` says. Each of the two still answers
 for 5 seconds after a stop, as in a deployment, so its callers move to the other
 one first.
+
+### Two SocialService Instances
+
+One SocialService is the default. Start a second one on port 5011 with the same
+database, also while the stack runs, then stop and start either of them:
+
+```powershell
+./tools/LocalStack.ps1 Start -SocialServices 2
+./tools/LocalStack.ps1 Stop SocialService-2
+./tools/LocalStack.ps1 Start SocialService-2
+```
+
+The target `Social` means every instance, and `SocialService` only the first.
+The client connects to port 5010 alone, because the local stack has no proxy that
+divides the connections. The [production-like
+stack](DEPLOYMENT.md#two-socialservice-instances) has one. The second instance
+belongs to the stack until it is stopped, and Status and Stop include it.
 
 ### Two Shard Groups
 
@@ -551,6 +569,8 @@ until every service is healthy, copies the proxy's root certificate to
 database, secrets, a GameService process and a worker of its own, also when the stack already runs
 with one. It keeps the group in later starts, which need no switch for it, and becomes a stack with
 one group again only [as a group is removed](DEPLOYMENT.md#remove-a-shard-group).
+`-SocialServices 2` gives it a second [SocialService](DEPLOYMENT.md#two-socialservice-instances),
+which later starts keep, and `-SocialServices 1` takes it away again.
 
 Use `-BuildOnly` to stamp and build images without starting services.
 PostgreSQL and Redis publish no port. A start takes about 40 seconds with the images built and
@@ -569,8 +589,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-DeployStack.ps1
 
 Expected result: the script builds the smoke test tool, starts the stack, joins one player who
 stays in the world, runs the player path for half a minute of movement, runs the `audit` command of
-the GameService image against what the players did, stops and restarts one GameService process and
-kills the other while the first player stays in the world, stops the stack in order,
+the GameService image against what the players did, stops and kills each process of
+DirectoryService, GameService and SocialService while the first player stays in the world and four
+friends write to each other, stops the stack in order,
 and prints one line per check. It ends with `Result: every one of <n> checks passed` and exit
 code 0 after about four minutes, and leaves nothing running. Its logs, one file per service and
 one for each part of the test, are in `artifacts/deploy-smoke/<timestamp>`. The checks are in
@@ -579,7 +600,8 @@ leaves the stack up, `-RemoveVolumes` removes the volumes when it ends, `-NoBuil
 `-Telemetry` act as for the start, and `-WalkSeconds` sets the length of the movement.
 `-ShardGroups 2` gives the stack the second group, as for the start, and adds players who move
 between the groups, a group that goes away and comes back, one that is restored from a backup, and
-one that is emptied. It takes about twelve minutes. The running stack uses about 0.8 GB of
+one that is emptied. It takes about twelve minutes. `-SocialServices 2` tests two SocialService
+instances, and can be combined with it. The running stack uses about 0.8 GB of
 memory, but have 4 GB free, because the build of the images needs more. The stack keeps the
 group, so a later test without the switch tests two groups too; `-RemoveVolumes` and then
 `tools/New-DeploySecrets.ps1 -Force` begin again with one. A weekly

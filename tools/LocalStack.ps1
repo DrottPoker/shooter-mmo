@@ -4,7 +4,7 @@
 param(
     [ValidateSet("Start", "Stop", "Status", "Versions")]
     [string]$Action = "Start",
-    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2", "Group-2")]
+    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2", "SocialService-2", "Group-2")]
     [string]$Target = "All",
     # Two starts a second GameService on the same database, which the workers and DirectoryService
     # know, so either of them can stop while the World plays on. The client gets the first only.
@@ -13,7 +13,11 @@ param(
     # Two starts a second Shard Group: a GameService with a database of its own and one worker. The
     # target Group-2 stops and starts it alone, and the first group plays on.
     [ValidateRange(1, 2)]
-    [int]$ShardGroups = 1
+    [int]$ShardGroups = 1,
+    # Two starts a second SocialService on the same database, so either of them can stop while the
+    # players of both write to each other. The client connects to the first only.
+    [ValidateRange(1, 2)]
+    [int]$SocialServices = 1
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,7 +29,6 @@ $StackStepPrefix = "local"
 $root = Split-Path $PSScriptRoot -Parent
 $run = Join-Path $root "artifacts/local-stack"
 $directoryUrl = "http://localhost:5000"
-$socialUrl = "http://localhost:5010"
 $services = @(
     @{ Name = "DirectoryService"; Project = "DirectoryService"; Port = 5000; Url = $directoryUrl }
     @{ Name = "GameService"; Project = "GameService"; Port = 5020; Url = "http://localhost:5020" }
@@ -34,7 +37,8 @@ $services = @(
     @{ Name = "SimulationWorker"; Project = "SimulationWorker"; Port = 27015; Shard = "local-shard-1" }
     @{ Name = "StressArena"; Project = "SimulationWorker"; Port = 27016; Shard = "local-shard-2" }
     @{ Name = "SimulationWorker-Group-2"; Project = "SimulationWorker"; Port = 27017; Shard = "group-2-shard-1"; Group = 2 }
-    @{ Name = "SocialService"; Project = "SocialService"; Port = 5010; Url = $socialUrl }
+    @{ Name = "SocialService"; Project = "SocialService"; Port = 5010; Url = "http://localhost:5010" }
+    @{ Name = "SocialService-2"; Project = "SocialService"; Port = 5011; Url = "http://localhost:5011" }
 )
 foreach ($service in $services) {
     $service.Output = Join-Path $run $service.Name
@@ -42,10 +46,12 @@ foreach ($service in $services) {
     $service.Record = Join-Path $run "$($service.Name).json"
 }
 $everyService = $services
-# The second GameService belongs to the stack when it is asked for, and from then until it is stopped.
-if ($GameServices -lt 2 -and $Target -ne "GameService-2" -and
-    -not (Test-Path -LiteralPath (Join-Path $run "GameService-2.json"))) {
-    $services = @($services | Where-Object { $_.Name -ne "GameService-2" })
+# A second process of a service belongs to the stack when it is asked for, and from then until it is stopped.
+foreach ($second in @{ Name = "GameService-2"; Asked = $GameServices }, @{ Name = "SocialService-2"; Asked = $SocialServices }) {
+    if ($second.Asked -lt 2 -and $Target -ne $second.Name -and
+        -not (Test-Path -LiteralPath (Join-Path $run "$($second.Name).json"))) {
+        $services = @($services | Where-Object { $_.Name -ne $second.Name })
+    }
 }
 # The second group too, and it stays while DirectoryService knows it, also when it is stopped alone.
 $directoryRecord = Join-Path $run "DirectoryService.json"
@@ -55,6 +61,7 @@ if ($Target -eq "Group-2" -or @($everyService | Where-Object { $_.Group -and (Te
 }
 if ($ShardGroups -lt 2) { $services = @($services | Where-Object { -not $_.Group }) }
 $gameUrls = @($services | Where-Object { $_.Project -eq "GameService" -and -not $_.Group } | ForEach-Object { $_.Url })
+$hasTwoSocialServices = @($services | Where-Object { $_.Project -eq "SocialService" }).Count -gt 1
 if ($Target -eq "Social") {
     $services = @($services | Where-Object { $_.Project -eq "SocialService" })
 }
@@ -100,6 +107,16 @@ function Test-LocalReady($Service) {
     # The directory hears of a Shard from its group, so its list says that all three work together.
     if ($Service.Shard) { return Test-ShardOnline $directoryUrl $Service.Shard }
     Test-HttpReady "$($Service.Url)/health/ready"
+}
+
+# A running SocialService is ready again a moment after the DirectoryService that this start brought back.
+function Test-LocalReadySoon($Service) {
+    $deadline = (Get-Date).AddSeconds($(if ($Service.Project -eq "SocialService") { 15 } else { 0 }))
+    while (-not (Test-LocalReady $Service)) {
+        if ((Get-Date) -ge $deadline) { return $false }
+        Start-Sleep -Milliseconds 500
+    }
+    $true
 }
 
 # Builds a service into its own folder of the run and returns the commit that it is from.
@@ -230,6 +247,7 @@ function Start-LocalService($Service) {
             # As in a deployment, a stopping process still answers until the callers have noticed.
             $environment.Http__ShutdownDrainSeconds = "5"
         }
+        if ($hasTwoSocialServices -and $Service.Project -eq "SocialService") { $environment.Http__ShutdownDrainSeconds = "5" }
         if ($name -eq "StressArena") {
             $profiles = Get-Content "src/Server/$($Service.Project)/Properties/launchSettings.json" -Raw | ConvertFrom-Json
             foreach ($setting in $profiles.profiles.StressArena.environmentVariables.PSObject.Properties) {
@@ -246,8 +264,8 @@ function Start-LocalService($Service) {
             Wait-Until {
                 (Get-LocalListener $Service).OwningProcess -eq $process.Id -and (Test-LocalReady $Service)
             } "$name readiness" $process $null 150 $run
-            if ($name -eq "SocialService") {
-                Wait-Until { Test-HttpReady "$socialUrl/health/game" } "SocialService authentication with DirectoryService" $process $null 10 $run
+            if ($Service.Project -eq "SocialService") {
+                Wait-Until { Test-HttpReady "$($Service.Url)/health/game" } "$name authentication with DirectoryService" $process $null 10 $run
             }
         }
         catch {
@@ -258,19 +276,19 @@ function Start-LocalService($Service) {
             throw
         }
     }
-    elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReady $Service)) {
+    elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReadySoon $Service)) {
         throw "$name is running but not ready. See $run."
     }
     elseif ($name -eq "DirectoryService" -and $ShardGroups -gt 1 -and
         (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).ShardGroups -ne $ShardGroups) {
         throw "$name was started for one Shard Group. Stop the stack, then start it with -ShardGroups 2."
     }
-    elseif (-not $Service.Group -and $name -notin "GameService-2", "SocialService" -and $gameUrls.Count -gt 1 -and
+    elseif (-not $Service.Group -and $name -ne "GameService-2" -and $Service.Project -ne "SocialService" -and $gameUrls.Count -gt 1 -and
         (Get-Content -Raw -LiteralPath $Service.Record | ConvertFrom-Json).GameServices -ne $gameUrls.Count) {
         throw "$name was started for one GameService. Stop the stack, then start it with -GameServices 2."
     }
-    elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
-        throw "The running SocialService cannot authenticate with DirectoryService. Check the shared key and $run."
+    elseif ($Service.Project -eq "SocialService" -and -not (Test-HttpReady "$($Service.Url)/health/game")) {
+        throw "The running $name cannot authenticate with DirectoryService. Check the shared key and $run."
     }
     Write-Step "$name ready on $($Service.Port) (PID $($process.Id))."
 }
@@ -328,8 +346,8 @@ try {
         if (-not $listener) { Write-Step "$name offline." }
         elseif ($listener.OwningProcess -ne $process.Id) { Write-Step "$name port in use by unmanaged PID $($listener.OwningProcess)." }
         elseif (-not (Test-LocalReady $service)) { Write-Step "$name not ready." }
-        elseif ($name -eq "SocialService" -and -not (Test-HttpReady "$socialUrl/health/game")) {
-            Write-Step "SocialService cannot authenticate with DirectoryService."
+        elseif ($service.Project -eq "SocialService" -and -not (Test-HttpReady "$($service.Url)/health/game")) {
+            Write-Step "$name cannot authenticate with DirectoryService."
         }
         else {
             $record = Get-Content -Raw -LiteralPath $service.Record | ConvertFrom-Json

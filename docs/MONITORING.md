@@ -320,8 +320,9 @@ DirectoryService and GameService publish them for their own calls to each other:
 | `service.endpoints.ready` | gauge | How many of them are ready by their last answer. One that was too busy for the question but answered calls keeps its state, and one that broke a connection is left out until it answers again. |
 | `service.endpoints.moved_calls` | counter | Calls that went to another process, labeled `service` and `reason`: `not_connected` when the first one took no connection, so nothing had been sent, or `cut_off` when it lost the call and the call's rule allowed a repeat. A few at a stop are normal. |
 
-SocialService exports no telemetry. It logs when a process goes away and when it
-is back, with the number of calls that moved.
+SocialService exports no telemetry. It logs when a DirectoryService process goes
+away and when it is back, with the number of calls that moved, and when it
+cleans up after another instance of its own.
 
 ### DirectoryService
 
