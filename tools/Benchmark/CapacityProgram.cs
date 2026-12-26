@@ -26,12 +26,13 @@ internal static class CapacityProgram
                 return 0;
             case ["predict", var part, var players, var instances]:
                 var made = ReadList<CapacityPrediction>(predictions);
-                if (made.Any(old => old.Part == part && old.Players == Number(players) && old.Instances == Number(instances)))
+                var prediction = CapacityPredictions.Create(ReadList<CapacityRun>(measurements), part, Number(players), Number(instances), DateTime.UtcNow);
+                if (made.Any(old => (old.Part, old.Players, old.Instances, old.Servers, old.Computer)
+                    == (prediction.Part, prediction.Players, prediction.Instances, prediction.Servers, prediction.Computer)))
                 {
                     throw new InvalidDataException("This prediction exists, and a prediction is never changed.");
                 }
 
-                var prediction = CapacityPredictions.Create(ReadList<CapacityRun>(measurements), part, Number(players), Number(instances), DateTime.UtcNow);
                 Files.Write(predictions, made.Append(prediction).ToArray());
                 foreach (var (metric, value) in prediction.Values)
                 {

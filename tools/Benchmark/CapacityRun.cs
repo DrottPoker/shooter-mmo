@@ -37,6 +37,12 @@ internal sealed record CapacityRun(
     // Processes that shared the load, where the run had several.
     public int Instances { get; init; } = 1;
 
+    // The processors that the service was given, or 0 when it had no limit of its own.
+    public int GivenProcessors { get; init; }
+
+    // The players who were online, when the traffic was that of another number.
+    public int Online { get; init; }
+
     // The content of the server code and the game content that ran, so runs of different servers never mix.
     public string Servers { get; init; } = string.Empty;
 
@@ -52,6 +58,10 @@ internal static class CapacityRules
     internal const double FullComputerPercent = 85;
     internal const double MinimumFreeMegabytes = 1024;
     internal const double MinimumAnswered = 0.98;
+    internal const double MaximumP99Ms = 1000;
+
+    // Above this a service has nothing left of the processors that it was given.
+    internal const double FullService = 0.9;
 
     internal static (CapacityVerdict Verdict, string[] Reasons) Judge(
         bool held, string? why, double busyPercent, double? otherProcessors, double leastFreeMegabytes)

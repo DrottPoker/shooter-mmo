@@ -99,7 +99,7 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
         var generator = StressLoadScenario.ReadGenerator(root, source, GeneratorOptions, ["duration-seconds"]);
         generator["bots"] = shards.Players;
         var history = root.TryGetProperty("historySeconds", out _)
-            ? HistorySettings(RequireInt(root, "historySeconds", 60, 3600, source))
+            ? HistorySettings(RequireInt(root, "historySeconds", 180, 3600, source))
             : [];
         return new StressLoadScenario(
             name,

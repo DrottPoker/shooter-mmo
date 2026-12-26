@@ -10,7 +10,7 @@ public sealed class CapacityUsageTests
     public void AnIntervalBetweenSamplesGetsItsPartOfTheTotals()
     {
         // 2 processors in the first ten seconds and 4 in the next ten.
-        var usage = new CapacityUsage([Sample(0, 0), Sample(10, 20), Sample(20, 60)], [(At(5), 1), (At(15), 3)]);
+        var usage = new CapacityUsage([Sample(-10, 0), Sample(0, 0), Sample(10, 20), Sample(20, 60)], [(At(5), 1), (At(15), 3)]);
 
         Assert.Equal(3, usage.Process(CapacityMetric.GameService, At(5), At(15)), 6);
         Assert.Equal(1.5, usage.Container(CapacityMetric.Postgres, At(5), At(15)), 6);
@@ -20,6 +20,34 @@ public sealed class CapacityUsageTests
         Assert.Equal(1, usage.Others(At(0), At(10)));
         Assert.Null(usage.Others(At(16), At(20)));
         Assert.Throws<InvalidDataException>(() => usage.Computer(At(15), At(25)));
+    }
+
+    [Fact]
+    public void WhatIsLostOrNeverRanIsAnErrorAndNotACostOfNothing()
+    {
+        var usage = new CapacityUsage([Sample(-10, 0), Sample(0, 0), Sample(10, 20), Sample(20, 60, false), Sample(30, 80)], []);
+
+        Assert.Throws<InvalidDataException>(() => usage.Process(CapacityMetric.SocialService, At(5), At(15)));
+        // The reading at 20 seconds is missing, so an interval around it has no true number.
+        Assert.Throws<InvalidDataException>(() => usage.Process(CapacityMetric.GameService, At(5), At(25)));
+        Assert.Equal(2, usage.Process(CapacityMetric.GameService, At(0), At(10)), 6);
+    }
+
+    [Fact]
+    public void AServerThatRanBeforeTheMeasurementIsNotCounted()
+    {
+        UsageSample WithLocalStack(double at, double seconds)
+        {
+            var sample = Sample(at, seconds);
+            return sample with
+            {
+                Processes = new Dictionary<string, UsageOf>(sample.Processes) { [$"{CapacityMetric.GameService}:7"] = new(500 + (at * 3), 100) }
+            };
+        }
+
+        var usage = new CapacityUsage([WithLocalStack(-10, 0), WithLocalStack(0, 0), WithLocalStack(10, 20), WithLocalStack(20, 40)], []);
+
+        Assert.Equal(2, usage.Process(CapacityMetric.GameService, At(5), At(15)), 6);
     }
 
     [Theory]
@@ -40,9 +68,10 @@ public sealed class CapacityUsageTests
 
     private static DateTime At(double seconds) => Start.AddSeconds(seconds);
 
-    private static UsageSample Sample(double at, double seconds) => new(
+    private static UsageSample Sample(double at, double seconds, bool withService = true) => new(
         At(at), seconds * 2, 9000,
-        new Dictionary<string, UsageOf> { [$"{CapacityMetric.GameService}:12"] = new(seconds, 100) },
+        // The first reading is from before the services start.
+        at >= 0 && withService ? new Dictionary<string, UsageOf> { [$"{CapacityMetric.GameService}:12"] = new(seconds, 100) } : new Dictionary<string, UsageOf>(),
         new Dictionary<string, UsageOf> { ["shooter-mmo-tests-postgres-1"] = new(seconds / 2, 200) },
         new Dictionary<string, DatabaseTotals>
         {

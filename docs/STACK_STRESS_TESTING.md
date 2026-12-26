@@ -341,7 +341,7 @@ GameService with the limits it has.
 | `playersPerShard` | Players of each Shard, at most the worker's own `SimulationWorker:MaxConnections` |
 | `rampSeconds` | The time over which all players join, evenly |
 | `shardGroups` | How many [Shard Groups](#two-shard-groups) share the Shards, 1 by default |
-| `historySeconds` | Optional: how long GameService and DirectoryService keep their history, 60 to 3,600 seconds, so that a longer run also deletes. They look for old rows every 15 seconds then |
+| `historySeconds` | Optional: how long GameService and DirectoryService keep their history, 180 to 3,600 seconds, so that a longer run also deletes. They look for old rows every 15 seconds then |
 | `perPlayer` | Per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out. `groupMovesPerMinute` is optional and needs [two groups](#two-shard-groups) |
 | `generator` | `duration-seconds`, which is required, `seed`, `http-concurrency` for the characters before the ramp and the releases after the run, `http-timeout-seconds`, `worker-wait-seconds` and `report-interval-seconds`. The number of players is the product of the scenario's own numbers, so `bots` and `-Bots` are refused |
 

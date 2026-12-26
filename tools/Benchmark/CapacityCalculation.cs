@@ -18,16 +18,17 @@ internal sealed record CapacityAssumptions(
     double ComputerMemoryGigabytes,
     double ComputerGigabits,
     double DatabaseMemoryGigabytes,
-    int ProcessorsPerServiceProcess)
+    int ProcessorsPerServiceProcess,
+    int FriendsPerPlayer)
 {
     internal double LoginsPerSecond(double players) => players / (VisitMinutes * 60);
 
-    // The new players and the ones who replace those that leave meanwhile.
+    // The new players and the ones who replace those that leave, at the end, when everybody is online.
     internal double RushLoginsPerSecond(double players) =>
-        (players * (1 - RushStartShare) / (RushMinutes * 60)) + (LoginsPerSecond(players) * (1 + RushStartShare) / 2);
+        (players * (1 - RushStartShare) / (RushMinutes * 60)) + LoginsPerSecond(players);
 
     // How much the traffic of visits grows in a rush. What does not grow stays as at the full number.
-    internal double RushFactor => Math.Max(1, RushLoginsPerSecond(1) / LoginsPerSecond(1));
+    internal double RushFactor => RushLoginsPerSecond(1) / LoginsPerSecond(1);
 }
 
 internal sealed record CapacitySize(int Players, int PlayersPerShard = 1000, int PlayersPerGroup = 10000)
@@ -69,7 +70,7 @@ internal sealed record CapacityAnswer(
     IReadOnlyList<string> Missing);
 
 // Turns the runs of the parts into what a number of players needs. docs/CAPACITY.md explains every step.
-internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, CapacityAssumptions assumptions, double widening = 1)
+internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, CapacityAssumptions assumptions, double? widening = null)
 {
     private const double Megabits = 1e6;
     private const double Gigabyte = 1e9;
@@ -84,6 +85,11 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         }
 
         missing.Clear();
+        if (widening is null)
+        {
+            missing.Add("No prediction was compared with a run, so nothing says how good the calculated numbers are.");
+        }
+
         var corrections = Corrections();
         var realGame = corrections[0].Factor;
         var deletes = corrections[1].Factor;
@@ -107,7 +113,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         List<double> ratios = [];
         foreach (var players in new[] { 500, 1000 })
         {
-            foreach (var metric in new[] { CapacityMetric.WalBytes, CapacityMetric.Transactions })
+            foreach (var metric in new[] { CapacityMetric.WalBytes, CapacityMetric.Transactions, CapacityMetric.DatabaseProcessors, CapacityMetric.ServiceProcessors })
             {
                 if (At(CapacityPart.Worker, metric, players) is { Basis: CapacityBasis.Measured } real
                     && At(CapacityPart.Group, metric, players) is { } synthetic && synthetic.High > 0)
@@ -135,7 +141,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
 
         return
         [
-            new("The real game against the synthetic group", Math.Max(1, ratios.DefaultIfEmpty(1).Max()), "The largest ratio of WAL or transactions per player"),
+            new("The real game against the synthetic group", Math.Max(1, ratios.DefaultIfEmpty(1).Max()), "The largest ratio of processor time, WAL or transactions at 500 and 1,000 players"),
             new("Deleting old history", Math.Max(1, deletes.DefaultIfEmpty(1).Max()), "The largest ratio of processor time or WAL with and without it")
         ];
     }
@@ -155,7 +161,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         amounts.Add(new("Datagrams to players", At(CapacityPart.Worker, CapacityMetric.DatagramsOut, size.PlayersPerShard)!.Times(size.Shards), "a second"));
         if (Limit([CapacityPart.Worker]) is { } limit)
         {
-            rooms.Add(new("Players in one Shard", size.PlayersPerShard, limit.Held, "players", limit.Why) { LimitFound = limit.Found });
+            rooms.Add(PlayerRoom("Players in one Shard", size.PlayersPerShard, limit));
         }
     }
 
@@ -179,7 +185,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         rooms.Add(DatabaseRoom("Game database of a group", database));
         if (Limit([CapacityPart.Group, CapacityPart.GroupWithDeletes]) is { } limit)
         {
-            rooms.Add(new("Players in one Shard Group", players, limit.Held, "players", limit.Why) { LimitFound = limit.Found });
+            rooms.Add(PlayerRoom("Players in one Shard Group", players, limit));
         }
 
         var wal = At(CapacityPart.Group, CapacityMetric.WalBytes, players)!.Scale(correction) + Joins(CapacityMetric.JoinWalBytes, players).Scale(joins);
@@ -189,7 +195,10 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         {
             // Per player hour, so it does not grow with the number of players and is never on a line.
             var hours = players * assumptions.AverageShareOfPeak * 24;
-            amounts.Add(new("History kept, one group", PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(correction * hours * assumptions.HistoryDays / Gigabyte), "GB"));
+            amounts.Add(new("History kept, one group", 
+                PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(correction * hours * assumptions.HistoryDays / Gigabyte)
+                + PerPlayer(CapacityMetric.JoinHistoryBytes, players).Scale(
+                    hours * assumptions.HistoryDays * assumptions.JoinsPerVisit * 60 / assumptions.VisitMinutes / Gigabyte), "GB"));
             amounts.Add(new("Growth without an end, one group", PerPlayer(CapacityMetric.KeptBytesPerPlayerHour, players).Scale(correction * hours * 30 / Gigabyte), "GB a month"));
         }
     }
@@ -201,10 +210,22 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var runs = ForGroups(CapacityPart.DirectoryVisits, size.Groups);
         var service = Require(CapacityLine.At(runs, CapacityMetric.ServiceProcessors, visits), CapacityPart.DirectoryVisits);
         var logins = costs.Where(run => run.Part == CapacityPart.DirectoryLogins && run.Values.GetValueOrDefault(CapacityMetric.PerSecond) > 0).ToArray();
-        if (service is null || logins.Length == 0)
+        if (logins.Length == 0)
         {
             missing.Add($"No usable run of {CapacityPart.DirectoryLogins}.");
+        }
+
+        if (service is null || logins.Length == 0)
+        {
             return;
+        }
+
+        // Every run had the same players online, whatever the traffic.
+        var online = runs.Max(run => run.Online);
+        var more = online > 0 ? Math.Max(1, (double)size.Players / online) : 1;
+        if (more > 1)
+        {
+            service = service with { Basis = CapacityBasis.Extrapolated };
         }
 
         CapacityEstimate PerLogin(string metric) => new(
@@ -213,21 +234,22 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             CapacityBasis.Multiplied);
         var rush = assumptions.RushLoginsPerSecond(size.Players);
         var hashing = PerLogin(CapacityMetric.ServiceProcessors).Scale(rush);
-        var database = CapacityLine.At(runs, CapacityMetric.DatabaseProcessors, visits)! + PerLogin(CapacityMetric.DatabaseProcessors).Scale(rush);
-        var redis = CapacityLine.At(runs, CapacityMetric.RedisProcessors, visits)! + PerLogin(CapacityMetric.RedisProcessors).Scale(rush);
-        var megabytes = runs.Max(run => run.Values[CapacityMetric.ServiceMegabytes]);
+        var database = CapacityLine.At(runs, CapacityMetric.DatabaseProcessors, visits)! with { Basis = service.Basis } + PerLogin(CapacityMetric.DatabaseProcessors).Scale(rush);
+        var redis = CapacityLine.At(runs, CapacityMetric.RedisProcessors, visits)! with { Basis = service.Basis } + PerLogin(CapacityMetric.RedisProcessors).Scale(rush);
+        var megabytes = runs.Max(run => run.Values[CapacityMetric.ServiceMegabytes] / run.Instances);
         needs.Add(CreateService("DirectoryService", service + hashing, megabytes,
             string.Create(CultureInfo.InvariantCulture, $"{hashing.High:0.0} of its processors check passwords, {rush:0} a second")));
         needs.Add(CreateDatabase("Directory database", 1, database));
-        needs.Add(CreateNeed("Redis", 1, redis, runs.Max(run => run.Values[CapacityMetric.RedisMegabytes]), "Runs on one processor"));
+        var oneRedis = redis.High * Widened(redis) * assumptions.SlowerServerFactor <= 1;
+        needs.Add((oneRedis ? CreateNeed : (Func<string, int, CapacityEstimate, double, string, CapacityNeed>)DoesNotFit)("Redis", 1, redis, runs.Max(run => run.Values[CapacityMetric.RedisMegabytes]) * more, "Works on one processor"));
         rooms.Add(DatabaseRoom("Directory database", database));
-        rooms.Add(new("Redis", Plan(redis) * assumptions.HighestUtilization, 1, "processors", "Redis works on one processor"));
+        rooms.Add(new("Redis", Slower(redis), 1, "processors", "Calculated from its processor time: Redis works on one processor"));
         if (Limit([CapacityPart.DirectoryVisits], size.Groups) is { } limit)
         {
-            rooms.Add(new("Visits of players in DirectoryService", visits, limit.Held, "players", limit.Why) { LimitFound = limit.Found });
+            rooms.Add(PlayerRoom("Visits of players in DirectoryService", visits, limit));
         }
 
-        amounts.Add(new("Directory database log written", CapacityLine.At(runs, CapacityMetric.WalBytes, visits)!.Scale(1 / Megabits), "MB/s"));
+        amounts.Add(new("Directory database log written", (CapacityLine.At(runs, CapacityMetric.WalBytes, visits)! + PerLogin(CapacityMetric.WalBytes).Scale(rush)).Scale(1 / Megabits), "MB/s"));
         var rows = costs.Concat(all).Where(run => run.Values.ContainsKey(CapacityMetric.SessionRowBytes) && run.Values.ContainsKey(CapacityMetric.PlayRowBytes)).ToArray();
         if (rows.Length > 0)
         {
@@ -259,6 +281,11 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var database = CapacityLine.At(several, CapacityMetric.DatabaseProcessors, size.Players)!;
         // More processes put more friends on another one, which costs more. Two put half of them there.
         var processes = Processes(service);
+        if (!runs.Any(one => one.Instances == 1 && several.Any(two => two.Players == one.Players)))
+        {
+            missing.Add("No run of one and of two SocialService processes at the same size, so more processes cost nothing extra here.");
+        }
+
         var spread = Spread(runs, CapacityMetric.ServiceProcessors, processes);
         for (var round = 0; round < 10 && Processes(service.Scale(spread)) is var next && next != processes; round++)
         {
@@ -274,12 +301,12 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         amounts.Add(new("Social database log written", CapacityLine.At(several, CapacityMetric.WalBytes, size.Players)!.Scale(1 / Megabits), "MB/s"));
         if (Limit([CapacityPart.Social]) is { } limit)
         {
-            rooms.Add(new("Players in SocialService", size.Players, limit.Held, "players", limit.Why) { LimitFound = limit.Found });
+            rooms.Add(PlayerRoom("Players in SocialService", size.Players, limit));
         }
     }
 
     // The cost with this many processes, as a part of the cost with two.
-    private static double Spread(CapacityRun[] runs, string metric, int processes)
+    private double Spread(CapacityRun[] runs, string metric, int processes)
     {
         var ratios = runs.Where(run => run.Instances == 1)
             .Select(one => (One: one.Values[metric], Two: runs.Where(run => run.Instances == 2 && run.Players == one.Players).Select(run => run.Values[metric]).DefaultIfEmpty(0).Max()))
@@ -291,9 +318,11 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             return 1;
         }
 
-        // A straight line through no friends (one process) and half of them (two) on another process.
+        // Every change goes once to each other process where a friend is. With two that is one process, and
+        // with several it is nearly all of them until there are about as many as friends.
+        double Others(int count) => (count - 1) * (1 - Math.Pow(1 - (1d / count), assumptions.FriendsPerPlayer));
         var one = ratios.Min();
-        return one + ((1 - one) * 2 * (1 - (1d / processes)));
+        return one + ((1 - one) * Others(processes) / Others(2));
     }
 
     private void AddProxy(CapacitySize size, List<CapacityNeed> needs, List<CapacityAmount> amounts)
@@ -312,15 +341,19 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var perRequest = busiest.Values[CapacityMetric.ServiceProcessors] / busiest.Values[CapacityMetric.Requests];
         var processors = sockets + rate.Times(1).Scale(perRequest);
         var megabytes = At(CapacityPart.ProxySocial, CapacityMetric.ServiceMegabytes, size.Players)!;
-        needs.Add(CreateService("Proxy (Caddy)", processors with { Basis = CapacityBasis.Extrapolated },
-            megabytes.High / Processes(processors), "Every connection to a service with TLS"));
         // The container sends every byte twice: to the player and to the service.
-        amounts.Add(new("Social traffic through the proxy", At(CapacityPart.ProxySocial, CapacityMetric.BytesSent, size.Players)!.Scale(8 / Megabits), "Mbit/s, both sides"));
+        var megabits = At(CapacityPart.ProxySocial, CapacityMetric.BytesSent, size.Players)!.Scale(8 / Megabits);
+        needs.Add(CreateService("Proxy (Caddy)", processors with { Basis = CapacityBasis.Extrapolated },
+            megabytes.High / Processes(processors), "Every connection to a service with TLS", megabits.High));
+        amounts.Add(new("Social traffic through the proxy", megabits, "Mbit/s, both sides"));
     }
 
     // Widened by the worst miss of a prediction, unless a run had just this size.
-    private double Plan(CapacityEstimate processors) =>
-        processors.High * (processors.Basis >= CapacityBasis.Between ? widening : 1) * assumptions.SlowerServerFactor / assumptions.HighestUtilization;
+    private double Plan(CapacityEstimate processors) => Slower(processors) / assumptions.HighestUtilization;
+
+    private double Slower(CapacityEstimate processors) => processors.High * Widened(processors) * assumptions.SlowerServerFactor;
+
+    private double Widened(CapacityEstimate processors) => processors.Basis >= CapacityBasis.Between ? widening ?? 1 : 1;
 
     private int Processes(CapacityEstimate processors) =>
         CapacitySize.Divide(Plan(processors), assumptions.ProcessorsPerServiceProcess) + 1;
@@ -336,13 +369,15 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
     }
 
     // A shared service: as many processes as it needs, and one more so that one can stop.
-    private CapacityNeed CreateService(string name, CapacityEstimate processors, double megabytesEach, string note)
+    private CapacityNeed CreateService(string name, CapacityEstimate processors, double megabytesEach, string note, double megabits = 0)
     {
         var processes = Processes(processors);
         var perComputer = Math.Max(1, (int)(assumptions.ComputerProcessors / assumptions.ProcessorsPerServiceProcess));
-        // Two computers at least, so that one can stop.
+        var memory = CapacitySize.Divide(megabytesEach * processes, assumptions.ComputerMemoryGigabytes * 1024 * assumptions.HighestUtilization);
+        var network = CapacitySize.Divide(megabits, assumptions.ComputerGigabits * 1000 * assumptions.HighestUtilization);
+        // One computer more than memory and network need, so that one can stop.
         return new(name, processes, processors, Plan(processors), megabytesEach * processes,
-            Math.Max(2, CapacitySize.Divide(processes, perComputer)), note);
+            Math.Max(CapacitySize.Divide(processes, perComputer), Math.Max(memory, network) + 1), note);
     }
 
     // A database lives on one computer and has a copy on another, which does the same writes.
@@ -354,18 +389,31 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             ? 0
             : (int)Math.Min(assumptions.ComputerProcessors / plan, assumptions.ComputerMemoryGigabytes / assumptions.DatabaseMemoryGigabytes);
         int? computers = fits == 0 ? null : Math.Max(2, CapacitySize.Divide(units * 2, fits));
-        return new(name, units, each.Times(units), plan * units, megabytes * units, computers,
-            fits == 0 ? "Does not fit on one computer" : "Computers include a copy of every database; its memory is an assumption");
+        return new(name, units, each.Times(units), plan * units * 2, megabytes * units * 2, computers,
+            fits == 0 ? "Does not fit on one computer" : "The plan includes a copy of every database; the memory is an assumption");
     }
 
     private CapacityRoom DatabaseRoom(string name, CapacityEstimate processors) => new(
-        name, Plan(processors), assumptions.ComputerProcessors, "processors",
+        name, Slower(processors), assumptions.ComputerProcessors, "processors",
         "Calculated from its processor time: a database cannot be spread over computers");
+
+    private CapacityNeed DoesNotFit(string name, int units, CapacityEstimate each, double megabytes, string note) =>
+        new(name, units, each, Plan(each), megabytes, null, note);
+
+    // What held here is divided by the margin for a slower processor, as every calculated need has it too.
+    private CapacityRoom PlayerRoom(string name, double needed, (int Held, bool Found, string Why) limit) =>
+        new(name, needed, limit.Held / assumptions.SlowerServerFactor, "players", limit.Why) { LimitFound = limit.Found };
 
     private CapacityEstimate Joins(string metric, int players)
     {
         var runs = costs.Where(run => run.Part == CapacityPart.Group && run.Players <= players * 1.05 && run.Values.ContainsKey(metric)).ToArray();
-        return runs.Length == 0 ? CapacityEstimate.Zero : new(runs.Min(run => run.Values[metric]), runs.Max(run => run.Values[metric]), CapacityBasis.Multiplied);
+        if (runs.Length == 0)
+        {
+            missing.Add("No run measured what a World entry costs, so it is not in the cost of a group.");
+            return CapacityEstimate.Zero;
+        }
+
+        return new(runs.Min(run => run.Values[metric]), runs.Max(run => run.Values[metric]), CapacityBasis.Multiplied);
     }
 
     // For values that are per player already: the runs of the largest size up to this one.
@@ -386,24 +434,33 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             runs = [.. runs.Where(run => run.Groups == NearestGroups(runs, count))];
         }
 
-        var failed = runs.Where(run => run.Verdict == CapacityVerdict.Failed).ToArray();
-        var held = runs.Where(run => run.Verdict != CapacityVerdict.Failed
-            && failed.All(other => other.Players > run.Players)).Select(run => run.Players).DefaultIfEmpty(0).Max();
-        if (held == 0)
+        if (runs.Length == 0)
         {
             return null;
         }
 
+        var failed = runs.Where(run => run.Verdict == CapacityVerdict.Failed).ToArray();
+        var held = runs.Where(run => run.Verdict != CapacityVerdict.Failed
+            && failed.All(other => other.Players > run.Players)).Select(run => run.Players).DefaultIfEmpty(0).Max();
         var first = failed.OrderBy(run => run.Players).FirstOrDefault();
         if (first is null)
         {
-            return (held, false, "No run reached the limit");
+            var broken = all.Where(run => parts.Contains(run.Part) && run.Verdict == CapacityVerdict.Invalid && run.Players > held)
+                .OrderBy(run => run.Players).FirstOrDefault();
+            return (held, false, broken is null
+                ? "No run reached the limit"
+                : string.Create(CultureInfo.InvariantCulture, $"Unknown: the run with {broken.Players:N0} says nothing. {string.Join(" ", broken.Reasons)}"));
         }
 
         // A full computer is the limit of this computer and not of the part.
-        var full = first.BusyPercent > CapacityRules.FullComputerPercent;
+        var computer = first.BusyPercent > CapacityRules.FullComputerPercent;
+        // Neither is a service that had used up its processors, because it can get more of them.
+        var service = first.GivenProcessors > 0 && first.Part != CapacityPart.Worker
+            && first.Values.GetValueOrDefault(CapacityMetric.ServiceProcessors) > first.GivenProcessors * CapacityRules.FullService;
+        var full = computer || service;
+        var where = computer ? " This whole computer was full." : service ? " The service had used up the processors that it was given." : string.Empty;
         return (held, !full, string.Create(CultureInfo.InvariantCulture,
-            $"{first.Players:N0} failed: {string.Join(" ", first.Reasons)}{(full ? " This whole computer was full." : string.Empty)}"));
+            $"{first.Players:N0} failed: {string.Join(" ", first.Reasons)}{where}"));
     }
 
     private CapacityRun[] ForGroups(string part, int groups)

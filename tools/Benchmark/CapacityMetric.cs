@@ -50,6 +50,7 @@ internal static class CapacityMetric
     internal const string JoinServiceSeconds = "joinServiceSeconds";
     internal const string JoinDatabaseSeconds = "joinDatabaseSeconds";
     internal const string JoinWalBytes = "joinWalBytes";
+    internal const string JoinHistoryBytes = "joinHistoryBytes";
     internal const string P95Ms = "p95Ms";
     internal const string P99Ms = "p99Ms";
 

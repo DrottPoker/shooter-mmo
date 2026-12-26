@@ -56,6 +56,9 @@ if ($Plan) {
     exit 0
 }
 
+# The results are filed under the commit, so it must hold the servers that run.
+if (git -C $root status --porcelain -- src content) { throw "Commit the changes below src and content first." }
+$commit = git -C $root rev-parse HEAD
 if (-not $Folder) { $Folder = Join-Path $root ("artifacts\capacity\" + (Get-Date -Format "yyyyMMdd-HHmmss")) }
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $Folder = (Resolve-Path -LiteralPath $Folder).Path
@@ -70,6 +73,7 @@ function Invoke-Step($Step, [string]$Log) {
     if ($Step.Kind -eq "load") {
         $result = $null
         & (Join-Path $PSScriptRoot "Test-Load.ps1") @arguments -SplitProcessors -RunDirectory ([ref]$result) *> $Log
+        $script:exitCode = $LASTEXITCODE
         if ($result -and (Test-Path (Join-Path $result "generator-report.json"))) { return $result }
         return
     }
@@ -77,6 +81,7 @@ function Invoke-Step($Step, [string]$Log) {
     $script, $name = if ($Step.Kind -eq "directory") { "Measure-Directory.ps1", "directory.json" } else { "Measure-SocialInstances.ps1", "social.json" }
     $before = Get-Date
     & (Join-Path $PSScriptRoot $script) @arguments *> $Log
+    $script:exitCode = $LASTEXITCODE
     Get-ChildItem (Join-Path $root "artifacts\$($Step.Kind)") -Recurse -Filter $name -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $before } | Select-Object -Last 1 -ExpandProperty FullName
 }
@@ -84,7 +89,8 @@ function Invoke-Step($Step, [string]$Log) {
 $failed = @()
 foreach ($step in $all) {
     $place = Join-Path $Folder $step.Id
-    if (Test-Path (Join-Path $place "run.json")) {
+    $known = Join-Path $place "run.json"
+    if ((Test-Path $known) -and (Get-Content -Raw $known | ConvertFrom-Json).result) {
         Write-Step "$($step.Id) has a result."
         continue
     }
@@ -100,6 +106,8 @@ foreach ($step in $all) {
     # Reading ExitCode later needs the handle.
     $null = $watch.Handle
     $result = $null
+    $script:exitCode = -1
+    $quietFrom = $quietTo = [DateTime]::UtcNow
     try {
         # The first sample of both takes some seconds. The time after it shows what the idle computer uses.
         Start-Sleep -Seconds 10
@@ -121,14 +129,26 @@ foreach ($step in $all) {
     }
 
     if (-not $stopped -or $watch.ExitCode -ne 0) { $problem = "The usage was not recorded; see watch-errors.log." }
-    if (-not $result -or $problem) {
+    if ($problem) { $result = "" }
+    $part, $players = switch ($step.Kind) {
+        "load" {
+            $scenario = Get-Content -Raw (Join-Path $root "tools\load\scenarios\$($step.Arguments.Scenario).json") | ConvertFrom-Json
+            if ($scenario.historySeconds) { "group-with-deletes" } else { $step.Part }
+            if ($scenario.shards) { $scenario.shards * $scenario.playersPerShard } else { $scenario.generator.bots }
+        }
+        "directory" { "directory-visits"; $step.Arguments.Players }
+        default { "social"; $step.Arguments.Players }
+    }
+    [ordered]@{
+        kind = $step.Kind; result = "$result"; quietFrom = $quietFrom.ToString("o"); quietTo = $quietTo.ToString("o"); exitCode = $script:exitCode
+        part = $part; players = $players; commit = $commit
+    } | ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText($known, $_) }
+    if (-not $result) {
         Write-Step "$($step.Id) has no result. $problem See $(Join-Path $place 'run.log')."
         $failed += $step.Id
         continue
     }
 
-    @{ kind = $step.Kind; result = "$result"; quietFrom = $quietFrom.ToString("o"); quietTo = $quietTo.ToString("o") } |
-        ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText((Join-Path $place "run.json"), $_) }
     Write-Step ("{0} took {1:N0} s." -f $step.Id, $clock.Elapsed.TotalSeconds)
 }
 

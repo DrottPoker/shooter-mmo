@@ -22,63 +22,78 @@ internal static partial class CapacityCollector
             }
 
             var (from, to) = (phase.GetProperty("startedAt").GetDateTime(), phase.GetProperty("endedAt").GetDateTime());
-            var seconds = (to - from).TotalSeconds;
             var multiple = phase.GetProperty("multiple").GetDouble();
-            var process = source.Kind == "directory" ? CapacityMetric.DirectoryService : CapacityMetric.SocialService;
-            var values = new SortedDictionary<string, double>(StringComparer.Ordinal)
+            try
             {
-                [CapacityMetric.ServiceProcessors] = usage.Process(process, from, to),
-                [CapacityMetric.ServiceMegabytes] = usage.ProcessMegabytes(process, from, to),
-                [CapacityMetric.DatabaseProcessors] = usage.Container(CapacityMetric.Postgres, from, to),
-                [CapacityMetric.DatabaseMegabytes] = usage.ContainerMegabytes(CapacityMetric.Postgres, from, to),
-                [CapacityMetric.RedisProcessors] = usage.Container(CapacityMetric.Redis, from, to),
-                [CapacityMetric.RedisMegabytes] = usage.ContainerMegabytes(CapacityMetric.Redis, from, to),
-                [CapacityMetric.WalBytes] = usage.WalBytesPerSecond(from, to),
-                [CapacityMetric.Transactions] = usage.TransactionsPerSecond(from, to, database => !database.StartsWith("template", StringComparison.Ordinal)),
-                [CapacityMetric.Requests] = phase.GetProperty("clientRequests").GetDouble() / seconds,
-                [CapacityMetric.Messages] = phase.GetProperty("messages").GetDouble() / seconds
-            };
-            foreach (var perSecond in new[] { "loginsPerSecond", "joinsPerSecond" })
-            {
-                if (phase.TryGetProperty(perSecond, out var rate) && rate.ValueKind == JsonValueKind.Number)
+                var seconds = (to - from).TotalSeconds;
+                var process = source.Kind == "directory" ? CapacityMetric.DirectoryService : CapacityMetric.SocialService;
+                var values = new SortedDictionary<string, double>(StringComparer.Ordinal)
                 {
-                    values[CapacityMetric.PerSecond] = rate.GetDouble();
+                    [CapacityMetric.ServiceProcessors] = usage.Process(process, from, to),
+                    [CapacityMetric.ServiceMegabytes] = usage.ProcessMegabytes(process, from, to),
+                    [CapacityMetric.DatabaseProcessors] = usage.Container(CapacityMetric.Postgres, from, to),
+                    [CapacityMetric.DatabaseMegabytes] = usage.ContainerMegabytes(CapacityMetric.Postgres, from, to),
+                    [CapacityMetric.WalBytes] = usage.WalBytesPerSecond(from, to),
+                    [CapacityMetric.Transactions] = usage.TransactionsPerSecond(from, to, database => !database.StartsWith("template", StringComparison.Ordinal)),
+                    [CapacityMetric.Requests] = phase.GetProperty("clientRequests").GetDouble() / seconds,
+                    [CapacityMetric.Messages] = phase.GetProperty("messages").GetDouble() / seconds
+                };
+                if (source.Kind == "directory")
+                {
+                    values[CapacityMetric.RedisProcessors] = usage.Container(CapacityMetric.Redis, from, to);
+                    values[CapacityMetric.RedisMegabytes] = usage.ContainerMegabytes(CapacityMetric.Redis, from, to);
                 }
-            }
 
-            var latencies = phase.GetProperty("latencies").EnumerateObject().Select(kind => kind.Value).ToArray();
-            if (latencies.Length > 0)
-            {
-                values[CapacityMetric.P95Ms] = latencies.Max(kind => kind.GetProperty("p95Ms").GetDouble());
-                values[CapacityMetric.P99Ms] = latencies.Max(kind => kind.GetProperty("p99Ms").GetDouble());
-            }
+                foreach (var perSecond in new[] { "loginsPerSecond", "joinsPerSecond" })
+                {
+                    if (phase.TryGetProperty(perSecond, out var rate) && rate.ValueKind == JsonValueKind.Number)
+                    {
+                        values[CapacityMetric.PerSecond] = rate.GetDouble();
+                    }
+                }
 
-            if (proxy)
-            {
-                values[CapacityMetric.ServiceProcessors] = usage.ProxyProcessors(from, to);
-                values[CapacityMetric.ServiceMegabytes] = usage.ProxyMegabytes(from, to);
-                values[CapacityMetric.BytesSent] = usage.ProxyBytesSent(from, to);
-            }
+                var latencies = phase.GetProperty("latencies").EnumerateObject().Select(kind => kind.Value).ToArray();
+                if (latencies.Length > 0)
+                {
+                    values[CapacityMetric.P95Ms] = latencies.Max(kind => kind.GetProperty("p95Ms").GetDouble());
+                    values[CapacityMetric.P99Ms] = latencies.Max(kind => kind.GetProperty("p99Ms").GetDouble());
+                }
 
-            if (source.Kind == "directory" && result.TryGetProperty("tables", out var tables))
-            {
-                RowBytes(tables, "account_sessions", CapacityMetric.SessionRowBytes, values);
-                RowBytes(tables, "account_plays", CapacityMetric.PlayRowBytes, values);
-            }
+                if (proxy)
+                {
+                    values[CapacityMetric.ServiceProcessors] = usage.ProxyProcessors(from, to);
+                    values[CapacityMetric.ServiceMegabytes] = usage.ProxyMegabytes(from, to);
+                    values[CapacityMetric.BytesSent] = usage.ProxyBytesSent(from, to);
+                }
 
-            var (planned, sent, failed) = (phase.GetProperty("planned").GetInt64(), phase.GetProperty("sent").GetInt64(), phase.GetProperty("failed").GetInt64());
-            var held = phase.GetProperty("held").GetBoolean() && failed == 0 && sent >= planned * CapacityRules.MinimumAnswered;
-            var why = phase.GetProperty("why").GetString() ?? $"{sent} of {planned} were sent and {failed} failed.";
-            var machine = result.GetProperty("machine");
-            runs.Add(Create(
-                $"{Path.GetFileName(place)}/{name}", part, (int)Math.Round(players * multiple), usage, source, from, to, held, why, from,
-                result.GetProperty("commit").GetString() ?? "unknown",
-                machine.GetProperty("cpu").GetString()!.Trim(),
-                values) with
+                if (source.Kind == "directory" && result.TryGetProperty("tables", out var tables))
+                {
+                    RowBytes(tables, "account_sessions", CapacityMetric.SessionRowBytes, values);
+                    RowBytes(tables, "account_plays", CapacityMetric.PlayRowBytes, values);
+                }
+
+                var (planned, sent, failed) = (phase.GetProperty("planned").GetInt64(), phase.GetProperty("sent").GetInt64(), phase.GetProperty("failed").GetInt64());
+                var held = phase.GetProperty("held").GetBoolean() && failed == 0 && sent >= planned * CapacityRules.MinimumAnswered;
+                var why = phase.GetProperty("why").GetString() ?? $"{sent} of {planned} were sent and {failed} failed.";
+                var instances = result.GetProperty("instances").GetInt32();
+                var machine = result.GetProperty("machine");
+                runs.Add(Create(
+                    $"{Path.GetFileName(place)}/{name}", part, (int)Math.Round(players * multiple), usage, source, from, to, held, why, from,
+                    result.GetProperty("commit").GetString() ?? "unknown",
+                    machine.GetProperty("cpu").GetString()!.Trim(),
+                    values) with
+                {
+                    Instances = instances,
+                    GivenProcessors = proxy ? 0 : instances * result.GetProperty("processorsPerInstance").GetInt32(),
+                    Online = players,
+                    Groups = result.GetProperty("groups").GetInt32()
+                });
+            }
+            catch (InvalidDataException broken)
             {
-                Instances = result.GetProperty("instances").GetInt32(),
-                Groups = result.GetProperty("groups").GetInt32()
-            });
+                runs.Add(Broken($"{Path.GetFileName(place)}/{name}", part, (int)Math.Round(players * multiple), source, from,
+                    result.GetProperty("commit").GetString()!, result.GetProperty("machine").GetProperty("cpu").GetString()!.Trim(), broken));
+            }
         }
 
         return runs;

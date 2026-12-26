@@ -68,7 +68,12 @@ It takes some hours and needs a computer that nothing else uses. `-Plan` prints 
 steps and starts nothing. `-Parts group,social` and `-Steps group-*` choose some.
 Every step waits until other programs are quiet. A step without a result is named
 at the end, and `-Folder <folder>` goes on with an earlier measurement and repeats
-only those. Then collect the folder.
+only those. It refuses to start with uncommitted changes below `src` or `content`,
+because a result is filed under the commit. Then collect the folder.
+
+To check the calculation, measure in this order: the smaller steps, collect,
+`-Predict` for the larger size, and then the larger step. A prediction uses only
+smaller runs of the same server code on the same computer.
 
 | Part | What runs | Driver |
 | --- | --- | --- |
@@ -79,7 +84,9 @@ only those. Then collect the folder.
 | `proxy` | The real Caddy configuration with TLS in front of both | The same two |
 
 During a step `Mmorpg.Tools.Benchmark capacity watch` writes the running totals of
-the computer, every server process, every container and every database once a second.
+the computer, every server process and every container once a second, and of every
+database every fifth second. A process or container that is missing or lost during
+an interval makes the run worthless and never cheap.
 The drivers write when each phase began and ended, so every part is measured in
 the same way and by a program outside the run.
 
@@ -93,30 +100,33 @@ its own.
 | --- | --- |
 | Cost and limit | It held, other programs used at most 2.5 processors, 1 GB of memory was always free, and the computer was at most 70 percent busy |
 | Limit: it held | The same, but the computer was busier. What a call costs then says more about the computer |
-| Limit: it failed | A rule of the run failed, fewer than 98 percent of the calls were sent, or a request took more than a second at p99 |
-| Nothing | The computer was disturbed. The run stays in the list with the reason |
+| Limit: it failed | A rule of the run failed, fewer than 98 percent of the players joined or of the calls were sent, or a request took more than a second at p99 |
+| Nothing | The computer was disturbed, the generator fell behind, or the run broke. It stays in the list with the reason |
 
 A limit found while the whole computer was above 85 percent busy is the computer's
-and not the part's, so the answer says "at least".
+and not the part's, and a service that had used up the processors it was given can
+get more. In both cases the answer says "at least".
 
 ## How The Calculation Works
 
 1. **Cost at a size.** A size that was run gives its lowest and highest cost. Between
    two sizes it is a straight line between them, and beyond the largest a straight
-   line through all of them. The answer names which: *measured*, *measured,
+   line through all of them or through the last two, whichever is higher. The answer names which: *measured*, *measured,
    multiplied*, *calculated between runs* or *extrapolated*.
 2. **Shards and groups** are multiplied.
 3. **Two corrections of a group.** The synthetic Shards make no deaths, corpses, quests
-   or purchases. The log and the transactions of a real World with 500 and 1,000
-   players are compared with a synthetic Shard of the same size, and the largest
-   ratio raises the cost of the group. The second correction is for deleting old history.
+   or purchases. The processor time, the log and the transactions of a real World with
+   500 and 1,000 players are compared with a synthetic Shard of the same size, and the
+   largest ratio raises the cost of the group. The second correction is for deleting old history.
    Neither is applied below 1.
-4. **A rush.** The visits of players are counted for a rush: half the players are online
-   and all of them are 30 minutes later, while others leave and are replaced.
+4. **A rush.** The visits of players are counted for the end of a rush, in which the
+   number online went from half to all in 30 minutes: new players come as fast as
+   before, and those who leave are replaced.
 5. **Passwords** are counted by themselves, because one login costs more processor time than
    the rest of a visit.
 6. **SocialService** costs more with more processes, because more friends are on another one.
-   Runs with one and two give the difference.
+   Runs with one and two give the difference. With 20 friends a change goes to nearly
+   every other process, so the extra cost grows with the number of processes.
 7. **The plan** is the highest cost, times 1.5 because a rented processor may be slower,
    divided by 0.6 because no server should be fuller than that. When a prediction
    was too low, calculated costs are raised by the worst miss.
@@ -124,7 +134,8 @@ and not the part's, so the answer says "at least".
    computer, and every shared service has one process more than it needs.
 9. **What runs out first** is the part whose limit is closest to what is needed.
    Only a part with a known limit is ranked. A database counts with the
-   processors of one computer, because it cannot be spread.
+   processors of one computer, because it cannot be spread. Every limit has the margin
+   of 1.5 for a slower processor, so 1 means that it is just enough there.
 
 Docker's own work and that of Windows has no counter. The list of runs shows it
 as a column of its own, and no cost includes it.

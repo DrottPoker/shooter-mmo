@@ -7,7 +7,16 @@ internal sealed record CapacityPrediction(
     int Instances,
     DateTime MadeAt,
     string[] From,
-    SortedDictionary<string, CapacityEstimate> Values);
+    SortedDictionary<string, CapacityEstimate> Values)
+{
+    // It says nothing about runs of other server code or of another computer.
+    public string Servers { get; init; } = string.Empty;
+    public string Computer { get; init; } = string.Empty;
+
+    internal bool IsFor(CapacityRun run) =>
+        run.Part == Part && run.Instances == Instances && run.Servers == Servers && run.Computer == Computer
+        && Math.Abs(run.Players - Players) <= Players * 0.05;
+}
 
 // One value of a prediction beside the runs that came after it.
 internal sealed record CapacityComparison(string Part, int Players, string Metric, CapacityEstimate Predicted, double Measured, bool Counts)
@@ -51,7 +60,11 @@ internal static class CapacityPredictions
             }
         }
 
-        return new(part, players, instances, now, [.. smaller.Select(run => run.Id).Order(StringComparer.Ordinal)], values);
+        return new(part, players, instances, now, [.. smaller.Select(run => run.Id).Order(StringComparer.Ordinal)], values)
+        {
+            Servers = smaller[0].Servers,
+            Computer = smaller[0].Computer
+        };
     }
 
     internal static CapacityComparison[] Compare(IReadOnlyList<CapacityPrediction> predictions, IReadOnlyList<CapacityRun> all) =>
@@ -59,8 +72,7 @@ internal static class CapacityPredictions
         .. from prediction in predictions
            from run in all
            where run.Verdict is CapacityVerdict.Cost or CapacityVerdict.Holds
-               && run.Part == prediction.Part && run.Instances == prediction.Instances && run.Date > prediction.MadeAt
-               && Math.Abs(run.Players - prediction.Players) <= prediction.Players * 0.05
+               && prediction.IsFor(run) && run.Date > prediction.MadeAt
            from value in prediction.Values
            where run.Values.ContainsKey(value.Key)
            // A full computer changes what a processor second does, so there that value is shown and not judged.
@@ -69,6 +81,10 @@ internal static class CapacityPredictions
     ];
 
     // How much a calculated processor time may be too low, by the worst prediction that was tried.
-    internal static double Widening(IEnumerable<CapacityComparison> comparisons) =>
-        1 + comparisons.Where(value => value.Counts && Processors.Contains(value.Metric)).Select(value => value.Miss).DefaultIfEmpty(0).Append(0).Max();
+    // Null when none was tried.
+    internal static double? Widening(IEnumerable<CapacityComparison> comparisons)
+    {
+        var judged = comparisons.Where(value => value.Counts && Processors.Contains(value.Metric)).Select(value => value.Miss).ToArray();
+        return judged.Length == 0 ? null : 1 + Math.Max(0, judged.Max());
+    }
 }

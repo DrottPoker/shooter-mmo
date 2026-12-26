@@ -201,7 +201,7 @@ internal static class CapacityWatch
     private sealed class ContainerReader(string id, string name, bool isDatabase) : IDisposable
     {
         private const string End = "--end--";
-        private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
         private readonly Process shell = Process.Start(new ProcessStartInfo("docker", ["exec", "-i", id, "sh"])
         {
             RedirectStandardInput = true,

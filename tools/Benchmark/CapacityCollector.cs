@@ -1,27 +1,40 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
 
 // What tools/Measure-Capacity.ps1 writes beside the usage of a run: where the run's own result is.
-internal sealed record CapacitySource(string Kind, string Result, DateTime QuietFrom, DateTime QuietTo);
+internal sealed record CapacitySource(string Kind, string Result, DateTime QuietFrom, DateTime QuietTo, int ExitCode)
+{
+    // What the step was meant to measure, for one that ended without numbers.
+    public string Part { get; init; } = string.Empty;
+    public int Players { get; init; }
+    public string Commit { get; init; } = string.Empty;
+}
 
 // Turns the folders of a measurement into the runs that the calculation reads.
 internal static partial class CapacityCollector
 {
     internal const string SourceName = "run.json";
 
-    // Tables whose rows a retention task deletes after the history window. The two lists follow
-    // TableLifecycleTests; every other table holds the state of an account, a character or a World.
+    // The tables of a group whose rows a retention task deletes after the history window, as
+    // TableLifecycleTests classes them: first those that grow while players play.
     private static readonly HashSet<string> History = new(StringComparer.Ordinal)
     {
-        "item_operations", "item_operation_changes", "item_destructions", "live_mob_loot_grants", "death_events", "corpses",
-        "simulation_join_tickets", "character_simulation_sessions", "simulation_plays", "simulation_ended_logins",
-        "directory.account_plays", "directory.account_sessions"
+        "item_operations", "item_operation_changes", "item_destructions", "live_mob_loot_grants", "death_events",
+        "corpses", "corpse_sections", "corpse_snapshots", "recovery_deliveries", "recovery_delivery_items"
     };
 
-    private static readonly HashSet<string> Kept = new(StringComparer.Ordinal) { "item_instances", "character_currency_ledger" };
+    // And those that grow with every World entry. All of them happened before the steady interval, so
+    // their size counts and not their growth.
+    private static readonly HashSet<string> JoinHistory = new(StringComparer.Ordinal)
+    {
+        "simulation_join_tickets", "character_simulation_sessions", "simulation_session_notes", "simulation_plays"
+    };
+
+    private static readonly HashSet<string> Kept = new(StringComparer.Ordinal) { "character_currency_ledger" };
 
     internal static CapacityRun[] Collect(string root, string folder)
     {
@@ -30,13 +43,30 @@ internal static partial class CapacityCollector
         {
             var place = Path.GetDirectoryName(run)!;
             var source = Files.Read<CapacitySource>(run);
-            runs.AddRange(source.Kind switch
+            try
             {
-                "load" => [Load(root, place, source)],
-                _ => Service(place, source)
-            });
+                runs.AddRange(source switch
+                {
+                    { Result: "" } => throw new InvalidDataException("The run ended without a result; its run.log says why."),
+                    { Kind: "load" } => [Load(root, place, source)],
+                    _ => Service(place, source)
+                });
+            }
+            catch (Exception broken) when (broken is IOException or InvalidDataException or KeyNotFoundException or JsonException or InvalidOperationException)
+            {
+                runs.Add(Broken(Path.GetFileName(place), source.Part, source.Players, source, source.QuietFrom, source.Commit, string.Empty, broken));
+            }
         }
 
+        if (runs.Count == 0)
+        {
+            throw new InvalidDataException($"{folder} holds no result.");
+        }
+
+        // A run that broke does not say on which computer.
+        var computer = runs.Select(run => run.Computer).FirstOrDefault(name => name.Length > 0)
+            ?? throw new InvalidDataException($"Every run of {folder} broke: {string.Join(" ", runs[0].Reasons)}");
+        runs = [.. runs.Select(run => run.Computer.Length > 0 ? run : run with { Computer = computer })];
         var servers = runs.Select(run => run.Commit).Distinct().ToDictionary(commit => commit, commit => Servers(root, commit));
         return [.. runs.Select(run => run with { Servers = servers[run.Commit] })];
     }
@@ -79,15 +109,21 @@ internal static partial class CapacityCollector
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(source.Result, "summary.json")));
         var summary = document.RootElement;
         var scenario = summary.GetProperty("scenario").GetString()!;
-        var passed = summary.GetProperty("result").GetString() == "passed";
+        var result = summary.GetProperty("result").GetString();
+        var passed = result == "passed";
+        // The generator fell behind, or the services' logs were never judged: no word about the servers.
+        var unjudged = result == "could not measure" || source.ExitCode is not (0 or 1);
         var usage = CapacityUsage.Read(place);
         var (from, to) = (report.SteadyStartedAt!.Value, report.SteadyEndedAt!.Value);
         var values = new SortedDictionary<string, double>(StringComparer.Ordinal);
         string part;
         int players;
+        int joined;
+        string? slow = null;
         if (report.Shards is { } shards)
         {
-            players = shards.JoinedPlayers;
+            players = shards.Shards * shards.PlayersPerShard;
+            joined = shards.JoinedPlayers;
             part = CapacityPart.Group;
             if (HistorySeconds(root, scenario) is { } history)
             {
@@ -101,6 +137,11 @@ internal static partial class CapacityCollector
                 values[CapacityMetric.P95Ms] = latency.P95Ms;
                 values[CapacityMetric.P99Ms] = latency.P99Ms;
             }
+
+            // The mode's own rules do not judge how long an answer takes.
+            slow = shards.Calls.Where(call => call.Value.Latency is { P99Ms: > CapacityRules.MaximumP99Ms })
+                .Select(call => string.Create(CultureInfo.InvariantCulture, $"{call.Key} took {call.Value.Latency!.P99Ms:N0} ms at p99."))
+                .FirstOrDefault();
 
             // How long the players were joining, without what those who were in did meanwhile.
             if (shards is { JoinsStartedAt: { } joins, LeavesStartedAt: { } leaves, LeavesEndedAt: { } left })
@@ -116,7 +157,8 @@ internal static partial class CapacityCollector
         }
         else
         {
-            players = report.Bots.JoinedBots;
+            players = report.Bots.RequestedBots;
+            joined = report.Bots.JoinedBots;
             part = CapacityPart.Worker;
             var worker = report.WorkerPerformance ?? throw new InvalidDataException($"{source.Result} has no worker numbers.");
             var rows = StressWorkerPerformance.Parse(File.ReadLines(Path.Combine(source.Result, "worker-performance.jsonl")))
@@ -148,16 +190,38 @@ internal static partial class CapacityCollector
             double Growth(HashSet<string> tables) => storage.Tables.Where(table => tables.Contains(table.Table)).Sum(table => table.BytesPerPlayerHour);
             values[CapacityMetric.HistoryBytesPerPlayerHour] = Growth(History);
             values[CapacityMetric.KeptBytesPerPlayerHour] = Growth(Kept);
+            values[CapacityMetric.JoinHistoryBytes] = storage.Tables
+                .Where(table => JoinHistory.Contains(table.Table) && table.StartRows > 0)
+                .Sum(table => (double)table.StartBytes / table.StartRows);
         }
 
         var why = passed ? null : string.Join(" ", summary.GetProperty("verdict").EnumerateArray()
             .Where(rule => rule.TryGetProperty("passed", out var result) && result.ValueKind == JsonValueKind.False)
             .Select(rule => rule.GetProperty("rule").GetString() + "."));
-        return Create(
-            $"{Path.GetFileName(place)}", part, players, usage, source, from, to, passed, why, report.SteadyStartedAt.Value,
+        if (joined < players * CapacityRules.MinimumAnswered)
+        {
+            slow = $"Only {joined} of {players} players joined.";
+        }
+
+        why = slow ?? why;
+        var run = Create(
+            $"{Path.GetFileName(place)}", part, players, usage, source, from, to, passed && slow is null, why, report.SteadyStartedAt.Value,
             summary.GetProperty("commit").GetString() ?? "unknown",
             summary.GetProperty("machine").GetProperty("cpu").GetString()!.Trim(),
-            values);
+            values) with { GivenProcessors = GivenProcessors(source.Result) };
+        return unjudged ? run with { Verdict = CapacityVerdict.Invalid, Reasons = [.. run.Reasons, "The run could not be judged."] } : run;
+    }
+
+    // It stays in the list, so nobody takes a run that broke for one that was never made.
+    private static CapacityRun Broken(
+        string id, string part, int players, CapacitySource source, DateTime date, string commit, string computer, Exception why) => new(
+        id, part, players, CapacityVerdict.Invalid, [why.Message], date, commit.Length > 0 ? commit : source.Commit, computer, 0, 0, 0,
+        new(StringComparer.Ordinal));
+
+    private static int GivenProcessors(string result)
+    {
+        using var sets = JsonDocument.Parse(File.ReadAllText(Path.Combine(result, "processors.json")));
+        return sets.RootElement.GetProperty("services").GetArrayLength();
     }
 
     private static CapacityRun Create(

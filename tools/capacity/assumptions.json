@@ -11,5 +11,6 @@
   "computerMemoryGigabytes": 64,
   "computerGigabits": 10,
   "databaseMemoryGigabytes": 32,
-  "processorsPerServiceProcess": 4
+  "processorsPerServiceProcess": 4,
+  "friendsPerPlayer": 20
 }

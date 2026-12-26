@@ -8,12 +8,21 @@ namespace Mmorpg.Tools.Benchmark;
 internal sealed class CapacityUsage
 {
     private readonly UsageSample[] samples;
-    private readonly (DateTime Utc, double Processors)[] others;
+    private readonly (DateTime Utc, double Processors)[] foreign;
 
-    internal CapacityUsage(IEnumerable<UsageSample> samples, IEnumerable<(DateTime Utc, double Processors)> others)
+    // The server processes that ran before the measurement did, such as a local stack.
+    private readonly HashSet<string> others;
+
+    internal CapacityUsage(IEnumerable<UsageSample> samples, IEnumerable<(DateTime Utc, double Processors)> foreign)
     {
         this.samples = [.. samples.OrderBy(sample => sample.Utc)];
-        this.others = [.. others.OrderBy(sample => sample.Utc)];
+        this.foreign = [.. foreign.OrderBy(sample => sample.Utc)];
+        if (this.samples.Length < 2)
+        {
+            throw new InvalidDataException("No usage was recorded.");
+        }
+
+        others = [.. this.samples[0].Processes.Keys];
     }
 
     internal static CapacityUsage Read(string folder)
@@ -40,33 +49,39 @@ internal sealed class CapacityUsage
     // Null when no sample lies between them, so a monitor that stopped is not a quiet computer.
     internal double? Others(DateTime from, DateTime to)
     {
-        var between = others.Where(sample => sample.Utc >= from && sample.Utc <= to).ToArray();
+        var between = foreign.Where(sample => sample.Utc >= from && sample.Utc <= to).ToArray();
         return between.Length == 0 ? null : between.Average(sample => sample.Processors);
     }
 
     // The sum over every process of a name or every container whose name ends so, such as "postgres-1".
+    // One that is not there is an error and never a cost of nothing.
     internal double Process(string name, DateTime from, DateTime to) =>
-        Rate(from, to, sample => sample.Processes.Where(process => IsProcess(process.Key, name)).Sum(process => process.Value.Seconds));
+        Sum(from, to, sample => sample.Processes, key => IsProcess(key, name) && !others.Contains(key), use => use.Seconds, name);
 
     internal double Container(string name, DateTime from, DateTime to) =>
-        Rate(from, to, sample => sample.Containers.Where(container => IsContainer(container.Key, name)).Sum(container => container.Value.Seconds));
+        Sum(from, to, sample => sample.Containers, key => IsContainer(key, name), use => use.Seconds, name);
 
     // The proxy's container has a name of its own for every run.
-    internal double ProxyProcessors(DateTime from, DateTime to) => Rate(from, to, sample => Proxy(sample).Sum(use => use.Seconds));
+    internal double ProxyProcessors(DateTime from, DateTime to) =>
+        Sum(from, to, sample => sample.Containers, IsProxy, use => use.Seconds, CapacityWatch.ProxyPrefix);
 
     internal double ProxyMegabytes(DateTime from, DateTime to) => Between(from, to).Max(sample => Proxy(sample).Sum(use => use.Megabytes));
 
-    internal double ProxyBytesSent(DateTime from, DateTime to) => Rate(from, to, sample => Proxy(sample).Sum(use => (double)use.BytesSent));
+    internal double ProxyBytesSent(DateTime from, DateTime to) =>
+        Sum(from, to, sample => sample.Containers, IsProxy, use => use.BytesSent, CapacityWatch.ProxyPrefix);
+
+    private static bool IsProxy(string key) => key.StartsWith(CapacityWatch.ProxyPrefix, StringComparison.Ordinal);
 
     private static IEnumerable<UsageOf> Proxy(UsageSample sample) =>
-        sample.Containers.Where(container => container.Key.StartsWith(CapacityWatch.ProxyPrefix, StringComparison.Ordinal)).Select(container => container.Value);
+        sample.Containers.Where(container => IsProxy(container.Key)).Select(container => container.Value);
 
     // Everything that has a counter of its own.
-    internal double Counted(DateTime from, DateTime to) => Rate(from, to, sample =>
-        sample.Processes.Values.Sum(use => use.Seconds) + sample.Containers.Values.Sum(use => use.Seconds));
+    internal double Counted(DateTime from, DateTime to) =>
+        Sum(from, to, sample => sample.Processes, key => !others.Contains(key), use => use.Seconds, "Mmorpg", true)
+        + Sum(from, to, sample => sample.Containers, _ => true, use => use.Seconds, "container", true);
 
     internal double ProcessMegabytes(string name, DateTime from, DateTime to) =>
-        Between(from, to).Max(sample => sample.Processes.Where(process => IsProcess(process.Key, name)).Sum(process => process.Value.Megabytes));
+        Between(from, to).Max(sample => sample.Processes.Where(process => IsProcess(process.Key, name) && !others.Contains(process.Key)).Sum(process => process.Value.Megabytes));
 
     internal double ContainerMegabytes(string name, DateTime from, DateTime to) =>
         Between(from, to).Max(sample => sample.Containers.Where(container => IsContainer(container.Key, name)).Sum(container => container.Value.Megabytes));
@@ -84,6 +99,39 @@ internal sealed class CapacityUsage
     {
         var known = samples.Where(sample => sample.Databases.Count > 0).ToArray();
         return Rate(known, from, to, sample => sample.Databases.Values.Sum(total));
+    }
+
+    // Every process and container by itself, because a sum of totals falls when one of them ends. One that
+    // starts in the interval starts at nothing. One that is lost before the end leaves no true number,
+    // unless it is only the uncounted rest that is asked for.
+    private double Sum(
+        DateTime from, DateTime to, Func<UsageSample, IReadOnlyDictionary<string, UsageOf>> uses,
+        Func<string, bool> wanted, Func<UsageOf, double> total, string name, bool mayEnd = false)
+    {
+        var keys = Between(from, to).SelectMany(sample => uses(sample).Keys).Where(wanted).Distinct().ToArray();
+        if (keys.Length == 0 && !mayEnd)
+        {
+            throw new InvalidDataException($"No {name} was running.");
+        }
+
+        double sum = 0;
+        foreach (var key in keys)
+        {
+            var known = samples.Where(sample => uses(sample).ContainsKey(key)).ToArray();
+            var gone = known[^1].Utc < to;
+            var gap = samples.Any(sample => sample.Utc >= from && sample.Utc <= to
+                && sample.Utc > known[0].Utc && sample.Utc < known[^1].Utc && !uses(sample).ContainsKey(key));
+            if (!mayEnd && (gone || gap))
+            {
+                throw new InvalidDataException($"{name} was lost during the interval.");
+            }
+
+            var first = known[0].Utc >= from ? 0 : At(known, from, sample => total(uses(sample)[key]));
+            var last = gone ? total(uses(known[^1])[key]) : At(known, to, sample => total(uses(sample)[key]));
+            sum += last - first;
+        }
+
+        return sum / (to - from).TotalSeconds;
     }
 
     private double Rate(DateTime from, DateTime to, Func<UsageSample, double> total) => Rate(samples, from, to, total);

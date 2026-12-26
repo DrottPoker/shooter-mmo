@@ -11,7 +11,7 @@ public sealed class CapacityCalculationTests
     private static readonly CapacityAssumptions Plain = new(
         VisitMinutes: 60, JoinsPerVisit: 1, AverageShareOfPeak: 0.5, RushStartShare: 1, RushMinutes: 30, SlowerServerFactor: 1,
         HighestUtilization: 1, HistoryDays: 10, ComputerProcessors: 16, ComputerMemoryGigabytes: 64, ComputerGigabits: 10,
-        DatabaseMemoryGigabytes: 32, ProcessorsPerServiceProcess: 4);
+        DatabaseMemoryGigabytes: 32, ProcessorsPerServiceProcess: 4, FriendsPerPlayer: 20);
 
     [Fact]
     public void ASizeThatWasRunIsMeasuredWithItsLowestAndHighestCost()
@@ -38,6 +38,49 @@ public sealed class CapacityCalculationTests
         Assert.Equal(CapacityBasis.Between, between.Basis);
         Assert.Equal(4, between.High, 6);
         Assert.Null(CapacityLine.At([], CapacityMetric.ServiceProcessors, 1_000));
+    }
+
+    [Fact]
+    public void ACostThatRisesFasterThanThePlayersIsNeverSmoothedAway()
+    {
+        CapacityRun[] runs = [Group(1_000, 1), Group(2_000, 2.1), Group(5_000, 6), Group(10_000, 20)];
+
+        // The last two sizes rise by 2.8 for every 1,000.
+        Assert.Equal(48, CapacityLine.At(runs, CapacityMetric.ServiceProcessors, 20_000)!.High, 6);
+    }
+
+    [Fact]
+    public void ALimitHasTheMarginForASlowerProcessorToo()
+    {
+        CapacityRun[] runs =
+        [
+            .. Everything(), Worker(1_250, 3),
+            Worker(1_500, 4) with { Verdict = CapacityVerdict.Failed, Reasons = ["Slow."], BusyPercent = 60 }
+        ];
+
+        var answer = new CapacityCalculation(runs, Plain with { SlowerServerFactor = 1.5 }, 1).Answer(new(100_000));
+
+        Assert.Equal(1_250 / 1.5 / 1_000, Room(answer, "Players in one Shard").Times, 6);
+    }
+
+    [Fact]
+    public void AServiceThatUsedUpItsProcessorsCanGetMore()
+    {
+        CapacityRun[] runs =
+        [
+            .. Everything(),
+            Service(CapacityPart.Social, 200_000, 7.8, 1) with { Instances = 2, GivenProcessors = 8, Verdict = CapacityVerdict.Failed, BusyPercent = 60 }
+        ];
+
+        Assert.False(Room(Answer(runs, 100_000), "Players in SocialService").LimitFound);
+    }
+
+    [Fact]
+    public void ABrokenLargerRunIsNamedWhereNoLimitWasFound()
+    {
+        var broken = Worker(1_250, 3) with { Verdict = CapacityVerdict.Invalid, Reasons = ["It crashed."] };
+
+        Assert.Contains("It crashed.", Room(Answer([.. Everything(), broken], 100_000), "Players in one Shard").Why, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,9 +190,9 @@ public sealed class CapacityCalculationTests
     {
         var rush = Plain with { RushStartShare = 0.5 };
 
-        // 50,000 in 30 minutes, and on average 75,000 online of whom one in 3,600 leaves every second.
-        Assert.Equal((50_000 / 1800d) + (75_000 / 3600d), rush.RushLoginsPerSecond(100_000), 6);
-        Assert.Equal(1.75, rush.RushFactor, 6);
+        // 50,000 in 30 minutes, and at the end 100,000 online of whom one in 3,600 leaves every second.
+        Assert.Equal((50_000 / 1800d) + (100_000 / 3600d), rush.RushLoginsPerSecond(100_000), 6);
+        Assert.Equal(2, rush.RushFactor, 6);
     }
 
     [Fact]
@@ -176,9 +219,10 @@ public sealed class CapacityCalculationTests
 
         var social = Need(Answer(runs, 100_000), "SocialService");
 
-        // Four of 4 processors and one spare: four fifths of the friends are elsewhere.
-        Assert.Equal(5, social.Units);
-        Assert.Equal(12 * (0.75 + (0.25 * 2 * 0.8)), social.Processors.High, 6);
+        // Each change goes to most of the eight others, so nine processes need 31 processors: eight and one spare.
+        Assert.Equal(9, social.Units);
+        var others = 8 * (1 - Math.Pow(8 / 9d, 20)) / (1 - Math.Pow(0.5, 20));
+        Assert.Equal(12 * (0.75 + (0.25 * others)), social.Processors.High, 6);
     }
 
     [Fact]
@@ -194,12 +238,13 @@ public sealed class CapacityCalculationTests
         var service = Assert.Single(rows, row => row.Metric == CapacityMetric.ServiceProcessors);
         Assert.Equal(0.2, service.Miss, 6);
         Assert.False(service.IsGood);
-        Assert.Equal(1.2, CapacityPredictions.Widening(rows), 6);
+        Assert.Equal(1.2, CapacityPredictions.Widening(rows)!.Value, 6);
 
         var full = CapacityPredictions.Compare([prediction], [after with { Verdict = CapacityVerdict.Holds }]);
         Assert.False(Assert.Single(full, row => row.Metric == CapacityMetric.ServiceProcessors).Counts);
         Assert.True(Assert.Single(full, row => row.Metric == CapacityMetric.WalBytes).Counts);
-        Assert.Equal(1, CapacityPredictions.Widening(full), 6);
+        Assert.Null(CapacityPredictions.Widening(full));
+        Assert.Empty(CapacityPredictions.Compare([prediction], [after with { Servers = "newer" }]));
         Assert.Throws<InvalidDataException>(() => CapacityPredictions.Create(before, CapacityPart.Group, 5_000, 1, Day));
     }
 
@@ -239,7 +284,7 @@ public sealed class CapacityCalculationTests
         Assert.NotNull(Files.Read<CapacityPrediction[]>(Path.Combine(folder, "predictions.json")));
     }
 
-    private static CapacityAnswer Answer(CapacityRun[] runs, int players) => new CapacityCalculation(runs, Plain).Answer(new(players));
+    private static CapacityAnswer Answer(CapacityRun[] runs, int players) => new CapacityCalculation(runs, Plain, 1).Answer(new(players));
 
     private static CapacityNeed Need(CapacityAnswer answer, string name) =>
         Assert.Single(answer.Needs, need => need.Name.StartsWith(name, StringComparison.Ordinal));
@@ -255,6 +300,7 @@ public sealed class CapacityCalculationTests
         Service(CapacityPart.DirectoryVisits, 100_000, 1, 2),
         With(Service(CapacityPart.DirectoryLogins, 100_000, 5, 0), (CapacityMetric.PerSecond, 20)),
         Service(CapacityPart.Social, 100_000, 3, 1) with { Instances = 2 },
+        Service(CapacityPart.Social, 100_000, 3, 1) with { Instances = 1 },
         With(Service(CapacityPart.ProxySocial, 10_000, 0.5, 0), (CapacityMetric.BytesSent, 1_000)),
         Service(CapacityPart.ProxyRequests, 1_000, 0.1, 0)
     ];
@@ -265,7 +311,8 @@ public sealed class CapacityCalculationTests
 
     private static CapacityRun Group(int players, double service, double database = 1) => Run(CapacityPart.Group, players,
         (CapacityMetric.ServiceProcessors, service), (CapacityMetric.DatabaseProcessors, database), (CapacityMetric.ServiceMegabytes, 300),
-        (CapacityMetric.WalBytes, players), (CapacityMetric.Transactions, players * 0.1));
+        (CapacityMetric.WalBytes, players), (CapacityMetric.Transactions, players * 0.1),
+        (CapacityMetric.JoinServiceSeconds, 0), (CapacityMetric.JoinDatabaseSeconds, 0), (CapacityMetric.JoinWalBytes, 0));
 
     private static CapacityRun Service(string part, int players, double service, double database) => Run(part, players,
         (CapacityMetric.ServiceProcessors, service), (CapacityMetric.DatabaseProcessors, database), (CapacityMetric.ServiceMegabytes, 300),

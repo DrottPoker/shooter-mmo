@@ -103,7 +103,7 @@ public sealed class ShardsLoadPlanTests : IDisposable
     [InlineData("shards", "0", "'shards' must be an integer between 1 and 20")]
     [InlineData("shards", "21", "'shards' must be an integer between 1 and 20")]
     [InlineData("playersPerShard", "0", "'playersPerShard' must be an integer")]
-    [InlineData("historySeconds", "59", "'historySeconds' must be an integer")]
+    [InlineData("historySeconds", "179", "'historySeconds' must be an integer")]
     [InlineData("rampSeconds", "0", "'rampSeconds' must be an integer")]
     [InlineData("workload", "\"playing\"", "runs only the shards workload")]
     [InlineData("shardId", "\"local-shard-2\"", "shardId")]

@@ -37,7 +37,7 @@ internal static class CapacityPage
         Row(html, "", ["Players", "Shards", "Shard Groups", "Processors to plan", "Computers", "Runs out first"], answers.Select(answer => new[]
         {
             Count(answer.Size.Players), Count(answer.Size.Shards), Count(answer.Size.Groups),
-            Amount(answer.Needs.Sum(need => need.PlanProcessors)), Computers(answer), First(answer)
+            (answer.Missing.Count > 0 ? "at least " : string.Empty) + Amount(answer.Needs.Sum(need => need.PlanProcessors)), Computers(answer), First(answer)
         }));
         foreach (var answer in answers)
         {
@@ -110,9 +110,9 @@ internal static class CapacityPage
     private static IEnumerable<string> Assumptions(CapacityAssumptions given, IReadOnlyList<CapacityCorrection> corrections)
     {
         yield return $"A visit lasts {Amount(given.VisitMinutes)} minutes, begins with a login and has {Amount(given.JoinsPerVisit)} World entries. The average number online is {Amount(given.AverageShareOfPeak * 100)} percent of the highest.";
-        yield return $"A rush takes the number online from {Amount(given.RushStartShare * 100)} percent to all in {Amount(given.RushMinutes)} minutes. Visits then cost {Amount(given.RushFactor)} times as much.";
+        yield return $"A rush takes the number online from {Amount(given.RushStartShare * 100)} percent to all in {Amount(given.RushMinutes)} minutes. Visits then come {Amount(given.RushFactor)} times as often as on a level evening.";
         yield return $"Processors to plan: the highest measured use, times {Amount(given.SlowerServerFactor)} for a slower rented processor, at most {Amount(given.HighestUtilization * 100)} percent busy.";
-        yield return $"A computer has {Amount(given.ComputerProcessors)} processors, {Amount(given.ComputerMemoryGigabytes)} GB and {Amount(given.ComputerGigabits)} Gbit/s.";
+        yield return $"Every player has {given.FriendsPerPlayer} friends. A computer has {Amount(given.ComputerProcessors)} processors, {Amount(given.ComputerMemoryGigabytes)} GB and {Amount(given.ComputerGigabits)} Gbit/s.";
         foreach (var correction in corrections)
         {
             yield return $"{correction.Name}: times {Amount(correction.Factor)}. {correction.Why}.";

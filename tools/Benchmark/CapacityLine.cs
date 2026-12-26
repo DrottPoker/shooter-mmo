@@ -80,9 +80,11 @@ internal static class CapacityLine
             return new(sizes[0].Low * players / sizes[0].Players, sizes[0].High, CapacityBasis.Between);
         }
 
+        // When the last step rose faster than the ones before, a line through all of them is too low.
         var low = Through(sizes.Select(size => (size.Players, size.Low)).ToArray(), players);
-        var high = Through(sizes.Select(size => (size.Players, size.High)).ToArray(), players);
-        return new(Math.Min(low, high), Math.Max(low, high), CapacityBasis.Extrapolated);
+        var points = sizes.Select(size => (size.Players, size.High)).ToArray();
+        var high = Math.Max(Math.Max(Through(points, players), Through(points[^2..], players)), sizes[^1].High);
+        return new(Math.Min(Math.Max(low, sizes[^1].Low), high), high, CapacityBasis.Extrapolated);
     }
 
     // The straight line with the smallest error in proportion to the size, so that the largest run
