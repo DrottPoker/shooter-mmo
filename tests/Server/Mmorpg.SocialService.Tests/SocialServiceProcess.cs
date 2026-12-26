@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace Mmorpg.SocialService.Tests;
 
@@ -30,7 +31,11 @@ internal sealed class SocialServiceProcess : IDisposable
         start.Environment["ConnectionStrings__Social"] = connection;
         start.Environment["Social__ServiceKey"] = DirectoryStandIn.Key;
         start.Environment["Social__DirectoryServiceBaseUrl"] = directory.ToString();
-        start.Environment["DOTNET_PROCESSOR_COUNT"] = processors.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (processors > 0)
+        {
+            start.Environment["DOTNET_PROCESSOR_COUNT"] = processors.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         process = Process.Start(start)!;
         process.OutputDataReceived += Keep;
         process.ErrorDataReceived += Keep;
@@ -53,6 +58,7 @@ internal sealed class SocialServiceProcess : IDisposable
         }
     }
 
+    // Without a number of processors it shares them all.
     internal static async Task<SocialServiceProcess> StartAsync(string connection, Uri directory, int processors, int index, CancellationToken ct)
     {
         // Processors of its own, so two instances have twice the processors of one.
@@ -66,7 +72,7 @@ internal sealed class SocialServiceProcess : IDisposable
         var service = new SocialServiceProcess(connection, directory, FreePort(), processors);
         try
         {
-            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+            if (processors > 0 && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()))
             {
                 service.process.ProcessorAffinity = (nint)(((1L << processors) - 1) << first);
             }
@@ -112,6 +118,28 @@ internal sealed class SocialServiceProcess : IDisposable
         process.Kill();
         process.WaitForExit();
     }
+
+    // Stops every thread without closing anything, like a computer that hangs, until it goes on.
+    internal void Hang(bool hang)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(0, hang ? NtSuspendProcess(process.Handle) : NtResumeProcess(process.Handle));
+            return;
+        }
+
+        using var signal = Process.Start("kill", [hang ? "-STOP" : "-CONT", process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        signal.WaitForExit();
+        Assert.Equal(0, signal.ExitCode);
+    }
+
+    [DllImport("ntdll.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtSuspendProcess(nint process);
+
+    [DllImport("ntdll.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtResumeProcess(nint process);
 
     public void Dispose()
     {
