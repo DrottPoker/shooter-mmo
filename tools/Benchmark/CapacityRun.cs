@@ -64,7 +64,7 @@ internal static class CapacityRules
     internal const double FullService = 0.9;
 
     internal static (CapacityVerdict Verdict, string[] Reasons) Judge(
-        bool held, string? why, double busyPercent, double? otherProcessors, double leastFreeMegabytes)
+        bool held, string? why, double busyPercent, double? otherProcessors, double otherPeak, double leastFreeMegabytes)
     {
         List<string> invalid = [];
         if (otherProcessors is not { } others)
@@ -74,6 +74,11 @@ internal static class CapacityRules
         else if (others > MaximumOtherProcessors)
         {
             invalid.Add(string.Create(CultureInfo.InvariantCulture, $"Other programs used {others:0.0} processors."));
+        }
+        else if (!held && otherPeak > MaximumOtherProcessors)
+        {
+            // A short burst can break a rule about the slowest answers, but it makes no run better.
+            invalid.Add(string.Create(CultureInfo.InvariantCulture, $"Other programs used {otherPeak:0.0} processors for a moment."));
         }
 
         if (leastFreeMegabytes < MinimumFreeMegabytes)

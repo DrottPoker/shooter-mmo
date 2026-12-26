@@ -17,13 +17,13 @@ internal static class CapacityProgram
             case ["collect", var folder]:
                 var runs = CapacityCollector.Collect(root, folder);
                 Files.Write(measurements, CapacityCollector.Merge(ReadList<CapacityRun>(measurements), runs));
-                foreach (var run in runs)
-                {
-                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                        $"{run.Id}: {run.Part}, {run.Players} players, {run.Verdict}, computer {run.BusyPercent:0} percent busy. {string.Join(" ", run.Reasons)}"));
-                }
-
+                Print(runs);
                 return 0;
+            case ["check", var folder]:
+                // tools/Measure-Capacity.ps1 repeats a step that says nothing.
+                var step = CapacityCollector.Step(root, folder);
+                Print(step);
+                return step.Any(run => run.Verdict == CapacityVerdict.Invalid) ? 2 : 0;
             case ["predict", var part, var players, var instances]:
                 var made = ReadList<CapacityPrediction>(predictions);
                 var prediction = CapacityPredictions.Create(ReadList<CapacityRun>(measurements), part, Number(players), Number(instances), DateTime.UtcNow);
@@ -63,6 +63,15 @@ internal static class CapacityProgram
                 return 0;
             default:
                 throw new ArgumentException("Unknown capacity command. Use tools/Get-Capacity.ps1.");
+        }
+    }
+
+    private static void Print(IEnumerable<CapacityRun> runs)
+    {
+        foreach (var run in runs)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{run.Id}: {run.Part}, {run.Players} players, {run.Verdict}, computer {run.BusyPercent:0} percent busy. {string.Join(" ", run.Reasons)}"));
         }
     }
 

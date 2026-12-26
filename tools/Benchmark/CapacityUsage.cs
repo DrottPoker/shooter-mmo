@@ -53,6 +53,14 @@ internal sealed class CapacityUsage
         return between.Length == 0 ? null : between.Average(sample => sample.Processors);
     }
 
+    internal double OthersPeak(DateTime from, DateTime to) =>
+        foreign.Where(sample => sample.Utc >= from && sample.Utc <= to).Select(sample => sample.Processors).DefaultIfEmpty().Max();
+
+    // The interval from the last reading before it to the first one after it, for one that can be shorter
+    // than the time between two readings.
+    internal (DateTime From, DateTime To) Around(DateTime from, DateTime to) =>
+        (samples.LastOrDefault(sample => sample.Utc <= from)?.Utc ?? from, samples.FirstOrDefault(sample => sample.Utc >= to)?.Utc ?? to);
+
     // The sum over every process of a name or every container whose name ends so, such as "postgres-1".
     // One that is not there is an error and never a cost of nothing.
     internal double Process(string name, DateTime from, DateTime to) =>

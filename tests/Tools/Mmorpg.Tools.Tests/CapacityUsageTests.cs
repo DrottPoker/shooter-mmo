@@ -23,6 +23,20 @@ public sealed class CapacityUsageTests
     }
 
     [Fact]
+    public void APhaseShorterThanTheTimeBetweenReadingsIsReadFromTheReadingsAroundIt()
+    {
+        var usage = new CapacityUsage([Sample(-10, 0), Sample(0, 0), Sample(10, 20), Sample(20, 60)], [(At(5), 1), (At(15), 3)]);
+
+        Assert.Throws<InvalidDataException>(() => usage.Process(CapacityMetric.GameService, At(12), At(13)));
+        var (from, to) = usage.Around(At(12), At(13));
+
+        Assert.Equal((At(10), At(20)), (from, to));
+        Assert.Equal(4, usage.Process(CapacityMetric.GameService, from, to), 6);
+        Assert.Equal(3, usage.OthersPeak(At(0), At(20)));
+        Assert.Equal(0, usage.OthersPeak(At(16), At(20)));
+    }
+
+    [Fact]
     public void WhatIsLostOrNeverRanIsAnErrorAndNotACostOfNothing()
     {
         var usage = new CapacityUsage([Sample(-10, 0), Sample(0, 0), Sample(10, 20), Sample(20, 60, false), Sample(30, 80)], []);
@@ -51,16 +65,18 @@ public sealed class CapacityUsageTests
     }
 
     [Theory]
-    [InlineData(true, 60, 1.0, 9000, "Cost")]
-    [InlineData(true, 75, 1.0, 9000, "Holds")]
-    [InlineData(true, 60, 2.6, 9000, "Invalid")]
-    [InlineData(true, 60, null, 9000, "Invalid")]
-    [InlineData(true, 60, 1.0, 500, "Invalid")]
-    [InlineData(false, 60, 1.0, 9000, "Failed")]
-    [InlineData(false, 60, 3.0, 9000, "Invalid")]
-    public void ADisturbedRunSaysNothing(bool held, double busy, double? others, double free, string expected)
+    [InlineData(true, 60, 1.0, 2.0, 9000, "Cost")]
+    [InlineData(true, 60, 1.0, 9.0, 9000, "Cost")]
+    [InlineData(true, 75, 1.0, 2.0, 9000, "Holds")]
+    [InlineData(true, 60, 2.6, 2.7, 9000, "Invalid")]
+    [InlineData(true, 60, null, 0.0, 9000, "Invalid")]
+    [InlineData(true, 60, 1.0, 2.0, 500, "Invalid")]
+    [InlineData(false, 60, 1.0, 2.0, 9000, "Failed")]
+    [InlineData(false, 60, 1.0, 9.0, 9000, "Invalid")]
+    [InlineData(false, 60, 3.0, 4.0, 9000, "Invalid")]
+    public void ADisturbedRunSaysNothing(bool held, double busy, double? others, double peak, double free, string expected)
     {
-        var (verdict, reasons) = CapacityRules.Judge(held, null, busy, others, free);
+        var (verdict, reasons) = CapacityRules.Judge(held, null, busy, others, peak, free);
 
         Assert.Equal(expected, verdict.ToString());
         Assert.Equal(expected != "Cost", reasons.Length > 0);

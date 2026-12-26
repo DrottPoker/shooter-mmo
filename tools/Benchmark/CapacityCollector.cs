@@ -41,21 +41,7 @@ internal static partial class CapacityCollector
         List<CapacityRun> runs = [];
         foreach (var run in Directory.EnumerateFiles(folder, SourceName, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            var place = Path.GetDirectoryName(run)!;
-            var source = Files.Read<CapacitySource>(run);
-            try
-            {
-                runs.AddRange(source switch
-                {
-                    { Result: "" } => throw new InvalidDataException("The run ended without a result; its run.log says why."),
-                    { Kind: "load" } => [Load(root, place, source)],
-                    _ => Service(place, source)
-                });
-            }
-            catch (Exception broken) when (broken is IOException or InvalidDataException or KeyNotFoundException or JsonException or InvalidOperationException)
-            {
-                runs.Add(Broken(Path.GetFileName(place), source.Part, source.Players, source, source.QuietFrom, source.Commit, string.Empty, broken));
-            }
+            runs.AddRange(Step(root, Path.GetDirectoryName(run)!));
         }
 
         if (runs.Count == 0)
@@ -69,6 +55,25 @@ internal static partial class CapacityCollector
         runs = [.. runs.Select(run => run.Computer.Length > 0 ? run : run with { Computer = computer })];
         var servers = runs.Select(run => run.Commit).Distinct().ToDictionary(commit => commit, commit => Servers(root, commit));
         return [.. runs.Select(run => run with { Servers = servers[run.Commit] })];
+    }
+
+    // The runs of one step's folder.
+    internal static IReadOnlyList<CapacityRun> Step(string root, string place)
+    {
+        var source = Files.Read<CapacitySource>(Path.Combine(place, SourceName));
+        try
+        {
+            return source switch
+            {
+                { Result: "" } => throw new InvalidDataException("The run ended without a result; its run.log says why."),
+                { Kind: "load" } => [Load(root, place, source)],
+                _ => [.. Service(place, source)]
+            };
+        }
+        catch (Exception broken) when (broken is IOException or InvalidDataException or KeyNotFoundException or JsonException or InvalidOperationException)
+        {
+            return [Broken(Path.GetFileName(place), source.Part, source.Players, source, source.QuietFrom, source.Commit, string.Empty, broken)];
+        }
     }
 
     // The earlier runs that the new ones neither repeat nor contradict: a run of other server code or of
@@ -147,6 +152,8 @@ internal static partial class CapacityCollector
             if (shards is { JoinsStartedAt: { } joins, LeavesStartedAt: { } leaves, LeavesEndedAt: { } left })
             {
                 var steadyStart = report.SteadyStartedAt.Value;
+                // A thousand players leave in less than a second.
+                (leaves, left) = usage.Around(leaves, left);
                 double PerPlayer(Func<DateTime, DateTime, double> rate) =>
                     Math.Max(0, ((rate(joins, steadyStart) - (rate(steadyStart, report.SteadyEndedAt.Value) / 2)) * (steadyStart - joins).TotalSeconds
                         + (rate(leaves, left) * (left - leaves).TotalSeconds)) / players);
@@ -234,7 +241,7 @@ internal static partial class CapacityCollector
         // What Windows itself uses when nothing runs, which other programs' counters do not hold either.
         var system = Math.Max(0, usage.Computer(source.QuietFrom, source.QuietTo) - (usage.Others(source.QuietFrom, source.QuietTo) ?? 0));
         var percent = busy / Environment.ProcessorCount * 100;
-        var (verdict, reasons) = CapacityRules.Judge(held, why, percent, others, usage.LeastFreeMegabytes(from, to));
+        var (verdict, reasons) = CapacityRules.Judge(held, why, percent, others, usage.OthersPeak(from, to), usage.LeastFreeMegabytes(from, to));
         return new(
             id, part, players, verdict, reasons, date, commit, computer,
             Math.Round(percent, 1),

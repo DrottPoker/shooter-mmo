@@ -66,12 +66,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-Capacity.ps1
 
 It takes some hours and needs a computer that nothing else uses. `-Plan` prints the
 steps and starts nothing. `-Parts group,social` and `-Steps group-*` choose some.
-Every step waits until other programs are quiet. A step during which they
-used more than 2.5 processors on average is thrown away and runs again last, at
-most four times in all. A step without a result is named
-at the end, and `-Folder <folder>` goes on with an earlier measurement and repeats
-only those. It refuses to start with uncommitted changes below `src` or `content`,
-because a result is filed under the commit. Then collect the folder.
+Every step waits until other programs are quiet. A step that
+[may be used for nothing](#what-a-run-may-be-used-for), for example because
+another program started in the middle of it, runs again last, at most four times in
+all. What still says nothing is named at the end, and `-Folder <folder>` goes on
+with an earlier measurement and repeats only those. It refuses to start with
+uncommitted changes below `src` or `content`, because a result is filed under the
+commit. Then collect the folder.
 
 To check the calculation, measure in this order: the smaller steps, collect,
 `-Predict` for the larger size, and then the larger step. A prediction uses only
@@ -103,7 +104,7 @@ its own.
 | Cost and limit | It held, other programs used at most 2.5 processors, 1 GB of memory was always free, and the computer was at most 70 percent busy |
 | Limit: it held | The same, but the computer was busier. What a call costs then says more about the computer |
 | Limit: it failed | A rule of the run failed, fewer than 98 percent of the players joined or of the calls were sent, or a request took more than a second at p99 |
-| Nothing | The computer was disturbed, the generator fell behind, or the run broke. It stays in the list with the reason |
+| Nothing | The computer was disturbed, the generator fell behind, or the run broke. A run that failed counts as disturbed when other programs used more than 2.5 processors in any reading, because a short burst is enough to break a rule about the slowest answers. It stays in the list with the reason |
 
 A limit found while the whole computer was above 85 percent busy is the computer's
 and not the part's, and a service that had used up the processors it was given can

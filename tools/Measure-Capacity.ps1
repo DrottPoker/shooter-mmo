@@ -10,9 +10,7 @@ param(
     # What other programs may use before a step starts.
     [double]$QuietProcessors = 1.5,
     [ValidateRange(1, 1440)][int]$QuietTimeoutMinutes = 240,
-    # What other programs may use on average during a step, as CapacityRules in tools/Benchmark has it.
-    [double]$DisturbedProcessors = 2.5,
-    # How often a disturbed step is tried in all.
+    # How often a step is tried in all when CapacityRules in tools/Benchmark says that it is worth nothing.
     [ValidateRange(1, 10)][int]$Attempts = 4
 )
 
@@ -90,22 +88,23 @@ function Invoke-Step($Step, [string]$Log) {
         Where-Object { $_.LastWriteTime -ge $before } | Select-Object -Last 1 -ExpandProperty FullName
 }
 
-# Programs of other projects can start in the middle of a step. The mean covers the whole step.
-function Get-OtherProcessors([string]$Load) {
-    $rows = @(Import-Csv -LiteralPath $Load | Where-Object { $_.foreignProcessors })
-    if ($rows.Count -eq 0) { return 0 }
-    ($rows | ForEach-Object { [double]::Parse($_.foreignProcessors, [Globalization.CultureInfo]::InvariantCulture) } | Measure-Object -Average).Average
+# Programs of other projects can start in the middle of a step, for example.
+function Test-Step([string]$Place) {
+    Push-Location $root
+    try { & $tool capacity check $Place | ForEach-Object { Write-Step $_ } }
+    finally { Pop-Location }
+    $LASTEXITCODE -eq 0
 }
 
 $failed = @()
-$disturbances = @{}
+$tries = @{}
 $queue = [Collections.Generic.Queue[object]]::new()
 $all | ForEach-Object { $queue.Enqueue($_) }
 while ($queue.Count -gt 0) {
     $step = $queue.Dequeue()
     $place = Join-Path $Folder $step.Id
     $known = Join-Path $place "run.json"
-    if ((Test-Path $known) -and (Get-Content -Raw $known | ConvertFrom-Json).result) {
+    if (-not $tries[$step.Id] -and (Test-Path $known) -and (Test-Step $place)) {
         Write-Step "$($step.Id) has a result."
         continue
     }
@@ -145,9 +144,6 @@ while ($queue.Count -gt 0) {
 
     if (-not $stopped -or $watch.ExitCode -ne 0) { $problem = "The usage was not recorded; see watch-errors.log." }
     if ($problem) { $result = "" }
-    $others = Get-OtherProcessors (Join-Path $place "load.csv")
-    $disturbed = $others -gt $DisturbedProcessors
-    if ($disturbed) { $result = "" }
     $part, $players = switch ($step.Kind) {
         "load" {
             $scenario = Get-Content -Raw (Join-Path $root "tools\load\scenarios\$($step.Arguments.Scenario).json") | ConvertFrom-Json
@@ -163,21 +159,14 @@ while ($queue.Count -gt 0) {
         kind = $step.Kind; result = "$result"; quietFrom = $quietFrom.ToString("o"); quietTo = $quietTo.ToString("o"); exitCode = $script:exitCode
         part = $part; players = $players; commit = $commit
     } | ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText($known, $_) }
-    if ($disturbed) {
-        $disturbances[$step.Id] = 1 + $disturbances[$step.Id]
-        $again = $disturbances[$step.Id] -lt $Attempts
-        Write-Step ("{0} was disturbed: other programs used {1:N1} processors on average. {2}" -f $step.Id, $others, $(if ($again) { "It runs again last." } else { "It has no attempts left." }))
-        if ($again) { $queue.Enqueue($step) } else { $failed += $step.Id }
-        continue
+    Write-Step ("{0} took {1:N0} s. {2}" -f $step.Id, $clock.Elapsed.TotalSeconds, $problem)
+    if (Test-Step $place) { continue }
+    $tries[$step.Id] = 1 + $tries[$step.Id]
+    if ($tries[$step.Id] -lt $Attempts) {
+        Write-Step "$($step.Id) runs again last."
+        $queue.Enqueue($step)
     }
-
-    if (-not $result) {
-        Write-Step "$($step.Id) has no result. $problem See $(Join-Path $place 'run.log')."
-        $failed += $step.Id
-        continue
-    }
-
-    Write-Step ("{0} took {1:N0} s." -f $step.Id, $clock.Elapsed.TotalSeconds)
+    else { $failed += $step.Id }
 }
 
 Write-Step "Results: $Folder"
