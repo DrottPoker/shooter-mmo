@@ -115,7 +115,7 @@ internal static class CapacityPage
         yield return $"Every player has {given.FriendsPerPlayer} friends. A computer has {Amount(given.ComputerProcessors)} processors, {Amount(given.ComputerMemoryGigabytes)} GB and {Amount(given.ComputerGigabits)} Gbit/s.";
         foreach (var correction in corrections)
         {
-            yield return $"{correction.Name}: times {Amount(correction.Factor)}. {correction.Why}.";
+            yield return $"{correction.Name}: times {Amount(correction.RealGame)} for what only the real game does and {Amount(correction.Deletes)} for deleting old history.";
         }
     }
 

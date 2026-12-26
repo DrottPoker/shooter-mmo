@@ -291,7 +291,10 @@ processor seconds and memory. The container is `shooter-mmo-proxy-<id>`, listens
 on 127.0.0.1 only, and is removed after the run.
 
 - `Measure-SocialInstances.ps1 -Proxy` takes at most 10,000 players and runs the same
-  phases. The proxy chooses the instance of each connection.
+  phases. The proxy chooses the instance of each connection. Use two instances: a
+  new connection between Docker and Windows is lost now and then, the proxy gives
+  the instance no more for three seconds, and with one instance every new player
+  waits about four seconds for it.
 - `Measure-Directory.ps1 -Proxy` sends the Shard list and the character list at 200,
   500 and 1,000 requests a second (`requests x200` and so on) instead of the visits.
   All clients have one address behind Docker, so the limit per address is raised for

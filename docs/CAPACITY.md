@@ -118,10 +118,10 @@ get more. In both cases the answer says "at least".
    multiplied*, *calculated between runs* or *extrapolated*.
 2. **Shards and groups** are multiplied.
 3. **Two corrections of a group.** The synthetic Shards make no deaths, corpses, quests
-   or purchases. The processor time, the log and the transactions of a real World with
-   500 and 1,000 players are compared with a synthetic Shard of the same size, and the
-   largest ratio raises the cost of the group. The second correction is for deleting old history.
-   Neither is applied below 1.
+   or purchases. A real World is compared with a synthetic Shard of the same size, the
+   one closest to the size that is planned. The second correction is for deleting old
+   history. Processor time, log, transactions and history each get their own two, and
+   none is applied below 1.
 4. **A rush.** The visits of players are counted for the end of a rush, in which the
    number online went from half to all in 30 minutes: new players come as fast as
    before, and those who leave are replaced.

@@ -45,7 +45,7 @@ $all = @(
     foreach ($players in 10000, 30000, 60000, 100000) { New-Step social "social-$players" social @{ Players = $players; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") } }
     New-Step social "social-30000-one" social @{ Players = 30000; Seconds = 60; Instances = 1; Processors = 4; Phases = @("normal") }
     New-Step social "social-30000-again" social @{ Players = 30000; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal") }
-    foreach ($players in 2500, 5000, 7500) { New-Step proxy "proxy-social-$players" social @{ Players = $players; Seconds = 60; Instances = 1; Processors = 4; Phases = @("normal"); Proxy = $true } }
+    foreach ($players in 5000, 10000) { New-Step proxy "proxy-social-$players" social @{ Players = $players; Seconds = 60; Instances = 2; Processors = 4; Phases = @("normal"); Proxy = $true } }
     New-Step proxy "proxy-requests" directory @{ Players = 10000; Seconds = 60; Proxy = $true }
 ) | Where-Object { $step = $_; $Parts -contains $step.Part -and @($Steps | Where-Object { $step.Id -like $_ }).Count -gt 0 }
 

@@ -59,7 +59,11 @@ internal sealed record CapacityRoom(string Name, double Needed, double Reaches, 
 
 internal sealed record CapacityAmount(string Name, CapacityEstimate Value, string Unit);
 
-internal sealed record CapacityCorrection(string Name, double Factor, string Why);
+// What the real game adds to a synthetic group, and what deleting old history does.
+internal sealed record CapacityCorrection(string Metric, string Name, double RealGame, double Deletes)
+{
+    public double Factor => RealGame * Deletes;
+}
 
 internal sealed record CapacityAnswer(
     CapacitySize Size,
@@ -90,14 +94,12 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             missing.Add("No prediction was compared with a run, so nothing says how good the calculated numbers are.");
         }
 
-        var corrections = Corrections();
-        var realGame = corrections[0].Factor;
-        var deletes = corrections[1].Factor;
+        var corrections = Corrections(size.PlayersPerShard);
         List<CapacityNeed> needs = [];
         List<CapacityAmount> amounts = [];
         List<CapacityRoom> rooms = [];
         AddWorkers(size, needs, amounts, rooms);
-        AddGroups(size, realGame * deletes, needs, amounts, rooms);
+        AddGroups(size, metric => corrections.Single(correction => correction.Metric == metric).Factor, needs, amounts, rooms);
         AddDirectory(size, needs, amounts, rooms);
         AddSocial(size, needs, amounts, rooms);
         AddProxy(size, needs, amounts);
@@ -106,45 +108,46 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             corrections, [.. missing.Distinct()]);
     }
 
-    // The two things that a synthetic group lacks. Neither is ever applied below 1.
-    private CapacityCorrection[] Corrections()
+    // The two things that a synthetic group lacks, for each value by itself and never below 1: the game's own
+    // work, such as deaths, corpses, quests and vendors, and deleting the history that got too old.
+    private CapacityCorrection[] Corrections(int playersPerShard)
     {
-        // The game's own work: deaths, corpses, quests and vendors, which only the real Worlds make.
-        List<double> ratios = [];
-        foreach (var players in new[] { 500, 1000 })
-        {
-            foreach (var metric in new[] { CapacityMetric.WalBytes, CapacityMetric.Transactions, CapacityMetric.DatabaseProcessors, CapacityMetric.ServiceProcessors })
-            {
-                if (At(CapacityPart.Worker, metric, players) is { Basis: CapacityBasis.Measured } real
-                    && At(CapacityPart.Group, metric, players) is { } synthetic && synthetic.High > 0)
-                {
-                    ratios.Add(real.High / synthetic.High);
-                }
-            }
-        }
-
-        // Rows that leave after the history window cost about as much as those that arrive.
-        var deleting = costs.Where(run => run.Part == CapacityPart.GroupWithDeletes).ToArray();
-        var deletes = deleting
-            .SelectMany(run => new[] { CapacityMetric.DatabaseProcessors, CapacityMetric.WalBytes, CapacityMetric.ServiceProcessors }
-                .Select(metric => At(CapacityPart.Group, metric, run.Players) is { High: > 0 } without ? run.Values[metric] / without.High : 1))
-            .ToArray();
-        if (ratios.Count == 0)
+        CapacityRun[] Of(string part) => [.. costs.Where(run => run.Part == part)];
+        // A real World and a synthetic Shard of the same size, the one closest to the size that is planned.
+        var sizes = Of(CapacityPart.Worker).Select(run => run.Players)
+            .Intersect(Of(CapacityPart.Group).Select(run => run.Players)).ToArray();
+        if (sizes.Length == 0)
         {
             missing.Add("No comparison of the synthetic group with the real game, so the group's cost has no correction for it.");
         }
 
-        if (deletes.Length == 0)
+        var deleting = Of(CapacityPart.GroupWithDeletes);
+        if (deleting.Length == 0)
         {
             missing.Add("No run in which old history was deleted, so the group's cost has none of it.");
         }
 
+        CapacityCorrection Create(string metric, string name)
+        {
+            var size = sizes.OrderBy(players => Math.Abs(players - playersPerShard)).FirstOrDefault();
+            var real = size == 0 ? 1 : Ratio(At(CapacityPart.Worker, metric, size), At(CapacityPart.Group, metric, size));
+            var deletes = deleting.Select(run => run.Values.TryGetValue(metric, out var value)
+                ? Ratio(new(value, value, CapacityBasis.Measured), At(CapacityPart.Group, metric, run.Players)) : 1).DefaultIfEmpty(1).Max();
+            return new(metric, name, real, deletes);
+        }
+
         return
         [
-            new("The real game against the synthetic group", Math.Max(1, ratios.DefaultIfEmpty(1).Max()), "The largest ratio of processor time, WAL or transactions at 500 and 1,000 players"),
-            new("Deleting old history", Math.Max(1, deletes.DefaultIfEmpty(1).Max()), "The largest ratio of processor time or WAL with and without it")
+            Create(CapacityMetric.ServiceProcessors, "GameService's processor time"),
+            Create(CapacityMetric.DatabaseProcessors, "The game database's processor time"),
+            Create(CapacityMetric.WalBytes, "The game database's log"),
+            Create(CapacityMetric.Transactions, "The game database's transactions"),
+            Create(CapacityMetric.HistoryBytesPerPlayerHour, "The history that a group keeps") with { Deletes = 1 }
         ];
     }
+
+    private static double Ratio(CapacityEstimate? with, CapacityEstimate? without) =>
+        with is not null && without is { High: > 0 } ? Math.Max(1, with.High / without.High) : 1;
 
     private void AddWorkers(CapacitySize size, List<CapacityNeed> needs, List<CapacityAmount> amounts, List<CapacityRoom> rooms)
     {
@@ -165,7 +168,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         }
     }
 
-    private void AddGroups(CapacitySize size, double correction, List<CapacityNeed> needs, List<CapacityAmount> amounts, List<CapacityRoom> rooms)
+    private void AddGroups(CapacitySize size, Func<string, double> correction, List<CapacityNeed> needs, List<CapacityAmount> amounts, List<CapacityRoom> rooms)
     {
         var players = size.PlayersPerGroup;
         if (Need(CapacityPart.Group, CapacityMetric.ServiceProcessors, players) is not { } service
@@ -177,8 +180,8 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var joins = assumptions.RushLoginsPerSecond(players) * assumptions.JoinsPerVisit;
         var joining = Joins(CapacityMetric.JoinServiceSeconds, players).Scale(joins);
         var joiningDatabase = Joins(CapacityMetric.JoinDatabaseSeconds, players).Scale(joins);
-        service = service.Scale(correction) + joining;
-        database = database.Scale(correction) + joiningDatabase;
+        service = service.Scale(correction(CapacityMetric.ServiceProcessors)) + joining;
+        database = database.Scale(correction(CapacityMetric.DatabaseProcessors)) + joiningDatabase;
         needs.Add(CreateNeed("GameService, two processes per Shard Group", size.Groups, service,
             At(CapacityPart.Group, CapacityMetric.ServiceMegabytes, players)!.High * 2, "Both processes of a group together"));
         needs.Add(CreateDatabase("Game database, one per Shard Group", size.Groups, database));
@@ -188,18 +191,23 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             rooms.Add(PlayerRoom("Players in one Shard Group", players, limit));
         }
 
-        var wal = At(CapacityPart.Group, CapacityMetric.WalBytes, players)!.Scale(correction) + Joins(CapacityMetric.JoinWalBytes, players).Scale(joins);
+        var wal = At(CapacityPart.Group, CapacityMetric.WalBytes, players)!.Scale(correction(CapacityMetric.WalBytes)) + Joins(CapacityMetric.JoinWalBytes, players).Scale(joins);
         amounts.Add(new("Database log written, one group", wal.Scale(1 / Megabits), "MB/s"));
-        amounts.Add(new("Database transactions, one group", At(CapacityPart.Group, CapacityMetric.Transactions, players)!.Scale(correction), "a second"));
+        amounts.Add(new("Database transactions, one group", At(CapacityPart.Group, CapacityMetric.Transactions, players)!.Scale(correction(CapacityMetric.Transactions)), "a second"));
         if (At(CapacityPart.Group, CapacityMetric.HistoryBytesPerPlayerHour, players) is not null)
         {
             // Per player hour, so it does not grow with the number of players and is never on a line.
             var hours = players * assumptions.AverageShareOfPeak * 24;
             amounts.Add(new("History kept, one group",
-                PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(correction * hours * assumptions.HistoryDays / Gigabyte)
+                PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(
+                    correction(CapacityMetric.HistoryBytesPerPlayerHour) * hours * assumptions.HistoryDays / Gigabyte)
                 + PerPlayer(CapacityMetric.JoinHistoryBytes, players).Scale(
                     hours * assumptions.HistoryDays * assumptions.JoinsPerVisit * 60 / assumptions.VisitMinutes / Gigabyte), "GB"));
-            amounts.Add(new("Growth without an end, one group", PerPlayer(CapacityMetric.KeptBytesPerPlayerHour, players).Scale(correction * hours * 30 / Gigabyte), "GB a month"));
+            // Only the real Worlds sell and buy.
+            if (At(CapacityPart.Worker, CapacityMetric.KeptBytesPerPlayerHour, size.PlayersPerShard) is { } kept)
+            {
+                amounts.Add(new("Growth without an end, one group", kept.Scale(hours * 30 / Gigabyte) with { Basis = CapacityBasis.Multiplied }, "GB a month"));
+            }
         }
     }
 

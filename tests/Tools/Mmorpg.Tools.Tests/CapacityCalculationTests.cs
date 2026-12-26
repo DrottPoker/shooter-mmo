@@ -172,17 +172,24 @@ public sealed class CapacityCalculationTests
     [Fact]
     public void TheRealGameAndOldHistoryRaiseTheCostOfAGroup()
     {
-        // The real World writes 1.5 times the log of a synthetic Shard, and deletes add half.
+        // The real World writes 1.5 times the log of a synthetic Shard, and deletes add half to the processor
+        // time. The Shard of 500 is not the size that is planned.
         var runs = Everything()
             .Where(run => run.Part is not (CapacityPart.Worker or CapacityPart.GroupWithDeletes))
-            .Append(With(Worker(1_000, 2), (CapacityMetric.WalBytes, 1_500), (CapacityMetric.Transactions, 80)))
+            .Append(With(Worker(1_000, 2), (CapacityMetric.WalBytes, 1_500), (CapacityMetric.Transactions, 80), (CapacityMetric.DatabaseProcessors, 0.9)))
+            .Append(With(Worker(500, 2), (CapacityMetric.WalBytes, 5_000)))
+            .Append(Group(500, 0.2, 0.3))
             .Append(Group(10_000, 4, 9) with { Part = CapacityPart.GroupWithDeletes })
             .ToArray();
 
         var answer = Answer(runs, 10_000);
 
-        Assert.Equal([1.5, 1.5], answer.Corrections.Select(correction => Math.Round(correction.Factor, 6)));
+        CapacityCorrection For(string metric) => Assert.Single(answer.Corrections, correction => correction.Metric == metric);
+        var database = For(CapacityMetric.DatabaseProcessors);
+        Assert.Equal((1.5, 1.5), (database.RealGame, database.Deletes));
         Assert.Equal(6 * 1.5 * 1.5, Need(answer, "Game database").Processors.High, 6);
+        Assert.Equal((1.5, 1), (For(CapacityMetric.WalBytes).RealGame, For(CapacityMetric.WalBytes).Deletes));
+        Assert.Equal(1, For(CapacityMetric.Transactions).Factor);
     }
 
     [Fact]
