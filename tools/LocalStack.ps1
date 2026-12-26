@@ -4,7 +4,7 @@
 param(
     [ValidateSet("Start", "Stop", "Status", "Versions")]
     [string]$Action = "Start",
-    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2", "SocialService-2", "Group-2")]
+    [ValidateSet("All", "Social", "DirectoryService", "GameService", "GameService-2", "SocialService", "SocialService-2", "Group-2")]
     [string]$Target = "All",
     # Two starts a second GameService on the same database, which the workers and DirectoryService
     # know, so either of them can stop while the World plays on. The client gets the first only.
