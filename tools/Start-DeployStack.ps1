@@ -10,6 +10,9 @@
 # and a worker of its own, and writes that to deploy/stack.env. The stack keeps it from then on, also
 # when a later start does not name it, because characters live there.
 #
+# -SocialServices 2 gives the stack a second SocialService instance on the same database, and
+# -SocialServices 1 takes it away again. The stack keeps the number, also when a later start does not name it.
+#
 # -BuildOnly stamps and builds images without starting services.
 # -NoBuild uses the images that are already built. -Telemetry adds the overlay that exports to the
 # monitoring stack, which must run first. -TimeoutSeconds is how long the start may take to be
@@ -21,7 +24,10 @@ param(
     [switch]$BuildOnly,
     # 0 goes on with what the stack has, which is one group at its first start.
     [ValidateRange(0, 2)]
-    [int]$ShardGroups = 0
+    [int]$ShardGroups = 0,
+    # 0 goes on with what the stack has, which is one instance at its first start.
+    [ValidateRange(0, 2)]
+    [int]$SocialServices = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,6 +67,18 @@ if (-not (Test-Path -LiteralPath $script:DeployEnvFile)) {
 
 if ($ShardGroups -eq 2) {
     Add-DeploySecondGroup
+}
+
+if ($SocialServices -eq 1 -and (Get-DeploySocialServices) -eq 2) {
+    # While the calls still know it. Its players connect to the other one.
+    if ((Invoke-DeployCompose @("rm", "--stop", "--force", $script:DeploySecondSocialService) -Telemetry:$Telemetry) -ne 0) {
+        Write-DeployStep "The second SocialService instance could not be removed."
+        exit 1
+    }
+}
+
+if ($SocialServices) {
+    Set-DeploySocialServices $SocialServices
 }
 
 Add-DeployMissingSecrets

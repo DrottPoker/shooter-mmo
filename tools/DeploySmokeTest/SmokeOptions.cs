@@ -17,17 +17,19 @@ public sealed record SmokeOptions(
     string? StopFile,
     string Service,
     string SecondShardId,
-    string? StepsDirectory)
+    string? StepsDirectory,
+    TimeSpan LongestAway)
 {
     public const string DirectoryService = "DirectoryService";
     public const string GameService = "GameService";
 
     public const string Usage =
-        "Usage: DeploySmokeTest <play|hold|steady|watch-ready|groups> --url https://localhost:8443 --ca <root.crt>"
+        "Usage: DeploySmokeTest <play|hold|steady|social|watch-ready|groups> --url https://localhost:8443 --ca <root.crt>"
         + " [--shard local-shard-1] [--worker-id deploy-worker-1] [--expected-endpoint 127.0.0.1:28015]"
         + " [--accounts 3] [--walk-seconds 30] [--timeout-seconds 600] [--run-id <letters and digits>]"
         + " [--stop-file <path>] [--service GameService|DirectoryService]"
-        + " [--second-shard group-2-shard-1] [--steps-directory <path>]";
+        + " [--second-shard group-2-shard-1] [--steps-directory <path>]"
+        + " [--longest-away-seconds 60]";
 
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -75,7 +77,8 @@ public sealed record SmokeOptions(
             values.GetValueOrDefault("stop-file"),
             service,
             values.GetValueOrDefault("second-shard") ?? "group-2-shard-1",
-            values.GetValueOrDefault("steps-directory"));
+            values.GetValueOrDefault("steps-directory"),
+            TimeSpan.FromSeconds(Integer(values, "longest-away-seconds", 60, 1, 600)));
     }
 
     private static string Required(Dictionary<string, string> values, string name)

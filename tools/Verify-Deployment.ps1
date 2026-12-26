@@ -1,7 +1,7 @@
 # Checks the deploy files of the production-like stack without starting it: deploy/Dockerfile,
 # .dockerignore, deploy/docker-compose.production-like.yml with its overlays, the routes of the proxy, and
-# the generator of its secrets. The stack is rendered with one and with two Shard Groups, and every rule
-# holds for both. Needs Docker Compose to render the Compose file; nothing is built,
+# the generator of its secrets. The stack is rendered with one and with two Shard Groups and
+# SocialService instances, and every rule holds for all of them. Needs Docker Compose to render the Compose file; nothing is built,
 # started, or left behind. CI and tools/Test-Changes.ps1 run it. docs/DEPLOYMENT.md describes the
 # rules.
 #
@@ -9,15 +9,16 @@
 #   - every image tag is pinned to a version, so Dependabot has something to update;
 #   - no secret has a default: the Compose file does not render without each of them;
 #   - PostgreSQL and Redis publish no port, and every published port binds a chosen address;
-#   - the processes of DirectoryService and those of GameService each have the same settings, every
-#     caller knows all of them, and PostgreSQL has room for their full connection pools;
+#   - the processes of DirectoryService, those of GameService and those of SocialService each have the
+#     same settings, every caller knows all of them, and PostgreSQL has room for their full connection pools;
 #   - each service gets its own database and secrets only, also of two Shard Groups, and GameService
 #     starts without the directory;
 #   - the second Shard Group has the shape and the settings of the first one, and its overlay changes
 #     nothing else of the stack;
+#   - the overlay of the second SocialService instance adds it to the proxy and changes nothing else;
 #   - the proxy sends a request to the right service, and answers 404 for /internal before it
 #     forwards anything, also below the prefix of each Shard Group;
-#   - every service has a health check and a restart policy, a read-only root file system, the two
+#   - every service has a health check and a restart policy, a read-only root file system, the three
 #     services and the worker a grace period at least 5 seconds longer than their shutdown timeout,
 #     which is 30 seconds for the services and 40 for the worker unless the Compose file sets it,
 #     and the containers that run .NET or the proxy drop every capability;
@@ -25,7 +26,7 @@
 #   - the generator makes distinct random secrets of enough length and prints none, and gives a file
 #     from before what it lacks without changing what it has;
 #   - the scripts include the second Shard Group in every call from the moment the stack has one, and
-#     only such a stack has its secrets.
+#     only such a stack has its secrets, and the second SocialService instance as long as it has that.
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
@@ -100,7 +101,7 @@ if ((($dummy.Keys | Sort-Object) -join ",") -ne (($script:DeploySecretNames | So
 # The variables of the host must not decide what is rendered: the settings with defaults are unset.
 $environment = @{}
 foreach ($name in $dummy.Keys) { $environment[$name] = $dummy[$name] }
-foreach ($name in @("STACK_BIND_ADDRESS", "PROXY_HTTPS_PORT", "WORKER_UDP_PORT", "WORKER_2_UDP_PORT", "WORKER_ADVERTISED_HOST", "EDGE_SUBNET", "CONTENT_ASSET_RELEASE_URL")) { $environment[$name] = $null }
+foreach ($name in @("STACK_BIND_ADDRESS", "PROXY_HTTPS_PORT", "WORKER_UDP_PORT", "WORKER_2_UDP_PORT", "WORKER_ADVERTISED_HOST", "EDGE_SUBNET", "SOCIAL_SERVICES", "CONTENT_ASSET_RELEASE_URL")) { $environment[$name] = $null }
 
 # The secrets of the second group are unset for a stack with one, which must not need them.
 $environments = @{ 1 = $environment.Clone(); 2 = $environment.Clone() }
@@ -109,7 +110,9 @@ foreach ($name in $secondDummy.Keys) {
     $environments[2][$name] = $secondDummy[$name]
 }
 
-$composeFiles = @{ 1 = @("-f", $composeFile); 2 = @("-f", $composeFile, "-f", $script:DeploySecondGroupFile) }
+# The files after the first one, in the order in which the scripts add them.
+$groupFiles = @{ 1 = @(); 2 = @("-f", $script:DeploySecondGroupFile) }
+$socialFiles = @{ 1 = @(); 2 = @("-f", $script:DeploySecondSocialFile) }
 $telemetryFiles = @{ 1 = @("-f", $telemetryFile); 2 = @("-f", $telemetryFile, "-f", $script:DeploySecondGroupTelemetryFile) }
 
 # What a rendered value says, for a comparison.
@@ -132,21 +135,21 @@ function Get-RenderedShape($Service, [string[]]$WithoutProperties, [string]$With
     Get-Rendered $shape
 }
 
-# The configuration of the stack with this many Shard Groups, held to every rule. Returns it, or nothing
-# when it does not render.
-function Test-RenderedStack([int]$ShardGroups) {
-    $files = $composeFiles[$ShardGroups]
+# The configuration of the stack with this many Shard Groups and SocialService instances, held to every
+# rule. Returns it, or nothing when it does not render.
+function Test-RenderedStack([int]$ShardGroups, [int]$SocialServices = 1) {
+    $files = @("-f", $composeFile) + $socialFiles[$SocialServices] + $groupFiles[$ShardGroups]
     $environment = $environments[$ShardGroups]
     $render = Invoke-Compose ($files + @("config", "--format", "json")) $environment
     if ($render.ExitCode -ne 0) {
-        Add-Problem "The Compose file does not render with $ShardGroups Shard Groups: $($render.Lines -join ' ')"
+        Add-Problem "The Compose file does not render with $ShardGroups Shard Groups and $SocialServices SocialService instances: $($render.Lines -join ' ')"
         return
     }
 
     $config = ($render.Lines -join "`n") | ConvertFrom-Json
 
-    # No secret has a default: without any one of them, rendering stops.
-    $own = if ($ShardGroups -eq 1) { $dummy } else { $secondDummy }
+    # No secret has a default: without any one of them, rendering stops. The second SocialService brings none.
+    $own = if ($SocialServices -eq 2) { @{} } elseif ($ShardGroups -eq 1) { $dummy } else { $secondDummy }
     foreach ($secret in $own.Keys) {
         $without = $environment.Clone()
         $without[$secret] = $null
@@ -157,6 +160,7 @@ function Test-RenderedStack([int]$ShardGroups) {
 
     $names = @($config.services.PSObject.Properties | ForEach-Object { $_.Name })
     $directoryServices = @($names | Where-Object { $_ -match '^directory-service(-\d+)?$' } | Sort-Object)
+    $socialInstances = @($names | Where-Object { $_ -match '^social-service(-\d+)?$' } | Sort-Object)
     # Each Shard Group with what is its own.
     $groups = @(@(
         @{
@@ -179,11 +183,13 @@ function Test-RenderedStack([int]$ShardGroups) {
         $expected += @("group-2-init", "migrate-group-2", "game-service-group-2", "simulation-worker-group-2")
     }
 
+    if ($SocialServices -eq 2) { $expected += "social-service-2" }
+
     if ((($names | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
         Add-Problem "The Compose file has the services $($names -join ', '), not $($expected -join ', ')."
     }
 
-    if (((@(Get-DeployServices $ShardGroups) + @(Get-DeployJobs $ShardGroups) | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
+    if (((@(Get-DeployServices $ShardGroups $SocialServices) + @(Get-DeployJobs $ShardGroups) | Sort-Object) -join ",") -ne (($expected | Sort-Object) -join ",")) {
         Add-Problem "DeployStackCommon.ps1 does not wait for exactly the services of the Compose file."
     }
 
@@ -223,6 +229,7 @@ function Test-RenderedStack([int]$ShardGroups) {
         $shutdowns = @{
             "directory-service" = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
             "game-service"      = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
+            "social-service"    = @{ Key = "Http__ShutdownTimeoutSeconds"; Default = 30 }
             "simulation-worker" = @{ Key = "SimulationWorker__ShutdownTimeoutSeconds"; Default = 40 }
         }
         $kind = $name -replace '(-group-\d+)?(-\d+)?$', ''
@@ -275,7 +282,9 @@ function Test-RenderedStack([int]$ShardGroups) {
         if ($group.Id -ne "group-1") { $services[-1].Required["Directory__ShardGroupId"] = $group.Id }
     }
 
-    $needed = 24 + 10
+    # The pools of SocialService, also of a second instance that the stack may get at any time, and 10 for
+    # an operator's commands and the connections that PostgreSQL keeps for its superuser.
+    $needed = (2 * 24) + 10
     foreach ($entry in $services) {
         foreach ($name in ($entry.Members + $entry.Job)) {
             $values = $config.services.$name.environment
@@ -308,8 +317,7 @@ function Test-RenderedStack([int]$ShardGroups) {
             if ($allowed -notcontains $name) { Add-Problem "AllowedHosts does not hold $name, so $($entry.Name) refuses the calls that name it." }
         }
 
-        # Every process may fill its pool. The rest is the 24 of SocialService's pool, and 10 for
-        # an operator's commands and the connections that PostgreSQL keeps for its superuser.
+        # Every process may fill its pool.
         $poolSetting = $values.PSObject.Properties["Database__MaximumPoolSize"]
         $needed += $entry.Members.Count * $(if ($poolSetting) { [int]"$($poolSetting.Value)" } else { 64 })
     }
@@ -335,9 +343,9 @@ function Test-RenderedStack([int]$ShardGroups) {
     $holders = @{
         POSTGRES_PASSWORD     = @("postgres", "directory-init", "social-init", "directory-migrate", "migrate") + $groups[0].Members
         DIRECTORY_DB_PASSWORD = @("directory-init", "directory-migrate") + $directoryServices
-        SOCIAL_DB_PASSWORD    = @("social-init", "social-service")
+        SOCIAL_DB_PASSWORD    = @("social-init") + $socialInstances
         REDIS_PASSWORD        = @("redis", "directory-migrate") + $directoryServices
-        SOCIAL_SERVICE_KEY    = @("directory-migrate", "social-service") + $directoryServices
+        SOCIAL_SERVICE_KEY    = @("directory-migrate") + $socialInstances + $directoryServices
         GROUP_1_SECRET        = @("directory-migrate", "migrate") + $directoryServices + $groups[0].Members
         WORKER_1_SECRET       = @("migrate", "simulation-worker") + $groups[0].Members
     }
@@ -377,6 +385,13 @@ function Test-RenderedStack([int]$ShardGroups) {
         Add-Problem "SocialService must use its own service key and database login."
     }
 
+    # Any instance takes any player, so they are the same but for their names, and the proxy knows them all.
+    foreach ($name in $socialInstances) {
+        if ((Get-Rendered $config.services.$name) -cne (Get-Rendered $config.services.'social-service')) { Add-Problem "$name does not have the shape and the settings of social-service." }
+        if (("$($social.AllowedHosts)" -split ";") -notcontains $name) { Add-Problem "AllowedHosts does not hold $name, so SocialService refuses the health check of the proxy." }
+    }
+    $upstreams = if ($config.services.proxy.environment.SOCIAL_SERVICES) { "$($config.services.proxy.environment.SOCIAL_SERVICES)" } else { "social-service:8080" }
+    if ($upstreams -ne (($socialInstances | ForEach-Object { "${_}:8080" }) -join " ")) { Add-Problem "The proxy divides the players over '$upstreams', not over every SocialService instance." }
     foreach ($group in $groups) {
         $name = $group.Worker
         $worker = $config.services.$name.environment
@@ -471,6 +486,18 @@ if ($one -and $two) {
     if (@($one.services.proxy.volumes | Where-Object { "$($_.target)" -like "/etc/caddy/groups*" }).Count -gt 0) { Add-Problem "The proxy of a stack with one Shard Group has the route of a further one." }
 }
 
+Write-Host "== Compose file with two SocialService instances"
+$twoSocial = Test-RenderedStack 1 2
+$null = Test-RenderedStack 2 2
+if ($one -and $twoSocial) {
+    foreach ($property in $one.services.PSObject.Properties) {
+        $properties = if ($property.Name -eq "proxy") { @("environment") } else { @() }
+        if ((Get-RenderedShape $property.Value $properties '^$') -cne (Get-RenderedShape $twoSocial.services.($property.Name) $properties '^$')) {
+            Add-Problem "The overlay of the second SocialService instance changes more of $($property.Name) than it should."
+        }
+    }
+}
+
 # The routes of the proxy, line by line without comments. The smoke test asks the running proxy.
 Write-Host "== Proxy"
 function Get-CaddyLines([string]$Path) {
@@ -502,14 +529,28 @@ if ($two) {
         (Get-GroupRoute "group-1" (Get-Upstreams $two '^game-service(-\d+)?$'))
         "import /etc/caddy/groups/*.caddy"
         "handle /social {"
-        "reverse_proxy social-service:8080"
+        'reverse_proxy {$SOCIAL_SERVICES:social-service:8080} {'
+        "lb_policy least_conn"
+        "lb_try_duration 5s"
+        "lb_try_interval 100ms"
+        "fail_duration 3s"
+        "max_fails 1"
+        "health_uri /health/ready"
+        "health_interval 3s"
+        "health_timeout 2s"
+        "health_status 2xx"
+        "transport http {"
+        "dial_timeout 1s"
+        "response_header_timeout 10s"
+        "}"
+        "}"
         "}"
         "handle {"
         "import service $(Get-Upstreams $two '^directory-service(-\d+)?$')"
         "}"
         "}"
     ) -join "`n"
-    if (-not $caddyfile.Contains($routes)) { Add-Problem "The routes of deploy/Caddyfile are not the checked ones: 404 for /internal before anything is forwarded, the group's requests without their prefix and checked again to every GameService, the files of further groups, and the rest to every DirectoryService." }
+    if (-not $caddyfile.Contains($routes)) { Add-Problem "The routes of deploy/Caddyfile are not the checked ones: 404 for /internal before anything is forwarded, the group's requests without their prefix and checked again to every GameService, the files of further groups, new social connections to the SocialService with the fewest, and the rest to every DirectoryService." }
     if ([regex]::Matches($caddyfile, '(?m)^(reverse_proxy|import|php_fastcgi)\s').Count -ne 5) { Add-Problem "deploy/Caddyfile forwards somewhere outside its checked routes." }
     if (-not $caddyfile.Contains("(service) {`nreverse_proxy {args[:]} {")) { Add-Problem "The two services must share the proxy's policy, retries, health check and timeouts." }
     if ((Get-CaddyLines "deploy/caddy/group-2.caddy") -cne (Get-GroupRoute "group-2" (Get-Upstreams $two '^game-service-group-2(-\d+)?$'))) { Add-Problem "deploy/caddy/group-2.caddy is not the route of group-1 with the prefix and every GameService of group-2." }
@@ -631,6 +672,16 @@ try {
     if ($plain -contains $script:DeploySecondGroupTelemetryFile -or $exporting -notcontains $script:DeploySecondGroupTelemetryFile) { Add-Problem "The second Shard Group does not export exactly when the stack does." }
     $answers = @(0, 1, 2 | ForEach-Object { Test-DeployShardGroups $_ 6>$null })
     if (($answers -join ",") -ne "True,False,True") { Add-Problem "A stack with two Shard Groups must refuse to become one with one group, and nothing else." }
+
+    # The second SocialService instance comes and goes, and nothing else of the file with it.
+    $before = Get-Content -LiteralPath $temporary
+    if ((Get-DeploySocialServices) -ne 1 -or $plain -contains $script:DeploySecondSocialFile) { Add-Problem "A stack has a second SocialService instance without being asked for it." }
+    Set-DeploySocialServices 2
+    $with = @(Get-DeployComposeArguments)
+    if ((Get-DeploySocialServices) -ne 2 -or [array]::IndexOf($with, $script:DeploySecondSocialFile) -lt 0 -or [array]::IndexOf($with, $script:DeploySecondSocialFile) -gt [array]::IndexOf($with, $script:DeploySecondGroupFile)) { Add-Problem "A Compose call of the scripts leaves out the second SocialService instance, or adds it after the second Shard Group." }
+    Set-DeploySocialServices 1
+    if (@(Get-DeployComposeArguments) -contains $script:DeploySecondSocialFile) { Add-Problem "The scripts keep a second SocialService instance that the stack gave up." }
+    if ((@(Get-Content -LiteralPath $temporary | Where-Object { $_ -ne "SOCIAL_INSTANCES=1" }) -join "`n") -cne ($before -join "`n")) { Add-Problem "Changing the number of SocialService instances changes something else in the environment file." }
 
     [IO.File]::AppendAllText($temporary, "SHARD_GROUPS=3`n")
     $refused = $false

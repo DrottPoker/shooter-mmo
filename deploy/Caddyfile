@@ -88,8 +88,28 @@ localhost:8443 {
 		# overlay of the group mounts. Without one the folder is not there and nothing is imported.
 		import /etc/caddy/groups/*.caddy
 
+		# Any SocialService takes any player, and the new connection goes to the one with the fewest.
 		handle /social {
-			reverse_proxy social-service:8080
+			reverse_proxy {$SOCIAL_SERVICES:social-service:8080} {
+				lb_policy least_conn
+				lb_try_duration 5s
+				lb_try_interval 100ms
+				fail_duration 3s
+				max_fails 1
+
+				# It answers 503 while it stops, and while it cannot serve a new connection.
+				health_uri /health/ready
+				health_interval 3s
+				health_timeout 2s
+				health_status 2xx
+
+				transport http {
+					dial_timeout 1s
+
+					# Longer than the 8 seconds that a connection may wait for its turn.
+					response_header_timeout 10s
+				}
+			}
 		}
 
 		# Everything else belongs to the directory.

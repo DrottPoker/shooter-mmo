@@ -11,6 +11,7 @@ $script:DeployComposeFile = Join-Path $script:DeployRoot "deploy/docker-compose.
 $script:DeployTelemetryFile = Join-Path $script:DeployRoot "deploy/docker-compose.telemetry.yml"
 $script:DeploySecondGroupFile = Join-Path $script:DeployRoot "deploy/docker-compose.second-group.yml"
 $script:DeploySecondGroupTelemetryFile = Join-Path $script:DeployRoot "deploy/docker-compose.second-group-telemetry.yml"
+$script:DeploySecondSocialFile = Join-Path $script:DeployRoot "deploy/docker-compose.second-social.yml"
 $script:DeployEnvFile = Join-Path $script:DeployRoot "deploy/stack.env"
 $script:DeployPostgresVolume = "$($script:DeployProject)_postgres_data"
 
@@ -21,6 +22,9 @@ $script:DeploySetupJobs = @("directory-init", "directory-migrate", "migrate", "s
 # What the second Shard Group adds to them.
 $script:DeploySecondGroupServices = @("game-service-group-2", "simulation-worker-group-2")
 $script:DeploySecondGroupJobs = @("group-2-init", "migrate-group-2")
+
+# What the second SocialService instance adds.
+$script:DeploySecondSocialService = "social-service-2"
 
 function Write-DeployStep([string]$Message) {
     Write-Host "[deploy] $Message"
@@ -99,9 +103,25 @@ function Test-DeployShardGroups([int]$Asked) {
     $false
 }
 
-# The long-running services and the setup jobs of the stack with this many Shard Groups.
-function Get-DeployServices([int]$ShardGroups = (Get-DeployShardGroups)) {
+# How many SocialService instances the stack has, as its environment file says and nothing else.
+function Get-DeploySocialServices {
+    $value = Get-DeployEnvFileValue "SOCIAL_INSTANCES"
+    if (-not $value) {
+        return 1
+    }
+
+    if ($value -notin @("1", "2")) {
+        throw "SOCIAL_INSTANCES in deploy/stack.env is '$value', and the stack has 1 or 2 SocialService instances."
+    }
+
+    [int]$value
+}
+
+# The long-running services and the setup jobs of the stack with this many Shard Groups and
+# SocialService instances.
+function Get-DeployServices([int]$ShardGroups = (Get-DeployShardGroups), [int]$SocialServices = (Get-DeploySocialServices)) {
     $script:DeployLongRunningServices
+    if ($SocialServices -eq 2) { $script:DeploySecondSocialService }
     if ($ShardGroups -eq 2) { $script:DeploySecondGroupServices }
 }
 
@@ -173,10 +193,14 @@ function Invoke-WithDeployEnvironment([scriptblock]$Action) {
     }
 }
 
-# The arguments that start every Docker Compose call of the stack: the second Shard Group whenever the
-# stack has one, and the telemetry overlay when asked.
+# The arguments that start every Docker Compose call of the stack: the second SocialService and the
+# second Shard Group whenever the stack has them, and the telemetry overlay when asked.
 function Get-DeployComposeArguments([switch]$Telemetry) {
     $arguments = @("compose", "-p", $script:DeployProject, "-f", $script:DeployComposeFile)
+    if ((Get-DeploySocialServices) -eq 2) {
+        $arguments += @("-f", $script:DeploySecondSocialFile)
+    }
+
     $hasSecondGroup = (Get-DeployShardGroups) -eq 2
     if ($hasSecondGroup) {
         $arguments += @("-f", $script:DeploySecondGroupFile)
@@ -279,6 +303,16 @@ function Add-DeploySecondGroup {
     if ((Get-DeployShardGroups) -eq 1) {
         [IO.File]::AppendAllText($script:DeployEnvFile, "`nSHARD_GROUPS=2`n", (New-Object Text.UTF8Encoding $false))
     }
+}
+
+# Writes how many SocialService instances the stack has from now on, and changes nothing else.
+function Set-DeploySocialServices([int]$Count) {
+    if ((Get-DeploySocialServices) -eq $Count) {
+        return
+    }
+
+    $lines = @([IO.File]::ReadAllLines($script:DeployEnvFile) | Where-Object { $_ -notmatch '^\s*SOCIAL_INSTANCES\s*=' }) + "SOCIAL_INSTANCES=$Count"
+    [IO.File]::WriteAllText($script:DeployEnvFile, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
 }
 
 # Writes the environment file with new random secrets. It never prints them.

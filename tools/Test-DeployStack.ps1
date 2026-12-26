@@ -12,9 +12,10 @@
 # economy of what the players did consistent, and `opening-check --audit` of the DirectoryService
 # image must find that both databases tell the same.
 #
-# Then one process of DirectoryService and of GameService at a time goes away while a player stays in
-# the world and another one asks both services without a pause: each is stopped in order, and killed.
-# Every question must be answered, and the player in the world notices nothing.
+# Then one process of DirectoryService, GameService and SocialService at a time goes away while a player
+# stays in the world, another one asks the first two without a pause, and four friends write to each
+# other: each process is stopped in order, and killed. Every question must be answered, the player in
+# the world notices nothing, and every letter arrives once.
 #
 # The player who stays in the world through the stop sees what the stop does:
 #
@@ -34,6 +35,9 @@
 # and kept, as docs/DEPLOYMENT.md says under Remove A Shard Group. Both economies and all databases
 # are audited after it. Without -ShardGroups the test runs with what the stack has.
 #
+# With two SocialService instances, which -SocialServices 2 gives the stack, the friends are on both,
+# and nobody waits for a process to start. With one, which 1 goes back to, they wait for its restart.
+#
 # -KeepRunning runs the player path only and leaves the stack running, for a look by hand or a
 # client. -RemoveVolumes removes the stack's volumes when it ends, as CI does. -NoBuild uses the
 # images that are built. -Telemetry adds the export to the monitoring stack, which must run
@@ -48,6 +52,8 @@ param(
     [int]$WalkSeconds = 30,
     [ValidateRange(0, 2)]
     [int]$ShardGroups = 0,
+    [ValidateRange(0, 2)]
+    [int]$SocialServices = 0,
     [string]$ResultsDirectory = ""
 )
 
@@ -60,7 +66,9 @@ if (-not (Test-DeployShardGroups $ShardGroups)) {
 }
 
 $groupCount = if ($ShardGroups) { $ShardGroups } else { Get-DeployShardGroups }
-$services = @(Get-DeployJobs $groupCount) + @(Get-DeployServices $groupCount)
+$socialCount = if ($SocialServices) { $SocialServices } else { Get-DeploySocialServices }
+$socialInstances = @("social-service", $script:DeploySecondSocialService | Select-Object -First $socialCount)
+$services = @(Get-DeployJobs $groupCount) + @(Get-DeployServices $groupCount $socialCount)
 $dotnetServices = @($services | Where-Object { $_ -notin @("postgres", "redis", "proxy") -and $_ -notlike "*-init" })
 $workerId = "deploy-worker-1"
 
@@ -326,7 +334,7 @@ try {
         throw "The smoke test tool did not build."
     }
 
-    $startArguments = @{ NoBuild = [bool]$NoBuild; Telemetry = [bool]$Telemetry; ShardGroups = $ShardGroups }
+    $startArguments = @{ NoBuild = [bool]$NoBuild; Telemetry = [bool]$Telemetry; ShardGroups = $ShardGroups; SocialServices = $SocialServices }
     & (Join-Path $PSScriptRoot "Start-DeployStack.ps1") @startArguments
     $stackStarted = $true
     if ($LASTEXITCODE -ne 0) {
@@ -368,17 +376,25 @@ try {
     }
 
     if (-not $KeepRunning) {
-        Write-DeployStep "One process of DirectoryService and GameService at a time goes away."
+        Write-DeployStep "One process of DirectoryService, GameService and SocialService at a time goes away."
         $stopFile = Join-Path $ResultsDirectory "steady.stop"
         $steady = Start-SmokeProcess "steady" "steady" @("--timeout-seconds", "900", "--stop-file", "`"$stopFile`"")
         $asking = Wait-Marker $steady "ASKING" 90
         Add-Result "player asking" $asking "a player asks both services without a pause"
 
+        $socialStopFile = Join-Path $ResultsDirectory "social.stop"
+        $longestAway = if ($socialCount -eq 2) { 15 } else { 60 }
+        $social = Start-SmokeProcess "social" "social" @("--timeout-seconds", "900", "--stop-file", "`"$socialStopFile`"", "--longest-away-seconds", "$longestAway")
+        $writing = Wait-Marker $social "WRITING" 240
+        Add-Result "friends writing" $writing "four friends see each other online and write to each other"
+        $divided = Get-DeployComposeLines @("exec", "-T", "postgres", "psql", "-U", "shooter_mmo", "-d", "shooter_social", "-tAc", "select count(distinct instance) from connections") -Telemetry:$Telemetry
+        Add-Result "friends on every instance" ("$($divided.Lines -join '')".Trim() -eq "$socialCount") "the friends are connected to $("$($divided.Lines -join '')".Trim()) of $socialCount SocialService instances"
+
         # The proxy keeps the player on one process and nothing outside says on which, so each of
         # them is both stopped and killed.
         $watch = [Diagnostics.Stopwatch]::StartNew()
         foreach ($way in "stop", "kill") {
-            foreach ($service in "directory-service", "directory-service-2", "game-service", "game-service-2") {
+            foreach ($service in @("directory-service", "directory-service-2", "game-service", "game-service-2") + $socialInstances) {
                 $watch.Restart()
                 $gone = (Invoke-DeployCompose @($way, $service) -Telemetry:$Telemetry) -eq 0
                 if ($way -eq "kill") { Start-Sleep -Seconds 4 }
@@ -395,6 +411,11 @@ try {
         $null = $steady.Process.WaitForExit(30000)
         $answered = [regex]::Match((Read-LogText $steady.Log), "every question answered: ([^\r\n]*)")
         Add-Result "no question unanswered" ($steady.Process.HasExited -and $steady.Process.ExitCode -eq 0) $answered.Groups[1].Value
+
+        [IO.File]::WriteAllText($socialStopFile, "")
+        $null = $social.Process.WaitForExit(180000)
+        Write-Host (Read-LogText $social.Log)
+        Add-Result "no letter lost" ($social.Process.HasExited -and $social.Process.ExitCode -eq 0) $(if ($social.Process.HasExited) { "tools/DeploySmokeTest social exited with code $($social.Process.ExitCode)" } else { "tools/DeploySmokeTest social did not end" })
 
         Write-DeployStep "The orderly stop."
         $holdAlive = $hold -and -not $hold.Process.HasExited
@@ -470,6 +491,9 @@ if ($stackStarted -and -not $KeepRunning) {
 
     Add-Result "game service drain" (Get-ServiceLog "game-service").Contains("GameService is stopping: readiness reports stopping") "GameService logged that readiness turned to stopping and that it kept serving"
     Add-Result "directory service drain" (Get-ServiceLog "directory-service").Contains("DirectoryService is stopping: readiness reports stopping") "DirectoryService logged that readiness turned to stopping and that it kept serving"
+    foreach ($service in $socialInstances) {
+        Add-Result "$service drain" (Get-ServiceLog $service).Contains("SocialService is stopping: readiness reports stopping") "SocialService logged that readiness turned to stopping and that it kept serving"
+    }
 
     foreach ($service in $services) {
         $errorLines = @(Get-ErrorLines $service)

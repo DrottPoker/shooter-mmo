@@ -20,8 +20,7 @@ public static class StackTrust
         {
             SslOptions = new SslClientAuthenticationOptions
             {
-                RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
-                    IsTrusted(certificate, ExtraCertificates(chain), errors, root)
+                RemoteCertificateValidationCallback = Validation(root)
             },
             PooledConnectionLifetime = TimeSpan.FromMinutes(2)
         };
@@ -30,6 +29,12 @@ public static class StackTrust
             BaseAddress = baseAddress,
             Timeout = TimeSpan.FromSeconds(30)
         };
+    }
+
+    // The same trust for a connection that is no HTTP request, such as a WebSocket.
+    public static RemoteCertificateValidationCallback Validation(X509Certificate2 root)
+    {
+        return (_, certificate, chain, errors) => IsTrusted(certificate, ExtraCertificates(chain), errors, root);
     }
 
     // True when the certificate chains to the root through the intermediates that the server sent,
