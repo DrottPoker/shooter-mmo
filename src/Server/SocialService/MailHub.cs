@@ -127,7 +127,6 @@ internal sealed partial class SocialHub
                 }
 
                 sender = peer.Account;
-
                 friend = peer.Friends.FirstOrDefault(edge => edge.Other == route.Other);
             }
 
