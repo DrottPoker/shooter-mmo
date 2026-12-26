@@ -21,7 +21,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
     private readonly Lock sync = new();
     private readonly Registry registry = new();
     private readonly Dictionary<Guid, Budget> limits = [];
-    private readonly SemaphoreSlim[] locks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1)).ToArray();
+    private readonly AccountLocks locks = new();
 
     private sealed class Budget(long now)
     {
@@ -39,43 +39,12 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
     private bool lost;
     private readonly Dictionary<Guid, long> confirmations = [];
 
-    private static int Stripe(Guid id) => id.GetHashCode() & 255;
-
-    private async Task LockedAsync(Guid first, Guid second, Func<Task> work, CancellationToken ct)
-    {
-        int a = Math.Min(Stripe(first), Stripe(second)), b = Math.Max(Stripe(first), Stripe(second));
-        await locks[a].WaitAsync(ct);
-        try
-        {
-            if (a != b)
-            {
-                await locks[b].WaitAsync(ct);
-            }
-
-            try
-            {
-                await work();
-            }
-            finally
-            {
-                if (a != b)
-                {
-                    locks[b].Release();
-                }
-            }
-        }
-        finally
-        {
-            locks[a].Release();
-        }
-    }
-
     // The connection is known here before it is in the database, so no note about it is missed, and it
     // takes the place of an older one only when it is ready.
     public async Task<SocialPeer?> AttachAsync(SocialAccount account, long verified, CancellationTokenSource lifetime, int version = 1)
     {
         SocialPeer? attached = null;
-        await LockedAsync(account.AccountId, account.AccountId, async () =>
+        await locks.RunAsync(account.AccountId, account.AccountId, async () =>
         {
             var id = account.AccountId;
             var peer = new SocialPeer(account, new Profile("visible", false, []), verified, lifetime, version)
@@ -361,7 +330,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
 
         if (intent.Action == "visibility" && intent.Value is "visible" or "dnd" or "invisible")
         {
-            await LockedAsync(peer.Id, peer.Id, async () =>
+            await locks.RunAsync(peer.Id, peer.Id, async () =>
             {
                 if (!await store.SetVisibilityAsync(peer.Id, intent.Value, ct, peer.Connection))
                 {
@@ -423,7 +392,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
             return;
         }
 
-        await LockedAsync(peer.Id, target.AccountId, async () =>
+        await locks.RunAsync(peer.Id, target.AccountId, async () =>
         {
             SocialPeer? other;
             lock (sync)

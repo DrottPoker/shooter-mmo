@@ -184,7 +184,7 @@ public sealed class ShardInvitationTests
     private static async Task RunAsync(Func<SocialHub, Sessions, SocialPeer, SocialPeer, Guid, Task> test)
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(PrivateMessageTests.Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var source = new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), ["Ash"], "Ash", "Arena", null, 1)
         { ShardId = "north" };

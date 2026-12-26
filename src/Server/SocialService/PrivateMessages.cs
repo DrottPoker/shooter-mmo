@@ -14,7 +14,10 @@ internal sealed record History(Summary Thread, Letter[] Messages, bool More);
 internal sealed partial class SocialStore
 {
     internal const int Page = 8;
-    private const string Recent = "now() - interval '30 days'";
+
+    // How long a letter is kept. A player's statement adds it to the letter's time, which no index of times
+    // can answer: nearly every letter is that new, and PostgreSQL once read them all for each receipt.
+    private const string Kept = "interval '30 days'";
 
     public async Task SetAudienceAsync(Guid owner, bool everyone, CancellationToken ct, Guid? connection = null)
     {
@@ -53,7 +56,7 @@ internal sealed partial class SocialStore
         await using var connection = await db.OpenConnectionAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<Destination>(new CommandDefinition($"""
             select other, name, actor, target, null::uuid as connection from mailboxes
-            where owner = @owner and id = @id and updated > {Recent}
+            where owner = @owner and id = @id and updated + {Kept} > now()
             """, new { owner, id }, cancellationToken: ct));
     }
 
@@ -64,7 +67,7 @@ internal sealed partial class SocialStore
         var previous = await connection.QuerySingleOrDefaultAsync<(Guid Thread, Guid Message, bool Same)>(
             new CommandDefinition($"""
                 select conversation, id, address = @address and body = @body from private_messages
-                where sender = @owner and send_id = @sendId and sent > {Recent}
+                where sender = @owner and send_id = @sendId and sent + {Kept} > now()
                 """, new { owner, sendId, address, body }, cancellationToken: ct));
         return (previous.Message != Guid.Empty, previous.Same ? new(previous.Thread, previous.Message) : null);
     }
@@ -94,7 +97,7 @@ internal sealed partial class SocialStore
         var result = (await LockedAsync<(bool Allowed, Guid? Thread, Guid? Message, bool? Same)>(link, $"""
             with previous as (
                 select conversation, id, address = @address and body = @body as same from private_messages
-                where sender = @owner and send_id = @sendId and sent > {Recent}
+                where sender = @owner and send_id = @sendId and sent + {Kept} > now()
             ), allowed as (
                 select @owner as sender where not exists (select from previous)
                 and {From("@owner")} and {From("@Other", "@reached")} and @owner <> @Other and not exists (
@@ -150,12 +153,14 @@ internal sealed partial class SocialStore
             : (null, result.Allowed ? "limited" : "unavailable");
     }
 
+    // Subqueries in place of joins, so that every plan follows an index from the owner's own rows. A thread
+    // is updated in the transaction that sends its last letter, so both have the same time.
     private const string SummaryColumns = """
         select t.id, t.name, case when t.actor is not null then t.own end as own, t.muted,
                (select count(*)::int from private_messages u where u.recipient = @owner and u.conversation = t.id
-                   and u.receipt < 2 and u.sent > now() - interval '30 days') as unread, last.id as cursor
-        from mailboxes t join private_messages last on last.position = t.latest
-        where t.owner = @owner and last.sent > now() - interval '30 days'
+                   and u.receipt < 2 and u.sent + interval '30 days' > now()) as unread,
+               (select id from private_messages where position = t.latest) as cursor
+        from mailboxes t where t.owner = @owner and t.updated + interval '30 days' > now()
         """;
 
     private const string MessageColumns = """
@@ -169,14 +174,15 @@ internal sealed partial class SocialStore
         await using var connection = await db.OpenConnectionAsync(ct);
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition($"""
             {SummaryColumns}
-                and (@before = @empty or t.latest < (select position from private_messages
-                    where id = @before and @owner in (sender, recipient)))
+                and t.latest < case when @before = @empty then {long.MaxValue} else (select position from private_messages
+                    where id = @before and @owner in (sender, recipient)) end
                 order by t.latest desc limit {Page + 1};
-            select count(*)::int, count(*) filter (where not t.muted)::int
-                from private_messages m join mailboxes t on t.id = m.conversation and t.owner = m.recipient
-                where m.recipient = @owner and m.receipt < 2 and m.sent > {Recent};
+            select count(*)::int, count(*) filter (where not (
+                    select case when c.a = @owner then c.muted_a else c.muted_b end from conversations c where c.id = m.conversation
+                ))::int
+                from private_messages m where m.recipient = @owner and m.receipt < 2 and m.sent + {Kept} > now();
             {MessageColumns}
-                where recipient = @owner and receipt = 0 and sent > {Recent} order by position limit {Page};
+                where recipient = @owner and receipt = 0 and sent + {Kept} > now() order by position limit {Page};
             """, new { owner, before, empty = Guid.Empty }, cancellationToken: ct));
         var threads = (await rows.ReadAsync<Summary>()).ToArray();
         var counts = await rows.ReadSingleAsync<(int Unread, int Alerts)>();
@@ -189,7 +195,7 @@ internal sealed partial class SocialStore
         await using var connection = await db.OpenConnectionAsync(ct);
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition($"""
             select id from mailboxes
-            where owner = @owner and other = @other and actor is null and updated > {Recent}
+            where owner = @owner and other = @other and actor is null and updated + {Kept} > now()
             """, new { owner, other }, cancellationToken: ct));
     }
 
@@ -199,7 +205,7 @@ internal sealed partial class SocialStore
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition($"""
             {SummaryColumns} and t.id = @id;
             {MessageColumns}
-                where conversation = @id and @owner in (sender, recipient) and sent > {Recent}
+                where conversation = @id and @owner in (sender, recipient) and sent + {Kept} > now()
                 and (@before = @empty or position < (select position from private_messages
                     where id = @before and conversation = @id))
                 order by position desc limit {Page + 1};
@@ -225,7 +231,7 @@ internal sealed partial class SocialStore
                     ) and not exists (
                         select from blocks where (owner = @owner and target = m.sender) or (owner = m.sender and target = @owner)
                     ) then @state else published end
-                where m.id = any(@ids) and m.recipient = @owner and m.receipt < @state and m.sent > {Recent} and {From("@owner")}
+                where m.id = any(@ids) and m.recipient = @owner and m.receipt < @state and m.sent + {Kept} > now() and {From("@owner")}
                 returning sender, published
             ), told as ({Tell(NoteKind.Receipts, "select sender from changed where published = @state")})
             select distinct sender from changed where published = @state;
@@ -240,13 +246,13 @@ internal sealed partial class SocialStore
         await using var connection = await db.OpenConnectionAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition($"""
             delete from private_messages where id in (
-                select id from private_messages where sent <= {Recent} order by sent limit 10000 for update skip locked
+                select id from private_messages where sent <= now() - {Kept} order by sent limit 10000 for update skip locked
             );
             delete from conversations where id in (
-                select id from conversations c where updated <= {Recent}
+                select id from conversations c where updated <= now() - {Kept}
                     and not exists (select from private_messages m where m.conversation = c.id)
                     order by updated limit 1000 for update skip locked
-            ) and updated <= {Recent};
+            ) and updated <= now() - {Kept};
             """, cancellationToken: ct));
     }
 }

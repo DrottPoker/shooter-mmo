@@ -163,6 +163,15 @@ public sealed class SocialInstanceTests
         await game.SettleAsync();
         await a.ReadAsync();
         Assert.False(a.ReceiptsChanged);
+
+        // A send whose confirmation got lost is confirmed also when a new one is no longer allowed.
+        await b.DoAsync(new("block", Id: friendship));
+        await game.SettleAsync();
+        await a.DoAsync(send);
+        await a.DoAsync(send with { Value = "Other" });
+        await a.DoAsync(send with { SendId = Guid.NewGuid() });
+        await a.ReadAsync();
+        Assert.Equal([a.Sent[0], Guid.Empty, Guid.Empty], a.Sent[^3..]);
     }
 
     [PostgresIntegrationFact]

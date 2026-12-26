@@ -18,7 +18,7 @@ public sealed class SocialTests
     public async Task AccountBlockRemovesFriendsRejectsBothDirectionsAndRetriesUntilAcknowledged()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var first = new SocialCharacter(Guid.NewGuid(), "First");
         var second = new SocialCharacter(Guid.NewGuid(), "Second");
@@ -65,7 +65,7 @@ public sealed class SocialTests
     public async Task ReciprocalRequestsExpireAndNeverDuplicate()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var a = new SocialCharacter(Guid.NewGuid(), "First");
         var b = new SocialCharacter(Guid.NewGuid(), "Second");
@@ -83,7 +83,7 @@ public sealed class SocialTests
     public async Task HiddenReconnectAndOldRepliesCannotRevealLocationOrResetTheDeadline()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         using var http = new HttpClient();
         var hub = new SocialHub(store, new DirectoryGateway(http));
@@ -141,7 +141,7 @@ public sealed class SocialTests
     public async Task QueuedPresenceUsesTheLatestVisibilityAndNeverRestoresARemovedFriend()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         using var http = new HttpClient();
         var hub = new SocialHub(store, new DirectoryGateway(http));

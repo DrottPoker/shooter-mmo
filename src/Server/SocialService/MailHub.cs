@@ -38,7 +38,7 @@ internal sealed partial class SocialHub
                 Reply(peer, new { type = "history", id, intent.Before, history });
                 return;
             case "audience" when intent.Value is "everyone" or "friends":
-                await LockedAsync(peer.Id, peer.Id, async () =>
+                await locks.RunAsync(peer.Id, peer.Id, async () =>
                 {
                     await store.SetAudienceAsync(peer.Id, intent.Value == "everyone", ct, peer.Connection);
                     await ReloadAsync(peer.Id);
@@ -89,15 +89,22 @@ internal sealed partial class SocialHub
             return (null, "invalid");
         }
 
-        // Check before resolving a name or spending quota. A lost confirmation can be
-        // recovered even after a logout, a block or a change of active character.
         var address = JsonSerializer.Serialize(new { intent.Id, name, intent.AsName });
-        var retry = await store.RetryAsync(peer.Id, intent.SendId, address, body, ct);
-        if (retry.Found)
+        var outcome = await PostLetterAsync(peer, intent, name, intent.AsName, address, body, ct);
+        if (outcome.Result is not null)
         {
-            return (retry.Result, retry.Result is null ? "invalid" : null);
+            return outcome;
         }
 
+        // The same send may have arrived before, with its confirmation lost. That is still answered
+        // after a logout, a block or a change of active character.
+        var earlier = await store.RetryAsync(peer.Id, intent.SendId, address, body, ct);
+        return !earlier.Found ? outcome : (earlier.Result, earlier.Result is null ? "invalid" : null);
+    }
+
+    private async Task<(Confirmation? Result, string? Error)> PostLetterAsync(
+        SocialPeer peer, Intent intent, string name, string author, string address, string body, CancellationToken ct)
+    {
         Destination? route;
         try
         {
@@ -115,7 +122,7 @@ internal sealed partial class SocialHub
         }
 
         (Confirmation? Result, string? Error) outcome = (null, "unavailable");
-        await LockedAsync(peer.Id, route.Other, async () =>
+        await locks.RunAsync(peer.Id, route.Other, async () =>
         {
             SocialAccount sender;
             Contact? friend;
@@ -159,7 +166,7 @@ internal sealed partial class SocialHub
                 var source = sessions.FirstOrDefault(a => a.SessionId == sender.SessionId && a.AccountId == peer.Id);
                 var target = sessions.FirstOrDefault(a => a.SessionId == recipient.Session && a.AccountId == route.Other);
                 if (source is null || target is null || target.Character != route.Name
-                    || Actor(source, intent.AsName) is not { } actor || Actor(target, route.Name) is not { } targetId
+                    || Actor(source, author) is not { } actor || Actor(target, route.Name) is not { } targetId
                     || (route.Target.HasValue && (actor != route.Actor || targetId != route.Target)))
                 {
                     return;
@@ -175,7 +182,7 @@ internal sealed partial class SocialHub
 
             lock (sync)
             {
-                if (peer.Closed || !Current(peer) || Actor(sender, intent.AsName) is null)
+                if (peer.Closed || !Current(peer) || Actor(sender, author) is null)
                 {
                     return;
                 }
@@ -187,7 +194,7 @@ internal sealed partial class SocialHub
                 }
             }
 
-            outcome = await store.PostAsync(peer.Id, intent.AsName, destination, intent.SendId, address, body, ct, peer.Connection);
+            outcome = await store.PostAsync(peer.Id, author, destination, intent.SendId, address, body, ct, peer.Connection);
             if (outcome.Result is not null)
             {
                 lock (sync)

@@ -33,8 +33,6 @@ var db = new NpgsqlConnectionStringBuilder(connectionString)
 {
     ApplicationName = ServicePeers.CreateApplicationName(identity),
     MaxPoolSize = Math.Min(configured.MaxPoolSize, 20),
-    // Planning a statement costs about twice as much as running it.
-    MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements,
     CommandTimeout = 5,
     Timeout = 5
 };
@@ -59,7 +57,13 @@ if (errors.Count > 0)
 
 builder.Services.AddSingleton(options);
 builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = options.Http.ShutdownTimeout);
-builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(db.ConnectionString));
+
+// Only for the start, which locks and creates tables. Its connection closes when nothing uses it any more.
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(db.ConnectionString)
+{
+    ConnectionIdleLifetime = 10,
+    ConnectionPruningInterval = 5
+}.ConnectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddSingleton<ServicePeers>();
 builder.Services.AddSingleton(services => new ServiceEndpointPool(
@@ -77,10 +81,10 @@ builder.Services.AddSingleton(services =>
     return http;
 });
 builder.Services.AddSingleton<DirectoryGateway>();
-builder.Services.AddKeyedSingleton("live", (_, _) => NpgsqlDataSource.Create(
-    new NpgsqlConnectionStringBuilder(db.ConnectionString) { MaxPoolSize = 4 }.ConnectionString));
+builder.Services.AddKeyedSingleton("players", (_, _) => NpgsqlDataSource.Create(SocialStore.Connect(db.ConnectionString)));
+builder.Services.AddKeyedSingleton("live", (_, _) => NpgsqlDataSource.Create(SocialStore.Connect(db.ConnectionString, 4)));
 builder.Services.AddSingleton(services => new SocialStore(
-    services.GetRequiredService<NpgsqlDataSource>(), services.GetRequiredKeyedService<NpgsqlDataSource>("live")));
+    services.GetRequiredKeyedService<NpgsqlDataSource>("players"), services.GetRequiredKeyedService<NpgsqlDataSource>("live")));
 // Beside the pool of the players, whose rush says nothing about the database.
 builder.Services.AddSingleton(services => new PostgresHealthProbe(
     services.GetRequiredKeyedService<NpgsqlDataSource>("live"), options));

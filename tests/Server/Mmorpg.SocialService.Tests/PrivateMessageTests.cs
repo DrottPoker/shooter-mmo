@@ -25,7 +25,7 @@ public sealed class PrivateMessageTests
     public async Task PrivateHistoryRequiresMembershipAndReceiptsAdvanceOnlyForAcknowledgedMessages()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
@@ -78,7 +78,7 @@ public sealed class PrivateMessageTests
 
         // One session, which reports what it read itself.
         await using var db = NpgsqlDataSource.Create(
-            new NpgsqlConnectionStringBuilder(lease.ConnectionString) { MaxPoolSize = 1 });
+            SocialStore.Connect(lease.ConnectionString, 1));
         async Task<long> ReadAsync(string sql)
         {
             await using var command = db.CreateCommand(sql);
@@ -109,11 +109,108 @@ public sealed class PrivateMessageTests
         Assert.Equal(before, await RowsReadAsync());
     }
 
+    // A plan that PostgreSQL made while the tables were nearly empty stays while they grow. It once read
+    // every message for each inbox, until the next analyze.
+    [PostgresIntegrationFact]
+    public async Task APlanFromNearlyEmptyTablesReadsOnlyThePlayersOwnRowsWhenTheyHaveGrown()
+    {
+        await GrowAsync(0, analyzed: false);
+        await GrowAsync(60, analyzed: true);
+        await GrowAsync(500, analyzed: true);
+    }
+
+    private static async Task GrowAsync(int players, bool analyzed)
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString, 1));
+        async Task FillAsync(int from, int to)
+        {
+            await using var fill = db.CreateCommand($$"""
+                insert into preferences (account_id) select md5('player' || i)::uuid from generate_series({{from}}, {{to}}) i;
+                insert into contacts (id, sender, recipient, sender_name, recipient_name, friends_since, expires_at)
+                select gen_random_uuid(), md5('player' || i)::uuid, md5('player' || i + 1)::uuid, 'x', 'y', now(), null
+                from generate_series({{from}}, {{to}}) i;
+                insert into connections (account_id, id, instance, session, generation, version)
+                select md5('player' || i)::uuid, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1, 3 from generate_series({{from}}, {{to}}) i;
+                with threads as (
+                    insert into conversations (a, b, name_a, name_b, latest)
+                    select least(one, two), greatest(one, two), 'x', 'y', nextval('mail_order')
+                    from (select md5('player' || i)::uuid as one, md5('player' || i + 1)::uuid as two from generate_series({{from}}, {{to}}) i) pairs
+                    returning *
+                )
+                insert into private_messages (position, conversation, sender, recipient, send_id, address, author, body)
+                select latest, id, a, b, gen_random_uuid(), 'AB', 'x', 'Hello' from threads;
+                """);
+            await fill.ExecuteNonQueryAsync();
+        }
+
+        async Task<long> RowsReadAsync()
+        {
+            await using var flush = db.CreateCommand("select pg_stat_force_next_flush()");
+            await flush.ExecuteNonQueryAsync();
+            await using var read = db.CreateCommand("""
+                select ((select sum(seq_tup_read) from pg_stat_user_tables) + (select sum(idx_tup_read) from pg_stat_user_indexes))::bigint
+                """);
+            return (long)(await read.ExecuteScalarAsync())!;
+        }
+
+        await using (var settle = db.CreateCommand(string.Concat(
+            new[] { "preferences", "contacts", "connections", "conversations", "private_messages" }
+                .Select(table => $"alter table {table} set (autovacuum_enabled = off);"))))
+        {
+            await settle.ExecuteNonQueryAsync();
+        }
+
+        await FillAsync(1, players);
+        await using (var analyze = db.CreateCommand(analyzed ? "analyze" : "select 1"))
+        {
+            await analyze.ExecuteNonQueryAsync();
+        }
+
+        var store = new SocialStore(db);
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var stranger = Guid.NewGuid();
+        await BefriendAsync(store, a, b);
+        await store.SetAudienceAsync(stranger, true, default);
+        async Task UseAsync()
+        {
+            await using (var refill = db.CreateCommand("update preferences set next_send = null where account_id = $1"))
+            {
+                refill.Parameters.AddWithValue(a);
+                await refill.ExecuteNonQueryAsync();
+            }
+
+            var key = Guid.NewGuid();
+            var sent = (await store.PostAsync(a, "Ash", new(b, "Bee"), key, "AB", "Hello", default)).Result!;
+            Assert.NotNull((await store.PostAsync(a, "Ash", new(stranger, "Cat", a, b), Guid.NewGuid(), "AC", "Hello", default)).Result);
+            Assert.Equal(sent, (await store.RetryAsync(a, key, "AB", "Hello", default)).Result);
+            Assert.Equal(sent.Id, await store.FriendConversationAsync(b, a, default));
+            Assert.NotNull(await store.ResolveAsync(a, sent.Id, default));
+            Assert.Single((await store.InboxAsync(b, default, default)).Delivery);
+            Assert.Empty((await store.InboxAsync(a, sent.Message, default)).Threads);
+            Assert.NotNull(await store.HistoryAsync(b, sent.Id, default, default));
+            Assert.Equal(a, Assert.Single(await store.AcknowledgeMessagesAsync(b, [sent.Message], true, default)));
+            Assert.Single((await store.LoadAsync(b, default)).Contacts);
+        }
+
+        // Enough for every statement to be prepared.
+        for (var i = 0; i < 8; i++)
+        {
+            await UseAsync();
+        }
+
+        await FillAsync(1_001, 11_000);
+        var before = await RowsReadAsync();
+        await UseAsync();
+        Assert.InRange(await RowsReadAsync() - before, 1, 1_000);
+    }
+
     [PostgresIntegrationFact]
     public async Task CharacterPairsNeverMergeWithFriendHistoryAndBlocksStopBothDirections()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
@@ -148,7 +245,7 @@ public sealed class PrivateMessageTests
     public async Task DeniedOrFailedPostDoesNotSpendQuotaOrCreateAThread()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var owner = Guid.NewGuid();
         var friend = Guid.NewGuid();
@@ -172,7 +269,7 @@ public sealed class PrivateMessageTests
     public async Task BurstIsBoundedAndPagingAndRetentionNeverMarkUnseenMessagesRead()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
@@ -201,7 +298,10 @@ public sealed class PrivateMessageTests
         Assert.False(older!.More);
         Assert.Equal(2, older.Thread.Unread);
         Assert.Equal("Line 0", older.Messages.Last().Body);
-        await using var expire = db.CreateCommand("update private_messages set sent = now() - interval '31 days'");
+        await using var expire = db.CreateCommand("""
+            update private_messages set sent = now() - interval '31 days';
+            update conversations set updated = now() - interval '31 days';
+            """);
         await expire.ExecuteNonQueryAsync();
         Assert.Null(await store.HistoryAsync(b, thread.Id, default, default));
         Assert.Equal(0, (await store.InboxAsync(b, default, default)).Unread);
@@ -214,7 +314,7 @@ public sealed class PrivateMessageTests
     public async Task OnlyTenDifferentStrangersPerHourAndTheInboxCanPagePastEight()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var owner = Guid.NewGuid();
         var actor = Guid.NewGuid();
@@ -241,7 +341,7 @@ public sealed class PrivateMessageTests
     public async Task HubRejectsImpersonationMuteAndControlCharactersButFriendsCanSendDuringMissedCheck()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var account = new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), ["Ash", "Reed"], "Ash", "Shard",
             DateTime.UtcNow.AddMinutes(10), 1)
