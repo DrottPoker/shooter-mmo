@@ -261,9 +261,9 @@
       "anyOf": [ { "type": "number" }, { "$ref": "#/$defs/name" } ]
     },
     "type": {
-      "description": "u8, u16, u32, u64, i16, i24, i32, i64, f32, bool, guid, string, array, bits8, bits16, or the name of an enum or struct.",
+      "description": "u8, u16, u32, u64, i16, i24, i32, i64, vu32, vu64, vi32, vi64, f32, bool, guid, string, array, bits8, bits16, or the name of an enum or struct.",
       "type": "string",
-      "pattern": "^(u8|u16|u32|u64|i16|i24|i32|i64|f32|bool|guid|string|array|bits8|bits16|[A-Z][A-Za-z0-9]*)$"
+      "pattern": "^(u8|u16|u32|u64|i16|i24|i32|i64|vu32|vu64|vi32|vi64|f32|bool|guid|string|array|bits8|bits16|[A-Z][A-Za-z0-9]*)$"
     },
     "fields": {
       "type": "array",

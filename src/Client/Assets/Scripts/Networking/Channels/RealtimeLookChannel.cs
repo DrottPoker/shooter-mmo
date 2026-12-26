@@ -45,6 +45,13 @@ namespace Mmorpg.Client.Networking
                 "unexpected_entity_appearance_changed",
                 "An appearance change arrived without an active movement session.");
             messages.Register(
+                RealtimeMessageType.EntityToolChanged,
+                HandleEntityToolChanged,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_entity_tool_changed",
+                "A tool change arrived without an active movement session.");
+            messages.Register(
                 RealtimeMessageType.AppearanceIntentResult,
                 HandleAppearanceIntentResult,
                 RealtimeStates.Joined,
@@ -77,6 +84,34 @@ namespace Mmorpg.Client.Networking
                 return;
             }
 
+            Apply(change);
+        }
+
+        // The look stays as it was but for its tool, so everything that shows a look sees the new
+        // one as any other change.
+        private void HandleEntityToolChanged(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodeEntityToolChanged(packet, out var change, out var error))
+            {
+                session.FailProtocol("invalid_entity_tool_changed", error);
+                return;
+            }
+
+            if (presence.TryGetLook(change.EntityId, out var look))
+            {
+                Apply(new RealtimeEntityAppearanceChanged(
+                    change.EntityId,
+                    new RealtimeCharacterAppearance(
+                        look.BodyModel,
+                        look.Choices,
+                        look.Equipment,
+                        look.HeadwearLowered,
+                        change.ToolInUse)));
+            }
+        }
+
+        private void Apply(RealtimeEntityAppearanceChanged change)
+        {
             if (change.EntityId != session.MovementSession.ControlledEntityId
                 && !presence.IsPlayer(change.EntityId))
             {

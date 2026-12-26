@@ -33,7 +33,7 @@ public sealed class ProtocolGeneratorTests
         var result = ProtocolGeneration.Run(ProtocolGeneratorOptions.Create(RepositoryPaths.Root, verifyOnly: true));
 
         Assert.Equal(64, result.Model.Version);
-        Assert.Equal(68, result.Model.Messages.Count);
+        Assert.Equal(69, result.Model.Messages.Count);
     }
 
     [Fact]
@@ -492,6 +492,25 @@ public sealed class ProtocolGeneratorTests
     }
 
     [Fact]
+    public void VariableLengthIntegersTakeTheSizeOfTheirValue()
+    {
+        var schema = GeneratedSchema();
+        var fields = schema["messages"]![0]!["fields"]!.AsArray();
+        fields.Add(JsonNode.Parse("""{ "name": "Owner", "type": "vu64", "minimum": 1 }"""));
+        fields.Add(JsonNode.Parse("""{ "name": "Health", "type": "vi32" }"""));
+        var model = ProtocolSchemaLoader.Load(schema.ToJsonString());
+        var family = ProtocolEmitter.Emit(model).Single(file => file.FileName == "RealtimeProtocol.Input.g.cs").Content;
+
+        Assert.Equal(new SizeRange(1, 10), WireSizes.Of(model.Messages.Single().Fields[3].Type));
+        Assert.Equal(new SizeRange(1, 5), WireSizes.Of(model.Messages.Single().Fields[4].Type));
+        Assert.Contains("public ulong Owner { get; }", family, StringComparison.Ordinal);
+        Assert.Contains("public int Health { get; }", family, StringComparison.Ordinal);
+        Assert.Contains("reader.TryReadVariableUInt64(out var owner, out error)", family, StringComparison.Ordinal);
+        Assert.Contains("reader.TryReadVariableInt32(out var health, out error)", family, StringComparison.Ordinal);
+        Assert.Contains("|| value.Health < 0", family, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NarrowSignedIntegersReadWriteAndValidateTheirRange()
     {
         var schema = GeneratedSchema();
@@ -670,6 +689,7 @@ public sealed class ProtocolGeneratorTests
     [InlineData("bits beyond their field", "$.structs[0].fields[2].bits")]
     [InlineData("bound outside a 24-bit integer", "$.messages[0].fields[0].minimum")]
     [InlineData("bound outside a 16-bit integer", "$.messages[0].fields[0].maximum")]
+    [InlineData("negative bound of a variable-length integer", "$.messages[0].fields[0].minimum")]
     public void InvalidNarrowTypesAndEncodeIntoAreRejectedWithTheirPath(string mutation, string path)
     {
         var schema = GeneratedSchema();
@@ -691,6 +711,10 @@ public sealed class ProtocolGeneratorTests
             case "bound outside a 24-bit integer":
                 fields[0]!["type"] = "i24";
                 fields[0]!["minimum"] = -8388609;
+                break;
+            case "negative bound of a variable-length integer":
+                fields[0]!["type"] = "vi32";
+                fields[0]!["minimum"] = -1;
                 break;
             case "bound outside a 16-bit integer":
                 fields[0]!["type"] = "i16";

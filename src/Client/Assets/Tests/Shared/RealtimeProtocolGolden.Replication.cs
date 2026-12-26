@@ -76,6 +76,14 @@ namespace Mmorpg.SharedTests
                     7,
                     new RealtimeCharacterAppearance("Human_Male", null, null, false, null))));
             r.Vector(
+                "Replication/EntityToolChanged/taken out",
+                RealtimeMessageType.EntityToolChanged,
+                () => RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(300, "tool.axe")));
+            r.Vector(
+                "Replication/EntityToolChanged/put away",
+                RealtimeMessageType.EntityToolChanged,
+                () => RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(7, string.Empty)));
+            r.Vector(
                 "Replication/AppearanceIntent/lower headwear",
                 appearanceIntent,
                 () => RealtimeProtocol.EncodeAppearanceIntent(RealtimeAppearanceIntent.CreateLowerHeadwear(G(1))));
@@ -131,6 +139,15 @@ namespace Mmorpg.SharedTests
             r.Rejects(
                 "Replication/EntityAppearanceChanged/129 character tool in use",
                 Wire.Message(appearanceChanged).U64(7).Append(AppearanceWire(toolInUse: Repeat("t", 129))));
+            r.Accepts(
+                "Replication/EntityToolChanged/baseline",
+                Wire.Message(RealtimeMessageType.EntityToolChanged).Variable(7).Text("tool.axe"));
+            r.Rejects(
+                "Replication/EntityToolChanged/entity zero",
+                Wire.Message(RealtimeMessageType.EntityToolChanged).Variable(0).Text("tool.axe"));
+            r.Rejects(
+                "Replication/EntityToolChanged/129 character tool",
+                Wire.Message(RealtimeMessageType.EntityToolChanged).Variable(7).Text(Repeat("t", 129)));
             r.Accepts(
                 "Replication/AppearanceIntent/lower headwear",
                 Wire.Message(appearanceIntent).Guid(G(1)).U8(1));

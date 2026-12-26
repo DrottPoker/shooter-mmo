@@ -15,11 +15,11 @@ internal static class CodecEmitter
             {
                 PrimitiveKind.U8 => "byte",
                 PrimitiveKind.U16 => "ushort",
-                PrimitiveKind.U32 => "uint",
-                PrimitiveKind.U64 => "ulong",
+                PrimitiveKind.U32 or PrimitiveKind.VU32 => "uint",
+                PrimitiveKind.U64 or PrimitiveKind.VU64 => "ulong",
                 PrimitiveKind.I16 => "short",
-                PrimitiveKind.I24 or PrimitiveKind.I32 => "int",
-                PrimitiveKind.I64 => "long",
+                PrimitiveKind.I24 or PrimitiveKind.I32 or PrimitiveKind.VI32 => "int",
+                PrimitiveKind.I64 or PrimitiveKind.VI64 => "long",
                 PrimitiveKind.F32 => "float",
                 PrimitiveKind.Bool => "bool",
                 PrimitiveKind.Guid => "Guid",
@@ -811,6 +811,9 @@ internal static class CodecEmitter
         {
             switch (type)
             {
+                case PrimitiveType:
+                    writer.Line($"size += VariableSize((ulong){expression});");
+                    break;
                 case StringWireType:
                     writer.Line($"size += StringSize({expression});");
                     break;
@@ -1145,6 +1148,10 @@ internal static class CodecEmitter
             PrimitiveKind.F32 => "Single",
             PrimitiveKind.Bool => "Boolean",
             PrimitiveKind.Guid => "Guid",
+            PrimitiveKind.VU32 => "VariableUInt32",
+            PrimitiveKind.VU64 => "VariableUInt64",
+            PrimitiveKind.VI32 => "VariableInt32",
+            PrimitiveKind.VI64 => "VariableInt64",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
     }
@@ -1347,6 +1354,10 @@ internal static class CodecEmitter
                 if (valueRules.Minimum is not null)
                 {
                     yield return $"{expression} < {IntegerBound(valueRules.Minimum)}";
+                }
+                else if (primitive.Kind is PrimitiveKind.VI32 or PrimitiveKind.VI64)
+                {
+                    yield return $"{expression} < 0";
                 }
 
                 if (valueRules.Maximum is not null)

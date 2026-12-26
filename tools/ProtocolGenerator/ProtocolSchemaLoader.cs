@@ -25,7 +25,11 @@ public static partial class ProtocolSchemaLoader
         ["i64"] = PrimitiveKind.I64,
         ["f32"] = PrimitiveKind.F32,
         ["bool"] = PrimitiveKind.Bool,
-        ["guid"] = PrimitiveKind.Guid
+        ["guid"] = PrimitiveKind.Guid,
+        ["vu32"] = PrimitiveKind.VU32,
+        ["vu64"] = PrimitiveKind.VU64,
+        ["vi32"] = PrimitiveKind.VI32,
+        ["vi64"] = PrimitiveKind.VI64
     };
 
     public static ProtocolModel Load(string json)
@@ -418,12 +422,13 @@ public static partial class ProtocolSchemaLoader
         return fields;
     }
 
-    // Fields that an encoder can write from plain parameters: always present numbers, enums,
-    // and bit fields.
+    // Fields that an encoder can write from plain parameters: always present numbers of fixed size,
+    // enums, and bit fields.
     private static bool AreFlat(IEnumerable<FieldDefinition> fields)
     {
         return fields.All(field => field.Presence == FieldPresence.Always
-            && field.Type is PrimitiveType or EnumWireType or BitsWireType);
+            && field.Type is PrimitiveType or EnumWireType or BitsWireType
+            && WireSizes.Of(field.Type).IsFixed);
     }
 
     // A message is written whole from its members when its fields are flat or structs of flat
@@ -918,8 +923,9 @@ public static partial class ProtocolSchemaLoader
         {
             PrimitiveKind.U8 => (0L, byte.MaxValue),
             PrimitiveKind.U16 => (0L, ushort.MaxValue),
-            PrimitiveKind.U32 => (0L, uint.MaxValue),
-            PrimitiveKind.U64 => (0L, long.MaxValue),
+            PrimitiveKind.U32 or PrimitiveKind.VU32 => (0L, uint.MaxValue),
+            PrimitiveKind.U64 or PrimitiveKind.VU64 or PrimitiveKind.VI64 => (0L, long.MaxValue),
+            PrimitiveKind.VI32 => (0L, int.MaxValue),
             PrimitiveKind.I16 => (short.MinValue, short.MaxValue),
             PrimitiveKind.I24 => (Int24Minimum, Int24Maximum),
             PrimitiveKind.I32 => (int.MinValue, int.MaxValue),

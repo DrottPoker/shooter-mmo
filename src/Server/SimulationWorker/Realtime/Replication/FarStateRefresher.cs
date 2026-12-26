@@ -65,13 +65,14 @@ internal sealed class FarStateRefresher(
                 continue;
             }
 
+            var states = MissedStateKinds.ToSend(entry.States, peer);
             var kept = MissedStates.None;
             try
             {
                 for (var index = 0; index < MissedStateKinds.All.Length; index++)
                 {
                     var kind = MissedStateKinds.All[index];
-                    if ((entry.States & kind) == 0)
+                    if ((states & kind) == 0)
                     {
                         continue;
                     }

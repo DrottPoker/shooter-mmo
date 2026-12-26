@@ -37,8 +37,7 @@ public sealed class RealtimeCompatibilityTests
     [Fact]
     public void EveryOtherMessageKeepsItsBodyAndSharedFramesStayIntact()
     {
-        var visible = RealtimeProtocol.EncodeCombatantState(new RealtimeCombatantState(
-            7, 3, 0, 100, RealtimeCombatLifeState.Dead, false, 0, 0, 0, 0, true, true));
+        var visible = RealtimeProtocol.EncodeEntityDespawn(new RealtimeEntityDespawn(7, "left_interest"));
         var stop = RealtimeProtocol.EncodeServerDisconnect("server_shutdown", "Stopping.");
         foreach (var frame in new[] { visible, stop })
         {
@@ -50,6 +49,35 @@ public sealed class RealtimeCompatibilityTests
             Assert.Equal(63, BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(4)));
             Assert.Equal(frame[6..], buffer[6..]);
         }
+    }
+
+    // Version 63 carries every number of a combatant state at its full width: 59 bytes in all.
+    [Fact]
+    public void APreviousClientGetsACombatantStateInItsOwnLayout()
+    {
+        var current = RealtimeProtocol.EncodeCombatantState(new RealtimeCombatantState(
+            70_000, 300, 90, 1_000, RealtimeCombatLifeState.Alive, true, 80_000, 90_000, 5, 123_456, true, false));
+        var frame = new byte[RealtimeProtocol.MaximumPacketSize];
+        var length = RealtimeCompatibility.WritePrevious(current, frame);
+
+        Assert.True(current.Length <= 32, $"The state takes {current.Length} bytes.");
+        Assert.Equal(1, RealtimeCompatibility.PreviousPacketCount(current));
+        Assert.Equal(59, length);
+        Assert.Equal((63, (byte)RealtimeMessageType.CombatantState), (BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(4)), frame[6]));
+        Assert.Equal(70_000ul, BinaryPrimitives.ReadUInt64LittleEndian(frame.AsSpan(7)));
+        Assert.Equal(300L, BinaryPrimitives.ReadInt64LittleEndian(frame.AsSpan(15)));
+        Assert.Equal((90, 1_000), (BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(23)), BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(27))));
+        Assert.Equal(((byte)RealtimeCombatLifeState.Alive, (byte)1), (frame[31], frame[32]));
+        Assert.Equal((80_000ul, 90_000ul), (BinaryPrimitives.ReadUInt64LittleEndian(frame.AsSpan(33)), BinaryPrimitives.ReadUInt64LittleEndian(frame.AsSpan(41))));
+        Assert.Equal((5, 123_456u), (BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(49)), BinaryPrimitives.ReadUInt32LittleEndian(frame.AsSpan(53))));
+        Assert.Equal(((byte)1, (byte)0), (frame[57], frame[58]));
+    }
+
+    [Fact]
+    public void AToolChangeIsNeverWrittenForThePreviousVersion()
+    {
+        var current = RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(7, "tool.starter_pickaxe"));
+        Assert.Throws<ArgumentException>(() => RealtimeCompatibility.WritePrevious(current, new byte[current.Length]));
     }
 
     // The layout of version 63, read here by hand: a 20-byte header and 14 bytes per record.

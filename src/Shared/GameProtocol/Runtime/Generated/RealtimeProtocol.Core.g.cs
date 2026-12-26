@@ -348,7 +348,12 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// Silence the sender for this session or clear all silences.
         /// </summary>
-        ChatSilence = 68
+        ChatSilence = 68,
+
+        /// <summary>
+        /// A player in the recipient's interest, or the recipient's own character, took out another tool or put it away, and looks the same otherwise. It replaces the tool of the look the recipient has.
+        /// </summary>
+        EntityToolChanged = 69
     }
 
     /// <summary>
@@ -769,7 +774,8 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.ChatSend, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.ChatMessage, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.ChatResult, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.ChatSilence, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.ChatSilence, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.EntityToolChanged, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

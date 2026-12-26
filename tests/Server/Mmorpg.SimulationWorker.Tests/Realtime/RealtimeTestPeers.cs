@@ -24,6 +24,8 @@ internal sealed record RecordedPeerSend(byte[] Data, byte Channel, DeliveryMetho
 // is sealed when the join installs its keys.
 internal sealed class RecordingPeerConnection(int id, bool isSealed = false) : IRealtimePeerConnection
 {
+    public ushort WireVersion { get; set; } = RealtimeProtocol.Version;
+
     private readonly List<RealtimePendingDisconnect> unacknowledgedReasons = [];
 
     public int Id { get; } = id;

@@ -350,6 +350,30 @@ namespace Mmorpg.GameProtocol
     }
 
     /// <summary>
+    /// A player in the recipient's interest, or the recipient's own character, took out another tool or put it away, and looks the same otherwise. It replaces the tool of the look the recipient has.
+    /// </summary>
+    public sealed partial class RealtimeEntityToolChanged
+    {
+        public RealtimeEntityToolChanged(
+            ulong entityId,
+            string toolInUse)
+        {
+            EntityId = entityId;
+            ToolInUse = toolInUse;
+        }
+
+        /// <summary>
+        /// The network entity of the character.
+        /// </summary>
+        public ulong EntityId { get; }
+
+        /// <summary>
+        /// The item definition of the tool the character holds now, or empty.
+        /// </summary>
+        public string ToolInUse { get; }
+    }
+
+    /// <summary>
     /// Lowers or raises the character's headwear, or in Development gives it another body model and look.
     /// </summary>
     public sealed partial class RealtimeAppearanceIntent
@@ -858,6 +882,85 @@ namespace Mmorpg.GameProtocol
             if (value == null
                 || value.EntityId < 1
                 || !IsValidCharacterAppearance(value.Appearance))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A player in the recipient's interest, or the recipient's own character, took out another tool or put it away, and looks the same otherwise. It replaces the tool of the look the recipient has.
+        /// </summary>
+        public static byte[] EncodeEntityToolChanged(RealtimeEntityToolChanged change)
+        {
+            if (!IsValidEntityToolChanged(change))
+            {
+                throw new ArgumentException("Entity tool changed is invalid.", nameof(change));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.EntityToolChanged, SizeOfEntityToolChanged(change));
+            WriteEntityToolChanged(ref writer, change);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeEntityToolChanged(byte[] data, out RealtimeEntityToolChanged change, out string error)
+        {
+            change = null;
+            if (!TryStartPacket(data, RealtimeMessageType.EntityToolChanged, out var reader, out error)
+                || !TryReadEntityToolChanged(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidEntityToolChanged(decoded))
+            {
+                error = "Entity tool changed is invalid.";
+                return false;
+            }
+
+            change = decoded;
+            return true;
+        }
+
+        private static void WriteEntityToolChanged(ref PacketWriter writer, RealtimeEntityToolChanged value)
+        {
+            writer.WriteVariableUInt64(value.EntityId);
+            writer.WriteString(value.ToolInUse);
+        }
+
+        private static int SizeOfEntityToolChanged(RealtimeEntityToolChanged value)
+        {
+            var size = 0;
+            size += VariableSize((ulong)value.EntityId);
+            size += StringSize(value.ToolInUse);
+            return size;
+        }
+
+        private static bool TryReadEntityToolChanged(ref PacketReader reader, out RealtimeEntityToolChanged value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadVariableUInt64(out var entityId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadString(MaximumDefinitionIdLength, out var toolInUse, out error, allowBlank: true))
+            {
+                return false;
+            }
+
+            value = new RealtimeEntityToolChanged(entityId, toolInUse);
+            return true;
+        }
+
+        private static bool IsValidEntityToolChanged(RealtimeEntityToolChanged value)
+        {
+            if (value == null
+                || value.EntityId < 1
+                || value.ToolInUse == null
+                || value.ToolInUse.Length > MaximumDefinitionIdLength)
             {
                 return false;
             }

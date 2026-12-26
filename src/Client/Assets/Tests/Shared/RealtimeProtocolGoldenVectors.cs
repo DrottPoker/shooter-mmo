@@ -172,20 +172,16 @@ namespace Mmorpg.SharedTests
                 "4d c3 a5 6c 65 74 20 c3 a4 72 20 72 65 64 61 6e " +
                 "20 64 c3 b6 74 74 20 e2 9c 93",
             ["Combat/CombatantState/alive"] =
-                "38 37 36 35 34 33 32 31 07 00 00 00 00 00 00 00 " +
-                "25 00 00 00 32 00 00 00 01 01 48 47 46 45 44 43 " +
-                "42 41 48 47 46 45 44 43 42 41 00 00 00 00 00 00 " +
-                "00 00 00 00",
+                "b8 ee d8 a9 c3 e6 8c 99 31 07 25 32 01 01 c8 8e " +
+                "99 aa c4 e8 90 a1 41 c8 8e 99 aa c4 e8 90 a1 41 " +
+                "00 00 00 00 00 00 00",
             ["Combat/CombatantState/dead"] =
-                "38 37 36 35 34 33 32 31 ff ff ff ff ff ff ff 7f " +
-                "00 00 00 00 32 00 00 00 02 00 00 00 00 00 00 00 " +
-                "00 00 48 47 46 45 44 43 42 41 00 00 00 00 00 00 " +
-                "00 00 00 01",
+                "b8 ee d8 a9 c3 e6 8c 99 31 ff ff ff ff ff ff ff " +
+                "ff 7f 00 32 02 00 00 c8 8e 99 aa c4 e8 90 a1 41 " +
+                "00 00 00 00 00 00 01",
             ["Combat/CombatantState/regenerating"] =
-                "38 37 36 35 34 33 32 31 07 00 00 00 00 00 00 00 " +
-                "25 00 00 00 32 00 00 00 01 00 00 00 00 00 00 00 " +
-                "00 00 00 00 00 00 00 00 00 00 03 00 00 00 40 03 " +
-                "02 01 00 00",
+                "b8 ee d8 a9 c3 e6 8c 99 31 07 25 32 01 00 00 00 " +
+                "03 40 03 02 01 00 00",
             ["Combat/OwnerAbilityState/cooldowns"] =
                 "04 03 02 01 31 03 02 01 02 11 00 61 62 69 6c 69 " +
                 "74 79 2e 66 69 72 65 5f 62 6f 6c 74 f4 03 02 01 " +
@@ -741,6 +737,10 @@ namespace Mmorpg.SharedTests
                 "6c 6f 74 68 69 6e 67 2e 77 6f 6f 6c 5f 63 6c 6f " +
                 "61 6b 01 01 14 00 74 6f 6f 6c 2e 73 74 61 72 74 " +
                 "65 72 5f 70 69 63 6b 61 78 65",
+            ["Replication/EntityToolChanged/put away"] =
+                "07 00 00",
+            ["Replication/EntityToolChanged/taken out"] =
+                "ac 02 08 00 74 6f 6f 6c 2e 61 78 65",
             ["Replication/SimulationSnapshot/full chunk"] = "sha256:1009:2bcc0e1db17ab48e2bd7e91f462f103b11748c0c68fac54cb38af8bada1433ee",
             ["Replication/SimulationSnapshot/full chunk of distant entities"] = "sha256:1007:b0cf33886b55e089a55704809d7376230df7817a61ae974853599b5b20e03be2",
             ["Replication/SimulationSnapshot/range edges"] =

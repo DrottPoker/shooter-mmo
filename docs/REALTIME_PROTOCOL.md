@@ -39,6 +39,7 @@ describes.
 | Wire type | Encoding |
 | --- | --- |
 | `u8`, `u16`, `u32`, `u64`, `i16`, `i24`, `i32`, `i64` | Fixed-size integers; `i24` is three bytes of a signed value from -8,388,608 to 8,388,607 |
+| `vu32`, `vu64`, `vi32`, `vi64` | Variable-length integers for ids and counts that are small nearly always: seven bits per byte, the lowest first, with the high bit set in every byte but the last. The `vi` types hold no negative value. A value has one encoding, the shortest, and any other is rejected |
 | `f32` | IEEE single; NaN and infinities are rejected in both directions |
 | `bool` | One byte written as 0 or 1; any non-zero byte reads as true |
 | `guid` | 16 bytes in the order of .NET `Guid.ToByteArray` |
@@ -293,6 +294,7 @@ each as a get-only property with the field's description.
 | --- | --- | --- |
 | `u8`, `u16`, `u32`, `u64` | `byte`, `ushort`, `uint`, `ulong` | Little-endian |
 | `i16`, `i24`, `i32`, `i64` | `short`, `int`, `int`, `long` | Little-endian; an `i24` property must hold a 24-bit value |
+| `vu32`, `vu64`, `vi32`, `vi64` | `uint`, `ulong`, `int`, `long` | 1 to 5 bytes for 32 bits and 1 to 10 for 64; a `vi` property may not be negative. A struct with one has no fixed size, so an array of it is counted element by element |
 | `f32` | `float` | Always finite |
 | `bool` | `bool` | One byte |
 | `guid` | `Guid` | 16 bytes |
@@ -510,6 +512,11 @@ of every message type, generated from the schema:
 | 62 | `PartyInvitation` | Social | Server to client | Social | Reliable ordered |
 | 63 | `PartyNotice` | Social | Server to client | Social | Reliable ordered |
 | 64 | `PartyLootRoll` | Social | Server to client | Social | Reliable ordered |
+| 65 | `ChatSend` | Social | Client to server | Social | Reliable ordered |
+| 66 | `ChatMessage` | Social | Server to client | Social | Reliable ordered |
+| 67 | `ChatResult` | Social | Server to client | Social | Reliable ordered |
+| 68 | `ChatSilence` | Social | Client to server | Social | Reliable ordered |
+| 69 | `EntityToolChanged` | Replication | Server to client | World | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
 the owner channel 3, and the social channel 4, as [Channels](#channels) describes, and the client
@@ -532,7 +539,7 @@ a lost packet of one stream never holds back the others:
 | Channel | Id | Carries |
 | --- | ---: | --- |
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
-| World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
+| World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `EntityToolChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
 | Owner | 3 | Intents and answers for items, corpses, world interaction, combat and abilities, looks, admin tools and quests. Also `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `OwnerActionBar`, `QuestLogChanged`, `QuestDropInCorpse`, `AdminStateChanged`, `GameServiceAvailabilityChanged` and the client's `LeaveRequest` |
 | Social | 4 | Party actions, state and chat in order, independently of world and owner updates |
 
@@ -545,6 +552,7 @@ between them go on different channels. The dependencies are:
 | --- | --- |
 | `CombatantState` | The `EntitySpawn` or `WorldActorSpawn` of its combatant: the client fails a state without presence |
 | `EntityAppearanceChanged` | The `EntitySpawn` of its player: the client drops a look of a player it does not see, so a newer look must not arrive before an older spawn |
+| `EntityToolChanged` | The `EntitySpawn` and every earlier `EntityAppearanceChanged` of its player: it changes one part of the look they carry |
 | `WorldActorState`, `WorldActorDespawn` | The spawn and the earlier states of the actor, by revision |
 | `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState` | The combatants and the combat they show, in simulation order, so the cooldowns of a use arrive with its `AbilityReleased` |
 | `CorpsePresenceSnapshotChunk` | The chunks of its own snapshot |
@@ -827,9 +835,13 @@ characters, body models, options, and definitions at most
   detail radius and as the newest look once a second beyond it, as
   [Detail Radius](SERVICE_FEATURES.md#detail-radius) describes. The owner gets
   its own look after the join, since it never receives a spawn of its own
-  player. The worker sends it when the look, the visible equipment, the
-  headwear, or the tool in use changed, and the client drops a change for a
-  player it does not see.
+  player. The worker sends it when the look, the visible equipment or the
+  headwear changed, and the client drops a change for a player it does not see.
+- `EntityToolChanged` (69) carries the entity id and the new `ToolInUse` alone,
+  to the same connections, when nothing else of the look changed. Everybody who
+  gathers takes a tool out and puts it away again and again, and the whole look
+  is several times as large. A connection out of detail that also missed another
+  change of the look gets one `EntityAppearanceChanged` instead.
 - `ToolInUse` names the item of the player's Tool slot while it gathers, and is
   empty otherwise and for every corpse; see
   [Tools In Use](EQUIPMENT_VISUALS_DESIGN.md#tools-in-use).
@@ -1498,12 +1510,14 @@ GameService returns the client's selected wire version in the endpoint and
 persists it with the ticket. The proof covers this same version. The first
 join fixes the version for that peer. The transport adapts the header before
 strict decoding and emits replies, including disconnect data, in the peer's
-version. Version 63 differs only in `SimulationSnapshot`: its header has no
+version. Version 63 differs in three messages. In `SimulationSnapshot` its header has no
 origin, and a record is 14 bytes, the `u32` id, x as `i24`, y as `i16`, z as
 `i24`, and the pose in a `u16`, with the same precision. The worker rewrites a
 chunk for such a client as one or two packets of at most 71 records, so its
-players see the same movement at the old traffic. The worker copies shared
-packets before adapting them. The regular codecs still reject foreign versions.
+players see the same movement at the old traffic. In `CombatantState` every
+number has its full width, 59 bytes in all. `EntityToolChanged` does not exist:
+the worker sends such a client the whole look in `EntityAppearanceChanged`. The
+worker copies shared packets before adapting them. The regular codecs still reject foreign versions.
 
 A client must also implement the HTTP content check. Historical binaries
 without `contentRevision` still need the one-time client update. There is no

@@ -14,6 +14,9 @@ namespace Mmorpg.GameProtocol
         private const int GuidSize = 16;
 
         private const int Int24Size = 3;
+        private const int VariableBits = 7;
+        private const int VariableMask = 0x7F;
+        private const int VariableMore = 0x80;
 
         // Decoding rejects invalid UTF-8 instead of replacing it.
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
@@ -133,6 +136,19 @@ namespace Mmorpg.GameProtocol
             return sizeof(ushort) + Encoding.UTF8.GetByteCount(value);
         }
 
+        // The bytes of a value in groups of seven bits.
+        private static int VariableSize(ulong value)
+        {
+            var size = 1;
+            while (value > VariableMask)
+            {
+                value >>= VariableBits;
+                size++;
+            }
+
+            return size;
+        }
+
         private static bool IsFinite(float value)
         {
             return !float.IsNaN(value) && !float.IsInfinity(value);
@@ -221,6 +237,34 @@ namespace Mmorpg.GameProtocol
             {
                 BinaryPrimitives.WriteInt64LittleEndian(buffer.Slice(position), value);
                 position += sizeof(long);
+            }
+
+            // Seven bits per byte, the lowest first; the high bit says that another byte follows.
+            public void WriteVariableUInt64(ulong value)
+            {
+                while (value > VariableMask)
+                {
+                    WriteByte((byte)(value | VariableMore));
+                    value >>= VariableBits;
+                }
+
+                WriteByte((byte)value);
+            }
+
+            public void WriteVariableUInt32(uint value)
+            {
+                WriteVariableUInt64(value);
+            }
+
+            // Validation refused a negative value before.
+            public void WriteVariableInt32(int value)
+            {
+                WriteVariableUInt64((ulong)value);
+            }
+
+            public void WriteVariableInt64(long value)
+            {
+                WriteVariableUInt64((ulong)value);
             }
 
             public void WriteSingle(float value)
@@ -388,6 +432,63 @@ namespace Mmorpg.GameProtocol
                 value = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(position));
                 position += sizeof(long);
                 return true;
+            }
+
+            public bool TryReadVariableUInt64(out ulong value, out string error)
+            {
+                return TryReadVariable(ulong.MaxValue, out value, out error);
+            }
+
+            public bool TryReadVariableUInt32(out uint value, out string error)
+            {
+                var read = TryReadVariable(uint.MaxValue, out var wide, out error);
+                value = (uint)wide;
+                return read;
+            }
+
+            public bool TryReadVariableInt32(out int value, out string error)
+            {
+                var read = TryReadVariable(int.MaxValue, out var wide, out error);
+                value = (int)wide;
+                return read;
+            }
+
+            public bool TryReadVariableInt64(out long value, out string error)
+            {
+                var read = TryReadVariable(long.MaxValue, out var wide, out error);
+                value = (long)wide;
+                return read;
+            }
+
+            // Every value has one encoding: a last byte of 0 after another byte is refused, and so
+            // is a value above the maximum of its type, which is all ones.
+            private bool TryReadVariable(ulong maximum, out ulong value, out string error)
+            {
+                value = 0;
+                for (var shift = 0; ; shift += VariableBits)
+                {
+                    if (!Has(sizeof(byte), "Packet integer is incomplete.", out error))
+                    {
+                        value = 0;
+                        return false;
+                    }
+
+                    var next = data[position];
+                    position++;
+                    var bits = (ulong)(next & VariableMask);
+                    if ((shift > 0 && next == 0) || shift >= 64 || bits > maximum >> shift)
+                    {
+                        value = 0;
+                        error = "Packet integer is invalid.";
+                        return false;
+                    }
+
+                    value |= bits << shift;
+                    if ((next & VariableMore) == 0)
+                    {
+                        return true;
+                    }
+                }
             }
 
             public bool TryReadSingle(out float value, out string error)

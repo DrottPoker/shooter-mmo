@@ -118,7 +118,14 @@ public enum PrimitiveKind
     I64,
     F32,
     Bool,
-    Guid
+    Guid,
+
+    // Seven bits per byte, the lowest first, in as few bytes as hold the value. The signed ones
+    // hold no negative value.
+    VU32,
+    VU64,
+    VI32,
+    VI64
 }
 
 // The wire type of a field or array element.

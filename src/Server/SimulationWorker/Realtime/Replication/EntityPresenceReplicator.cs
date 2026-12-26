@@ -578,6 +578,8 @@ internal sealed class EntityPresenceReplicator(
                 return EncodeCombatantState?.Invoke(entityId);
             case MissedStates.Look:
                 return Appearances?.EncodeLook(entityId);
+            case MissedStates.Tool:
+                return Appearances?.EncodeTool(entityId);
             case MissedStates.WorldActor:
                 if (worldActorStore is null || !worldActorStore.TryGetByEntityId(entityId, out var actor))
                 {
@@ -598,7 +600,7 @@ internal sealed class EntityPresenceReplicator(
 
     private void CatchUp(IRealtimePeerConnection peer, int connectionId, ulong entityId)
     {
-        var missed = interestManager.TakeMissed(connectionId, entityId);
+        var missed = MissedStateKinds.ToSend(interestManager.TakeMissed(connectionId, entityId), peer);
         var heldBack = MissedStates.None;
         foreach (var kind in MissedStateKinds.All)
         {

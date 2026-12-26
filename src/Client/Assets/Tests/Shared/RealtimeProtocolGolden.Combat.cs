@@ -215,6 +215,20 @@ namespace Mmorpg.SharedTests
             r.Rejects("Combat/CombatantState/dead with health", CombatantStateWire(lifeState: 2, targetEntityId: 0));
             r.Rejects("Combat/CombatantState/dead with a target", CombatantStateWire(health: 0, lifeState: 2));
             r.Rejects("Combat/CombatantState/targets itself", CombatantStateWire(targetEntityId: CombatAttackerEntityId));
+
+            // Each number has one encoding, in as few groups of seven bits as hold it.
+            r.Accepts("Combat/CombatantState/largest entity", CombatantStateWire(entityId: ulong.MaxValue));
+            r.Rejects(
+                "Combat/CombatantState/padded entity",
+                Wire.Message(RealtimeMessageType.CombatantState).Bytes(new byte[] { 0x87, 0x00 }).Append(CombatantStateTailWire()));
+            r.Rejects(
+                "Combat/CombatantState/entity above 64 bits",
+                Wire.Message(RealtimeMessageType.CombatantState)
+                    .Bytes(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02 })
+                    .Append(CombatantStateTailWire()));
+            r.Rejects(
+                "Combat/CombatantState/entity without an end",
+                Wire.Message(RealtimeMessageType.CombatantState).Bytes(Enumerable.Repeat((byte)0xFF, 40).ToArray()));
             r.AcceptsAs(
                 "Combat/CombatantState/in combat byte 2 reads as true",
                 CombatantStateWire(inCombat: 2),
@@ -675,15 +689,42 @@ namespace Mmorpg.SharedTests
             byte fallsForward = 0)
         {
             return Wire.Message(RealtimeMessageType.CombatantState)
-                .U64(entityId)
-                .I64(stateRevision)
-                .I32(health)
-                .I32(maximumHealth)
+                .Variable(entityId)
+                .Append(CombatantStateTailWire(
+                    stateRevision,
+                    health,
+                    maximumHealth,
+                    lifeState,
+                    inCombat,
+                    targetEntityId,
+                    taggedByEntityId,
+                    healthRegenerationAmount,
+                    healthRegenerationTick,
+                    fallsForward));
+        }
+
+        // Everything after the entity.
+        private static Wire CombatantStateTailWire(
+            long stateRevision = 7,
+            int health = 37,
+            int maximumHealth = 50,
+            byte lifeState = 1,
+            byte inCombat = 1,
+            ulong targetEntityId = CombatTargetEntityId,
+            ulong taggedByEntityId = 0,
+            int healthRegenerationAmount = 0,
+            uint healthRegenerationTick = 0,
+            byte fallsForward = 0)
+        {
+            return Wire.Fragment()
+                .Variable(unchecked((ulong)stateRevision))
+                .Variable(unchecked((uint)health))
+                .Variable(unchecked((uint)maximumHealth))
                 .U8(lifeState)
                 .U8(inCombat)
-                .U64(targetEntityId)
-                .U64(taggedByEntityId)
-                .I32(healthRegenerationAmount)
+                .Variable(targetEntityId)
+                .Variable(taggedByEntityId)
+                .Variable(unchecked((uint)healthRegenerationAmount))
                 .U32(healthRegenerationTick)
                 .U8(0)
                 .U8(fallsForward);

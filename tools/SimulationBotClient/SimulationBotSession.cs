@@ -572,6 +572,9 @@ public sealed class SimulationBotSession
             case RealtimeMessageType.EntityAppearanceChanged:
                 Decode<RealtimeEntityAppearanceChanged>(packet, "invalid_entity_appearance", RealtimeProtocol.TryDecodeEntityAppearanceChanged, out _);
                 break;
+            case RealtimeMessageType.EntityToolChanged:
+                Decode<RealtimeEntityToolChanged>(packet, "invalid_entity_tool", RealtimeProtocol.TryDecodeEntityToolChanged, out _);
+                break;
             case RealtimeMessageType.AppearanceIntentResult:
                 Decode<RealtimeAppearanceIntentResult>(packet, "invalid_appearance_intent_result", RealtimeProtocol.TryDecodeAppearanceIntentResult, out _);
                 break;
