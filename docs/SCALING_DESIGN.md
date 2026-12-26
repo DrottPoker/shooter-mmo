@@ -497,6 +497,9 @@ with Supabase as the first candidate. The services therefore use plain PostgreSQ
 only and nothing that belongs to one provider, so the provider can be chosen
 late and changed. It must offer:
 
+- Connections straight to the database or through a pooler in session mode. The services
+  prepare their statements, and SocialService also
+  [chooses how they are planned](SOCIAL_SYSTEM_DESIGN.md#locks-and-statements) when it connects.
 - A second copy that has every commit before it is confirmed, with automatic
   takeover, and approved by the provider for production. Copies that lag behind,
   such as ordinary read replicas, do not count.

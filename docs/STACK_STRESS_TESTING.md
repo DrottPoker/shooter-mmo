@@ -140,6 +140,9 @@ all friends are on the other one. There is no gameplay, and no proxy or TLS
 `6 + players x 90 KB` GB of free memory, at least 8. It says what other programs
 use before it starts, and stops while the players connect when less than 2.5 GB
 are free. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
+`-Multiple 2` makes the players do everything in `normal` twice as often. So 50,000
+connections give the traffic of 100,000 players with 4.5 GB less memory, but not
+the cost of as many connections and rows.
 [Load Results](#load-results) describes the processors and the result files.
 
 | Phase | What it measures |
@@ -203,7 +206,9 @@ last two 8,000. Other programs used 1.6 and 0.3 processors:
 - A change that crosses instances costs more work: 83 microseconds of
   SocialService's processors for each change with two, 50 with one.
 - Private messages are limited by the database. Two thirds of its work was
-  planning the same statements again, so SocialService prepares them.
+  planning the same statements again, so SocialService prepares them. Later runs with
+  more players led to [more rules for the statements](SOCIAL_SYSTEM_DESIGN.md#locks-and-statements),
+  so messages cost less now than in these tables.
 - The connections of one process vary between runs, from 519 to 1,261 per second,
   because the clients use the same processors.
 - By this measure 100,000 players need about 1.3 processors and 4 GB in
