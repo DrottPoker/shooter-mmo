@@ -31,7 +31,7 @@ var identity = new ServiceIdentity(
 var db = new NpgsqlConnectionStringBuilder(connectionString)
 {
     ApplicationName = identity.ProcessName,
-    MaxPoolSize = 24,
+    MaxPoolSize = 20,
     // Planning a statement costs about twice as much as running it.
     MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements,
     CommandTimeout = 5,
@@ -63,7 +63,10 @@ builder.Services.AddSingleton(services =>
     return http;
 });
 builder.Services.AddSingleton<DirectoryGateway>();
-builder.Services.AddSingleton<SocialStore>();
+builder.Services.AddKeyedSingleton("live", (_, _) => NpgsqlDataSource.Create(
+    new NpgsqlConnectionStringBuilder(db.ConnectionString) { MaxPoolSize = 4 }.ConnectionString));
+builder.Services.AddSingleton(services => new SocialStore(
+    services.GetRequiredService<NpgsqlDataSource>(), services.GetRequiredKeyedService<NpgsqlDataSource>("live")));
 builder.Services.AddSingleton<SocialHub>();
 builder.Services.AddSingleton<SocialSocket>();
 builder.Services.AddHostedService<SocialMaintenance>();
@@ -72,7 +75,7 @@ builder.Services.AddHostedService<SocialMaintenance>();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 await using var app = builder.Build();
 var runner = app.Services.GetRequiredService<DatabaseMigrationRunner>();
-await runner.ApplyUnlessAheadAsync([SocialSchema.Initial, SocialSchema.Mail], app.Lifetime.ApplicationStopping);
+await runner.ApplyUnlessAheadAsync(SocialSchema.All, app.Lifetime.ApplicationStopping);
 
 app.UseWebSockets(new WebSocketOptions
 {

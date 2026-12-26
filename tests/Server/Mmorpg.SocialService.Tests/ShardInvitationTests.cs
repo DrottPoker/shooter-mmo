@@ -9,8 +9,16 @@ namespace Mmorpg.SocialService.Tests;
 
 public sealed class ShardInvitationTests
 {
-    private sealed class Sessions(SocialAccount source, SocialAccount other) : HttpMessageHandler
+    private sealed class Sessions(SocialAccount source, SocialAccount other, NpgsqlDataSource db) : HttpMessageHandler
     {
+        // An answered offer stays closed in the database, whatever an instance remembers.
+        public async Task ReopenAsync(Guid offer)
+        {
+            await using var command = db.CreateCommand("update shard_offers set open = true where id = $1");
+            command.Parameters.AddWithValue(offer);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        }
+
         public SocialAccount Source { get; set; } = source;
         public SocialAccount Recipient { get; set; } = other;
         public bool Available { get; set; } = true;
@@ -111,13 +119,17 @@ public sealed class ShardInvitationTests
             Assert.Empty(other.Offers);
             other.Offers.Add(offer.Id, offer);
             await hub.HandleAsync(other, new("acceptShard", Id: offer.Id), default);
+            Assert.Null(other.Accepted);
+            await sessions.ReopenAsync(offer.Id);
+            other.Offers.Add(offer.Id, offer);
+            await hub.HandleAsync(other, new("acceptShard", Id: offer.Id), default);
             Assert.NotNull(other.Accepted);
             await hub.HandleAsync(source, new("visibility", "invisible"), default);
             using var reader = new SocialFrameReader();
             await hub.Send(other, reader, default)!;
             Assert.Equal(JsonValueKind.Null, reader.Last.GetProperty("acceptedInvite").ValueKind);
             Assert.DoesNotContain("north", reader.Last.ToString());
-            Assert.Equal(2, sessions.Checks);
+            Assert.Equal(3, sessions.Checks);
         });
     }
 
@@ -132,6 +144,7 @@ public sealed class ShardInvitationTests
             await hub.HandleAsync(other, new("acceptShard", Id: offer.Id), default);
             Assert.Null(other.Accepted);
             Assert.Empty(other.Offers);
+            await sessions.ReopenAsync(offer.Id);
             other.Offers.Add(offer.Id, offer);
             sessions.Available = false;
             await hub.HandleAsync(other, new("acceptShard", Id: offer.Id), default);
@@ -178,7 +191,7 @@ public sealed class ShardInvitationTests
         var other = new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), ["Bee"], "Bee", "Arena", null, 1)
         { ShardId = "south" };
         var friendship = await PrivateMessageTests.BefriendAsync(store, source.AccountId, other.AccountId);
-        using var sessions = new Sessions(source, other);
+        using var sessions = new Sessions(source, other, db);
         using var http = new HttpClient(sessions) { BaseAddress = new Uri("http://localhost") };
         var hub = new SocialHub(store, new DirectoryGateway(http));
         using var a = new CancellationTokenSource();

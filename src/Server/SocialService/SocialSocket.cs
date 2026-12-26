@@ -7,7 +7,8 @@ namespace Mmorpg.SocialService;
 internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IHostApplicationLifetime host,
     ILogger<SocialSocket> log) : IDisposable
 {
-    private readonly ConcurrencyLimiter handshakes = new(new ConcurrencyLimiterOptions { PermitLimit = 128 });
+    // A client that has to wait gets its turn within the time that a handshake may take.
+    private readonly ConcurrencyLimiter handshakes = new(new ConcurrencyLimiterOptions { PermitLimit = 128, QueueLimit = 10_000 });
 
     public async Task RunAsync(HttpContext context)
     {
@@ -17,20 +18,20 @@ internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IH
             return;
         }
 
-        using var slot = handshakes.AttemptAcquire();
-        if (!slot.IsAcquired)
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+            context.RequestAborted, host.ApplicationStopping);
+        lifetime.CancelAfter(TimeSpan.FromSeconds(8));
+        using var slot = await TurnAsync(lifetime.Token);
+        if (slot is not { IsAcquired: true })
         {
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             return;
         }
 
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
-            context.RequestAborted, host.ApplicationStopping);
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         SocialPeer? peer = null;
         try
         {
-            lifetime.CancelAfter(TimeSpan.FromSeconds(8));
             var buffer = new byte[8192];
             var hello = await ReadAsync(socket, buffer, lifetime.Token);
             if (hello is not { Action: "hello", Version: 1 or 2 or 3, Value.Length: 43 })
@@ -80,8 +81,20 @@ internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IH
         {
             if (peer is not null)
             {
-                await hub.DetachAsync(peer);
+                hub.Detach(peer);
             }
+        }
+    }
+
+    private async Task<RateLimitLease?> TurnAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await handshakes.AcquireAsync(1, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
     }
 

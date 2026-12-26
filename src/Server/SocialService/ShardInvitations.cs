@@ -1,24 +1,37 @@
+using Dapper;
 using Mmorpg.Server.Common.Social;
 
 namespace Mmorpg.SocialService;
 
 // An offer is a short-lived pointer to a friend's confirmed location. It never
 // grants admission. Only the normal DirectoryService join can make a ticket.
-internal sealed record ShardOffer(Guid Id, Guid Friendship, SocialPeer Source, string Character,
+internal sealed record ShardOffer(Guid Id, Guid Friendship, Guid Source, Guid SourceConnection, string Character,
     string ShardId, string Shard, long Expires)
 {
-    internal bool ValidFor(SocialPeer recipient, Dictionary<Guid, SocialPeer> peers, long now) =>
-        now < Expires && peers.GetValueOrDefault(Source.Id) == Source &&
-        Source.Account.ShardId == ShardId && Source.Account.Character == Character &&
-        Source.Account.Shard == Shard && CanInvite(Source, recipient, Friendship);
+    internal bool ValidFor(SocialPeer recipient, Registry registry, long now) =>
+        now < Expires && registry.Find(Source) is { } source && source.Connection == SourceConnection &&
+        source.ShardId == ShardId && source.Character == Character && source.Shard == Shard &&
+        !recipient.Closed && recipient.Friends.Any(c => c.Id == Friendship && c.Other == Source) &&
+        CanInvite(source, recipient.ToParty());
 
-    internal static bool CanInvite(SocialPeer source, SocialPeer recipient, Guid friendship) =>
-        source.SupportsInvites && recipient.SupportsInvites && !source.Closed && !recipient.Closed &&
-        source.Known && recipient.Known && !source.Invisible && !recipient.Invisible &&
-        source.Account is { ShardId.Length: > 0, Shard.Length: > 0, Character.Length: > 0 } &&
-        source.Account.ShardId != recipient.Account.ShardId &&
-        source.Friends.Any(c => c.Id == friendship && c.Other == recipient.Id) &&
-        recipient.Friends.Any(c => c.Id == friendship && c.Other == source.Id);
+    internal static bool CanInvite(Party source, Party recipient) =>
+        source.Invites && recipient.Invites && source.Known && recipient.Known && !source.Invisible && !recipient.Invisible &&
+        source is { ShardId.Length: > 0, Shard.Length: > 0, Character.Length: > 0 } && source.ShardId != recipient.ShardId;
+}
+
+// An open offer as the database has it.
+internal sealed class StoredOffer
+{
+    public Guid Id { get; init; }
+    public Guid Friendship { get; init; }
+    public Guid Source { get; init; }
+    public Guid Target { get; init; }
+    public Guid SourceConnection { get; init; }
+    public Guid TargetConnection { get; init; }
+    public string Character { get; init; } = "";
+    public string Shard { get; init; } = "";
+    public string ShardId { get; init; } = "";
+    public double Seconds { get; init; }
 }
 
 internal sealed partial class SocialPeer
@@ -26,22 +39,23 @@ internal sealed partial class SocialPeer
     internal Dictionary<Guid, ShardOffer> Offers { get; } = [];
     internal ShardOffer? Accepted { get; set; }
 
-    internal void PruneOffers(Dictionary<Guid, SocialPeer> peers, long now)
+    internal void PruneOffers(Registry registry, long now)
     {
         foreach (var (id, offer) in Offers)
         {
-            if (!offer.ValidFor(this, peers, now))
+            if (!offer.ValidFor(this, registry, now))
             {
                 Offers.Remove(id);
+                registry.Withdrawn.Add(id);
                 Wake();
             }
         }
     }
 
-    private Guid? ProjectOffers(Dictionary<Guid, SocialPeer> peers, List<Row> changed, HashSet<Guid> removed)
+    private Guid? ProjectOffers(Registry registry, List<Row> changed, HashSet<Guid> removed)
     {
         var now = Environment.TickCount64;
-        PruneOffers(peers, now);
+        PruneOffers(registry, now);
         foreach (var offer in Offers.Values)
         {
             removed.Remove(offer.Id);
@@ -56,7 +70,7 @@ internal sealed partial class SocialPeer
         // A slow writer may have waited behind other frames since acceptance.
         var accepted = Accepted;
         Accepted = null;
-        if (accepted is null || accepted.ValidFor(this, peers, now))
+        if (accepted is null || accepted.ValidFor(this, registry, now))
         {
             return accepted?.Id;
         }
@@ -66,14 +80,127 @@ internal sealed partial class SocialPeer
     }
 }
 
+internal sealed partial class SocialStore
+{
+    private const string OfferColumns = """
+        select id, friendship, source, target, source_connection as "SourceConnection", target_connection as "TargetConnection",
+               character, shard, shard_id as "ShardId", extract(epoch from now() - created)::float8 as seconds
+        from shard_offers
+        """;
+
+    // At most six offers a minute, and one to each friend.
+    private const string TooManyOffers = """
+        (select count(*) >= 6 or coalesce(bool_or(target = @target), false) from shard_offers
+            where source = @source and created > now() - interval '1 minute')
+        """;
+
+    public async Task<bool> OffersSpentAsync(Guid source, Guid target, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        return await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition($"select {TooManyOffers}", new { source, target }, cancellationToken: ct));
+    }
+
+    // Checks the friendship, both connections and the limits once more under both locks. The sender's
+    // confirmed place is saved with the offer, so the recipient's instance never sees an older one.
+    public async Task<(StoredOffer? Offer, bool Limited)> OfferAsync(Party source, Party target, Guid friendship, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        var (id, limited) = (await LockedAsync<(Guid? Id, bool Limited)>(connection, $"""
+            with place as (
+                update connections set character = @Character, shard = @Shard, shard_id = @ShardId
+                where account_id = @source and id = @sourceConnection returning account_id
+            ), made as (
+                insert into shard_offers (friendship, source, target, source_connection, target_connection, character, shard, shard_id)
+                select @friendship, @source, @target, @sourceConnection, @targetConnection, @Character, @Shard, @ShardId from place
+                where {From("@target", "@targetConnection")} and not {TooManyOffers}
+                    and (select count(*) from shard_offers
+                        where target = @target and open and created > now() - interval '1 minute') < 8
+                    and exists (select from contacts where id = @friendship and friends_since is not null
+                        and ((sender = @source and recipient = @target) or (sender = @target and recipient = @source)))
+                    and not exists (select from preferences where account_id in (@source, @target) and visibility = 'invisible')
+                returning id
+            ), told as (
+                insert into notes (instance, kind, accounts, about)
+                select c.instance, {(short)NoteKind.Offer}, array[@target, @source], made.id
+                from made join connections c on c.account_id = @target and c.instance <> @Instance
+            )
+            select (select id from made), {TooManyOffers};
+            """,
+            new
+            {
+                locked = new[] { source.Account, target.Account },
+                source = source.Account,
+                target = target.Account,
+                sourceConnection = source.Connection,
+                targetConnection = target.Connection,
+                source.Character,
+                source.Shard,
+                source.ShardId,
+                friendship,
+                Instance
+            }, ct))[0];
+        return (id is null ? null : new StoredOffer
+        {
+            Id = id.Value,
+            Friendship = friendship,
+            Source = source.Account,
+            Target = target.Account,
+            SourceConnection = source.Connection,
+            TargetConnection = target.Connection,
+            Character = source.Character!,
+            Shard = source.Shard!,
+            ShardId = source.ShardId!
+        }, limited);
+    }
+
+    // Closes the offer, which only one answer can do. Whether both connections still have it.
+    public async Task<bool> CloseOfferAsync(ShardOffer offer, SocialPeer recipient, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        return (await LockedAsync<bool>(connection, $"""
+            update shard_offers set open = false
+            where id = @Id and target = @target and open and created > now() - interval '1 minute'
+            returning {From("@target", "@targetConnection")} and {From("@Source", "@SourceConnection")}
+                and not exists (select from preferences where account_id in (@Source, @target) and visibility = 'invisible');
+            """,
+            new
+            {
+                locked = new[] { offer.Source, recipient.Id },
+                offer.Id,
+                offer.Source,
+                offer.SourceConnection,
+                target = recipient.Id,
+                targetConnection = recipient.Connection
+            }, ct)) is [true];
+    }
+
+    public async Task WithdrawAsync(Guid[] offers, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "update shard_offers set open = false where id = any(@offers) and open", new { offers }, cancellationToken: ct));
+    }
+
+    public async Task PurgeOffersAsync(CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "delete from shard_offers where created <= now() - interval '1 minute'", cancellationToken: ct));
+    }
+}
+
 internal sealed partial class SocialHub
 {
     private async Task HandleInvitationAsync(SocialPeer peer, Intent intent, Contact? contact, CancellationToken ct)
     {
-        var sending = intent.Action == "inviteShard";
+        if (intent.Action == "inviteShard")
+        {
+            await InviteAsync(peer, contact, ct);
+            return;
+        }
+
         ShardOffer? offer;
-        SocialPeer? source;
-        SocialPeer? recipient;
         lock (sync)
         {
             if (!Current(peer) || peer.Closed)
@@ -81,96 +208,143 @@ internal sealed partial class SocialHub
                 return;
             }
 
-            var now = Environment.TickCount64;
-            peer.PruneOffers(peers, now);
-            if (intent.Action == "declineShard")
-            {
-                if (peer.Offers.Remove(intent.Id))
-                {
-                    peer.Wake();
-                }
-
-                return;
-            }
-
+            peer.PruneOffers(registry, Environment.TickCount64);
             offer = peer.Offers.GetValueOrDefault(intent.Id);
-            source = sending ? peer : offer?.Source;
-            recipient = !sending ? peer : contact?.Kind == "friend" ? peers.GetValueOrDefault(contact.Other) : null;
-            if (source is null || recipient is null || !ShardOffer.CanInvite(source, recipient, sending ? intent.Id : offer!.Friendship))
+            if (offer is null)
             {
-                peer.Notify(sending ? "unavailable" : "inviteExpired");
+                if (intent.Action == "acceptShard")
+                {
+                    peer.Notify("inviteExpired");
+                }
+
                 return;
-            }
-
-            if (sending)
-            {
-                var recent = limits[peer.Id].Invitations;
-                while (recent.TryPeek(out var entry) && now - entry.At >= 60_000)
-                {
-                    recent.Dequeue();
-                }
-
-                if (recent.Count >= 6 || recent.Any(item => item.Friend == recipient.Id))
-                {
-                    peer.Notify("limited");
-                    return;
-                }
-
-                recent.Enqueue((recipient.Id, now));
             }
         }
 
-        var friendship = sending ? intent.Id : offer!.Friendship;
-        await LockedAsync(source.Id, recipient.Id, async () =>
+        if (intent.Action == "declineShard")
         {
-            SocialAccount[]? fresh = null;
-            try
-            {
-                fresh = await directory.ValidateAsync([source.Account.SessionId, recipient.Account.SessionId], ct);
-            }
-            catch (Exception failure) when (!ct.IsCancellationRequested &&
-                failure is HttpRequestException or OperationCanceledException)
-            {
-                // Location is unconfirmed. Keep gameplay independent of this request.
-            }
-
             lock (sync)
             {
-                var now = Environment.TickCount64;
-                var active = sending || recipient.Offers.Remove(intent.Id);
-                if (!sending)
-                {
-                    recipient.Wake();
-                }
+                peer.Offers.Remove(offer.Id);
+                peer.Wake();
+            }
 
-                if (!active || !Current(source) || !Current(recipient) || !ShardOffer.CanInvite(source, recipient, friendship)
-                    || !Matches(source, fresh) || !Matches(recipient, fresh) || recipient.Accepted is not null
-                    || (sending && recipient.Offers.Count >= 8) || (!sending && !offer!.ValidFor(recipient, peers, now)))
-                {
-                    peer.Notify(sending ? "unavailable" : "inviteExpired");
-                    return;
-                }
+            await store.CloseOfferAsync(offer, peer, ct);
+            return;
+        }
 
-                if (sending)
+        await LockedAsync(offer.Source, peer.Id, async () =>
+        {
+            Party? source;
+            Party recipient;
+            lock (sync)
+            {
+                source = registry.Find(offer.Source);
+                recipient = peer.ToParty();
+            }
+
+            var confirmed = source is not null && await ConfirmAsync(source, recipient, ct);
+            var both = await store.CloseOfferAsync(offer, peer, ct);
+            lock (sync)
+            {
+                var open = peer.Offers.Remove(offer.Id);
+                if (open && confirmed && both && Current(peer) && peer.Accepted is null
+                    && offer.ValidFor(peer, registry, Environment.TickCount64))
                 {
-                    var account = source.Account;
-                    var invitation = new ShardOffer(Guid.NewGuid(), friendship, source, account.Character!,
-                        account.ShardId!, account.Shard!, now + 60_000);
-                    recipient.Offers.Add(invitation.Id, invitation);
-                    source.Notify("invited");
+                    peer.Accepted = offer;
+                    peer.Wake();
                 }
                 else
                 {
-                    recipient.Accepted = offer;
+                    peer.Notify("inviteExpired");
                 }
-
-                recipient.Wake();
             }
         }, ct);
     }
 
-    private static bool Matches(SocialPeer peer, SocialAccount[]? fresh) =>
-        fresh?.Any(account => account.SessionId == peer.Account.SessionId && account.AccountId == peer.Id
-            && account.ShardId == peer.Account.ShardId && account.Character == peer.Account.Character
-            && account.Shard == peer.Account.Shard) == true;
+    private async Task InviteAsync(SocialPeer peer, Contact? contact, CancellationToken ct)
+    {
+        Party? recipient = null;
+        lock (sync)
+        {
+            if (!Current(peer) || peer.Closed)
+            {
+                return;
+            }
+
+            if (contact?.Kind == "friend")
+            {
+                recipient = registry.Find(contact.Other);
+            }
+
+            if (recipient is null || !ShardOffer.CanInvite(peer.ToParty(), recipient))
+            {
+                peer.Notify("unavailable");
+                return;
+            }
+        }
+
+        if (await store.OffersSpentAsync(peer.Id, recipient.Account, ct))
+        {
+            lock (sync)
+            {
+                peer.Notify("limited");
+            }
+
+            return;
+        }
+
+        await LockedAsync(peer.Id, recipient.Account, async () =>
+        {
+            Party source;
+            lock (sync)
+            {
+                source = peer.ToParty();
+            }
+
+            var confirmed = ShardOffer.CanInvite(source, recipient) && await ConfirmAsync(source, recipient, ct);
+            var (offer, limited) = confirmed ? await store.OfferAsync(source, recipient, contact!.Id, ct) : (null, false);
+            lock (sync)
+            {
+                if (offer is null)
+                {
+                    peer.Notify(limited ? "limited" : "unavailable");
+                    return;
+                }
+
+                Receive(offer);
+                peer.Notify("invited");
+            }
+        }, ct);
+    }
+
+    private void Receive(StoredOffer offer)
+    {
+        if (registry.Peers.TryGetValue(offer.Target, out var peer) && peer.Connection == offer.TargetConnection)
+        {
+            peer.Offers.TryAdd(offer.Id, new ShardOffer(offer.Id, offer.Friendship, offer.Source, offer.SourceConnection,
+                offer.Character, offer.ShardId, offer.Shard, Environment.TickCount64 + 60_000 - (long)(offer.Seconds * 1000)));
+            peer.Wake();
+        }
+    }
+
+    // Whether DirectoryService has both players where this instance believes that they are.
+    private async Task<bool> ConfirmAsync(Party source, Party recipient, CancellationToken ct)
+    {
+        try
+        {
+            var fresh = await directory.ValidateAsync([source.Session, recipient.Session], ct);
+            return Matches(source, fresh) && Matches(recipient, fresh);
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested &&
+            failure is HttpRequestException or OperationCanceledException)
+        {
+            // Location is unconfirmed. Keep gameplay independent of this request.
+            return false;
+        }
+    }
+
+    private static bool Matches(Party party, SocialAccount[] fresh) =>
+        fresh.Any(account => account.SessionId == party.Session && account.AccountId == party.Account
+            && account.ShardId == party.ShardId && account.Character == party.Character && account.Shard == party.Shard);
 }
