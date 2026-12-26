@@ -57,22 +57,24 @@ slower processor and a server that is not full, and a copy of every database.
 | Computers with 16 processors and 64 GB | 18 | 41, and a larger one with a copy for the social database | 359, and databases that must be split first |
 | Runs out first | Players in one Shard | The social database | The social database |
 
-A single run found each of these limits:
+One run found each of these limits, except the 100,000 players in SocialService, which
+were tried three times and failed each time:
 
 | Part | Held | Did not hold |
 | --- | --- | --- |
 | One Shard | 1,250 players | 1,500: the slowest ticks took too long, with the worker's loop 59 percent busy |
 | One group | 20,000 players, p99 14 ms | Not found |
 | DirectoryService, two processes | The whole traffic of 100,000 players, p99 222 ms, and the visits of 800,000 | The visits of 1,000,000, with this computer full |
-| SocialService, two processes | 80,000 players, p99 397 ms | 100,000: all of them connected, but messages took up to 9 seconds at p99 and 8 of 159,993 calls failed |
+| SocialService, two processes | 80,000 players, p99 397 ms | 100,000: all of them connected, but the p99 of a message was 8.9, 8.2 and 28 seconds, and 8, 6 and 5,758 of about 160,000 calls failed. The two last runs were profiled, and the last one also logged the plans of slow statements, which costs the database extra |
 
 What that means:
 
 - **20,000 players** fit in every part. Only the Shard lacks the whole margin: 1,250
   players here are about 830 on a processor that is 1.5 times slower.
-- **100,000 players** are carried by everything except SocialService. Its run did all of
-  the work, with the 9.4 processors of its database, but too slowly. With the margins that is a
-  database server of about 24 processors and not 16, and nobody has seen it hold.
+- **100,000 players** are carried by everything except SocialService. The saved
+  run answered all but 8 calls, with 9.4 processors in its database, but too slowly.
+  With the margins that is a database server of at least 24 processors and not 16, and
+  nobody has seen it hold.
   The calculated value is higher than the run, because its cost rose
   steeply between 60,000 and 80,000 players.
 - **1,000,000 players** need the social database, the directory's database and Redis
@@ -102,11 +104,16 @@ faster than the players. That is why the answer multiplies Shards and groups of 
 measured, and raises what is calculated by 43 percent. A crowd costs a Shard more than its
 number, because everyone sees more of the others.
 
-The databases did nearly the same work for each call at every size, counted in blocks
-read, but each call took longer: a third to a half longer in a group of 20,000 than in
-one of 10,000, and twice as long to send a message with 100,000 players as with 30,000. The likely
-reason is that the clients, the services and the database share one computer, and then
-a database server of its own needs less. That is not proven.
+The game's database did the same work for each call in a group of 20,000 as in one of
+10,000, counted in blocks read, but its busiest statements took 18 to 63 percent
+longer, 36 percent together. The likely reason is that the clients, the services and
+the database share one computer, and then a database server of its own needs less. That
+is not proven.
+
+SocialService's statement that sends a message took 0.22 ms with 30,000 players and 0.5
+to 1.2 ms with 100,000. In one of the two profiled runs it read about as much as with
+30,000. In the other it read up to four times as much and grew dearer until PostgreSQL
+vacuumed its tables. Why that happened in one run and not in the other is not known.
 
 ## What Was Tried
 
@@ -116,9 +123,11 @@ a database server of its own needs less. That is not proven.
 - **More log and memory for the game's database.** `max_wal_size` 4 GB and
   `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
   as many processors, 4.9 beside 4.7.
-- **One SocialService process behind the proxy.** It failed at 2,500, 7,500 and 10,000 players. A single lost
-  connection attempt makes the proxy avoid that process for three seconds, and
-  with one process there is no other. Two processes held 10,000.
+- **One SocialService process behind the proxy.** No call failed, but in four of six
+  runs with 2,500 to 10,000 players the slowest logins or World entries took 1.3 to 4.0
+  seconds, over the limit of 1 second, whatever the number of players. A single lost
+  connection attempt makes the proxy avoid that process for three seconds, and with one
+  process there is no other. Two processes held 5,000 and 10,000.
 - **DirectoryService right after its start.** Under the logins of a full rush it refused about 60
   in the first 13 seconds and then took every login in 0.18 seconds. The measurement
   warms it up first.
