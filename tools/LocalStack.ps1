@@ -284,7 +284,8 @@ function Start-LocalService($Service) {
             throw
         }
     }
-    elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReadySoon $Service)) {
+    elseif ((Get-LocalListener $Service).OwningProcess -ne $process.Id -or -not (Test-LocalReadySoon $Service) -or
+        (Test-LocalDirectoryRefused $Service)) {
         if (Test-LocalDirectoryRefused $Service) {
             throw "The running $name cannot authenticate with DirectoryService. Check the shared key and $run."
         }

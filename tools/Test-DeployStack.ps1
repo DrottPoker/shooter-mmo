@@ -304,8 +304,10 @@ function Get-ErrorLines([string]$Service) {
                 try { $entry = $_ | ConvertFrom-Json } catch { }
                 $entry -and $entry.level -in @("error", "fatal", "panic") -and "$($entry.logger)" -notlike "http.log.access*" -and
                 -not ("$($entry.logger)" -like "http.log.error*" -and ($entry.msg -eq "no upstreams available" -or
-                    # Nobody else can take a player while the only SocialService is away.
-                    ($socialCount -eq 1 -and $entry.request.uri -eq "/social")))
+                    # Nobody else can take a player while the only SocialService is away. An instance
+                    # that is there and does not answer is still an error.
+                    ($socialCount -eq 1 -and $entry.request.uri -eq "/social" -and
+                        $entry.msg -match 'dial tcp|connection reset|EOF')))
             })
     }
 
