@@ -83,7 +83,8 @@ public static class ProtocolFingerprint
             StructWireType structType => "struct" + (structType.Definition.Rules ? " rules" : string.Empty)
                 + Fields(structType.Definition.Fields),
             ArrayWireType array => $"array({array.MinimumCount}..{array.MaximumCount.Value} "
-                + Type(array.Element.Type) + Rules(array.Element.Rules, [], array.Element.Type) + ")",
+                + Type(array.Element.Type) + Rules(array.Element.Rules, [], array.Element.Type)
+                + (array.Codec is { } codec ? $" codec({codec.MinimumSize}..{codec.MaximumSize})" : string.Empty) + ")",
             BitsWireType bits => $"bits{bits.Size * 8}("
                 + (bits.Bits.Any(bit => bit.IsNumber)
                     ? string.Join(",", bits.Bits.Select(bit => bit.Width))

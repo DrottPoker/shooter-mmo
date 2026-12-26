@@ -572,7 +572,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 63;
+        public const ushort Version = 64;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -630,9 +630,9 @@ namespace Mmorpg.GameProtocol
         public const int MaximumInputBatchSize = 4;
 
         /// <summary>
-        /// Entity records in one simulation snapshot chunk: as many as fit the unreliable packet limit.
+        /// Entity records in one simulation snapshot chunk: as many as fit the unreliable packet limit at their smallest size.
         /// </summary>
-        public const int MaximumSnapshotEntitiesPerChunk = 71;
+        public const int MaximumSnapshotEntitiesPerChunk = 124;
 
         /// <summary>
         /// Bytes in the client nonce of a join request.

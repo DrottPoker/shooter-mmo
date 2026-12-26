@@ -113,10 +113,6 @@
             "description": "A public RealtimeProtocol constant with the fixed encoded size of the struct.",
             "$ref": "#/$defs/name"
           },
-          "encodeInto": {
-            "description": "Also generates Encode<Struct>(destination, members), which writes one struct of fixed size into a caller's buffer without allocating. Needs fields that are numbers, enums, or bit fields, and no rules.",
-            "type": "boolean"
-          },
           "fields": { "$ref": "#/$defs/fields" }
         }
       }
@@ -169,7 +165,7 @@
             "type": "boolean"
           },
           "encodeInto": {
-            "description": "Also writes the message into a caller's buffer without allocating. With a last array of a struct with encodeInto, after fields that are numbers, enums, or bit fields, it generates Encode<Message>Header(destination, fields, count), which writes the packet up to the array; the caller appends the elements with the element struct's encoder. With fields that are numbers, enums, bit fields, or structs of them, it generates Encode<Message>(destination, members), which writes the whole packet; a struct with rules needs a hand-written Satisfies<Struct>Rules over its members.",
+            "description": "Also generates Encode<Message>(destination, members), which writes the whole message into a caller's buffer without allocating. Needs fields that are numbers, enums, bit fields, or structs of them; a struct with rules needs a hand-written Satisfies<Struct>Rules over its members.",
             "type": "boolean"
           },
           "fields": { "$ref": "#/$defs/fields" },
@@ -344,6 +340,16 @@
           "minCount": { "type": "integer", "minimum": 0, "maximum": 255 },
           "maxCount": { "$ref": "#/$defs/bound" },
           "distinct": { "description": "Array elements must differ.", "type": "boolean" },
+          "codec": {
+            "description": "The last array of a message whose bytes a hand-written codec in the family folder writes and reads, with the bounds of its bytes, the count included.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["minimumSize", "maximumSize"],
+            "properties": {
+              "minimumSize": { "type": "integer", "minimum": 1 },
+              "maximumSize": { "type": "integer", "minimum": 1 }
+            }
+          },
           "distinctBy": { "description": "Struct array elements must differ in this field.", "$ref": "#/$defs/name" },
           "bits": {
             "description": "The properties of a bits8 or bits16 field, lowest bit first: a bool per entry, or an unsigned number of width bits.",

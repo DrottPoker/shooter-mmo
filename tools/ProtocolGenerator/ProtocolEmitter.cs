@@ -121,7 +121,7 @@ public static class ProtocolEmitter
             foreach (var definition in structs)
             {
                 writer.BlankLine();
-                CodecEmitter.EmitStructCodec(writer, definition, lenientStructs.Contains(definition));
+                CodecEmitter.EmitStructCodec(writer, definition, lenientStructs.Contains(definition), !IsWrittenByGenerator(model, definition));
             }
 
             foreach (var definition in checkedEnums)
@@ -134,6 +134,27 @@ public static class ProtocolEmitter
         }
 
         return FinishFile(writer);
+    }
+
+    // Whether a generated codec writes the struct: a struct that is held only by arrays with a
+    // hand-written codec needs its class and validation alone.
+    private static bool IsWrittenByGenerator(ProtocolModel model, StructDefinition definition)
+    {
+        var fields = model.Structs.SelectMany(owner => owner.Fields)
+            .Concat(model.Messages.SelectMany(message => message.Fields.Concat(message.Union?.Pool.Select(pool => pool.Field) ?? [])))
+            .ToArray();
+        return !fields.Any(field => Holds(field.Type, definition) && field.Type is ArrayWireType { Codec: not null })
+            || fields.Any(field => Holds(field.Type, definition) && field.Type is not ArrayWireType { Codec: not null });
+    }
+
+    private static bool Holds(WireType type, StructDefinition definition)
+    {
+        return type switch
+        {
+            StructWireType structType => structType.Definition == definition,
+            ArrayWireType array => Holds(array.Element.Type, definition),
+            _ => false
+        };
     }
 
     private static void EmitSizeConstants(

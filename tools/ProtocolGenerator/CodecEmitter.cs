@@ -73,10 +73,17 @@ internal static class CodecEmitter
 
     // A lenient struct is decoded somewhere with blank acceptOnDecode, so its validation takes
     // acceptBlankText, which lets its text fields be empty or whitespace.
-    public static void EmitStructCodec(CSharpWriter writer, StructDefinition definition, bool lenient)
+    // A struct that only arrays with a hand-written codec hold gets no writer and reader.
+    public static void EmitStructCodec(CSharpWriter writer, StructDefinition definition, bool lenient, bool validationOnly)
     {
         var display = CSharpNames.Display(definition.Name);
         var leniency = lenient ? new Leniency(StructParameter, NestedStructs: false, AllText: true) : null;
+        if (validationOnly)
+        {
+            EmitIsValid(writer, definition.Name, definition.ClassName, definition.Fields, unwrap: false, definition.Rules, union: null, leniency);
+            return;
+        }
+
         writer.Open($"private static void Write{definition.Name}(ref PacketWriter writer, {definition.ClassName} value)");
         EmitWrites(writer, definition.Fields, unwrap: false, union: null, display);
         writer.Close();
@@ -90,102 +97,6 @@ internal static class CodecEmitter
         EmitTryRead(writer, definition.Name, definition.ClassName, definition.Fields, unwrap: false, union: null);
         writer.BlankLine();
         EmitIsValid(writer, definition.Name, definition.ClassName, definition.Fields, unwrap: false, definition.Rules, union: null, leniency);
-        if (definition.EncodeInto)
-        {
-            writer.BlankLine();
-            EmitStructEncodeInto(writer, definition);
-        }
-    }
-
-    // Writes one struct of fixed size from its member values into a caller's buffer, validated
-    // like the struct, without allocating.
-    private static void EmitStructEncodeInto(CSharpWriter writer, StructDefinition definition)
-    {
-        var display = CSharpNames.Display(definition.Name);
-        var size = WireSizes.OfFields(definition.Fields).Maximum.ToString(CultureInfo.InvariantCulture);
-        var members = Members(definition.Fields).ToArray();
-        writer.Summary(
-            $"Writes one {definition.Name} of {size} bytes into the start of destination, validated as the struct is, without allocating.");
-        writer.Open($"public static void Encode{definition.Name}(Span<byte> destination, "
-            + string.Join(", ", members.Select(member => $"{member.Type} {CSharpNames.Parameter(member.Name)}")) + ")");
-        EmitParameterChecks(writer, definition.Fields, display);
-        writer.Open($"if (destination.Length < {size})");
-        writer.Line($"throw new ArgumentException({CSharpWriter.Literal(display + " does not fit the destination.")}, nameof(destination));");
-        writer.Close();
-        writer.BlankLine();
-        writer.Line($"var writer = new PacketWriter(destination.Slice(0, {size}));");
-        EmitWrites(writer, definition.Fields, unwrap: false, union: null, display, CSharpNames.Parameter);
-        writer.Close();
-    }
-
-    // Writes the frame header, the fields before the last array, and the array's count into a
-    // caller's buffer and returns how many bytes it wrote. The caller appends the elements, each
-    // written by the element struct's own encoder, so a packet is built without allocating.
-    private static void EmitMessageHeaderEncodeInto(CSharpWriter writer, MessageDefinition message)
-    {
-        var display = CSharpNames.Display(message.Name);
-        var array = message.Fields[^1];
-        var arrayType = (ArrayWireType)array.Type;
-        var element = ((StructWireType)arrayType.Element.Type).Definition;
-        var elementSize = WireSizes.OfFields(element.Fields).Maximum.ToString(CultureInfo.InvariantCulture);
-        var fields = message.Fields.Take(message.Fields.Count - 1).ToArray();
-        var count = CSharpNames.Parameter(array.Name) + "Count";
-        var headerSize = WireSizes.EmptyMessageSize(message).ToString(CultureInfo.InvariantCulture);
-        var parameters = Members(fields).Select(member => $"{member.Type} {CSharpNames.Parameter(member.Name)}")
-            .Append($"int {count}");
-        writer.Summary(
-            $"Writes the frame header, the fields before {array.Name}, and the count of {array.Name} into destination and returns "
-            + $"the {headerSize} bytes it wrote. The caller appends exactly {count} {element.Name} values of {elementSize} bytes, "
-            + $"each written by Encode{element.Name}, so the packet is built without allocating.");
-        writer.Open($"public static int Encode{message.Name}Header(Span<byte> destination, {string.Join(", ", parameters)})");
-        var countChecks = new List<string>();
-        if (arrayType.MinimumCount > 0)
-        {
-            countChecks.Add($"{count} < {arrayType.MinimumCount}");
-        }
-
-        countChecks.Add($"{count} > {arrayType.MaximumCount.Expression}");
-        EmitParameterChecks(writer, fields, display, countChecks);
-        writer.Open($"if (destination.Length < {headerSize} + ({count} * {elementSize}))");
-        writer.Line($"throw new ArgumentException({CSharpWriter.Literal(display + " does not fit the destination.")}, nameof(destination));");
-        writer.Close();
-        writer.BlankLine();
-        writer.Line($"var writer = StartPacket(destination, RealtimeMessageType.{message.Name});");
-        EmitWrites(writer, fields, unwrap: false, union: null, display, CSharpNames.Parameter);
-        writer.Line($"writer.WriteByte((byte){count});");
-        writer.Line("return writer.Position;");
-        writer.Close();
-    }
-
-    // Throws ArgumentException when a parameter of an encoder breaks a rule of its field.
-    private static void EmitParameterChecks(
-        CSharpWriter writer,
-        IReadOnlyList<FieldDefinition> fields,
-        string display,
-        IEnumerable<string>? extra = null)
-    {
-        var conditions = new List<string>();
-        foreach (var field in fields)
-        {
-            if (field.Type is BitsWireType bits)
-            {
-                conditions.AddRange(BitFailures(bits, CSharpNames.Parameter));
-                continue;
-            }
-
-            conditions.AddRange(Failures(field.Type, field.Rules, CSharpNames.Parameter(field.Name), sibling: CSharpNames.Parameter));
-        }
-
-        conditions.AddRange(extra ?? []);
-        if (conditions.Count == 0)
-        {
-            return;
-        }
-
-        OpenCondition(writer, conditions);
-        writer.Line($"throw new ArgumentException({CSharpWriter.Literal(display + " is invalid.")});");
-        writer.Close();
-        writer.BlankLine();
     }
 
     // A numeric bit-field entry must fit its width.
@@ -258,7 +169,7 @@ internal static class CodecEmitter
         writer.Close();
         writer.BlankLine();
         writer.Open($"private static void Write{message.Name}(ref PacketWriter writer, {modelType} value)");
-        EmitWrites(writer, message.Fields, unwrap, message.Union, display);
+        EmitWrites(writer, message.Fields, unwrap, message.Union, display, message: message.Name);
         writer.Close();
         writer.BlankLine();
         if (!payload.IsFixed)
@@ -273,14 +184,7 @@ internal static class CodecEmitter
         if (message.EncodeInto)
         {
             writer.BlankLine();
-            if (message.Fields[^1].Type is ArrayWireType)
-            {
-                EmitMessageHeaderEncodeInto(writer, message);
-            }
-            else
-            {
-                EmitMessageEncodeInto(writer, message);
-            }
+            EmitMessageEncodeInto(writer, message);
         }
     }
 
@@ -640,7 +544,8 @@ internal static class CodecEmitter
         bool unwrap,
         UnionDefinition? union,
         string display,
-        Func<string, string>? memberOf = null)
+        Func<string, string>? memberOf = null,
+        string? message = null)
     {
         // An encoder that takes the members writes only flat fields, which are always present.
         var flat = memberOf is not null;
@@ -687,6 +592,12 @@ internal static class CodecEmitter
                 writer.Open($"if ({flag})");
                 EmitWrite(writer, field.Type, "value." + field.Name);
                 writer.Close();
+                continue;
+            }
+
+            if (field.Type is ArrayWireType { Codec: not null })
+            {
+                writer.Line($"Write{message}{field.Name}(ref writer, value);");
                 continue;
             }
 
@@ -780,6 +691,12 @@ internal static class CodecEmitter
         foreach (var field in fields)
         {
             var expression = unwrap ? "value" : "value." + field.Name;
+            if (field.Type is ArrayWireType { Codec: not null })
+            {
+                statements.Add(() => writer.Line($"size += SizeOf{name}{field.Name}(value);"));
+                continue;
+            }
+
             if (field.Presence == FieldPresence.Conditional)
             {
                 statements.Add(() =>
@@ -932,6 +849,16 @@ internal static class CodecEmitter
         {
             var local = CSharpNames.Local(field.Name);
             var fieldDisplay = FieldDisplay(name, field.Name);
+            if (field.Type is ArrayWireType { Codec: not null })
+            {
+                writer.Open($"if (!TryRead{name}{field.Name}(ref reader, {string.Concat(arguments.Select(argument => argument + ", "))}out var {local}, out error))");
+                writer.Line("return false;");
+                writer.Close();
+                writer.BlankLine();
+                arguments.Add(local);
+                continue;
+            }
+
             if (field.Type is BitsWireType bits)
             {
                 EmitPrimitiveRead(writer, bits.Size == 1 ? "Byte" : "UInt16", local);

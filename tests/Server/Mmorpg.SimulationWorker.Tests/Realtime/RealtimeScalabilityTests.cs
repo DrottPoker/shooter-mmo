@@ -245,15 +245,15 @@ public sealed class RealtimeScalabilityTests
         var first = budget.Plan(1, bytesPerRecipient, out var firstIds);
         var second = budget.Plan(2, bytesPerRecipient, out var secondIds);
 
-        Assert.Equal(172, first.RecordCount);
-        Assert.Equal(828, first.DeferredCount);
+        Assert.Equal(293, first.RecordCount);
+        Assert.Equal(707, first.DeferredCount);
         Assert.Equal(3, first.PacketCount);
         Assert.True(
             first.TotalBytes + RealtimeProtocol.OwnerSimulationSnapshotPacketSize
                 <= (bytesPerRecipient * 9_500) / 10_000);
-        Assert.Equal(172, second.RecordCount);
+        Assert.Equal(293, second.RecordCount);
         Assert.Empty(firstIds.Intersect(secondIds));
-        Assert.Equal(344, firstIds.Concat(secondIds).Distinct().Count());
+        Assert.Equal(586, firstIds.Concat(secondIds).Distinct().Count());
     }
 
     [Fact]
@@ -267,9 +267,9 @@ public sealed class RealtimeScalabilityTests
 
         var plan = new BudgetFixture(visible).Plan(1, bytesPerRecipient, out _);
 
-        // The 54-byte owner snapshot shares the budget, so 289 remote entities fit.
-        Assert.Equal(289, plan.RecordCount);
-        Assert.Equal(311, plan.DeferredCount);
+        // The 54-byte owner snapshot shares the budget, so 498 remote entities fit.
+        Assert.Equal(498, plan.RecordCount);
+        Assert.Equal(102, plan.DeferredCount);
         Assert.Equal(5, plan.PacketCount);
         Assert.True(
             plan.TotalBytes + RealtimeProtocol.OwnerSimulationSnapshotPacketSize
@@ -293,13 +293,13 @@ public sealed class RealtimeScalabilityTests
             }
 
             records.EndReports();
-            var plan = scheduler.Plan(records, state, visible, near, bytesPerRecipient);
+            var plan = scheduler.Plan(records, state, visible, near, sequence, bytesPerRecipient);
             var ids = new List<ulong>();
             for (var chunk = 0; chunk < plan.PacketCount; chunk++)
             {
                 Assert.True(
                     RealtimeProtocol.TryDecodeSimulationSnapshot(
-                        scheduler.WriteChunk(chunk, sequence, out _).ToArray(),
+                        scheduler.GetChunk(chunk, out _).ToArray(),
                         out var snapshot,
                         out var error),
                     error);

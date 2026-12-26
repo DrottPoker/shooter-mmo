@@ -46,15 +46,24 @@ namespace Mmorpg.SharedTests
                     serverTick: 0,
                     chunkIndex: 2,
                     chunkCount: 3,
-                    entities: Enumerable.Range(1, 71).Select(index => EntitySnapshotModel((uint)index * 1000003)).ToArray())));
+                    entities: Enumerable.Range(1, 124).Select(index => EntitySnapshotModel((uint)index)).ToArray())));
+            r.Vector(
+                "Replication/SimulationSnapshot/full chunk of distant entities",
+                simulationSnapshot,
+                () => RealtimeProtocol.EncodeSimulationSnapshot(new RealtimeSimulationSnapshot(
+                    snapshotSequence: uint.MaxValue,
+                    serverTick: 0,
+                    chunkIndex: 2,
+                    chunkCount: 3,
+                    entities: Enumerable.Range(1, 90).Select(index => EntitySnapshotModel((uint)index * 1000003)).ToArray())));
             r.Vector(
                 "Replication/SimulationSnapshot/range edges",
                 simulationSnapshot,
                 () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(
                     0,
                     1,
-                    new RealtimeEntitySnapshot(uint.MaxValue, -8388608, short.MinValue, 8388607, 1023, false),
-                    new RealtimeEntitySnapshot(1, 8388607, short.MaxValue, -8388608, 0, true))));
+                    new RealtimeEntitySnapshot(1, -8388608, short.MaxValue, 8388607, 0, true),
+                    new RealtimeEntitySnapshot(uint.MaxValue, -8388608 + 32767, short.MinValue, 8388607 - 32000, 1023, false))));
 
             r.Vector(
                 "Replication/EntityAppearanceChanged/typical",
@@ -156,16 +165,52 @@ namespace Mmorpg.SharedTests
             r.Accepts("Replication/SimulationSnapshot/baseline", SimulationSnapshotWire(0, 1, EntitySnapshotWire()));
             r.Accepts(
                 "Replication/SimulationSnapshot/negative positions",
-                SimulationSnapshotWire(0, 1, EntitySnapshotWire(x: -8388608, y: -1, z: -1)));
+                SimulationSnapshotWire(0, 1, short.MinValue, 0, EntitySnapshotWire(x: 0, y: -1, z: 0xFFFF)));
+            r.Accepts(
+                "Replication/SimulationSnapshot/first step of the window",
+                SimulationSnapshotWire(0, 1, 0, 0, EntitySnapshotWire(x: 0x8000, z: 0x8000)));
+            r.Accepts(
+                "Replication/SimulationSnapshot/last step of the window",
+                SimulationSnapshotWire(0, 1, 0, 0, EntitySnapshotWire(x: 0x7FFF, z: 0x7FFF)));
+            r.Rejects(
+                "Replication/SimulationSnapshot/x below 24 bits",
+                SimulationSnapshotWire(0, 1, short.MinValue, 0, EntitySnapshotWire(x: 0xFFFF)));
+            r.Rejects(
+                "Replication/SimulationSnapshot/z above 24 bits",
+                SimulationSnapshotWire(0, 1, 0, short.MaxValue, EntitySnapshotWire(z: 0x0000)));
             r.Accepts(
                 "Replication/SimulationSnapshot/largest yaw step on ground",
                 SimulationSnapshotWire(0, 1, EntitySnapshotWire(pose: 0x07FF)));
+            r.Accepts(
+                "Replication/SimulationSnapshot/entity ids of every size",
+                SimulationSnapshotWire(
+                    0,
+                    1,
+                    NextEntityWire(0),
+                    NextEntityWire(27),
+                    NextEntityWire(28, 0x00),
+                    NextEntityWire(28, 0xFF),
+                    NextEntityWire(29, 0x00, 0x01),
+                    NextEntityWire(30, 0x00, 0x00, 0x01),
+                    NextEntityWire(31, 0x00, 0x00, 0x00, 0x01)));
+            r.Accepts(
+                "Replication/SimulationSnapshot/largest entity id",
+                SimulationSnapshotWire(0, 1, NextEntityWire(31, 0xE2, 0xFF, 0xFF, 0xFF)));
             r.Rejects(
-                "Replication/SimulationSnapshot/unknown pose bit",
-                SimulationSnapshotWire(0, 1, EntitySnapshotWire(pose: 0x0800)));
+                "Replication/SimulationSnapshot/entity id above 32 bits",
+                SimulationSnapshotWire(0, 1, NextEntityWire(31, 0xE3, 0xFF, 0xFF, 0xFF)));
             r.Rejects(
-                "Replication/SimulationSnapshot/high pose bit",
-                SimulationSnapshotWire(0, 1, EntitySnapshotWire(pose: 0x8000)));
+                "Replication/SimulationSnapshot/entity id distance above 32 bits",
+                SimulationSnapshotWire(0, 1, NextEntityWire(31, 0xFF, 0xFF, 0xFF, 0xFF)));
+            r.Rejects(
+                "Replication/SimulationSnapshot/entity after the largest id",
+                SimulationSnapshotWire(0, 1, NextEntityWire(31, 0xE2, 0xFF, 0xFF, 0xFF), NextEntityWire(0)));
+            r.Rejects(
+                "Replication/SimulationSnapshot/entity id with a byte to spare",
+                SimulationSnapshotWire(0, 1, NextEntityWire(29, 0xFF, 0x00)));
+            r.Rejects(
+                "Replication/SimulationSnapshot/entity id without its bytes",
+                SimulationSnapshotWire(0, 1, NextEntityWire(29, 0xFF)));
             r.Accepts(
                 "Replication/SimulationSnapshot/last chunk of the largest count",
                 SimulationSnapshotWire(65534, 65535, EntitySnapshotWire()));
@@ -173,15 +218,14 @@ namespace Mmorpg.SharedTests
             r.Rejects("Replication/SimulationSnapshot/chunk index equal to count", SimulationSnapshotWire(1, 1, EntitySnapshotWire()));
             r.Rejects("Replication/SimulationSnapshot/no entities", SimulationSnapshotWire(0, 1));
             r.Accepts(
-                "Replication/SimulationSnapshot/71 entities",
-                SimulationSnapshotWire(0, 1, Enumerable.Range(1, 71).Select(index => EntitySnapshotWire((uint)index)).ToArray()));
+                "Replication/SimulationSnapshot/124 entities",
+                SimulationSnapshotWire(0, 1, Enumerable.Range(1, 124).Select(index => NextEntityWire(0)).ToArray()));
             r.Rejects(
-                "Replication/SimulationSnapshot/72 entities",
-                SimulationSnapshotWire(0, 1, Enumerable.Range(1, 72).Select(index => EntitySnapshotWire((uint)index)).ToArray()));
-            r.Rejects("Replication/SimulationSnapshot/entity zero", SimulationSnapshotWire(0, 1, EntitySnapshotWire(0)));
-            r.Accepts(
-                "Replication/SimulationSnapshot/duplicate entities",
-                SimulationSnapshotWire(0, 1, EntitySnapshotWire(5), EntitySnapshotWire(5)));
+                "Replication/SimulationSnapshot/125 entities",
+                SimulationSnapshotWire(0, 1, Enumerable.Range(1, 125).Select(index => NextEntityWire(0)).ToArray()));
+            r.Rejects(
+                "Replication/SimulationSnapshot/more bytes than a packet",
+                SimulationSnapshotWire(0, 1, Enumerable.Range(1, 112).Select(index => NextEntityWire(28, 0)).ToArray()));
 
             r.RejectsEncode("Replication/EntitySpawn/null spawn", () => RealtimeProtocol.EncodeEntitySpawn(null));
             r.RejectsEncode("Replication/EntitySpawn/entity zero", () => RealtimeProtocol.EncodeEntitySpawn(EntitySpawnModel(entityId: 0)));
@@ -243,17 +287,30 @@ namespace Mmorpg.SharedTests
                 "Replication/SimulationSnapshot/no entities",
                 () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(0, 1)));
             r.RejectsEncode(
-                "Replication/SimulationSnapshot/72 entities",
+                "Replication/SimulationSnapshot/125 entities",
                 () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(
                     0,
                     1,
-                    Enumerable.Range(1, 72).Select(index => EntitySnapshotModel((uint)index)).ToArray())));
+                    Enumerable.Range(1, 125).Select(index => EntitySnapshotModel((uint)index)).ToArray())));
             r.RejectsEncode(
                 "Replication/SimulationSnapshot/null entity",
                 () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(0, 1, new RealtimeEntitySnapshot[] { null })));
             r.RejectsEncode(
                 "Replication/SimulationSnapshot/entity zero",
                 () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(0, 1, EntitySnapshotModel(0))));
+            r.RejectsEncode(
+                "Replication/SimulationSnapshot/duplicate entities",
+                () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(0, 1, EntitySnapshotModel(5), EntitySnapshotModel(5))));
+            r.RejectsEncode(
+                "Replication/SimulationSnapshot/descending entities",
+                () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(0, 1, EntitySnapshotModel(6), EntitySnapshotModel(5))));
+            r.RejectsEncode(
+                "Replication/SimulationSnapshot/entities farther apart than the window",
+                () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(
+                    0,
+                    1,
+                    new RealtimeEntitySnapshot(1, -33000, 0, 0, 0, true),
+                    new RealtimeEntitySnapshot(2, 33000, 0, 0, 0, true))));
             r.RejectsEncode(
                 "Replication/SimulationSnapshot/x above 24 bits",
                 () => RealtimeProtocol.EncodeSimulationSnapshot(SimulationSnapshotModel(
@@ -348,9 +405,9 @@ namespace Mmorpg.SharedTests
         {
             return new RealtimeEntitySnapshot(
                 entityId: entityId,
-                quantizedX: (int)(entityId % 8388607) - 4194304,
+                quantizedX: (int)(entityId % 60000) - 4194304,
                 quantizedY: (short)((int)(entityId % 65535) - 32768),
-                quantizedZ: 4194304 - (int)(entityId % 8388607),
+                quantizedZ: 4194304 - (int)(entityId % 60000),
                 yawStep: (ushort)(entityId % 1024),
                 isGrounded: entityId % 2 == 0);
         }
@@ -393,23 +450,48 @@ namespace Mmorpg.SharedTests
             return Wire.Message(RealtimeMessageType.EntityDespawn).U64(entityId).Text(reason ?? "out_of_interest");
         }
 
-        private static Wire EntitySnapshotWire(uint entityId = 42, int x = 1280, short y = -96, int z = -2560, ushort pose = 0x0500)
+        // Entity 42 as the first record: 28 in the id bits and 13 in the byte after the record.
+        private static Wire EntitySnapshotWire(ushort x = 1280, short y = -96, ushort z = 0xF600, ushort pose = 0x0500)
         {
             return Wire.Fragment()
-                .U32(entityId)
-                .I24(x)
+                .U16(x)
                 .I16(y)
-                .I24(z)
-                .U16(pose);
+                .U16(z)
+                .U16((ushort)(pose | (28 << 11)))
+                .U8(13);
+        }
+
+        // A record that only its distance from the one before it tells apart.
+        private static Wire NextEntityWire(int idBits, params byte[] idBytes)
+        {
+            var wire = Wire.Fragment().U16(1280).I16(-96).U16(0xF600).U16((ushort)(0x0500 | (idBits << 11)));
+            foreach (var idByte in idBytes)
+            {
+                wire.U8(idByte);
+            }
+
+            return wire;
         }
 
         private static Wire SimulationSnapshotWire(ushort chunkIndex, ushort chunkCount, params Wire[] entities)
+        {
+            return SimulationSnapshotWire(chunkIndex, chunkCount, 5, -10, entities);
+        }
+
+        private static Wire SimulationSnapshotWire(
+            ushort chunkIndex,
+            ushort chunkCount,
+            short originX,
+            short originZ,
+            params Wire[] entities)
         {
             var wire = Wire.Message(RealtimeMessageType.SimulationSnapshot)
                 .U32(0x01020304)
                 .U32(0x05060708)
                 .U16(chunkIndex)
                 .U16(chunkCount)
+                .I16(originX)
+                .I16(originZ)
                 .U8((byte)entities.Length);
             foreach (var entity in entities)
             {

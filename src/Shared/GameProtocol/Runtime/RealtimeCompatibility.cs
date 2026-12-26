@@ -13,15 +13,16 @@ namespace Mmorpg.GameProtocol
         }
     }
 
-    // 62 and 63 differ only by a final FallsForward byte on two server messages.
-    // Pin both ends. A new schema needs a new review, never a sliding version range.
+    // 63 and 64 differ only in the records of SimulationSnapshot, which 63 carries in 14 bytes
+    // each and without an origin. Pin both ends. A new schema needs a new review, never a sliding
+    // version range.
     public static class RealtimeCompatibility
     {
-        public const ushort Previous = 62;
+        public const ushort Previous = 63;
 
         public static bool CanServe(int worker, int client)
         {
-            return worker == client || (worker == 63 && RealtimeProtocol.Version == 63 && client == Previous);
+            return worker == client || (worker == 64 && RealtimeProtocol.Version == 64 && client == Previous);
         }
 
         // The connection owns the incoming buffer. The regular decoder checks the entire body.
@@ -50,8 +51,17 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        // How many packets of the previous version carry this one: a snapshot chunk holds more
+        // records than one of the previous version.
+        public static int PreviousPacketCount(ReadOnlySpan<byte> current)
+        {
+            return RealtimeProtocol.TryReadMessageType(current, out var type) && type == RealtimeMessageType.SimulationSnapshot
+                ? RealtimeProtocol.PreviousSnapshotPacketCount(current)
+                : 1;
+        }
+
         // Outgoing packets can be shared by peers and retries. Only write a private copy.
-        public static int WritePrevious(ReadOnlySpan<byte> current, Span<byte> destination)
+        public static int WritePrevious(ReadOnlySpan<byte> current, Span<byte> destination, int packetIndex = 0)
         {
             if (!CanServe(RealtimeProtocol.Version, Previous)
                 || !RealtimeProtocol.TryReadMessageType(current, out var type))
@@ -60,12 +70,15 @@ namespace Mmorpg.GameProtocol
             }
 
             var length = current.Length;
-            if (type == RealtimeMessageType.CombatantState || type == RealtimeMessageType.OwnerCombatState)
+            if (type == RealtimeMessageType.SimulationSnapshot)
             {
-                length--;
+                length = RealtimeProtocol.WritePreviousSnapshot(current, destination, packetIndex);
+            }
+            else
+            {
+                current.CopyTo(destination);
             }
 
-            current.Slice(0, length).CopyTo(destination);
             BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(sizeof(uint)), Previous);
             return length;
         }

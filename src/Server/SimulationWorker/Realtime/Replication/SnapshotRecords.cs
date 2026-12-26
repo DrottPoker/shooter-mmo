@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 
@@ -9,9 +7,9 @@ namespace Mmorpg.SimulationWorker.Realtime;
 internal readonly record struct SnapshotEntityState(ulong EntityId, PlayerMovementState State);
 
 // The quantized remote record of every entity with a state, kept from snapshot to snapshot. Each
-// snapshot reports every such entity once: its record is quantized into its slot of one flat
-// buffer, and when the record differs from the one before, the slot gets a new version, a number
-// that no other record of any entity ever had. A quantized position that changes after it did not
+// snapshot reports every such entity once: its record is quantized and packed into its slot, as
+// every recipient gets it, and when it differs from the one before, the slot gets a new version, a
+// number that no other record of any entity ever had. A quantized position that changes after it did not
 // change in the snapshot before is a start: the entity stood there, as a client judges by the
 // position alone, and moves again. A start lasts StartSnapshots snapshots. The reported planar
 // position is kept beside it for the distances of the budget order. An entity that a snapshot
@@ -19,15 +17,12 @@ internal readonly record struct SnapshotEntityState(ulong EntityId, PlayerMoveme
 // population. Loop-confined.
 internal sealed class SnapshotRecords
 {
-    internal const int RecordSize = RealtimeProtocol.SimulationSnapshotEntitySize;
-    internal const int RecordsPerChunk = RealtimeProtocol.MaximumSnapshotEntitiesPerChunk;
-
     // The snapshots a start lasts: the one where the entity moved off, whose record follows the
     // start by at most one snapshot interval, and the next, whose record gives its speed.
     internal const int StartSnapshots = 2;
 
     private readonly Dictionary<ulong, int> slotByEntityId = [];
-    private byte[] records = new byte[256 * RecordSize];
+    private ulong[] records = new ulong[256];
     private ulong[] entityIds = new ulong[256];
     private ulong[] versions = new ulong[256];
     private uint[] reportedSequences = new uint[256];
@@ -38,6 +33,8 @@ internal sealed class SnapshotRecords
     private uint[] movedSequences = new uint[256];
     private byte[] startSnapshotsLeft = new byte[256];
     private bool[] starts = new bool[256];
+    private int[] quantizedX = new int[256];
+    private int[] quantizedZ = new int[256];
     private float[] positionsX = new float[256];
     private float[] positionsZ = new float[256];
     private int count;
@@ -50,6 +47,14 @@ internal sealed class SnapshotRecords
     internal ReadOnlySpan<ulong> EntityIds => entityIds.AsSpan(0, count);
 
     internal ReadOnlySpan<ulong> Versions => versions.AsSpan(0, count);
+
+    // The packed record of every slot, without the bits of its entity id.
+    internal ReadOnlySpan<ulong> Packed => records.AsSpan(0, count);
+
+    // The quantized x and z of every slot, for the window of a chunk's origin.
+    internal ReadOnlySpan<int> QuantizedX => quantizedX.AsSpan(0, count);
+
+    internal ReadOnlySpan<int> QuantizedZ => quantizedZ.AsSpan(0, count);
 
     // Whether this snapshot is one of the StartSnapshots of the slot's start: the snapshot where
     // its quantized position changed after it did not change in the snapshot before, or one after
@@ -68,24 +73,21 @@ internal sealed class SnapshotRecords
     // finite, which no client could show.
     public bool Report(ulong entityId, in PlayerMovementState state)
     {
-        if (!RealtimeEntitySnapshot.TryQuantizeHorizontal(state.PositionX, out var quantizedX)
-            || !RealtimeEntitySnapshot.TryQuantizeVertical(state.PositionY, out var quantizedY)
-            || !RealtimeEntitySnapshot.TryQuantizeHorizontal(state.PositionZ, out var quantizedZ)
+        if (!RealtimeEntitySnapshot.TryQuantizeHorizontal(state.PositionX, out var x)
+            || !RealtimeEntitySnapshot.TryQuantizeVertical(state.PositionY, out var y)
+            || !RealtimeEntitySnapshot.TryQuantizeHorizontal(state.PositionZ, out var z)
             || !RealtimeEntitySnapshot.TryQuantizeYaw(state.YawDegrees, out var yawStep))
         {
             return false;
         }
 
-        Span<byte> record = stackalloc byte[RecordSize];
-        RealtimeProtocol.EncodeEntitySnapshot(
-            record,
-            checked((uint)entityId),
-            quantizedX,
-            quantizedY,
-            quantizedZ,
-            yawStep,
-            state.IsGrounded);
-        var position = PackPosition(quantizedX, quantizedY, quantizedZ);
+        if (entityId is 0 or > uint.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(entityId), entityId, "A record carries an entity id from 1 to 4,294,967,295.");
+        }
+
+        var record = RealtimeProtocol.PackSnapshotRecord(x, y, z, yawStep, state.IsGrounded);
+        var position = PackPosition(x, y, z);
         if (!slotByEntityId.TryGetValue(entityId, out var slot))
         {
             slot = count;
@@ -105,12 +107,13 @@ internal sealed class SnapshotRecords
         }
         else
         {
-            if (!record.SequenceEqual(Record(slot)))
+            // The packed record holds only the low bits of x and z.
+            var moved = position != quantizedPositions[slot];
+            if (moved || record != records[slot])
             {
                 Store(slot, record);
             }
 
-            var moved = position != quantizedPositions[slot];
             if (moved && movedSequences[slot] != unchecked(sequence - 1u))
             {
                 startSnapshotsLeft[slot] = StartSnapshots;
@@ -130,6 +133,8 @@ internal sealed class SnapshotRecords
         }
 
         reportedSequences[slot] = sequence;
+        quantizedX[slot] = x;
+        quantizedZ[slot] = z;
         positionsX[slot] = state.PositionX;
         positionsZ[slot] = state.PositionZ;
         return true;
@@ -149,7 +154,7 @@ internal sealed class SnapshotRecords
             var last = count - 1;
             if (slot != last)
             {
-                Record(last).CopyTo(records.AsSpan(slot * RecordSize, RecordSize));
+                records[slot] = records[last];
                 entityIds[slot] = entityIds[last];
                 versions[slot] = versions[last];
                 reportedSequences[slot] = reportedSequences[last];
@@ -157,6 +162,8 @@ internal sealed class SnapshotRecords
                 movedSequences[slot] = movedSequences[last];
                 startSnapshotsLeft[slot] = startSnapshotsLeft[last];
                 starts[slot] = starts[last];
+                quantizedX[slot] = quantizedX[last];
+                quantizedZ[slot] = quantizedZ[last];
                 positionsX[slot] = positionsX[last];
                 positionsZ[slot] = positionsZ[last];
                 slotByEntityId[entityIds[slot]] = slot;
@@ -182,19 +189,6 @@ internal sealed class SnapshotRecords
         return versions[slot];
     }
 
-    public ReadOnlySpan<byte> Record(int slot)
-    {
-        return records.AsSpan(slot * RecordSize, RecordSize);
-    }
-
-    // Copies the slot's record to the start of destination in one block move.
-    internal void CopyRecord(int slot, Span<byte> destination)
-    {
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)slot, (uint)count, nameof(slot));
-        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, RecordSize, nameof(destination));
-        Unsafe.CopyBlockUnaligned(ref MemoryMarshal.GetReference(destination), ref records[slot * RecordSize], RecordSize);
-    }
-
     // The squared planar distance between the reported positions of two slots.
     public float DistanceSquared(int slot, int otherSlot)
     {
@@ -203,48 +197,18 @@ internal sealed class SnapshotRecords
         return (deltaX * deltaX) + (deltaZ * deltaZ);
     }
 
-    // The bytes of entityCount records in as few chunks as hold them, with their packet headers.
-    internal static int CalculateEncodedBytes(int entityCount)
+    private void Store(int slot, ulong record)
     {
-        if (entityCount <= 0)
-        {
-            return 0;
-        }
-
-        var packetCount = (entityCount + RecordsPerChunk - 1) / RecordsPerChunk;
-        return checked((entityCount * RecordSize) + (packetCount * RealtimeProtocol.SimulationSnapshotPacketHeaderSize));
-    }
-
-    // The most of availableEntities records whose packets fit byteBudget: as many full chunks as
-    // fit, and in the rest one more header with as many records as fit after it.
-    internal static int CalculateMaximumEntityCount(int byteBudget, int availableEntities)
-    {
-        if (byteBudget <= 0 || availableEntities <= 0)
-        {
-            return 0;
-        }
-
-        const int FullChunkBytes = (RecordsPerChunk * RecordSize) + RealtimeProtocol.SimulationSnapshotPacketHeaderSize;
-        var fullChunks = byteBudget / FullChunkBytes;
-        var rest = byteBudget - (fullChunks * FullChunkBytes);
-        var partial = rest >= RealtimeProtocol.SimulationSnapshotPacketHeaderSize + RecordSize
-            ? (rest - RealtimeProtocol.SimulationSnapshotPacketHeaderSize) / RecordSize
-            : 0;
-        return (int)Math.Min(availableEntities, ((long)fullChunks * RecordsPerChunk) + partial);
-    }
-
-    private void Store(int slot, ReadOnlySpan<byte> record)
-    {
-        record.CopyTo(records.AsSpan(slot * RecordSize, RecordSize));
+        records[slot] = record;
         versions[slot] = ++nextVersion;
     }
 
     // The 24-bit x, 16-bit y, and 24-bit z steps of a record in one number.
-    private static ulong PackPosition(int quantizedX, short quantizedY, int quantizedZ)
+    private static ulong PackPosition(int x, short y, int z)
     {
-        return ((ulong)((uint)quantizedX & 0xFF_FFFFu) << 40)
-            | ((ulong)(ushort)quantizedY << 24)
-            | ((uint)quantizedZ & 0xFF_FFFFu);
+        return ((ulong)((uint)x & 0xFF_FFFFu) << 40)
+            | ((ulong)(ushort)y << 24)
+            | ((uint)z & 0xFF_FFFFu);
     }
 
     private void EnsureCapacity(int slots)
@@ -255,7 +219,7 @@ internal sealed class SnapshotRecords
         }
 
         var capacity = entityIds.Length * 2;
-        Array.Resize(ref records, capacity * RecordSize);
+        Array.Resize(ref records, capacity);
         Array.Resize(ref entityIds, capacity);
         Array.Resize(ref versions, capacity);
         Array.Resize(ref reportedSequences, capacity);
@@ -263,6 +227,8 @@ internal sealed class SnapshotRecords
         Array.Resize(ref movedSequences, capacity);
         Array.Resize(ref startSnapshotsLeft, capacity);
         Array.Resize(ref starts, capacity);
+        Array.Resize(ref quantizedX, capacity);
+        Array.Resize(ref quantizedZ, capacity);
         Array.Resize(ref positionsX, capacity);
         Array.Resize(ref positionsZ, capacity);
     }

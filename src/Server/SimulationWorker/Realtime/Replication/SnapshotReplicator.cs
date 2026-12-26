@@ -43,6 +43,7 @@ internal sealed class SnapshotReplicator(
     private readonly PendingPlan?[] batch = new PendingPlan[BatchSize];
     private Action<int>? planRecipient;
     private int planBudget;
+    private uint planServerTick;
     private readonly Dictionary<int, SnapshotRecipientState> recipientStates = [];
     private readonly List<int> staleRecipientStates = [];
     private readonly Dictionary<ulong, OwnerState> ownerStates = [];
@@ -54,15 +55,13 @@ internal sealed class SnapshotReplicator(
         timeProvider);
 
     // Where a snapshot's time goes: the records, the owner snapshots, and the remote snapshots'
-    // plans, chunk encoding, and sends, each summed over the recipients.
+    // plans with their chunks, and sends, each summed over the recipients.
     private readonly RealtimePerformanceMetrics.DurationTimer recordsTimer =
         performanceMetrics.TickPhasePartTimer(PhaseName, "records");
     private readonly RealtimePerformanceMetrics.DurationTimer ownerSnapshotsTimer =
         performanceMetrics.TickPhasePartTimer(PhaseName, "owner snapshots");
     private readonly RealtimePerformanceMetrics.DurationTimer remotePlansTimer =
         performanceMetrics.TickPhasePartTimer(PhaseName, "remote plans");
-    private readonly RealtimePerformanceMetrics.DurationTimer remoteEncodingTimer =
-        performanceMetrics.TickPhasePartTimer(PhaseName, "remote encoding");
     private readonly RealtimePerformanceMetrics.DurationTimer remoteSendsTimer =
         performanceMetrics.TickPhasePartTimer(PhaseName, "remote sends");
 
@@ -205,14 +204,14 @@ internal sealed class SnapshotReplicator(
             // The owner snapshots include gathering the recipients.
             ownerSnapshotsTimer.Record(Stopwatch.GetElapsedTime(recordsEnded));
 
-            // Wall time for planning (including the join), encoding and sending.
+            // Wall time for planning, which builds the chunks and includes the join, and sending.
             long planTicks = 0;
-            long encodingTicks = 0;
             long sendTicks = 0;
             var recipientStart = snapshotRecipientRotation.Begin(
                 snapshotRecipientBuffer.Count);
             var lastAdmittedRecipientOffset = -1;
             planBudget = bytesPerRecipient;
+            planServerTick = clock.ServerTick;
             for (var recipientIndex = 0;
                 recipientIndex < snapshotRecipientBuffer.Count;
                 recipientIndex++)
@@ -263,21 +262,17 @@ internal sealed class SnapshotReplicator(
                     remoteRecipientCount++;
                     for (var packetIndex = 0; packetIndex < plan.PacketCount; packetIndex++)
                     {
-                        var packet = scheduler.WriteChunk(
-                            packetIndex,
-                            clock.ServerTick,
-                            out var recordCount);
-                        var encoded = Stopwatch.GetTimestamp();
-                        encodingTicks += encoded - partStarted;
+                        var packet = scheduler.GetChunk(packetIndex, out var recordCount);
                         encodedPacketCount++;
                         sender.SendUnreliable(recipient.Peer, packet);
                         sentPacketCount++;
                         networkMetrics.RecordSnapshotEntities(recordCount);
                         networkMetrics.RecordSnapshotBytes(packet.Length);
-                        partStarted = Stopwatch.GetTimestamp();
-                        sendTicks += partStarted - encoded;
                     }
 
+                    var sentAt = Stopwatch.GetTimestamp();
+                    sendTicks += sentAt - partStarted;
+                    partStarted = sentAt;
                     sent = true;
                 }
                 catch (Exception exception)
@@ -297,7 +292,6 @@ internal sealed class SnapshotReplicator(
                 lastAdmittedRecipientOffset);
             ForgetStaleRecipients();
             remotePlansTimer.Record(Stopwatch.GetElapsedTime(0, planTicks));
-            remoteEncodingTimer.Record(Stopwatch.GetElapsedTime(0, encodingTicks));
             remoteSendsTimer.Record(Stopwatch.GetElapsedTime(0, sendTicks));
         }
         finally
@@ -347,7 +341,7 @@ internal sealed class SnapshotReplicator(
         try
         {
             presence.GetVisibleSpans(pending.Recipient.Context.PeerId, out var visible, out var near, out var version);
-            pending.Plan = pending.Scheduler.Plan(records, pending.State!, visible, near, planBudget, version);
+            pending.Plan = pending.Scheduler.Plan(records, pending.State!, visible, near, planServerTick, planBudget, version);
         }
         catch (Exception exception)
         {

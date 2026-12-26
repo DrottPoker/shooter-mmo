@@ -741,14 +741,15 @@ namespace Mmorpg.SharedTests
                 "6c 6f 74 68 69 6e 67 2e 77 6f 6f 6c 5f 63 6c 6f " +
                 "61 6b 01 01 14 00 74 6f 6f 6c 2e 73 74 61 72 74 " +
                 "65 72 5f 70 69 63 6b 61 78 65",
-            ["Replication/SimulationSnapshot/full chunk"] = "sha256:1007:c1c4807227cb3b21e4b023ce63da190b17b448594391f3478ae4f0b284b3464f",
+            ["Replication/SimulationSnapshot/full chunk"] = "sha256:1009:2bcc0e1db17ab48e2bd7e91f462f103b11748c0c68fac54cb38af8bada1433ee",
+            ["Replication/SimulationSnapshot/full chunk of distant entities"] = "sha256:1007:b0cf33886b55e089a55704809d7376230df7817a61ae974853599b5b20e03be2",
             ["Replication/SimulationSnapshot/range edges"] =
-                "0b 00 00 00 16 00 00 00 00 00 01 00 02 ff ff ff " +
-                "ff 00 00 80 00 80 ff ff 7f ff 03 01 00 00 00 ff " +
-                "ff 7f ff 7f 00 00 80 00 04",
+                "0b 00 00 00 16 00 00 00 00 00 01 00 40 80 c1 7f " +
+                "02 00 00 ff 7f ff ff 00 04 ff 7f 00 80 ff 82 ff " +
+                "fb e1 ff ff ff",
             ["Replication/SimulationSnapshot/single entity"] =
-                "04 03 02 01 08 07 06 05 00 00 01 00 01 2a 00 00 " +
-                "00 2a 00 c0 2a 80 d6 ff 3f 2a 04",
+                "04 03 02 01 08 07 06 05 00 00 01 00 00 c0 00 40 " +
+                "01 2a 00 2a 80 d6 ff 2a e4 0d",
             ["Session/GameServiceAvailabilityChanged/available"] =
                 "01",
             ["Session/GameServiceAvailabilityChanged/unavailable"] =

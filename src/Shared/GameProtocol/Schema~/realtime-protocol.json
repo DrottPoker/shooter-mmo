@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 63,
+    "version": 64,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -83,9 +83,9 @@
     },
     {
       "name": "MaximumSnapshotEntitiesPerChunk",
-      "value": 71,
+      "value": 124,
       "visibility": "protocol",
-      "description": "Entity records in one simulation snapshot chunk: as many as fit the unreliable packet limit."
+      "description": "Entity records in one simulation snapshot chunk: as many as fit the unreliable packet limit at their smallest size."
     },
     {
       "name": "MaximumTimestampLength",
@@ -903,8 +903,6 @@
       "name": "EntitySnapshot",
       "family": "Replication",
       "description": "What a client shows of one remote entity in a simulation snapshot, quantized: where it is, where it faces, and whether it stands on ground.",
-      "sizeConstant": "SimulationSnapshotEntitySize",
-      "encodeInto": true,
       "fields": [
         {
           "name": "EntityId",
@@ -1902,8 +1900,8 @@
       "delivery": "unreliable",
       "description": "One chunk of the remote entity states visible to the recipient.",
       "parameter": "snapshot",
+      "rules": true,
       "emptySizeConstant": "SimulationSnapshotPacketHeaderSize",
-      "encodeInto": true,
       "fields": [
         { "name": "SnapshotSequence", "type": "u32", "description": "Increases with every snapshot frame." },
         { "name": "ServerTick", "type": "u32", "description": "The worker simulation tick of the states." },
@@ -1914,13 +1912,16 @@
           "description": "The position of this chunk in its frame."
         },
         { "name": "ChunkCount", "type": "u16", "minimum": 1, "description": "The number of chunks in the frame." },
+        { "name": "OriginX", "type": "i16", "description": "The x coordinate in steps of 2 m that the positions in this chunk are near." },
+        { "name": "OriginZ", "type": "i16", "description": "The z coordinate in steps of 2 m that the positions in this chunk are near." },
         {
           "name": "Entities",
           "type": "array",
           "items": "EntitySnapshot",
           "minCount": 1,
           "maxCount": "MaximumSnapshotEntitiesPerChunk",
-          "description": "The entity states in this chunk."
+          "codec": { "minimumSize": 9, "maximumSize": 1000 },
+          "description": "The entity states in this chunk, ascending by entity id, each within 256 m of the origin on x and z."
         }
       ]
     },

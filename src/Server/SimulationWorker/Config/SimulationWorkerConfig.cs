@@ -779,10 +779,19 @@ public sealed record SimulationWorkerConfig(
             || interestEnterRadius <= 0f
             || interestExitRadius < interestEnterRadius
             || interestCellSize > 4_096f
-            || interestExitRadius > 10_000f
             || interestExitRadius / interestCellSize > 64f)
         {
             errors.Add("SimulationWorker interest management requires bounded positive radii, a positive cell size, an exit radius greater than or equal to the enter radius, and no more than 64 searched cells per axis direction.");
+        }
+
+        // Every entity in view must be within reach of a snapshot record, also while it and the
+        // viewer move on until the next interest refresh.
+        if (interestExitRadius > InterestManagementConfig.MaximumExitRadius)
+        {
+            errors.Add(
+                "SimulationWorker:InterestManagement:ExitRadius must be at most "
+                + InterestManagementConfig.MaximumExitRadius.ToString(CultureInfo.InvariantCulture)
+                + " m, because a snapshot record reaches 256 m from the recipient.");
         }
 
         // Places keep out of each other's sight only by distance, so the interest of a player in
@@ -1244,6 +1253,10 @@ public sealed record InterestManagementConfig(
     float DetailRadius = 70f,
     float DetailExitRadius = 78f)
 {
+    // A snapshot record reaches 256 m from the recipient. The rest is for the origin's rounding
+    // and for movement until the next refresh.
+    public const float MaximumExitRadius = 240f;
+
     public static InterestManagementConfig Default { get; } = new(64f, 128f, 144f, 3);
 }
 

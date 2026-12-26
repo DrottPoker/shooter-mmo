@@ -150,12 +150,12 @@ public sealed class SnapshotSequenceTests
                 starts[entityId][sequence] = records.Starts[slot];
             }
 
-            var plan = scheduler.Plan(records, state, visible, near, 100_000);
+            var plan = scheduler.Plan(records, state, visible, near, sequence, 100_000);
             for (var chunk = 0; chunk < plan.PacketCount; chunk++)
             {
                 Assert.True(
                     RealtimeProtocol.TryDecodeSimulationSnapshot(
-                        scheduler.WriteChunk(chunk, sequence, out _).ToArray(),
+                        scheduler.GetChunk(chunk, out _).ToArray(),
                         out var snapshot,
                         out var error),
                     error);

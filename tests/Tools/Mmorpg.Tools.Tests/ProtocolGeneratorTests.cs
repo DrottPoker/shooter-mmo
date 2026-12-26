@@ -32,7 +32,7 @@ public sealed class ProtocolGeneratorTests
     {
         var result = ProtocolGeneration.Run(ProtocolGeneratorOptions.Create(RepositoryPaths.Root, verifyOnly: true));
 
-        Assert.Equal(63, result.Model.Version);
+        Assert.Equal(64, result.Model.Version);
         Assert.Equal(68, result.Model.Messages.Count);
     }
 
@@ -550,36 +550,75 @@ public sealed class ProtocolGeneratorTests
     }
 
     [Fact]
-    public void EncodeIntoWritesAStructAndAPacketHeaderIntoACallersBuffer()
+    public void ACodecLeavesTheLastArrayOfAMessageToHandWrittenMethods()
     {
-        var schema = EncodeIntoSchema();
+        var schema = CodecSchema();
         var model = ProtocolSchemaLoader.Load(schema.ToJsonString());
         var family = ProtocolEmitter.Emit(model).Single(file => file.FileName == "RealtimeProtocol.Input.g.cs").Content;
 
-        Assert.True(model.Structs.Single().EncodeInto);
-        Assert.True(model.Messages.Single().EncodeInto);
-        Assert.Contains("public static void EncodePoint(Span<byte> destination, float x, float y, bool isActive)", family, StringComparison.Ordinal);
-        Assert.Contains("if (!IsFinite(x)", family, StringComparison.Ordinal);
-        Assert.Contains("if (destination.Length < 9)", family, StringComparison.Ordinal);
-        Assert.Contains("var writer = new PacketWriter(destination.Slice(0, 9));", family, StringComparison.Ordinal);
-        Assert.Contains("writer.WriteSingle(x);", family, StringComparison.Ordinal);
-        Assert.Contains("writer.WriteByte((byte)((isActive ? 1 : 0)));", family, StringComparison.Ordinal);
-        Assert.Contains("public static int EncodeSnapshotHeader(Span<byte> destination, uint sequence, int pointsCount)", family, StringComparison.Ordinal);
-        Assert.Contains("if (sequence < 1", family, StringComparison.Ordinal);
-        Assert.Contains("|| pointsCount < 1", family, StringComparison.Ordinal);
-        Assert.Contains("|| pointsCount > MaximumThings)", family, StringComparison.Ordinal);
-        Assert.Contains("if (destination.Length < 12 + (pointsCount * 9))", family, StringComparison.Ordinal);
-        Assert.Contains("var writer = StartPacket(destination, RealtimeMessageType.Snapshot);", family, StringComparison.Ordinal);
-        Assert.Contains("writer.WriteByte((byte)pointsCount);", family, StringComparison.Ordinal);
-        Assert.Contains("return writer.Position;", family, StringComparison.Ordinal);
+        Assert.Contains("WriteSnapshotPoints(ref writer, value);", family, StringComparison.Ordinal);
+        Assert.Contains("size += SizeOfSnapshotPoints(value);", family, StringComparison.Ordinal);
+        Assert.Contains(
+            "if (!TryReadSnapshotPoints(ref reader, sequence, out var points, out error))",
+            family,
+            StringComparison.Ordinal);
 
-        // The option only shapes the C# API, so the wire contract stays the same.
-        var plain = EncodeIntoSchema();
-        plain["structs"]![0]!.AsObject().Remove("encodeInto");
-        plain["messages"]![0]!.AsObject().Remove("encodeInto");
-        Assert.Equal(
+        // The elements are still validated, and nothing else writes or reads them.
+        Assert.Contains("IsValidPoint(", family, StringComparison.Ordinal);
+        Assert.DoesNotContain("WritePoint(", family, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryReadPoint(", family, StringComparison.Ordinal);
+
+        // The bounds are part of the wire contract, so the version lock sees them.
+        schema["messages"]![0]!["fields"]![1]!["codec"]!["maximumSize"] = 91;
+        Assert.NotEqual(
             ProtocolFingerprint.Compute(model),
-            ProtocolFingerprint.Compute(ProtocolSchemaLoader.Load(plain.ToJsonString())));
+            ProtocolFingerprint.Compute(ProtocolSchemaLoader.Load(schema.ToJsonString())));
+    }
+
+    [Theory]
+    [InlineData("codec before another field", "$.messages[0].fields")]
+    [InlineData("codec after text", "$.messages[0].fields")]
+    [InlineData("codec of numbers", "$.messages[0].fields[1].codec")]
+    [InlineData("codec with crossed bounds", "$.messages[0].fields[1].codec.maximumSize")]
+    [InlineData("codec in a struct", "$.structs[1].fields")]
+    public void InvalidCodecsAreRejectedWithTheirPath(string mutation, string path)
+    {
+        var schema = CodecSchema();
+        var fields = schema["messages"]![0]!["fields"]!.AsArray();
+        switch (mutation)
+        {
+            case "codec before another field":
+                fields.Add(JsonNode.Parse("""{ "name": "Held", "type": "Buttons" }"""));
+                break;
+            case "codec after text":
+                fields.Insert(0, JsonNode.Parse("""{ "name": "Label", "type": "string", "maxLength": 4 }"""));
+                break;
+            case "codec of numbers":
+                fields[1]!["items"] = "u32";
+                break;
+            case "codec with crossed bounds":
+                fields[1]!["codec"]!["minimumSize"] = 1000;
+                break;
+            case "codec in a struct":
+                schema["structs"]!.AsArray().Add(JsonNode.Parse(
+                    """
+                    {
+                      "name": "Shape",
+                      "family": "Input",
+                      "description": "A shape.",
+                      "fields": [
+                        {
+                          "name": "Points", "type": "array", "items": "Point", "minCount": 1, "maxCount": "MaximumThings",
+                          "codec": { "minimumSize": 10, "maximumSize": 90 }
+                        }
+                      ]
+                    }
+                    """));
+                break;
+        }
+
+        var exception = Assert.Throws<ProtocolSchemaException>(() => ProtocolSchemaLoader.Load(schema.ToJsonString()));
+        Assert.Equal(path, exception.Path);
     }
 
     [Fact]
@@ -626,42 +665,22 @@ public sealed class ProtocolGeneratorTests
     }
 
     [Theory]
-    [InlineData("struct with rules", "$.structs[0].encodeInto")]
-    [InlineData("struct with text", "$.structs[0].encodeInto")]
-    [InlineData("message with rules", "$.messages[0].encodeInto")]
-    [InlineData("message that ends without an array", "$.messages[0].encodeInto")]
-    [InlineData("array of a struct without encodeInto", "$.messages[0].encodeInto")]
-    [InlineData("array with distinct elements", "$.messages[0].encodeInto")]
+    [InlineData("message with an array", "$.messages[0].encodeInto")]
     [InlineData("bit wider than its field", "$.structs[0].fields[2].bits[0].width")]
     [InlineData("bits beyond their field", "$.structs[0].fields[2].bits")]
     [InlineData("bound outside a 24-bit integer", "$.messages[0].fields[0].minimum")]
     [InlineData("bound outside a 16-bit integer", "$.messages[0].fields[0].maximum")]
     public void InvalidNarrowTypesAndEncodeIntoAreRejectedWithTheirPath(string mutation, string path)
     {
-        var schema = EncodeIntoSchema();
+        var schema = GeneratedSchema();
         var point = schema["structs"]![0]!.AsObject();
         var message = schema["messages"]![0]!.AsObject();
         var fields = message["fields"]!.AsArray();
         switch (mutation)
         {
-            case "struct with rules":
-                point["rules"] = true;
-                break;
-            case "struct with text":
-                point.Remove("sizeConstant");
-                point["fields"]!.AsArray().Add(JsonNode.Parse("""{ "name": "Label", "type": "string", "maxLength": 4 }"""));
-                break;
-            case "message with rules":
-                message["rules"] = true;
-                break;
-            case "message that ends without an array":
-                fields.Add(JsonNode.Parse("""{ "name": "Held", "type": "Buttons" }"""));
-                break;
-            case "array of a struct without encodeInto":
-                point.Remove("encodeInto");
-                break;
-            case "array with distinct elements":
-                fields[1]!["distinctBy"] = "X";
+            case "message with an array":
+                message.Remove("rules");
+                message["encodeInto"] = true;
                 break;
             case "bit wider than its field":
                 point["fields"]![2]!["bits"]![0]!["width"] = 8;
@@ -1045,16 +1064,15 @@ public sealed class ProtocolGeneratorTests
         return schema;
     }
 
-    // The generated schema with a struct and a message that are also encoded into a caller's buffer:
-    // the message ends with the array and has no rules.
-    private static JsonObject EncodeIntoSchema()
+    // The generated schema with a message that ends with an array of a hand-written codec.
+    private static JsonObject CodecSchema()
     {
         var schema = GeneratedSchema();
-        schema["structs"]![0]!["encodeInto"] = true;
+        schema["structs"]![0]!.AsObject().Remove("sizeConstant");
         var message = schema["messages"]![0]!.AsObject();
         message.Remove("rules");
-        message["encodeInto"] = true;
         message["fields"]!.AsArray().RemoveAt(2);
+        message["fields"]![1]!["codec"] = JsonNode.Parse("""{ "minimumSize": 10, "maximumSize": 90 }""");
         return schema;
     }
 

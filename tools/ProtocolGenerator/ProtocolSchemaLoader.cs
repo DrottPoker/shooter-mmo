@@ -216,10 +216,7 @@ public static partial class ProtocolSchemaLoader
                 RequireMemberName(node, "family"),
                 node.RequiredString("description"),
                 node.OptionalBoolean("rules", false),
-                OptionalMemberName(node, "sizeConstant"))
-            {
-                EncodeInto = node.OptionalBoolean("encodeInto", false)
-            };
+                OptionalMemberName(node, "sizeConstant"));
             if (!scope.Structs.TryAdd(name, definition))
             {
                 throw node.Error("name", $"'{name}' appears more than once.");
@@ -237,11 +234,9 @@ public static partial class ProtocolSchemaLoader
                 throw nodes[index].Error("fields", $"'{blank.Name}' cannot use blank acceptOnDecode, which applies to message fields only.");
             }
 
-            if (structs[index].EncodeInto && (structs[index].Rules || !AreFlat(structs[index].Fields)))
+            if (structs[index].Fields.Any(field => field.Type is ArrayWireType { Codec: not null }))
             {
-                throw nodes[index].Error(
-                    "encodeInto",
-                    "requires a struct without rules whose fields are numbers, enums, or bit fields.");
+                throw nodes[index].Error("fields", "cannot use a codec, which applies to the last field of a message.");
             }
 
             nodes[index].EnsureFullyRead();
@@ -356,8 +351,19 @@ public static partial class ProtocolSchemaLoader
                 throw node.Error(
                     "encodeInto",
                     "requires a class message without rules or variants whose fields are numbers, enums, bit fields, "
-                    + "or structs of them, or whose last field is an array without distinct rules of a struct with "
-                    + "encodeInto after fields that are numbers, enums, or bit fields.");
+                    + "or structs of them.");
+            }
+
+            if (fields.Any(field => field.Type is ArrayWireType { Codec: not null })
+                && (api != MessageApi.Class
+                    || union is not null
+                    || fields[^1].Type is not ArrayWireType { Codec: not null }
+                    || !AreFlat(fields.Take(fields.Count - 1))))
+            {
+                throw node.Error(
+                    "fields",
+                    "a codec requires a class message without variants, on its last field after fields that are numbers, "
+                    + "enums, or bit fields.");
             }
 
             CheckMessageSizes(node, message, scope);
@@ -421,23 +427,12 @@ public static partial class ProtocolSchemaLoader
     }
 
     // A message is written whole from its members when its fields are flat or structs of flat
-    // fields, or as a header in front of the elements of a last array.
+    // fields.
     private static bool CanEncodeInto(MessageDefinition message)
     {
         if (message.Api != MessageApi.Class || message.Union is not null || message.Rules)
         {
             return false;
-        }
-
-        if (message.Fields[^1].Type is ArrayWireType)
-        {
-            return message.Fields[^1] is
-            {
-                Presence: FieldPresence.Always,
-                Type: ArrayWireType { Element.Type: StructWireType { Definition.EncodeInto: true } },
-                Rules: { Distinct: false, DistinctBy: null }
-            }
-                && AreFlat(message.Fields.Take(message.Fields.Count - 1));
         }
 
         return message.Fields.All(field => AreFlat([field])
@@ -786,7 +781,31 @@ public static partial class ProtocolSchemaLoader
             throw node.Error("maxCount", "requires 0 <= minCount <= maxCount <= 255.");
         }
 
-        return new ArrayWireType(element, minimumCount, maximumCount);
+        return new ArrayWireType(element, minimumCount, maximumCount) { Codec = ReadCodec(node, element) };
+    }
+
+    // The size bounds of an array whose bytes a hand-written codec writes and reads.
+    private static ArrayCodec? ReadCodec(SchemaNode node, ElementDefinition element)
+    {
+        if (!node.TryReadObject("codec", out var codecNode))
+        {
+            return null;
+        }
+
+        if (element.Type is not StructWireType)
+        {
+            throw node.Error("codec", "applies to arrays of a struct.");
+        }
+
+        var minimumSize = codecNode.RequiredInteger("minimumSize");
+        var maximumSize = codecNode.RequiredInteger("maximumSize");
+        if (minimumSize < 1 || minimumSize > maximumSize || maximumSize > ushort.MaxValue)
+        {
+            throw codecNode.Error("maximumSize", $"requires 1 <= minimumSize <= maximumSize <= {ushort.MaxValue}.");
+        }
+
+        codecNode.EnsureFullyRead();
+        return new ArrayCodec((int)minimumSize, (int)maximumSize);
     }
 
     // A bit field of size bytes. An entry is one bit, a bool, unless its width makes it an

@@ -125,7 +125,7 @@ internal sealed record ReplicationLayout(
         30,
         90)
     {
-        AggregateSnapshotBytesPerSecond = 150_000
+        AggregateSnapshotBytesPerSecond = 114_000
     };
 
     // Replaces the aggregate snapshot budget of the worker's appsettings.json when set.
@@ -257,15 +257,14 @@ internal sealed class ReplicationClock(int tickRateHz) : TimeProvider
 }
 
 // The transport double: a peer that counts what the worker sends to it, by delivery method, and
-// the entity records of the snapshots among it, and discards the packets. It copies the records
-// of the remote snapshots, as a transport copies a packet, into a buffer that keeps its capacity,
+// the entity records of the snapshots among it, and discards the packets. It copies the
+// remote snapshots, as a transport copies a packet, into a buffer that keeps its capacity,
 // and the benchmark reads their entity ids after the tick, so the peer adds neither work beyond
 // the copy nor an allocation of its own to the loop that the benchmark measures.
 internal sealed class CountingPeerConnection(int id) : IRealtimePeerConnection
 {
-    private const int RecordIdOffset = 0;
-
-    private byte[] receivedRecords = new byte[16 * 1024];
+    private readonly List<int> receivedEnds = new(16);
+    private byte[] receivedSnapshots = new byte[16 * 1024];
     private int receivedLength;
 
     public int Id { get; } = id;
@@ -315,32 +314,46 @@ internal sealed class CountingPeerConnection(int id) : IRealtimePeerConnection
         }
         else if (type == RealtimeMessageType.SimulationSnapshot)
         {
-            var payload = data.Length - RealtimeProtocol.SimulationSnapshotPacketHeaderSize;
-            if (payload % RealtimeProtocol.SimulationSnapshotEntitySize != 0)
+            // The last byte of the header is the record count.
+            RemoteRecords += data[RealtimeProtocol.SimulationSnapshotPacketHeaderSize - 1];
+            if (receivedLength + data.Length > receivedSnapshots.Length)
             {
-                throw new InvalidOperationException("A remote snapshot holds a partial entity record.");
+                Array.Resize(ref receivedSnapshots, Math.Max(receivedSnapshots.Length * 2, receivedLength + data.Length));
             }
 
-            RemoteRecords += payload / RealtimeProtocol.SimulationSnapshotEntitySize;
-            if (receivedLength + payload > receivedRecords.Length)
-            {
-                Array.Resize(ref receivedRecords, Math.Max(receivedRecords.Length * 2, receivedLength + payload));
-            }
-
-            data[RealtimeProtocol.SimulationSnapshotPacketHeaderSize..].CopyTo(receivedRecords.AsSpan(receivedLength));
-            receivedLength += payload;
+            data.CopyTo(receivedSnapshots.AsSpan(receivedLength));
+            receivedLength += data.Length;
+            receivedEnds.Add(receivedLength);
         }
     }
 
     // Adds the entity ids of the remote records since the last call to destination.
     public void TakeReceivedEntityIds(HashSet<ulong> destination)
     {
-        for (var offset = 0; offset < receivedLength; offset += RealtimeProtocol.SimulationSnapshotEntitySize)
+        var start = 0;
+        foreach (var end in receivedEnds)
         {
-            destination.Add(BinaryPrimitives.ReadUInt32LittleEndian(receivedRecords.AsSpan(offset + RecordIdOffset)));
+            // Only the ids, without the allocations of the decoder: the top 5 bits of a record's
+            // 8 bytes, and the 1 to 4 bytes after them from 28 on.
+            var entityId = 0ul;
+            for (var position = start + RealtimeProtocol.SimulationSnapshotPacketHeaderSize; position < end;)
+            {
+                var step = (int)(BinaryPrimitives.ReadUInt64LittleEndian(receivedSnapshots.AsSpan(position)) >> 59);
+                position += RealtimeProtocol.SnapshotRecordSize;
+                entityId += (ulong)Math.Min(step, RealtimeProtocol.MaximumDirectEntityIdSteps) + 1;
+                for (var index = 0; index <= step - RealtimeProtocol.MaximumDirectEntityIdSteps; index++)
+                {
+                    entityId += (ulong)receivedSnapshots[position++] << (8 * index);
+                }
+
+                destination.Add(entityId);
+            }
+
+            start = end;
         }
 
         receivedLength = 0;
+        receivedEnds.Clear();
     }
 
     public void SendDisconnectReason(byte[] data, byte channel, RealtimePendingDisconnect disconnect)
@@ -367,6 +380,7 @@ internal sealed class CountingPeerConnection(int id) : IRealtimePeerConnection
         OwnerSnapshots = 0;
         RemoteRecords = 0;
         receivedLength = 0;
+        receivedEnds.Clear();
     }
 }
 

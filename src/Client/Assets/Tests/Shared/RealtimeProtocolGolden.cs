@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 63;
+        public const ushort PinnedVersion = 64;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -280,9 +280,9 @@ namespace Mmorpg.SharedTests
             Expect(failures, "Limits.MaximumPartyNameLength", RealtimeProtocolLimits.MaximumPartyNameLength, 48);
             Expect(failures, "MaximumInputBatchSize", RealtimeProtocol.MaximumInputBatchSize, 4);
             Expect(failures, "OwnerSimulationSnapshotPacketSize", RealtimeProtocol.OwnerSimulationSnapshotPacketSize, 54);
-            Expect(failures, "MaximumSnapshotEntitiesPerChunk", RealtimeProtocol.MaximumSnapshotEntitiesPerChunk, 71);
-            Expect(failures, "SimulationSnapshotPacketHeaderSize", RealtimeProtocol.SimulationSnapshotPacketHeaderSize, 20);
-            Expect(failures, "SimulationSnapshotEntitySize", RealtimeProtocol.SimulationSnapshotEntitySize, 14);
+            Expect(failures, "MaximumSnapshotEntitiesPerChunk", RealtimeProtocol.MaximumSnapshotEntitiesPerChunk, 124);
+            Expect(failures, "SimulationSnapshotPacketHeaderSize", RealtimeProtocol.SimulationSnapshotPacketHeaderSize, 24);
+            Expect(failures, "SnapshotRecordSize", RealtimeProtocol.SnapshotRecordSize, 8);
             Expect(failures, "Limits.MaximumIdentifierLength", RealtimeProtocolLimits.MaximumIdentifierLength, 128);
             Expect(failures, "Limits.MaximumNameLength", RealtimeProtocolLimits.MaximumNameLength, 128);
             Expect(failures, "Limits.MaximumEquipmentSlotIdLength", RealtimeProtocolLimits.MaximumEquipmentSlotIdLength, 64);
@@ -385,7 +385,7 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 3f 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 40 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);

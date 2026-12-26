@@ -32,6 +32,7 @@ public static class WireSizes
             // encodes to four bytes for two characters.
             StringWireType text => new SizeRange(2 + (text.AllowBlank ? 0 : 1), 2 + (3L * text.MaximumLength.Value)),
             StructWireType structType => OfFields(structType.Definition.Fields),
+            ArrayWireType { Codec: { } codec } => new SizeRange(codec.MinimumSize, codec.MaximumSize),
             ArrayWireType array => new SizeRange(
                 1 + (array.MinimumCount * Of(array.Element.Type).Minimum),
                 1 + (array.MaximumCount.Value * Of(array.Element.Type).Maximum)),

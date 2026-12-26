@@ -186,12 +186,16 @@ namespace Mmorpg.GameProtocol
             uint serverTick,
             ushort chunkIndex,
             ushort chunkCount,
+            short originX,
+            short originZ,
             RealtimeEntitySnapshot[] entities)
         {
             SnapshotSequence = snapshotSequence;
             ServerTick = serverTick;
             ChunkIndex = chunkIndex;
             ChunkCount = chunkCount;
+            OriginX = originX;
+            OriginZ = originZ;
             Entities = entities;
         }
 
@@ -216,7 +220,17 @@ namespace Mmorpg.GameProtocol
         public ushort ChunkCount { get; }
 
         /// <summary>
-        /// The entity states in this chunk.
+        /// The x coordinate in steps of 2 m that the positions in this chunk are near.
+        /// </summary>
+        public short OriginX { get; }
+
+        /// <summary>
+        /// The z coordinate in steps of 2 m that the positions in this chunk are near.
+        /// </summary>
+        public short OriginZ { get; }
+
+        /// <summary>
+        /// The entity states in this chunk, ascending by entity id, each within 256 m of the origin on x and z.
         /// </summary>
         public RealtimeEntitySnapshot[] Entities { get; }
     }
@@ -449,12 +463,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The size in bytes of a SimulationSnapshot packet whose arrays are empty, including the frame header.
         /// </summary>
-        public const int SimulationSnapshotPacketHeaderSize = 20;
-
-        /// <summary>
-        /// The encoded size in bytes of one EntitySnapshot.
-        /// </summary>
-        public const int SimulationSnapshotEntitySize = 14;
+        public const int SimulationSnapshotPacketHeaderSize = 24;
 
         /// <summary>
         /// One chunk of the remote entity states visible to the recipient.
@@ -497,17 +506,15 @@ namespace Mmorpg.GameProtocol
             writer.WriteUInt32(value.ServerTick);
             writer.WriteUInt16(value.ChunkIndex);
             writer.WriteUInt16(value.ChunkCount);
-            writer.WriteByte((byte)value.Entities.Length);
-            foreach (var item in value.Entities)
-            {
-                WriteEntitySnapshot(ref writer, item);
-            }
+            writer.WriteInt16(value.OriginX);
+            writer.WriteInt16(value.OriginZ);
+            WriteSimulationSnapshotEntities(ref writer, value);
         }
 
         private static int SizeOfSimulationSnapshot(RealtimeSimulationSnapshot value)
         {
-            var size = 12;
-            size += 1 + (value.Entities.Length * 14);
+            var size = 16;
+            size += SizeOfSimulationSnapshotEntities(value);
             return size;
         }
 
@@ -534,29 +541,22 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            if (!reader.TryReadByte(out var entitiesCount, out error))
+            if (!reader.TryReadInt16(out var originX, out error))
             {
                 return false;
             }
 
-            if (entitiesCount < 1 || entitiesCount > MaximumSnapshotEntitiesPerChunk)
+            if (!reader.TryReadInt16(out var originZ, out error))
             {
-                error = "Simulation snapshot entities count is invalid.";
                 return false;
             }
 
-            var entities = new RealtimeEntitySnapshot[entitiesCount];
-            for (var index = 0; index < entities.Length; index++)
+            if (!TryReadSimulationSnapshotEntities(ref reader, snapshotSequence, serverTick, chunkIndex, chunkCount, originX, originZ, out var entities, out error))
             {
-                if (!TryReadEntitySnapshot(ref reader, out var element, out error))
-                {
-                    return false;
-                }
-
-                entities[index] = element;
+                return false;
             }
 
-            value = new RealtimeSimulationSnapshot(snapshotSequence, serverTick, chunkIndex, chunkCount, entities);
+            value = new RealtimeSimulationSnapshot(snapshotSequence, serverTick, chunkIndex, chunkCount, originX, originZ, entities);
             return true;
         }
 
@@ -580,34 +580,7 @@ namespace Mmorpg.GameProtocol
                 }
             }
 
-            return true;
-        }
-
-        /// <summary>
-        /// Writes the frame header, the fields before Entities, and the count of Entities into destination and returns the 20 bytes it wrote. The caller appends exactly entitiesCount EntitySnapshot values of 14 bytes, each written by EncodeEntitySnapshot, so the packet is built without allocating.
-        /// </summary>
-        public static int EncodeSimulationSnapshotHeader(Span<byte> destination, uint snapshotSequence, uint serverTick, ushort chunkIndex, ushort chunkCount, int entitiesCount)
-        {
-            if (chunkIndex >= chunkCount
-                || chunkCount < 1
-                || entitiesCount < 1
-                || entitiesCount > MaximumSnapshotEntitiesPerChunk)
-            {
-                throw new ArgumentException("Simulation snapshot is invalid.");
-            }
-
-            if (destination.Length < 20 + (entitiesCount * 14))
-            {
-                throw new ArgumentException("Simulation snapshot does not fit the destination.", nameof(destination));
-            }
-
-            var writer = StartPacket(destination, RealtimeMessageType.SimulationSnapshot);
-            writer.WriteUInt32(snapshotSequence);
-            writer.WriteUInt32(serverTick);
-            writer.WriteUInt16(chunkIndex);
-            writer.WriteUInt16(chunkCount);
-            writer.WriteByte((byte)entitiesCount);
-            return writer.Position;
+            return SatisfiesRules(value);
         }
 
         /// <summary>
@@ -1202,53 +1175,6 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
-        private static void WriteEntitySnapshot(ref PacketWriter writer, RealtimeEntitySnapshot value)
-        {
-            writer.WriteUInt32(value.EntityId);
-            writer.WriteInt24(value.QuantizedX);
-            writer.WriteInt16(value.QuantizedY);
-            writer.WriteInt24(value.QuantizedZ);
-            writer.WriteUInt16((ushort)(value.YawStep | (value.IsGrounded ? 1024 : 0)));
-        }
-
-        private static bool TryReadEntitySnapshot(ref PacketReader reader, out RealtimeEntitySnapshot value, out string error)
-        {
-            value = null;
-            if (!reader.TryReadUInt32(out var entityId, out error))
-            {
-                return false;
-            }
-
-            if (!reader.TryReadInt24(out var quantizedX, out error))
-            {
-                return false;
-            }
-
-            if (!reader.TryReadInt16(out var quantizedY, out error))
-            {
-                return false;
-            }
-
-            if (!reader.TryReadInt24(out var quantizedZ, out error))
-            {
-                return false;
-            }
-
-            if (!reader.TryReadUInt16(out var pose, out error))
-            {
-                return false;
-            }
-
-            if ((pose & ~0x07FF) != 0)
-            {
-                error = "Entity snapshot pose has unknown bits.";
-                return false;
-            }
-
-            value = new RealtimeEntitySnapshot(entityId, quantizedX, quantizedY, quantizedZ, (ushort)(pose & 0x03FF), (pose & 0x0400) != 0);
-            return true;
-        }
-
         private static bool IsValidEntitySnapshot(RealtimeEntitySnapshot value)
         {
             if (value == null
@@ -1263,34 +1189,6 @@ namespace Mmorpg.GameProtocol
             }
 
             return true;
-        }
-
-        /// <summary>
-        /// Writes one EntitySnapshot of 14 bytes into the start of destination, validated as the struct is, without allocating.
-        /// </summary>
-        public static void EncodeEntitySnapshot(Span<byte> destination, uint entityId, int quantizedX, short quantizedY, int quantizedZ, ushort yawStep, bool isGrounded)
-        {
-            if (entityId < 1
-                || quantizedX < -8388608
-                || quantizedX > 8388607
-                || quantizedZ < -8388608
-                || quantizedZ > 8388607
-                || yawStep > 1023)
-            {
-                throw new ArgumentException("Entity snapshot is invalid.");
-            }
-
-            if (destination.Length < 14)
-            {
-                throw new ArgumentException("Entity snapshot does not fit the destination.", nameof(destination));
-            }
-
-            var writer = new PacketWriter(destination.Slice(0, 14));
-            writer.WriteUInt32(entityId);
-            writer.WriteInt24(quantizedX);
-            writer.WriteInt16(quantizedY);
-            writer.WriteInt24(quantizedZ);
-            writer.WriteUInt16((ushort)(yawStep | (isGrounded ? 1024 : 0)));
         }
 
         private static void WriteAppearanceChoice(ref PacketWriter writer, RealtimeAppearanceChoice value)
