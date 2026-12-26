@@ -16,6 +16,8 @@ internal static class CapacityPart
     internal const string SocialPresence = "social-presence";
     internal const string ProxySocial = "proxy-social";
     internal const string ProxyRequests = "proxy-requests";
+
+    internal static bool RunsSocialService(string part) => part is Social or SocialMail or SocialPresence or ProxySocial;
 }
 
 // The names of the values of a run. Processors, megabytes, or amounts per second unless the name says more.
