@@ -31,7 +31,19 @@ internal static class Files
     {
         string temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json) + "\n");
-        File.Move(temporary, path, overwrite: true);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, path, overwrite: true);
+                return;
+            }
+            catch (Exception held) when (attempt < 40 && held is IOException or UnauthorizedAccessException)
+            {
+                // On Windows a virus scanner or an indexer holds a new file open for a moment.
+                Thread.Sleep(50);
+            }
+        }
     }
 
     internal static string Hash(string path)
