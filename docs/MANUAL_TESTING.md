@@ -3579,8 +3579,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-DeployStack.ps1 -
 
 Expected result: every line is `[ok]`. `friends on every instance` says that the four friends are
 connected to both, the lines `social-service stop`, `social-service kill` and the same for
-`social-service-2` say how long each was away, and `no letter lost` counts messages that each
-arrived once. The longest time that a friend was away is below 15 seconds.
+`social-service-2` say how long each was away, and `every letter arrived` and `no letter twice`
+count the messages. `nobody away for long` names the longest time that a friend was without a
+connection, usually about 5 seconds.
 
 On the local stack, [start a second instance](LOCAL_DEVELOPMENT.md#two-socialservice-instances)
 beside the first and do the checks above again. Expected result: nothing differs. Stop and start
