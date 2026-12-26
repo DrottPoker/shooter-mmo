@@ -237,14 +237,16 @@ internal static partial class CapacityCollector
 
     private static CapacityRun Create(
         string id, string part, int players, CapacityUsage usage, CapacitySource source, DateTime from, DateTime to,
-        bool held, string? why, DateTime date, string commit, string computer, SortedDictionary<string, double> values)
+        bool held, string? why, DateTime date, string commit, string computer, SortedDictionary<string, double> values,
+        double latenessMs = 0)
     {
         var busy = usage.Computer(from, to);
         var others = usage.Others(from, to);
         // What Windows itself uses when nothing runs, which other programs' counters do not hold either.
         var system = Math.Max(0, usage.Computer(source.QuietFrom, source.QuietTo) - (usage.Others(source.QuietFrom, source.QuietTo) ?? 0));
         var percent = busy / Environment.ProcessorCount * 100;
-        var (verdict, reasons) = CapacityRules.Judge(held, why, percent, others, usage.OthersPeak(from, to), usage.LeastFreeMegabytes(from, to));
+        var (verdict, reasons) = CapacityRules.Judge(held, why, percent, others, usage.OthersPeak(from, to), usage.LeastFreeMegabytes(from, to),
+            latenessMs, values.GetValueOrDefault(CapacityMetric.P99Ms));
         return new(
             id, part, players, verdict, reasons, date, commit, computer,
             Math.Round(percent, 1),

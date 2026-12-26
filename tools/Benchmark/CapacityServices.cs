@@ -86,7 +86,8 @@ internal static partial class CapacityCollector
                     $"{Path.GetFileName(place)}/{name}", part, (int)Math.Round(players * multiple), usage, source, from, to, held, why, from,
                     result.GetProperty("commit").GetString() ?? "unknown",
                     machine.GetProperty("cpu").GetString()!.Trim(),
-                    values) with
+                    values,
+                    phase.GetProperty("sendLatenessP99Ms").GetDouble()) with
                 {
                     Instances = instances,
                     GivenProcessors = proxy ? 0 : instances * result.GetProperty("processorsPerInstance").GetInt32(),

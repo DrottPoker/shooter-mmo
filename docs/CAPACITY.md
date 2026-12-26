@@ -231,6 +231,12 @@ A limit found while the whole computer was above 85 percent busy is the computer
 and not the part's, and a service that had used up the processors it was given can
 get more. In both cases the answer says "at least".
 
+An answer of DirectoryService or SocialService is timed from when its call was due, so a
+load generator that sends late looks like a slow service. A failed run is therefore no
+limit when the generator sent more than 250 ms late at p99, or when its lateness is
+enough to explain why the slowest answers took more than a second. In the three failed
+runs with 100,000 players in SocialService it was 150, 69 and 104 ms.
+
 ## How The Calculation Works
 
 1. **Cost at a size.** A size that was run gives its lowest and highest cost. Between

@@ -82,6 +82,21 @@ public sealed class CapacityUsageTests
         Assert.Equal(expected != "Cost", reasons.Length > 0);
     }
 
+    [Theory]
+    [InlineData(false, 150, 8900, "Failed")]
+    [InlineData(false, 250, 1300, "Failed")]
+    [InlineData(false, 251, 8900, "Invalid")]
+    [InlineData(false, 100, 1100, "Invalid")]
+    [InlineData(false, 100, 400, "Failed")]
+    [InlineData(true, 251, 900, "Cost")]
+    public void ALateGeneratorIsNoLimitOfAService(bool held, double lateness, double slowest, string expected)
+    {
+        var (verdict, reasons) = CapacityRules.Judge(held, null, 60, 1, 2, 9000, lateness, slowest);
+
+        Assert.Equal(expected, verdict.ToString());
+        Assert.Equal(expected == "Invalid", reasons.Any(reason => reason.Contains("late at p99", StringComparison.Ordinal)));
+    }
+
     private static DateTime At(double seconds) => Start.AddSeconds(seconds);
 
     private static UsageSample Sample(double at, double seconds, bool withService = true) => new(

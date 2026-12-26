@@ -60,11 +60,15 @@ internal static class CapacityRules
     internal const double MinimumAnswered = 0.98;
     internal const double MaximumP99Ms = 1000;
 
+    // How late the load generator may send, at p99, when a service is said to be too slow.
+    internal const double MaximumLatenessMs = MaximumP99Ms / 4;
+
     // Above this a service has nothing left of the processors that it was given.
     internal const double FullService = 0.9;
 
     internal static (CapacityVerdict Verdict, string[] Reasons) Judge(
-        bool held, string? why, double busyPercent, double? otherProcessors, double otherPeak, double leastFreeMegabytes)
+        bool held, string? why, double busyPercent, double? otherProcessors, double otherPeak, double leastFreeMegabytes,
+        double latenessMs = 0, double slowestP99Ms = 0)
     {
         List<string> invalid = [];
         if (otherProcessors is not { } others)
@@ -84,6 +88,12 @@ internal static class CapacityRules
         if (leastFreeMegabytes < MinimumFreeMegabytes)
         {
             invalid.Add(string.Create(CultureInfo.InvariantCulture, $"Only {leastFreeMegabytes:0} MB of memory were free."));
+        }
+
+        // An answer is timed from when its call was due, so a late generator looks like a slow service.
+        if (!held && (latenessMs > MaximumLatenessMs || (slowestP99Ms > MaximumP99Ms && slowestP99Ms - latenessMs <= MaximumP99Ms)))
+        {
+            invalid.Add(string.Create(CultureInfo.InvariantCulture, $"The load generator sent {latenessMs:0} ms late at p99."));
         }
 
         if (!held)
