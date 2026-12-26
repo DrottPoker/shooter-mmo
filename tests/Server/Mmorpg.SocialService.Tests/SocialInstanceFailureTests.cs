@@ -202,7 +202,7 @@ public sealed class SocialInstanceFailureTests
             Services[index]?.Dispose();
             var connection = new NpgsqlConnectionStringBuilder(lease.ConnectionString) { Host = "127.0.0.1", Port = Database[index].Port, MaxPoolSize = 2 };
             Services[index] = await SocialServiceProcess.StartAsync(connection.ConnectionString,
-                new Uri($"http://127.0.0.1:{Directories[index].Port}/"), 0, 0, TestContext.Current.CancellationToken);
+                new Uri($"http://127.0.0.1:{Directories[index].Port}/"), [], TestContext.Current.CancellationToken);
         }
 
         public async Task<Guid[]> InstancesAsync()
