@@ -12,7 +12,8 @@ internal sealed class Registry
     {
         public Remote? State { get; set; }
         public bool Read { get; set; }
-        public List<SocialPeer> Watchers { get; } = [];
+        // With the friendship that each of them has with the account.
+        public List<(SocialPeer Peer, Guid Friendship)> Watchers { get; } = [];
     }
 
     private readonly Dictionary<Guid, Watched> watched = [];
@@ -49,10 +50,12 @@ internal sealed class Registry
         }
     }
 
-    // Follows the friends of the peer's profile, and returns those that have to be looked up first.
+    // Follows the friends of the peer's profile, and returns those that have to be looked up first. What is
+    // known about a friend that the peer followed before stays known.
     public Guid[] Watch(SocialPeer peer)
     {
-        Unwatch(peer);
+        var before = peer.Watching.ToArray();
+        peer.Watching.Clear();
         var unread = new List<Guid>();
         foreach (var edge in peer.Friends)
         {
@@ -61,7 +64,7 @@ internal sealed class Registry
                 watched.Add(edge.Other, friend = new Watched());
             }
 
-            friend.Watchers.Add(peer);
+            friend.Watchers.Add((peer, edge.Id));
             peer.Watching.Add(edge.Other);
             if (!friend.Read && Peers.GetValueOrDefault(edge.Other) is null or { Closed: true })
             {
@@ -69,24 +72,29 @@ internal sealed class Registry
             }
         }
 
+        Unwatch(peer, before);
         return unread.ToArray();
     }
 
     public void Unwatch(SocialPeer peer)
     {
-        foreach (var account in peer.Watching)
+        Unwatch(peer, peer.Watching);
+        peer.Watching.Clear();
+    }
+
+    // The first entry of the peer is its oldest one.
+    private void Unwatch(SocialPeer peer, IEnumerable<Guid> accounts)
+    {
+        foreach (var account in accounts)
         {
             var friend = watched[account];
-            friend.Watchers.Remove(peer);
+            friend.Watchers.RemoveAt(friend.Watchers.FindIndex(watcher => watcher.Peer == peer));
             if (friend.Watchers.Count == 0)
             {
                 watched.Remove(account);
             }
         }
-
-        peer.Watching.Clear();
     }
-
     // Takes what the database said about an account.
     public void Learn(Remote state, Guid self)
     {
@@ -94,7 +102,7 @@ internal sealed class Registry
         {
             friend.Read = true;
             friend.State = state.Instance == self && state.Connection is not null ? null : state;
-            Changed(friend, state.Account);
+            Changed(friend);
         }
     }
 
@@ -173,32 +181,29 @@ internal sealed class Registry
 
     private void AllChanged()
     {
-        foreach (var (account, friend) in watched)
+        foreach (var friend in watched.Values)
         {
-            Changed(friend, account);
+            Changed(friend);
         }
     }
 
     // After the set of answering Shards changed.
     public void PlacesChanged()
     {
-        foreach (var (account, friend) in watched)
+        foreach (var friend in watched.Values)
         {
             if (friend.State is { Connection: not null, ShardId: not null })
             {
-                Changed(friend, account);
+                Changed(friend);
             }
         }
     }
 
-    private static void Changed(Watched friend, Guid account)
+    private static void Changed(Watched friend)
     {
-        foreach (var watcher in friend.Watchers)
+        foreach (var (peer, friendship) in friend.Watchers)
         {
-            if (Array.Find(watcher.Profile.Contacts, edge => edge.Kind == "friend" && edge.Other == account) is { } edge)
-            {
-                watcher.PresenceChanged(edge.Id);
-            }
+            peer.PresenceChanged(friendship);
         }
     }
 }

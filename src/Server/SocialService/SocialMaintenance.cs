@@ -22,7 +22,8 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
             await Task.WhenAll(ChangesAsync(stoppingToken), ChecksAsync(stoppingToken), FiltersAsync(stoppingToken),
                 RetentionAsync(stoppingToken), RepeatAsync("Social presence", NotesInterval, hub.FlushAsync, stoppingToken),
                 RepeatAsync("Social notes", NotesInterval, ReadAsync, stoppingToken),
-                RepeatAsync("Social sign of life", AliveInterval, KeepAliveAsync, stoppingToken));
+                RepeatAsync("Social sign of life", AliveInterval, KeepAliveAsync, stoppingToken),
+                RepeatAsync("Social clean-up", AliveInterval, CleanAsync, stoppingToken));
         }
         finally
         {
@@ -87,13 +88,17 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
 
     private async Task<bool> KeepAliveAsync(CancellationToken ct)
     {
-        var (alive, removed) = await hub.KeepAliveAsync(ct);
-        if (!alive)
+        if (!await hub.KeepAliveAsync(ct))
         {
             log.LogWarning("The other social instances gave up on this one. It closed its connections and starts over");
         }
 
-        if (removed > 0)
+        return false;
+    }
+
+    private async Task<bool> CleanAsync(CancellationToken ct)
+    {
+        if (await hub.CleanAsync(ct) is > 0 and var removed)
         {
             log.LogWarning("Removed {Count} connections of a social instance that is gone", removed);
         }

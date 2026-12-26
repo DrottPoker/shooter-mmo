@@ -24,6 +24,9 @@ internal sealed partial class SocialHub
     private readonly HashSet<Guid> urgent = [];
     private readonly HashSet<Guid> wanted = [];
     private readonly HashSet<Guid> offered = [];
+
+    // Contacts notes that were acted on and are not deleted yet.
+    private readonly HashSet<long> taken = [];
     private readonly SemaphoreSlim reading = new(1);
     private long looks;
 
@@ -36,10 +39,12 @@ internal sealed partial class SocialHub
     private int swept;
     private long sweepStarted;
 
-    // Writes what changed here since the last time. Returns whether more is left.
+    // Writes what changed here since the last time. Returns whether more is left than one round takes:
+    // what arrived meanwhile waits for the next round, so that a round is worth its cost.
     public async Task<bool> FlushAsync(CancellationToken ct)
     {
         KeyValuePair<Guid, Guid>[] left;
+        SocialPeer[] peers;
         SocialPeer.Presence[] changed;
         Guid[] withdrawn;
         lock (sync)
@@ -73,7 +78,7 @@ internal sealed partial class SocialHub
 
         lock (sync)
         {
-            var peers = unsaved.Values.Take(Batch).ToArray();
+            peers = unsaved.Values.Take(Batch).ToArray();
             changed = peers.Where(Current).Select(peer => peer.Saved = peer.ToPresence()).ToArray()!;
             foreach (var peer in peers)
             {
@@ -130,10 +135,7 @@ internal sealed partial class SocialHub
             }
         }
 
-        lock (sync)
-        {
-            return leaving.Count + unsaved.Count + untold.Count > 0;
-        }
+        return Math.Max(Math.Max(left.Length, withdrawn.Length), Math.Max(peers.Length, news.Length)) == Batch;
     }
 
     // Reads the notes and looks up what they name. Returns whether more notes wait.
@@ -142,10 +144,13 @@ internal sealed partial class SocialHub
         const int limit = 500;
         var self = store.Instance;
         var (instances, notes) = await store.NotesAsync(handled, limit, ct);
-        handled = notes.Select(note => note.Id).ToArray();
         var now = Environment.TickCount64;
+        Guid[] accounts;
+        Guid[] offers;
         lock (sync)
         {
+            taken.ExceptWith(handled);
+            handled = notes.Select(note => note.Id).ToArray();
             if (self == store.Instance && instances.FirstOrDefault(instance => instance.Id == self) is not { Dead: false })
             {
                 // The next beat gives the instance a new id. Until then it has no accounts.
@@ -164,9 +169,13 @@ internal sealed partial class SocialHub
                 wanted.UnionWith(registry.WatchedAccounts);
                 wanted.UnionWith(registry.Peers.Keys);
             }
+
+            accounts = urgent.Union(wanted).ToArray();
+            offers = offered.ToArray();
         }
 
-        await LookAsync();
+        // Only what waits now: connections that load ask for more all the time.
+        await LookAsync(accounts, offers);
         lock (sync)
         {
             registry.SetCut(false);
@@ -221,13 +230,13 @@ internal sealed partial class SocialHub
             offered.Add(offer);
         }
 
+        if (unknown || kind == NoteKind.Contacts)
+        {
+            TakeContacts(note);
+        }
+
         foreach (var peer in unknown || kind is not (NoteKind.Presence or NoteKind.Offer) ? note.Accounts.SelectMany(registry.Of).ToArray() : [])
         {
-            if (unknown || kind == NoteKind.Contacts)
-            {
-                _ = LoadAsync(peer);
-            }
-
             if (unknown || kind == NoteKind.Inbox)
             {
                 peer.Invalidate();
@@ -241,6 +250,19 @@ internal sealed partial class SocialHub
             if (unknown)
             {
                 peer.NextCheck = now;
+            }
+        }
+    }
+
+    // Once for each note. Every look sees it until it is deleted, and a load that started over each time
+    // would never end.
+    private void TakeContacts(Note note)
+    {
+        if (taken.Add(note.Id))
+        {
+            foreach (var peer in note.Accounts.SelectMany(registry.Of).ToArray())
+            {
+                _ = LoadAsync(peer);
             }
         }
     }
@@ -265,52 +287,67 @@ internal sealed partial class SocialHub
         }
     }
 
-    // Looks up the accounts that wait, or only until the given ones are done. One look at a time, so an
-    // older answer never replaces a newer one.
-    private async Task LookAsync(Guid[]? mine = null)
+    // Looks up the given accounts and offers, unless somebody else just did, together with others that wait.
+    // One look at a time, so an older answer never replaces a newer one.
+    private async Task LookAsync(Guid[] accounts, Guid[] offers)
     {
-        while (mine is not { Length: 0 })
+        while (accounts.Length + offers.Length > 0)
         {
             await reading.WaitAsync();
             try
             {
-                Guid[] accounts;
-                Guid[] offers;
+                Guid[] asked;
+                Guid[] askedOffers;
                 long look;
                 lock (sync)
                 {
-                    if (mine is null ? urgent.Count + wanted.Count + offered.Count == 0 : !mine.Any(urgent.Contains))
+                    accounts = accounts.Where(account => urgent.Contains(account) || wanted.Contains(account)).ToArray();
+                    offers = offers.Where(offered.Contains).ToArray();
+                    if (accounts.Length + offers.Length == 0)
                     {
                         return;
                     }
 
-                    accounts = urgent.Concat(wanted).Distinct().Take(Batch).ToArray();
-                    offers = offered.ToArray();
+                    // What is asked for from here on waits for the next look, as this one may miss it.
+                    asked = accounts.Take(Batch).Concat(urgent.Take(Batch)).Concat(wanted.Take(Batch)).Distinct().Take(Batch).ToArray();
+                    askedOffers = offered.ToArray();
+                    urgent.ExceptWith(asked);
+                    wanted.ExceptWith(asked);
+                    offered.Clear();
                     look = ++looks;
                 }
 
-                var (states, stored, contacts) = await store.LookUpAsync(accounts, offers, CancellationToken.None);
-                lock (sync)
+                try
                 {
-                    // A block comes before anything that the blocked friend could see after it.
-                    foreach (var peer in contacts.SelectMany(note => note.Accounts).SelectMany(registry.Of).ToArray())
+                    var (states, stored, contacts) = await store.LookUpAsync(asked, askedOffers, CancellationToken.None);
+                    lock (sync)
                     {
-                        _ = LoadAsync(peer);
+                        // A block comes before anything that the blocked friend could see after it.
+                        foreach (var note in contacts)
+                        {
+                            TakeContacts(note);
+                        }
+
+                        foreach (var state in states)
+                        {
+                            See(state, look);
+                        }
+
+                        foreach (var offer in stored)
+                        {
+                            Receive(offer);
+                        }
+                    }
+                }
+                catch
+                {
+                    lock (sync)
+                    {
+                        urgent.UnionWith(asked);
+                        offered.UnionWith(askedOffers);
                     }
 
-                    foreach (var state in states)
-                    {
-                        See(state, look);
-                    }
-
-                    foreach (var offer in stored)
-                    {
-                        Receive(offer);
-                    }
-
-                    urgent.ExceptWith(accounts);
-                    wanted.ExceptWith(accounts);
-                    offered.ExceptWith(offers);
+                    throw;
                 }
             }
             finally
@@ -319,7 +356,6 @@ internal sealed partial class SocialHub
             }
         }
     }
-
     private void See(Remote state, long look)
     {
         if (registry.Peers.TryGetValue(state.Account, out var peer))
@@ -378,9 +414,9 @@ internal sealed partial class SocialHub
         }
     }
 
-    // Shows the others that this instance runs, and removes one that does not. False when the others gave
-    // up on this one, which then starts over without connections.
-    public async Task<(bool Alive, int Removed)> KeepAliveAsync(CancellationToken ct)
+    // Shows the others that this instance runs, and marks one that does not. False when the others gave up
+    // on this one, which then starts over without connections.
+    public async Task<bool> KeepAliveAsync(CancellationToken ct)
     {
         bool silent;
         lock (sync)
@@ -391,17 +427,15 @@ internal sealed partial class SocialHub
         if (!await store.BeatAsync(silent, ct))
         {
             CloseAll();
-            return (false, 0);
+            return false;
         }
 
         var now = Environment.TickCount64;
         (Guid Id, long Beat)[] still;
-        bool clean;
         lock (sync)
         {
             still = neighbors.Where(pair => !pair.Value.Dead && now - pair.Value.Since >= DeadAfter && now - lastRead <= ReadGap)
                 .Select(pair => (pair.Key, pair.Value.Beat)).ToArray();
-            clean = still.Length > 0 || neighbors.Values.Any(neighbor => neighbor.Dead) || now - lastOrphans >= SweepTime;
         }
 
         foreach (var (id, beat) in still)
@@ -409,26 +443,37 @@ internal sealed partial class SocialHub
             await store.MarkDeadAsync(id, beat, ct);
         }
 
-        var removed = 0;
-        if (clean)
-        {
-            while (await store.RemoveAbandonedAsync(500, ct) is { Length: > 0 } gone)
-            {
-                removed += gone.Length;
-                lock (sync)
-                {
-                    untold.UnionWith(gone);
-                    wanted.UnionWith(gone.Where(registry.Concerns));
-                }
-            }
-
-            await store.RemoveDeadInstancesAsync(ct);
-            lastOrphans = now;
-        }
-
-        return (true, removed);
+        return true;
     }
 
+    // Takes the accounts of dead instances offline, and returns how many. It may take long after a crash,
+    // so it never keeps the sign of life waiting.
+    public async Task<int> CleanAsync(CancellationToken ct)
+    {
+        var now = Environment.TickCount64;
+        lock (sync)
+        {
+            if (neighbors.Values.All(neighbor => !neighbor.Dead) && now - lastOrphans < SweepTime)
+            {
+                return 0;
+            }
+        }
+
+        var removed = 0;
+        while (await store.RemoveAbandonedAsync(500, ct) is { Length: > 0 } gone)
+        {
+            removed += gone.Length;
+            lock (sync)
+            {
+                untold.UnionWith(gone);
+                wanted.UnionWith(gone.Where(registry.Concerns));
+            }
+        }
+
+        await store.RemoveDeadInstancesAsync(ct);
+        lastOrphans = now;
+        return removed;
+    }
     private void CloseAll()
     {
         lock (sync)

@@ -296,10 +296,10 @@ public sealed class SocialInstanceTests
 
         // A counter that moved since it was seen belongs to an instance that runs.
         await game.Stores[0].MarkDeadAsync(gone, 99, default);
-        Assert.Equal((true, 0), await game.Hubs[1].KeepAliveAsync(default));
+        Assert.True(await game.Hubs[1].KeepAliveAsync(default));
         await game.Stores[0].MarkDeadAsync(gone, 2, default);
         await game.Hubs[0].ReadAsync(default);
-        Assert.Equal((true, 2), await game.Hubs[0].KeepAliveAsync(default));
+        Assert.Equal(2, await game.Hubs[0].CleanAsync(default));
         await game.Hubs[0].ReadAsync(default);
         Assert.Equal("offline", (await viewer.SeeAsync("Bee")).Status);
         Assert.Equal(before, await viewer.SeeAsync("Cee"));
@@ -308,7 +308,7 @@ public sealed class SocialInstanceTests
         // It wakes up: nothing that its connections still do counts, and it goes on under a new id.
         await b.DoAsync(new("visibility", "dnd"));
         Assert.Equal(0L, await game.CountAsync("preferences where visibility = 'dnd'"));
-        Assert.Equal((false, 0), await game.Hubs[1].KeepAliveAsync(default));
+        Assert.False(await game.Hubs[1].KeepAliveAsync(default));
         Assert.True(b.Peer.Closed && hidden.Peer.Closed);
         Assert.NotEqual(gone, game.Stores[1].Instance);
         await game.ConnectAsync(bee with { Generation = 2 }, 1);
@@ -369,6 +369,130 @@ public sealed class SocialInstanceTests
         Assert.Empty(b.Peer.Offers);
         await game.SettleAsync();
         Assert.Equal(0L, await game.CountAsync("shard_offers where open"));
+    }
+
+    // The answer of a load that began before the choice must not bring the player back.
+    [PostgresIntegrationFact]
+    public async Task ALoadOnItsWayNeverShowsAPlayerWhoTurnedInvisible()
+    {
+        await using var game = await Game.StartAsync(1);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee"));
+        await game.BefriendAsync(ash, bee);
+        var viewer = await game.ConnectAsync(ash, 0);
+        var hider = await game.ConnectAsync(bee, 0);
+        await viewer.SeeAsync("Bee");
+        viewer.Shown.Clear();
+        Task load;
+        await using (await game.HoldAsync("contacts"))
+        {
+            load = game.Hubs[0].ReloadAsync(bee.AccountId);
+            await game.WaitingAsync("contacts");
+            await hider.DoAsync(new("visibility", "invisible"));
+        }
+
+        await load;
+        game.Move(hider, "South");
+        Assert.Equal("offline", (await viewer.SeeAsync("Bee")).Status);
+        Assert.All(viewer.Shown, row => Assert.Equal("offline", row.Status));
+    }
+
+    // A friend moves while the look that reads the friend is on its way.
+    [PostgresIntegrationFact]
+    public async Task AChangeDuringALookIsLookedUpAgain()
+    {
+        await using var game = await Game.StartAsync(2);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee"));
+        await game.BefriendAsync(ash, bee);
+        var friend = await game.ConnectAsync(bee, 1);
+        await game.SettleAsync();
+        Task<Player> joining;
+        Task<bool> read;
+        await using (await game.HoldAsync("shard_offers"))
+        {
+            joining = game.ConnectAsync(ash, 0);
+            await game.WaitingAsync("shard_offers");
+            game.Move(friend, "South");
+            await game.Hubs[1].FlushAsync(default);
+            read = game.Hubs[0].ReadAsync(default);
+            await game.UntilAsync(async () => await game.CountAsync("pg_stat_activity where query like '%from notes%' and state = 'active' and pid <> pg_backend_pid()") <= 1);
+            await Task.Delay(100);
+        }
+
+        await read;
+        Assert.Equal("South", (await (await joining).SeeAsync("Bee")).Shard);
+    }
+
+    // A note stays until the next read deletes it. The load that it asked for must not wait for that.
+    [PostgresIntegrationFact]
+    public async Task ALoadEndsWhileItsNoteIsStillThere()
+    {
+        await using var game = await Game.StartAsync(2);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee"));
+        var a = await game.ConnectAsync(ash, 0);
+        await game.ConnectAsync(bee, 1);
+        await game.SettleAsync();
+        await game.BefriendAsync(ash, bee);
+        await game.ExecuteAsync($"insert into notes (instance, kind, accounts) values ('{game.Stores[0].Instance}', {(int)NoteKind.Contacts}, array['{ash.AccountId}'::uuid])");
+        await game.Hubs[0].ReadAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+        await (a.Peer.Loading ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotEqual(0L, await game.CountAsync("notes"));
+        Assert.InRange(a.Peer.Loads, 1, 4);
+        Assert.Equal("world", (await a.SeeAsync("Bee")).Status);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task AnInvitationSurvivesAReloadButNotABlockThatIsNotKnownHereYet()
+    {
+        await using var game = await Game.StartAsync(2);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee", "South"));
+        var friendship = await game.BefriendAsync(ash, bee);
+        var a = await game.ConnectAsync(ash, 0);
+        var b = await game.ConnectAsync(bee, 1);
+        await game.SettleAsync();
+        await a.DoAsync(new("inviteShard", Id: friendship));
+        await game.SettleAsync();
+        await using (await game.HoldAsync("shard_offers"))
+        {
+            // A look can not end now, so this shows what the instance knows without one.
+            var load = game.Hubs[1].ReloadAsync(bee.AccountId);
+            await load.WaitAsync(TimeSpan.FromSeconds(5));
+            game.Hubs[1].Due(Environment.TickCount64, 0);
+        }
+
+        var offer = Assert.Single(b.Peer.Offers).Value;
+        await a.DoAsync(new("block", Id: friendship));
+        await b.DoAsync(new("acceptShard", Id: offer.Id));
+        await b.ReadAsync();
+        Assert.Null(b.Peer.Accepted);
+        Assert.Contains("inviteExpired", b.Notices);
+        Assert.DoesNotContain(offer.Id, b.AcceptedInvites);
+    }
+
+    // The newer connection registers while the older one still loads, and its note comes before the
+    // older one is in.
+    [PostgresIntegrationFact]
+    public async Task AConnectionThatWasReplacedWhileItLoadedCloses()
+    {
+        await using var game = await Game.StartAsync(2);
+        var ash = Game.Account("Ash");
+        Task<Player?> older;
+        Player newer;
+        await using (await game.HoldAsync("blocks"))
+        {
+            older = game.TryConnectAsync(ash, 0);
+            await game.WaitingAsync("blocks");
+            await game.ExecuteAsync($"update connections set id = gen_random_uuid(), instance = '{game.Stores[1].Instance}', generation = 2 where account_id = '{ash.AccountId}'");
+            await game.Stores[1].TellPresenceAsync([ash.AccountId], default);
+            await game.Hubs[0].ReadAsync(default);
+            await game.Hubs[0].ReadAsync(default);
+        }
+
+        var attached = await older;
+        await game.Hubs[0].ReadAsync(default);
+        Assert.True(attached!.Peer.Closed);
+        newer = await game.ConnectAsync(ash with { Generation = 3 }, 1);
+        await game.SettleAsync();
+        Assert.False(newer.Peer.Closed);
     }
 
     // Everything at once, with the loops of the service: writers, readers, friends that come and go and
@@ -457,7 +581,7 @@ public sealed class SocialInstanceTests
         private Game(PostgresTestDatabaseLease lease, int instances)
         {
             this.lease = lease;
-            db = NpgsqlDataSource.Create(lease.ConnectionString);
+            db = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(lease.ConnectionString) { MaxPoolSize = 16 }.ConnectionString);
             http = new HttpClient(directory) { BaseAddress = new Uri("http://directory-service.test/") };
             Stores = [.. Enumerable.Range(0, instances).Select(_ => new SocialStore(db))];
             Hubs = [.. Stores.Select(store => new SocialHub(store, new DirectoryGateway(http)))];
@@ -530,6 +654,40 @@ public sealed class SocialInstanceTests
             }
         }
 
+        // Keeps everyone from reading the table until it is disposed.
+        public async Task<IAsyncDisposable> HoldAsync(string table)
+        {
+            var connection = await db.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand($"begin; lock table {table} in access exclusive mode", connection);
+            await command.ExecuteNonQueryAsync();
+            return new Hold(connection);
+        }
+
+        public Task WaitingAsync(string table) =>
+            UntilAsync(async () => await CountAsync($"pg_locks where not granted and relation = '{table}'::regclass") > 0);
+
+        public async Task UntilAsync(Func<Task<bool>> reached)
+        {
+            for (var tries = 0; !await reached(); tries++)
+            {
+                Assert.True(tries < 500, "It did not happen within 5 seconds.");
+                await Task.Delay(10);
+            }
+        }
+
+        private sealed class Hold(NpgsqlConnection connection) : IAsyncDisposable
+        {
+            public async ValueTask DisposeAsync()
+            {
+                await using (var command = new NpgsqlCommand("rollback", connection))
+                {
+                    await command.ExecuteNonQueryAsync();
+                }
+
+                await connection.DisposeAsync();
+            }
+        }
+
         public async Task ExecuteAsync(string sql)
         {
             await using var command = db.CreateCommand(sql);
@@ -590,6 +748,7 @@ public sealed class SocialInstanceTests
         public List<Row> Shown { get; } = [];
         public List<string> Notices { get; } = [];
         public List<Guid> Sent { get; } = [];
+        public List<Guid> AcceptedInvites { get; } = [];
 
         public Task DoAsync(Intent intent) => hub.HandleAsync(peer, intent, default);
 
@@ -661,6 +820,7 @@ public sealed class SocialInstanceTests
             }
 
             Notices.AddRange(update.Notices);
+            AcceptedInvites.AddRange(update.AcceptedInvite is { } invite ? [invite] : []);
             InboxChanged |= update.InboxChanged;
             ReceiptsChanged |= update.ReceiptsChanged;
         }

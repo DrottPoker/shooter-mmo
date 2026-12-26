@@ -28,10 +28,11 @@ if (config["Social:ServiceKey"] is not { Length: >= 32 } key ||
 // SocialService looks for no other process of its own, so nothing compares the contract version.
 var identity = new ServiceIdentity(
     "SocialService", "Mmorpg.SocialService", "src/Server/SocialService", ContractVersion: 1);
+var configured = new NpgsqlConnectionStringBuilder(connectionString);
 var db = new NpgsqlConnectionStringBuilder(connectionString)
 {
     ApplicationName = identity.ProcessName,
-    MaxPoolSize = 20,
+    MaxPoolSize = Math.Min(configured.MaxPoolSize, 20),
     // Planning a statement costs about twice as much as running it.
     MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements,
     CommandTimeout = 5,

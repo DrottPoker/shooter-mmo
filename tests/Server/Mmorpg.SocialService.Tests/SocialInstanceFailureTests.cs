@@ -162,7 +162,8 @@ public sealed class SocialInstanceFailureTests
             }
 
             var accounts = Enumerable.Range(0, instances).Select(i => new SocialAccount(Guid.NewGuid(), Guid.NewGuid(),
-                [$"Hero{i}"], $"Hero{i}", "North", null, 1) { CharacterIds = [Guid.NewGuid()], ShardId = "north" }).ToArray();
+                [$"Hero{i}"], $"Hero{i}", "North", null, 1)
+            { CharacterIds = [Guid.NewGuid()], ShardId = "north" }).ToArray();
             var store = new SocialStore(world.db);
             for (var i = 0; i < instances; i++)
             {
@@ -199,7 +200,7 @@ public sealed class SocialInstanceFailureTests
         public async Task StartAsync(int index)
         {
             Services[index]?.Dispose();
-            var connection = new NpgsqlConnectionStringBuilder(lease.ConnectionString) { Host = "127.0.0.1", Port = Database[index].Port };
+            var connection = new NpgsqlConnectionStringBuilder(lease.ConnectionString) { Host = "127.0.0.1", Port = Database[index].Port, MaxPoolSize = 2 };
             Services[index] = await SocialServiceProcess.StartAsync(connection.ConnectionString,
                 new Uri($"http://127.0.0.1:{Directories[index].Port}/"), 0, 0, TestContext.Current.CancellationToken);
         }

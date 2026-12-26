@@ -120,6 +120,9 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                         peer.Close();
                         registry.Unwatch(peer);
                         leaving[peer.Connection] = id;
+
+                        // An older connection here may have lost its row to this one.
+                        wanted.Add(id);
                     }
                 }
             }
@@ -141,6 +144,9 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         registry.Peers[peer.Id] = peer;
         registry.Forget(peer.Id);
         untold.Add(peer.Id);
+
+        // A newer connection on another instance may have replaced this one while it loaded.
+        wanted.Add(peer.Id);
         peer.Wake();
         Broadcast(peer);
     }
@@ -201,6 +207,12 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                 Guid[] unread = [];
                 lock (sync)
                 {
+                    // Never shows what a change since then replaced, such as a player who turned invisible.
+                    if (peer.Loads != load)
+                    {
+                        continue;
+                    }
+
                     peer.Profile = profile;
                     if (registry.Of(peer.Id).Contains(peer))
                     {
@@ -209,7 +221,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                     }
                 }
 
-                await LookAsync(unread);
+                await LookAsync(unread, []);
                 lock (sync)
                 {
                     if (peer.Loads == load)
@@ -361,6 +373,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                 {
                     var hide = !peer.Invisible && intent.Value == "invisible";
                     peer.Profile = peer.Profile with { Visibility = intent.Value };
+                    peer.Loads++;
                     peer.Wake();
                     Tell(peer, hide ? DateTime.UtcNow : null);
                     untold.Add(peer.Id);

@@ -94,6 +94,11 @@ internal sealed partial class SocialStore
             where source = @source and created > now() - interval '1 minute')
         """;
 
+    private const string StillFriends = """
+        exists (select from contacts where id = @friendship and friends_since is not null
+            and ((sender = @source and recipient = @target) or (sender = @target and recipient = @source)))
+        """;
+
     public async Task<bool> OffersSpentAsync(Guid source, Guid target, CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
@@ -116,8 +121,7 @@ internal sealed partial class SocialStore
                 where {From("@target", "@targetConnection")} and not {TooManyOffers}
                     and (select count(*) from shard_offers
                         where target = @target and open and created > now() - interval '1 minute') < 8
-                    and exists (select from contacts where id = @friendship and friends_since is not null
-                        and ((sender = @source and recipient = @target) or (sender = @target and recipient = @source)))
+                    and {StillFriends}
                     and not exists (select from preferences where account_id in (@source, @target) and visibility = 'invisible')
                 returning id
             ), told as (
@@ -154,22 +158,23 @@ internal sealed partial class SocialStore
         }, limited);
     }
 
-    // Closes the offer, which only one answer can do. Whether both connections still have it.
+    // Closes the offer, which only one answer can do. Whether both friends still have their connections.
     public async Task<bool> CloseOfferAsync(ShardOffer offer, SocialPeer recipient, CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         return (await LockedAsync<bool>(connection, $"""
             update shard_offers set open = false
             where id = @Id and target = @target and open and created > now() - interval '1 minute'
-            returning {From("@target", "@targetConnection")} and {From("@Source", "@SourceConnection")}
-                and not exists (select from preferences where account_id in (@Source, @target) and visibility = 'invisible');
+            returning {StillFriends} and {From("@target", "@targetConnection")} and {From("@source", "@sourceConnection")}
+                and not exists (select from preferences where account_id in (@source, @target) and visibility = 'invisible');
             """,
             new
             {
                 locked = new[] { offer.Source, recipient.Id },
                 offer.Id,
-                offer.Source,
-                offer.SourceConnection,
+                friendship = offer.Friendship,
+                source = offer.Source,
+                sourceConnection = offer.SourceConnection,
                 target = recipient.Id,
                 targetConnection = recipient.Connection
             }, ct)) is [true];
@@ -306,6 +311,13 @@ internal sealed partial class SocialHub
             var (offer, limited) = confirmed ? await store.OfferAsync(source, recipient, contact!.Id, ct) : (null, false);
             lock (sync)
             {
+                // The place that came with the offer may be older than one that was saved meanwhile.
+                if (Current(peer))
+                {
+                    peer.Saved = null;
+                    unsaved[peer.Id] = peer;
+                }
+
                 if (offer is null)
                 {
                     peer.Notify(limited ? "limited" : "unavailable");
