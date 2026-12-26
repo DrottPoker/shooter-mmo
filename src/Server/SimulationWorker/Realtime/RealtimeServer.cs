@@ -191,7 +191,7 @@ internal sealed class RealtimeServer(
         phaseStarted = Stopwatch.GetTimestamp();
         try
         {
-            supervisor.EnforcePeerState();
+            supervisor.EnforceDuePeers();
             peerSupervisionStep.Succeeded();
         }
         catch (Exception exception)

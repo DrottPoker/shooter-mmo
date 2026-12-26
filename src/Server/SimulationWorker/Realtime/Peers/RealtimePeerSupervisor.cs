@@ -6,9 +6,10 @@ using Mmorpg.SimulationWorker.Sessions;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Runs once per loop iteration: completes delayed disconnects, drops peers that stop
-// acknowledging, times out peers that send no join request, detaches invalidated or superseded
-// sessions, ends the connection of a session whose account session ended, and releases sessions
+// Looks at a quarter of the peers in every loop iteration, so each peer has its turn within 60 ms at
+// the default poll interval: completes delayed disconnects, drops peers that stop acknowledging,
+// times out peers that send no join request, detaches invalidated or superseded sessions, and ends
+// the connection of a session whose account session ended. Once a second it releases the sessions
 // that neither a peer nor a lingering body owns. Loop-confined.
 internal sealed class RealtimePeerSupervisor(
     SimulationWorkerConfig config,
@@ -24,7 +25,13 @@ internal sealed class RealtimePeerSupervisor(
     GameServiceAvailability? availability = null,
     Func<Guid, bool>? holdsDurableWork = null)
 {
+    // The loop iterations over which one look at every peer is spread. Whatever changes a player's
+    // state for good checks the session itself, so a peer whose session ended may wait its turn.
+    public const int PassesPerRound = 4;
+
+    private readonly List<RealtimePeerContext> duePeers = [];
     private readonly Dictionary<Guid, DateTime> unboundSessionsSinceUtc = [];
+    private int nextPass;
 
     // The sessions without a peer or a body whose durable combat work has not committed, since
     // GameService's available time when the sweep found them so.
@@ -37,104 +44,140 @@ internal sealed class RealtimePeerSupervisor(
         waitingForWorkSinceAvailable.Clear();
     }
 
+    // Looks at the peers whose turn it is.
+    public void EnforceDuePeers()
+    {
+        var pass = nextPass;
+        nextPass = (pass + 1) % PassesPerRound;
+        foreach (var context in peers.Contexts)
+        {
+            if (context.PeerId % PassesPerRound == pass)
+            {
+                duePeers.Add(context);
+            }
+        }
+
+        EnforceCollectedPeers();
+    }
+
+    // Looks at every peer at once.
     public void EnforcePeerState()
     {
-        var now = DateTime.UtcNow;
-        foreach (var context in peers.Contexts.ToArray())
+        duePeers.AddRange(peers.Contexts);
+        EnforceCollectedPeers();
+    }
+
+    // Ending a peer changes the registry, so the peers are collected first.
+    private void EnforceCollectedPeers()
+    {
+        try
         {
-            if (!peers.TryGetCurrentPeer(context, out var peer))
+            var now = DateTime.UtcNow;
+            foreach (var context in duePeers)
             {
-                continue;
+                Enforce(context, now);
+            }
+        }
+        finally
+        {
+            duePeers.Clear();
+        }
+    }
+
+    private void Enforce(RealtimePeerContext context, DateTime now)
+    {
+        if (!peers.TryGetCurrentPeer(context, out var peer))
+        {
+            return;
+        }
+
+        var pendingDisconnect = context.PendingDisconnect;
+        if (pendingDisconnect is not null
+            && pendingDisconnect.IsDue(now, config.GracefulDisconnectMaximum))
+        {
+            directory.DisconnectPeer(peer, pendingDisconnect.Data);
+            return;
+        }
+
+        // A client that never acknowledges reliable packets fills LiteNetLib's send window of
+        // 64 packets per channel and then grows the outgoing queues behind them without bound,
+        // so it is disconnected without another reliable message. The count is those queues of
+        // every reliable channel together, not an acknowledgement.
+        var queuedReliablePackets = RealtimeReliableChannels.QueuedPackets(peer);
+        if (queuedReliablePackets > config.Admission.MaxReliableQueuedPackets)
+        {
+            logger.LogWarning(
+                "[SIMULATION] Disconnecting UDP peer {PeerId} with {QueuedPackets} reliable packets in its queues, more than the {Limit} that are allowed.",
+                context.PeerId,
+                queuedReliablePackets,
+                config.Admission.MaxReliableQueuedPackets);
+            networkMetrics.RecordPeerDisconnected(RealtimePeerDisconnectReason.ReliableQueueFull);
+            directory.DisconnectPeer(peer, null);
+            return;
+        }
+
+        if (pendingDisconnect is not null)
+        {
+            return;
+        }
+
+        var activeSession = context.Session;
+        if (activeSession is null)
+        {
+            // The timeout covers the wait for the join request only. A join that started is
+            // bounded by its own GameService calls, each with its call timeout, and always ends
+            // in a completion that accepts the peer or rejects it, so a slow consume or quest
+            // log read is not mistaken for a silent peer.
+            if (!context.JoinStarted && now - context.ConnectedAtUtc > config.JoinHandshakeTimeout)
+            {
+                sender.RejectProtocol(peer, context, "join_timeout", "The join handshake timed out.");
             }
 
-            var pendingDisconnect = context.PendingDisconnect;
-            if (pendingDisconnect is not null
-                && pendingDisconnect.IsDue(now, config.GracefulDisconnectMaximum))
+            return;
+        }
+
+        if (!IsCurrentSession(activeSession))
+        {
+            if (sessionStore.IsSupersededByReconnect(activeSession))
             {
-                directory.DisconnectPeer(peer, pendingDisconnect.Data);
-                continue;
-            }
-
-            // A client that never acknowledges reliable packets fills LiteNetLib's send window of
-            // 64 packets per channel and then grows the outgoing queues behind them without bound,
-            // so it is disconnected without another reliable message. The count is those queues of
-            // every reliable channel together, not an acknowledgement.
-            var queuedReliablePackets = RealtimeReliableChannels.QueuedPackets(peer);
-            if (queuedReliablePackets > config.Admission.MaxReliableQueuedPackets)
-            {
-                logger.LogWarning(
-                    "[SIMULATION] Disconnecting UDP peer {PeerId} with {QueuedPackets} reliable packets in its queues, more than the {Limit} that are allowed.",
-                    context.PeerId,
-                    queuedReliablePackets,
-                    config.Admission.MaxReliableQueuedPackets);
-                networkMetrics.RecordPeerDisconnected(RealtimePeerDisconnectReason.ReliableQueueFull);
-                directory.DisconnectPeer(peer, null);
-                continue;
-            }
-
-            if (pendingDisconnect is not null)
-            {
-                continue;
-            }
-
-            var activeSession = context.Session;
-            if (activeSession is null)
-            {
-                // The timeout covers the wait for the join request only. A join that started is
-                // bounded by its own GameService calls, each with its call timeout, and always ends
-                // in a completion that accepts the peer or rejects it, so a slow consume or quest
-                // log read is not mistaken for a silent peer.
-                if (!context.JoinStarted && now - context.ConnectedAtUtc > config.JoinHandshakeTimeout)
-                {
-                    sender.RejectProtocol(peer, context, "join_timeout", "The join handshake timed out.");
-                }
-
-                continue;
-            }
-
-            if (!IsCurrentSession(activeSession))
-            {
-                if (sessionStore.IsSupersededByReconnect(activeSession))
-                {
-                    // The reconnecting client takes the entity and carry state over; until its
-                    // join binds them, the entity stands as a lingering body.
-                    sender.SendAndDisconnect(
-                        peer,
-                        context,
-                        RealtimeProtocol.EncodeServerDisconnect(
-                            "session_reconnected",
-                            "This character connected from another client."));
-                    teardown.LeaveBody(context, activeSession);
-                    continue;
-                }
-
-                var reason = sessionStore.TryTakeInvalidation(
-                    activeSession.SimulationSessionId,
-                    out var invalidation)
-                    ? invalidation!
-                    : new ActiveSimulationSessionInvalidation(
-                        "session_revoked",
-                        "The simulation session is no longer active.");
+                // The reconnecting client takes the entity and carry state over; until its
+                // join binds them, the entity stands as a lingering body.
                 sender.SendAndDisconnect(
                     peer,
                     context,
                     RealtimeProtocol.EncodeServerDisconnect(
-                        reason.Code,
-                        reason.Message));
-                teardown.RemoveBoundEntity(context, activeSession, reason.Code);
-                context.Session = null;
-                peers.RefreshPopulationMetrics();
-                continue;
+                        "session_reconnected",
+                        "This character connected from another client."));
+                teardown.LeaveBody(context, activeSession);
+                return;
             }
 
-            // The account session ended while the session goes on: the client goes with the code
-            // it got before, and the character stays in the world as a lingering body.
-            if (sessionStore.TryGetAccountSessionEnd(activeSession, out var accountSessionEnd))
-            {
-                var (code, message) = GameServiceOutcome.AccountSessionEndDisconnect(accountSessionEnd);
-                sender.SendAndDisconnect(peer, context, RealtimeProtocol.EncodeServerDisconnect(code, message));
-                teardown.LeaveBody(context, activeSession);
-            }
+            var reason = sessionStore.TryTakeInvalidation(
+                activeSession.SimulationSessionId,
+                out var invalidation)
+                ? invalidation!
+                : new ActiveSimulationSessionInvalidation(
+                    "session_revoked",
+                    "The simulation session is no longer active.");
+            sender.SendAndDisconnect(
+                peer,
+                context,
+                RealtimeProtocol.EncodeServerDisconnect(
+                    reason.Code,
+                    reason.Message));
+            teardown.RemoveBoundEntity(context, activeSession, reason.Code);
+            context.Session = null;
+            peers.RefreshPopulationMetrics();
+            return;
+        }
+
+        // The account session ended while the session goes on: the client goes with the code
+        // it got before, and the character stays in the world as a lingering body.
+        if (sessionStore.TryGetAccountSessionEnd(activeSession, out var accountSessionEnd))
+        {
+            var (code, message) = GameServiceOutcome.AccountSessionEndDisconnect(accountSessionEnd);
+            sender.SendAndDisconnect(peer, context, RealtimeProtocol.EncodeServerDisconnect(code, message));
+            teardown.LeaveBody(context, activeSession);
         }
     }
 

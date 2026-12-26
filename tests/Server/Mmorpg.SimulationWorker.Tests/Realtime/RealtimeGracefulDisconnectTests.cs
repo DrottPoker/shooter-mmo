@@ -294,6 +294,32 @@ public sealed class RealtimeGracefulDisconnectTests
         Assert.Equal(reliable, LossyUdpRelay.CarriesReliableData(packet));
     }
 
+    // The loop looks at a quarter of the peers per iteration, so a round reaches each of them once.
+    [Fact]
+    public void EveryPeerHasItsTurnWithinOneRound()
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var supervisor = Supervisor(fixture, TimeSpan.FromHours(1));
+        var players = Enumerable.Range(1, 6).Select(id => fixture.ConnectPlayer(id)).ToArray();
+        foreach (var player in players)
+        {
+            fixture.Sender.RejectProtocol(player.Peer, player.Context, "invalid_packet", "Realtime packet header is invalid.");
+            player.Peer.AcknowledgeReasons();
+        }
+
+        // The first look at a disconnect only starts it, so that the reason leaves before the end.
+        supervisor.EnforcePeerState();
+        Assert.Empty(fixture.Directory.Disconnected);
+        supervisor.EnforceDuePeers();
+        Assert.InRange(fixture.Directory.Disconnected.Count, 1, 2);
+        for (var pass = 1; pass < RealtimePeerSupervisor.PassesPerRound; pass++)
+        {
+            supervisor.EnforceDuePeers();
+        }
+
+        Assert.Equal([1, 2, 3, 4, 5, 6], fixture.Directory.Disconnected.Select(disconnect => disconnect.PeerId).Order());
+    }
+
     private static RealtimePeerSupervisor Supervisor(RealtimeLoopFixture fixture, TimeSpan maximum)
     {
         return new RealtimePeerSupervisor(
