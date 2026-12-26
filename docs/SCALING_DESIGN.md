@@ -70,8 +70,9 @@ load scenario measured, 3.45 per player and minute:
   together for seconds, because slow round trips to the database filled every
   connection. Step 1 removed 78 percent of the calls, and 20,000 players then
   play without a failed call.
-- SocialService runs as a single instance. It can run as several, but the stacks
-  do not start more than one yet.
+- SocialService runs as one or [several
+  instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) on one database, which
+  carries the private messages of all of them.
 
 ## Shard Groups
 
@@ -558,7 +559,7 @@ guilds, trading and mail from depending on one database.
 One instance would hold about 100,000 connections without a margin, as the
 [measurement](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes)
 shows, and when it stops, everyone loses friends and messages. So SocialService
-will run as several instances that share its database, as [Several
+can run as several instances that share its database, as [Several
 Instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) describes. It does not
 depend on the Shard Groups.
 
@@ -586,7 +587,7 @@ requests of its own.
 | 4. **Done.** [Plays](GAME_SERVICE_MODULES.md#plays), [notes](GAME_SERVICE_MODULES.md#notes-to-a-group), the package and the [move](GAME_SERVICE_MODULES.md#moves) between two test databases, and the [opening check](GAME_SERVICE_MODULES.md#the-opening-check) | A move is safe | Tests that stop at every step and lose every answer, two joins at once, a login during a join, and each database set back in time, also during a move. Each compares all items and gold |
 | 5. **Done.** [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) as a process with a database, and the [import](GAME_SERVICE_MODULES.md#the-import-of-a-game) of an existing game | The split is real, still with one group | The whole game and the [smoke test](DEPLOYMENT.md#the-smoke-test) on the new stack |
 | 6. **A done, B not started.** A: the game runs with several groups. B: a second copy of every database, and then a second group for players | Two groups carry about twice the players of one | [A load scenario](STACK_STRESS_TESTING.md#one-and-two-shard-groups) with two groups and moves between them, the [smoke test](DEPLOYMENT.md#the-smoke-test) of two groups, and tests with the real services and broken lines between them |
-| 7. SocialService on several instances | Friends and messages scale too | Its own design and load runs |
+| 7. **Done.** [SocialService on several instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) | Friends and messages scale too, and an instance can stop without taking them away | [Load runs](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes) with one and two instances, tests with broken lines between them, and the [smoke test](DEPLOYMENT.md#the-smoke-test) in which each is stopped and killed |
 | 8. A test on rented servers | The large numbers are measured, not calculated | 100,000 simulated players |
 
 Steps 1 and 2 are useful even if the rest changes. The development computer

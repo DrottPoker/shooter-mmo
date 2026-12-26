@@ -236,6 +236,20 @@ public sealed class BenchmarkExecutionTests : IDisposable
         Assert.Equal(run.Attempts, resumed.Attempts);
     }
 
+    [Fact]
+    public async Task AFileThatAnotherProgramHoldsForAMomentIsStillWritten()
+    {
+        var path = Path.Combine(folder.FullName, "held.json");
+        Files.Write(path, new { value = 1 });
+        var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var writing = Task.Run(() => Files.Write(path, new { value = 2 }), TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await holder.DisposeAsync();
+        await writing;
+        Assert.Contains("2", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
     // Writes what other programs used during an attempt, as the load tool does.
     private void Background(Attempt attempt, double processors) =>
         Files.Write(Path.Combine(folder.CreateSubdirectory(attempt.Id).FullName, "background.json"), new { processors, graphicsPercent = 0 });

@@ -170,6 +170,13 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
             cancellationToken: cancellationToken);
     }
 
+    // What a client connects to SocialService with, once.
+    public async Task<string> RequestSocialTicketAsync(string sessionToken, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(HttpMethod.Post, "/api/social/tickets", bearerToken: sessionToken, cancellationToken: cancellationToken);
+        return Succeeded(response, "social ticket").Read<SocialTicketAnswer>().Ticket;
+    }
+
     public Task<StackResponse> LogoutAsync(string sessionToken, CancellationToken cancellationToken = default)
     {
         return SendAsync(HttpMethod.Post, "/api/accounts/logout", bearerToken: sessionToken, cancellationToken: cancellationToken);
@@ -272,6 +279,8 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
 }
 
 public sealed record AuthAnswer(Guid AccountId, string Username, Guid SessionId, string SessionToken, DateTime ExpiresAt);
+
+public sealed record SocialTicketAnswer(string Ticket);
 
 public sealed record CharacterAnswer(Guid Id, string Name, int Level = 0);
 

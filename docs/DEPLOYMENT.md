@@ -19,7 +19,7 @@ has the start and stop commands. No real host is deployed.
 | Proxy | Ends TLS, sends each request to the service that owns it, sets the forwarded headers. Caddy in the stack | One per public name | TCP 443 |
 | DirectoryService | The HTTP API for accounts, logins, the character list, the Shard list and the join | Two or more, so that one can stop. They share a database and Redis, as [Service Features](SERVICE_FEATURES.md#several-processes-of-a-service) describes | Through the proxy only |
 | GameService | The HTTP API of one Shard Group: characters in play, placement, items, content, and the routes of the workers | Two or more per group, which share the group's database | Through the proxy only |
-| SocialService | Account social features over WSS | One | Through the proxy only |
+| SocialService | Account social features over WSS | One, or [several](SOCIAL_SYSTEM_DESIGN.md#several-instances) that share its database, so that one can stop | Through the proxy only |
 | SimulationWorker | The realtime simulation of one Shard over UDP | One per Shard | One UDP port |
 | PostgreSQL | The durable authority. DirectoryService, SocialService and each Shard Group have a database and a role each | One server is enough | No |
 | Redis | Session acceleration and distributed rate limits of DirectoryService; no game state | One | No |
@@ -94,6 +94,12 @@ Docker Compose takes that group for something that is not part of the stack:
 $compose += "-f", "deploy/docker-compose.second-group.yml"
 ```
 
+So does a stack with [two SocialService instances](#two-socialservice-instances):
+
+```powershell
+$compose += "-f", "deploy/docker-compose.second-social.yml"
+```
+
 | Service | Image | Does | Health check |
 | --- | --- | --- | --- |
 | `postgres` | `postgres:16.16-alpine` | The databases `shooter_directory`, `shooter_mmo` and `shooter_social`, with their data in the volume `postgres_data` | `pg_isready` |
@@ -130,6 +136,9 @@ or drops a request gets none for 3 seconds. A request that found no connection
 goes to the other process, and so does a `GET` that was cut off. A cut-off `POST`
 is answered with a gateway error, because it may have been done.
 
+A connection to `/social` goes to the ready SocialService with the fewest, and
+stays there until it ends.
+
 | Network | Holds | Reaches outside |
 | --- | --- | --- |
 | `edge` | The proxy and the processes of DirectoryService and GameService, with the fixed range `EDGE_SUBNET` | No |
@@ -144,8 +153,9 @@ rotation, and has a read-only root file system with a `tmpfs` for what it writes
 containers and the proxy also drop every capability and set `no-new-privileges`. The
 `stop_grace_period` of each HTTP service is 45 seconds and that of the worker 60, longer than the
 shutdown timeouts of their hosts, 30 and 40 seconds, as
-[Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) requires. PostgreSQL allows 300
-connections, enough for the four pools of 64, SocialService's 24 and an operator.
+[Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) requires. PostgreSQL allows 330
+connections, enough for the four pools of 64, 24 for each of two SocialService instances and an
+operator.
 
 ### Two Shard Groups
 
@@ -171,6 +181,20 @@ short outage for its players; a real group runs two.
 Going back to one group is not a switch, because characters live in the database of the second one.
 `tools/Start-DeployStack.ps1 -ShardGroups 1` refuses and says so. [Remove A Shard
 Group](#remove-a-shard-group) has the steps.
+
+### Two SocialService Instances
+
+`tools/Start-DeployStack.ps1 -SocialServices 2` gives the stack a second SocialService,
+`social-service-2`, also when it already runs with one. It writes `SOCIAL_INSTANCES=2` to
+`deploy/stack.env`, and from then on every script includes `deploy/docker-compose.second-social.yml`.
+The file adds the service with the settings of the first one and names both to the proxy, in
+`SOCIAL_SERVICES`. Both use the database `shooter_social`, and need no address of each other.
+
+`-SocialServices 1` goes back to one. It stops the second instance in order, so its players
+reconnect to the first, and nothing is lost. With `-NoBuild` only the proxy is recreated, which
+breaks its open connections for a few seconds, and the players in the World notice nothing. Without
+it the script also builds the images, and a service whose image or settings changed is recreated
+too.
 
 ### The Secrets
 
@@ -222,7 +246,8 @@ way, so the port checks, the printed addresses, and the smoke test follow the fi
 
 `SHARD_GROUPS` in `deploy/stack.env`, 1 when it is absent, says how many Shard Groups the stack has.
 The scripts read it from the file only, never from the shell, because it says which containers and
-databases exist.
+databases exist. `SOCIAL_INSTANCES`, also 1 when it is absent, says the same of the SocialService
+instances.
 
 To play from another machine, set `STACK_BIND_ADDRESS=0.0.0.0` and `WORKER_ADVERTISED_HOST` to an
 address of this machine that the player can reach, and trust the certificate authority there too.
@@ -461,7 +486,7 @@ private network.
 | --- | --- | --- |
 | DirectoryService | `dotnet Mmorpg.DirectoryService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: PostgreSQL and Redis answer, and DirectoryService is not stopping |
 | GameService | `dotnet Mmorpg.GameService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: PostgreSQL answers, and GameService is not stopping |
-| SocialService | `dotnet Mmorpg.SocialService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: its database answers |
+| SocialService | `dotnet Mmorpg.SocialService.dll probe http http://localhost:8080/health/ready` | `/health/ready` answers 2xx: its database answers, it has heard from DirectoryService within 10 seconds, and it is not stopping |
 | SimulationWorker | `dotnet Mmorpg.SimulationWorker.dll probe file /tmp/worker-ready 20` | The worker wrote its health file within 20 seconds: its UDP port is bound, its registration lease is valid, and its realtime loop completed a tick in the last 5 seconds |
 | Proxy | `wget` of Caddy's admin API on its loopback | Caddy runs and holds its configuration |
 | PostgreSQL | `pg_isready` | It accepts connections |
@@ -617,8 +642,8 @@ everything instead.
    serve.
 3. Replace the first process and wait until it is ready. It says `stopping`, the callers move to
    the other one within its drain, and the new one gets calls when it is ready.
-4. Replace the next one in the same way, then those of the other service, and last SocialService,
-   each only when it changed.
+4. Replace the next one in the same way, then those of the other service, and last the
+   SocialService instances, also one at a time. Do this only for the services that changed.
 5. Run both audits.
 
 In the stack, with `$compose` from [The Production-Like Stack](#the-production-like-stack), for a
@@ -637,6 +662,20 @@ docker @compose up -d --no-deps --no-build --wait game-service-2
 docker @compose run --rm migrate audit
 docker @compose run --rm directory-migrate opening-check --audit
 ```
+
+SocialService migrates its own database when the first new instance starts, and has no `migrate`
+of its own. Replace one instance and then the other:
+
+```powershell
+docker @compose up -d --no-deps --no-build --wait social-service
+docker @compose up -d --no-deps --no-build --wait social-service-2
+```
+
+The players of the instance that stops reconnect to the other within seconds. With a single
+instance they are without friends and messages until the new one is ready, and play on meanwhile.
+A new instance does not start beside a SocialService from before
+[several instances](SOCIAL_SYSTEM_DESIGN.md#several-instances), and says so in its log. The first
+command stops the old one before the new one starts, so nothing else is needed.
 
 A second Shard Group is updated in the same way, with `migrate-group-2` and
 `game-service-group-2`. It has one process in the stack, so its players wait while that one is
@@ -995,7 +1034,7 @@ Back up every database on one schedule and before every update, directly after e
 | `shooter_directory` | Accounts, logins, who owns which character and where it lives, the plays | `directory-service`, `directory-service-2` |
 | `shooter_mmo` | The Shard Group `group-1`: characters, items, quests, corpses, places | `simulation-worker`, `game-service`, `game-service-2` |
 | `shooter_group_2`, with [two Shard Groups](#two-shard-groups) | The same of `group-2` | `simulation-worker-group-2`, `game-service-group-2` |
-| `shooter_social` | Contacts, blocks, preferences, private messages | `social-service` |
+| `shooter_social` | Contacts, blocks, preferences, private messages | `social-service`, and `social-service-2` with [two instances](#two-socialservice-instances) |
 
 **Keep them together, because each says things about the others.** The directory knows which
 characters exist and who may play them, and a group has the characters themselves. A backup of a
@@ -1188,7 +1227,7 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
   the tiers, with no deadlock and no lock wait above the timeout. Give it a disk with room for the
   history that [Persistence And Maintenance](SERVICE_FEATURES.md#persistence-and-maintenance)
   keeps for 14 days, and memory for its working set. Set `max_connections` above the pools of all
-  DirectoryService and GameService processes together, SocialService's 24, and some for the
+  DirectoryService and GameService processes together, 24 for each SocialService instance, and some for the
   migration jobs and an operator.
 - **A second Shard Group.** It needs what the first one needs for its own players: a worker per
   Shard, GameService processes, and a database. DirectoryService and Redis are shared and grow with
@@ -1226,6 +1265,13 @@ it in order, and checks the stop. Exit code 0 means every check held:
   a watcher asks the proxy for readiness: it must see `ready`, then `503 stopping` while
   the service still serves, then the proxy taking it out of rotation. Everything else stops, every
   container ends with exit code 0, and no service logged an error.
+
+Four friends stay connected to SocialService meanwhile and write to each other without a pause.
+Each SocialService instance is stopped and killed like the other processes. Every message must
+arrive exactly once with its receipts, every friend must be shown online again, and nobody may be
+away for longer than a minute. With [two instances](#two-socialservice-instances),
+`-SocialServices 2`, two friends are on each of them before each stop and kill, and the longest time
+away is 15 seconds.
 
 With [two Shard Groups](#two-shard-groups), `tools/Test-DeployStack.ps1 -ShardGroups 2` checks all
 of that, and the player path on the Shard of the second group too. After the audits, players of

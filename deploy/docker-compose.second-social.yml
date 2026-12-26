@@ -1,0 +1,14 @@
+# Optional overlay of the production-like stack: a second SocialService instance on the same database.
+# SOCIAL_INSTANCES=2 in deploy/stack.env says that the stack has it, which
+# tools/Start-DeployStack.ps1 -SocialServices 2 writes and -SocialServices 1 takes back, and every script
+# of the stack then adds this file. No data belongs to an instance, so either way is safe at any time.
+# docs/DEPLOYMENT.md describes it.
+services:
+  social-service-2:
+    extends:
+      file: docker-compose.production-like.yml
+      service: social-service
+
+  proxy:
+    environment:
+      SOCIAL_SERVICES: social-service:8080 social-service-2:8080

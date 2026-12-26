@@ -38,7 +38,8 @@ public sealed class DeploySmokeTestTests
             "--url", Url, "--ca", "root.crt", "--shard", "local-shard-2", "--worker-id", "w-2",
             "--expected-endpoint", "127.0.0.1:28015", "--accounts", "2", "--walk-seconds", "5",
             "--timeout-seconds", "40", "--run-id", "AB12", "--stop-file", "steady.stop",
-            "--service", "DirectoryService", "--second-shard", "s-2", "--steps-directory", "steps"]);
+            "--service", "DirectoryService", "--second-shard", "s-2", "--steps-directory", "steps",
+            "--longest-away-seconds", "15"]);
 
         Assert.Equal("local-shard-2", options.ShardId);
         Assert.Equal("w-2", options.WorkerId);
@@ -51,6 +52,7 @@ public sealed class DeploySmokeTestTests
         Assert.Equal(SmokeOptions.DirectoryService, options.Service);
         Assert.Equal("s-2", options.SecondShardId);
         Assert.Equal("steps", options.StepsDirectory);
+        Assert.Equal(TimeSpan.FromSeconds(15), options.LongestAway);
     }
 
     [Theory]
@@ -63,6 +65,7 @@ public sealed class DeploySmokeTestTests
     [InlineData("--url", Url, "--ca", "root.crt", "--walk-seconds", "soon")]
     [InlineData("--url", Url, "--ca", "root.crt", "--run-id", "has space")]
     [InlineData("--url", Url, "--ca", "root.crt", "--service", "SocialService")]
+    [InlineData("--url", Url, "--ca", "root.crt", "--longest-away-seconds", "0")]
     [InlineData("--url", Url, "--ca")]
     public void WrongOptionsAreRefusedAndSaySo(params string[] args)
     {

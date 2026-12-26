@@ -4,11 +4,16 @@ using System.Threading.RateLimiting;
 
 namespace Mmorpg.SocialService;
 
-internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IHostApplicationLifetime host,
-    ILogger<SocialSocket> log) : IDisposable
+internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, ILogger<SocialSocket> log) : IDisposable
 {
     // A client that has to wait gets its turn within the time that a handshake may take.
     private readonly ConcurrencyLimiter handshakes = new(new ConcurrencyLimiterOptions { PermitLimit = 128, QueueLimit = 10_000 });
+    private readonly CancellationTokenSource closed = new();
+    private volatile bool refusing;
+
+    // A stopping process takes no connection that it would close again within seconds.
+    public void Refuse() => refusing = true;
+    public void CloseAll() => closed.Cancel();
 
     public async Task RunAsync(HttpContext context)
     {
@@ -18,8 +23,13 @@ internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IH
             return;
         }
 
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
-            context.RequestAborted, host.ApplicationStopping);
+        if (refusing)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return;
+        }
+
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, closed.Token);
         lifetime.CancelAfter(TimeSpan.FromSeconds(8));
         using var slot = await TurnAsync(lifetime.Token);
         if (slot is not { IsAcquired: true })
@@ -139,5 +149,9 @@ internal sealed class SocialSocket(SocialHub hub, DirectoryGateway directory, IH
         return null;
     }
 
-    public void Dispose() => handshakes.Dispose();
+    public void Dispose()
+    {
+        handshakes.Dispose();
+        closed.Dispose();
+    }
 }

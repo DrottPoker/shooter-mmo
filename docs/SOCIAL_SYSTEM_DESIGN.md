@@ -520,11 +520,11 @@ DirectoryService needs no address for SocialService.
 
 ### Several Instances
 
-**Implemented** in the service. The stacks still start one instance: starting
-several of them, the proxy's choice between them, readiness by more than the
-database, and the stop that reports `stopping` first are **decided** and not
-implemented yet. A player notices no difference between one and several
-instances. One is the default.
+**Implemented**. A player notices no difference between one and several
+instances. One is the default. The [local
+stack](LOCAL_DEVELOPMENT.md#two-socialservice-instances) and the
+[production-like stack](DEPLOYMENT.md#two-socialservice-instances) start two when
+asked.
 
 #### How Accounts Are Divided
 
@@ -648,7 +648,7 @@ own, so presence cannot delay them.
 
 | What happens | Effect |
 | --- | --- |
-| An instance stops for a release | It reports `stopping`, waits until the proxy has seen it, and closes its connections spread over a few seconds. The clients reconnect to the others |
+| An instance stops for a release | It reports `stopping`, waits until the proxy has seen it, and closes its connections spread over up to 5 seconds. The clients reconnect to the others |
 | An instance crashes | Its clients reconnect to the others within seconds. An instance that has itself seen the counter stand still for 15 seconds marks it as dead, removes its connections and tells the others |
 | An instance hangs and returns | It finds its row dead, missing or changed, closes every connection and starts over under a new id |
 | An instance loses the database | It is not ready, so the proxy avoids it. After 15 seconds it shows friends on other instances as offline. After 45 seconds nobody has vouched for its connections, and it closes them |

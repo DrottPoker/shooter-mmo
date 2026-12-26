@@ -80,7 +80,18 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
     public bool Closed => lifetime.IsCancellationRequested;
     public bool Invisible => Profile.Visibility == "invisible";
     public IEnumerable<Contact> Friends => Profile.Contacts.Where(c => c.Kind == "friend");
-    public void Close() => lifetime.Cancel();
+
+    // Whoever closes a list of connections meets some that have ended by themselves meanwhile.
+    public void Close()
+    {
+        try
+        {
+            lifetime.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
 
     // Whether the place changed.
     public bool Place(SocialAccount answered, IReadOnlySet<string>? onlineShards)

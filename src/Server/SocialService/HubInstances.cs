@@ -11,6 +11,10 @@ internal sealed partial class SocialHub
     internal const long DeadAfter = 15_000;
     internal const long CutAfter = 15_000;
 
+    // How old the last sign of life and the last answer of DirectoryService may be in an instance that
+    // takes new connections. Before the first of both it takes none.
+    internal const long WorksFor = 10_000;
+
     // Longer than this between two reads, and nothing is known about the counters in between.
     private const long ReadGap = 3_000;
     private const long SweepTime = 60_000;
@@ -33,6 +37,8 @@ internal sealed partial class SocialHub
     private readonly Dictionary<Guid, (long Beat, long Since, bool Dead)> neighbors = [];
     private long[] handled = [];
     private long[] handledChecks = [];
+    private long? alive;
+    private long? heard;
     private long lastRead = Environment.TickCount64;
     private long lastOrphans = Environment.TickCount64;
     private Guid[] sweep = [];
@@ -420,6 +426,7 @@ internal sealed partial class SocialHub
                 }
             }
 
+            heard = Environment.TickCount64;
             return Learn(answer, confirmed, sent, here);
         }
     }
@@ -434,7 +441,13 @@ internal sealed partial class SocialHub
             silent = Environment.TickCount64 - exchanged >= PlacedFor;
         }
 
-        if (!await store.BeatAsync(silent, ct))
+        var counted = await store.BeatAsync(silent, ct);
+        lock (sync)
+        {
+            alive = counted ? Environment.TickCount64 : null;
+        }
+
+        if (!counted)
         {
             CloseAll();
             return false;
@@ -485,14 +498,28 @@ internal sealed partial class SocialHub
         return removed;
     }
 
-    private void CloseAll()
+    // Whether a new connection would work here.
+    public bool Works(long now)
     {
         lock (sync)
         {
-            foreach (var peer in registry.Peers.Values.Concat(registry.Joining.Values).ToArray())
-            {
-                peer.Close();
-            }
+            return now - alive < WorksFor && now - heard < WorksFor;
+        }
+    }
+
+    public SocialPeer[] Connected()
+    {
+        lock (sync)
+        {
+            return registry.Peers.Values.Concat(registry.Joining.Values).ToArray();
+        }
+    }
+
+    private void CloseAll()
+    {
+        foreach (var peer in Connected())
+        {
+            peer.Close();
         }
     }
 

@@ -3568,6 +3568,25 @@ use different Shards for the two players.
    Sign out and check that another account cannot see the previous inbox.
    No Unity asset or Inspector changes are required.
 
+### Two SocialService Instances
+
+The local client connects to the first instance only, so this check uses the production-like
+stack, whose proxy divides the players. It needs 4 GB of free memory.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-DeployStack.ps1 -SocialServices 2
+```
+
+Expected result: every line is `[ok]`. `friends on every instance` says that the four friends are
+connected to both, and `friends before ...` the same before each stop and kill. The lines
+`social-service stop`, `social-service kill` and the same for `social-service-2` say how long each
+was away, and `every letter arrived` and `no letter twice` count the messages. `nobody away for
+long` names the longest time that a friend was without a connection, usually about 5 seconds.
+
+On the local stack, [start a second instance](LOCAL_DEVELOPMENT.md#two-socialservice-instances)
+beside the first and do the checks above again. Expected result: nothing differs. Stop and start
+`SocialService-2` meanwhile. Nothing happens in the clients.
+
 ## Shard Chat
 
 Use the [party setup](#parties) with two accounts in sight on Local Shard 1.

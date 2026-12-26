@@ -23,7 +23,7 @@ function Get-DeployVersions([string]$Project) {
     $names = [ordered]@{
         'directory-service' = 'DirectoryService'; 'directory-service-2' = 'DirectoryService'
         'game-service' = 'GameService'; 'game-service-2' = 'GameService'
-        'social-service' = 'SocialService'; 'simulation-worker' = 'SimulationWorker'
+        'social-service' = 'SocialService'; 'social-service-2' = 'SocialService'; 'simulation-worker' = 'SimulationWorker'
         'game-service-group-2' = 'GameService'; 'simulation-worker-group-2' = 'SimulationWorker'
     }
     foreach ($service in $names.Keys) {
@@ -31,8 +31,8 @@ function Get-DeployVersions([string]$Project) {
         $containers = Invoke-NativeCommand docker @('ps', '--quiet', '--no-trunc',
             '--filter', "label=com.docker.compose.project=$Project", '--filter', "label=com.docker.compose.service=$service")
         if ($containers.ExitCode -eq 0 -and !$containers.Output.Count) {
-            # A stack with one Shard Group has no services of a second one.
-            if ($service -cmatch '-group-\d+$') { continue }
+            # A stack has a second Shard Group and a second SocialService only when it was asked for them.
+            if ($service -cmatch '-group-\d+$|^social-service-2$') { continue }
             $version = 'offline'
         }
         if ($containers.ExitCode -eq 0 -and $containers.Output.Count -eq 1) {

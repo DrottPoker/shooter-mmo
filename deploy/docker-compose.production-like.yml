@@ -85,8 +85,9 @@ services:
   postgres:
     image: postgres:16.16-alpine
     # Room for the full pools of both DirectoryService and both GameService processes, 64 each, of
-    # SocialService, and of an operator's commands. tools/Verify-Deployment.ps1 holds the sum to it.
-    command: ["postgres", "-c", "max_connections=300"]
+    # one or two SocialService instances, 24 each, and of an operator's commands.
+    # tools/Verify-Deployment.ps1 holds the sum to it.
+    command: ["postgres", "-c", "max_connections=330"]
     environment:
       POSTGRES_DB: shooter_mmo
       POSTGRES_USER: shooter_mmo
@@ -242,6 +243,8 @@ services:
     image: shooter-mmo/social-service:local
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      # The public name that the proxy passes on, which the health check uses too.
+      AllowedHosts: localhost;social-service;social-service-2
       Social__DirectoryServiceBaseUrl: *directory-service-addresses
       Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
       ConnectionStrings__Social: Host=postgres;Database=shooter_social;Username=shooter_social;Password=${SOCIAL_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1};GSS Encryption Mode=Disable
@@ -257,7 +260,8 @@ services:
       interval: 5s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      # Ready only once DirectoryService answers, which waits for its migration.
+      start_period: 120s
     stop_grace_period: 45s
     restart: unless-stopped
     logging: *logging
