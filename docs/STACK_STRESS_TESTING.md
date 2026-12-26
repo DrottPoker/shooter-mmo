@@ -250,7 +250,9 @@ The visits are an open load: calls leave on a schedule, whether the ones before
 were answered or not, and a latency counts from the time the call was due. The
 calls of one visit still wait for each other. `sendLatenessP99Ms` says how late
 the load itself was, so a large value makes the phase worthless. The visits begin 2
-seconds before they are measured.
+seconds before they are measured. Before `whole` the same traffic runs for 25 seconds
+that are not counted: a new process hashes its first passwords slowly, and with the
+logins of 100,000 players it refused some with `auth_busy` for about ten seconds.
 
 A multiple needs a player who is out of the World for each visit, so a high one with
 long `-Seconds` or a short visit is refused before the run begins. The rates are an

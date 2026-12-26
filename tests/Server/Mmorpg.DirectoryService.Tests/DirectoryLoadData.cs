@@ -121,7 +121,8 @@ internal sealed class DirectoryLoadData(NpgsqlDataSource db)
             }, ct);
         }
 
-        await RunAsync("vacuum analyze;", _ => { }, ct);
+        // Several workers would share more memory than a container has for that.
+        await RunAsync("vacuum (analyze, parallel 0);", _ => { }, ct);
         foreach (var player in players)
         {
             player.SessionId = IdOf("session", player.Number);

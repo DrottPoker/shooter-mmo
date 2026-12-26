@@ -24,6 +24,9 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
 
     // Longer than the calls of a visit, so a phase begins with visits in every state.
     private const double WarmUpSeconds = 2;
+
+    // A new process hashes slowly at first, and then the logins that waited take as long to catch up.
+    private const double LoginWarmUpSeconds = 25;
     private static readonly TimeSpan DrainTime = TimeSpan.FromSeconds(90);
 
     public static bool Enabled => Setting("RESULT") is not null;
@@ -150,6 +153,14 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
 
         public async Task MeasureAsync(CancellationToken ct)
         {
+            await MeasurePhasesAsync(ct);
+
+            // tools/Measure-Capacity.ps1 needs a sample of every process after the last phase.
+            await Task.Delay(TimeSpan.FromSeconds(3), ct);
+        }
+
+        private async Task MeasurePhasesAsync(CancellationToken ct)
+        {
             if (options.Proxy)
             {
                 await StartServicesAsync(DefaultLanes, ct);
@@ -172,7 +183,7 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
                 await StartServicesAsync(DefaultLanes, ct);
                 foreach (var multiple in options.Multiples)
                 {
-                    if (!(await MeasureVisitsAsync($"visits x{multiple}", multiple, withLogin: false, ct)).Held)
+                    if (!Keep(await MeasureVisitsAsync($"visits x{multiple}", multiple, withLogin: false, options.Seconds, ct)).Held)
                     {
                         break;
                     }
@@ -182,7 +193,9 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
             if (options.Phases.Contains("whole"))
             {
                 await StartServicesAsync(options.Processors, ct);
-                await MeasureVisitsAsync("whole", 1, withLogin: true, ct);
+                var start = await MeasureVisitsAsync("warm-up", 1, withLogin: true, LoginWarmUpSeconds, ct);
+                output.WriteLine($"The first {start.Seconds} s of new processes: {start.Failed} of {start.Sent} calls failed, {start.Why ?? "held"}.");
+                Keep(await MeasureVisitsAsync("whole", 1, withLogin: true, options.Seconds, ct));
             }
 
             if (options.Phases.Contains("return"))
@@ -325,13 +338,14 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
             }
         }
 
-        private async Task<DirectoryPhase> MeasureVisitsAsync(string name, int multiple, bool withLogin, CancellationToken ct)
+        private async Task<DirectoryPhase> MeasureVisitsAsync(
+            string name, int multiple, bool withLogin, double measuredSeconds, CancellationToken ct)
         {
             await PreparePlayersAsync(withLogin, ct);
             var perSecond = options.VisitsPerSecond * multiple;
-            var seconds = WarmUpSeconds + options.Seconds;
+            var seconds = WarmUpSeconds + measuredSeconds;
             var visits = LoadClock.Schedule(perSecond, seconds);
-            return Keep(await MeasureOpenAsync(name, multiple, start =>
+            return await MeasureOpenAsync(name, multiple, measuredSeconds, start =>
             {
                 foreach (var at in visits)
                 {
@@ -349,13 +363,13 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
                 }
 
                 return [.. groups.SendRegularly(multiple), .. social.SendRegularly(multiple, options.Players, options.StrangerShare)];
-            }, ct));
+            }, ct);
         }
 
         // The two reads that every player repeats, at a fixed rate, for what the proxy itself costs.
         private async Task MeasureRequestsAsync(int perSecond, CancellationToken ct)
         {
-            Keep(await MeasureOpenAsync($"requests x{perSecond}", 1, start =>
+            Keep(await MeasureOpenAsync($"requests x{perSecond}", 1, options.Seconds, start =>
             {
                 foreach (var (index, at) in LoadClock.Schedule(perSecond, WarmUpSeconds + options.Seconds).Index())
                 {
@@ -447,13 +461,13 @@ public sealed class DirectoryLoadTests(ITestOutputHelper output)
         }
 
         private async Task<DirectoryPhase> MeasureOpenAsync(
-            string name, int multiple, Func<long, IDisposable[]> schedule, CancellationToken ct)
+            string name, int multiple, double seconds, Func<long, IDisposable[]> schedule, CancellationToken ct)
         {
             await groups.ReportShardsAsync();
             var recorder = new LoadRecorder();
             var start = LoadClock.After(LoadClock.Now, 0.5);
             var from = LoadClock.After(start, WarmUpSeconds);
-            var to = LoadClock.After(from, options.Seconds);
+            var to = LoadClock.After(from, seconds);
             traffic.Begin(recorder, from, to);
             var sending = schedule(start);
             await traffic.Clock.UntilAsync(from);
