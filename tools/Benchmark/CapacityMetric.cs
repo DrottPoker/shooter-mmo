@@ -17,6 +17,16 @@ internal static class CapacityPart
     internal const string ProxySocial = "proxy-social";
     internal const string ProxyRequests = "proxy-requests";
 
+    // Whether the part runs what is below src/Server or src/Shared under this name. SocialService runs only in
+    // its own parts, and a real SimulationWorker only in its own: the other parts have synthetic Shards. Of the
+    // realtime protocol GameService uses only the version, the keys and the join proof.
+    internal static bool Runs(string part, string name) => name switch
+    {
+        "SocialService" => RunsSocialService(part),
+        "SimulationWorker" or "GameProtocol" or "GameSimulation" => part == Worker,
+        _ => true
+    };
+
     internal static bool RunsSocialService(string part) => part is Social or SocialMail or SocialPresence or ProxySocial;
 }
 

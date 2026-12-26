@@ -194,7 +194,7 @@ stops fewer players when it fails.
 
 | File | Content |
 | --- | --- |
-| `measurements.json` | One record for each part and size: what it used, what it may be used for, and why. Runs of other server code or of another computer never stand beside each other: collecting new ones removes them. SocialService's own code counts only for the parts that run it, `social` and `proxy-social`, so after a change there only those are measured again |
+| `measurements.json` | One record for each part and size: what it used, what it may be used for, and why. Runs of other server code or of another computer never stand beside each other: collecting new ones removes them. Code counts only for the parts that run it: SocialService's own for `social` and `proxy-social`, and SimulationWorker's with the simulation and the realtime protocol for `worker`, except the keys and the join proof, which every part uses. After a change only those parts are measured again |
 | `assumptions.json` | What nobody measured |
 | `predictions.json` | The predictions, with the runs that they came from |
 

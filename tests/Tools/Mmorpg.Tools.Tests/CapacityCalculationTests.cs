@@ -329,6 +329,17 @@ public sealed class CapacityCalculationTests
         Assert.Equal([group, measured], CapacityCollector.Merge([group, social, proxy], [measured], New));
     }
 
+    [Theory]
+    [InlineData("SocialService", CapacityPart.Social, CapacityPart.Worker)]
+    [InlineData("SimulationWorker", CapacityPart.Worker, CapacityPart.Group)]
+    [InlineData("GameProtocol", CapacityPart.Worker, CapacityPart.ProxySocial)]
+    public void CodeCountsOnlyForThePartsThatRunIt(string name, string with, string without)
+    {
+        Assert.True(CapacityPart.Runs(with, name));
+        Assert.False(CapacityPart.Runs(without, name));
+        Assert.True(CapacityPart.Runs(without, "Common"));
+    }
+
     [Fact]
     public void ThePageAnswersForEverySizeAndEscapesItsText()
     {
