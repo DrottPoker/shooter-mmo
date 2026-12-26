@@ -3500,9 +3500,27 @@ Real SocialService processes are measured with 8 GB of free memory by:
 ./tools/Measure-SocialInstances.ps1 -Instances 1 -Players 10000
 ```
 
-Expect one table with five phases after about a minute, as [One And Several
+Expect one table with six phases after about two minutes, as [One And Several
 SocialService Processes](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes)
 describes, and no `Mmorpg.SocialService` process or test container afterwards.
+
+## DirectoryService Load
+
+With Docker running, the [test settings](../tests/README.md#databases-and-redis) in
+`.env` and 8 GB of free memory, run from the repository root. No Unity Editor steps
+are needed.
+
+```powershell
+./tools/Measure-Directory.ps1 -Players 500 -Seconds 3
+./tools/Measure-Directory.ps1 -Players 500 -Seconds 3 -Proxy
+```
+
+Expect a table with `logins`, `visits x1` to `visits x8`, `whole` and `return` from the
+first and `requests x200` to `requests x1000` from the second, each with True under
+`held` and 0 under `failed`, as [DirectoryService Under
+Load](STACK_STRESS_TESTING.md#directoryservice-under-load) describes. Afterwards no
+`Mmorpg.DirectoryService` process and no container named `shooter-mmo-tests-` or
+`shooter-mmo-proxy-` is left.
 
 ## Social Window
 

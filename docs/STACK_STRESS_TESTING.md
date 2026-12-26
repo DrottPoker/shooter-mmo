@@ -11,7 +11,8 @@ start admission immediately by default.
 - Compare [playing populations](#playing-scale), [network profiles](#load-runs-under-a-network-profile)
   and [measured tiers](#measured-tiers) against the [quality boundary](#quality-boundary).
 - For a focused measurement, use the [replication benchmark](#replication-benchmark)
-  or the [SocialService benchmark](#socialservice-websocket-benchmark).
+  or the [SocialService benchmark](#socialservice-websocket-benchmark), or the load
+  of [DirectoryService](#directoryservice-under-load) alone.
 - To keep bots online during a playtest, see [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md).
 
 ## Purpose
@@ -133,9 +134,13 @@ run with each number in `-Instances`. Every process has `-Processors`
 processors of its own (default 2), so what two carry beside one shows on one
 computer. The clients and a simulated DirectoryService run in the test process,
 and the clients are spread at random over the instances, so with two half of
-all friends are on the other one. There is no proxy, TLS or gameplay. The run
-needs Docker and 8 GB of free memory, and says what other programs use before
-it starts. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
+all friends are on the other one. There is no gameplay, and no proxy or TLS
+[without `-Proxy`](#through-the-deployed-proxy). `-Players` goes to 100,000 and
+`-Phases` chooses what to measure after `connect`. The run needs Docker and
+`6 + players x 90 KB` GB of free memory, at least 8. It says what other programs
+use before it starts, and stops while the players connect when less than 2.5 GB
+are free. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
+[Load Results](#load-results) describes the processors and the result files.
 
 | Phase | What it measures |
 | --- | --- |
@@ -143,6 +148,13 @@ it starts. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
 | `presence` | `-Concurrency` players (default 1000) turn away and back as fast as all their friends see it |
 | `mail` | As many write to a friend as fast as the receipt returns: send, inbox, delivery and receipt |
 | `normal presence`, `normal mail` | Every player changes presence every 2 minutes and writes a message every minute, both phases with both kinds |
+| `normal` | All that the players do at the same time, on a schedule that does not wait for the services: the same presence and messages, with `-StrangerShare` of them (default 0.2) to players who are no friends, who enter and leave the World 1.5 times an hour, and who come and go once an hour |
+
+A tenth of the players comes and goes in `normal` and another tenth changes between
+Worlds, and nobody waits for a friend who is offline. With few players the closed
+phases slow down to the limits of one player, 60 commands a minute and a message a
+second, so their rates say something about the services only from about 5,000
+players on.
 
 The rates of the normal phases are an assumption, since the game has no real
 players to count yet. `artifacts/social/<timestamp>-instances` holds the results
@@ -198,6 +210,90 @@ last two 8,000. Other programs used 1.6 and 0.3 processors:
   instances of 50,000**, of which one can stop. 1,000,000 players need about 20,
   and by then the database is the limit. These are calculations from one process and not
   measurements of that many players.
+
+## DirectoryService Under Load
+
+`tools/Measure-Directory.ps1` measures real DirectoryService processes with the
+traffic of `-Players` players in the World (default 100,000), without the rest of
+the game. The test process answers for the Shard Groups from memory and sends
+what they, SocialService and the clients send:
+
+- Each of `-Groups` (default 10) with `-ShardsPerGroup` (default 10) is two
+  GameService processes with their real client: Shard reports, notes, the logins
+  of all players in the World once a minute, and the start and the end of each play.
+- Two SocialService processes ask for changes, check logins and take tickets. Every
+  player writes a message a minute, and `-StrangerShare` of them (default 0.2) makes
+  the check that a message to a stranger needs.
+- A visit lasts `-VisitMinutes` (default 60) with `-JoinsPerVisit` (default 1.5):
+  the Shard list, a login, a social ticket, the character list, the Shard list again,
+  the joins, the character list after each time in the World, and a logout. As many
+  players come as leave. Each has an address of its own, so the limits per address
+  count.
+
+The database is migrated and filled first: every player in the World with a login,
+a character and a play, 20 percent more who are out of it, and `-HistoryRows` ended
+logins and as many ended plays. The run needs Docker and 8 GB of free memory.
+
+```powershell
+./tools/Measure-Directory.ps1
+./tools/Measure-Directory.ps1 -Groups 100 -Multiples 1
+```
+
+| Phase | What it measures |
+| --- | --- |
+| `logins` | Logins alone, as many at once as keep every hashing lane busy: logins per second and processor seconds for each |
+| `visits x1`, `visits x2` and so on | Everything but the logins, 1, 2, 4 and 8 times as often (`-Multiples`), until one does not hold |
+| `whole` | Visits with their logins, with as many hashing lanes as processors |
+| `return` | Every player lost the World at once and joins again, up to 512 at a time and for at most a minute: joins per second |
+
+The visits are an open load: calls leave on a schedule, whether the ones before
+were answered or not, and a latency counts from the time the call was due. The
+calls of one visit still wait for each other. `sendLatenessP99Ms` says how late
+the load itself was, so a large value makes the phase worthless. The visits begin 2
+seconds before they are measured.
+
+A multiple needs a player who is out of the World for each visit, so a high one with
+long `-Seconds` or a short visit is refused before the run begins. The rates are an
+assumption, as for SocialService.
+
+## Load Results
+
+The measurements of DirectoryService and of several SocialService processes write
+`artifacts/directory/<timestamp>/directory.json` and
+`artifacts/social/<timestamp>-instances/instances-<count>.json`. Both have
+the commit, the computer, the players, instances, groups, Shards and connections,
+and an array of `phases`. A phase says when it started and ended, how many calls were
+planned, sent and failed, the requests and socket messages of the players, and the
+latency of every kind of call.
+
+- **Held.** `held` is false, with the reason in `why`, when a call failed, or in an
+  open phase when less than 98 percent of the planned calls were answered or the
+  p99 of one kind was above a second. A call of the directory's load fails after 10
+  seconds. That is a result and not an error: the run goes on.
+- **Wrong answers.** A lost play, an answer about another player, a lost message or a
+  missing presence fails the run. After each phase the plays in the directory's
+  database must be those that the groups have.
+- **Processors.** The services get the computer's fastest processors, `-Processors`
+  for each, and the clients the others. A run that needs more fast ones than the
+  computer has is refused, unless `-MixedProcessors` allows slower ones.
+  `processorSets` in the result says which ones were used.
+- **Tables.** The directory's result ends with the rows and bytes of each table.
+
+### Through The Deployed Proxy
+
+`-Proxy` puts the proxy of the [production-like stack](DEPLOYMENT.md) in front of
+the services, to measure what it costs itself: the same image, `deploy/Caddyfile` and
+TLS, with only the addresses of the services replaced. The clients trust exactly
+the certificate authority of that container. Each phase then has `proxy` with its
+processor seconds and memory. The container is `shooter-mmo-proxy-<id>`, listens
+on 127.0.0.1 only, and is removed after the run.
+
+- `Measure-SocialInstances.ps1 -Proxy` takes at most 10,000 players and runs the same
+  phases. The proxy chooses the instance of each connection.
+- `Measure-Directory.ps1 -Proxy` sends the Shard list and the character list at 200,
+  500 and 1,000 requests a second (`requests x200` and so on) instead of the visits.
+  All clients have one address behind Docker, so the limit per address is raised for
+  this run, and the proxy sends them all to the same instance.
 
 ## Private Message Workload
 

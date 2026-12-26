@@ -30,7 +30,7 @@ and the check before every push in
 | `Mmorpg.GameService.Economy.Tests` | `Server/Mmorpg.GameService.Economy.Tests` | Economy: the vendor and gathering commands with their goldens, routing, catalog, HTTP statuses, and quest credit, and every answer of the worker item route to a vendor or gathering request, pinned through its JSON |
 | `Mmorpg.GameService.Content.Tests` | `Server/Mmorpg.GameService.Content.Tests` | Content: the content file loader and its startup refusals, the manifest and file routes with their cache headers and rate limit on an in-process host, and the PostgreSQL test of the startup revision check |
 | `Mmorpg.GameService.Tests` | `Server/Mmorpg.GameService.Tests` | The GameService host: its configuration and the rules outside Development, the whole pipeline behind a proxy, the orderly stop, the migrate command, the startup check, and the statement trace of a start with unchanged content, and the module architecture guard tests under `Architecture` |
-| `Mmorpg.DirectoryService.Tests` | `Server/Mmorpg.DirectoryService.Tests` | The DirectoryService host: its configuration, routes and operator commands, the service on a real socket with a Shard Group on another, its database against the one that GameService's history makes, and the import of a game with a stop between any two of its commits |
+| `Mmorpg.DirectoryService.Tests` | `Server/Mmorpg.DirectoryService.Tests` | The DirectoryService host: its configuration, routes and operator commands, the service on a real socket with a Shard Group on another, its database against the one that GameService's history makes, the import of a game with a stop between any two of its commits, and [its load](../docs/STACK_STRESS_TESTING.md#directoryservice-under-load) |
 | `Mmorpg.SocialService.Tests` | `Server/Mmorpg.SocialService.Tests` | Account relations, filter acknowledgements, visibility, Shard invitations, private history and receipts, change exchange and check deadlines, bounded writers, [several instances](../docs/SOCIAL_SYSTEM_DESIGN.md#several-instances) on one database, real processes that are killed, hang or lose a line, and [social load](../docs/STACK_STRESS_TESTING.md#private-message-workload) |
 | `Mmorpg.SimulationWorker.Tests` | `Server/Mmorpg.SimulationWorker.Tests` | SimulationWorker; socket and in-memory tests of `Mmorpg.SimulationWorker.Realtime` and their shared harness under `Realtime` |
 | `Mmorpg.Integration.Tests` | `Integration/Mmorpg.Integration.Tests` | Flows across GameService modules or across GameService and SimulationWorker, DirectoryService and GameService as they run in a stack, two GameService hosts on one database with calls that are cut off between them, the stall of Redis against the pool that the worker's heartbeat needs, the timing settings of both processes that must hold together, the load tool's checks that read the databases of both services, the test output guard, and the test database isolation guard |
@@ -175,7 +175,10 @@ The `Category=Benchmark` tests include `SocialSocketBenchmarkTests.MeasureSocial
 in `Mmorpg.SocialService.Tests`. Only [Measure-Social.ps1](../docs/STACK_STRESS_TESTING.md#socialservice-websocket-benchmark)
 enables it. A small version runs with the regular PostgreSQL integration
 tests. `SocialInstancesLoadTests.MeasureSocialInstances` starts real processes for
-[Measure-SocialInstances.ps1](../docs/STACK_STRESS_TESTING.md#one-and-several-socialservice-processes).
+[Measure-SocialInstances.ps1](../docs/STACK_STRESS_TESTING.md#one-and-several-socialservice-processes),
+and `DirectoryLoadTests.MeasureDirectory` in `Mmorpg.DirectoryService.Tests` for
+[Measure-Directory.ps1](../docs/STACK_STRESS_TESTING.md#directoryservice-under-load).
+What both share is in `Load` in `Mmorpg.Testing`, with its tests in `LoadToolsTests`.
 The other benchmarks are `ReplicationBenchmarkTests.MeasureTheReplicationLayouts`
 in `Mmorpg.SimulationWorker.Tests`, the
 [Replication Benchmark](../docs/STACK_STRESS_TESTING.md#replication-benchmark),

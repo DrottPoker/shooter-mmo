@@ -15,6 +15,9 @@ internal sealed class DirectoryStandIn : IAsyncDisposable
     internal const string Key = "social-load-key-that-is-long-enough-0001";
     private readonly ConcurrentDictionary<Guid, SocialAccount> sessions = new();
     private readonly ConcurrentDictionary<string, SocialAccount> tickets = new();
+
+    // The login that has a character of the name. A search through every login takes too long under load.
+    private readonly ConcurrentDictionary<string, Guid> names = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, long> changes = new();
     private readonly WebApplication app;
     private long generation;
@@ -42,7 +45,8 @@ internal sealed class DirectoryStandIn : IAsyncDisposable
                 .Select(change => new SocialAccountChange(change.Key, change.Value)).ToArray(), OnlineShards));
         });
         app.MapPost("/internal/social/lookup", (CharacterLookup asked) =>
-            sessions.Values.FirstOrDefault(account => account.Names.Contains(asked.Name)) is { } found
+            names.TryGetValue(asked.Name, out var session) && sessions.TryGetValue(session, out var found)
+                && found.Names.Contains(asked.Name)
                 ? Results.Ok(new SocialCharacter(found.AccountId, asked.Name)) : Results.NotFound());
         app.MapPost("/internal/social/filters", () => Results.Ok());
     }
@@ -62,7 +66,7 @@ internal sealed class DirectoryStandIn : IAsyncDisposable
     internal string Issue(SocialAccount account)
     {
         var ticket = Guid.NewGuid().ToString("N").PadRight(43, '0');
-        sessions[account.SessionId] = account;
+        Keep(account);
         tickets[ticket] = account with { Generation = Interlocked.Increment(ref generation) };
         return ticket;
     }
@@ -70,8 +74,20 @@ internal sealed class DirectoryStandIn : IAsyncDisposable
     // What DirectoryService knows from now on, and the note that says so.
     internal void Change(SocialAccount account)
     {
-        sessions[account.SessionId] = account;
+        Keep(account);
         changes[account.AccountId] = Interlocked.Increment(ref revision);
+    }
+
+    // The player logged out.
+    internal void End(Guid session) => sessions.TryRemove(session, out _);
+
+    private void Keep(SocialAccount account)
+    {
+        sessions[account.SessionId] = account;
+        foreach (var name in account.Names)
+        {
+            names[name] = account.SessionId;
+        }
     }
 
     public async ValueTask DisposeAsync() => await app.DisposeAsync();

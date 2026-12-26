@@ -3,6 +3,8 @@ name: shooter-mmo-tests
 services:
   postgres:
     image: postgres:16-alpine
+    # Several test projects at once, or the load measurements with the pools of several services.
+    command: ["postgres", "-c", "max_connections=400"]
     environment:
       POSTGRES_DB: ${TEST_POSTGRES_DB:?Configure TEST_POSTGRES_DB in .env}
       POSTGRES_USER: ${TEST_POSTGRES_USER:?Configure TEST_POSTGRES_USER in .env}
