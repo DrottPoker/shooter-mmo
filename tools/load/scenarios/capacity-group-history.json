@@ -1,0 +1,19 @@
+{
+  "description": "capacity-group-10000 with a history of four minutes in a longer run, so the last minutes delete as much history as they write.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 10,
+  "playersPerShard": 1000,
+  "rampSeconds": 100,
+  "perPlayer": {
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.032
+  },
+  "historySeconds": 240,
+  "generator": {
+    "duration-seconds": 480,
+    "seed": 1337
+  }
+}

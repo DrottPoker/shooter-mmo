@@ -1,0 +1,288 @@
+using Mmorpg.Testing;
+using Mmorpg.Tools.Benchmark;
+
+namespace Mmorpg.Tools.Tests;
+
+public sealed class CapacityCalculationTests
+{
+    private static readonly DateTime Day = new(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+
+    // Nothing is slower or fuller than measured, so a plan is the measured amount.
+    private static readonly CapacityAssumptions Plain = new(
+        VisitMinutes: 60, JoinsPerVisit: 1, AverageShareOfPeak: 0.5, RushStartShare: 1, RushMinutes: 30, SlowerServerFactor: 1,
+        HighestUtilization: 1, HistoryDays: 10, ComputerProcessors: 16, ComputerMemoryGigabytes: 64, ComputerGigabits: 10,
+        DatabaseMemoryGigabytes: 32, ProcessorsPerServiceProcess: 4);
+
+    [Fact]
+    public void ASizeThatWasRunIsMeasuredWithItsLowestAndHighestCost()
+    {
+        CapacityRun[] runs = [Group(10_000, 2), Group(9_900, 1.98), Group(5_000, 0.5)];
+
+        var estimate = CapacityLine.At(runs, CapacityMetric.ServiceProcessors, 10_000)!;
+
+        Assert.Equal(CapacityBasis.Measured, estimate.Basis);
+        Assert.Equal(2, estimate.High, 6);
+    }
+
+    [Fact]
+    public void BeyondTheRunsALineKeepsTheFixedPart()
+    {
+        // 1 processor and 1 more for every 1,000 players.
+        CapacityRun[] runs = [Group(1_000, 2), Group(2_000, 3), Group(5_000, 6)];
+
+        var beyond = CapacityLine.At(runs, CapacityMetric.ServiceProcessors, 20_000)!;
+        var between = CapacityLine.At(runs, CapacityMetric.ServiceProcessors, 3_000)!;
+
+        Assert.Equal(CapacityBasis.Extrapolated, beyond.Basis);
+        Assert.Equal(21, beyond.High, 6);
+        Assert.Equal(CapacityBasis.Between, between.Basis);
+        Assert.Equal(4, between.High, 6);
+        Assert.Null(CapacityLine.At([], CapacityMetric.ServiceProcessors, 1_000));
+    }
+
+    [Fact]
+    public void ShardsAndGroupsAreMultipliedAndPackedOnComputers()
+    {
+        var answer = Answer(Everything(), 100_000);
+
+        Assert.Equal((100, 10), (answer.Size.Shards, answer.Size.Groups));
+        var worker = Need(answer, "SimulationWorker");
+        Assert.Equal(CapacityBasis.Multiplied, worker.Processors.Basis);
+        Assert.Equal(200, worker.Processors.High, 6);
+        // 2 processors each, so 8 on a computer.
+        Assert.Equal(13, worker.Computers);
+        // 6 processors each: two on a computer, and a copy of each on another.
+        var database = Need(answer, "Game database");
+        Assert.Equal((10, 10), (database.Units, database.Computers));
+        Assert.Empty(answer.Missing);
+    }
+
+    [Fact]
+    public void AGroupMayHoldTwiceAsManyPlayers()
+    {
+        var runs = Everything().Append(Group(20_000, 8, 12)).ToArray();
+
+        var answer = new CapacityCalculation(runs, Plain).Answer(new(100_000, 1000, 20_000));
+
+        Assert.Equal(5, answer.Size.Groups);
+        Assert.Equal(60, Need(answer, "Game database").Processors.High, 6);
+        Assert.Throws<InvalidDataException>(() => new CapacityCalculation(runs, Plain).Answer(new(100_000, 3000, 10_000)));
+    }
+
+    [Fact]
+    public void APlanIsForASlowerServerThatIsNotFull()
+    {
+        var answer = new CapacityCalculation(Everything(), Plain with { SlowerServerFactor = 1.5, HighestUtilization = 0.6 })
+            .Answer(new(1_000));
+
+        var worker = Need(answer, "SimulationWorker");
+        Assert.Equal(2, worker.Processors.High, 6);
+        Assert.Equal(5, worker.PlanProcessors, 6);
+    }
+
+    [Fact]
+    public void ADatabaseThatNeedsMoreThanOneComputerDoesNotFit()
+    {
+        var runs = Everything().Where(run => run.Part != CapacityPart.Group).Append(Group(10_000, 4, 17)).ToArray();
+
+        var answer = Answer(runs, 100_000);
+
+        Assert.Null(Need(answer, "Game database").Computers);
+        var room = answer.Rooms[0];
+        Assert.Equal("Game database of a group", room.Name);
+        Assert.Equal(16d / 17, room.Times, 6);
+    }
+
+    [Fact]
+    public void ALimitThatNoRunFoundIsNeverFirst()
+    {
+        // The largest Shard that ran is just as large as needed, but it held.
+        var answer = Answer(Everything(), 100_000);
+
+        Assert.False(Room(answer, "Players in one Shard").LimitFound);
+        Assert.True(answer.Rooms[0].LimitFound);
+
+        var limited = Answer([.. Everything(), Worker(1_250, 3) with { Verdict = CapacityVerdict.Failed, Reasons = ["Slow."], BusyPercent = 60 }], 100_000);
+        Assert.True(Room(limited, "Players in one Shard").LimitFound);
+        Assert.Equal(1, Room(limited, "Players in one Shard").Times, 6);
+
+        // The computer was full, so this says nothing about the worker.
+        var full = Answer([.. Everything(), Worker(1_250, 3) with { Verdict = CapacityVerdict.Failed, BusyPercent = 95 }], 100_000);
+        Assert.False(Room(full, "Players in one Shard").LimitFound);
+    }
+
+    [Fact]
+    public void OnlyAQuietRunSetsACost()
+    {
+        var runs = Everything()
+            .Append(Worker(1_000, 9) with { Verdict = CapacityVerdict.Invalid })
+            .Append(Worker(1_000, 9) with { Verdict = CapacityVerdict.Holds })
+            .ToArray();
+
+        Assert.Equal(200, Need(Answer(runs, 100_000), "SimulationWorker").Processors.High, 6);
+
+        var none = Answer([.. runs.Where(run => run.Part != CapacityPart.Worker || run.Verdict != CapacityVerdict.Cost)], 100_000);
+        Assert.Contains(none.Missing, line => line.Contains(CapacityPart.Worker, StringComparison.Ordinal));
+        Assert.DoesNotContain(none.Needs, need => need.Name.StartsWith("SimulationWorker", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheRealGameAndOldHistoryRaiseTheCostOfAGroup()
+    {
+        // The real World writes 1.5 times the log of a synthetic Shard, and deletes add half.
+        var runs = Everything()
+            .Where(run => run.Part is not (CapacityPart.Worker or CapacityPart.GroupWithDeletes))
+            .Append(With(Worker(1_000, 2), (CapacityMetric.WalBytes, 1_500), (CapacityMetric.Transactions, 80)))
+            .Append(Group(10_000, 4, 9) with { Part = CapacityPart.GroupWithDeletes })
+            .ToArray();
+
+        var answer = Answer(runs, 10_000);
+
+        Assert.Equal([1.5, 1.5], answer.Corrections.Select(correction => Math.Round(correction.Factor, 6)));
+        Assert.Equal(6 * 1.5 * 1.5, Need(answer, "Game database").Processors.High, 6);
+    }
+
+    [Fact]
+    public void ARushAddsNewPlayersToTheOnesWhoReplaceOthers()
+    {
+        var rush = Plain with { RushStartShare = 0.5 };
+
+        // 50,000 in 30 minutes, and on average 75,000 online of whom one in 3,600 leaves every second.
+        Assert.Equal((50_000 / 1800d) + (75_000 / 3600d), rush.RushLoginsPerSecond(100_000), 6);
+        Assert.Equal(1.75, rush.RushFactor, 6);
+    }
+
+    [Fact]
+    public void PasswordsCostTheSameForEveryLogin()
+    {
+        // The logins run used 5 processors for 20 logins a second; 100,000 players make 27.8.
+        var directory = Need(Answer(Everything(), 100_000), "DirectoryService");
+
+        Assert.Equal(1 + (100_000 / 3600d * 0.25), directory.Processors.High, 6);
+        // 7.9 processors in processes of 4, and one more so that one can stop.
+        Assert.Equal(3, directory.Units);
+    }
+
+    [Fact]
+    public void MoreSocialProcessesPutMoreFriendsApart()
+    {
+        // One process needs three quarters of what two need at the same size.
+        CapacityRun[] runs =
+        [
+            .. Everything().Where(run => run.Part != CapacityPart.Social),
+            Service(CapacityPart.Social, 100_000, 12, 2) with { Instances = 2 },
+            Service(CapacityPart.Social, 100_000, 9, 2) with { Instances = 1 }
+        ];
+
+        var social = Need(Answer(runs, 100_000), "SocialService");
+
+        // Four of 4 processors and one spare: four fifths of the friends are elsewhere.
+        Assert.Equal(5, social.Units);
+        Assert.Equal(12 * (0.75 + (0.25 * 2 * 0.8)), social.Processors.High, 6);
+    }
+
+    [Fact]
+    public void APredictionUsesSmallerRunsAndIsComparedWithLaterOnes()
+    {
+        CapacityRun[] before = [Group(2_000, 3), Group(5_000, 6), Group(10_000, 99)];
+        var prediction = CapacityPredictions.Create(before, CapacityPart.Group, 10_000, 1, Day.AddHours(1));
+        Assert.Equal(11, prediction.Values[CapacityMetric.ServiceProcessors].High, 6);
+
+        var after = Group(10_000, 13.2) with { Date = Day.AddHours(2) };
+        var rows = CapacityPredictions.Compare([prediction], [.. before, after]);
+
+        var service = Assert.Single(rows, row => row.Metric == CapacityMetric.ServiceProcessors);
+        Assert.Equal(0.2, service.Miss, 6);
+        Assert.False(service.IsGood);
+        Assert.Equal(1.2, CapacityPredictions.Widening(rows), 6);
+
+        var full = CapacityPredictions.Compare([prediction], [after with { Verdict = CapacityVerdict.Holds }]);
+        Assert.False(Assert.Single(full, row => row.Metric == CapacityMetric.ServiceProcessors).Counts);
+        Assert.True(Assert.Single(full, row => row.Metric == CapacityMetric.WalBytes).Counts);
+        Assert.Equal(1, CapacityPredictions.Widening(full), 6);
+        Assert.Throws<InvalidDataException>(() => CapacityPredictions.Create(before, CapacityPart.Group, 5_000, 1, Day));
+    }
+
+    [Fact]
+    public void RunsOfOtherServersOrComputersAreNeverMixed()
+    {
+        var old = Group(1_000, 1) with { Servers = "a" };
+        var repeated = Group(1_000, 2) with { Servers = "a" };
+        var larger = Group(2_000, 2) with { Servers = "a" };
+
+        Assert.Equal([repeated, larger], CapacityCollector.Merge([old, larger], [repeated]));
+        Assert.Equal([larger with { Servers = "b" }], CapacityCollector.Merge([old], [larger with { Servers = "b" }]));
+        Assert.Throws<InvalidDataException>(() => CapacityCollector.Merge([], [old, larger with { Computer = "other" }]));
+    }
+
+    [Fact]
+    public void ThePageAnswersForEverySizeAndEscapesItsText()
+    {
+        var runs = Everything().Append(Worker(1_250, 3) with { Verdict = CapacityVerdict.Failed, Reasons = ["<slow>"] }).ToArray();
+        var calculation = new CapacityCalculation(runs, Plain);
+
+        var page = CapacityPage.Create([calculation.Answer(new(20_000)), calculation.Answer(new(1_000_000))], Plain, runs, []);
+
+        Assert.Contains("20,000 players", page, StringComparison.Ordinal);
+        Assert.Contains("1,000,000 players", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("<slow>", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCheckedInFilesCanBeRead()
+    {
+        var folder = Path.Combine(RepositoryPaths.Root, "tools", "capacity");
+
+        Assert.True(Files.Read<CapacityAssumptions>(Path.Combine(folder, "assumptions.json")).RushFactor >= 1);
+        var runs = Files.Read<CapacityRun[]>(Path.Combine(folder, "measurements.json"));
+        Assert.Equal(runs.Length, runs.Select(run => run.Id).Distinct().Count());
+        Assert.NotNull(Files.Read<CapacityPrediction[]>(Path.Combine(folder, "predictions.json")));
+    }
+
+    private static CapacityAnswer Answer(CapacityRun[] runs, int players) => new CapacityCalculation(runs, Plain).Answer(new(players));
+
+    private static CapacityNeed Need(CapacityAnswer answer, string name) =>
+        Assert.Single(answer.Needs, need => need.Name.StartsWith(name, StringComparison.Ordinal));
+
+    private static CapacityRoom Room(CapacityAnswer answer, string name) => Assert.Single(answer.Rooms, room => room.Name == name);
+
+    private static CapacityRun[] Everything() =>
+    [
+        Worker(1_000, 2),
+        Group(1_000, 0.4, 0.6),
+        Group(10_000, 4, 6),
+        Group(10_000, 4, 6) with { Part = CapacityPart.GroupWithDeletes },
+        Service(CapacityPart.DirectoryVisits, 100_000, 1, 2),
+        With(Service(CapacityPart.DirectoryLogins, 100_000, 5, 0), (CapacityMetric.PerSecond, 20)),
+        Service(CapacityPart.Social, 100_000, 3, 1) with { Instances = 2 },
+        With(Service(CapacityPart.ProxySocial, 10_000, 0.5, 0), (CapacityMetric.BytesSent, 1_000)),
+        Service(CapacityPart.ProxyRequests, 1_000, 0.1, 0)
+    ];
+
+    private static CapacityRun Worker(int players, double processors) => Run(CapacityPart.Worker, players,
+        (CapacityMetric.WorkerProcessors, processors), (CapacityMetric.WorkerMegabytes, 500), (CapacityMetric.BitsOut, 1e8), (CapacityMetric.BitsIn, 1e7),
+        (CapacityMetric.DatagramsOut, 20_000), (CapacityMetric.WalBytes, players), (CapacityMetric.Transactions, players * 0.1));
+
+    private static CapacityRun Group(int players, double service, double database = 1) => Run(CapacityPart.Group, players,
+        (CapacityMetric.ServiceProcessors, service), (CapacityMetric.DatabaseProcessors, database), (CapacityMetric.ServiceMegabytes, 300),
+        (CapacityMetric.WalBytes, players), (CapacityMetric.Transactions, players * 0.1));
+
+    private static CapacityRun Service(string part, int players, double service, double database) => Run(part, players,
+        (CapacityMetric.ServiceProcessors, service), (CapacityMetric.DatabaseProcessors, database), (CapacityMetric.ServiceMegabytes, 300),
+        (CapacityMetric.RedisProcessors, 0.1), (CapacityMetric.RedisMegabytes, 50), (CapacityMetric.WalBytes, 1_000), (CapacityMetric.Requests, 100));
+
+    private static CapacityRun With(CapacityRun run, params (string Name, double Value)[] values)
+    {
+        var changed = new SortedDictionary<string, double>(run.Values, StringComparer.Ordinal);
+        foreach (var (name, value) in values)
+        {
+            changed[name] = value;
+        }
+
+        return run with { Values = changed };
+    }
+
+    private static CapacityRun Run(string part, int players, params (string Name, double Value)[] values) => new(
+        $"{part}-{players}", part, players, CapacityVerdict.Cost, [], Day, "commit", "computer", 40, 1, 0.5,
+        new(values.ToDictionary(value => value.Name, value => value.Value), StringComparer.Ordinal));
+}

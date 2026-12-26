@@ -337,10 +337,11 @@ GameService with the limits it has.
 | Property | Meaning |
 | --- | --- |
 | `mode`, `workload` | `game-service` and `shards`, which go together |
-| `shards` | Synthetic Shards, 1 to 10 |
+| `shards` | Synthetic Shards, 1 to 20 |
 | `playersPerShard` | Players of each Shard, at most the worker's own `SimulationWorker:MaxConnections` |
 | `rampSeconds` | The time over which all players join, evenly |
 | `shardGroups` | How many [Shard Groups](#two-shard-groups) share the Shards, 1 by default |
+| `historySeconds` | Optional: how long GameService and DirectoryService keep their history, 60 to 3,600 seconds, so that a longer run also deletes. They look for old rows every 15 seconds then |
 | `perPlayer` | Per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out. `groupMovesPerMinute` is optional and needs [two groups](#two-shard-groups) |
 | `generator` | `duration-seconds`, which is required, `seed`, `http-concurrency` for the characters before the ramp and the releases after the run, `http-timeout-seconds`, `worker-wait-seconds` and `report-interval-seconds`. The number of players is the product of the scenario's own numbers, so `bots` and `-Bots` are refused |
 
@@ -747,6 +748,7 @@ says for a run without it.
 | `-Network <profile>` | Runs the scenario through the network impairment proxy with a profile of `tools/load/network-profiles`, or with `none` directly; overrides the scenario's `network` |
 | `-GameServices <count>` | How many [GameService processes](#several-gameservice-processes) serve the run on one database, 1 to 4, 1 by default |
 | `-StopGameService <kind>` | Stops the first of several processes in the steady interval and starts it again: `orderly`, `kill`, or `none`, the default |
+| `-SplitProcessors` | Gives the services and the worker the fast processors of a computer with two kinds, and the generator the others, as the [capacity measurement](CAPACITY.md#measure) does. The run folder names them in `processors.json` |
 | `-UpdateBaseline` | Copies the run's `summary.json` to `tools/load/baselines/<scenario>.json`, or `<scenario>.<profile>.json` under a network profile |
 | `-Plan` | Prints the services, their settings, and the generator arguments, and runs nothing |
 | `-ReadyTimeoutSeconds <seconds>` | How long the services may take to become ready, 180 by default |
@@ -985,6 +987,7 @@ The properties of a `game-service` scenario are in
 | `outage-60s` | full-stack `playing` | `playing-100` with a [GameService outage](#gameservice-outage-scenario): 60 s into the steady interval GameService stops, and it starts again 60 s after the stop |
 | `shards-smoke` | game-service `shards` | 2 synthetic Shards of 50 players, all joined over 10 s, 30 s steady; a tooling check of [Game-service Mode](#game-service-mode) |
 | `shards-5x2000`, `shards-10x2000` | game-service `shards` | 5 and 10 full Shards of 2,000 players, 100 joining per second, 180 s steady; the [scored tasks](BENCHMARK.md#server-tasks) of GameService |
+| `capacity-group-500` to `capacity-group-20000`, `capacity-group-history` | game-service `shards` | One Shard Group with Shards of 1,000 players, 120 s steady, for the [capacity calculation](CAPACITY.md#measure). `capacity-group-history` has 10,000 players, 480 s and a history of four minutes |
 | `groups-smoke` | game-service `shards` | [Two Shard Groups](#two-shard-groups) with one Shard of 40 players each, all joined over 8 s, 30 s steady, two moves a minute per player; a tooling check |
 | `groups-1`, `groups-2` | game-service `shards` | One and two Shard Groups of 4 Shards with 1,000 players each, 100 joining per second, 60 s steady, with the rates of `shards-5x2000`. In `groups-2` about four players a second move to the other group |
 

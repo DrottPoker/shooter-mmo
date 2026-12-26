@@ -588,11 +588,14 @@ requests of its own.
 | 5. **Done.** [DirectoryService](GAME_SERVICE_MODULES.md#the-directory-service) as a process with a database, and the [import](GAME_SERVICE_MODULES.md#the-import-of-a-game) of an existing game | The split is real, still with one group | The whole game and the [smoke test](DEPLOYMENT.md#the-smoke-test) on the new stack |
 | 6. **A done, B not started.** A: the game runs with several groups. B: a second copy of every database, and then a second group for players | Two groups carry about twice the players of one | [A load scenario](STACK_STRESS_TESTING.md#one-and-two-shard-groups) with two groups and moves between them, the [smoke test](DEPLOYMENT.md#the-smoke-test) of two groups, and tests with the real services and broken lines between them |
 | 7. **Done.** [SocialService on several instances](SOCIAL_SYSTEM_DESIGN.md#several-instances) | Friends and messages scale too, and an instance can stop without taking them away | [Load runs](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes) with one and two instances, tests with broken lines between them, and the [smoke test](DEPLOYMENT.md#the-smoke-test) in which each is stopped and killed |
-| 8. A test on rented servers | The large numbers are measured, not calculated | 100,000 simulated players |
+| 8. [What the servers need](CAPACITY.md) for 100,000 players, measured part by part on the development computer and calculated | It is known what runs out first, before money is spent | Predictions that are written down before the run they are compared with |
+| Later, not decided: a test on rented servers | The parts that one computer cannot show: the network, a bought database, and everything at full size at once | 100,000 simulated players |
 
 Steps 1 and 2 are useful even if the rest changes. The development computer
 cannot carry 100,000 players, so it proves correctness and that two groups do
-about twice the work of one. Step 8 costs money and gets an approval of its own.
+about twice the work of one. Step 8 measures there what each part costs and says
+[what that cannot show](CAPACITY.md#what-it-can-and-cannot-show). The test on
+rented servers costs money and gets an approval of its own.
 
 ## Compatibility And Release
 

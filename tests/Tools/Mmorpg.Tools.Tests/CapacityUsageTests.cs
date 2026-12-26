@@ -1,0 +1,51 @@
+using Mmorpg.Tools.Benchmark;
+
+namespace Mmorpg.Tools.Tests;
+
+public sealed class CapacityUsageTests
+{
+    private static readonly DateTime Start = new(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void AnIntervalBetweenSamplesGetsItsPartOfTheTotals()
+    {
+        // 2 processors in the first ten seconds and 4 in the next ten.
+        var usage = new CapacityUsage([Sample(0, 0), Sample(10, 20), Sample(20, 60)], [(At(5), 1), (At(15), 3)]);
+
+        Assert.Equal(3, usage.Process(CapacityMetric.GameService, At(5), At(15)), 6);
+        Assert.Equal(1.5, usage.Container(CapacityMetric.Postgres, At(5), At(15)), 6);
+        Assert.Equal(4.5, usage.Counted(At(5), At(15)), 6);
+        Assert.Equal(300, usage.WalBytesPerSecond(At(5), At(15)), 6);
+        Assert.Equal(3, usage.TransactionsPerSecond(At(5), At(15), name => name == "game"), 6);
+        Assert.Equal(1, usage.Others(At(0), At(10)));
+        Assert.Null(usage.Others(At(16), At(20)));
+        Assert.Throws<InvalidDataException>(() => usage.Computer(At(15), At(25)));
+    }
+
+    [Theory]
+    [InlineData(true, 60, 1.0, 9000, "Cost")]
+    [InlineData(true, 75, 1.0, 9000, "Holds")]
+    [InlineData(true, 60, 2.6, 9000, "Invalid")]
+    [InlineData(true, 60, null, 9000, "Invalid")]
+    [InlineData(true, 60, 1.0, 500, "Invalid")]
+    [InlineData(false, 60, 1.0, 9000, "Failed")]
+    [InlineData(false, 60, 3.0, 9000, "Invalid")]
+    public void ADisturbedRunSaysNothing(bool held, double busy, double? others, double free, string expected)
+    {
+        var (verdict, reasons) = CapacityRules.Judge(held, null, busy, others, free);
+
+        Assert.Equal(expected, verdict.ToString());
+        Assert.Equal(expected != "Cost", reasons.Length > 0);
+    }
+
+    private static DateTime At(double seconds) => Start.AddSeconds(seconds);
+
+    private static UsageSample Sample(double at, double seconds) => new(
+        At(at), seconds * 2, 9000,
+        new Dictionary<string, UsageOf> { [$"{CapacityMetric.GameService}:12"] = new(seconds, 100) },
+        new Dictionary<string, UsageOf> { ["shooter-mmo-tests-postgres-1"] = new(seconds / 2, 200) },
+        new Dictionary<string, DatabaseTotals>
+        {
+            ["shooter-mmo-tests-postgres-1"] = new((long)seconds * 100, new Dictionary<string, long> { ["game"] = (long)seconds, ["postgres"] = 5 })
+        });
+}

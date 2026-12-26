@@ -1,0 +1,91 @@
+using System.Globalization;
+
+namespace Mmorpg.Tools.Benchmark;
+
+internal enum CapacityVerdict
+{
+    // What the run cost counts.
+    Cost,
+
+    // The load held, but the computer was too busy for the cost to mean anything.
+    Holds,
+
+    // The load did not hold.
+    Failed,
+
+    // The run says nothing.
+    Invalid
+}
+
+// One part of the servers under one load, as a run measured it. Values are rates per second, processors
+// or megabytes, by the names in CapacityMetric.
+internal sealed record CapacityRun(
+    string Id,
+    string Part,
+    int Players,
+    CapacityVerdict Verdict,
+    string[] Reasons,
+    DateTime Date,
+    string Commit,
+    string Computer,
+    double BusyPercent,
+    double OtherProcessors,
+    // The part of the computer's use that no counter names: Docker's virtual machine and its network.
+    double HiddenProcessors,
+    SortedDictionary<string, double> Values)
+{
+    // Processes that shared the load, where the run had several.
+    public int Instances { get; init; } = 1;
+
+    // The content of the server code and the game content that ran, so runs of different servers never mix.
+    public string Servers { get; init; } = string.Empty;
+
+    // The Shard Groups that DirectoryService served.
+    public int Groups { get; init; } = 1;
+}
+
+// The rules that decide what a run may be used for. docs/CAPACITY.md explains them.
+internal static class CapacityRules
+{
+    internal const double MaximumOtherProcessors = 2.5;
+    internal const double MaximumBusyPercent = 70;
+    internal const double FullComputerPercent = 85;
+    internal const double MinimumFreeMegabytes = 1024;
+    internal const double MinimumAnswered = 0.98;
+
+    internal static (CapacityVerdict Verdict, string[] Reasons) Judge(
+        bool held, string? why, double busyPercent, double? otherProcessors, double leastFreeMegabytes)
+    {
+        List<string> invalid = [];
+        if (otherProcessors is not { } others)
+        {
+            invalid.Add("What other programs used is unknown.");
+        }
+        else if (others > MaximumOtherProcessors)
+        {
+            invalid.Add(string.Create(CultureInfo.InvariantCulture, $"Other programs used {others:0.0} processors."));
+        }
+
+        if (leastFreeMegabytes < MinimumFreeMegabytes)
+        {
+            invalid.Add(string.Create(CultureInfo.InvariantCulture, $"Only {leastFreeMegabytes:0} MB of memory were free."));
+        }
+
+        if (!held)
+        {
+            // A disturbed run that fails says nothing about the servers.
+            return invalid.Count > 0
+                ? (CapacityVerdict.Invalid, [.. invalid, why ?? "The load did not hold."])
+                : (CapacityVerdict.Failed, [why ?? "The load did not hold."]);
+        }
+
+        if (invalid.Count > 0)
+        {
+            return (CapacityVerdict.Invalid, [.. invalid]);
+        }
+
+        return busyPercent > MaximumBusyPercent
+            ? (CapacityVerdict.Holds, [string.Create(CultureInfo.InvariantCulture, $"The computer was {busyPercent:0} percent busy.")])
+            : (CapacityVerdict.Cost, []);
+    }
+}

@@ -32,6 +32,9 @@ projects. Libraries are listed beside the tools that consume them.
 | `Measure-SocialInstances.ps1` | Measures what [one and several SocialService processes](../docs/STACK_STRESS_TESTING.md#one-and-several-socialservice-processes) carry, each with processors of its own |
 | `LoadStack.ps1` | Shared helpers of the scripts that start a disposable stack or the client crowd: captured commands, free ports, container logs and the sword of the route |
 | `LoadMonitor.ps1` | Samples what other programs use of the processor and graphics card before and during a measurement, and the player's memory |
+| `Measure-Capacity.ps1` | Measures [every part of the servers](../docs/CAPACITY.md#measure) alone in several sizes |
+| `Get-Capacity.ps1` | Calculates [what a number of players needs](../docs/CAPACITY.md#calculate) from the saved measurements, and reads in, predicts and compares them |
+| `ProcessorSets.ps1` | Splits the processors between the services and what loads them, for `Test-Load.ps1 -SplitProcessors` |
 | `Wait-QuietHost.ps1` | Waits before each benchmark attempt until other programs leave [the computer quiet](../docs/BENCHMARK.md#a-quiet-computer). `Benchmark.ps1` starts it |
 | `LoadLifecycle.ps1` | The rules that decide when `Test-Load.ps1` stops a run early, records a crash and cleans up |
 | `LocalStackCommon.ps1` | Shared helpers for local servers, tests and measurements, including hidden processes, the `Ctrl+C` stop, readiness waits, port checks, progress lines and logged native commands |
@@ -97,6 +100,7 @@ command names its own Compose project, so none touches another project's contain
 | Tool | Does |
 | --- | --- |
 | `StackStressGenerator/` | Finite stress benchmark of a SimulationWorker, the full stack, or [one or two GameServices under several synthetic Shards](../docs/STACK_STRESS_TESTING.md#game-service-mode); `plan` prints a scenario's run plan, `world-variant` writes a scenario's load variant of its World into a run folder with the content compilers, and `judge` counts the service log lines of a finished run and judges it again. See [Stack Stress Testing](../docs/STACK_STRESS_TESTING.md) |
+| `capacity/` | The saved measurements, assumptions and predictions of `Get-Capacity.ps1` |
 | `load/` | The load scenarios, the network profiles, the quality boundaries, and the checked-in baselines that `Test-Load.ps1` and `Measure-Replication.ps1` use, and the `client-*.json` scenarios of `Measure-ClientCrowd.ps1` and `Test-ClientLoad.ps1` |
 | `NetworkImpairmentProxy/` | UDP proxy between clients and a worker that delays, jitters, drops, duplicates, and cuts off packets by a network profile of `load/network-profiles`; `self-test` proves its delay accuracy. See [Run On A Bad Network](../docs/LOCAL_DEVELOPMENT.md#run-on-a-bad-network) |
 | `ActiveSimulationBots/` | Long-running bot population that shares a local shard with Unity players. See [Active Simulation Bots](../docs/ACTIVE_SIMULATION_BOTS.md) |

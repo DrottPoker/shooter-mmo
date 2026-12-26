@@ -1200,6 +1200,8 @@ cannot save, before a crash makes it matter.
 
 ## Sizing
 
+For what 20,000 players and more need, use [Server Capacity](CAPACITY.md#calculate).
+
 [Stack Stress Testing](STACK_STRESS_TESTING.md#measured-tiers) owns the measurements, taken on one
 machine with 16 logical processors where the generator, the worker, the services, PostgreSQL, and
 Redis shared the cores. Read the numbers from there; these are the ones that size a deployment:

@@ -3454,6 +3454,31 @@ Give the character the Equipment Test Pack.
    result: the second client sees the first character hold and swing the
    pickaxe while it mines, and put it away when it stops.
 
+## Server Capacity
+
+No Unity Editor steps are needed, and nothing is measured or started by:
+
+```powershell
+./tools/Get-Capacity.ps1 -Players 20000,100000,1000000
+./tools/Get-Capacity.ps1 -Compare
+./tools/Measure-Capacity.ps1 -Plan
+```
+
+The first prints, for each number of players, the Shards, the Shard Groups, the
+computers, what runs out first and one line for every kind of server, without a
+line about a missing run. It ends with the path of a page: open it and check that
+it shows the same numbers. The second prints each prediction beside what was
+measured, and the third a table of the steps.
+
+To try the measurement itself, run its smallest step in about three minutes:
+
+```powershell
+./tools/Measure-Capacity.ps1 -Steps group-500 -Folder artifacts/capacity/try
+```
+
+It ends with exit code 0 and `group-500/run.json` in that folder, and leaves no
+`shooter-mmo-stack-stress` container behind.
+
 ## SocialService Benchmark
 
 With Docker running and the [test settings](../tests/README.md#databases-and-redis)

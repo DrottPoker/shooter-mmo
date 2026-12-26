@@ -1,0 +1,18 @@
+{
+  "description": "One Shard Group of 2 Shards with 1,000 players each for the capacity calculation, without a worker or UDP bots. Item rates as playing-1000 measured, and one item state read for each of 1.5 joins per hour.",
+  "mode": "game-service",
+  "workload": "shards",
+  "worldId": "development-world-1",
+  "shards": 2,
+  "playersPerShard": 1000,
+  "rampSeconds": 20,
+  "perPlayer": {
+    "itemOperationsPerMinute": 3.45,
+    "mobLootGrantsPerMinute": 0.67,
+    "itemStateReadsPerMinute": 0.032
+  },
+  "generator": {
+    "duration-seconds": 120,
+    "seed": 1337
+  }
+}

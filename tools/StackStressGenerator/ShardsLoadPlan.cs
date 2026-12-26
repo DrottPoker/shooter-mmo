@@ -56,6 +56,9 @@ public static class ShardsLoadPlan
         gameServiceEnvironment["ASPNETCORE_URLS"] = StressLoadPlan.FullStackGameServiceUrl;
         gameServiceEnvironment["StackStressFixtures__Enabled"] = "true";
         gameServiceEnvironment[StressGeneratorOptions.FixtureSecretEnvironmentVariable] = StressLoadPlan.FixtureSecret;
+        StressLoadPlan.Merge(gameServiceEnvironment, scenario.GameServiceSettings, "historySeconds", scenario.Name);
+        var directoryServiceEnvironment = StressDirectoryServicePlan.CreateEnvironment(request.GameServices, shards.HasSecondGroup);
+        StressLoadPlan.Merge(directoryServiceEnvironment, scenario.DirectoryServiceSettings, "historySeconds", scenario.Name);
         StressSecondGroupPlan? secondGroup = null;
         if (shards.HasSecondGroup)
         {
@@ -178,7 +181,7 @@ public static class ShardsLoadPlan
         {
             NeedsWorker = false,
             DirectoryServiceUrl = StressLoadPlan.FullStackDirectoryServiceUrl,
-            DirectoryServiceEnvironment = StressDirectoryServicePlan.CreateEnvironment(request.GameServices, shards.HasSecondGroup),
+            DirectoryServiceEnvironment = directoryServiceEnvironment,
             GameServices = StressGameServicePlan.Processes(request.GameServices),
             GameServiceStop = stop,
             SecondGroup = secondGroup,

@@ -202,8 +202,8 @@ $rules = @(
         Checks = @("local-database"); Reason = "the local stack, and what it does to .env and to the local databases" },
     @{ Pattern = '^tools/(LoadLifecycle|ci/Test-LoadLifecycle)\.ps1$'
         Checks = @("load-lifecycle"); Reason = "the rules that stop and clean up a load run, and their check" },
-    @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|LoadStack|Test-ClientLoad|Test-Load|Wait-QuietHost)\.ps1$)'
-        Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions and load entry points" },
+    @{ Pattern = '^tools/(benchmarks/|capacity/|(Benchmark|Get-Capacity|Measure-Capacity|ProcessorSets|IntegratedStack|LoadStack|Test-ClientLoad|Test-Load|Wait-QuietHost)\.ps1$)'
+        Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions, saved capacity measurements and load entry points" },
     @{ Pattern = '^tools/load/'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "load scenarios, the quality boundary, and baselines, which a tools test loads" },
     @{ Pattern = '^tools/(UnityCommon|ci/Test-UnityCommon)\.ps1$'

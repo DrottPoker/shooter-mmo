@@ -875,7 +875,7 @@ public sealed record StressLoadPlan(
         }
     }
 
-    private static void Merge(
+    internal static void Merge(
         Dictionary<string, string> environment,
         IReadOnlyDictionary<string, string> settings,
         string section,

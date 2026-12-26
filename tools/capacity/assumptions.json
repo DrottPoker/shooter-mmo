@@ -1,0 +1,15 @@
+{
+  "visitMinutes": 60,
+  "joinsPerVisit": 1.5,
+  "averageShareOfPeak": 0.5,
+  "rushStartShare": 0.5,
+  "rushMinutes": 30,
+  "slowerServerFactor": 1.5,
+  "highestUtilization": 0.6,
+  "historyDays": 14,
+  "computerProcessors": 16,
+  "computerMemoryGigabytes": 64,
+  "computerGigabits": 10,
+  "databaseMemoryGigabytes": 32,
+  "processorsPerServiceProcess": 4
+}
