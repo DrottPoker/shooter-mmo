@@ -235,7 +235,7 @@ internal sealed partial class SocialStore
         await JoinedAsync(() => Task.CompletedTask, ct);
         await using var connection = await live.OpenConnectionAsync(ct);
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition($"""
-            delete from notes where id = any(@handled);
+            delete from notes where instance = @Instance and id = any(@handled);
             select id, beat, dead, lost from instances;
             select id, kind, accounts, about from notes
             where instance = @Instance and kind <> {(short)NoteKind.Check} order by id limit @limit;
@@ -294,7 +294,7 @@ internal sealed partial class SocialStore
     {
         await using var connection = await live.OpenConnectionAsync(ct);
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition($"""
-            delete from notes where id = any(@handled);
+            delete from notes where instance = @Instance and id = any(@handled);
             select id, kind, accounts, revisions from notes
             where instance = @Instance and kind = {(short)NoteKind.Check} order by id;
             """, new { handled, Instance }, cancellationToken: ct));

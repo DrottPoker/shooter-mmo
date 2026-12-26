@@ -733,7 +733,9 @@ Full-stack capacity testing remains planned.
 The `mailboxes` view selects each owner's side of the conversation. One
 transaction locks both accounts, looks for the same send id, checks the
 connection and the policy, spends the send quota, advances the thread, and
-inserts the message with the note to the recipient's instance.
+inserts the message with the note to the recipient's instance. Only a send that is
+refused is looked up once more by itself, because an earlier copy may have been
+stored before a block or a logout.
 A failed insert rolls back all those writes. The database orders concurrent
 sends by a sequence. Only opaque ids leave the service. History and unread
 queries filter on the retention deadline even before the cleanup pass runs.
@@ -744,6 +746,35 @@ and never owned here. The database is on the same PostgreSQL server with a user
 of its own, and it has its own migrations, retention and backup. A bounded
 connection pool limits its share of database connections. A failure of the
 shared PostgreSQL server affects both services.
+
+#### Locks And Statements
+
+Before the database, each process lets one command at a time work with an account.
+A message takes the locks of both accounts, always in the same order, and holds them
+while it waits for a database connection. So every account has a lock of its own.
+When 256 locks were shared by all, players with nothing in common waited for each other,
+and in a rush a wait of milliseconds [grew to seconds](CAPACITY.md#what-was-tried).
+
+`SocialStore.Connect` decides how the statements run, for every connection that
+serves players:
+
+- **Prepared, with one plan for all values.** Planning each time took more of the
+  database than the statements themselves.
+- **Row by row through an index.** PostgreSQL keeps a plan while the tables grow. One that was
+  made in the first minutes of a new database read every message for each inbox later on, until
+  the statistics were renewed. Reading a whole table, or all of an index to join it, is
+  therefore the last resort.
+- **A player's statement must not use the index of send times.** Nearly every message is younger
+  than 30 days, so that index answers with all of them. The statements add the 30 days to
+  the send time, which that index cannot answer. Only the cleanup compares the time itself.
+  The limit of strangers per hour hides its time in a subquery, so that PostgreSQL never
+  takes the last hour for an empty one.
+- **Nothing is reset** when a connection goes back to the pool, so a statement must not
+  leave a setting or a session lock behind. The start uses a connection of its own.
+
+A new statement must follow these rules. A test makes the plans while the tables are nearly
+empty, fills them and counts the rows that sending, reading and confirming messages, loading
+contacts and looking up friends then read.
 
 ## SimulationWorker
 

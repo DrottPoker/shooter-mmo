@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Mmorpg.Tools.StackStressGenerator;
 
@@ -54,7 +56,7 @@ internal static partial class CapacityCollector
             ?? throw new InvalidDataException($"Every run of {folder} broke: {string.Join(" ", runs[0].Reasons)}");
         runs = [.. runs.Select(run => run.Computer.Length > 0 ? run : run with { Computer = computer })];
         var servers = runs.Select(run => run.Commit).Distinct().ToDictionary(commit => commit, commit => Servers(root, commit));
-        return [.. runs.Select(run => run with { Servers = servers[run.Commit] })];
+        return [.. runs.Select(run => run with { Servers = servers[run.Commit](run.Part) })];
     }
 
     // The runs of one step's folder.
@@ -77,18 +79,19 @@ internal static partial class CapacityCollector
     }
 
     // The earlier runs that the new ones neither repeat nor contradict: a run of other server code or of
-    // another computer cannot stand beside them.
-    internal static CapacityRun[] Merge(IReadOnlyList<CapacityRun> earlier, IReadOnlyList<CapacityRun> later)
+    // another computer cannot stand beside them. The servers of every part are those that the new runs had.
+    internal static CapacityRun[] Merge(IReadOnlyList<CapacityRun> earlier, IReadOnlyList<CapacityRun> later, Func<string, string> servers)
     {
-        var kinds = later.Select(run => (run.Servers, run.Computer)).Distinct().ToArray();
-        if (kinds.Length > 1)
+        var computer = later[0].Computer;
+        bool Fits(CapacityRun run) => run.Computer == computer && run.Servers == servers(run.Part);
+        if (!later.All(Fits))
         {
             throw new InvalidDataException("The folder holds runs of different server code or computers.");
         }
 
         return
         [
-            .. earlier.Where(old => kinds.Contains((old.Servers, old.Computer)) && later.All(run => Step(run) != Step(old)))
+            .. earlier.Where(old => Fits(old) && later.All(run => Step(run) != Step(old)))
                 .Concat(later)
                 .OrderBy(run => run.Part, StringComparer.Ordinal)
                 .ThenBy(run => run.Players)
@@ -99,16 +102,23 @@ internal static partial class CapacityCollector
     // A step that broke has one run without the name of a phase, and a good repeat has several.
     private static string Step(CapacityRun run) => run.Id.Split('/')[0];
 
-    private static string Servers(string root, string commit)
+    // What identifies the servers of a part at a commit. SocialService runs only in its own parts and no other
+    // server uses its code, so a change there leaves the runs of the others as they are.
+    internal static Func<string, string> Servers(string root, string commit)
     {
-        var start = new ProcessStartInfo("git", ["-C", root, "rev-parse", $"{commit}:src/Server", $"{commit}:src/Shared", $"{commit}:content"])
+        string[] Git(params string[] arguments)
         {
-            RedirectStandardOutput = true
-        };
-        using var git = Process.Start(start)!;
-        var trees = git.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        git.WaitForExit();
-        return git.ExitCode == 0 ? string.Join('-', trees.Select(tree => tree[..10])) : throw new InvalidDataException($"Unknown commit {commit}.");
+            var start = new ProcessStartInfo("git", ["-C", root, .. arguments]) { RedirectStandardOutput = true };
+            using var git = Process.Start(start)!;
+            var lines = git.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            git.WaitForExit();
+            return git.ExitCode == 0 ? lines : throw new InvalidDataException($"Unknown commit {commit}.");
+        }
+
+        var trees = Git("rev-parse", $"{commit}:src/Server", $"{commit}:src/Shared", $"{commit}:content").Select(tree => tree[..10]).ToArray();
+        var others = Git("ls-tree", $"{commit}:src/Server").Where(entry => !entry.EndsWith("\tSocialService", StringComparison.Ordinal));
+        var without = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', others))))[..10];
+        return part => string.Join('-', [CapacityPart.RunsSocialService(part) ? trees[0] : without, .. trees[1..]]);
     }
 
     private static CapacityRun Load(string root, string place, CapacitySource source)

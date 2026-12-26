@@ -43,7 +43,7 @@ internal sealed record CapacityRun(
     // The players who were online, when the traffic was that of another number.
     public int Online { get; init; }
 
-    // The content of the server code and the game content that ran, so runs of different servers never mix.
+    // The server code of the part and the game content that ran, so runs of different servers never mix.
     public string Servers { get; init; } = string.Empty;
 
     // The Shard Groups that DirectoryService served.

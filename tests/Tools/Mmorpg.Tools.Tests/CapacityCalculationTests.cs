@@ -308,12 +308,25 @@ public sealed class CapacityCalculationTests
         var repeated = Group(1_000, 2) with { Servers = "a" };
         var larger = Group(2_000, 2) with { Servers = "a" };
 
-        Assert.Equal([repeated, larger], CapacityCollector.Merge([old, larger], [repeated]));
+        Assert.Equal([repeated, larger], CapacityCollector.Merge([old, larger], [repeated], _ => "a"));
         var broken = Group(5_000, 0) with { Servers = "a", Id = "directory" };
         var good = Group(5_000, 3) with { Servers = "a", Id = "directory/visits x1" };
-        Assert.Equal([good], CapacityCollector.Merge([broken], [good]));
-        Assert.Equal([larger with { Servers = "b" }], CapacityCollector.Merge([old], [larger with { Servers = "b" }]));
-        Assert.Throws<InvalidDataException>(() => CapacityCollector.Merge([], [old, larger with { Computer = "other" }]));
+        Assert.Equal([good], CapacityCollector.Merge([broken], [good], _ => "a"));
+        Assert.Equal([larger with { Servers = "b" }], CapacityCollector.Merge([old], [larger with { Servers = "b" }], _ => "b"));
+        Assert.Throws<InvalidDataException>(() => CapacityCollector.Merge([], [old, larger with { Computer = "other" }], _ => "a"));
+        Assert.Throws<InvalidDataException>(() => CapacityCollector.Merge([], [old, larger with { Servers = "b" }], _ => "a"));
+    }
+
+    [Fact]
+    public void AChangeInSocialServiceReplacesOnlyTheRunsWithIt()
+    {
+        static string New(string part) => CapacityPart.RunsSocialService(part) ? "new" : "same";
+        var group = Group(1_000, 1) with { Servers = "same" };
+        var social = Group(1_000, 1) with { Part = CapacityPart.Social, Id = "social-1000/normal", Servers = "old" };
+        var proxy = social with { Part = CapacityPart.ProxySocial, Id = "proxy-social-1000/normal" };
+        var measured = social with { Players = 2_000, Id = "social-2000/normal", Servers = "new" };
+
+        Assert.Equal([group, measured], CapacityCollector.Merge([group, social, proxy], [measured], New));
     }
 
     [Fact]

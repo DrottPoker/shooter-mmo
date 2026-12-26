@@ -49,34 +49,37 @@ slower processor and a server that is not full, and a copy of every database.
 | Game databases, uses / plan | 4.8 / 24, measured and multiplied | 24 / 119, measured and multiplied | 238 / 1,190, measured and multiplied |
 | DirectoryService, uses / plan | 2.3 / 8, calculated | 10 / 25, measured and multiplied | 101 / 360, extrapolated |
 | Directory database, uses / plan | 0.7 / 5, calculated | 1.5 / 8, measured and multiplied | 24 / 170, extrapolated |
-| SocialService, uses / plan | 0.7 / 2.5, calculated | 2.8 / 10, extrapolated | 47 / 169, extrapolated |
-| Social database, uses / plan | 1.1 / 8, calculated | 11 to 16 / 113, extrapolated. The real run used 9.4 | Out of reach of one database |
-| Proxy, uses / plan | 0.5 / 1.6, extrapolated | 1.8 / 7, extrapolated | 18 / 65, extrapolated |
+| SocialService, uses / plan | 0.6 / 2, calculated | 2.5 / 9, extrapolated | 46 / 165, extrapolated |
+| Social database, uses / plan | 0.7 / 5, calculated | 4.6 to 5.0 / 36, extrapolated | Out of reach of one database |
+| Proxy, uses / plan | 0.5 / 1.7, extrapolated | 1.9 / 7, extrapolated | 19 / 67, extrapolated |
 | Game traffic to the players | 5.2 Gbit/s | 26 Gbit/s | 261 Gbit/s |
 | History of 14 days | 2.3 TB | 11.7 TB | 117 TB |
 | Computers with 16 processors and 64 GB | 18 | 41, and a larger one with a copy for the social database | 359, and databases that must be split first |
-| Runs out first | Players in one Shard | The social database | The social database |
+| Runs out first | Players in one Shard | Players in one Shard | The social database |
 
-One run found each of these limits, except the 100,000 players in SocialService, which
-were tried three times and failed each time:
+One run found each of these limits:
 
 | Part | Held | Did not hold |
 | --- | --- | --- |
 | One Shard | 1,250 players | 1,500: the slowest ticks took too long, with the worker's loop 59 percent busy |
 | One group | 20,000 players, p99 14 ms | Not found |
 | DirectoryService, two processes | The whole traffic of 100,000 players, p99 222 ms, and the visits of 800,000 | The visits of 1,000,000, with this computer full |
-| SocialService, two processes | 80,000 players, p99 397 ms | 100,000: all of them connected, but the p99 of a message was 8.9, 8.2 and 28 seconds, and 8, 6 and 5,758 of about 160,000 calls failed. The two last runs were profiled, and the last one also logged the plans of slow statements, which costs the database extra |
+| SocialService, two processes | 80,000 players, p99 359 ms. 60,000 who do twice as much, p99 573 ms | Not found |
 
 What that means:
 
 - **20,000 players** fit in every part. Only the Shard lacks the whole margin: 1,250
   players here are about 830 on a processor that is 1.5 times slower.
-- **100,000 players** are carried by everything except SocialService. The saved
-  run answered all but 8 calls, with 9.4 processors in its database, but too slowly.
-  With the margins that is a database server of at least 24 processors and not 16, and
-  nobody has seen it hold.
-  The calculated value is higher than the run, because its cost rose
-  steeply between 60,000 and 80,000 players.
+- **100,000 players**: no part is known to be too small. SocialService has not been measured with
+  100,000 connections since its messages became cheaper. The clients need more
+  memory than this computer had free, and two tries stopped before everyone was connected.
+  What such a number of players does was measured with fewer connections: 50,000 did
+  as much as 100,000 with 3.8 processors in the database, and 60,000 as much as 120,000 with 5.9.
+  All calls were answered. Before the change all 100,000 connected, but it was too slow.
+- **The social database costs more for each player when they do more.** From the
+  work of 100,000 to that of 120,000 players its processors rose by 56 percent, in one run of
+  each. With the margins, 100,000 players need a database server of about 18 processors and a
+  copy of it.
 - **1,000,000 players** need the social database, the directory's database and Redis
   split over several servers. That is another design. The numbers for them are far
   beyond every run and only say that it cannot be done with one of each.
@@ -86,7 +89,8 @@ What that means:
 ## Checked Against Real Runs
 
 The predictions came from smaller runs only and were saved before the larger ones
-began. `-Compare` shows every value.
+began. `-Compare` shows every value for the code that the saved runs measured, so not the two
+of SocialService.
 
 | Prediction | Predicted | Measured | Miss |
 | --- | ---: | ---: | ---: |
@@ -96,8 +100,8 @@ began. `-Compare` shows every value.
 | Group with 10,000 players, database | 1.69 | 1.88 to 1.89 | +11 to +12 % |
 | Group with 20,000 players, GameService | 1.55 | 1.46 | -6 % |
 | Group with 20,000 players, database | 3.32 | 4.74 | **+43 %** |
-| SocialService with 100,000 players, both processes | 2.57 | 2.01 | -22 %, it did not hold |
-| SocialService with 100,000 players, database | 6.6 to 7.4 | 9.4 | +27 %, it did not hold |
+| SocialService with 100,000 players, both processes, before its messages became cheaper | 2.57 | 2.01 | -22 %, it did not hold |
+| SocialService with 100,000 players, database, before its messages became cheaper | 6.6 to 7.4 | 9.4 | +27 %, it did not hold |
 
 So the calculation is good for the services and too low for the parts whose cost rises
 faster than the players. That is why the answer multiplies Shards and groups of a size that was
@@ -110,16 +114,35 @@ longer, 36 percent together. The likely reason is that the clients, the services
 the database share one computer, and then a database server of its own needs less. That
 is not proven.
 
-SocialService's statement that sends a message took 0.22 ms with 30,000 players and 0.5
-to 1.2 ms with 100,000. In one of the two profiled runs it read about as much as with
-30,000. In the other it read up to four times as much and grew dearer until PostgreSQL
-vacuumed its tables. Why that happened in one run and not in the other is not known.
-
 ## What Was Tried
 
 - **Receipts.** SocialService read the settings of every player for each receipt. With
   60,000 players the database used 10.8 processors, and 4.1 after it reads only the accounts
   of that message. This is fixed.
+- **Messages that waited for seconds.** With the traffic of 100,000 players the slowest messages
+  took 3 to 38 seconds, although the database answered in 3 to 6 ms. A message held two
+  of 256 locks that all accounts shared, also while it waited for a database connection, so players
+  who had nothing in common queued behind each other. Every account now has a lock of its own.
+- **Messages that cost too much.** PostgreSQL kept the plans that it made while the tables were
+  nearly empty, and then read every message for an inbox and 162,000 index entries for one
+  receipt. That is the likely reason why some runs grew dearer until the tables were analyzed. Where the
+  plans were good, making them again for each message cost twice as much as running them. The
+  [statements and how they are planned](SOCIAL_SYSTEM_DESIGN.md#locks-and-statements) are changed.
+
+  | SocialService, two processes | Before | After |
+  | --- | ---: | ---: |
+  | 30,000 players, processors of the database | 1.7 | 1.0 |
+  | 60,000 players, processors of the database | 4.1 | 2.2 |
+  | 80,000 players, processors of the database | 7.7 | 3.0 |
+  | 80,000 players, p99 of a message to a friend | 338 ms | 257 ms |
+  | 50,000 players who do twice as much, processors of the database | 9.5 to 12.9 | 3.8 |
+  | The same, p99 of a message to a friend | 3.5 and 30 s | 0.27 s |
+  | The same, failed calls of 160,000 | 29,253 in one of two runs | 0 |
+  | 60,000 players who do twice as much, processors of the database | Not measured | 5.9 |
+  | The same, p99 of a message to a friend | Not measured | 0.39 s |
+
+  The two doubled runs before the change were also profiled, which costs the database extra.
+
 - **More log and memory for the game's database.** `max_wal_size` 4 GB and
   `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
   as many processors, 4.9 beside 4.7.
@@ -136,16 +159,12 @@ vacuumed its tables. Why that happened in one run and not in the other is not kn
 
 In the order in which the measurements put it:
 
-1. **SocialService's database.** It is the only part that 100,000 players break. A
-   message costs several statements and most of the database's time is spent on them.
-   Find out first why the slowest messages wait for seconds, then make a message
-   cheaper, and measure 100,000 again.
-2. **The worker.** It uses more than half of all processors, and its traffic to the
+1. **The worker.** It uses more than half of all processors, and its traffic to the
    players is what is paid for by the month. Until it is cheaper, plan about 800 players in a Shard
    on slower processors.
-3. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
+2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
    operations. Keep fewer days or store less for each.
-4. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
+3. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
    SocialService processes, and DirectoryService processes that are started before a rush and
    not during it.
 
@@ -175,7 +194,7 @@ stops fewer players when it fails.
 
 | File | Content |
 | --- | --- |
-| `measurements.json` | One record for each part and size: what it used, what it may be used for, and why. Runs of other server code or of another computer never stand beside each other: collecting new ones removes them |
+| `measurements.json` | One record for each part and size: what it used, what it may be used for, and why. Runs of other server code or of another computer never stand beside each other: collecting new ones removes them. SocialService's own code counts only for the parts that run it, `social` and `proxy-social`, so after a change there only those are measured again |
 | `assumptions.json` | What nobody measured |
 | `predictions.json` | The predictions, with the runs that they came from |
 

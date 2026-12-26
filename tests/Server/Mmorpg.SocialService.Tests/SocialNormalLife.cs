@@ -9,7 +9,7 @@ namespace Mmorpg.SocialService.Tests;
 // change their presence and write. So nobody waits for a friend who is offline.
 internal sealed class SocialNormalLife(
     DirectoryStandIn directory, SocialAccount[] accounts, LoadPlayer[] crowd, IReadOnlyDictionary<string, int> indexes,
-    double strangerShare, double seconds, Func<int, Task<LoadPlayer>> connect) : IDisposable
+    double strangerShare, int multiple, double seconds, Func<int, Task<LoadPlayer>> connect) : IDisposable
 {
     // A visit of an hour with 1.5 times in the World, each of which it enters and leaves, a presence
     // change every two minutes and a private message every minute.
@@ -31,11 +31,11 @@ internal sealed class SocialNormalLife(
     private readonly ConcurrentQueue<int> online = Of(crowd.Length, Visitor);
     private readonly ConcurrentQueue<int> offline = new();
     private readonly int[] steady = [.. Enumerable.Range(0, crowd.Length).Where(i => i % Roles is not Visitor and not Traveler)];
-    private readonly IReadOnlyList<double> worlds = LoadClock.Schedule(crowd.Length * WorldsPerVisit / VisitSeconds, seconds);
-    private readonly IReadOnlyList<double> visits = LoadClock.Schedule(crowd.Length / VisitSeconds, seconds);
-    private readonly IReadOnlyList<double> presences = LoadClock.Schedule(crowd.Length / PresenceSeconds, seconds);
-    private readonly IReadOnlyList<double> letters = Share(crowd.Length / MailSeconds * (1 - strangerShare), seconds);
-    private readonly IReadOnlyList<double> strangerLetters = Share(crowd.Length / MailSeconds * strangerShare, seconds);
+    private readonly IReadOnlyList<double> worlds = LoadClock.Schedule(multiple * crowd.Length * WorldsPerVisit / VisitSeconds, seconds);
+    private readonly IReadOnlyList<double> visits = LoadClock.Schedule(multiple * crowd.Length / VisitSeconds, seconds);
+    private readonly IReadOnlyList<double> presences = LoadClock.Schedule(multiple * crowd.Length / PresenceSeconds, seconds);
+    private readonly IReadOnlyList<double> letters = Share(multiple * crowd.Length / MailSeconds * (1 - strangerShare), seconds);
+    private readonly IReadOnlyList<double> strangerLetters = Share(multiple * crowd.Length / MailSeconds * strangerShare, seconds);
 
     // Some players are out already when the phase begins, those who travel are not away, and whoever
     // gets a message from a stranger allows it.
@@ -53,6 +53,9 @@ internal sealed class SocialNormalLife(
         await Parallel.ForEachAsync(Ahead(visits), together, async (_, token) => await LogOutAsync(token));
         await Parallel.ForEachAsync(Enumerable.Range(0, Math.Min(strangerLetters.Count, steady.Length)), together,
             async (index, token) => await StrangerOf(index).OpenToEveryoneAsync(token));
+
+        // They stay out as long as the others: SocialService follows a player's place once in two seconds.
+        await Task.Delay(TimeSpan.FromSeconds(OutSeconds), ct);
     }
 
     // Returns when the time is up. FinishAsync waits for the rest.

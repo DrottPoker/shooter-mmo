@@ -53,6 +53,7 @@ public sealed class SocialInstancesLoadTests(ITestOutputHelper output)
         var seconds = Number("SECONDS", 15);
         var processors = Number("PROCESSORS", 2);
         var busy = Number("CONCURRENCY", 1_000);
+        var multiple = Number("MULTIPLE", 1);
         var strangerShare = double.Parse(Setting("STRANGER_SHARE") ?? "0.2", CultureInfo.InvariantCulture);
         var chosen = (Setting("PHASES") ?? "presence,mail,normal presence,normal mail,normal").Split(',');
         var sets = ProcessorSets.ForThisComputer(instances, processors, Setting("MIXED_PROCESSORS") == "1");
@@ -83,7 +84,7 @@ public sealed class SocialInstancesLoadTests(ITestOutputHelper output)
             var empty = services.Sum(service => service.Usage().Bytes);
 
             // What is still under way when the time is up is waited for after the last reading.
-            async Task PhaseAsync(string name, string? measured, Func<LoadRecorder, Task> work, Func<Task>? finish = null)
+            async Task PhaseAsync(string name, string? measured, Func<LoadRecorder, Task> work, Func<Task>? finish = null, int times = 1)
             {
                 var recorder = new LoadRecorder();
                 var before = services.Select(service => service.Usage()).ToArray();
@@ -107,6 +108,7 @@ public sealed class SocialInstancesLoadTests(ITestOutputHelper output)
                 int? samples = measured is null ? null : calls[measured].Answered;
                 var phase = new SocialPhase(name)
                 {
+                    Multiple = times,
                     Why = LoadRule.WhyNot(recorder, isOpen: measured is null),
                     StartedAt = startedAt,
                     EndedAt = endedAt,
@@ -223,9 +225,9 @@ public sealed class SocialInstancesLoadTests(ITestOutputHelper output)
 
             if (chosen.Contains("normal"))
             {
-                using var life = new SocialNormalLife(directory, accounts, crowd, indexes, strangerShare, seconds, i => ConnectAsync(i, crowd[i].Written, ct));
+                using var life = new SocialNormalLife(directory, accounts, crowd, indexes, strangerShare, multiple, seconds, i => ConnectAsync(i, crowd[i].Written, ct));
                 await life.PrepareAsync(ct);
-                await PhaseAsync("normal", null, recorder => life.RunAsync(recorder, ct), life.FinishAsync);
+                await PhaseAsync("normal", null, recorder => life.RunAsync(recorder, ct), life.FinishAsync, multiple);
             }
 
             // tools/Measure-Capacity.ps1 needs a sample of every process after the last phase.

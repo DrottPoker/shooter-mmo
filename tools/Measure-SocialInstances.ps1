@@ -8,6 +8,8 @@ param(
     [ValidateRange(1, 20000)][int]$Concurrency = 1000,
     # The part of the private messages in the phase normal that goes to players who are no friends.
     [ValidateRange(0, 1)][double]$StrangerShare = 0.2,
+    # How many times what so many players do in the phase normal. It finds a limit with less memory.
+    [ValidateRange(1, 10)][int]$Multiple = 1,
     # What to measure after everyone has connected.
     [ValidateSet("presence", "mail", "normal presence", "normal mail", "normal")]
     [string[]]$Phases = @("presence", "mail", "normal presence", "normal mail", "normal"),
@@ -39,6 +41,7 @@ $settings = [ordered]@{
     PROCESSORS = $Processors
     CONCURRENCY = $Concurrency
     STRANGER_SHARE = $StrangerShare.ToString([Globalization.CultureInfo]::InvariantCulture)
+    MULTIPLE = $Multiple
     PHASES = $Phases -join ","
     PROXY = [int]$Proxy.IsPresent
     MIXED_PROCESSORS = [int]$MixedProcessors.IsPresent

@@ -1,4 +1,5 @@
 using Dapper;
+using Mmorpg.GameService.Platform.Configuration;
 using Mmorpg.Server.Common.Social;
 using Npgsql;
 
@@ -11,6 +12,25 @@ internal sealed record Profile(string Visibility, bool Pending, Contact[] Contac
 internal sealed partial class SocialStore(NpgsqlDataSource db, NpgsqlDataSource? live = null)
 {
     private readonly NpgsqlDataSource live = live ?? db;
+
+    // How the statements of this store reach the database. Every one is prepared, and planned once for all
+    // values: planning them anew took more of the database than running them. A plan stays while the tables
+    // grow, so one that was made for a few rows must look up row by row too and never read a table or a
+    // whole index to join it. What has no matching index is still read whole, and must not be compiled for
+    // the cost that this pretends. No statement leaves a setting or a lock behind in its session, so a
+    // connection goes back to the pool as it is.
+    public static string Connect(string connectionString, int? connections = null)
+    {
+        var settings = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements,
+            NoResetOnClose = true
+        };
+        settings.Options = $"{settings.Options} -c plan_cache_mode=force_generic_plan -c enable_seqscan=off"
+            + " -c enable_hashjoin=off -c enable_mergejoin=off -c jit=off";
+        settings.MaxPoolSize = connections ?? settings.MaxPoolSize;
+        return settings.ConnectionString;
+    }
 
     // A filter that DirectoryService confirmed and no longer has, because its database went back in time,
     // is pending again. A confirmation that is under way at this moment only sends it once more.

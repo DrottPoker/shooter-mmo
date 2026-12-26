@@ -16,7 +16,7 @@ internal static class CapacityProgram
                 return await CapacityWatch.Run(folder, Number(owner), token);
             case ["collect", var folder]:
                 var runs = CapacityCollector.Collect(root, folder);
-                Files.Write(measurements, CapacityCollector.Merge(ReadList<CapacityRun>(measurements), runs));
+                Files.Write(measurements, CapacityCollector.Merge(ReadList<CapacityRun>(measurements), runs, CapacityCollector.Servers(root, runs[0].Commit)));
                 Print(runs);
                 return 0;
             case ["check", var folder]:

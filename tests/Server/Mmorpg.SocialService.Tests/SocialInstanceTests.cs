@@ -163,6 +163,37 @@ public sealed class SocialInstanceTests
         await game.SettleAsync();
         await a.ReadAsync();
         Assert.False(a.ReceiptsChanged);
+
+        // A send whose confirmation got lost is confirmed also when a new one is no longer allowed.
+        await b.DoAsync(new("block", Id: friendship));
+        await game.SettleAsync();
+        await a.DoAsync(send);
+        await a.DoAsync(send with { Value = "Other" });
+        await a.DoAsync(send with { SendId = Guid.NewGuid() });
+        await a.ReadAsync();
+        Assert.Equal([a.Sent[0], Guid.Empty, Guid.Empty], a.Sent[^3..]);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task ASecondCopyOfASendDoesNotWakeTheRecipientOnTheSameInstance()
+    {
+        await using var game = await Game.StartAsync(1);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee"));
+        var friendship = await game.BefriendAsync(ash, bee);
+        var a = await game.ConnectAsync(ash, 0);
+        var b = await game.ConnectAsync(bee, 0);
+        await game.SettleAsync();
+        var send = new Intent("send", "Hello", friendship, SendId: Guid.NewGuid(), AsName: "Ash");
+        await a.DoAsync(send);
+        await b.ReadAsync();
+        Assert.True(b.InboxChanged);
+
+        b.InboxChanged = false;
+        await a.DoAsync(send);
+        await a.ReadAsync();
+        await b.ReadAsync();
+        Assert.Single(a.Sent.Distinct());
+        Assert.False(b.InboxChanged);
     }
 
     [PostgresIntegrationFact]

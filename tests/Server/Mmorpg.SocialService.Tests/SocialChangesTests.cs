@@ -256,7 +256,7 @@ public sealed class SocialChangesTests
         using var http = new HttpClient(directoryService) { BaseAddress = new Uri("http://directory-service.test/") };
         // Nobody confirms a change without the database, which knows whose connection it concerns.
         await using var lease = await PostgresTestDatabase.LeaseAsync(PrivateMessageTests.Template);
-        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString));
         var store = new SocialStore(db);
         var directory = new DirectoryGateway(http);
         using var maintenance = new SocialMaintenance(

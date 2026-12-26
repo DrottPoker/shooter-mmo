@@ -238,7 +238,7 @@ internal sealed partial class SocialHub
             return;
         }
 
-        await LockedAsync(offer.Source, peer.Id, async () =>
+        await locks.RunAsync(offer.Source, peer.Id, async () =>
         {
             Party? source;
             Party recipient;
@@ -299,7 +299,7 @@ internal sealed partial class SocialHub
             return;
         }
 
-        await LockedAsync(peer.Id, recipient.Account, async () =>
+        await locks.RunAsync(peer.Id, recipient.Account, async () =>
         {
             Party source;
             lock (sync)
