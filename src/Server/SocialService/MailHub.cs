@@ -40,12 +40,12 @@ internal sealed partial class SocialHub
             case "audience" when intent.Value is "everyone" or "friends":
                 await LockedAsync(peer.Id, peer.Id, async () =>
                 {
-                    await store.SetAudienceAsync(peer.Id, intent.Value == "everyone", ct);
-                    await ReloadLockedAsync(peer.Id);
+                    await store.SetAudienceAsync(peer.Id, intent.Value == "everyone", ct, peer.Connection);
+                    await ReloadAsync(peer.Id);
                 }, ct);
                 return;
             case "mute" when intent.Value is "on" or "off":
-                if (await store.MuteAsync(peer.Id, id, intent.Value == "on", ct))
+                if (await store.MuteAsync(peer.Id, id, intent.Value == "on", ct, peer.Connection))
                 {
                     lock (sync)
                     {
@@ -56,12 +56,12 @@ internal sealed partial class SocialHub
                 return;
             case "read" or "delivered" when intent.Ids is { Length: > 0 and <= SocialStore.Page } ids:
                 var read = intent.Action == "read";
-                var senders = await store.AcknowledgeMessagesAsync(peer.Id, ids, read, ct);
+                var senders = await store.AcknowledgeMessagesAsync(peer.Id, ids, read, ct, peer.Connection);
                 lock (sync)
                 {
                     foreach (var sender in senders)
                     {
-                        peers.GetValueOrDefault(sender)?.Invalidate(receiptsOnly: true);
+                        registry.Peers.GetValueOrDefault(sender)?.Invalidate(receiptsOnly: true);
                     }
 
                     if (read || ids.Length == SocialStore.Page)
@@ -117,7 +117,6 @@ internal sealed partial class SocialHub
         (Confirmation? Result, string? Error) outcome = (null, "unavailable");
         await LockedAsync(peer.Id, route.Other, async () =>
         {
-            SocialPeer? recipient;
             SocialAccount sender;
             Contact? friend;
             lock (sync)
@@ -128,7 +127,6 @@ internal sealed partial class SocialHub
                 }
 
                 sender = peer.Account;
-                recipient = peers.GetValueOrDefault(route.Other);
                 friend = peer.Friends.FirstOrDefault(edge => edge.Other == route.Other);
             }
 
@@ -142,7 +140,7 @@ internal sealed partial class SocialHub
             Destination destination;
             if (stranger)
             {
-                if (recipient is null || recipient.Closed || recipient.Invisible || !recipient.Profile.Everyone)
+                if (await store.FindOpenAsync(route.Other, ct) is not { } recipient)
                 {
                     return;
                 }
@@ -150,7 +148,7 @@ internal sealed partial class SocialHub
                 SocialAccount[] sessions;
                 try
                 {
-                    sessions = await directory.ValidateAsync([sender.SessionId, recipient.Account.SessionId], ct);
+                    sessions = await directory.ValidateAsync([sender.SessionId, recipient.Session], ct);
                 }
                 catch (Exception failure) when (!ct.IsCancellationRequested &&
                     failure is HttpRequestException or OperationCanceledException)
@@ -159,7 +157,7 @@ internal sealed partial class SocialHub
                 }
 
                 var source = sessions.FirstOrDefault(a => a.SessionId == sender.SessionId && a.AccountId == peer.Id);
-                var target = sessions.FirstOrDefault(a => a.SessionId == recipient.Account.SessionId && a.AccountId == route.Other);
+                var target = sessions.FirstOrDefault(a => a.SessionId == recipient.Session && a.AccountId == route.Other);
                 if (source is null || target is null || target.Character != route.Name
                     || Actor(source, intent.AsName) is not { } actor || Actor(target, route.Name) is not { } targetId
                     || (route.Target.HasValue && (actor != route.Actor || targetId != route.Target)))
@@ -168,7 +166,7 @@ internal sealed partial class SocialHub
                 }
 
                 sender = source;
-                destination = new Destination(route.Other, route.Name, actor, targetId);
+                destination = new Destination(route.Other, route.Name, actor, targetId, recipient.Connection);
             }
             else
             {
@@ -177,8 +175,7 @@ internal sealed partial class SocialHub
 
             lock (sync)
             {
-                if (peer.Closed || !Current(peer) || Actor(sender, intent.AsName) is null
-                    || (stranger && (recipient!.Closed || !Current(recipient))))
+                if (peer.Closed || !Current(peer) || Actor(sender, intent.AsName) is null)
                 {
                     return;
                 }
@@ -190,12 +187,12 @@ internal sealed partial class SocialHub
                 }
             }
 
-            outcome = await store.PostAsync(peer.Id, intent.AsName, destination, intent.SendId, address, body, ct);
+            outcome = await store.PostAsync(peer.Id, intent.AsName, destination, intent.SendId, address, body, ct, peer.Connection);
             if (outcome.Result is not null)
             {
                 lock (sync)
                 {
-                    recipient?.Invalidate();
+                    registry.Peers.GetValueOrDefault(route.Other)?.Invalidate();
                     peer.Invalidate();
                 }
             }

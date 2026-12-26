@@ -54,7 +54,7 @@ public sealed class SocialChangesTests
         Assert.True(ended.Closed);
         Assert.False(social.Peers[1].Closed);
 
-        await hub.DetachAsync(ended);
+        hub.Detach(ended);
         hub.Learn(new([change], []), [], now + FirstCheck);
         Assert.Equal([change], hub.Confirmations());
     }
@@ -243,7 +243,7 @@ public sealed class SocialChangesTests
 
     // The loop that exchanges: an answer that was full is followed at once by the next exchange, which
     // confirms it, and one that got lost by another with the same confirmations two seconds later.
-    [Fact]
+    [PostgresIntegrationFact]
     public async Task TheExchangeGoesOnAtOnceWhileMoreChangesWaitAndRepeatsWhatGotLost()
     {
         var changes = Changes(SocialChanges.MaximumChanges);
@@ -254,8 +254,9 @@ public sealed class SocialChangesTests
             _ => new SocialChanges([], [])
         });
         using var http = new HttpClient(directoryService) { BaseAddress = new Uri("http://directory-service.test/") };
-        // Nothing listens there: the loops that need the database only log that they try again.
-        await using var db = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Timeout=1");
+        // Nobody confirms a change without the database, which knows whose connection it concerns.
+        await using var lease = await PostgresTestDatabase.LeaseAsync(PrivateMessageTests.Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
         var store = new SocialStore(db);
         var directory = new DirectoryGateway(http);
         using var maintenance = new SocialMaintenance(

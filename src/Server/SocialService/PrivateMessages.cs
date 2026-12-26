@@ -3,7 +3,8 @@ using Npgsql;
 
 namespace Mmorpg.SocialService;
 
-internal sealed record Destination(Guid Other, string Name, Guid? Actor = null, Guid? Target = null);
+// A stranger is written to only while the given connection is the current one.
+internal sealed record Destination(Guid Other, string Name, Guid? Actor = null, Guid? Target = null, Guid? Connection = null);
 internal sealed record Confirmation(Guid Id, Guid Message);
 internal sealed record Summary(Guid Id, string Name, string? Own, bool Muted, int Unread, Guid Cursor);
 internal sealed record Letter(Guid Id, Guid Conversation, string Author, string Body, DateTime Sent, bool Mine, int Receipt);
@@ -15,30 +16,43 @@ internal sealed partial class SocialStore
     internal const int Page = 8;
     private const string Recent = "now() - interval '30 days'";
 
-    public async Task SetAudienceAsync(Guid owner, bool everyone, CancellationToken ct)
+    public async Task SetAudienceAsync(Guid owner, bool everyone, CancellationToken ct, Guid? connection = null)
     {
-        await using var dbConnection = await db.OpenConnectionAsync(ct);
-        await dbConnection.ExecuteAsync(new CommandDefinition("""
-            insert into preferences (account_id, everyone) values (@owner, @everyone)
-            on conflict (account_id) do update set everyone = excluded.everyone
-            """, new { owner, everyone }, cancellationToken: ct));
+        await using var link = await db.OpenConnectionAsync(ct);
+        await LockedAsync<Guid>(link, $"""
+            update preferences set everyone = @everyone
+            where account_id = @owner and {From("@owner")} returning account_id;
+            """, new { locked = new[] { owner }, owner, everyone, connection }, ct);
     }
 
-    public async Task<bool> MuteAsync(Guid owner, Guid id, bool mute, CancellationToken ct)
+    public async Task<bool> MuteAsync(Guid owner, Guid id, bool mute, CancellationToken ct, Guid? connection = null)
     {
-        await using var connection = await db.OpenConnectionAsync(ct);
-        return await connection.ExecuteAsync(new CommandDefinition("""
+        await using var link = await db.OpenConnectionAsync(ct);
+        return (await LockedAsync<Guid>(link, $"""
             update conversations set muted_a = case when a = @owner then @mute else muted_a end,
                                      muted_b = case when b = @owner then @mute else muted_b end
-            where id = @id and @owner in (a, b)
-            """, new { owner, id, mute }, cancellationToken: ct)) == 1;
+            where id = @id and @owner in (a, b) and {From("@owner")} returning id;
+            """, new { locked = new[] { owner }, owner, id, mute, connection }, ct)).Length == 1;
+    }
+
+    // The session of an online account that lets everyone write to it, on any instance.
+    public async Task<(Guid Connection, Guid Session)?> FindOpenAsync(Guid account, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        var found = await connection.QuerySingleOrDefaultAsync<(Guid Connection, Guid Session)>(new CommandDefinition("""
+            select c.id, c.session from connections c
+            join preferences p on p.account_id = c.account_id and p.everyone and p.visibility <> 'invisible'
+            join instances i on i.id = c.instance and not i.dead
+            where c.account_id = @account
+            """, new { account }, cancellationToken: ct));
+        return found.Connection == Guid.Empty ? null : found;
     }
 
     public async Task<Destination?> ResolveAsync(Guid owner, Guid id, CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<Destination>(new CommandDefinition($"""
-            select other, name, actor, target from mailboxes
+            select other, name, actor, target, null::uuid as connection from mailboxes
             where owner = @owner and id = @id and updated > {Recent}
             """, new { owner, id }, cancellationToken: ct));
     }
@@ -55,16 +69,35 @@ internal sealed partial class SocialStore
         return (previous.Message != Guid.Empty, previous.Same ? new(previous.Thread, previous.Message) : null);
     }
 
-    // The hub holds both account locks. One statement checks policy, spends a token and
-    // stores the letter atomically without holding the locks across multiple round trips.
+    // Under both account locks one statement looks for the same send, checks policy, spends a token,
+    // stores the letter and leaves the recipient's instance a note, all in one round trip.
     public async Task<(Confirmation? Result, string? Error)> PostAsync(Guid owner, string author,
-        Destination to, Guid sendId, string address, string body, CancellationToken ct)
+        Destination to, Guid sendId, string address, string body, CancellationToken ct, Guid? connection = null)
     {
-        await using var connection = await db.OpenConnectionAsync(ct);
-        var args = new { owner, author, to.Other, to.Name, to.Actor, to.Target, sendId, address, body };
-        var result = await connection.QuerySingleAsync<(bool Allowed, Guid? Thread, Guid? Message)>(new CommandDefinition("""
-            with allowed as (
-                select @owner as sender where @owner <> @Other and not exists (
+        await using var link = await db.OpenConnectionAsync(ct);
+        var args = new
+        {
+            locked = new[] { owner, to.Other },
+            owner,
+            author,
+            to.Other,
+            to.Name,
+            to.Actor,
+            to.Target,
+            reached = to.Connection,
+            sendId,
+            address,
+            body,
+            connection,
+            Instance
+        };
+        var result = (await LockedAsync<(bool Allowed, Guid? Thread, Guid? Message, bool? Same)>(link, $"""
+            with previous as (
+                select conversation, id, address = @address and body = @body as same from private_messages
+                where sender = @owner and send_id = @sendId and sent > {Recent}
+            ), allowed as (
+                select @owner as sender where not exists (select from previous)
+                and {From("@owner")} and {From("@Other", "@reached")} and @owner <> @Other and not exists (
                     select from blocks where (owner = @owner and target = @Other) or (owner = @Other and target = @owner)
                 ) and case when @Actor::uuid is null then exists (
                     select from contacts where friends_since is not null
@@ -101,10 +134,17 @@ internal sealed partial class SocialStore
             ), posted as (
                 insert into private_messages (position, conversation, sender, recipient, send_id, address, author, body)
                 select latest, id, @owner, @Other, @sendId, @address, @author, @body from thread
-                returning conversation, id
-            )
-            select exists (select from allowed), (select conversation from posted), (select id from posted)
-            """, args, cancellationToken: ct));
+                returning conversation, id, recipient
+            ), told as ({Tell(NoteKind.Inbox, "select recipient from posted")})
+            select exists (select from allowed), coalesce(posted.conversation, previous.conversation),
+                   coalesce(posted.id, previous.id), previous.same
+            from (select) one left join posted on true left join previous on true;
+            """, args, ct))[0];
+        if (result.Same == false)
+        {
+            return (null, "invalid");
+        }
+
         return result is { Thread: { } thread, Message: { } message }
             ? (new Confirmation(thread, message), null)
             : (null, result.Allowed ? "limited" : "unavailable");
@@ -169,10 +209,14 @@ internal sealed partial class SocialStore
         return thread is null ? null : new History(thread, page.Take(Page).ToArray(), page.Length > Page);
     }
 
-    public async Task<Guid[]> AcknowledgeMessagesAsync(Guid owner, Guid[] ids, bool read, CancellationToken ct)
+    // The senders whose receipts changed. Theirs are the other accounts that it locks.
+    public async Task<Guid[]> AcknowledgeMessagesAsync(Guid owner, Guid[] ids, bool read, CancellationToken ct, Guid? connection = null)
     {
-        await using var connection = await db.OpenConnectionAsync(ct);
-        return (await connection.QueryAsync<Guid>(new CommandDefinition($"""
+        await using var link = await db.OpenConnectionAsync(ct);
+        using var rows = await link.QueryMultipleAsync(new CommandDefinition($"""
+            select 1 from preferences where account_id = @owner or account_id in (
+                select sender from private_messages where id = any(@ids) and recipient = @owner
+            ) order by account_id for no key update;
             with changed as (
                 update private_messages m set receipt = @state,
                     published = case when not exists (
@@ -180,12 +224,14 @@ internal sealed partial class SocialStore
                     ) and not exists (
                         select from blocks where (owner = @owner and target = m.sender) or (owner = m.sender and target = @owner)
                     ) then @state else published end
-                where m.id = any(@ids) and m.recipient = @owner and m.receipt < @state and m.sent > {Recent}
+                where m.id = any(@ids) and m.recipient = @owner and m.receipt < @state and m.sent > {Recent} and {From("@owner")}
                 returning sender, published
-            )
-            select distinct sender from changed where published = @state
+            ), told as ({Tell(NoteKind.Receipts, "select sender from changed where published = @state")})
+            select distinct sender from changed where published = @state;
             """,
-            new { owner, ids, state = read ? 2 : 1 }, cancellationToken: ct))).ToArray();
+            new { owner, ids, state = read ? 2 : 1, connection, Instance }, cancellationToken: ct));
+        await rows.ReadAsync<int>();
+        return (await rows.ReadAsync<Guid>()).ToArray();
     }
 
     public async Task PurgeMailAsync(CancellationToken ct)
@@ -193,12 +239,12 @@ internal sealed partial class SocialStore
         await using var connection = await db.OpenConnectionAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition($"""
             delete from private_messages where id in (
-                select id from private_messages where sent <= {Recent} order by sent limit 10000
+                select id from private_messages where sent <= {Recent} order by sent limit 10000 for update skip locked
             );
             delete from conversations where id in (
                 select id from conversations c where updated <= {Recent}
                     and not exists (select from private_messages m where m.conversation = c.id)
-                    order by updated limit 1000
+                    order by updated limit 1000 for update skip locked
             ) and updated <= {Recent};
             """, cancellationToken: ct));
     }

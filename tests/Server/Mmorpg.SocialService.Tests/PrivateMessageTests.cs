@@ -9,7 +9,7 @@ public sealed class PrivateMessageTests
     internal static readonly PostgresTestTemplate Template = new("privatemail", async connectionString =>
     {
         await using var db = NpgsqlDataSource.Create(connectionString);
-        await using var command = db.CreateCommand(SocialSchema.Initial.Sql + SocialSchema.Mail.Sql);
+        await using var command = db.CreateCommand(string.Concat(SocialSchema.All.Select(migration => migration.Sql)));
         await command.ExecuteNonQueryAsync();
     });
 

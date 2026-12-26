@@ -9,9 +9,102 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
     private const int ChangesInterval = 2_000;
     private const int CheckInterval = 100;
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(ChangesAsync(stoppingToken), ChecksAsync(stoppingToken), FiltersAsync(stoppingToken),
-            RetentionAsync(stoppingToken));
+    // Between two looks at the notes of the other instances, two rounds of notes to them, and two
+    // signs of life.
+    private const int NotesInterval = 100;
+    private const int AliveInterval = 2_000;
+    private const int FailedInterval = 1_000;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.WhenAll(ChangesAsync(stoppingToken), ChecksAsync(stoppingToken), FiltersAsync(stoppingToken),
+                RetentionAsync(stoppingToken), RepeatAsync("Social presence", NotesInterval, hub.FlushAsync, stoppingToken),
+                RepeatAsync("Social notes", NotesInterval, ReadAsync, stoppingToken),
+                RepeatAsync("Social sign of life", AliveInterval, KeepAliveAsync, stoppingToken),
+                RepeatAsync("Social clean-up", AliveInterval, CleanAsync, stoppingToken));
+        }
+        finally
+        {
+            // The connections are closed by now. Another instance cleans up what this does not reach.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            try
+            {
+                await hub.QuitAsync(timeout.Token);
+            }
+            catch (Exception error)
+            {
+                log.LogWarning("Social instance left without a word ({Failure})", error.GetType().Name);
+            }
+        }
+    }
+
+    // Runs the step again after the interval, or at once while it says that more is left. A failure is
+    // logged when it begins and when it ends.
+    private async Task RepeatAsync(string name, int interval, Func<CancellationToken, Task<bool>> step, CancellationToken ct)
+    {
+        var failed = false;
+        while (true)
+        {
+            var more = false;
+            try
+            {
+                more = await step(ct);
+                if (failed)
+                {
+                    log.LogInformation("{Step} works again", name);
+                    failed = false;
+                }
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                if (!failed)
+                {
+                    log.LogWarning("{Step} missed ({Failure})", name, error.GetType().Name);
+                    failed = true;
+                }
+            }
+
+            if (!more)
+            {
+                await Task.Delay(failed ? FailedInterval : interval, ct);
+            }
+        }
+    }
+
+    private async Task<bool> ReadAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await hub.ReadAsync(ct);
+        }
+        catch
+        {
+            hub.Missed(Environment.TickCount64);
+            throw;
+        }
+    }
+
+    private async Task<bool> KeepAliveAsync(CancellationToken ct)
+    {
+        if (!await hub.KeepAliveAsync(ct))
+        {
+            log.LogWarning("The other social instances gave up on this one. It closed its connections and starts over");
+        }
+
+        return false;
+    }
+
+    private async Task<bool> CleanAsync(CancellationToken ct)
+    {
+        if (await hub.CleanAsync(ct) is > 0 and var removed)
+        {
+            log.LogWarning("Removed {Count} connections of a social instance that is gone", removed);
+        }
+
+        return false;
+    }
 
     // One request for all connections. DirectoryService names a change until it is confirmed, so the
     // exchange after a missed one, or after a restart of either service, brings it all. An answer
@@ -27,7 +120,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
             try
             {
                 var confirmed = hub.Confirmations();
-                full = hub.Learn(await directory.ChangesAsync(confirmed, ct), confirmed, sent);
+                full = await hub.ExchangeAsync(await directory.ChangesAsync(confirmed, ct), confirmed, sent, ct);
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
@@ -96,7 +189,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
                     if (await directory.PublishAsync(filter, token))
                     {
                         await store.AcknowledgeAsync(filter, token);
-                        await hub.ReloadAsync(filter.AccountId, token);
+                        await hub.ReloadAsync(filter.AccountId);
                     }
                 });
             }
@@ -116,9 +209,10 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
             try
             {
                 await store.PurgeMailAsync(ct);
+                await store.PurgeOffersAsync(ct);
                 foreach (var id in await store.ExpireAsync(ct))
                 {
-                    await hub.ReloadAsync(id, ct);
+                    await hub.ReloadAsync(id);
                 }
             }
             catch (Exception error)

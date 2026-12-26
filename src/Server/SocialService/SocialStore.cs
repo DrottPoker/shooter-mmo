@@ -7,8 +7,11 @@ namespace Mmorpg.SocialService;
 internal sealed record Contact(Guid Id, Guid Other, string Name, string Kind, DateTime? LastVisible);
 internal sealed record Profile(string Visibility, bool Pending, Contact[] Contacts, bool Everyone = false);
 
-internal sealed partial class SocialStore(NpgsqlDataSource db)
+// live is a small pool of its own, so that a rush of players cannot delay what keeps the instance alive.
+internal sealed partial class SocialStore(NpgsqlDataSource db, NpgsqlDataSource? live = null)
 {
+    private readonly NpgsqlDataSource live = live ?? db;
+
     // A filter that DirectoryService confirmed and no longer has, because its database went back in time,
     // is pending again. A confirmation that is under way at this moment only sends it once more.
     public async Task<Profile> LoadAsync(Guid account, CancellationToken ct, long? blockRevision = null)
@@ -37,44 +40,36 @@ internal sealed partial class SocialStore(NpgsqlDataSource db)
         return new Profile(settings.Visibility ?? "visible", settings.Pending, (await rows.ReadAsync<Contact>()).ToArray(), settings.Everyone);
     }
 
-    public async Task SetVisibilityAsync(Guid account, string visibility, CancellationToken ct)
+    // False when the connection is no longer the account's current one.
+    public async Task<bool> SetVisibilityAsync(Guid account, string visibility, CancellationToken ct, Guid? connection = null)
     {
-        await using var connection = await db.OpenConnectionAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition("""
-            insert into preferences (account_id, visibility, last_visible) values (@account, @visibility, clock_timestamp())
-            on conflict (account_id) do update set visibility = excluded.visibility,
-                last_visible = case when preferences.visibility = 'invisible'
-                                    then preferences.last_visible else now() end;
-            """, new { account, visibility }, cancellationToken: ct));
+        await using var link = await db.OpenConnectionAsync(ct);
+        return (await LockedAsync<Guid>(link, $"""
+            update preferences set visibility = @visibility,
+                last_visible = case when visibility = 'invisible' then last_visible else now() end
+            where account_id = @account and {From("@account")} returning account_id;
+            """, new { locked = new[] { account }, account, visibility, connection }, ct)).Length == 1;
     }
 
-    public async Task SeenAsync(Guid account, CancellationToken ct)
-    {
-        await using var connection = await db.OpenConnectionAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition("""
-            insert into preferences (account_id, last_visible) values (@account, now())
-            on conflict (account_id) do update set last_visible = now() where preferences.visibility <> 'invisible';
-            """, new { account }, cancellationToken: ct));
-    }
-
-    public async Task<bool> ChangeAsync(Guid account, string action, Guid id, SocialCharacter target, string? sender, CancellationToken ct)
+    public async Task<bool> ChangeAsync(Guid account, string action, Guid id, SocialCharacter target, string? sender,
+        CancellationToken ct, Guid? connection = null)
     {
         if (account == target.AccountId)
         {
             return false;
         }
 
-        await using var connection = await db.OpenConnectionAsync(ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
-        var args = new { me = account, other = target.AccountId, id, target.Name, sender };
+        await using var link = await db.OpenConnectionAsync(ct);
+        await using var tx = await link.BeginTransactionAsync(ct);
+        var args = new { me = account, other = target.AccountId, id, target.Name, sender, connection, Instance };
         CommandDefinition Sql(string text) => new(text, args, tx, cancellationToken: ct);
 
         // Lock both endpoints in one order before testing limits or the opposite direction.
-        await connection.ExecuteAsync(Sql("""
-            insert into preferences (account_id)
-            select unnest(array[@me, @other]) as key order by key on conflict do nothing;
-            select account_id from preferences where account_id in (@me, @other) order by account_id for update;
-            """));
+        if (!(await LockedAsync<bool>(link, $"select {From("@me")};",
+            new { locked = new[] { account, target.AccountId }, me = account, connection }, ct, tx))[0])
+        {
+            return false;
+        }
 
         const string available = """
             not exists (select from blocks where (owner = @me and target = @other)
@@ -90,7 +85,7 @@ internal sealed partial class SocialStore(NpgsqlDataSource db)
 
         if (action == "request")
         {
-            await connection.ExecuteAsync(Sql(deletePair + " and expires_at <= now()"));
+            await link.ExecuteAsync(Sql(deletePair + " and expires_at <= now()"));
         }
 
         var command = action switch
@@ -121,21 +116,22 @@ internal sealed partial class SocialStore(NpgsqlDataSource db)
             "unblock" => "delete from blocks where id = @id and owner = @me and target = @other",
             _ => null
         };
-        if (command is null || await connection.ExecuteAsync(Sql(command)) != 1)
+        if (command is null || await link.ExecuteAsync(Sql(command)) != 1)
         {
             return false;
         }
 
         if (action == "block")
         {
-            await connection.ExecuteAsync(Sql(deletePair));
+            await link.ExecuteAsync(Sql(deletePair));
         }
 
         if (action is "block" or "unblock")
         {
-            await connection.ExecuteAsync(Sql("update preferences set revision = revision + 1 where account_id = @me"));
+            await link.ExecuteAsync(Sql("update preferences set revision = revision + 1 where account_id = @me"));
         }
 
+        await link.ExecuteAsync(Sql(Tell(NoteKind.Contacts, "@me, @other")));
         await tx.CommitAsync(ct);
         return true;
     }
@@ -153,20 +149,28 @@ internal sealed partial class SocialStore(NpgsqlDataSource db)
     public async Task AcknowledgeAsync(BlockFilter filter, CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition("""
-            update preferences set acknowledged = @Revision where account_id = @AccountId and revision = @Revision
-            """, filter, cancellationToken: ct));
+        await LockedAsync<Guid>(connection, $"""
+            with acknowledged as (
+                update preferences set acknowledged = @Revision
+                where account_id = @AccountId and revision = @Revision returning account_id
+            ), told as ({Tell(NoteKind.Contacts, "select account_id from acknowledged")})
+            select account_id from acknowledged;
+            """, new { locked = new[] { filter.AccountId }, filter.AccountId, filter.Revision, Instance }, ct);
     }
 
+    // Loading leaves out a request that ran out, so an account that connects meanwhile misses nothing.
     public async Task<Guid[]> ExpireAsync(CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
-        return (await connection.QueryAsync<Guid>(new CommandDefinition("""
+        return (await connection.QueryAsync<Guid>(new CommandDefinition($"""
             with expired as (
-                delete from contacts where id in (select id from contacts where expires_at <= now() limit 500)
-                    and expires_at <= now() returning sender, recipient
-            )
-            select sender from expired union select recipient from expired;
-            """, cancellationToken: ct))).ToArray();
+                delete from contacts where id in (
+                    select id from contacts where expires_at <= now() limit 500 for update skip locked
+                ) and expires_at <= now() returning sender, recipient
+            ), accounts as (
+                select sender as id from expired union select recipient from expired
+            ), told as ({Tell(NoteKind.Contacts, "select id from accounts")})
+            select id from accounts;
+            """, new { Instance }, cancellationToken: ct))).ToArray();
     }
 }

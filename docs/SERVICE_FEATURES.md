@@ -2228,14 +2228,18 @@ worker answers. A login, a logout, a revoke and a chat mute note their account i
 [play](GAME_SERVICE_MODULES.md#plays) began, ended or has another login, which
 the Shard Group sends right after it happened. The note says that something
 changed and not what, so SocialService then asks `sessions`. A note stays until its revision is
-confirmed, so a lost answer or a restart of either service loses none. One
-instance of SocialService reads them; a second one would need notes of its own.
+confirmed, so a lost answer or a restart of either service loses none. Every
+instance of SocialService asks, and an instance confirms a change of an account that is
+connected to another one only when it has
+[told that one](SOCIAL_SYSTEM_DESIGN.md#the-change-feed-with-several-instances).
 
 SocialService reads `Social:ServiceKey` (shared only with DirectoryService,
 at least 32 characters), `Social:DirectoryServiceBaseUrl` (default
 `http://localhost:5000`, or [several](#which-process-a-call-goes-to) separated
 by `;`) and `ConnectionStrings:Social` (dedicated
-PostgreSQL login, pool limit 24). It refuses to start while the unused key
+PostgreSQL login). Each instance opens at most 24 connections, 4 of them kept for
+its sign of life and its notes, so that a rush of players cannot delay those. It
+refuses to start while the unused key
 `Social:GameServiceBaseUrl` is still set, and names the one to set instead.
 `/health/live` checks the process and
 `/health/ready` probes its database. It applies its migrations on startup.
@@ -2246,7 +2250,8 @@ fails. Neither service depends on this check for readiness.
 The WebSocket at `/social` refuses query strings. The first JSON message
 is `{"action":"hello","version":3,"value":"<ticket>"}`. Versions 1 and 2
 remain supported. At most 128
-handshakes wait up to eight seconds each. The server sends a `snapshot`
+handshakes run at a time, and the others wait. One that is not done within eight
+seconds is refused. The server sends a `snapshot`
 then `delta` messages. Changed rows replace entire previous rows by
 opaque id, `removed` drops ids, and omitted or null preferences are
 unchanged. Only friends receive presence. `filter` is `pending` until

@@ -70,7 +70,8 @@ load scenario measured, 3.45 per player and minute:
   together for seconds, because slow round trips to the database filled every
   connection. Step 1 removed 78 percent of the calls, and 20,000 players then
   play without a failed call.
-- SocialService keeps its connections in the memory of a single instance.
+- SocialService runs as a single instance. It can run as several, but the stacks
+  do not start more than one yet.
 
 ## Shard Groups
 

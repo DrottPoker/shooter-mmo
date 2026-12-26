@@ -3,8 +3,9 @@ using Mmorpg.Server.Common.Social;
 
 namespace Mmorpg.SocialService;
 
-// One instance. Account locks serialize a roster change with sign-in and sign-out.
-// The registry lock protects only local state, never a database or network wait.
+// The connections of this instance. Account locks serialize what one account and its friends do here, and
+// the database does it across instances. The registry lock protects only local state, never a database or
+// network wait.
 internal sealed partial class SocialHub(SocialStore store, DirectoryGateway directory)
 {
     // How long a connection is trusted after DirectoryService last vouched for it, and its place shown.
@@ -18,7 +19,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
     private const long RetryCheck = 2_000;
 
     private readonly Lock sync = new();
-    private readonly Dictionary<Guid, SocialPeer> peers = [];
+    private readonly Registry registry = new();
     private readonly Dictionary<Guid, Budget> limits = [];
     private readonly SemaphoreSlim[] locks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1)).ToArray();
 
@@ -29,7 +30,6 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         public long Disconnected { get; set; }
         public int Commands { get; set; }
         public int MailCommands { get; set; }
-        public Queue<(Guid Friend, long At)> Invitations { get; } = new();
         public int Lookups { get; set; }
     }
 
@@ -37,7 +37,6 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
     // connection without a change that waits for its check.
     private long exchanged = Environment.TickCount64;
     private bool lost;
-    private HashSet<string>? onlineShards;
     private readonly Dictionary<Guid, long> confirmations = [];
 
     private static int Stripe(Guid id) => id.GetHashCode() & 255;
@@ -71,15 +70,18 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         }
     }
 
+    // The connection is known here before it is in the database, so no note about it is missed, and it
+    // takes the place of an older one only when it is ready.
     public async Task<SocialPeer?> AttachAsync(SocialAccount account, long verified, CancellationTokenSource lifetime, int version = 1)
     {
-        SocialPeer? peer = null;
+        SocialPeer? attached = null;
         await LockedAsync(account.AccountId, account.AccountId, async () =>
         {
-            var profile = await store.LoadAsync(account.AccountId, lifetime.Token, account.BlockRevision);
+            var id = account.AccountId;
+            var peer = new SocialPeer(account, new Profile("visible", false, []), verified, lifetime, version)
+            { BlockRevision = account.BlockRevision };
             lock (sync)
             {
-                var id = account.AccountId;
                 if (!limits.TryGetValue(id, out var budget))
                 {
                     limits.Add(id, budget = new Budget(verified));
@@ -91,50 +93,180 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                 }
 
                 budget.LastTicket = account.Generation;
-                if (peers.TryGetValue(id, out var old))
-                {
-                    old.Close();
-                }
+                registry.Joining[id] = peer;
+            }
 
-                peer = new SocialPeer(account, profile, verified, lifetime, version);
-                peer.Place(account, onlineShards);
-                peers[id] = peer;
-                peer.Wake();
-                Broadcast(peer);
+            var ready = false;
+            try
+            {
+                if (await store.RegisterAsync(peer.Connection, account, version, lifetime.Token))
+                {
+                    await LoadAsync(peer).WaitAsync(lifetime.Token);
+                    ready = true;
+                }
+            }
+            finally
+            {
+                lock (sync)
+                {
+                    registry.Joining.Remove(id);
+                    if (ready && !peer.Closed)
+                    {
+                        Enter(peer);
+                        attached = peer;
+                    }
+                    else
+                    {
+                        peer.Close();
+                        registry.Unwatch(peer);
+                        leaving[peer.Connection] = id;
+
+                        // An older connection here may have lost its row to this one.
+                        wanted.Add(id);
+                    }
+                }
             }
         }, lifetime.Token);
-        return peer;
+        return attached;
     }
 
-    public Task DetachAsync(SocialPeer peer) => LockedAsync(peer.Id, peer.Id, async () =>
+    private void Enter(SocialPeer peer)
+    {
+        if (registry.Peers.TryGetValue(peer.Id, out var old))
+        {
+            old.Close();
+            registry.Unwatch(old);
+        }
+
+        peer.Saved = peer.ToPresence();
+        peer.Since = looks;
+        peer.Place(peer.Answered, registry.OnlineShards);
+        registry.Peers[peer.Id] = peer;
+        registry.Forget(peer.Id);
+        untold.Add(peer.Id);
+
+        // A newer connection on another instance may have replaced this one while it loaded.
+        wanted.Add(peer.Id);
+        peer.Wake();
+        Broadcast(peer);
+    }
+
+    // The database hears of it with the next flush.
+    public void Detach(SocialPeer peer)
     {
         lock (sync)
         {
+            leaving[peer.Connection] = peer.Id;
+            registry.Unwatch(peer);
             if (!Current(peer))
             {
                 return;
             }
 
-            peers.Remove(peer.Id);
+            registry.Peers.Remove(peer.Id);
+            wanted.Add(peer.Id);
             limits[peer.Id].Disconnected = Environment.TickCount64;
-            if (peer.Invisible)
+            if (!peer.Invisible)
             {
-                return;
+                Tell(peer, DateTime.UtcNow);
+            }
+        }
+    }
+
+    // Loads the contacts and reads the friends. The caller holds the registry lock or has a peer that
+    // nobody else loads. It ends in a closed connection or a profile from after the call.
+    private Task LoadAsync(SocialPeer peer)
+    {
+        lock (sync)
+        {
+            peer.Loads++;
+            if (peer.Loading is null)
+            {
+                peer.Holds++;
+                peer.Loading = Task.Run(() => LoadLatestAsync(peer));
             }
 
-            Broadcast(peer, DateTime.UtcNow);
+            return peer.Loading;
         }
+    }
 
-        await store.SeenAsync(peer.Id, CancellationToken.None);
-    }, CancellationToken.None);
+    private async Task LoadLatestAsync(SocialPeer peer)
+    {
+        try
+        {
+            while (true)
+            {
+                int load;
+                lock (sync)
+                {
+                    load = peer.Loads;
+                }
 
-    private bool Current(SocialPeer peer) => peers.GetValueOrDefault(peer.Id) == peer;
+                var profile = await store.LoadAsync(peer.Id, CancellationToken.None, peer.BlockRevision);
+                peer.BlockRevision = null;
+                Guid[] unread = [];
+                lock (sync)
+                {
+                    // Never shows what a change since then replaced, such as a player who turned invisible.
+                    if (peer.Loads != load)
+                    {
+                        continue;
+                    }
 
-    private void Broadcast(SocialPeer source, DateTime? hiddenAt = null)
+                    peer.Profile = profile;
+                    if (registry.Of(peer.Id).Contains(peer))
+                    {
+                        unread = registry.Watch(peer);
+                        urgent.UnionWith(unread);
+                    }
+                }
+
+                await LookAsync(unread, []);
+                lock (sync)
+                {
+                    if (peer.Loads == load)
+                    {
+                        Loaded(peer);
+                        return;
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // It reconnects for a snapshot. The loops log a database that is away.
+            peer.Close();
+            lock (sync)
+            {
+                Loaded(peer);
+            }
+        }
+    }
+
+    private static void Loaded(SocialPeer peer)
+    {
+        peer.Loading = null;
+        peer.Holds--;
+        peer.Wake();
+    }
+
+    private bool Current(SocialPeer peer) => registry.Peers.GetValueOrDefault(peer.Id) == peer;
+
+    // Shows a change to the friends here at once, and to the other instances with the next flush.
+    private void Broadcast(SocialPeer source)
+    {
+        Tell(source);
+        if (source.ToPresence() != source.Saved)
+        {
+            unsaved[source.Id] = source;
+        }
+    }
+
+    private void Tell(SocialPeer source, DateTime? hiddenAt = null)
     {
         foreach (var edge in source.Friends)
         {
-            if (peers.TryGetValue(edge.Other, out var friend))
+            if (registry.Peers.TryGetValue(edge.Other, out var friend))
             {
                 if (hiddenAt is not null)
                 {
@@ -155,7 +287,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
     {
         lock (sync)
         {
-            return Current(peer) && !peer.Closed && !peer.ChangingContacts ? peer.Send(socket, peers, ct) : null;
+            return Current(peer) && !peer.Closed && peer.Holds == 0 ? peer.Send(socket, registry, ct) : null;
         }
     }
 
@@ -231,13 +363,20 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         {
             await LockedAsync(peer.Id, peer.Id, async () =>
             {
-                await store.SetVisibilityAsync(peer.Id, intent.Value, ct);
+                if (!await store.SetVisibilityAsync(peer.Id, intent.Value, ct, peer.Connection))
+                {
+                    peer.Close();
+                    return;
+                }
+
                 lock (sync)
                 {
                     var hide = !peer.Invisible && intent.Value == "invisible";
                     peer.Profile = peer.Profile with { Visibility = intent.Value };
+                    peer.Loads++;
                     peer.Wake();
-                    Broadcast(peer, hide ? DateTime.UtcNow : null);
+                    Tell(peer, hide ? DateTime.UtcNow : null);
+                    untold.Add(peer.Id);
                 }
             }, ct);
             return;
@@ -295,17 +434,17 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                 }
 
                 // Suppress both writers until a removal or block has replaced both views.
-                peer.ChangingContacts = true;
-                other = peers.GetValueOrDefault(target.AccountId);
+                peer.Holds++;
+                other = registry.Peers.GetValueOrDefault(target.AccountId);
                 if (other is not null)
                 {
-                    other.ChangingContacts = true;
+                    other.Holds++;
                 }
             }
 
             try
             {
-                if (!await store.ChangeAsync(peer.Id, intent.Action, intent.Id, target, sender, ct))
+                if (!await store.ChangeAsync(peer.Id, intent.Action, intent.Id, target, sender, ct, peer.Connection))
                 {
                     lock (sync)
                     {
@@ -315,8 +454,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                     return;
                 }
 
-                await ReloadLockedAsync(peer.Id);
-                await ReloadLockedAsync(target.AccountId);
+                await Task.WhenAll(ReloadAsync(peer.Id), ReloadAsync(target.AccountId));
             }
             catch
             {
@@ -329,11 +467,11 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
             {
                 lock (sync)
                 {
-                    peer.ChangingContacts = false;
+                    peer.Holds--;
                     peer.Wake();
                     if (other is not null)
                     {
-                        other.ChangingContacts = false;
+                        other.Holds--;
                         other.Wake();
                     }
                 }
@@ -341,33 +479,12 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         }, ct);
     }
 
-    public Task ReloadAsync(Guid id, CancellationToken ct) =>
-        LockedAsync(id, id, () => ReloadLockedAsync(id), ct);
-
-    private async Task ReloadLockedAsync(Guid id)
+    // Loads the contacts of the account's connections here. Another instance has a note of its own.
+    public Task ReloadAsync(Guid id)
     {
-        SocialPeer? peer;
         lock (sync)
         {
-            if (!peers.TryGetValue(id, out peer))
-            {
-                return;
-            }
-        }
-
-        try
-        {
-            var profile = await store.LoadAsync(id, CancellationToken.None);
-            lock (sync)
-            {
-                peer.Profile = profile;
-                peer.Wake();
-            }
-        }
-        catch
-        {
-            peer.Close();
-            throw;
+            return Task.WhenAll(registry.Of(id).ToArray().Select(LoadAsync));
         }
     }
 
@@ -394,8 +511,9 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
 
     // Applies an exchange that was sent at the given time. A change is only a reason to check the
     // account's connection at once: the check answers what is true now, and confirms the change.
-    // Returns whether the answer was full, so DirectoryService may know of more changes.
-    public bool Learn(SocialChanges answer, SocialAccountChange[] confirmed, long sent)
+    // Returns whether the answer was full, so DirectoryService may know of more changes. With several
+    // instances, here names the accounts whose connection this one has.
+    public bool Learn(SocialChanges answer, SocialAccountChange[] confirmed, long sent, IReadOnlySet<Guid>? here = null)
     {
         lock (sync)
         {
@@ -409,16 +527,14 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
 
             foreach (var change in answer.Changes)
             {
-                if (!peers.TryGetValue(change.AccountId, out var peer))
+                if (here?.Contains(change.AccountId) == false || !registry.Peers.TryGetValue(change.AccountId, out var peer))
                 {
                     // A connection that registers from now on makes a check of its own.
                     confirmations[change.AccountId] = change.Revision;
                 }
-                else if (peer.Change != change.Revision)
+                else
                 {
-                    peer.Verified = VerifiedAt(peer);
-                    peer.Change = change.Revision;
-                    peer.NextCheck = sent;
+                    Doubt(peer, change.Revision, sent);
                 }
             }
 
@@ -429,9 +545,14 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
             }
 
             var online = answer.OnlineShards.ToHashSet(StringComparer.Ordinal);
-            var shardsChanged = onlineShards?.SetEquals(online) != true;
-            onlineShards = online;
-            foreach (var peer in shardsChanged || (lost && complete) ? peers.Values.ToArray() : [])
+            var shardsChanged = registry.OnlineShards?.SetEquals(online) != true;
+            registry.OnlineShards = online;
+            if (shardsChanged)
+            {
+                registry.PlacesChanged();
+            }
+
+            foreach (var peer in shardsChanged || (lost && complete) ? registry.Peers.Values.ToArray() : [])
             {
                 var known = peer.Known || (complete && peer.Change == 0);
                 if (peer.Place(peer.Answered, online) | (known != peer.Known))
@@ -447,6 +568,16 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         }
     }
 
+    private void Doubt(SocialPeer peer, long revision, long now)
+    {
+        if (peer.Change != revision)
+        {
+            peer.Verified = VerifiedAt(peer);
+            peer.Change = revision;
+            peer.NextCheck = now;
+        }
+    }
+
     // When DirectoryService last vouched for the connection.
     private long VerifiedAt(SocialPeer peer) => peer.Change == 0 ? Math.Max(peer.Verified, exchanged) : peer.Verified;
 
@@ -456,9 +587,9 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
         {
             var due = new List<SocialPeer>(count);
             lost |= now - exchanged >= PlacedFor;
-            foreach (var peer in peers.Values)
+            foreach (var peer in registry.Peers.Values)
             {
-                peer.PruneOffers(peers, now);
+                peer.PruneOffers(registry, now);
                 var age = now - VerifiedAt(peer);
                 if (age >= TrustedFor)
                 {
@@ -484,7 +615,7 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
 
             foreach (var (id, budget) in limits)
             {
-                if (!peers.ContainsKey(id) && now - budget.Disconnected > 60_000)
+                if (!registry.Peers.ContainsKey(id) && !registry.Joining.ContainsKey(id) && now - budget.Disconnected > 60_000)
                 {
                     limits.Remove(id);
                 }
@@ -527,13 +658,14 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                 if (peer.CheckedChange != 0)
                 {
                     confirmations[peer.Id] = peer.CheckedChange;
+                    peer.AnsweredChange = peer.CheckedChange;
                     if (peer.Change == peer.CheckedChange)
                     {
                         peer.Change = 0;
                     }
                 }
 
-                var changed = peer.Place(current, onlineShards) | !peer.Known;
+                var changed = peer.Place(current, registry.OnlineShards) | !peer.Known;
                 peer.Known = true;
                 if (changed || (peer.SupportsMail && (before.ChatMutedUntil != current.ChatMutedUntil
                     || !before.Names.SequenceEqual(current.Names))))
@@ -541,9 +673,14 @@ internal sealed partial class SocialHub(SocialStore store, DirectoryGateway dire
                     peer.Wake();
                 }
 
+                // Also a place in a Shard that does not answer is saved: another instance may know better.
                 if (changed)
                 {
                     Broadcast(peer);
+                }
+                else if (peer.ToPresence() != peer.Saved)
+                {
+                    unsaved[peer.Id] = peer;
                 }
             }
         }
