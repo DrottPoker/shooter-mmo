@@ -312,7 +312,10 @@ function Get-ErrorLines([string]$Service) {
     }
 
     if ($Service -eq "postgres") {
-        return @($lines | Where-Object { $_ -match '\b(ERROR|FATAL|PANIC):' })
+        # Every service has stopped before the database does, so only the health question of its own
+        # container can still meet a database that is shutting down.
+        return @($lines | Where-Object { $_ -match '\b(ERROR|FATAL|PANIC):' -and
+                $_ -notmatch 'FATAL:\s+the database system is shutting down' })
     }
 
     @()
