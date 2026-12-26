@@ -194,8 +194,9 @@ internal sealed partial class SocialHub
                 }
             }
 
-            outcome = await store.PostAsync(peer.Id, author, destination, intent.SendId, address, body, ct, peer.Connection);
-            if (outcome.Result is not null)
+            var posted = await store.PostAsync(peer.Id, author, destination, intent.SendId, address, body, ct, peer.Connection);
+            outcome = (posted.Result, posted.Error);
+            if (posted.Stored)
             {
                 lock (sync)
                 {

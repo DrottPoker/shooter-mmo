@@ -175,6 +175,28 @@ public sealed class SocialInstanceTests
     }
 
     [PostgresIntegrationFact]
+    public async Task ASecondCopyOfASendDoesNotWakeTheRecipientOnTheSameInstance()
+    {
+        await using var game = await Game.StartAsync(1);
+        var (ash, bee) = (Game.Account("Ash"), Game.Account("Bee"));
+        var friendship = await game.BefriendAsync(ash, bee);
+        var a = await game.ConnectAsync(ash, 0);
+        var b = await game.ConnectAsync(bee, 0);
+        await game.SettleAsync();
+        var send = new Intent("send", "Hello", friendship, SendId: Guid.NewGuid(), AsName: "Ash");
+        await a.DoAsync(send);
+        await b.ReadAsync();
+        Assert.True(b.InboxChanged);
+
+        b.InboxChanged = false;
+        await a.DoAsync(send);
+        await a.ReadAsync();
+        await b.ReadAsync();
+        Assert.Single(a.Sent.Distinct());
+        Assert.False(b.InboxChanged);
+    }
+
+    [PostgresIntegrationFact]
     public async Task AStrangerOnAnotherInstanceIsReachedOnlyWhileItWantsTo()
     {
         await using var game = await Game.StartAsync(2);

@@ -15,9 +15,10 @@ internal sealed partial class SocialStore(NpgsqlDataSource db, NpgsqlDataSource?
 
     // How the statements of this store reach the database. Every one is prepared, and planned once for all
     // values: planning them anew took more of the database than running them. A plan stays while the tables
-    // grow, so one that was made for a few rows must follow an index too. A table without a matching index
-    // is still read whole, and must not be compiled for the cost that this pretends. No statement leaves a
-    // setting or a lock behind in its session, so a connection goes back to the pool as it is.
+    // grow, so one that was made for a few rows must look up row by row too and never read a table or a
+    // whole index to join it. What has no matching index is still read whole, and must not be compiled for
+    // the cost that this pretends. No statement leaves a setting or a lock behind in its session, so a
+    // connection goes back to the pool as it is.
     public static string Connect(string connectionString, int? connections = null)
     {
         var settings = new NpgsqlConnectionStringBuilder(connectionString)
@@ -25,7 +26,8 @@ internal sealed partial class SocialStore(NpgsqlDataSource db, NpgsqlDataSource?
             MaxAutoPrepare = PlatformOptions.DefaultMaximumPreparedStatements,
             NoResetOnClose = true
         };
-        settings.Options = $"{settings.Options} -c plan_cache_mode=force_generic_plan -c enable_seqscan=off -c jit=off".Trim();
+        settings.Options = $"{settings.Options} -c plan_cache_mode=force_generic_plan -c enable_seqscan=off"
+            + " -c enable_hashjoin=off -c enable_mergejoin=off -c jit=off";
         settings.MaxPoolSize = connections ?? settings.MaxPoolSize;
         return settings.ConnectionString;
     }

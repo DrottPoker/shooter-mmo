@@ -17,6 +17,7 @@ internal sealed partial class SocialStore
 
     // How long a letter is kept. A player's statement adds it to the letter's time, which no index of times
     // can answer: nearly every letter is that new, and PostgreSQL once read them all for each receipt.
+    // The hour of the stranger limit is a subquery, because a quiet hour would make that index look cheap.
     private const string Kept = "interval '30 days'";
 
     public async Task SetAudienceAsync(Guid owner, bool everyone, CancellationToken ct, Guid? connection = null)
@@ -74,7 +75,8 @@ internal sealed partial class SocialStore
 
     // Under both account locks one statement looks for the same send, checks policy, spends a token,
     // stores the letter and leaves the recipient's instance a note, all in one round trip.
-    public async Task<(Confirmation? Result, string? Error)> PostAsync(Guid owner, string author,
+    // Stored is false for a second copy of a send, which gets the confirmation of the first.
+    public async Task<(Confirmation? Result, string? Error, bool Stored)> PostAsync(Guid owner, string author,
         Destination to, Guid sendId, string address, string body, CancellationToken ct, Guid? connection = null)
     {
         await using var link = await db.OpenConnectionAsync(ct);
@@ -94,7 +96,7 @@ internal sealed partial class SocialStore
             connection,
             Instance
         };
-        var result = (await LockedAsync<(bool Allowed, Guid? Thread, Guid? Message, bool? Same)>(link, $"""
+        var result = (await LockedAsync<(bool Allowed, Guid? Thread, Guid? Message, bool? Same, bool Stored)>(link, $"""
             with previous as (
                 select conversation, id, address = @address and body = @body as same from private_messages
                 where sender = @owner and send_id = @sendId and sent + {Kept} > now()
@@ -115,7 +117,7 @@ internal sealed partial class SocialStore
                 where @Target::uuid is null or (
                     select count(distinct m.recipient) < 10 or bool_or(m.recipient = @Other)
                     from private_messages m join conversations c on c.id = m.conversation
-                    where m.sender = @owner and m.sent > now() - interval '1 hour' and c.actor_a is not null
+                    where m.sender = @owner and m.sent > (select now() - interval '1 hour') and c.actor_a is not null
                 )
                 on conflict (account_id) do update
                 set next_send = greatest(now(), preferences.next_send) + interval '1 second'
@@ -140,17 +142,17 @@ internal sealed partial class SocialStore
                 returning conversation, id, recipient
             ), told as ({Tell(NoteKind.Inbox, "select recipient from posted")})
             select exists (select from allowed), coalesce(posted.conversation, previous.conversation),
-                   coalesce(posted.id, previous.id), previous.same
+                   coalesce(posted.id, previous.id), previous.same, posted.id is not null
             from (select) one left join posted on true left join previous on true;
             """, args, ct))[0];
         if (result.Same == false)
         {
-            return (null, "invalid");
+            return (null, "invalid", false);
         }
 
         return result is { Thread: { } thread, Message: { } message }
-            ? (new Confirmation(thread, message), null)
-            : (null, result.Allowed ? "limited" : "unavailable");
+            ? (new Confirmation(thread, message), null, result.Stored)
+            : (null, result.Allowed ? "limited" : "unavailable", false);
     }
 
     // Subqueries in place of joins, so that every plan follows an index from the owner's own rows. A thread

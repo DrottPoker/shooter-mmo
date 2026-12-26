@@ -71,44 +71,6 @@ public sealed class PrivateMessageTests
         Assert.Equal(0, (await store.InboxAsync(b, default, default)).Unread);
     }
 
-    [PostgresIntegrationFact]
-    public async Task AReceiptReadsOnlyTheAccountsThatItConcerns()
-    {
-        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
-
-        // One session, which reports what it read itself.
-        await using var db = NpgsqlDataSource.Create(
-            SocialStore.Connect(lease.ConnectionString, 1));
-        async Task<long> ReadAsync(string sql)
-        {
-            await using var command = db.CreateCommand(sql);
-            return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        async Task<long> RowsReadAsync()
-        {
-            await ReadAsync("select 1 from pg_stat_force_next_flush()");
-            return await ReadAsync("select seq_tup_read from pg_stat_user_tables where relname = 'preferences'");
-        }
-
-        var store = new SocialStore(db);
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-        await BefriendAsync(store, a, b);
-        var sent = (await store.PostAsync(a, "Ash", new Destination(b, "Bee"), Guid.NewGuid(), "AB", "First", default)).Result!;
-        await using (var crowd = db.CreateCommand("""
-            insert into preferences (account_id) select gen_random_uuid() from generate_series(1, 20000);
-            analyze preferences;
-            """))
-        {
-            await crowd.ExecuteNonQueryAsync();
-        }
-
-        var before = await RowsReadAsync();
-        Assert.Equal(a, Assert.Single(await store.AcknowledgeMessagesAsync(b, [sent.Message], true, default)));
-        Assert.Equal(before, await RowsReadAsync());
-    }
-
     // A plan that PostgreSQL made while the tables were nearly empty stays while they grow. It once read
     // every message for each inbox, until the next analyze.
     [PostgresIntegrationFact]
@@ -123,7 +85,7 @@ public sealed class PrivateMessageTests
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
         await using var db = NpgsqlDataSource.Create(SocialStore.Connect(lease.ConnectionString, 1));
-        async Task FillAsync(int from, int to)
+        async Task FillAsync(int from, int to, string age)
         {
             await using var fill = db.CreateCommand($$"""
                 insert into preferences (account_id) select md5('player' || i)::uuid from generate_series({{from}}, {{to}}) i;
@@ -138,20 +100,29 @@ public sealed class PrivateMessageTests
                     from (select md5('player' || i)::uuid as one, md5('player' || i + 1)::uuid as two from generate_series({{from}}, {{to}}) i) pairs
                     returning *
                 )
-                insert into private_messages (position, conversation, sender, recipient, send_id, address, author, body)
-                select latest, id, a, b, gen_random_uuid(), 'AB', 'x', 'Hello' from threads;
+                insert into private_messages (position, conversation, sender, recipient, send_id, address, author, body, sent)
+                select latest, id, a, b, gen_random_uuid(), 'AB', 'x', 'Hello', now() - interval '{{age}}' from threads;
                 """);
             await fill.ExecuteNonQueryAsync();
         }
 
-        async Task<long> RowsReadAsync()
+        // By table when it was read whole, and by index.
+        async Task<Dictionary<string, long>> RowsReadAsync()
         {
             await using var flush = db.CreateCommand("select pg_stat_force_next_flush()");
             await flush.ExecuteNonQueryAsync();
             await using var read = db.CreateCommand("""
-                select ((select sum(seq_tup_read) from pg_stat_user_tables) + (select sum(idx_tup_read) from pg_stat_user_indexes))::bigint
+                select relname, seq_tup_read from pg_stat_user_tables
+                union all select indexrelname, idx_tup_read from pg_stat_user_indexes
                 """);
-            return (long)(await read.ExecuteScalarAsync())!;
+            await using var rows = await read.ExecuteReaderAsync();
+            var counts = new Dictionary<string, long>();
+            while (await rows.ReadAsync())
+            {
+                counts.Add(rows.GetString(0), rows.GetInt64(1));
+            }
+
+            return counts;
         }
 
         await using (var settle = db.CreateCommand(string.Concat(
@@ -161,7 +132,7 @@ public sealed class PrivateMessageTests
             await settle.ExecuteNonQueryAsync();
         }
 
-        await FillAsync(1, players);
+        await FillAsync(1, players, "2 hours");
         await using (var analyze = db.CreateCommand(analyzed ? "analyze" : "select 1"))
         {
             await analyze.ExecuteNonQueryAsync();
@@ -192,6 +163,8 @@ public sealed class PrivateMessageTests
             Assert.NotNull(await store.HistoryAsync(b, sent.Id, default, default));
             Assert.Equal(a, Assert.Single(await store.AcknowledgeMessagesAsync(b, [sent.Message], true, default)));
             Assert.Single((await store.LoadAsync(b, default)).Contacts);
+            Assert.Equal(2, (await store.LookUpAsync([a, b], [], default)).Accounts.Length);
+            Assert.Null(await store.FindOpenAsync(stranger, default));
         }
 
         // Enough for every statement to be prepared.
@@ -200,10 +173,12 @@ public sealed class PrivateMessageTests
             await UseAsync();
         }
 
-        await FillAsync(1_001, 11_000);
+        await FillAsync(1_001, 11_000, "0 hours");
         var before = await RowsReadAsync();
         await UseAsync();
-        Assert.InRange(await RowsReadAsync() - before, 1, 1_000);
+        var read = (await RowsReadAsync()).ToDictionary(count => count.Key, count => count.Value - before[count.Key]);
+        Assert.Contains(read, count => count.Value > 0);
+        Assert.DoesNotContain(read, count => count.Value > 200);
     }
 
     [PostgresIntegrationFact]
@@ -251,7 +226,7 @@ public sealed class PrivateMessageTests
         var friend = Guid.NewGuid();
         var ct = TestContext.Current.CancellationToken;
         await BefriendAsync(store, owner, friend);
-        Task<(Confirmation? Result, string? Error)> Post(Guid recipient, string body) =>
+        Task<(Confirmation? Result, string? Error, bool Stored)> Post(Guid recipient, string body) =>
             store.PostAsync(owner, "Ash", new(recipient, "Bee"), Guid.NewGuid(), "AB", body, ct);
 
         Assert.Equal("unavailable", (await Post(Guid.NewGuid(), "Hello")).Error);
