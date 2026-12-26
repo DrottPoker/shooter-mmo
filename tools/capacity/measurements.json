@@ -1273,25 +1273,36 @@
     "groups": 0
   },
   {
-    "id": "social-100000",
+    "id": "social-100000/normal",
     "part": "social",
     "players": 100000,
-    "verdict": "Invalid",
+    "verdict": "Failed",
     "reasons": [
-      "The run ended without a result; its run.log says why."
+      "8 calls failed, the first one connect: WebSocketException: The remote party closed the WebSocket connection without completing the close handshake.; p99 of connect was 3129.2 ms; p99 of disconnect was 1228.1 ms; p99 of enter-world was 1694.4 ms; p99 of leave-world was 1655.2 ms; p99 of mail was 8851.9 ms; p99 of online was 3252.3 ms; p99 of presence was 2552.2 ms; p99 of stranger-mail was 7473.6 ms"
     ],
-    "date": "2026-12-26T13:01:02.9586607Z",
-    "commit": "bd441cfdbbae1760f96a3f144c9ce019354024cd",
+    "date": "2026-12-26T13:08:39.2706613Z",
+    "commit": "d7a844c3a763039c100d264ea43d5f9d4a6dda69",
     "computer": "Intel(R) Core(TM) Ultra 7 270K Plus",
-    "busyPercent": 0,
-    "otherProcessors": 0,
-    "hiddenProcessors": 0,
-    "values": {},
-    "instances": 1,
-    "givenProcessors": 0,
-    "online": 0,
+    "busyPercent": 74.1,
+    "otherProcessors": 0.3,
+    "hiddenProcessors": 3.16,
+    "values": {
+      "databaseMegabytes": 190.5,
+      "databaseProcessors": 9.413,
+      "messages": 19750,
+      "p95Ms": 2859,
+      "p99Ms": 8852,
+      "requests": 27.78,
+      "serviceMegabytes": 4527,
+      "serviceProcessors": 2.012,
+      "transactions": 17820,
+      "walBytes": 5651952
+    },
+    "instances": 2,
+    "givenProcessors": 8,
+    "online": 100000,
     "servers": "eb1ea3c78a-9907a1ae31-5532e611cb",
-    "groups": 1
+    "groups": 0
   },
   {
     "id": "worker-250",

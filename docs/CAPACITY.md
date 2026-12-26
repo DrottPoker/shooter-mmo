@@ -24,6 +24,12 @@ It does not prove that 100,000 real players work. Not measured:
 - Registration, content downloads after an update, the bank, Shard chat, block
   filters, telemetry and backups.
 - Players who behave unlike the bots, and attacks.
+- SocialService in a rush. Its players come and go as on a level evening, and in a
+  rush about twice as many log in every second.
+- The deleting of old logins in the directory's database, and more than 3,000,000 of
+  them. 100,000 players make about 17 million in the 14 days that they are kept.
+- What a second GameService process of a group costs extra, and the requests to
+  GameService that pass the proxy, a few for each player and hour.
 
 A test on rented servers can show the first four. It is a later
 [step](SCALING_DESIGN.md#delivery-steps) that costs money and has not been decided.
@@ -72,7 +78,7 @@ another program started in the middle of it, runs again last, at most four times
 all. What still says nothing is named at the end, and `-Folder <folder>` goes on
 with an earlier measurement and repeats only those. It refuses to start with
 uncommitted changes below `src` or `content`, because a result is filed under the
-commit. Then collect the folder.
+commit. Then collect the folder, on the computer that measured.
 
 To check the calculation, measure in this order: the smaller steps, collect,
 `-Predict` for the larger size, and then the larger step. A prediction uses only
@@ -115,30 +121,41 @@ get more. In both cases the answer says "at least".
 1. **Cost at a size.** A size that was run gives its lowest and highest cost. Between
    two sizes it is a straight line between them, and beyond the largest a straight
    line through all of them or through the last two, whichever is higher. The answer names which: *measured*, *measured,
-   multiplied*, *calculated between runs* or *extrapolated*.
+   multiplied*, *calculated between runs* or *extrapolated*. Below the smallest
+   run the cost of that run counts, which is too much and never too little.
 2. **Shards and groups** are multiplied.
 3. **Two corrections of a group.** The synthetic Shards make no deaths, corpses, quests
    or purchases. A real World is compared with a synthetic Shard of the same size, the
    one closest to the size that is planned. The second correction is for deleting old
-   history. Processor time, log, transactions and history each get their own two, and
-   none is applied below 1.
-4. **A rush.** The visits of players are counted for the end of a rush, in which the
+   history. Processor time, log and transactions each get their own two. What the real
+   World adds is an amount for every Shard, and the deleting is a factor. Neither
+   makes a cost lower.
+4. **Old logins.** The runs of DirectoryService start with empty tables. One run with
+   3,000,000 old logins gives the factor for them, at every size.
+5. **A rush.** The visits of players are counted for the end of a rush, in which the
    number online went from half to all in 30 minutes: new players come as fast as
    before, and those who leave are replaced.
-5. **Passwords** are counted by themselves, because one login costs more processor time than
+6. **Passwords** are counted by themselves, because one login costs more processor time than
    the rest of a visit.
-6. **SocialService** costs more with more processes, because more friends are on another one.
+7. **SocialService** costs more with more processes, because more friends are on another one.
    Runs with one and two give the difference. With 20 friends a change goes to nearly
    every other process, so the extra cost grows with the number of processes.
-7. **The plan** is the highest cost, times 1.5 because a rented processor may be slower,
+8. **The plan** is the highest cost, times 1.5 because a rented processor may be slower,
    divided by 0.6 because no server should be fuller than that. When a prediction
-   was too low, calculated costs are raised by the worst miss.
-8. **Computers** have 16 processors and 64 GB. Every database has a copy on another
+   was too low, processor times that no run measured are raised by the worst miss.
+   Memory, traffic and the database log have no margin at all.
+9. **Computers** have 16 processors and 64 GB. Every database has a copy on another
    computer, and every shared service has one process more than it needs.
-9. **What runs out first** is the part whose limit is closest to what is needed.
+10. **What runs out first** is the part whose limit is closest to what is needed.
    Only a part with a known limit is ranked. A database counts with the
    processors of one computer, because it cannot be spread. Every limit has the margin
    of 1.5 for a slower processor, so 1 means that it is just enough there.
 
 Docker's own work and that of Windows has no counter. The list of runs shows it
-as a column of its own, and no cost includes it.
+as a column of its own, and no cost includes it. The containers of another project
+are in that column too and do not make a run worthless, so stop them before a measurement
+or read the column.
+
+The database log is the least certain value. PostgreSQL writes whole pages after each
+checkpoint, every five minutes or 1 GB of log, so an interval of a minute
+that holds one writes several times as much as the interval beside it.

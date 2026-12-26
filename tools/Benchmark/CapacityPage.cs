@@ -94,7 +94,7 @@ internal static class CapacityPage
     {
         foreach (var answer in answers)
         {
-            output.WriteLine($"{Count(answer.Size.Players)} players: {Count(answer.Size.Shards)} Shards in {Count(answer.Size.Groups)} Shard Groups, {Computers(answer)} computers, runs out first: {First(answer)}");
+            output.WriteLine($"{Count(answer.Size.Players)} players: {Count(answer.Size.Shards)} Shards in {Count(answer.Size.Groups)} Shard Groups, {Computers(answer)}, runs out first: {First(answer)}");
             foreach (var need in answer.Needs)
             {
                 output.WriteLine($"  {need.Name}: {Count(need.Units)}, uses {Range(need.Processors)} processors, plan {Amount(need.PlanProcessors)} ({Name(need.Processors.Basis)})");
@@ -151,7 +151,7 @@ internal static class CapacityPage
         answer.Rooms.FirstOrDefault(room => room.LimitFound) is { } room ? $"{room.Name} ({Amount(room.Times)} times what is needed)" : "unknown";
 
     private static string Computers(CapacityAnswer answer) =>
-        Count(answer.Needs.Sum(need => need.Computers ?? 0)) + (answer.Needs.Any(need => need.Computers is null) ? " and what does not fit on one" : string.Empty);
+        Count(answer.Needs.Sum(need => need.Computers ?? 0)) + " computers" + (answer.Needs.Any(need => need.Computers is null) ? " and more for what does not fit on one" : string.Empty);
 
     private static string Name(CapacityBasis basis) => basis switch
     {
