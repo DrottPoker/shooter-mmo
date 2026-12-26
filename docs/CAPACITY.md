@@ -1,0 +1,282 @@
+# Server Capacity
+
+This document owns how the game calculates what its servers need for a number of
+players: how each part is measured, how the calculation works, what it assumes,
+what it was checked against, and the answer. The runs are made on the
+development computer. No server is rented for them.
+
+## What It Can And Cannot Show
+
+Every part of the servers is measured alone, in several sizes. What there are many
+of, such as Shards and Shard Groups, is measured at its full size and multiplied.
+What all players share, DirectoryService and SocialService, gets the traffic of all
+players for real, without the rest of the game.
+
+It does not prove that 100,000 real players work. Not measured:
+
+- The network between real servers, and its delay.
+- A bought database: its processors, its disk and its limits. The test databases
+  keep their files in memory, so a write costs no disk. The answer gives the
+  log that a real disk has to take.
+- Problems that only show when everything runs at full size at once.
+- A processor of another kind. The plan has a margin for one, which is an
+  assumption.
+- Registration, content downloads after an update, the bank, Shard chat, block
+  filters, telemetry and backups.
+- Players who behave unlike the bots, and attacks.
+- SocialService in a rush. Its players come and go as on a level evening, and in a
+  rush about twice as many log in every second.
+- The deleting of old logins in the directory's database, and more than 3,000,000 of
+  them. 100,000 players make about 17 million in the 14 days that they are kept.
+- What a second GameService process of a group costs extra, and the requests to
+  GameService that pass the proxy, a few for each player and hour.
+
+A test on rented servers can show the first four. It is a later
+[step](SCALING_DESIGN.md#delivery-steps) that costs money and has not been decided.
+
+## The Answer
+
+Measured on 2026-12-26 on one computer with 24 logical processors (Intel Core Ultra 7
+270K Plus, 32 GB), with 1,000 players in a Shard and 10,000 in a group. *Uses* is what
+the parts used or are calculated to use on this computer. *Plan* has the margins for a
+slower processor and a server that is not full, and a copy of every database.
+
+| | 20,000 players | 100,000 players | 1,000,000 players |
+| --- | --- | --- | --- |
+| Shards and groups | 20 in 2 | 100 in 10 | 1,000 in 100 |
+| SimulationWorker, uses / plan | 21 / 53 processors, measured and multiplied | 107 / 267, measured and multiplied | 1,070 / 2,670, measured and multiplied |
+| GameService, uses / plan | 2.4 / 6, measured and multiplied | 12 / 30, measured and multiplied | 119 / 296, measured and multiplied |
+| Game databases, uses / plan | 4.8 / 24, measured and multiplied | 24 / 119, measured and multiplied | 238 / 1,190, measured and multiplied |
+| DirectoryService, uses / plan | 2.3 / 8, calculated | 10 / 25, measured and multiplied | 101 / 360, extrapolated |
+| Directory database, uses / plan | 0.7 / 5, calculated | 1.5 / 8, measured and multiplied | 24 / 170, extrapolated |
+| SocialService, uses / plan | 0.7 / 2.5, calculated | 2.8 / 10, extrapolated | 47 / 169, extrapolated |
+| Social database, uses / plan | 1.1 / 8, calculated | 11 to 16 / 113, extrapolated. The real run used 9.4 | Out of reach of one database |
+| Proxy, uses / plan | 0.5 / 1.6, extrapolated | 1.8 / 7, extrapolated | 18 / 65, extrapolated |
+| Game traffic to the players | 5.2 Gbit/s | 26 Gbit/s | 261 Gbit/s |
+| History of 14 days | 2.3 TB | 11.7 TB | 117 TB |
+| Computers with 16 processors and 64 GB | 18 | 41, and a larger one with a copy for the social database | 359, and databases that must be split first |
+| Runs out first | Players in one Shard | The social database | The social database |
+
+One run found each of these limits, except the 100,000 players in SocialService, which
+were tried three times and failed each time:
+
+| Part | Held | Did not hold |
+| --- | --- | --- |
+| One Shard | 1,250 players | 1,500: the slowest ticks took too long, with the worker's loop 59 percent busy |
+| One group | 20,000 players, p99 14 ms | Not found |
+| DirectoryService, two processes | The whole traffic of 100,000 players, p99 222 ms, and the visits of 800,000 | The visits of 1,000,000, with this computer full |
+| SocialService, two processes | 80,000 players, p99 397 ms | 100,000: all of them connected, but the p99 of a message was 8.9, 8.2 and 28 seconds, and 8, 6 and 5,758 of about 160,000 calls failed. The two last runs were profiled, and the last one also logged the plans of slow statements, which costs the database extra |
+
+What that means:
+
+- **20,000 players** fit in every part. Only the Shard lacks the whole margin: 1,250
+  players here are about 830 on a processor that is 1.5 times slower.
+- **100,000 players** are carried by everything except SocialService. The saved
+  run answered all but 8 calls, with 9.4 processors in its database, but too slowly.
+  With the margins that is a database server of at least 24 processors and not 16, and
+  nobody has seen it hold.
+  The calculated value is higher than the run, because its cost rose
+  steeply between 60,000 and 80,000 players.
+- **1,000,000 players** need the social database, the directory's database and Redis
+  split over several servers. That is another design. The numbers for them are far
+  beyond every run and only say that it cannot be done with one of each.
+- The network costs more than the processors may suggest: every player gets 0.26
+  Mbit/s, and it rises with the players around them.
+
+## Checked Against Real Runs
+
+The predictions came from smaller runs only and were saved before the larger ones
+began. `-Compare` shows every value.
+
+| Prediction | Predicted | Measured | Miss |
+| --- | ---: | ---: | ---: |
+| Shard with 1,000 players, processors of the worker | 0.86 | 1.07 | +25 % |
+| Shard with 1,000 players, traffic to the players | 171 Mbit/s | 261 Mbit/s | +53 % |
+| Group with 10,000 players, GameService | 0.79 | 0.76 to 0.77 | -3 to -4 % |
+| Group with 10,000 players, database | 1.69 | 1.88 to 1.89 | +11 to +12 % |
+| Group with 20,000 players, GameService | 1.55 | 1.46 | -6 % |
+| Group with 20,000 players, database | 3.32 | 4.74 | **+43 %** |
+| SocialService with 100,000 players, both processes | 2.57 | 2.01 | -22 %, it did not hold |
+| SocialService with 100,000 players, database | 6.6 to 7.4 | 9.4 | +27 %, it did not hold |
+
+So the calculation is good for the services and too low for the parts whose cost rises
+faster than the players. That is why the answer multiplies Shards and groups of a size that was
+measured, and raises what is calculated by 43 percent. A crowd costs a Shard more than its
+number, because everyone sees more of the others.
+
+The game's database did the same work for each call in a group of 20,000 as in one of
+10,000, counted in blocks read, but its busiest statements took 18 to 63 percent
+longer, 36 percent together. The likely reason is that the clients, the services and
+the database share one computer, and then a database server of its own needs less. That
+is not proven.
+
+SocialService's statement that sends a message took 0.22 ms with 30,000 players and 0.5
+to 1.2 ms with 100,000. In one of the two profiled runs it read about as much as with
+30,000. In the other it read up to four times as much and grew dearer until PostgreSQL
+vacuumed its tables. Why that happened in one run and not in the other is not known.
+
+## What Was Tried
+
+- **Receipts.** SocialService read the settings of every player for each receipt. With
+  60,000 players the database used 10.8 processors, and 4.1 after it reads only the accounts
+  of that message. This is fixed.
+- **More log and memory for the game's database.** `max_wal_size` 4 GB and
+  `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
+  as many processors, 4.9 beside 4.7.
+- **One SocialService process behind the proxy.** No call failed, but in four of six
+  runs with 2,500 to 10,000 players the slowest logins or World entries took 1.3 to 4.0
+  seconds, over the limit of 1 second, whatever the number of players. A single lost
+  connection attempt makes the proxy avoid that process for three seconds, and with one
+  process there is no other. Two processes held 5,000 and 10,000.
+- **DirectoryService right after its start.** Under the logins of a full rush it refused about 60
+  in the first 13 seconds and then took every login in 0.18 seconds. The measurement
+  warms it up first.
+
+## What To Improve First
+
+In the order in which the measurements put it:
+
+1. **SocialService's database.** It is the only part that 100,000 players break. A
+   message costs several statements and most of the database's time is spent on them.
+   Find out first why the slowest messages wait for seconds, then make a message
+   cheaper, and measure 100,000 again.
+2. **The worker.** It uses more than half of all processors, and its traffic to the
+   players is what is paid for by the month. Until it is cheaper, plan about 800 players in a Shard
+   on slower processors.
+3. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
+   operations. Keep fewer days or store less for each.
+4. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
+   SocialService processes, and DirectoryService processes that are started before a rush and
+   not during it.
+
+## Calculate
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Get-Capacity.ps1
+```
+
+It measures nothing. It reads the saved runs and the assumptions, prints the
+answer for 20,000, 100,000 and 1,000,000 players, and writes the page
+`artifacts/capacity/answer/capacity.html` with everything behind it.
+
+| Option | Meaning |
+| --- | --- |
+| `-Players 50000,200000` | Other numbers of players |
+| `-PlayersPerShard`, `-PlayersPerGroup` | The sizes to split them in, 1,000 and 10,000 by default |
+| `-Collect <folder>` | Reads a new measurement into `tools/capacity/measurements.json` |
+| `-Predict <part> -At <players>` | Writes down what a run of that size will show, from smaller runs only. A prediction is never changed |
+| `-Compare` | Shows each prediction beside the later runs of its size |
+
+A group of 10,000 players is the choice here, so 100,000 players are 10 groups. A
+run of 20,000 players in one group is the check, not the plan: a smaller group
+stops fewer players when it fails.
+
+`tools/capacity` holds the files:
+
+| File | Content |
+| --- | --- |
+| `measurements.json` | One record for each part and size: what it used, what it may be used for, and why. Runs of other server code or of another computer never stand beside each other: collecting new ones removes them |
+| `assumptions.json` | What nobody measured |
+| `predictions.json` | The predictions, with the runs that they came from |
+
+## Measure
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-Capacity.ps1
+```
+
+It takes some hours and needs a computer that nothing else uses. `-Plan` prints the
+steps and starts nothing. `-Parts group,social` and `-Steps group-*` choose some.
+Every step waits until other programs are quiet. A step that
+[may be used for nothing](#what-a-run-may-be-used-for), for example because
+another program started in the middle of it, runs again last, at most four times in
+all. What still says nothing is named at the end, and `-Folder <folder>` goes on
+with an earlier measurement and repeats only those. It refuses to start with
+uncommitted changes below `src` or `content`, because a result is filed under the
+commit. Then collect the folder, on the computer that measured.
+
+To check the calculation, measure in this order: the smaller steps, collect,
+`-Predict` for the larger size, and then the larger step. A prediction uses only
+smaller runs of the same server code on the same computer.
+
+| Part | What runs | Driver |
+| --- | --- | --- |
+| `worker` | One real Shard with 250 to 1,500 bots over UDP | [`playing` scenarios](STACK_STRESS_TESTING.md#playing-scale) |
+| `group` | GameService and its database with 500 to 20,000 players in synthetic Shards of 1,000. `group-history` keeps history for four minutes only, so it deletes as much as it writes | [Game-service mode](STACK_STRESS_TESTING.md#game-service-mode) |
+| `directory` | DirectoryService with 100,000 players online, at multiples of their traffic, and all of them returning at once | [DirectoryService Under Load](STACK_STRESS_TESTING.md#directoryservice-under-load) |
+| `social` | SocialService with up to 100,000 connections | [SocialService processes](STACK_STRESS_TESTING.md#one-and-several-socialservice-processes) |
+| `proxy` | The real Caddy configuration with TLS in front of both | The same two |
+
+During a step `Mmorpg.Tools.Benchmark capacity watch` writes the running totals of
+the computer, every server process and every container once a second, and of every
+database every fifth second. A process or container that is missing or lost during
+an interval makes the run worthless and never cheap.
+The drivers write when each phase began and ended, so every part is measured in
+the same way and by a program outside the run.
+
+**Processors.** On a computer with two kinds of processors the services get the fast
+ones and the bots and clients the others. Docker's virtual machine cannot be given
+its own.
+
+### What A Run May Be Used For
+
+| Use | When |
+| --- | --- |
+| Cost and limit | It held, other programs used at most 2.5 processors, 1 GB of memory was always free, and the computer was at most 70 percent busy |
+| Limit: it held | The same, but the computer was busier. What a call costs then says more about the computer |
+| Limit: it failed | A rule of the run failed, fewer than 98 percent of the players joined or of the calls were sent, or a request took more than a second at p99 |
+| Nothing | The computer was disturbed, the generator fell behind, or the run broke. A run that failed counts as disturbed when other programs used more than 2.5 processors in any reading, because a short burst is enough to break a rule about the slowest answers. It stays in the list with the reason |
+
+A limit found while the whole computer was above 85 percent busy is the computer's
+and not the part's, and a service that had used up the processors it was given can
+get more. In both cases the answer says "at least".
+
+An answer of DirectoryService or SocialService is timed from when its call was due, so a
+load generator that sends late looks like a slow service. A failed run is therefore no
+limit when the generator sent more than 250 ms late at p99, or when its lateness is
+enough to explain why the slowest answers took more than a second. In the three failed
+runs with 100,000 players in SocialService it was 150, 69 and 104 ms.
+
+## How The Calculation Works
+
+1. **Cost at a size.** A size that was run gives its lowest and highest cost. Between
+   two sizes it is a straight line between them, and beyond the largest a straight
+   line through all of them or through the last two, whichever is higher. The answer names which: *measured*, *measured,
+   multiplied*, *calculated between runs* or *extrapolated*. Below the smallest
+   run the cost of that run counts, which is too much and never too little.
+2. **Shards and groups** are multiplied.
+3. **Two corrections of a group.** The synthetic Shards make no deaths, corpses, quests
+   or purchases. A real World is compared with a synthetic Shard of the same size, the
+   one closest to the size that is planned. The second correction is for deleting old
+   history. Processor time, log and transactions each get their own two. What the real
+   World adds is an amount for every Shard, and the deleting is a factor. Neither
+   makes a cost lower.
+4. **Old logins.** The runs of DirectoryService start with empty tables. One run with
+   3,000,000 old logins gives the factor for them, at every size.
+5. **A rush.** The visits of players are counted for the end of a rush, in which the
+   number online went from half to all in 30 minutes: new players come as fast as
+   before, and those who leave are replaced.
+6. **Passwords** are counted by themselves, because one login costs more processor time than
+   the rest of a visit.
+7. **SocialService** costs more with more processes, because more friends are on another one.
+   Runs with one and two give the difference. With 20 friends a change goes to nearly
+   every other process, so the extra cost grows with the number of processes.
+8. **The plan** is the highest cost, times 1.5 because a rented processor may be slower,
+   divided by 0.6 because no server should be fuller than that. When a prediction
+   was too low, processor times that no run measured are raised by the worst miss.
+   Memory, traffic and the database log have no margin at all.
+9. **Computers** have 16 processors and 64 GB. Every database has a copy on another
+   computer, and every shared service has one process more than it needs.
+10. **What runs out first** is the part whose limit is closest to what is needed.
+   Only a part with a known limit is ranked. A database counts with the
+   processors of one computer, because it cannot be spread. Every limit has the margin
+   of 1.5 for a slower processor, so 1 means that it is just enough there.
+
+Docker's own work and that of Windows has no counter. The list of runs shows it
+as a column of its own, and no cost includes it. The containers of another project
+are in that column too and do not make a run worthless, so stop them before a measurement
+or read the column.
+
+The database log is the least certain value. PostgreSQL writes whole pages after each
+checkpoint, every five minutes or 1 GB of log, so an interval of a minute
+that holds one writes several times as much as the interval beside it.

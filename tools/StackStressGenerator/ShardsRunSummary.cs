@@ -34,6 +34,17 @@ public sealed record ShardsRunSummary(
     // The ones that PostgreSQL held released or without a recently renewed lease at that end.
     public int LeasesNotRenewed { get; init; }
 
+    // When the first player was due to join, and when the last one had left after the run. Outside
+    // the steady interval, so the cost of joins and leaves can be read too.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? JoinsStartedAt { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? LeavesStartedAt { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? LeavesEndedAt { get; init; }
+
     // How late the generator itself sent the calls due in the steady interval.
     public StressLatencySummary? SendLateness { get; init; }
 

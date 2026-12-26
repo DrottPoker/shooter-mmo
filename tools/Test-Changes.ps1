@@ -144,6 +144,8 @@ $rules = @(
         Checks = @("unity"); Reason = "the generated list of a World's rooms, which a Unity test compares with the room maps" },
     @{ Pattern = '\.md$'
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
+    @{ Pattern = '^deploy/(Caddyfile|docker-compose\.production-like\.yml)$'
+        Checks = @("deploy", "test:Mmorpg.DirectoryService.Tests"); Reason = "the proxy, which the load measurements start as it is deployed" },
     @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment)\.ps1)$'
         Checks = @("deploy"); Reason = "the production-like stack: its Compose file, Dockerfile, build context, and secrets are checked without starting it; the weekly workflow starts it" },
     @{ Pattern = '^\.github/workflows/ci\.yml$'
@@ -202,8 +204,8 @@ $rules = @(
         Checks = @("local-database"); Reason = "the local stack, and what it does to .env and to the local databases" },
     @{ Pattern = '^tools/(LoadLifecycle|ci/Test-LoadLifecycle)\.ps1$'
         Checks = @("load-lifecycle"); Reason = "the rules that stop and clean up a load run, and their check" },
-    @{ Pattern = '^tools/(benchmarks/|(Benchmark|IntegratedStack|LoadStack|Test-ClientLoad|Test-Load|Wait-QuietHost)\.ps1$)'
-        Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions and load entry points" },
+    @{ Pattern = '^tools/(benchmarks/|capacity/|(Benchmark|Get-Capacity|Measure-Capacity|ProcessorSets|IntegratedStack|LoadStack|Test-ClientLoad|Test-Load|Wait-QuietHost)\.ps1$)'
+        Checks = @("test:Mmorpg.Tools.Tests"); Reason = "benchmark definitions, saved capacity measurements and load entry points" },
     @{ Pattern = '^tools/load/'
         Checks = @("test:Mmorpg.Tools.Tests"); Reason = "load scenarios, the quality boundary, and baselines, which a tools test loads" },
     @{ Pattern = '^tools/(UnityCommon|ci/Test-UnityCommon)\.ps1$'

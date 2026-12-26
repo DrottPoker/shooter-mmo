@@ -94,7 +94,10 @@ param(
     # Stops one of them in the steady interval, in order as a deployment does or at once as a
     # machine that goes away, and starts it again.
     [ValidateSet("none", "orderly", "kill")]
-    [string]$StopGameService = "none"
+    [string]$StopGameService = "none",
+    # Gives the services the fast processors of a computer with two kinds and the generator the
+    # others, so what a service costs does not depend on where Windows puts it.
+    [switch]$SplitProcessors
 )
 
 $ErrorActionPreference = "Stop"
@@ -103,6 +106,9 @@ $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LocalStackCommon.ps1")
 . (Join-Path $PSScriptRoot "LoadLifecycle.ps1")
 . (Join-Path $PSScriptRoot "LoadStack.ps1")
+if ($SplitProcessors) {
+    . (Join-Path $PSScriptRoot "ProcessorSets.ps1")
+}
 $severalGameServices = $GameServices -gt 1 -or $StopGameService -ne "none"
 if ($severalGameServices -and ($Integrated -or $BenchmarkId)) {
     Write-Step "-GameServices and -StopGameService are for a direct run: a benchmark (-Integrated or -BenchmarkId) measures one GameService."
@@ -699,6 +705,13 @@ try {
             Wait-Until { (Read-SharedText $proxyLog) -match "listening on UDP" } "The network impairment proxy" $proxy $proxyLog $ReadyTimeoutSeconds $runFolder
         }
 
+        if ($SplitProcessors) {
+            if (-not $loadPlan.needsGameService) { throw "-SplitProcessors needs a scenario with a GameService." }
+            $processorSets = Get-ProcessorSets
+            $processorSets | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runFolder "processors.json") -Encoding utf8
+            Set-OwnProcessors $processorSets.services
+        }
+
         if ($loadPlan.needsGameService) {
             Write-Step "Starting DirectoryService."
             $directoryEnvironment = ConvertTo-Hashtable $loadPlan.directoryServiceEnvironment
@@ -748,6 +761,10 @@ try {
                 $worker = Start-StackProcess "simulation-worker" $workerExe @() $workerEnvironment $runFolder $repositoryRoot
                 Wait-Until { (Read-SharedText $workerLog) -match $udpLine } "The worker's UDP listener" $worker $workerLog $ReadyTimeoutSeconds $runFolder
                 Wait-Until { Test-ShardOnline $loadPlan.directoryServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
+            }
+
+            if ($SplitProcessors) {
+                Set-OwnProcessors $processorSets.load
             }
 
             Write-Step "Starting StackStressGenerator."
@@ -984,6 +1001,10 @@ catch {
     $exitCode = 2
 }
 finally {
+    if ($SplitProcessors) {
+        Set-OwnProcessors
+    }
+
     # A failed cleanup is not a measured failure. The benchmark engine cleans up what is left when
     # cleanup-complete is missing.
     $cleanupFailures = Invoke-LoadCleanup @(

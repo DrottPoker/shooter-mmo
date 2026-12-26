@@ -72,6 +72,44 @@ public sealed class PrivateMessageTests
     }
 
     [PostgresIntegrationFact]
+    public async Task AReceiptReadsOnlyTheAccountsThatItConcerns()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+
+        // One session, which reports what it read itself.
+        await using var db = NpgsqlDataSource.Create(
+            new NpgsqlConnectionStringBuilder(lease.ConnectionString) { MaxPoolSize = 1 });
+        async Task<long> ReadAsync(string sql)
+        {
+            await using var command = db.CreateCommand(sql);
+            return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        async Task<long> RowsReadAsync()
+        {
+            await ReadAsync("select 1 from pg_stat_force_next_flush()");
+            return await ReadAsync("select seq_tup_read from pg_stat_user_tables where relname = 'preferences'");
+        }
+
+        var store = new SocialStore(db);
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await BefriendAsync(store, a, b);
+        var sent = (await store.PostAsync(a, "Ash", new Destination(b, "Bee"), Guid.NewGuid(), "AB", "First", default)).Result!;
+        await using (var crowd = db.CreateCommand("""
+            insert into preferences (account_id) select gen_random_uuid() from generate_series(1, 20000);
+            analyze preferences;
+            """))
+        {
+            await crowd.ExecuteNonQueryAsync();
+        }
+
+        var before = await RowsReadAsync();
+        Assert.Equal(a, Assert.Single(await store.AcknowledgeMessagesAsync(b, [sent.Message], true, default)));
+        Assert.Equal(before, await RowsReadAsync());
+    }
+
+    [PostgresIntegrationFact]
     public async Task CharacterPairsNeverMergeWithFriendHistoryAndBlocksStopBothDirections()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);

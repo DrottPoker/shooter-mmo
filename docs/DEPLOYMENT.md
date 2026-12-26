@@ -1200,6 +1200,8 @@ cannot save, before a crash makes it matter.
 
 ## Sizing
 
+For what 20,000 players and more need, use [Server Capacity](CAPACITY.md#calculate).
+
 [Stack Stress Testing](STACK_STRESS_TESTING.md#measured-tiers) owns the measurements, taken on one
 machine with 16 logical processors where the generator, the worker, the services, PostgreSQL, and
 Redis shared the cores. Read the numbers from there; these are the ones that size a deployment:
@@ -1228,7 +1230,9 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
   history that [Persistence And Maintenance](SERVICE_FEATURES.md#persistence-and-maintenance)
   keeps for 14 days, and memory for its working set. Set `max_connections` above the pools of all
   DirectoryService and GameService processes together, 24 for each SocialService instance, and some for the
-  migration jobs and an operator.
+  migration jobs and an operator. With 10,000 players or more also raise `max_wal_size` and `shared_buffers`
+  above their defaults: 4 GB and 2 GB
+  [nearly halved the log](CAPACITY.md#what-was-tried) of a group of 20,000.
 - **A second Shard Group.** It needs what the first one needs for its own players: a worker per
   Shard, GameService processes, and a database. DirectoryService and Redis are shared and grow with
   the logins and joins of all groups.

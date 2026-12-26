@@ -33,6 +33,10 @@ internal static class Program
         {
             return await Integrated.Run(root, args, token);
         }
+        if (args is ["capacity", .. var capacity])
+        {
+            return await CapacityProgram.Run(root, capacity, token);
+        }
         string artifacts = Path.Combine(root, "artifacts", "benchmarks");
         string runs = Path.Combine(artifacts, "runs");
         if (args is ["dashboard"] or ["dashboard", _])

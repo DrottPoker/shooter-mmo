@@ -100,9 +100,10 @@ public sealed class ShardsLoadPlanTests : IDisposable
     }
 
     [Theory]
-    [InlineData("shards", "0", "'shards' must be an integer between 1 and 10")]
-    [InlineData("shards", "11", "'shards' must be an integer between 1 and 10")]
+    [InlineData("shards", "0", "'shards' must be an integer between 1 and 20")]
+    [InlineData("shards", "21", "'shards' must be an integer between 1 and 20")]
     [InlineData("playersPerShard", "0", "'playersPerShard' must be an integer")]
+    [InlineData("historySeconds", "179", "'historySeconds' must be an integer")]
     [InlineData("rampSeconds", "0", "'rampSeconds' must be an integer")]
     [InlineData("workload", "\"playing\"", "runs only the shards workload")]
     [InlineData("shardId", "\"local-shard-2\"", "shardId")]
@@ -118,6 +119,18 @@ public sealed class ShardsLoadPlanTests : IDisposable
         var exception = Assert.Throws<StressGeneratorOptionException>(() => StressLoadScenario.Load(path));
 
         Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AShortHistoryReachesBothServices()
+    {
+        var plan = Plan(Write(scenario => scenario["historySeconds"] = 240));
+
+        Assert.Equal("00:04:00", plan.GameServiceEnvironment["Retention__ItemHistory"]);
+        Assert.Equal("00:04:00", plan.GameServiceEnvironment["Retention__SessionHistory"]);
+        Assert.Equal("00:04:00", plan.DirectoryServiceEnvironment["Retention__SessionHistory"]);
+        Assert.DoesNotContain("Retention__ItemHistory", plan.DirectoryServiceEnvironment.Keys);
+        Assert.DoesNotContain("Retention__ItemHistory", Plan(SmokePath).GameServiceEnvironment.Keys);
     }
 
     [Fact]

@@ -70,6 +70,7 @@ These documents explain the rules, their intent and open decisions.
 | [MMO Benchmark](BENCHMARK.md) | Running suites, server studies, client routes, evidence, scoring, dashboard and comparisons |
 | [MMO Benchmark Plan](BENCHMARK_PLAN.md) | Implementation checklist, scoring, capacity verification and future benchmark suites |
 | [Monitoring](MONITORING.md) | Metrics, logs, traces, dashboards, alerts and the local monitoring stack |
+| [Server Capacity](CAPACITY.md) | What the servers need for a number of players: measuring each part, the calculation, its assumptions and the answer |
 | [Deployment](DEPLOYMENT.md) | Server images, production-like stack, required settings, ports, TLS, updates, backups and sizing |
 
 ## Documentation Rules

@@ -137,6 +137,7 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
             await WhileHealthyAsync(ForEachAsync(players, play.CreateCharacterAsync, stop.Token));
             Console.WriteLine($"Created the characters of {players.Count(player => player.Items is not null)} of {players.Length} players. They join over {scenario.RampSeconds} s.");
             var goldGiven = scenario.HasSecondGroup ? await GiveGoldAsync(database, players, cancellationToken) : 0;
+            var joinsStartedAt = DateTime.UtcNow;
             await WhileHealthyAsync(RampAsync(play, players, schedule, stop.Token));
 
             var redisEndpoint = options.RedisEndpoint is null ? null : StressRedisSampler.ParseEndpoint(options.RedisEndpoint);
@@ -196,7 +197,9 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
             var tablesAtEnd = await CountTablesAsync(databases, cancellationToken);
             var redisAtEnd = redisEndpoint is null ? null : await StressRedisSampler.ReadAsync(redisEndpoint, cancellationToken);
 
+            var leavesStartedAt = DateTime.UtcNow;
             var released = await LeaveAsync(cancellationToken);
+            var leavesEndedAt = DateTime.UtcNow;
             var groupsCheck = scenario.HasSecondGroup
                 ? await CheckGroupsAsync(database, play, goldGiven, cancellationToken)
                 : null;
@@ -231,6 +234,9 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
                     LostLeases = refused.Union(notRenewed).Count(),
                     LeasesRefused = refused.Count,
                     LeasesNotRenewed = notRenewed.Count,
+                    JoinsStartedAt = joinsStartedAt,
+                    LeavesStartedAt = leavesStartedAt,
+                    LeavesEndedAt = leavesEndedAt,
                     SendLateness = lateness,
                     NeverSentCalls = neverSent,
                     Groups = Enumerable.Range(1, scenario.ShardGroups).Select(SummarizeGroup).ToArray(),

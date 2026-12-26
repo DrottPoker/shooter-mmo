@@ -11,7 +11,8 @@ start admission immediately by default.
 - Compare [playing populations](#playing-scale), [network profiles](#load-runs-under-a-network-profile)
   and [measured tiers](#measured-tiers) against the [quality boundary](#quality-boundary).
 - For a focused measurement, use the [replication benchmark](#replication-benchmark)
-  or the [SocialService benchmark](#socialservice-websocket-benchmark).
+  or the [SocialService benchmark](#socialservice-websocket-benchmark), or the load
+  of [DirectoryService](#directoryservice-under-load) alone.
 - To keep bots online during a playtest, see [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md).
 
 ## Purpose
@@ -133,9 +134,13 @@ run with each number in `-Instances`. Every process has `-Processors`
 processors of its own (default 2), so what two carry beside one shows on one
 computer. The clients and a simulated DirectoryService run in the test process,
 and the clients are spread at random over the instances, so with two half of
-all friends are on the other one. There is no proxy, TLS or gameplay. The run
-needs Docker and 8 GB of free memory, and says what other programs use before
-it starts. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
+all friends are on the other one. There is no gameplay, and no proxy or TLS
+[without `-Proxy`](#through-the-deployed-proxy). `-Players` goes to 100,000 and
+`-Phases` chooses what to measure after `connect`. The run needs Docker and
+`6 + players x 90 KB` GB of free memory, at least 8. It says what other programs
+use before it starts, and stops while the players connect when less than 2.5 GB
+are free. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
+[Load Results](#load-results) describes the processors and the result files.
 
 | Phase | What it measures |
 | --- | --- |
@@ -143,11 +148,19 @@ it starts. `-Assembly` measures the `Mmorpg.SocialService.dll` of another build.
 | `presence` | `-Concurrency` players (default 1000) turn away and back as fast as all their friends see it |
 | `mail` | As many write to a friend as fast as the receipt returns: send, inbox, delivery and receipt |
 | `normal presence`, `normal mail` | Every player changes presence every 2 minutes and writes a message every minute, both phases with both kinds |
+| `normal` | All that the players do at the same time, on a schedule that does not wait for the services: the same presence and messages, with `-StrangerShare` of them (default 0.2) to players who are no friends, who enter and leave the World 1.5 times an hour, and who come and go once an hour |
+
+A tenth of the players comes and goes in `normal` and another tenth changes between
+Worlds, and nobody waits for a friend who is offline. With few players the closed
+phases slow down to the limits of one player, 60 commands a minute and a message a
+second, so their rates say something about the services only from about 5,000
+players on.
 
 The rates of the normal phases are an assumption, since the game has no real
 players to count yet. `artifacts/social/<timestamp>-instances` holds the results
 and what else ran. A lost, doubled or unanswered message, a missing presence or
-a dropped connection fails the run.
+a dropped connection fails the run. In `normal` a call that fails is counted, and the
+phase then says that it did not hold.
 
 One process before it could share accounts, with 2 processors and players with 20
 friends, on the computer of
@@ -198,6 +211,95 @@ last two 8,000. Other programs used 1.6 and 0.3 processors:
   instances of 50,000**, of which one can stop. 1,000,000 players need about 20,
   and by then the database is the limit. These are calculations from one process and not
   measurements of that many players.
+
+## DirectoryService Under Load
+
+`tools/Measure-Directory.ps1` measures real DirectoryService processes with the
+traffic of `-Players` players in the World (default 100,000), without the rest of
+the game. The test process answers for the Shard Groups from memory and sends
+what they, SocialService and the clients send:
+
+- Each of `-Groups` (default 10) with `-ShardsPerGroup` (default 10) is two
+  GameService processes with their real client: Shard reports, notes, the logins
+  of all players in the World once a minute, and the start and the end of each play.
+- Two SocialService processes ask for changes, check logins and take tickets. Every
+  player writes a message a minute, and `-StrangerShare` of them (default 0.2) makes
+  the check that a message to a stranger needs.
+- A visit lasts `-VisitMinutes` (default 60) with `-JoinsPerVisit` (default 1.5):
+  the Shard list, a login, a social ticket, the character list, the Shard list again,
+  the joins, the character list after each time in the World, and a logout. As many
+  players come as leave. Each has an address of its own, so the limits per address
+  count.
+
+The database is migrated and filled first: every player in the World with a login,
+a character and a play, 20 percent more who are out of it, and `-HistoryRows` ended
+logins and as many ended plays. The run needs Docker and 8 GB of free memory.
+
+```powershell
+./tools/Measure-Directory.ps1
+./tools/Measure-Directory.ps1 -Groups 100 -Multiples 1
+```
+
+| Phase | What it measures |
+| --- | --- |
+| `logins` | Logins alone, as many at once as keep every hashing lane busy: logins per second and processor seconds for each |
+| `visits x1`, `visits x2` and so on | Everything but the logins, 1, 2, 4 and 8 times as often (`-Multiples`), until one does not hold |
+| `whole` | Visits with their logins, with as many hashing lanes as processors |
+| `return` | Every player lost the World at once and joins again, up to 512 at a time and for at most a minute: joins per second |
+
+The visits are an open load: calls leave on a schedule, whether the ones before
+were answered or not, and a latency counts from the time the call was due. The
+calls of one visit still wait for each other. `sendLatenessP99Ms` says how late
+the load itself was, so a large value makes the phase worthless. The visits begin 2
+seconds before they are measured. Before `whole` the same traffic runs for 25 seconds
+that are not counted: a new process hashes its first passwords slowly, and with the
+logins of 100,000 players it refused some with `auth_busy` for about ten seconds.
+
+A multiple needs a player who is out of the World for each visit, so a high one with
+long `-Seconds` or a short visit is refused before the run begins. The rates are an
+assumption, as for SocialService.
+
+## Load Results
+
+The measurements of DirectoryService and of several SocialService processes write
+`artifacts/directory/<timestamp>/directory.json` and
+`artifacts/social/<timestamp>-instances/instances-<count>.json`. Both have
+the commit, the computer, the players, instances, groups, Shards and connections,
+and an array of `phases`. A phase says when it started and ended, how many calls were
+planned, sent and failed, the requests and socket messages of the players, and the
+latency of every kind of call.
+
+- **Held.** `held` is false, with the reason in `why`, when a call failed, or in an
+  open phase when less than 98 percent of the planned calls were answered or the
+  p99 of one kind was above a second. A call of the directory's load fails after 10
+  seconds. That is a result and not an error: the run goes on.
+- **Wrong answers.** A lost play, an answer about another player, a lost message or a
+  missing presence fails the run. After each phase the plays in the directory's
+  database must be those that the groups have.
+- **Processors.** The services get the computer's fastest processors, `-Processors`
+  for each, and the clients the others. A run that needs more fast ones than the
+  computer has is refused, unless `-MixedProcessors` allows slower ones.
+  `processorSets` in the result says which ones were used.
+- **Tables.** The directory's result ends with the rows and bytes of each table.
+
+### Through The Deployed Proxy
+
+`-Proxy` puts the proxy of the [production-like stack](DEPLOYMENT.md) in front of
+the services, to measure what it costs itself: the same image, `deploy/Caddyfile` and
+TLS, with only the addresses of the services replaced. The clients trust exactly
+the certificate authority of that container. Each phase then has `proxy` with its
+processor seconds and memory. The container is `shooter-mmo-proxy-<id>`, listens
+on 127.0.0.1 only, and is removed after the run.
+
+- `Measure-SocialInstances.ps1 -Proxy` takes at most 10,000 players and runs the same
+  phases. The proxy chooses the instance of each connection. Use two instances: a
+  new connection between Docker and Windows is lost now and then, the proxy gives
+  the instance no more for three seconds, and with one instance every new player
+  waits about four seconds for it.
+- `Measure-Directory.ps1 -Proxy` sends the Shard list and the character list at 200,
+  500 and 1,000 requests a second (`requests x200` and so on) instead of the visits.
+  All clients have one address behind Docker, so the limit per address is raised for
+  this run, and the proxy sends them all to the same instance.
 
 ## Private Message Workload
 
@@ -337,10 +439,11 @@ GameService with the limits it has.
 | Property | Meaning |
 | --- | --- |
 | `mode`, `workload` | `game-service` and `shards`, which go together |
-| `shards` | Synthetic Shards, 1 to 10 |
+| `shards` | Synthetic Shards, 1 to 20 |
 | `playersPerShard` | Players of each Shard, at most the worker's own `SimulationWorker:MaxConnections` |
 | `rampSeconds` | The time over which all players join, evenly |
 | `shardGroups` | How many [Shard Groups](#two-shard-groups) share the Shards, 1 by default |
+| `historySeconds` | Optional: how long GameService and DirectoryService keep their history, 180 to 3,600 seconds, so that a longer run also deletes. They look for old rows every 15 seconds then |
 | `perPlayer` | Per minute `itemOperationsPerMinute`, `mobLootGrantsPerMinute`, which is a part of the item operations, and `itemStateReadsPerMinute`. All are above 0, so no kind of call is left out. `groupMovesPerMinute` is optional and needs [two groups](#two-shard-groups) |
 | `generator` | `duration-seconds`, which is required, `seed`, `http-concurrency` for the characters before the ramp and the releases after the run, `http-timeout-seconds`, `worker-wait-seconds` and `report-interval-seconds`. The number of players is the product of the scenario's own numbers, so `bots` and `-Bots` are refused |
 
@@ -747,6 +850,7 @@ says for a run without it.
 | `-Network <profile>` | Runs the scenario through the network impairment proxy with a profile of `tools/load/network-profiles`, or with `none` directly; overrides the scenario's `network` |
 | `-GameServices <count>` | How many [GameService processes](#several-gameservice-processes) serve the run on one database, 1 to 4, 1 by default |
 | `-StopGameService <kind>` | Stops the first of several processes in the steady interval and starts it again: `orderly`, `kill`, or `none`, the default |
+| `-SplitProcessors` | Gives the services and the worker the fast processors of a computer with two kinds, and the generator the others, as the [capacity measurement](CAPACITY.md#measure) does. The run folder names them in `processors.json` |
 | `-UpdateBaseline` | Copies the run's `summary.json` to `tools/load/baselines/<scenario>.json`, or `<scenario>.<profile>.json` under a network profile |
 | `-Plan` | Prints the services, their settings, and the generator arguments, and runs nothing |
 | `-ReadyTimeoutSeconds <seconds>` | How long the services may take to become ready, 180 by default |
@@ -985,6 +1089,7 @@ The properties of a `game-service` scenario are in
 | `outage-60s` | full-stack `playing` | `playing-100` with a [GameService outage](#gameservice-outage-scenario): 60 s into the steady interval GameService stops, and it starts again 60 s after the stop |
 | `shards-smoke` | game-service `shards` | 2 synthetic Shards of 50 players, all joined over 10 s, 30 s steady; a tooling check of [Game-service Mode](#game-service-mode) |
 | `shards-5x2000`, `shards-10x2000` | game-service `shards` | 5 and 10 full Shards of 2,000 players, 100 joining per second, 180 s steady; the [scored tasks](BENCHMARK.md#server-tasks) of GameService |
+| `capacity-group-500` to `capacity-group-20000`, `capacity-group-history` | game-service `shards` | One Shard Group with Shards of 1,000 players, 120 s steady, for the [capacity calculation](CAPACITY.md#measure). `capacity-group-history` has 10,000 players, 480 s and a history of four minutes |
 | `groups-smoke` | game-service `shards` | [Two Shard Groups](#two-shard-groups) with one Shard of 40 players each, all joined over 8 s, 30 s steady, two moves a minute per player; a tooling check |
 | `groups-1`, `groups-2` | game-service `shards` | One and two Shard Groups of 4 Shards with 1,000 players each, 100 joining per second, 60 s steady, with the rates of `shards-5x2000`. In `groups-2` about four players a second move to the other group |
 

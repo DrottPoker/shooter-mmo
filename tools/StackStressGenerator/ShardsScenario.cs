@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -24,7 +25,7 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
 {
     public const string Mode = "game-service";
     public const string Workload = "shards";
-    public const int MaximumShards = 10;
+    public const int MaximumShards = 20;
 
     // The scenario that only proves that the mode with two groups works.
     public const string GroupsSmokeName = "groups-smoke";
@@ -60,7 +61,8 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
     // The group of a Shard, both counted from 1.
     public int GroupOf(int shard) => ((shard - 1) / ShardsPerGroup) + 1;
 
-    // It takes no gameServiceSettings: the run measures GameService with its own limits.
+    // It takes no gameServiceSettings: the run measures GameService with its own limits. Only the
+    // time that both services keep their history can be shorter, so a run deletes as much as it writes.
     internal static StressLoadScenario ParseScenario(string name, JsonElement root, string source)
     {
         StrictJson.RequireOnly(
@@ -76,6 +78,7 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             "playersPerShard",
             "rampSeconds",
             "perPlayer",
+            "historySeconds",
             "generator");
         var workload = StrictJson.RequireString(root, "workload", source, "the scenario");
         if (workload != Workload)
@@ -95,6 +98,9 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
         RequireGroupsFit(shards, source);
         var generator = StressLoadScenario.ReadGenerator(root, source, GeneratorOptions, ["duration-seconds"]);
         generator["bots"] = shards.Players;
+        var history = root.TryGetProperty("historySeconds", out _)
+            ? HistorySettings(RequireInt(root, "historySeconds", 180, 3600, source))
+            : [];
         return new StressLoadScenario(
             name,
             StrictJson.RequireString(root, "description", source, "the scenario"),
@@ -104,9 +110,23 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             StrictJson.RequireString(root, "worldId", source, "the scenario"),
             generator,
             new Dictionary<string, string>(),
-            new Dictionary<string, string>())
+            history)
         {
+            DirectoryServiceSettings = history
+                .Where(setting => setting.Key != "Retention__ItemHistory")
+                .ToDictionary(StringComparer.Ordinal),
             Shards = shards
+        };
+    }
+
+    private static Dictionary<string, string> HistorySettings(int seconds)
+    {
+        var window = TimeSpan.FromSeconds(seconds).ToString("c", CultureInfo.InvariantCulture);
+        return new(StringComparer.Ordinal)
+        {
+            ["Retention__ItemHistory"] = window,
+            ["Retention__SessionHistory"] = window,
+            ["Retention__IntervalSeconds"] = "15"
         };
     }
 

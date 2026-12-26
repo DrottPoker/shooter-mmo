@@ -213,10 +213,11 @@ internal sealed partial class SocialStore
     public async Task<Guid[]> AcknowledgeMessagesAsync(Guid owner, Guid[] ids, bool read, CancellationToken ct, Guid? connection = null)
     {
         await using var link = await db.OpenConnectionAsync(ct);
+        // One array of accounts, because "or" with a subquery reads the row of every player.
         using var rows = await link.QueryMultipleAsync(new CommandDefinition($"""
-            select 1 from preferences where account_id = @owner or account_id in (
+            select 1 from preferences where account_id = any(@owner || array(
                 select sender from private_messages where id = any(@ids) and recipient = @owner
-            ) order by account_id for no key update;
+            )) order by account_id for no key update;
             with changed as (
                 update private_messages m set receipt = @state,
                     published = case when not exists (
