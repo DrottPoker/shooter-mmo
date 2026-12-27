@@ -3453,6 +3453,9 @@ Give the character the Equipment Test Pack.
 5. With the second client watching, mine a vein with the first. Expected
    result: the second client sees the first character hold and swing the
    pickaxe while it mines, and put it away when it stops.
+6. Walk the second client about 80 m away while the first mines, stop the
+   mining, and walk back. Expected result: the first character holds its sword
+   and shield when the second client comes near, not the pickaxe.
 
 ## Server Capacity
 
@@ -6966,7 +6969,7 @@ To verify the wire translation separately, run
 dotnet test tests/Shared/Mmorpg.Shared.Tests --filter FullyQualifiedName~RealtimeCompatibilityTests --verbosity quiet
 ```
 
-Expect the reviewed pair to translate only its two changed messages and
+Expect the reviewed pair to translate only the messages that changed and
 reject a switch of versions on the same connection.
 
 For the player-facing check, use a build with an unsupported wire version

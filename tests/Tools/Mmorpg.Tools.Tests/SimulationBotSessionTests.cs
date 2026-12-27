@@ -575,6 +575,7 @@ public sealed class SimulationBotSessionTests
             0,
             1,
             entityIds
+                .Order()
                 .Select(entityId => new RealtimeEntitySnapshot(checked((uint)entityId), 0, 0, 0, 0, true))
                 .ToArray()));
     }

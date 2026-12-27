@@ -50,7 +50,7 @@
         "basis": "Extrapolated"
       }
     },
-    "servers": "ac34d60521-9907a1ae31-5532e611cb",
+    "servers": "ac34d60521-747a4110f7-5532e611cb",
     "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
   },
   {
@@ -91,7 +91,7 @@
         "basis": "Extrapolated"
       }
     },
-    "servers": "ac34d60521-9907a1ae31-5532e611cb",
+    "servers": "8f1bcec431-7a91f7f5f7-5532e611cb",
     "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
   },
   {
@@ -132,7 +132,7 @@
         "basis": "Extrapolated"
       }
     },
-    "servers": "ac34d60521-9907a1ae31-5532e611cb",
+    "servers": "8f1bcec431-7a91f7f5f7-5532e611cb",
     "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
   },
   {
@@ -214,7 +214,115 @@
         "basis": "Extrapolated"
       }
     },
-    "servers": "97fd7e8999-9907a1ae31-5532e611cb",
+    "servers": "6a29f6d447-7a91f7f5f7-5532e611cb",
+    "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
+  },
+  {
+    "part": "worker",
+    "players": 1250,
+    "instances": 1,
+    "madeAt": "2026-12-26T22:32:06.4403678Z",
+    "from": [
+      "worker-1000",
+      "worker-500"
+    ],
+    "values": {
+      "bitsOut": {
+        "low": 220858846,
+        "high": 220858846,
+        "basis": "Extrapolated"
+      },
+      "databaseProcessors": {
+        "low": 0.2674,
+        "high": 0.2674,
+        "basis": "Extrapolated"
+      },
+      "loopBusyPercent": {
+        "low": 39.42,
+        "high": 39.42,
+        "basis": "Extrapolated"
+      },
+      "serviceMegabytes": {
+        "low": 94.28,
+        "high": 94.28,
+        "basis": "Extrapolated"
+      },
+      "serviceProcessors": {
+        "low": 0.1531,
+        "high": 0.1531,
+        "basis": "Extrapolated"
+      },
+      "transactions": {
+        "low": 283.2,
+        "high": 283.2,
+        "basis": "Extrapolated"
+      },
+      "walBytes": {
+        "low": 499464,
+        "high": 499464,
+        "basis": "Extrapolated"
+      },
+      "workerProcessors": {
+        "low": 1.306,
+        "high": 1.306,
+        "basis": "Extrapolated"
+      }
+    },
+    "servers": "535211deea-de8d099717-5532e611cb",
+    "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
+  },
+  {
+    "part": "worker",
+    "players": 1500,
+    "instances": 1,
+    "madeAt": "2026-12-26T22:32:09.6367267Z",
+    "from": [
+      "worker-1000",
+      "worker-500"
+    ],
+    "values": {
+      "bitsOut": {
+        "low": 277751540,
+        "high": 277751540,
+        "basis": "Extrapolated"
+      },
+      "databaseProcessors": {
+        "low": 0.2954,
+        "high": 0.2954,
+        "basis": "Extrapolated"
+      },
+      "loopBusyPercent": {
+        "low": 48.02,
+        "high": 48.02,
+        "basis": "Extrapolated"
+      },
+      "serviceMegabytes": {
+        "low": 96.58,
+        "high": 96.58,
+        "basis": "Extrapolated"
+      },
+      "serviceProcessors": {
+        "low": 0.1695,
+        "high": 0.1695,
+        "basis": "Extrapolated"
+      },
+      "transactions": {
+        "low": 315.9,
+        "high": 315.9,
+        "basis": "Extrapolated"
+      },
+      "walBytes": {
+        "low": 564771,
+        "high": 564771,
+        "basis": "Extrapolated"
+      },
+      "workerProcessors": {
+        "low": 1.585,
+        "high": 1.585,
+        "basis": "Extrapolated"
+      }
+    },
+    "servers": "535211deea-de8d099717-5532e611cb",
     "computer": "Intel(R) Core(TM) Ultra 7 270K Plus"
   }
 ]

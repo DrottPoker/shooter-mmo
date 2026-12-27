@@ -118,7 +118,14 @@ public enum PrimitiveKind
     I64,
     F32,
     Bool,
-    Guid
+    Guid,
+
+    // Seven bits per byte, the lowest first, in as few bytes as hold the value. The signed ones
+    // hold no negative value.
+    VU32,
+    VU64,
+    VI32,
+    VI64
 }
 
 // The wire type of a field or array element.
@@ -130,8 +137,17 @@ public sealed record EnumWireType(EnumDefinition Definition) : WireType;
 
 public sealed record StructWireType(StructDefinition Definition) : WireType;
 
-// A u8 count followed by the elements.
-public sealed record ArrayWireType(ElementDefinition Element, int MinimumCount, IntBound MaximumCount) : WireType;
+// A u8 count followed by the elements, or with a Codec whatever its hand-written codec writes.
+public sealed record ArrayWireType(ElementDefinition Element, int MinimumCount, IntBound MaximumCount) : WireType
+{
+    public ArrayCodec? Codec { get; init; }
+}
+
+// The last field of a message whose bytes a hand-written codec in the family folder writes and
+// reads: Write<Message><Field>, SizeOf<Message><Field>, and TryRead<Message><Field>, which gets
+// the values of the fields before it. The sizes bound the bytes of the whole array, its count
+// included, and the codec must keep them.
+public sealed record ArrayCodec(int MinimumSize, int MaximumSize);
 
 // A u16 UTF-8 byte length, then the bytes. At most MaximumLength UTF-16 characters.
 // Text must not be empty or whitespace when encoded, unless AllowBlank lets it be
@@ -265,9 +281,6 @@ public sealed class StructDefinition
 
     public string? SizeConstant { get; }
 
-    // Also generates an encoder that writes one struct into a caller's buffer.
-    public bool EncodeInto { get; init; }
-
     public List<FieldDefinition> Fields { get; } = [];
 }
 
@@ -317,7 +330,6 @@ public sealed record MessageDefinition(
     // An unwrapped struct whose encode method takes the struct's fields as parameters.
     public bool ExpandedEncode { get; init; }
 
-    // Also generates an encoder that writes the packet up to its last array into a caller's
-    // buffer, after which the caller appends the elements.
+    // Also generates an encoder that writes the whole packet into a caller's buffer.
     public bool EncodeInto { get; init; }
 }

@@ -167,9 +167,9 @@ public sealed class SnapshotSchedulerTests
 
         // A newcomer and 80 near walkers in a budget of 40 records: the newcomer first, then the
         // 39 nearest walkers, and no refresh.
-        fixture.Stand(300);
+        fixture.StandAt(200f, 300);
         fixture.Walk(nearWalkers);
-        var budget = BudgetFor(40);
+        var budget = BudgetFor(40, 300);
         var first = fixture.Snapshot(near: nearWalkers, budget: budget, out var plan);
         Assert.Equal(40, plan.RecordCount);
         Assert.Equal([.. Enumerable.Range(10, 39).Select(value => (uint)value), 300u], first);
@@ -203,7 +203,7 @@ public sealed class SnapshotSchedulerTests
         fixture.Walk(2, 3);
         fixture.Snapshot(near: [2, 3]);
 
-        var budget = BudgetFor(1);
+        var budget = BudgetFor(1, 3);
         fixture.Walk(2);
         fixture.Plan([2, 3], out _, budget);
         fixture.Complete(sent: false);
@@ -219,11 +219,11 @@ public sealed class SnapshotSchedulerTests
         var fixture = new Fixture();
         var nearWalkers = Enumerable.Range(10, 80).Select(value => (ulong)value).ToArray();
         fixture.Walk(nearWalkers);
-        fixture.Walk(500);
+        fixture.StandAt(200f, 500);
         fixture.Snapshot(near: nearWalkers);
 
         // The far walker reserves one far interval (3 snapshots) before refresh (15).
-        var budget = BudgetFor(40);
+        var budget = BudgetFor(40, 500);
         var sentAt = new List<uint>();
         for (var snapshot = 0; snapshot < 40; snapshot++)
         {
@@ -292,10 +292,75 @@ public sealed class SnapshotSchedulerTests
         Assert.Equal([2u], fixture.Snapshot(near: [2, 99]));
     }
 
-    private static int BudgetFor(int records)
+    // The chunks of a plan that arrive alone, late, or out of order each give their own records.
+    [Fact]
+    public void EveryChunkDecodesWithoutTheOthersInAnyOrder()
+    {
+        var fixture = new Fixture();
+        var visible = Enumerable.Range(0, 300).Select(value => 10ul + ((ulong)value * 40)).ToArray();
+        fixture.StandAt(200f, visible);
+        var plan = fixture.Plan(near: [], out _);
+        Assert.Equal(3, plan.PacketCount);
+
+        var received = new List<uint>();
+        foreach (var chunk in new[] { 2, 0 })
+        {
+            var decoded = fixture.Decode(chunk);
+            Assert.Equal((ushort)chunk, decoded.ChunkIndex);
+            Assert.Equal((ushort)3, decoded.ChunkCount);
+            received.AddRange(decoded.Entities.Select(entity => entity.EntityId));
+        }
+
+        var lost = fixture.Decode(1).Entities.Select(entity => entity.EntityId).ToArray();
+        fixture.Complete(sent: true);
+        Assert.Equal(visible.Select(entityId => (uint)entityId), received.Concat(lost).Order());
+        Assert.Empty(received.Intersect(lost));
+    }
+
+    // Ids of any distance cost up to 4 bytes more, and no budget is ever exceeded.
+    [Fact]
+    public void AnyIdsFitTheirPacketsAndTheBudget()
+    {
+        var random = new ReplicationRandom(64);
+        for (var round = 0; round < 200; round++)
+        {
+            var fixture = new Fixture();
+            var range = 1ul << (int)(9 + (random.NextUInt64() % 24));
+            var ids = Enumerable.Range(0, 400)
+                .Select(_ => 2 + (random.NextUInt64() % (Math.Min(range, uint.MaxValue) - 1)))
+                .Distinct()
+                .ToArray();
+            fixture.StandAt(200f, ids);
+            var budget = (int)random.Range(0f, 6_000f);
+
+            var sent = fixture.Snapshot(near: [], budget: budget, out var plan);
+
+            Assert.Equal(plan.RecordCount, sent.Length);
+            Assert.Equal(ids.Length, plan.RecordCount + plan.DeferredCount);
+            Assert.True(plan.RecordCount == 0
+                || plan.TotalBytes + RealtimeProtocol.OwnerSimulationSnapshotPacketSize <= budget * 0.95);
+        }
+    }
+
+    // A recipient that was just moved far away still has the old entities in view until the
+    // interest refresh, and a record reaches 256 m.
+    [Fact]
+    public void ARecordBeyondTheWindowOfTheOriginWaitsUntilItIsWithin()
+    {
+        var fixture = new Fixture();
+        fixture.StandAt(200f, 2);
+        fixture.StandAt(255f, 3);
+        fixture.StandAt(258f, 4);
+        Assert.Equal([2u, 3u], fixture.Snapshot(near: []));
+
+        fixture.OwnX = 100f;
+        Assert.Contains(4u, fixture.Snapshot(near: []));
+    }
+
+    private static int BudgetFor(int records, ulong lastId)
     {
         // The owner snapshot's share and the 95 percent target come off the budget.
-        var remote = SnapshotRecords.CalculateEncodedBytes(records) + RealtimeProtocol.OwnerSimulationSnapshotPacketSize;
+        var remote = SnapshotChunkSizes.MaximumBytes(records, Own, lastId) + RealtimeProtocol.OwnerSimulationSnapshotPacketSize;
         return (int)Math.Ceiling(remote / 0.95) + 1;
     }
 
@@ -310,6 +375,8 @@ public sealed class SnapshotSchedulerTests
 
         public uint Sequence { get; private set; }
 
+        public float OwnX { get; set; }
+
         // The recipient's own entity is visible too, and never sent to it.
         public ulong[]? Visible { get; set; }
 
@@ -318,6 +385,14 @@ public sealed class SnapshotSchedulerTests
             foreach (var entityId in entityIds)
             {
                 positions.TryAdd(entityId, entityId);
+            }
+        }
+
+        public void StandAt(float x, params ulong[] entityIds)
+        {
+            foreach (var entityId in entityIds)
+            {
+                positions[entityId] = x;
             }
         }
 
@@ -343,7 +418,7 @@ public sealed class SnapshotSchedulerTests
         {
             Sequence++;
             Records.BeginSnapshot(Sequence);
-            Records.Report(Own, new PlayerMovementState(0f, 0f, 0f, 0f, 0f, 0f, 0f, true));
+            Records.Report(Own, new PlayerMovementState(OwnX, 0f, 0f, 0f, 0f, 0f, 0f, true));
             foreach (var (entityId, x) in positions.OrderBy(pair => pair.Key))
             {
                 Records.Report(entityId, new PlayerMovementState(x, 0f, 0f, 0f, 0f, 0f, 0f, true));
@@ -352,7 +427,16 @@ public sealed class SnapshotSchedulerTests
             Records.EndReports();
             visible = Visible ?? [Own, .. positions.Keys.Order()];
             var nearFlags = visible.Select(near.Contains).ToArray();
-            return scheduler.Plan(Records, State, visible, nearFlags, budget);
+            return scheduler.Plan(Records, State, visible, nearFlags, 2 * Sequence, budget);
+        }
+
+        public RealtimeSimulationSnapshot Decode(int chunk)
+        {
+            var packet = scheduler.GetChunk(chunk, out var recordCount).ToArray();
+            Assert.True(RealtimeProtocol.TryDecodeSimulationSnapshot(packet, out var decoded, out var error), error);
+            Assert.Equal(recordCount, decoded.Entities.Length);
+            Assert.Equal((Sequence, 2 * Sequence), (decoded.SnapshotSequence, decoded.ServerTick));
+            return decoded;
         }
 
         public void Complete(bool sent)
@@ -371,11 +455,7 @@ public sealed class SnapshotSchedulerTests
             var sent = new List<uint>();
             for (var chunk = 0; chunk < plan.PacketCount; chunk++)
             {
-                var packet = scheduler.WriteChunk(chunk, Sequence, out var recordCount).ToArray();
-                Assert.True(RealtimeProtocol.TryDecodeSimulationSnapshot(packet, out var decoded, out var error), error);
-                Assert.Equal(recordCount, decoded.Entities.Length);
-                Assert.Equal(Sequence, decoded.SnapshotSequence);
-                sent.AddRange(decoded.Entities.Select(entity => entity.EntityId));
+                sent.AddRange(Decode(chunk).Entities.Select(entity => entity.EntityId));
             }
 
             scheduler.Complete(sent: true);

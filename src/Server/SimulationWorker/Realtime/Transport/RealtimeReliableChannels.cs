@@ -33,7 +33,7 @@ internal static class RealtimeReliableChannels
 
     // LiteNetLib's outgoing queues of every reliable channel together: the packets that wait
     // behind the send window of their channel. Never an acknowledgement. It allocates nothing,
-    // since the supervisor asks it for every peer at every loop iteration and the interest refresh
+    // since the supervisor asks it for a quarter of the peers at every loop iteration and the interest refresh
     // for every connection.
     public static int QueuedPackets(IRealtimePeerConnection peer)
     {

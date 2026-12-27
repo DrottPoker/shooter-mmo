@@ -30,7 +30,7 @@ public sealed class SnapshotRecordsTests
         Assert.False(records.TryGetSlot(1, out _));
         Assert.True(records.TryGetSlot(3, out var third));
         Assert.Equal(3ul, records.EntityIdOf(third));
-        Assert.Equal(Quantized(3, State(3f)), records.Record(third).ToArray());
+        Assert.Equal(Quantized(3, State(3f)), Decode(records, third, 3));
     }
 
     // A start is a position that moves after it stood for a snapshot, as a client judges standing
@@ -96,30 +96,27 @@ public sealed class SnapshotRecordsTests
         Snapshot(records, 1, (1, State(100_000f, 600f, -100_000f, -90f)));
         Assert.True(records.TryGetSlot(1, out var slot));
 
-        var entity = Decode(records.Record(slot));
+        var entity = Decode(records, slot, checked((uint)records.EntityIdOf(slot)));
 
-        Assert.Equal((1 << 23) - 1, entity.QuantizedX);
-        Assert.Equal(short.MaxValue, entity.QuantizedY);
-        Assert.Equal(-(1 << 23), entity.QuantizedZ);
-        Assert.Equal(768, entity.YawStep);
+        Assert.Equal((1 << 23) - 1, entity.X);
+        Assert.Equal(short.MaxValue, entity.Y);
+        Assert.Equal(-(1 << 23), entity.Z);
+        Assert.Equal(768, entity.Yaw);
     }
 
+    // The packed record holds the low bits of x and z only, so a move of a whole window keeps them.
     [Fact]
-    public void TheMostRecordsThatFitABudgetAreThoseWhosePacketsFit()
+    public void AMoveOfAWholeWindowIsAChangeThoughTheRecordKeepsItsBits()
     {
-        for (var budget = -1; budget <= 3 * 1023; budget++)
-        {
-            foreach (var available in new[] { 0, 1, 70, 71, 72, 142, 143, 300 })
-            {
-                var count = 0;
-                while (count < available && SnapshotRecords.CalculateEncodedBytes(count + 1) <= budget)
-                {
-                    count++;
-                }
+        var records = new SnapshotRecords();
+        Snapshot(records, 1, (1, State(100f)));
+        Assert.True(records.TryGetSlot(1, out var slot));
+        var (packed, version) = (records.Packed[slot], records.VersionOf(slot));
 
-                Assert.Equal(count, SnapshotRecords.CalculateMaximumEntityCount(budget, available));
-            }
-        }
+        Snapshot(records, 2, (1, State(612f)));
+
+        Assert.Equal(packed, records.Packed[slot]);
+        Assert.True(records.VersionOf(slot) > version);
     }
 
     [Fact]
@@ -141,11 +138,11 @@ public sealed class SnapshotRecordsTests
 
             records.EndReports();
 
-            // About 60 records fit, fewer than the near walkers, so the budget order runs too.
-            var plan = scheduler.Plan(records, state, visible, near, 1_000);
+            // About 100 records fit, fewer than the near walkers, so the budget order runs too.
+            var plan = scheduler.Plan(records, state, visible, near, sequence, 1_000);
             for (var chunk = 0; chunk < plan.PacketCount; chunk++)
             {
-                scheduler.WriteChunk(chunk, sequence, out _);
+                scheduler.GetChunk(chunk, out _);
             }
 
             scheduler.Complete(sent: true);
@@ -188,27 +185,29 @@ public sealed class SnapshotRecordsTests
         return records.Starts[slot];
     }
 
-    private static byte[] Quantized(uint entityId, PlayerMovementState state)
+    private static (uint EntityId, int X, short Y, int Z, ushort Yaw, bool Grounded) Quantized(uint entityId, PlayerMovementState state)
     {
-        var record = new byte[RealtimeProtocol.SimulationSnapshotEntitySize];
-        var quantized = RealtimeEntitySnapshot.Quantize(entityId, state.PositionX, state.PositionY, state.PositionZ, state.YawDegrees, state.IsGrounded);
-        RealtimeProtocol.EncodeEntitySnapshot(
-            record,
-            quantized.EntityId,
-            quantized.QuantizedX,
-            quantized.QuantizedY,
-            quantized.QuantizedZ,
-            quantized.YawStep,
-            quantized.IsGrounded);
-        return record;
+        return Values(RealtimeEntitySnapshot.Quantize(entityId, state.PositionX, state.PositionY, state.PositionZ, state.YawDegrees, state.IsGrounded));
     }
 
-    private static RealtimeEntitySnapshot Decode(ReadOnlySpan<byte> record)
+    private static (uint EntityId, int X, short Y, int Z, ushort Yaw, bool Grounded) Values(RealtimeEntitySnapshot entity)
     {
-        var packet = new byte[RealtimeProtocol.SimulationSnapshotPacketHeaderSize + record.Length];
-        var length = RealtimeProtocol.EncodeSimulationSnapshotHeader(packet, 1, 1, 0, 1, 1);
-        record.CopyTo(packet.AsSpan(length));
-        Assert.True(RealtimeProtocol.TryDecodeSimulationSnapshot(packet, out var snapshot, out var error), error);
-        return Assert.Single(snapshot.Entities);
+        return (entity.EntityId, entity.QuantizedX, entity.QuantizedY, entity.QuantizedZ, entity.YawStep, entity.IsGrounded);
+    }
+
+    // The record of a slot as a recipient beside it decodes it.
+    private static (uint EntityId, int X, short Y, int Z, ushort Yaw, bool Grounded) Decode(SnapshotRecords records, int slot, uint entityId)
+    {
+        var packet = new byte[RealtimeProtocol.MaximumUnreliablePacketSize];
+        var length = RealtimeProtocol.StartSnapshotChunk(
+            packet,
+            1,
+            1,
+            RealtimeProtocol.SnapshotOriginOf(records.QuantizedX[slot]),
+            RealtimeProtocol.SnapshotOriginOf(records.QuantizedZ[slot]));
+        length += RealtimeProtocol.AppendSnapshotRecord(packet.AsSpan(length), 0, entityId, records.Packed[slot]);
+        RealtimeProtocol.FinishSnapshotChunk(packet.AsSpan(0, length), 0, 1, 1);
+        Assert.True(RealtimeProtocol.TryDecodeSimulationSnapshot(packet[..length], out var snapshot, out var error), error);
+        return Values(Assert.Single(snapshot.Entities));
     }
 }

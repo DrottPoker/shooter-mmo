@@ -25,6 +25,9 @@ public static class WireSizes
     {
         return type switch
         {
+            PrimitiveType { Kind: PrimitiveKind.VU32 or PrimitiveKind.VI32 } => new SizeRange(1, 5),
+            PrimitiveType { Kind: PrimitiveKind.VU64 } => new SizeRange(1, 10),
+            PrimitiveType { Kind: PrimitiveKind.VI64 } => new SizeRange(1, 9),
             PrimitiveType primitive => SizeRange.Fixed(PrimitiveSize(primitive.Kind)),
             EnumWireType => SizeRange.Fixed(1),
             BitsWireType bits => SizeRange.Fixed(bits.Size),
@@ -32,6 +35,7 @@ public static class WireSizes
             // encodes to four bytes for two characters.
             StringWireType text => new SizeRange(2 + (text.AllowBlank ? 0 : 1), 2 + (3L * text.MaximumLength.Value)),
             StructWireType structType => OfFields(structType.Definition.Fields),
+            ArrayWireType { Codec: { } codec } => new SizeRange(codec.MinimumSize, codec.MaximumSize),
             ArrayWireType array => new SizeRange(
                 1 + (array.MinimumCount * Of(array.Element.Type).Minimum),
                 1 + (array.MaximumCount.Value * Of(array.Element.Type).Maximum)),

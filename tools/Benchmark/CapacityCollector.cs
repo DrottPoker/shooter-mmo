@@ -102,8 +102,8 @@ internal static partial class CapacityCollector
     // A step that broke has one run without the name of a phase, and a good repeat has several.
     private static string Step(CapacityRun run) => run.Id.Split('/')[0];
 
-    // What identifies the servers of a part at a commit. SocialService runs only in its own parts and no other
-    // server uses its code, so a change there leaves the runs of the others as they are.
+    // What identifies the servers of a part at a commit: the code that the part runs, so a change of the
+    // others leaves its runs as they are.
     internal static Func<string, string> Servers(string root, string commit)
     {
         string[] Git(params string[] arguments)
@@ -115,10 +115,16 @@ internal static partial class CapacityCollector
             return git.ExitCode == 0 ? lines : throw new InvalidDataException($"Unknown commit {commit}.");
         }
 
-        var trees = Git("rev-parse", $"{commit}:src/Server", $"{commit}:src/Shared", $"{commit}:content").Select(tree => tree[..10]).ToArray();
-        var others = Git("ls-tree", $"{commit}:src/Server").Where(entry => !entry.EndsWith("\tSocialService", StringComparison.Ordinal));
-        var without = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', others))))[..10];
-        return part => string.Join('-', [CapacityPart.RunsSocialService(part) ? trees[0] : without, .. trees[1..]]);
+        var server = Git("ls-tree", $"{commit}:src/Server");
+        // Every service uses the keys and the join proof of the realtime protocol.
+        string[] shared = [.. Git("ls-tree", $"{commit}:src/Shared"), .. Git("ls-tree", commit, "src/Shared/GameProtocol/Runtime/Security")];
+        var content = Git("rev-parse", $"{commit}:content")[0][..10];
+        return part =>
+        {
+            string Code(string[] entries) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+                string.Join('\n', entries.Where(entry => CapacityPart.Runs(part, entry[(entry.IndexOf('\t', StringComparison.Ordinal) + 1)..]))))))[..10];
+            return $"{Code(server)}-{Code(shared)}-{content}";
+        };
     }
 
     private static CapacityRun Load(string root, string place, CapacitySource source)

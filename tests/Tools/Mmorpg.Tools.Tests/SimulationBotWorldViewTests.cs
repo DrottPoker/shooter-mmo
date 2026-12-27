@@ -120,7 +120,7 @@ public sealed class SimulationBotWorldViewTests
             sequence * 2,
             0,
             1,
-            [.. entities.Select(entity => RealtimeEntitySnapshot.Quantize((uint)entity.Entity, entity.X, 0.5f, -33f, 0f, true))]);
+            [.. entities.OrderBy(entity => entity.Entity).Select(entity => RealtimeEntitySnapshot.Quantize((uint)entity.Entity, entity.X, 0.5f, -33f, 0f, true))]);
     }
 
     [Fact]

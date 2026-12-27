@@ -348,7 +348,12 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// Silence the sender for this session or clear all silences.
         /// </summary>
-        ChatSilence = 68
+        ChatSilence = 68,
+
+        /// <summary>
+        /// A player in the recipient's interest, or the recipient's own character, took out another tool or put it away, and looks the same otherwise. It replaces the tool of the look the recipient has.
+        /// </summary>
+        EntityToolChanged = 69
     }
 
     /// <summary>
@@ -572,7 +577,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 63;
+        public const ushort Version = 64;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -630,9 +635,9 @@ namespace Mmorpg.GameProtocol
         public const int MaximumInputBatchSize = 4;
 
         /// <summary>
-        /// Entity records in one simulation snapshot chunk: as many as fit the unreliable packet limit.
+        /// Entity records in one simulation snapshot chunk: as many as fit the unreliable packet limit at their smallest size.
         /// </summary>
-        public const int MaximumSnapshotEntitiesPerChunk = 71;
+        public const int MaximumSnapshotEntitiesPerChunk = 124;
 
         /// <summary>
         /// Bytes in the client nonce of a join request.
@@ -769,7 +774,8 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.ChatSend, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.ChatMessage, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.ChatResult, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.ChatSilence, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.ChatSilence, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.EntityToolChanged, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

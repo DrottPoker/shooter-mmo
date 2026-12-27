@@ -1165,7 +1165,7 @@ namespace Mmorpg.GameProtocol
                 throw new ArgumentException("Combatant state is invalid.", nameof(state));
             }
 
-            var writer = StartPacket(RealtimeMessageType.CombatantState, 52);
+            var writer = StartPacket(RealtimeMessageType.CombatantState, SizeOfCombatantState(state));
             WriteCombatantState(ref writer, state);
             return writer.Finish();
         }
@@ -1192,39 +1192,52 @@ namespace Mmorpg.GameProtocol
 
         private static void WriteCombatantState(ref PacketWriter writer, RealtimeCombatantState value)
         {
-            writer.WriteUInt64(value.EntityId);
-            writer.WriteInt64(value.StateRevision);
-            writer.WriteInt32(value.Health);
-            writer.WriteInt32(value.MaximumHealth);
+            writer.WriteVariableUInt64(value.EntityId);
+            writer.WriteVariableInt64(value.StateRevision);
+            writer.WriteVariableInt32(value.Health);
+            writer.WriteVariableInt32(value.MaximumHealth);
             writer.WriteByte((byte)value.LifeState);
             writer.WriteBoolean(value.InCombat);
-            writer.WriteUInt64(value.TargetEntityId);
-            writer.WriteUInt64(value.TaggedByEntityId);
-            writer.WriteInt32(value.HealthRegenerationAmount);
+            writer.WriteVariableUInt64(value.TargetEntityId);
+            writer.WriteVariableUInt64(value.TaggedByEntityId);
+            writer.WriteVariableInt32(value.HealthRegenerationAmount);
             writer.WriteUInt32(value.HealthRegenerationTick);
             writer.WriteBoolean(value.TagIncludesViewer);
             writer.WriteBoolean(value.FallsForward);
         }
 
+        private static int SizeOfCombatantState(RealtimeCombatantState value)
+        {
+            var size = 8;
+            size += VariableSize((ulong)value.EntityId);
+            size += VariableSize((ulong)value.StateRevision);
+            size += VariableSize((ulong)value.Health);
+            size += VariableSize((ulong)value.MaximumHealth);
+            size += VariableSize((ulong)value.TargetEntityId);
+            size += VariableSize((ulong)value.TaggedByEntityId);
+            size += VariableSize((ulong)value.HealthRegenerationAmount);
+            return size;
+        }
+
         private static bool TryReadCombatantState(ref PacketReader reader, out RealtimeCombatantState value, out string error)
         {
             value = null;
-            if (!reader.TryReadUInt64(out var entityId, out error))
+            if (!reader.TryReadVariableUInt64(out var entityId, out error))
             {
                 return false;
             }
 
-            if (!reader.TryReadInt64(out var stateRevision, out error))
+            if (!reader.TryReadVariableInt64(out var stateRevision, out error))
             {
                 return false;
             }
 
-            if (!reader.TryReadInt32(out var health, out error))
+            if (!reader.TryReadVariableInt32(out var health, out error))
             {
                 return false;
             }
 
-            if (!reader.TryReadInt32(out var maximumHealth, out error))
+            if (!reader.TryReadVariableInt32(out var maximumHealth, out error))
             {
                 return false;
             }
@@ -1241,17 +1254,17 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            if (!reader.TryReadUInt64(out var targetEntityId, out error))
+            if (!reader.TryReadVariableUInt64(out var targetEntityId, out error))
             {
                 return false;
             }
 
-            if (!reader.TryReadUInt64(out var taggedByEntityId, out error))
+            if (!reader.TryReadVariableUInt64(out var taggedByEntityId, out error))
             {
                 return false;
             }
 
-            if (!reader.TryReadInt32(out var healthRegenerationAmount, out error))
+            if (!reader.TryReadVariableInt32(out var healthRegenerationAmount, out error))
             {
                 return false;
             }

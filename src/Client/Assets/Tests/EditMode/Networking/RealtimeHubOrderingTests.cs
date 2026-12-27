@@ -241,6 +241,37 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(seen, Is.EqualTo(new[] { "Human_Male" }), "The look is stored before the event.");
         }
 
+        [Test]
+        public void AToolChangeKeepsTheRestOfTheLook()
+        {
+            harness.JoinSession();
+            harness.Deliver(RealtimeProtocol.EncodeEntitySpawn(EntitySpawn(PlayerEntityId)));
+            Assert.That(harness.Hub.Looks.TryGetAppearance(PlayerEntityId, out var before), Is.True);
+            harness.Clear();
+
+            harness.Deliver(RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(PlayerEntityId, "tool.axe")));
+
+            Assert.That(harness.Timeline, Is.EqualTo(new[] { "frame", "EntityAppearanceChanged 11" }));
+            Assert.That(harness.Hub.Looks.TryGetAppearance(PlayerEntityId, out var after), Is.True);
+            Assert.That(after.ToolInUse, Is.EqualTo("tool.axe"));
+            Assert.That(after.BodyModel, Is.EqualTo(before.BodyModel));
+            Assert.That(after.Choices, Is.EqualTo(before.Choices));
+            Assert.That(after.Equipment, Is.EqualTo(before.Equipment));
+            Assert.That(after.HeadwearLowered, Is.EqualTo(before.HeadwearLowered));
+        }
+
+        [Test]
+        public void AToolChangeOfAnEntityTheClientDoesNotSeeIsDropped()
+        {
+            harness.JoinSession();
+
+            harness.Deliver(RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(OtherPlayerEntityId, "tool.axe")));
+
+            Assert.That(harness.Timeline, Is.EqualTo(new[] { "frame" }));
+            Assert.That(harness.Hub.Looks.TryGetAppearance(OtherPlayerEntityId, out _), Is.False);
+            Assert.That(harness.Hub.Session.State, Is.EqualTo(RealtimeConnectionState.Joined));
+        }
+
         // Surprising but pinned: a despawn of the controlled entity id is raised like any other,
         // and the hub keeps the controlled entity's look through it.
         [Test]

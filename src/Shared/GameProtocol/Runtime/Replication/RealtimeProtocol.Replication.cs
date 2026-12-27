@@ -129,6 +129,11 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        internal static bool IsHorizontalStep(int step)
+        {
+            return step >= MinimumHorizontalStep && step <= MaximumHorizontalStep;
+        }
+
         private static double Clamp(double value, double minimum, double maximum)
         {
             return value < minimum ? minimum : value > maximum ? maximum : value;

@@ -52,7 +52,7 @@ internal sealed class AppearanceReplicator(
 
         if (!sent.ContainsKey(entity.NetworkEntityId))
         {
-            sent[entity.NetworkEntityId] = new Sent(lookVersion, itemRevision, -1, entity.UsedEquipmentSlot, KeyOf(look.Appearance));
+            sent[entity.NetworkEntityId] = new Sent(lookVersion, itemRevision, -1, entity.UsedEquipmentSlot, KeyOf(look.Appearance), look.Appearance.ToolInUse);
         }
 
         return look.Appearance;
@@ -63,6 +63,14 @@ internal sealed class AppearanceReplicator(
     {
         return entityRegistry.TryGetPlayer(entityId, out var entity)
             ? Encode(entityId, SpawnAppearanceOf(entity!))
+            : null;
+    }
+
+    // The player's tool now, encoded for a viewer that missed only that, or null for no player.
+    public byte[]? EncodeTool(ulong entityId)
+    {
+        return entityRegistry.TryGetPlayer(entityId, out var entity)
+            ? EncodeTool(entityId, SpawnAppearanceOf(entity!))
             : null;
     }
 
@@ -184,20 +192,28 @@ internal sealed class AppearanceReplicator(
         var appearance = AppearanceOf(entity);
         spawnLooks[entity.NetworkEntityId] = SpawnLook.Of(entity, lookVersion, itemRevision, appearance);
         var key = KeyOf(appearance);
-        var changed = known && !string.Equals(previous.Key, key, StringComparison.Ordinal);
-        byte[]? packet = null;
-        if (changed)
+        var lookChanged = known && !string.Equals(previous.Key, key, StringComparison.Ordinal);
+        var toolChanged = known && !string.Equals(previous.Tool, appearance.ToolInUse, StringComparison.Ordinal);
+        var change = new LookChange(entity.NetworkEntityId, appearance, !lookChanged && toolChanged);
+        if (lookChanged || toolChanged)
         {
-            packet = Encode(entity.NetworkEntityId, appearance);
-            SendToViewers(entity.NetworkEntityId, packet, owner);
+            SendToViewers(change, owner);
         }
 
-        if (owner >= 0 && (!known || changed || previous.Owner != owner))
+        if (owner >= 0)
         {
-            SendTo(owner, packet ?? Encode(entity.NetworkEntityId, appearance));
+            if (!known || previous.Owner != owner)
+            {
+                // A new connection of the owner has no look yet that a tool could go on.
+                SendTo(owner, new LookChange(entity.NetworkEntityId, appearance, toolOnly: false));
+            }
+            else if (lookChanged || toolChanged)
+            {
+                SendTo(owner, change);
+            }
         }
 
-        sent[entity.NetworkEntityId] = new Sent(lookVersion, itemRevision, owner, entity.UsedEquipmentSlot, key);
+        sent[entity.NetworkEntityId] = new Sent(lookVersion, itemRevision, owner, entity.UsedEquipmentSlot, key, appearance.ToolInUse);
     }
 
     public void Clear()
@@ -217,26 +233,31 @@ internal sealed class AppearanceReplicator(
         return (lookVersion, itemRevision);
     }
 
-    // The viewers that see the player in detail get the look at once, and the others missed it.
-    private void SendToViewers(ulong entityId, byte[] packet, int owner)
+    // The viewers that see the player in detail get the change at once, and the others missed it.
+    private void SendToViewers(LookChange change, int owner)
     {
-        presence.CollectChangeRecipients(entityId, MissedStates.Look, false, owner, recipients);
+        presence.CollectChangeRecipients(
+            change.EntityId,
+            change.ToolOnly ? MissedStates.Tool : MissedStates.Look,
+            false,
+            owner,
+            recipients);
         foreach (var connectionId in recipients)
         {
             if (peers.TryGetAuthenticatedPeer(connectionId, out var context, out var peer))
             {
-                Send(peer, context, packet);
+                Send(peer, context, change.PacketFor(peer));
             }
         }
     }
 
-    private void SendTo(int connectionId, byte[] packet)
+    private void SendTo(int connectionId, LookChange change)
     {
         if (peers.TryGetContext(connectionId, out var context)
             && context.Session is not null
             && peers.TryGetCurrentPeer(context, out var peer))
         {
-            Send(peer, context, packet);
+            Send(peer, context, change.PacketFor(peer));
         }
     }
 
@@ -257,6 +278,12 @@ internal sealed class AppearanceReplicator(
         return RealtimeProtocol.EncodeEntityAppearanceChanged(new RealtimeEntityAppearanceChanged(entityId, appearance));
     }
 
+    private static byte[] EncodeTool(ulong entityId, RealtimeCharacterAppearance appearance)
+    {
+        return RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(entityId, appearance.ToolInUse));
+    }
+
+    // Everything of the look but the tool in use, which has a message of its own.
     private static string KeyOf(RealtimeCharacterAppearance appearance)
     {
         return string.Join(
@@ -264,11 +291,29 @@ internal sealed class AppearanceReplicator(
             appearance.BodyModel,
             string.Join(";", appearance.Choices.Select(choice => $"{choice.Kind}/{choice.Slot}={choice.Option}")),
             string.Join(";", appearance.Equipment.Select(item => $"{item.EquipmentSlotId}={item.DefinitionId}")),
-            appearance.HeadwearLowered ? "lowered" : "raised",
-            appearance.ToolInUse);
+            appearance.HeadwearLowered ? "lowered" : "raised");
     }
 
-    private readonly record struct Sent(long LookVersion, long ItemRevision, int Owner, string UsedSlot, string Key);
+    private readonly record struct Sent(long LookVersion, long ItemRevision, int Owner, string UsedSlot, string Key, string Tool);
+
+    // One change of a player's look on its way to several peers, each packet encoded once: the tool
+    // alone when nothing else changed and the peer knows that message, otherwise the whole look.
+    private sealed class LookChange(ulong entityId, RealtimeCharacterAppearance appearance, bool toolOnly)
+    {
+        private byte[]? look;
+        private byte[]? tool;
+
+        public ulong EntityId => entityId;
+
+        public bool ToolOnly => toolOnly;
+
+        public byte[] PacketFor(IRealtimePeerConnection peer)
+        {
+            return ToolOnly && MissedStateKinds.KnowsTool(peer)
+                ? tool ??= EncodeTool(entityId, appearance)
+                : look ??= Encode(entityId, appearance);
+        }
+    }
 
     // A built look with what it was built from.
     private readonly record struct SpawnLook(

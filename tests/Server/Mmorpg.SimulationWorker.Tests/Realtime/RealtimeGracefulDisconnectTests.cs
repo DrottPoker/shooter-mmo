@@ -294,6 +294,46 @@ public sealed class RealtimeGracefulDisconnectTests
         Assert.Equal(reliable, LossyUdpRelay.CarriesReliableData(packet));
     }
 
+    // The loop looks at a quarter of the peers per iteration, so a round reaches each of them once.
+    [Fact]
+    public void EveryPeerHasItsTurnWithinOneRound()
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var supervisor = Supervisor(fixture, TimeSpan.FromHours(1));
+        var players = Enumerable.Range(1, 6).Select(id => fixture.ConnectPlayer(id)).ToArray();
+        foreach (var player in players)
+        {
+            player.Peer.QueuedReliablePackets[RealtimeProtocol.WorldChannel] = fixture.Config.Admission.MaxReliableQueuedPackets + 1;
+        }
+
+        supervisor.EnforceDuePeers();
+        Assert.InRange(fixture.Directory.Disconnected.Count, 1, 2);
+        for (var pass = 1; pass < RealtimePeerSupervisor.PassesPerRound; pass++)
+        {
+            supervisor.EnforceDuePeers();
+        }
+
+        Assert.Equal([1, 2, 3, 4, 5, 6], fixture.Directory.Disconnected.Select(disconnect => disconnect.PeerId).Order());
+    }
+
+    // The first look at a disconnect only starts it, so that the reason leaves before the end.
+    [Fact]
+    public void ADisconnectThatWaitsNeedsNoTurn()
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var supervisor = Supervisor(fixture, TimeSpan.FromHours(1));
+        foreach (var player in Enumerable.Range(1, 6).Select(id => fixture.ConnectPlayer(id)).ToArray())
+        {
+            fixture.Sender.RejectProtocol(player.Peer, player.Context, "invalid_packet", "Realtime packet header is invalid.");
+            player.Peer.AcknowledgeReasons();
+        }
+
+        supervisor.EnforceDuePeers();
+        Assert.Empty(fixture.Directory.Disconnected);
+        supervisor.EnforceDuePeers();
+        Assert.Equal(6, fixture.Directory.Disconnected.Count);
+    }
+
     private static RealtimePeerSupervisor Supervisor(RealtimeLoopFixture fixture, TimeSpan maximum)
     {
         return new RealtimePeerSupervisor(

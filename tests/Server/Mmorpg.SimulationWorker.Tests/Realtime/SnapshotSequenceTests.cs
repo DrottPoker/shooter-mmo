@@ -150,12 +150,12 @@ public sealed class SnapshotSequenceTests
                 starts[entityId][sequence] = records.Starts[slot];
             }
 
-            var plan = scheduler.Plan(records, state, visible, near, 100_000);
+            var plan = scheduler.Plan(records, state, visible, near, sequence, 100_000);
             for (var chunk = 0; chunk < plan.PacketCount; chunk++)
             {
                 Assert.True(
                     RealtimeProtocol.TryDecodeSimulationSnapshot(
-                        scheduler.WriteChunk(chunk, sequence, out _).ToArray(),
+                        scheduler.GetChunk(chunk, out _).ToArray(),
                         out var snapshot,
                         out var error),
                     error);
@@ -262,13 +262,42 @@ public sealed class SnapshotSequenceTests
         }
     }
 
+    // A client of the previous version gets fewer records for the same budget, since each is larger there.
+    [Fact]
+    public void AClientOfThePreviousVersionStaysWithinTheBudgetOnItsWire()
+    {
+        const int Budget = 600;
+        using var fixture = new RealtimeLoopFixture();
+        var players = Enumerable.Range(1, 100).Select(id => fixture.ConnectPlayer(id, $"Budget {id}")).ToArray();
+        var (older, newer) = (players[0], players[1]);
+        older.Peer.WireVersion = RealtimeCompatibility.Previous;
+        var config = fixture.Config with
+        {
+            SnapshotReplication = fixture.Config.SnapshotReplication with { PlayerBytesPerSecond = Budget * fixture.Config.SnapshotRateHz }
+        };
+        var replicator = CreateReplicator(fixture, new NoMobSource(), config: config);
+        ShowEachOther(fixture);
+
+        replicator.Broadcast();
+
+        var buffer = new byte[RealtimeProtocol.MaximumPacketSize];
+        var olderBytes = Chunks(older).Sum(chunk => Enumerable.Range(0, RealtimeCompatibility.PreviousPacketCount(chunk))
+            .Sum(index => RealtimeCompatibility.WritePrevious(chunk, buffer, index)));
+        Assert.InRange(olderBytes, Budget * 2 / 3, Budget);
+        Assert.InRange(Chunks(newer).Sum(chunk => chunk.Length), Budget * 3 / 4, Budget);
+
+        static IEnumerable<byte[]> Chunks(ConnectedPlayer player) =>
+            player.Peer.Sent.Where(sent => sent.Type == RealtimeMessageType.SimulationSnapshot).Select(sent => sent.Data);
+    }
+
     private static SnapshotReplicator CreateReplicator(
         RealtimeLoopFixture fixture,
         IMobSnapshotSource mobs,
-        uint lastSequence = 0)
+        uint lastSequence = 0,
+        SimulationWorkerConfig? config = null)
     {
         return new SnapshotReplicator(
-            fixture.Config,
+            config ?? fixture.Config,
             mobs,
             fixture.Entities,
             fixture.Bindings,

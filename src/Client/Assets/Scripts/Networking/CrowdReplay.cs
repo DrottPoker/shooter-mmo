@@ -38,6 +38,7 @@ namespace Mmorpg.Client.Networking
                 case RealtimeMessageType.EntitySpawn:
                 case RealtimeMessageType.EntityDespawn:
                 case RealtimeMessageType.EntityAppearanceChanged:
+                case RealtimeMessageType.EntityToolChanged:
                 case RealtimeMessageType.WorldActorSpawn:
                 case RealtimeMessageType.WorldActorState:
                 case RealtimeMessageType.WorldActorDespawn:

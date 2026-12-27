@@ -1249,7 +1249,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | --- | --- | --- | --- |
 | `IRealtimeMovementChannel` | `SimulationSnapshot`, `OwnerSimulationSnapshot`, `CarryStateChanged` | `SimulationSnapshotReceived`, `OwnerSimulationSnapshotReceived`, `CarryStateChanged`, `MovementSession` | `TrySendMovementInputs` |
 | `IRealtimePlayerChannel` | `EntitySpawn`, `EntityDespawn` | `EntitySpawned`, `EntityDespawned`, `SpawnedEntities`, `SpawnedEntityCount` | none |
-| `IRealtimeLookChannel` | `EntityAppearanceChanged`, `AppearanceIntentResult` | `EntityAppearanceChanged`, `AppearanceIntentCompleted`, `TryGetAppearance` | `TrySendAppearanceIntent` |
+| `IRealtimeLookChannel` | `EntityAppearanceChanged`, `EntityToolChanged`, `AppearanceIntentResult` | `EntityAppearanceChanged`, `AppearanceIntentCompleted`, `TryGetAppearance` | `TrySendAppearanceIntent` |
 | `IRealtimeItemChannel` | `ItemOperationResult`, `OwnerItemQuantityChanged`, `OwnerItemStateChanged` | `ItemOperationCompleted`, `OwnerItemQuantityChanged`, `OwnerItemStateChanged`, `CarryItemStateRevision` | `TrySendItemOperation` |
 | `IRealtimeCorpseChannel` | `CorpsePresenceSnapshotChunk`, `CorpseInteractionResult`, `CorpseViewStateChunk`, `CorpseViewClosed` | `CorpsePresenceChunkReceived`, `CorpseInteractionCompleted`, `CorpseViewStateChunkReceived`, `CorpseViewClosed` | `TrySendCorpseInteraction` |
 | `IRealtimeWorldActorChannel` | `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn` | `WorldActorSpawned`, `WorldActorStateReceived`, `WorldActorDespawned`, `SpawnedWorldActors` | none |
@@ -4734,8 +4734,8 @@ describes. `CharacterLooks` turns the choices the server sends into the
 `Eye` slots, `underwear`, `scar`, and `tattoo` paint layers, and `hair` a garment
 of the hair slot. The realtime client keeps the latest
 `CharacterAppearance` of every spawned player and of the controlled one, from
-`EntitySpawn` and `EntityAppearanceChanged`, and `IRealtimeLookChannel` reads it
-and sends `AppearanceIntent`; see
+`EntitySpawn` and `EntityAppearanceChanged`, with the tool of the newest
+`EntityToolChanged`, and `IRealtimeLookChannel` reads it and sends `AppearanceIntent`; see
 [Character Appearance](REALTIME_PROTOCOL.md#character-appearance).
 
 - **The local player.** `ClientBootstrap` owns the `PlayerBodyLookSetting`, the

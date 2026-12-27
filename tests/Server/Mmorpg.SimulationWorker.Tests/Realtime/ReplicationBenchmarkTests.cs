@@ -201,30 +201,30 @@ public sealed class ReplicationBenchmarkTests
         var numbers = first.Deterministic;
         TestContext.Current.TestOutputHelper?.WriteLine(JsonSerializer.Serialize(numbers, SerializerOptions));
         Assert.Equal(
-            [45L, 410_400L, 3_049L, 413_449L, 3_600L, 39L, 21_600L, 1_800L, 19_800L, 19_546L, 1_800L, 3_600L, 17L, 22L, 0L, 25_470L, 18_234L],
+            [45L, 313_461L, 3_049L, 316_510L, 3_600L, 39L, 23_400L, 1_800L, 21_600L, 17_745L, 1_800L, 3_600L, 17L, 22L, 0L, 25_470L, 20_047L],
             [
                 numbers.Snapshots, numbers.SnapshotBytes, numbers.ReliableBytes, numbers.AllBytes, numbers.UnreliablePackets,
                 numbers.ReliablePackets, numbers.SnapshotRecords, numbers.OwnerRecords, numbers.RemoteRecords,
                 numbers.DeferredUpdates, numbers.RemoteRecipients, numbers.PacketsEncoded, numbers.SpawnPackets,
                 numbers.DespawnPackets, numbers.DroppedSnapshotPackets, numbers.NearMovingSightings, numbers.NearMovingRecords
             ]);
-        Assert.Equal(3_420d, numbers.SnapshotBytesPerPlayerPerSecond, 9);
-        Assert.Equal(3_445.4083333333338, numbers.AllBytesPerPlayerPerSecond, 9);
+        Assert.Equal(2_612.175, numbers.SnapshotBytesPerPlayerPerSecond, 9);
+        Assert.Equal(2_637.583333333333, numbers.AllBytesPerPlayerPerSecond, 9);
         Assert.Equal(1_213d, numbers.PacketsPerSecond, 9);
-        Assert.Equal(12d, numbers.RecordsPerPlayerPerSnapshot, 9);
-        Assert.Equal(19d, numbers.BytesPerRecord, 9);
-        Assert.Equal(0.4967722258933564, numbers.DeferredShare, 9);
-        // The budget holds eleven remote records per snapshot: the walkers near a player come
-        // at about two thirds of the snapshot rate, the nearest more often, and the far ones
+        Assert.Equal(13d, numbers.RecordsPerPlayerPerSnapshot, 9);
+        Assert.Equal(13.39576923076923, numbers.BytesPerRecord, 9);
+        Assert.Equal(0.4510102935569958, numbers.DeferredShare, 9);
+        // The budget holds twelve remote records per snapshot: the walkers near a player come
+        // at about three quarters of the snapshot rate, the nearest more often, and the far ones
         // least.
-        Assert.Equal(10.790977564102569, numbers.UpdateRateAverageHz, 9);
-        Assert.Equal(9.533333333333333, numbers.UpdateRateP5Hz, 9);
-        Assert.Equal(9.488888888888889, numbers.UpdateRateMinimumHz, 9);
-        Assert.Equal(6.225165196718739, numbers.AllEntitiesUpdateRateAverageHz, 9);
-        Assert.Equal(4.714285714285714, numbers.AllEntitiesUpdateRateP5Hz, 9);
-        Assert.Equal(4.634831460674157, numbers.AllEntitiesUpdateRateMinimumHz, 9);
-        Assert.Equal(12.371201292648065, numbers.NearestMovingUpdateRateHz, 9);
-        Assert.Equal(1.1814601635867918, numbers.FarMovingUpdateRateHz, 9);
+        Assert.Equal(11.86456005799756, numbers.UpdateRateAverageHz, 9);
+        Assert.Equal(10.5625, numbers.UpdateRateP5Hz, 9);
+        Assert.Equal(10.488888888888889, numbers.UpdateRateMinimumHz, 9);
+        Assert.Equal(6.791089305511354, numbers.AllEntitiesUpdateRateAverageHz, 9);
+        Assert.Equal(5.142857142857143, numbers.AllEntitiesUpdateRateP5Hz, 9);
+        Assert.Equal(5.056179775280898, numbers.AllEntitiesUpdateRateMinimumHz, 9);
+        Assert.Equal(13.337890746379964, numbers.NearestMovingUpdateRateHz, 9);
+        Assert.Equal(1.1223871554074523, numbers.FarMovingUpdateRateHz, 9);
         Assert.Contains("interest", first.Timing.PhaseAverageMs.Keys);
         Assert.Contains("snapshots", first.Timing.PhaseAverageMs.Keys);
         Assert.Contains("benchmark motion", first.Timing.PhaseAverageMs.Keys);
@@ -238,7 +238,6 @@ public sealed class ReplicationBenchmarkTests
                 "snapshots: records",
                 "snapshots: owner snapshots",
                 "snapshots: remote plans",
-                "snapshots: remote encoding",
                 "snapshots: remote sends"
             ],
             first.Timing.PhasePartAverageMs.Keys);

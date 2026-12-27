@@ -67,8 +67,12 @@ internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
         }
 
         Span<byte> buffer = stackalloc byte[RealtimeProtocol.MaximumPacketSize];
-        var length = RealtimeCompatibility.WritePrevious(data, buffer);
-        Peer.Send(buffer[..length], channel, deliveryMethod);
+        var packets = RealtimeCompatibility.PreviousPacketCount(data);
+        for (var index = 0; index < packets; index++)
+        {
+            var length = RealtimeCompatibility.WritePrevious(data, buffer, index);
+            Peer.Send(buffer[..length], channel, deliveryMethod);
+        }
     }
 
     // LiteNetLib raises its delivery event with the disconnect as the token once the client

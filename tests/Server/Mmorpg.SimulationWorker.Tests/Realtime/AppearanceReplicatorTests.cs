@@ -111,22 +111,101 @@ public sealed class AppearanceReplicatorTests
         Assert.Equal(string.Empty, spawn.Appearance.ToolInUse);
         Assert.DoesNotContain(spawn.Appearance.Equipment, item => item.EquipmentSlotId == "tool");
 
+        // Only the tool goes out, and a client of the previous version gets the look it knows.
+        var older = fixture.ConnectPlayer(3, "Older Viewer");
+        older.Peer.WireVersion = RealtimeCompatibility.Previous;
+        SpawnEveryoneForEveryone(fixture);
+        var looksBefore = LooksOf(miner, miner).Count;
         miner.Entity.UsedEquipmentSlot = "tool";
         replicator.Broadcast();
         miner.Entity.UsedEquipmentSlot = string.Empty;
         replicator.Broadcast();
 
-        foreach (var peer in new[] { viewer.Peer, miner.Peer })
+        foreach (var player in new[] { viewer, miner })
         {
-            var tools = Decode<RealtimeEntityAppearanceChanged>(
-                    peer,
-                    RealtimeMessageType.EntityAppearanceChanged,
-                    RealtimeProtocol.TryDecodeEntityAppearanceChanged)
-                .Where(change => change.EntityId == miner.Entity.NetworkEntityId)
-                .Select(change => change.Appearance.ToolInUse)
-                .ToArray();
-            Assert.Equal(["tool.starter_pickaxe", string.Empty], tools.Skip(tools.Length - 2));
+            Assert.Equal(["tool.starter_pickaxe", string.Empty], ToolsOf(player, miner));
         }
+
+        Assert.Empty(LooksOf(viewer, miner));
+        Assert.Equal(looksBefore, LooksOf(miner, miner).Count);
+        Assert.Empty(ToolsOf(older, miner));
+        Assert.Equal(["tool.starter_pickaxe", string.Empty], LooksOf(older, miner).Select(look => look.ToolInUse));
+    }
+
+    // Out of detail only the newest tool arrives, on the player's slot, and the whole look when the
+    // viewer missed another change too or speaks the previous version.
+    [Fact]
+    public void AViewerBeyondTheDetailRadiusGetsTheNewestToolAloneUnlessItMissedTheLook()
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var looks = new CharacterLookStore();
+        var replicator = new AppearanceReplicator(
+            fixture.Registry,
+            fixture.Sender,
+            fixture.Presence,
+            fixture.Entities,
+            fixture.Bindings,
+            fixture.CharacterItemStateStore,
+            looks,
+            AppearanceReplicationSettings.Default,
+            fixture.FailureIsolation);
+        fixture.Presence.Appearances = replicator;
+        var miner = fixture.ConnectPlayer(1, "Miner");
+        var far = fixture.ConnectPlayer(2, "Viewer At 90 Metres");
+        var older = fixture.ConnectPlayer(3, "Older Viewer At 90 Metres");
+        older.Peer.WireVersion = RealtimeCompatibility.Previous;
+        foreach (var player in new[] { miner, far, older })
+        {
+            looks.Register(
+                player.Session.CharacterId,
+                player.Session.SimulationSessionId,
+                player.Session.SimulationSessionToken,
+                new CharacterLook(CharacterStateTestData.Appearance));
+        }
+
+        var carry = miner.Session.CarryState;
+        Assert.Equal(ItemStateApplyResult.Applied, fixture.CharacterItemStateStore.ApplyCommitted(
+            miner.Session.CharacterId,
+            miner.Session.SimulationSessionId,
+            CharacterStateTestData.ItemState(
+                new PlayerCarryState(carry.ItemStateRevision + 1, carry.CarriedWeight, carry.CarryCapacity),
+                new SimulationEquippedItem("tool", Guid.NewGuid(), "tool.starter_pickaxe", 1, 1)),
+            out _));
+        Place(miner, 0f, 0f);
+        Place(far, 90f, 0f);
+        Place(older, -90f, 0f);
+        SpawnEveryoneForEveryone(fixture);
+        replicator.Broadcast();
+        var refresher = new FarStateRefresher(
+            fixture.Presence,
+            fixture.Registry,
+            fixture.Sender,
+            fixture.FailureIsolation,
+            fixture.Config.SnapshotRateHz);
+        var slot = (uint)(miner.Entity.NetworkEntityId % (uint)fixture.Config.SnapshotRateHz);
+
+        miner.Entity.UsedEquipmentSlot = "tool";
+        replicator.Broadcast();
+        Assert.Empty(ToolsOf(far, miner));
+        refresher.Send(slot);
+        refresher.Send(slot);
+        Assert.Equal(["tool.starter_pickaxe"], ToolsOf(far, miner));
+        Assert.Empty(LooksOf(far, miner));
+        Assert.Empty(ToolsOf(older, miner));
+        Assert.Equal("tool.starter_pickaxe", Assert.Single(LooksOf(older, miner)).ToolInUse);
+
+        Assert.True(looks.TryApply(
+            miner.Session.CharacterId,
+            miner.Session.SimulationSessionId,
+            miner.Session.SimulationSessionToken,
+            CharacterStateTestData.Appearance with { HeadwearLowered = true }));
+        replicator.Broadcast();
+        miner.Entity.UsedEquipmentSlot = string.Empty;
+        replicator.Broadcast();
+        refresher.Send(slot);
+        Assert.Single(ToolsOf(far, miner));
+        var look = Assert.Single(LooksOf(far, miner));
+        Assert.Equal((true, string.Empty), (look.HeadwearLowered, look.ToolInUse));
     }
 
     // Every spawn of a player carries one look that is built once, and a change of the look, the
@@ -258,6 +337,17 @@ public sealed class AppearanceReplicatorTests
                 RealtimeProtocol.TryDecodeEntityAppearanceChanged)
             .Where(change => change.EntityId == player.Entity.NetworkEntityId)
             .Select(change => change.Appearance)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> ToolsOf(ConnectedPlayer viewer, ConnectedPlayer player)
+    {
+        return Decode<RealtimeEntityToolChanged>(
+                viewer.Peer,
+                RealtimeMessageType.EntityToolChanged,
+                RealtimeProtocol.TryDecodeEntityToolChanged)
+            .Where(change => change.EntityId == player.Entity.NetworkEntityId)
+            .Select(change => change.ToolInUse)
             .ToArray();
     }
 

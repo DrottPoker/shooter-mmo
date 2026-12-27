@@ -11,17 +11,51 @@ namespace Mmorpg.GameProtocol
                 ? BinaryPrimitives.ReadUInt16LittleEndian(packet.Slice(sizeof(uint)))
                 : (ushort)0;
         }
+
+        // The combatant state of version 63, with every number at its full width.
+        internal static int WritePreviousCombatantState(ReadOnlySpan<byte> current, Span<byte> destination)
+        {
+            var reader = new PacketReader(current);
+            var writer = new PacketWriter(destination);
+            for (var index = 0; index < HeaderSize; index++)
+            {
+                reader.TryReadByte(out var value, out _);
+                writer.WriteByte(value);
+            }
+
+            if (!TryReadCombatantState(ref reader, out var state, out var error) || !reader.TryFinish(out error))
+            {
+                throw new ArgumentException(error, nameof(current));
+            }
+
+            writer.WriteUInt64(state.EntityId);
+            writer.WriteInt64(state.StateRevision);
+            writer.WriteInt32(state.Health);
+            writer.WriteInt32(state.MaximumHealth);
+            writer.WriteByte((byte)state.LifeState);
+            writer.WriteBoolean(state.InCombat);
+            writer.WriteUInt64(state.TargetEntityId);
+            writer.WriteUInt64(state.TaggedByEntityId);
+            writer.WriteInt32(state.HealthRegenerationAmount);
+            writer.WriteUInt32(state.HealthRegenerationTick);
+            writer.WriteBoolean(state.TagIncludesViewer);
+            writer.WriteBoolean(state.FallsForward);
+            return writer.Position;
+        }
     }
 
-    // 62 and 63 differ only by a final FallsForward byte on two server messages.
-    // Pin both ends. A new schema needs a new review, never a sliding version range.
+    // 63 and 64 differ in the records of SimulationSnapshot, which 63 carries in 14 bytes each and
+    // without an origin, in CombatantState, whose numbers have their full width in 63, and in
+    // EntityToolChanged, which 63 does not know: the worker sends such a client the whole look.
+    // Pin both ends. A new schema needs a new review, never a sliding
+    // version range.
     public static class RealtimeCompatibility
     {
-        public const ushort Previous = 62;
+        public const ushort Previous = 63;
 
         public static bool CanServe(int worker, int client)
         {
-            return worker == client || (worker == 63 && RealtimeProtocol.Version == 63 && client == Previous);
+            return worker == client || (worker == 64 && RealtimeProtocol.Version == 64 && client == Previous);
         }
 
         // The connection owns the incoming buffer. The regular decoder checks the entire body.
@@ -50,8 +84,30 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        // How many packets of the previous version carry this one: a snapshot chunk holds more
+        // records than one of the previous version.
+        public static int PreviousPacketCount(ReadOnlySpan<byte> current)
+        {
+            return RealtimeProtocol.TryReadMessageType(current, out var type) && type == RealtimeMessageType.SimulationSnapshot
+                ? RealtimeProtocol.PreviousSnapshotPacketCount(current)
+                : 1;
+        }
+
+        // What snapshot chunks of this version cost at most in the version of a client. A record of
+        // the previous one is 14 bytes in place of at least 8, and its header grows by less.
+        public static int SnapshotBytes(ushort wireVersion, int bytes)
+        {
+            return wireVersion == Previous ? ((bytes * 14) + 7) / 8 : bytes;
+        }
+
+        // The bytes of this version that stay within a budget in the version of a client.
+        public static int SnapshotBudget(ushort wireVersion, int budget)
+        {
+            return wireVersion == Previous ? budget * 8 / 14 : budget;
+        }
+
         // Outgoing packets can be shared by peers and retries. Only write a private copy.
-        public static int WritePrevious(ReadOnlySpan<byte> current, Span<byte> destination)
+        public static int WritePrevious(ReadOnlySpan<byte> current, Span<byte> destination, int packetIndex = 0)
         {
             if (!CanServe(RealtimeProtocol.Version, Previous)
                 || !RealtimeProtocol.TryReadMessageType(current, out var type))
@@ -60,12 +116,23 @@ namespace Mmorpg.GameProtocol
             }
 
             var length = current.Length;
-            if (type == RealtimeMessageType.CombatantState || type == RealtimeMessageType.OwnerCombatState)
+            if (type == RealtimeMessageType.SimulationSnapshot)
             {
-                length--;
+                length = RealtimeProtocol.WritePreviousSnapshot(current, destination, packetIndex);
+            }
+            else if (type == RealtimeMessageType.CombatantState)
+            {
+                length = RealtimeProtocol.WritePreviousCombatantState(current, destination);
+            }
+            else if (type == RealtimeMessageType.EntityToolChanged)
+            {
+                throw new ArgumentException("The previous version has no such message.", nameof(current));
+            }
+            else
+            {
+                current.CopyTo(destination);
             }
 
-            current.Slice(0, length).CopyTo(destination);
             BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(sizeof(uint)), Previous);
             return length;
         }

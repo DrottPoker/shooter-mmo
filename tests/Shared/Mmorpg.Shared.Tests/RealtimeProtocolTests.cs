@@ -381,14 +381,14 @@ public sealed class RealtimeProtocolTests
             new[]
             {
                 RealtimeEntitySnapshot.Quantize(73, 3f, -1.5f, -1f, 90f, true),
-                new RealtimeEntitySnapshot(uint.MaxValue, -(1 << 23), short.MinValue, (1 << 23) - 1, 1023, false)
+                new RealtimeEntitySnapshot(uint.MaxValue, -32000, short.MinValue, 32000, 1023, false)
             });
 
         var packet = RealtimeProtocol.EncodeSimulationSnapshot(expected);
         var decoded = RealtimeProtocol.TryDecodeSimulationSnapshot(packet, out var actual, out var error);
 
         Assert.True(decoded, error);
-        Assert.Equal(RealtimeProtocol.SimulationSnapshotPacketHeaderSize + (2 * 14), packet.Length);
+        Assert.Equal(RealtimeProtocol.SimulationSnapshotPacketHeaderSize + 8 + 1 + 8 + 4, packet.Length);
         Assert.Equal(4u, actual.SnapshotSequence);
         Assert.Equal(90u, actual.ServerTick);
         Assert.Equal((ushort)1, actual.ChunkIndex);
@@ -399,7 +399,7 @@ public sealed class RealtimeProtocolTests
             (near.EntityId, near.PositionX, near.PositionY, near.PositionZ, near.YawDegrees, near.IsGrounded));
         var edge = actual.Entities[1];
         Assert.Equal(
-            (uint.MaxValue, -65536f, -512f, 65535.9921875f, 359.6484375f, false),
+            (uint.MaxValue, -250f, -512f, 250f, 359.6484375f, false),
             (edge.EntityId, edge.PositionX, edge.PositionY, edge.PositionZ, edge.YawDegrees, edge.IsGrounded));
     }
 
@@ -432,58 +432,82 @@ public sealed class RealtimeProtocolTests
         Assert.Throws<ArgumentException>(() => RealtimeEntitySnapshot.Quantize(1, float.NaN, 0f, 0f, 0f, true));
     }
 
+    // Every distance between two ids at which a record grows, and both ends of the id range.
     [Fact]
-    public void SnapshotEncodersIntoACallersBufferWriteTheBytesOfTheAllocatingEncoder()
+    public void SnapshotChunksBuiltInACallersBufferHaveTheBytesOfTheAllocatingEncoder()
     {
-        var entities = new[]
+        var ids = new List<uint> { 28 };
+        foreach (var distance in new uint[] { 1, 28, 29, 284, 285, 65_564, 65_565, 16_777_244, 16_777_245 })
         {
-            new RealtimeEntitySnapshot(7, 1000, -64, -1000, 512, true),
-            new RealtimeEntitySnapshot(8, -(1 << 23), 32767, (1 << 23) - 1, 1023, false)
-        };
-        var expected = RealtimeProtocol.EncodeSimulationSnapshot(new RealtimeSimulationSnapshot(9, 10, 1, 2, entities));
-        var buffer = new byte[RealtimeProtocol.MaximumUnreliablePacketSize];
-
-        var length = RealtimeProtocol.EncodeSimulationSnapshotHeader(buffer, 9, 10, 1, 2, entities.Length);
-        Assert.Equal(RealtimeProtocol.SimulationSnapshotPacketHeaderSize, length);
-        foreach (var entity in entities)
-        {
-            RealtimeProtocol.EncodeEntitySnapshot(
-                buffer.AsSpan(length),
-                entity.EntityId,
-                entity.QuantizedX,
-                entity.QuantizedY,
-                entity.QuantizedZ,
-                entity.YawStep,
-                entity.IsGrounded);
-            length += RealtimeProtocol.SimulationSnapshotEntitySize;
+            ids.Add(ids[^1] + distance);
         }
 
-        Assert.Equal(expected, buffer.AsSpan(0, length).ToArray());
-        Assert.True(RealtimeProtocol.TryReadMessageType(buffer.AsSpan(0, length), out var type));
-        Assert.Equal(RealtimeMessageType.SimulationSnapshot, type);
-    }
-
-    [Fact]
-    public void SnapshotEncodersIntoACallersBufferRejectInvalidValuesAndShortBuffers()
-    {
+        ids.Add(uint.MaxValue);
+        var entities = ids
+            .Select((id, index) => new RealtimeEntitySnapshot(id, 5000 - (index * 900), (short)(index * -7), -4000 + index, (ushort)(index * 100), index % 2 == 0))
+            .ToArray();
+        var expected = RealtimeProtocol.EncodeSimulationSnapshot(new RealtimeSimulationSnapshot(9, 10, 1, 2, 3, -20, entities));
         var buffer = new byte[RealtimeProtocol.MaximumUnreliablePacketSize];
 
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeEntitySnapshot(buffer, 0, 0, 0, 0, 0, true));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeEntitySnapshot(buffer, 1, 1 << 23, 0, 0, 0, true));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeEntitySnapshot(buffer, 1, 0, 0, -(1 << 23) - 1, 0, true));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeEntitySnapshot(buffer, 1, 0, 0, 0, 1024, true));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeEntitySnapshot(new byte[13], 1, 0, 0, 0, 0, true));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshotHeader(buffer, 1, 1, 1, 1, 1));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshotHeader(buffer, 1, 1, 0, 0, 1));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshotHeader(buffer, 1, 1, 0, 1, 0));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshotHeader(
-            buffer,
-            1,
-            1,
-            0,
-            1,
-            RealtimeProtocol.MaximumSnapshotEntitiesPerChunk + 1));
-        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshotHeader(new byte[20 + 13], 1, 1, 0, 1, 1));
+        var length = RealtimeProtocol.StartSnapshotChunk(buffer, 9, 10, 3, -20);
+        Assert.Equal(RealtimeProtocol.SimulationSnapshotPacketHeaderSize, length);
+        var previous = 0u;
+        var sizes = new List<int>();
+        foreach (var entity in entities)
+        {
+            sizes.Add(RealtimeProtocol.AppendSnapshotRecord(
+                buffer.AsSpan(length),
+                previous,
+                entity.EntityId,
+                RealtimeProtocol.PackSnapshotRecord(entity.QuantizedX, entity.QuantizedY, entity.QuantizedZ, entity.YawStep, entity.IsGrounded)));
+            length += sizes[^1];
+            previous = entity.EntityId;
+        }
+
+        RealtimeProtocol.FinishSnapshotChunk(buffer.AsSpan(0, length), 1, 2, entities.Length);
+
+        Assert.Equal([8, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12], sizes);
+        Assert.Equal(expected, buffer.AsSpan(0, length).ToArray());
+        Assert.True(RealtimeProtocol.TryDecodeSimulationSnapshot(expected, out var decoded, out var error), error);
+        Assert.Equal(
+            entities.Select(entity => (entity.EntityId, entity.QuantizedX, entity.QuantizedY, entity.QuantizedZ, entity.YawStep, entity.IsGrounded)),
+            decoded.Entities.Select(entity => (entity.EntityId, entity.QuantizedX, entity.QuantizedY, entity.QuantizedZ, entity.YawStep, entity.IsGrounded)));
+        Assert.Throws<ArgumentException>(() => RealtimeProtocol.FinishSnapshotChunk(buffer, 1, 1, 1));
+        Assert.Throws<ArgumentException>(() => RealtimeProtocol.FinishSnapshotChunk(buffer, 0, 1, 0));
+        Assert.Throws<ArgumentException>(() => RealtimeProtocol.FinishSnapshotChunk(
+            buffer, 0, 1, RealtimeProtocol.MaximumSnapshotEntitiesPerChunk + 1));
+    }
+
+    // A record holds the low 16 bits of x and z, and the origin gives the rest: every step of the
+    // window round trips, on both sides of 0 and at both edges of the range.
+    [Theory]
+    [InlineData((short)0)]
+    [InlineData((short)-1)]
+    [InlineData((short)77)]
+    [InlineData(short.MinValue)]
+    [InlineData(short.MaxValue)]
+    public void PositionsRoundTripWithinTheWindowOfTheOrigin(short origin)
+    {
+        var center = origin * RealtimeProtocol.SnapshotOriginSteps;
+        var steps = new[] { -32769, -32768, -32767, -256, -1, 0, 1, 255, 32766, 32767, 32768 };
+        foreach (var step in steps.Select(offset => center + offset))
+        {
+            var inside = step - center is >= -32768 and < 32768 && step is >= -(1 << 23) and < 1 << 23;
+            var snapshot = new RealtimeSimulationSnapshot(
+                1, 1, 0, 1, origin, origin, [new RealtimeEntitySnapshot(1, step, 0, step, 0, true)]);
+            if (!inside)
+            {
+                Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshot(snapshot));
+                continue;
+            }
+
+            Assert.True(RealtimeProtocol.TryDecodeSimulationSnapshot(RealtimeProtocol.EncodeSimulationSnapshot(snapshot), out var decoded, out var error), error);
+            var entity = Assert.Single(decoded.Entities);
+            Assert.Equal((step, step), (entity.QuantizedX, entity.QuantizedZ));
+        }
+
+        // The origin nearest to a position leaves almost the whole window on every side of it.
+        Assert.Equal(origin, RealtimeProtocol.SnapshotOriginOf(center));
     }
 
     [Fact]
@@ -551,16 +575,18 @@ public sealed class RealtimeProtocolTests
         var packet = RealtimeProtocol.EncodeSimulationSnapshot(
             new RealtimeSimulationSnapshot(1, 1, 0, 1, entities));
 
-        Assert.Equal(14, RealtimeProtocol.SimulationSnapshotEntitySize);
-        Assert.Equal(71, RealtimeProtocol.MaximumSnapshotEntitiesPerChunk);
+        Assert.Equal(124, RealtimeProtocol.MaximumSnapshotEntitiesPerChunk);
         Assert.Equal(
-            RealtimeProtocol.SimulationSnapshotPacketHeaderSize
-                + (entities.Length * RealtimeProtocol.SimulationSnapshotEntitySize),
+            RealtimeProtocol.SimulationSnapshotPacketHeaderSize + (entities.Length * RealtimeProtocol.SnapshotRecordSize),
             packet.Length);
         Assert.True(packet.Length <= RealtimeProtocol.MaximumUnreliablePacketSize);
 
-        // One record more would not fit.
-        Assert.True(packet.Length + RealtimeProtocol.SimulationSnapshotEntitySize > RealtimeProtocol.MaximumUnreliablePacketSize);
+        // One record more would not fit, and neither do as many whose ids are far apart.
+        Assert.True(packet.Length + RealtimeProtocol.SnapshotRecordSize > RealtimeProtocol.MaximumUnreliablePacketSize);
+        var distant = entities
+            .Select(entity => new RealtimeEntitySnapshot(entity.EntityId * 100, entity.QuantizedX, 0, 0, 0, true))
+            .ToArray();
+        Assert.Throws<ArgumentException>(() => RealtimeProtocol.EncodeSimulationSnapshot(new RealtimeSimulationSnapshot(1, 1, 0, 1, distant)));
     }
 
     [Fact]

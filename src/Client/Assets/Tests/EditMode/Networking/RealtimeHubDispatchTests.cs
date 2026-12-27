@@ -294,6 +294,17 @@ namespace Mmorpg.Client.Tests.EditMode
                         "entity_appearance_changed",
                         "EntityAppearanceChanged 7")
                     .WhileLeaving(Reaction.Ignored);
+                yield return new ServerMessageCase(
+                        RealtimeMessageType.EntityToolChanged,
+                        () => RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(PlayerEntityId, "tool.axe")),
+                        payload => RealtimeProtocol.EncodeEntityToolChanged(new RealtimeEntityToolChanged(
+                            ((RealtimeEntityAppearanceChanged)payload).EntityId,
+                            ((RealtimeEntityAppearanceChanged)payload).Appearance.ToolInUse)))
+                    .Prepared(PreparePlayer)
+                    .WhileJoined(Reaction.Raises, "EntityAppearanceChanged 11")
+                    .BeforeTheJoin(Reaction.Held)
+                    .WhileLeaving(Reaction.Ignored)
+                    .Malformed("invalid_entity_tool_changed", HubState.Joined);
                 yield return Feature(
                         RealtimeMessageType.AppearanceIntentResult,
                         AppearanceIntentResult,

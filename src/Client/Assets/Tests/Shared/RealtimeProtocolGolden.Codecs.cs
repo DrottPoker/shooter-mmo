@@ -122,6 +122,9 @@ namespace Mmorpg.SharedTests
                 [RealtimeMessageType.EntityAppearanceChanged] = Typed<RealtimeEntityAppearanceChanged>(
                     RealtimeProtocol.TryDecodeEntityAppearanceChanged,
                     RealtimeProtocol.EncodeEntityAppearanceChanged),
+                [RealtimeMessageType.EntityToolChanged] = Typed<RealtimeEntityToolChanged>(
+                    RealtimeProtocol.TryDecodeEntityToolChanged,
+                    RealtimeProtocol.EncodeEntityToolChanged),
                 [RealtimeMessageType.AppearanceIntent] = Typed<RealtimeAppearanceIntent>(
                     RealtimeProtocol.TryDecodeAppearanceIntent,
                     RealtimeProtocol.EncodeAppearanceIntent),

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Mmorpg.GameProtocol;
@@ -96,7 +97,8 @@ internal sealed class SnapshotRecipientState(RealtimePeerContext context, ulong 
 // they are, and none waits for ever. A due record that does not fit stays due in the next
 // snapshot. A recipient's entries stay parallel to its visible list and remember where each
 // record is, so a plan reads arrays and looks an entity up only when its view or its record
-// moved. Nothing allocates once the buffers have grown. Loop-confined.
+// moved. The plan builds the chunks itself, so that work shares the planner's threads; their
+// records ascend by entity id, whatever the order that chose them. Nothing allocates once the buffers have grown. Loop-confined.
 internal sealed class SnapshotScheduler
 {
     private const int ClassCount = (int)SnapshotRecordClass.Refresh + 1;
@@ -118,11 +120,13 @@ internal sealed class SnapshotScheduler
 
     // Per class, the due records that were deferred before, then the others.
     private readonly List<Due>[] due = new List<Due>[ClassCount * 2];
-    private readonly List<Due> selected = [];
-    private readonly byte[] packet = new byte[RealtimeProtocol.MaximumUnreliablePacketSize];
+
+    // One bit per entry of the recipient that the plan sends.
+    private ulong[] selected = [];
+    private readonly List<Chunk> chunks = [];
+    private byte[] packets = new byte[2 * RealtimeProtocol.MaximumUnreliablePacketSize];
     private SnapshotRecords? plannedRecords;
     private SnapshotRecipientState? plannedState;
-    private int plannedPackets;
     private int plannedOwnSlot;
     private bool nearWeighted;
 
@@ -154,13 +158,13 @@ internal sealed class SnapshotScheduler
     // Chooses the records of one recipient within its byte budget, of which the owner snapshot
     // takes its share first. orderedVisible is ascending by id, and orderedNear tells for each of
     // its entities whether it is near. visibleVersion names the visible list, so an unchanged one
-    // needs no check; 0 means unknown. The plan holds until Complete; WriteChunk builds its
-    // packets.
+    // needs no check; 0 means unknown. The plan and its chunks hold until Complete.
     public SnapshotRecipientPlan Plan(
         SnapshotRecords records,
         SnapshotRecipientState state,
         ReadOnlySpan<ulong> orderedVisible,
         ReadOnlySpan<bool> orderedNear,
+        uint serverTick,
         int bytesPerRecipient,
         ulong visibleVersion = 0)
     {
@@ -175,8 +179,7 @@ internal sealed class SnapshotScheduler
         var sequence = records.Sequence;
         plannedRecords = records;
         plannedState = state;
-        plannedPackets = 0;
-        selected.Clear();
+        chunks.Clear();
         foreach (var list in due)
         {
             list.Clear();
@@ -199,7 +202,18 @@ internal sealed class SnapshotScheduler
         var recordEntityIds = records.EntityIds;
         var recordVersions = records.Versions;
         var recordStarts = records.Starts;
+        var quantizedX = records.QuantizedX;
+        var quantizedZ = records.QuantizedZ;
         var entities = CollectionsMarshal.AsSpan(state.Entities);
+        var originSlot = ownSlot;
+        short originX = 0;
+        short originZ = 0;
+        if (originSlot >= 0)
+        {
+            originX = RealtimeProtocol.SnapshotOriginOf(quantizedX[originSlot]);
+            originZ = RealtimeProtocol.SnapshotOriginOf(quantizedZ[originSlot]);
+        }
+
         for (var index = 0; index < entities.Length; index++)
         {
             ref var entry = ref entities[index];
@@ -228,6 +242,22 @@ internal sealed class SnapshotScheduler
                 continue;
             }
 
+            if (originSlot < 0)
+            {
+                originSlot = slot;
+                originX = RealtimeProtocol.SnapshotOriginOf(quantizedX[slot]);
+                originZ = RealtimeProtocol.SnapshotOriginOf(quantizedZ[slot]);
+            }
+
+            // A record reaches 256 m from the origin, far beyond any view. An entity that is
+            // farther away, because it or the recipient was just moved, stays due until the
+            // interest refresh takes it out of the view.
+            if (!RealtimeProtocol.IsInSnapshotWindow(quantizedX[slot], originX)
+                || !RealtimeProtocol.IsInSnapshotWindow(quantizedZ[slot], originZ))
+            {
+                continue;
+            }
+
             // A near change gathers its priority only when not every near change goes out, since
             // a sent record starts again from zero.
             if (recordClass != SnapshotRecordClass.NearChanged)
@@ -235,7 +265,7 @@ internal sealed class SnapshotScheduler
                 entry.NearPriority = 0f;
             }
 
-            due[DueIndex(recordClass, entry.Deferred)].Add(new Due(slot, index, recordClass, 0f));
+            due[DueIndex(recordClass, entry.Deferred)].Add(new Due(slot, index, 0f));
             // Only a successful send clears this. Avoid another walk over all deferred records.
             entry.Deferred = true;
         }
@@ -257,11 +287,20 @@ internal sealed class SnapshotScheduler
         var targetBytes = (int)Math.Min(
             int.MaxValue,
             ((long)bytesPerRecipient * settings.OverloadTargetUtilizationBasisPoints) / 10_000L);
-        var fullBytes = SnapshotRecords.CalculateEncodedBytes(dueCount);
-        var remoteByteBudget = fullBytes + RealtimeProtocol.OwnerSimulationSnapshotPacketSize <= targetBytes
-            ? fullBytes
-            : Math.Max(0, targetBytes - RealtimeProtocol.OwnerSimulationSnapshotPacketSize);
-        var remaining = SnapshotRecords.CalculateMaximumEntityCount(remoteByteBudget, dueCount);
+        var firstId = entities[0].EntityId;
+        var lastId = entities[^1].EntityId;
+        var selectedCount = SnapshotChunkSizes.MaximumRecords(
+            targetBytes - RealtimeProtocol.OwnerSimulationSnapshotPacketSize,
+            dueCount,
+            firstId,
+            lastId);
+        if (selectedCount == 0)
+        {
+            return new SnapshotRecipientPlan(0, dueCount, 0, 0);
+        }
+
+        SelectNone(entities.Length);
+        var remaining = selectedCount;
         for (var dueIndex = 0; dueIndex < due.Length; dueIndex++)
         {
             var list = due[dueIndex];
@@ -286,7 +325,8 @@ internal sealed class SnapshotScheduler
 
             for (var index = 0; index < take; index++)
             {
-                selected.Add(list[start]);
+                var entryIndex = list[start].EntryIndex;
+                selected[entryIndex >> 6] |= 1ul << (entryIndex & 63);
                 if (++start == list.Count)
                 {
                     start = 0;
@@ -296,37 +336,91 @@ internal sealed class SnapshotScheduler
             remaining -= take;
         }
 
-        plannedPackets = (selected.Count + SnapshotRecords.RecordsPerChunk - 1) / SnapshotRecords.RecordsPerChunk;
-        return new SnapshotRecipientPlan(
-            selected.Count,
-            dueCount - selected.Count,
-            plannedPackets,
-            SnapshotRecords.CalculateEncodedBytes(selected.Count));
+        var totalBytes = BuildChunks(records, entities, selectedCount, serverTick, originX, originZ);
+        return new SnapshotRecipientPlan(selectedCount, dueCount - selectedCount, chunks.Count, totalBytes);
     }
 
-    // Builds one chunk of the plan into the packet buffer. The span stays valid until the next
-    // call, and the transport copies it when it sends.
-    public ReadOnlySpan<byte> WriteChunk(int chunkIndex, uint serverTick, out int recordCount)
+    // Writes the selected records, ascending by entity id, into as few chunks as hold them, and
+    // returns their bytes.
+    private int BuildChunks(
+        SnapshotRecords records,
+        ReadOnlySpan<SnapshotRecipientEntity> entities,
+        int recordCount,
+        uint serverTick,
+        short originX,
+        short originZ)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(chunkIndex);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chunkIndex, plannedPackets);
-        var records = plannedRecords!;
-        var first = chunkIndex * SnapshotRecords.RecordsPerChunk;
-        recordCount = Math.Min(SnapshotRecords.RecordsPerChunk, selected.Count - first);
-        var length = RealtimeProtocol.EncodeSimulationSnapshotHeader(
-            packet,
-            records.Sequence,
-            serverTick,
-            (ushort)chunkIndex,
-            (ushort)plannedPackets,
-            recordCount);
-        foreach (var item in CollectionsMarshal.AsSpan(selected).Slice(first, recordCount))
+        var capacity = SnapshotChunkSizes.MaximumBytes(recordCount, entities[0].EntityId, entities[^1].EntityId)
+            + RealtimeProtocol.SnapshotRecordSize
+            + RealtimeProtocol.MaximumSnapshotIdBytes;
+        if (packets.Length < capacity)
         {
-            records.CopyRecord(item.Slot, packet.AsSpan(length));
-            length += SnapshotRecords.RecordSize;
+            packets = new byte[Math.Max(capacity, packets.Length * 2)];
         }
 
-        return packet.AsSpan(0, length);
+        var packed = records.Packed;
+        var buffer = packets.AsSpan();
+        var start = 0;
+        var position = RealtimeProtocol.StartSnapshotChunk(buffer, records.Sequence, serverTick, originX, originZ);
+        var count = 0;
+        var previousId = 0u;
+        for (var word = 0; word < selected.Length; word++)
+        {
+            var bits = selected[word];
+            while (bits != 0)
+            {
+                ref readonly var entry = ref entities[(word << 6) + BitOperations.TrailingZeroCount(bits)];
+                bits &= bits - 1;
+                var entityId = (uint)entry.EntityId;
+                var size = RealtimeProtocol.AppendSnapshotRecord(buffer[position..], previousId, entityId, packed[entry.RecordSlot]);
+                if (position + size - start > RealtimeProtocol.MaximumUnreliablePacketSize)
+                {
+                    chunks.Add(new Chunk(start, position - start, count));
+                    start = position;
+                    position += RealtimeProtocol.StartSnapshotChunk(buffer[start..], records.Sequence, serverTick, originX, originZ);
+                    count = 0;
+                    size = RealtimeProtocol.AppendSnapshotRecord(buffer[position..], 0, entityId, packed[entry.RecordSlot]);
+                }
+
+                position += size;
+                previousId = entityId;
+                count++;
+            }
+        }
+
+        chunks.Add(new Chunk(start, position - start, count));
+        for (var index = 0; index < chunks.Count; index++)
+        {
+            var chunk = chunks[index];
+            RealtimeProtocol.FinishSnapshotChunk(
+                buffer.Slice(chunk.Start, chunk.Length),
+                (ushort)index,
+                (ushort)chunks.Count,
+                chunk.RecordCount);
+        }
+
+        return position;
+    }
+
+    private void SelectNone(int entries)
+    {
+        var words = (entries + 63) >> 6;
+        if (selected.Length < words)
+        {
+            selected = new ulong[Math.Max(words, selected.Length * 2)];
+            return;
+        }
+
+        Array.Clear(selected);
+    }
+
+    // One chunk of the plan. The span stays valid until the next plan, and the transport copies it
+    // when it sends.
+    public ReadOnlySpan<byte> GetChunk(int chunkIndex, out int recordCount)
+    {
+        var chunk = chunks[chunkIndex];
+        recordCount = chunk.RecordCount;
+        return packets.AsSpan(chunk.Start, chunk.Length);
     }
 
     // Ends the plan. When its packets went out, the recipient has the selected records; every due
@@ -349,36 +443,39 @@ internal sealed class SnapshotScheduler
         {
             var entities = CollectionsMarshal.AsSpan(state.Entities);
             var versions = records.Versions;
-            foreach (var item in CollectionsMarshal.AsSpan(selected))
+            for (var word = 0; word < selected.Length && chunks.Count > 0; word++)
             {
-                // A change starts the stop repeats, and a repeat counts one off; the record of an
-                // entity new in view confirms its spawn and starts none.
-                ref var entry = ref entities[item.EntryIndex];
-                var version = versions[item.Slot];
-                if (item.Class == SnapshotRecordClass.NewInView)
+                for (var bits = selected[word]; bits != 0; bits &= bits - 1)
                 {
-                    entry.RepeatsLeft = 0;
-                }
-                else if (version != entry.SentVersion)
-                {
-                    entry.RepeatsLeft = (byte)settings.StopRepeats;
-                }
-                else if (entry.RepeatsLeft > 0)
-                {
-                    entry.RepeatsLeft--;
-                }
+                    // A change starts the stop repeats, and a repeat counts one off; the record of
+                    // an entity new in view confirms its spawn and starts none.
+                    ref var entry = ref entities[(word << 6) + BitOperations.TrailingZeroCount(bits)];
+                    var version = versions[entry.RecordSlot];
+                    if (entry.NewInView)
+                    {
+                        entry.RepeatsLeft = 0;
+                    }
+                    else if (version != entry.SentVersion)
+                    {
+                        entry.RepeatsLeft = (byte)settings.StopRepeats;
+                    }
+                    else if (entry.RepeatsLeft > 0)
+                    {
+                        entry.RepeatsLeft--;
+                    }
 
-                entry.SentVersion = version;
-                entry.SentSequence = records.Sequence;
-                entry.NearPriority = 0f;
-                entry.NewInView = false;
-                entry.Deferred = false;
+                    entry.SentVersion = version;
+                    entry.SentSequence = records.Sequence;
+                    entry.NearPriority = 0f;
+                    entry.NewInView = false;
+                    entry.Deferred = false;
+                }
             }
         }
 
         plannedRecords = null;
         plannedState = null;
-        selected.Clear();
+        chunks.Clear();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -603,5 +700,8 @@ internal sealed class SnapshotScheduler
         return new SnapshotRecipientEntity { EntityId = entityId, RecordSlot = -1, NewInView = true };
     }
 
-    private readonly record struct Due(int Slot, int EntryIndex, SnapshotRecordClass Class, float Priority);
+    private readonly record struct Due(int Slot, int EntryIndex, float Priority);
+
+    // Where a chunk is in the packet buffer.
+    private readonly record struct Chunk(int Start, int Length, int RecordCount);
 }

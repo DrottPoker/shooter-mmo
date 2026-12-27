@@ -1498,11 +1498,12 @@ SimulationWorker uses LiteNetLib and the versioned `GameProtocol` package.
 - At the end of every loop iteration the worker wakes LiteNetLib's update thread,
   so the queued packets leave at once instead of on the transport's own 15 ms
   update.
-- LiteNetLib's packet pool holds one packet per allowed connection plus one per
+- LiteNetLib's packet pool holds 17 packets per allowed connection plus one per
   512 bytes of the aggregate snapshot budget of one broadcast, between 1,000 and
-  65,536, about 6,200 with the default settings, because one snapshot broadcast
-  queues an owner packet for every connection and the remote chunks the budget
-  allows before they are sent.
+  65,536, about 22,200 with the default settings. One snapshot broadcast queues
+  an owner packet for every connection and the remote chunks the budget allows
+  before they are sent, and a reliable packet stays out of the pool until its
+  peer acknowledged it, 16 of them for each player in a crowd.
 - Reliable messages travel ordered on the session, world, owner and social
   channels, so a lost packet holds back only its own stream, as
   [Channels](REALTIME_PROTOCOL.md#channels) describes; movement input uses
@@ -1838,7 +1839,7 @@ observers. Each peer has a visibility set:
   each, a pair of 32 bytes and 5 bytes in the connection's lists: about 4.5
   and 9.5 MB.
 - The maximum unreliable packet is `1023` bytes, so a remote snapshot chunk
-  contains at most 71 current entity records of 14 bytes, as
+  contains at most 124 entity records of 8 to 12 bytes, as
   [Remote Entity Record](REALTIME_PROTOCOL.md#remote-entity-record) describes.
 - Cell size, radii, and the refresh interval are worker-owned configuration. The
   budget of entries is not: it follows from LiteNetLib's window and from the
@@ -1857,8 +1858,8 @@ snapshots as before, with its newest look and health once a second. The
 movement tiers of the snapshots do not depend on it.
 
 - A change of a combatant's `CombatantState`, a player's
-  `EntityAppearanceChanged`, or a world actor's `WorldActorState` goes at once
-  to every viewer that sees the entity in detail, and to its owner as before.
+  `EntityAppearanceChanged` or `EntityToolChanged`, or a world actor's
+  `WorldActorState` goes at once to every viewer that sees the entity in detail, and to its owner as before.
 - A viewer that sees the entity out of detail missed the change. Every entity
   has a slot in the second, its id modulo the snapshot rate, and on the tick
   before the snapshot of its slot every viewer that missed one of these states
@@ -4100,7 +4101,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `Admission:MaxUnauthenticatedPeers`, `MaxUnauthenticatedPeersPerAddress` | `256`, `8` | Remote peers that have not joined yet |
 | `Admission:ConnectionAttemptsPerAddressPerSecond`, `ConnectionAttemptBurstPerAddress` | `5`, `20` | New connections per remote address |
 | `Admission:MaxReliableQueuedPackets` | `1024` | Reliable packets that wait behind the 64 unacknowledged ones LiteNetLib sends per channel, of every reliable channel together, before a disconnect; at least 512, since entities enter a view only while the queue holds less than half of it, as [Interest Management](#interest-management) describes |
-| `InterestManagement:CellSize`, `EnterRadius`, `ExitRadius` | `64`, `128`, `144` m | Spatial hash and visibility hysteresis; a positive cell size of at most 4,096 m, a positive enter radius, an exit radius from the enter radius to 10,000 m, below 200 m when the World has an underground place, and at most 64 cells per axis direction |
+| `InterestManagement:CellSize`, `EnterRadius`, `ExitRadius` | `64`, `128`, `144` m | Spatial hash and visibility hysteresis; a positive cell size of at most 4,096 m, a positive enter radius, an exit radius from the enter radius to 240 m, the reach of a [snapshot record](REALTIME_PROTOCOL.md#remote-entity-record), below 200 m when the World has an underground place, and at most 64 cells per axis direction |
 | `InterestManagement:RefreshIntervalSnapshots` | `3` | Snapshots between two refreshes of one connection's visibility, at most one second of snapshots |
 | `InterestManagement:NearRadius`, `NearExitRadius` | `50`, `58` m | The near tier of a viewer's visible entities and its hysteresis; the exit radius at least the near radius and at most the enter radius |
 | `InterestManagement:DetailRadius`, `DetailExitRadius` | `70`, `78` m | The detail of a viewer's visible entities and its hysteresis, as [Detail Radius](#detail-radius) describes; the detail radius at least the near radius, and the exit radius at least the detail radius and at most the interest exit radius |

@@ -50,6 +50,7 @@
     { "version": 60, "fingerprint": "43c56c80b0f220f06b69bf014775be4dd50e08fcd09f0f47bd336223dafda1eb" },
     { "version": 61, "fingerprint": "e4c2d1f3bd77ce0b448d3d34e959a715dc49fcd7dd54fb7abe1b08b4b026c545" },
     { "version": 62, "fingerprint": "157f89f59fb2853d14cb00e8ba95c5f0c1887a8eb984fc5ebd0ac37ae5d2add8" },
-    { "version": 63, "fingerprint": "5363eb53a43be65f53d3c0fe6e885ddf5d217ee4ef61a88fe73b688d8e6dd7e4" }
+    { "version": 63, "fingerprint": "5363eb53a43be65f53d3c0fe6e885ddf5d217ee4ef61a88fe73b688d8e6dd7e4" },
+    { "version": 64, "fingerprint": "e6a5d7b64463daba557d1987effeb86374ff5f83ddc47bf81c7c94d5b9ad4041" }
   ]
 }
