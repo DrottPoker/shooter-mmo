@@ -6192,6 +6192,25 @@ in the worker's tick on a throwaway branch, run Quick three more times and
 compare. Expect the changed measurements to read "regressed". Compare two
 runs of the same commit and expect no confirmed change.
 
+### Benchmark Panel
+
+Use the prerequisites of [a suite run](BENCHMARK.md#running-a-suite). Quick
+needs Docker Desktop. No manual Unity Editor steps are required.
+
+```powershell
+./tools/Benchmark.ps1 -Panel
+```
+
+Expect the browser to open the dashboard with three buttons, each with a time
+and a clock time when the run would be done. Press Quick. Expect the buttons to
+turn off, the current task and the time left to show, and after two to three
+minutes "Quick finished and passed" with the new run open below. Press Quick
+again and then Stop the run. Expect "Quick was stopped" within a minute, and no
+benchmark container in `docker ps`. Start Quick once more and close the
+PowerShell window. Expect the page to say that the panel is closed, and the
+services and the container to be gone within a minute. The saved
+`index.html` of `-Dashboard` has no buttons and names the panel's command.
+
 ### Server Studies
 
 Check all three [study plans](BENCHMARK.md#server-studies) and the two

@@ -204,6 +204,7 @@ tests separate from the population verdict.
   errors, passed tasks and missing evidence together. Navigate by area,
   scenario, scaling curve, commit, hardware and suite. Export HTML,
   Markdown and JSON. Reimport a run and reproduce the same report offline.
+  The [panel](BENCHMARK.md#panel) starts Quick, Standard and Full from it.
 - [x] **14. Compare runs.** Show raw values, scores, variation, new passes,
   regressions and records. Verify with a known slowdown, a noisy repeat
   and incompatible builds. Prevent comparisons across unlike suites,

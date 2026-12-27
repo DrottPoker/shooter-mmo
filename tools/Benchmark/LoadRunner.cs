@@ -121,6 +121,10 @@ internal sealed class LoadRunner(string root, string folder)
         { Client = player, Load = Files.Fingerprint(new { load, settings }) };
     }
 
+    // Whether the next client or live run can use the saved player.
+    internal async Task<bool> ClientBuilt(CancellationToken token) =>
+        new ClientPlayer(root, this).Saved(await Git(token, "rev-parse", "HEAD"), await Source(token)) != null;
+
     // The committed folders and what the checkout changes in them.
     private async Task<string[]> Trees(CancellationToken token, params string[] paths) =>
     [

@@ -31,6 +31,9 @@ param(
     [Parameter(ParameterSetName = 'SetBaseline')][string]$SetBaseline,
     [Parameter(ParameterSetName = 'Dashboard')][switch]$Dashboard,
     [Parameter(ParameterSetName = 'Dashboard')][string]$Run,
+    # The dashboard with buttons for Quick, Standard and Full.
+    [Parameter(ParameterSetName = 'Panel', Mandatory = $true)][switch]$Panel,
+    [Parameter(ParameterSetName = 'Panel')][switch]$NoBrowser,
     [Parameter(ParameterSetName = 'Freeze')][switch]$Freeze,
     [Parameter(ParameterSetName = 'History')][switch]$History,
     [Parameter(ParameterSetName = 'Rebuild')][switch]$RebuildIndex,
@@ -61,6 +64,7 @@ $ErrorActionPreference = 'Stop'
     'Compare' { 'compare'; $Compare }
     'SetBaseline' { 'set-baseline', $SetBaseline }
     'Dashboard' { 'dashboard'; if ($Run) { $Run } }
+    'Panel' { 'panel', $Suite; if ($NoBrowser) { 'no-browser' } }
     'Freeze' { 'freeze', $Suite }
     'History' { 'history' }
     'Rebuild' { 'rebuild' }
@@ -73,10 +77,37 @@ if ($NoWait) {
     $arguments += 'no-wait'
 }
 
+# The panel stays open for hours, so it runs from a copy that no later build has to replace.
+function Start-Panel([string[]]$PanelArguments) {
+    $address = 'http://127.0.0.1:5590/'
+    $open = $null
+    try { $open = Invoke-RestMethod "${address}api/state" -TimeoutSec 3 } catch { }
+    if ($open) {
+        if ($open.root -ne (Get-Location).Path) { throw "The panel of $($open.root) is open. Close it first." }
+        Write-Host "The panel is already open: $address"
+        if (-not $NoBrowser) { Start-Process $address }
+        $script:code = 0
+        return
+    }
+    & dotnet build tools/Benchmark -c Release --nologo -v q
+    $script:code = $LASTEXITCODE
+    if ($code -ne 0) { return }
+    $copy = 'artifacts/benchmarks/panel'
+    if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
+    Copy-Item tools/Benchmark/bin/Release/net10.0 $copy -Recurse
+    & "$copy/Mmorpg.Tools.Benchmark.exe" @PanelArguments
+    $script:code = $LASTEXITCODE
+}
+
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    & dotnet run --project tools/Benchmark -c Release --no-launch-profile -- @arguments
-    $code = $LASTEXITCODE
+    if ($Panel) {
+        Start-Panel $arguments
+    }
+    else {
+        & dotnet run --project tools/Benchmark -c Release --no-launch-profile -- @arguments
+        $code = $LASTEXITCODE
+    }
 }
 finally {
     Pop-Location
