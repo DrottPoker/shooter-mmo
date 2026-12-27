@@ -21,6 +21,7 @@ It does not prove that 100,000 real players work. Not measured:
 - Problems that only show when everything runs at full size at once.
 - A processor of another kind. The plan has a margin for one, which is an
   assumption.
+- The SimulationWorker on Linux. It was measured on Windows, where a packet costs many times more.
 - Registration, content downloads after an update, the bank, Shard chat, block
   filters, telemetry and backups.
 - Players who behave unlike the bots, and attacks.
@@ -184,6 +185,23 @@ is not proven.
 
   The two doubled runs before the change were also profiled, which costs the database extra.
 
+- **Many packets in one call.** A program outside the repository sent what a Shard with 1,500 players
+  sends, 78,750 packets a second of 493 bytes on average to 1,500 addresses, and received 45,000
+  small ones, on 2026-12-27 on the same computer. Linux ran in Docker's virtual machine. *Bunched* is
+  `sendmmsg` with two packets to the same player joined where their sizes allow it (GSO), and `recvmmsg`.
+
+  | Processors used | One packet at a time | Bunched |
+  | --- | ---: | ---: |
+  | Windows, sending to the same computer | 1.17 | Not tried |
+  | Linux, sending to the same computer | 0.10 | 0.08 |
+  | Linux, sending through Docker's network to another container | 0.18 | 0.12 |
+  | Linux, sending to a device that discards everything | 0.06 | 0.04 to 0.05 |
+  | Windows, receiving | 0.12 | Not tried |
+  | Linux, receiving | 0.04 | 0.02 to 0.03 |
+
+  Bunching saves at most 0.08 processors for a full Shard, so it is not worth another network
+  layer. A real network card and a rented server were not measured, and neither was the
+  worker itself on Linux.
 - **More log and memory for the game's database.** `max_wal_size` 4 GB and
   `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
   as many processors, 4.9 beside 4.7.
@@ -200,12 +218,11 @@ is not proven.
 
 In the order in which the measurements put it:
 
-1. **The number of packets that the worker sends.** It still uses more than half of all processors, and
-   about two thirds of that is the operating system sending and receiving them, 78,500
-   out each second at 1,500 players, with one call for each. Fewer bytes hardly change that. The next step is to hand
-   many packets to the system in one call, which Linux can do, and needs another network
-   layer below the protocol. Fewer snapshots a second would also do it, but
-   players would notice.
+1. **Measure the worker on Linux.** It uses more than half of all processors here, and about two
+   thirds of that is Windows sending and receiving packets. The servers are
+   built for Linux, where sending one cost [7 to 19 times less](#what-was-tried) in a small test. So the
+   worker's processors in the answer are probably much too high. Run the same
+   bots against the worker in its Linux container before anything else is made cheaper.
 2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
    operations. Keep fewer days or store less for each.
 3. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
