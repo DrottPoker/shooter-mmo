@@ -192,7 +192,7 @@ internal sealed class OlderItemCopies(
     }
 
     // One committed operation with a change for the item that it takes and the ones that it moves,
-    // which get their state afterwards.
+    // which get their state afterwards. It has no result, because nobody asks for it.
     private static Task RecordAsync(
         PostgresTransactionScope scope,
         Guid operationId,
@@ -204,12 +204,10 @@ internal sealed class OlderItemCopies(
         return scope.Connection.ExecuteAsync(new CommandDefinition(
             $"""
             insert into item_operations (
-                operation_id, actor_character_id, operation_kind, request_hash, status, request_payload,
-                result_payload, completed_at)
+                operation_id, actor_character_id, operation_kind, request_hash, status, completed_at)
             values (
                 @OperationId, @CharacterId, @Kind,
-                encode(sha256(convert_to(@OperationId::uuid::text, 'UTF8')), 'hex'), 'committed',
-                jsonb_build_object('itemId', @ItemId::uuid), '{EmptyResult}', now());
+                encode(sha256(convert_to(@OperationId::uuid::text, 'UTF8')), 'hex'), 'committed', now());
 
             insert into item_operation_changes (operation_id, change_index, item_instance_id, change_kind, before_state)
             select
@@ -363,9 +361,6 @@ internal sealed class OlderItemCopies(
             scope.Transaction,
             cancellationToken: cancellationToken));
     }
-
-    // Nobody asks for the result of the operation.
-    private const string EmptyResult = "{}";
 
     // Where an item lies: with a character, also in one of its bags, or in a corpse.
     private sealed record Place(

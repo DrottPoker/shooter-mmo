@@ -15,6 +15,7 @@
   },
   "gameServiceSettings": {
     "Retention__ItemHistory": "00:04:00",
+    "Retention__ItemResult": "00:03:00",
     "Retention__SessionHistory": "00:04:00",
     "Retention__IntervalSeconds": "15"
   },

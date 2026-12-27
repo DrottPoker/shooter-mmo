@@ -176,8 +176,8 @@ internal static partial class StatementPlans
             select md5('policy' || n || '-' || slot)::uuid, md5('item' || n || '-' || slot)::uuid,
                 'insured', 'fill', 'fill'
             from generate_series(1, {Characters}) n, generate_series(0, 4) slot;
-            insert into item_operations (operation_id, operation_kind, request_hash, request_payload, status)
-            select md5('operation' || n)::uuid, 'relocate', repeat(md5('operation' || n), 2), '{"{}"}', 'pending'
+            insert into item_operations (operation_id, operation_kind, request_hash, status)
+            select md5('operation' || n)::uuid, 'relocate', repeat(md5('operation' || n), 2), 'pending'
             from generate_series(1, 10 * {Characters}) n;
             insert into item_operation_changes (
                 operation_id, change_index, item_instance_id, change_kind, after_state)

@@ -34,8 +34,13 @@ public sealed class TableLifecycleTests
 
     // How a table's rows leave. Task is the retention task that deletes its rows, which a trimmed
     // table needs and a table of state may name for the part of its rows that history makes. Reason
-    // says why a table is kept on purpose.
-    private sealed record Lifecycle(TableClass Class, string? Task = null, string? Reason = null);
+    // says why a table is kept on purpose. ColumnTask is the task that clears a large column of the
+    // rows before the rows leave.
+    private sealed record Lifecycle(
+        TableClass Class,
+        string? Task = null,
+        string? Reason = null,
+        string? ColumnTask = null);
 
     private static readonly Lifecycle ReferenceTable = new(TableClass.Reference);
     private static readonly Lifecycle AccountTable = new(TableClass.AccountState);
@@ -130,7 +135,7 @@ public sealed class TableLifecycleTests
             ["item_instance_policies"] = CharacterTable,
             ["recovery_deliveries"] = TrimmedBy("claimed_recovery_deliveries"),
             ["recovery_delivery_items"] = TrimmedBy("claimed_recovery_deliveries"),
-            ["item_operations"] = TrimmedBy("item_operations"),
+            ["item_operations"] = TrimmedBy("item_operations") with { ColumnTask = "item_operation_results" },
             ["item_operation_changes"] = TrimmedBy("item_operations"),
             ["item_destructions"] = TrimmedBy("item_destructions"),
             ["set_aside_items"] = new(
@@ -224,7 +229,7 @@ public sealed class TableLifecycleTests
         var registered = RegisteredTasks();
 
         var named = Lifecycles.Values
-            .Select(lifecycle => lifecycle.Task)
+            .SelectMany(lifecycle => new[] { lifecycle.Task, lifecycle.ColumnTask })
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .ToArray();

@@ -113,7 +113,7 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
             history)
         {
             DirectoryServiceSettings = history
-                .Where(setting => setting.Key != "Retention__ItemHistory")
+                .Where(setting => setting.Key is not ("Retention__ItemHistory" or "Retention__ItemResult"))
                 .ToDictionary(StringComparer.Ordinal),
             Shards = shards
         };
@@ -121,10 +121,13 @@ public sealed record ShardsScenario(int Shards, int PlayersPerShard, int RampSec
 
     private static Dictionary<string, string> HistorySettings(int seconds)
     {
+        // The results of item operations go before the operations, so both kinds of deleting run.
         var window = TimeSpan.FromSeconds(seconds).ToString("c", CultureInfo.InvariantCulture);
+        var result = TimeSpan.FromSeconds(Math.Max(180, seconds * 3 / 4)).ToString("c", CultureInfo.InvariantCulture);
         return new(StringComparer.Ordinal)
         {
             ["Retention__ItemHistory"] = window,
+            ["Retention__ItemResult"] = result,
             ["Retention__SessionHistory"] = window,
             ["Retention__IntervalSeconds"] = "15"
         };

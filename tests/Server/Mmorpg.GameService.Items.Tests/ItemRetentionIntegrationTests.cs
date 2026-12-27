@@ -67,6 +67,74 @@ public sealed class ItemRetentionIntegrationTests
         Assert.Equal(0, (await RetentionPasses.RunAsync(context, Day, Day)).Task("item_operations").Deleted);
     }
 
+    // The result goes long before the operation, which keeps its journal and still refuses its id, so
+    // a call that comes back late never runs twice.
+    [PostgresIntegrationFact]
+    public async Task AResultGoesAfterItsOwnWindowAndItsOperationStillNeverRunsAgain()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var world = new ItemScenarioWorld(context);
+        var player = await world.RegisterAsync("retention_result");
+        var characterId = player.Character.Id;
+        var state = await world.LoadStateAsync(characterId);
+        var requests = Enumerable.Range(0, 3)
+            .Select(slot => new ItemTransactionRequest<GrantItemCommand>(
+                Guid.NewGuid(),
+                ItemTransactionActor.ForSystem(),
+                new GrantItemCommand(
+                    characterId,
+                    state.Revision + slot,
+                    "fixture.ore",
+                    1,
+                    state.PermanentInventoryContainerId,
+                    slot)))
+            .ToArray();
+        foreach (var request in requests)
+        {
+            var granted = await context.ItemTransactionService.ExecuteAsync(request, CancellationToken.None);
+            Assert.True(granted.Succeeded, granted.Error?.Message);
+        }
+
+        await using var connection = await context.DataSource.OpenConnectionAsync();
+        var pendingId = await InsertPendingOperationAsync(connection);
+        await connection.ExecuteAsync(
+            """
+            update item_operations
+            set completed_at = now() - interval '26 hours'
+            where operation_id = any(@OperationIds);
+            """,
+            new { OperationIds = requests.Take(2).Select(request => request.OperationId).ToArray() });
+        var items = await CountItemsAsync(connection, state.PermanentInventoryContainerId);
+
+        // One row a batch, so the pass goes on until no result is due.
+        var pass = await RetentionPasses.RunAsync(context, 14 * Day, 14 * Day, batchSize: 1, itemResult: Day);
+
+        Assert.Equal(2, pass.Task("item_operation_results").Deleted);
+        Assert.InRange(pass.Task("item_operation_results").Lag!.Value, TimeSpan.FromHours(1.9), TimeSpan.FromHours(2.1));
+        Assert.Equal(0, pass.Task("item_operations").Deleted);
+        Assert.Equal(
+            3,
+            await connection.ExecuteScalarAsync<int>(
+                "select count(distinct operation_id) from item_operation_changes where operation_id = any(@OperationIds);",
+                new { OperationIds = requests.Select(request => request.OperationId).ToArray() }));
+
+        var late = await context.ItemTransactionService.ExecuteAsync(requests[0], CancellationToken.None);
+        Assert.Equal(ItemTransactionErrorCodes.ItemOperationConflict, late.Error!.Code);
+        Assert.Equal("The operation id was already used, and its result is no longer kept.", late.Error.Message);
+        var soon = await context.ItemTransactionService.ExecuteAsync(requests[2], CancellationToken.None);
+        Assert.True(soon.Succeeded, soon.Error?.Message);
+        Assert.True(soon.IsReplay);
+        Assert.Equal(items, await CountItemsAsync(connection, state.PermanentInventoryContainerId));
+        Assert.Equal(
+            "pending",
+            await connection.QuerySingleAsync<string>(
+                "select status from item_operations where operation_id = @PendingId;",
+                new { PendingId = pendingId }));
+
+        var again = await RetentionPasses.RunAsync(context, 14 * Day, 14 * Day, itemResult: Day);
+        Assert.Equal(0, again.Task("item_operation_results").Deleted);
+    }
+
     [PostgresIntegrationFact]
     public async Task TheOperationOfADeathStaysUntilItsDeathEventLeftWithItsClosedCorpse()
     {
@@ -355,6 +423,13 @@ public sealed class ItemRetentionIntegrationTests
         return operationId;
     }
 
+    private static Task<int> CountItemsAsync(NpgsqlConnection connection, Guid containerId)
+    {
+        return connection.ExecuteScalarAsync<int>(
+            "select count(*) from item_instances where container_id = @ContainerId;",
+            new { ContainerId = containerId });
+    }
+
     private static Task<Guid> OperationOfAsync(NpgsqlConnection connection, Guid itemId, string kind)
     {
         return connection.QuerySingleAsync<Guid>(
@@ -373,8 +448,8 @@ public sealed class ItemRetentionIntegrationTests
         var operationId = Guid.NewGuid();
         await connection.ExecuteAsync(
             """
-            insert into item_operations (operation_id, operation_kind, request_hash, request_payload, created_at)
-            values (@OperationId, 'grant', @RequestHash, '{}'::jsonb, now() - interval '3 days');
+            insert into item_operations (operation_id, operation_kind, request_hash, created_at)
+            values (@OperationId, 'grant', @RequestHash, now() - interval '3 days');
             """,
             new { OperationId = operationId, RequestHash = new string('b', 64) });
         return operationId;

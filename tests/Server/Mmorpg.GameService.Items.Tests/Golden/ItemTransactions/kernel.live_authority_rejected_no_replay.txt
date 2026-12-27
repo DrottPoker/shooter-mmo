@@ -11,7 +11,7 @@ trace:
   -- round trip
   c1 rollback
   -- round trip
-  c2 sql select result_payload::text from item_operations where operation_id = $1 and operation_kind = $2 and request_hash = $3 and status = 'committed'
+  c2 sql select operation_kind as "OperationKind", request_hash as "RequestHash", status as "Status", result_payload::text as "ResultPayload" from item_operations where operation_id = $1 and operation_kind = $2 and request_hash = $3 and status = 'committed'
 round trips: 4
 result:
   operation kind: relocate

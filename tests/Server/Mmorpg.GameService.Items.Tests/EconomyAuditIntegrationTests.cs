@@ -195,11 +195,10 @@ public sealed class EconomyAuditIntegrationTests
                 operation_kind,
                 request_hash,
                 status,
-                request_payload,
                 created_at)
             values
-                (@Stale, 'relocate', repeat('a', 64), 'pending', '{}'::jsonb, now() - interval '1 hour'),
-                (@Fresh, 'relocate', repeat('b', 64), 'pending', '{}'::jsonb, now());
+                (@Stale, 'relocate', repeat('a', 64), 'pending', now() - interval '1 hour'),
+                (@Fresh, 'relocate', repeat('b', 64), 'pending', now());
             """,
             new { Stale = stale, Fresh = Guid.NewGuid() });
 
@@ -313,10 +312,8 @@ public sealed class EconomyAuditIntegrationTests
                 operation_kind,
                 request_hash,
                 status,
-                request_payload,
-                result_payload,
                 completed_at)
-            values (@Operation, 'destroy', repeat('c', 64), 'committed', '{}'::jsonb, '{}'::jsonb, now());
+            values (@Operation, 'destroy', repeat('c', 64), 'committed', now());
             insert into item_operation_changes (
                 operation_id,
                 change_index,
@@ -354,10 +351,8 @@ public sealed class EconomyAuditIntegrationTests
                 operation_kind,
                 request_hash,
                 status,
-                request_payload,
-                result_payload,
                 completed_at)
-            values (@Operation, 'merge_stacks', repeat('d', 64), 'committed', '{}'::jsonb, '{}'::jsonb, now());
+            values (@Operation, 'merge_stacks', repeat('d', 64), 'committed', now());
             insert into item_operation_changes (
                 operation_id,
                 change_index,
@@ -397,10 +392,8 @@ public sealed class EconomyAuditIntegrationTests
                 operation_kind,
                 request_hash,
                 status,
-                request_payload,
-                result_payload,
                 completed_at)
-            values (@Operation, @Character, 'vendor_sale', repeat('e', 64), 'rejected', '{}'::jsonb, '{}'::jsonb, now());
+            values (@Operation, @Character, 'vendor_sale', repeat('e', 64), 'rejected', now());
             update characters set currency = currency + 10 where id = @Character;
             insert into character_currency_ledger (
                 character_id,

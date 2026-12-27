@@ -1996,8 +1996,9 @@ dominate. A player hour is one bot playing for an hour; the players are the
 bots joined when the steady interval began.
 
 GameService keeps its history 14 days, which no run lasts, so both soak
-scenarios give it retention windows of four minutes and a pass every 15
-seconds, `Retention__ItemHistory`, `Retention__SessionHistory`, and
+scenarios give it retention windows of four minutes, three for the results of
+item operations, and a pass every 15
+seconds, `Retention__ItemHistory`, `Retention__ItemResult`, `Retention__SessionHistory`, and
 `Retention__IntervalSeconds` in their `gameServiceSettings`, and the last two in their
 `directoryServiceSettings`. Once the window and
 two passes went by in the steady interval, every row written before it is due,

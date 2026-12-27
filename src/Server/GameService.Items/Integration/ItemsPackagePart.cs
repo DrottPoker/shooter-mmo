@@ -171,7 +171,7 @@ internal sealed class ItemsPackagePart(CharacterItemStateBootstrapper itemStates
     }
 
     // One committed operation with the id of the move and a change for every item, in the form that
-    // ItemChangeJournal writes.
+    // ItemChangeJournal writes. It has no result, because nobody asks for that of a transfer.
     private static async Task RecordAsync(
         PostgresTransactionScope scope,
         MovingCharacter character,
@@ -183,10 +183,10 @@ internal sealed class ItemsPackagePart(CharacterItemStateBootstrapper itemStates
             $"""
             insert into item_operations (
                 operation_id, actor_account_id, actor_character_id, operation_kind, request_hash, status,
-                request_payload, result_payload, completed_at)
+                completed_at)
             values (
                 @MoveId, @AccountId, @CharacterId, @Kind, encode(sha256(convert_to(@MoveId::uuid::text, 'UTF8')), 'hex'),
-                'committed', jsonb_build_object('characterId', @CharacterId::uuid), '{EmptyResult}', now());
+                'committed', now());
 
             insert into item_operation_changes (operation_id, change_index, item_instance_id, change_kind, {stateColumn})
             select
@@ -202,7 +202,4 @@ internal sealed class ItemsPackagePart(CharacterItemStateBootstrapper itemStates
             scope.Transaction,
             cancellationToken: cancellationToken));
     }
-
-    // Nobody asks for the result of a transfer.
-    private const string EmptyResult = "{}";
 }

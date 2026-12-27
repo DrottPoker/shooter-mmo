@@ -127,9 +127,11 @@ public sealed class ShardsLoadPlanTests : IDisposable
         var plan = Plan(Write(scenario => scenario["historySeconds"] = 240));
 
         Assert.Equal("00:04:00", plan.GameServiceEnvironment["Retention__ItemHistory"]);
+        Assert.Equal("00:03:00", plan.GameServiceEnvironment["Retention__ItemResult"]);
         Assert.Equal("00:04:00", plan.GameServiceEnvironment["Retention__SessionHistory"]);
         Assert.Equal("00:04:00", plan.DirectoryServiceEnvironment["Retention__SessionHistory"]);
         Assert.DoesNotContain("Retention__ItemHistory", plan.DirectoryServiceEnvironment.Keys);
+        Assert.DoesNotContain("Retention__ItemResult", plan.DirectoryServiceEnvironment.Keys);
         Assert.DoesNotContain("Retention__ItemHistory", Plan(SmokePath).GameServiceEnvironment.Keys);
     }
 

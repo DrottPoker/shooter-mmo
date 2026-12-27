@@ -14,17 +14,20 @@ public sealed class RetentionOptionsTests
         var soak = RetentionOptions.Default with
         {
             ItemHistory = TimeSpan.FromMinutes(4),
+            ItemResult = TimeSpan.FromMinutes(3),
             SessionHistory = TimeSpan.FromHours(23)
         };
 
         Assert.Empty(soak.WindowErrors(isDevelopment: true));
         Assert.Empty(RetentionOptions.Default.WindowErrors(isDevelopment: false));
-        Assert.Empty((soak with { ItemHistory = TimeSpan.FromDays(1), SessionHistory = TimeSpan.FromDays(1) })
+        var day = TimeSpan.FromDays(1);
+        Assert.Empty((soak with { ItemHistory = day, ItemResult = day, SessionHistory = day })
             .WindowErrors(isDevelopment: false));
         var errors = soak.WindowErrors(isDevelopment: false);
-        Assert.Equal(2, errors.Count);
+        Assert.Equal(3, errors.Count);
         Assert.Contains("Retention:ItemHistory is 00:04:00", errors[0], StringComparison.Ordinal);
-        Assert.Contains("Retention:SessionHistory is 23:00:00", errors[1], StringComparison.Ordinal);
+        Assert.Contains("Retention:ItemResult is 00:03:00", errors[1], StringComparison.Ordinal);
+        Assert.Contains("Retention:SessionHistory is 23:00:00", errors[2], StringComparison.Ordinal);
         Assert.All(errors, error => Assert.Contains("at least 1 day", error, StringComparison.Ordinal));
     }
 
@@ -41,6 +44,7 @@ public sealed class RetentionOptionsTests
         Assert.Equal(1_000, options.BatchSize);
         Assert.Equal(TimeSpan.FromSeconds(48), options.PassBudget);
         Assert.Equal(TimeSpan.FromDays(14), options.WindowOf(RetentionClass.ItemHistory));
+        Assert.Equal(TimeSpan.FromDays(1), options.WindowOf(RetentionClass.ItemResult));
         Assert.Equal(TimeSpan.FromDays(14), options.WindowOf(RetentionClass.SessionHistory));
     }
 
@@ -56,6 +60,7 @@ public sealed class RetentionOptionsTests
                 [RetentionOptions.BatchSizeKey] = "250",
                 [RetentionOptions.PassBudgetPercentKey] = "50",
                 [RetentionOptions.ItemHistoryKey] = "00:04:00",
+                [RetentionOptions.ItemResultKey] = "00:03:00",
                 [RetentionOptions.SessionHistoryKey] = "2.12:00:00"
             }),
             errors);
@@ -65,6 +70,7 @@ public sealed class RetentionOptionsTests
         Assert.Equal(250, options.BatchSize);
         Assert.Equal(TimeSpan.FromSeconds(7.5), options.PassBudget);
         Assert.Equal(TimeSpan.FromMinutes(4), options.ItemHistory);
+        Assert.Equal(TimeSpan.FromMinutes(3), options.ItemResult);
         Assert.Equal(TimeSpan.FromHours(60), options.SessionHistory);
     }
 
@@ -76,6 +82,7 @@ public sealed class RetentionOptionsTests
     [InlineData(RetentionOptions.PassBudgetPercentKey, "101")]
     [InlineData(RetentionOptions.ItemHistoryKey, "00:02:59")]
     [InlineData(RetentionOptions.ItemHistoryKey, "3651.00:00:00")]
+    [InlineData(RetentionOptions.ItemResultKey, "00:02:59")]
     [InlineData(RetentionOptions.SessionHistoryKey, "two weeks")]
     public void AnInvalidValueIsAnErrorThatNamesItsKey(string key, string value)
     {

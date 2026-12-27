@@ -7469,27 +7469,32 @@ Start GameService with short retention windows, so its history is trimmed while
 you watch:
 
 ```powershell
-$env:Retention__ItemHistory = "00:03:00"
+$env:Retention__ItemHistory = "00:06:00"
+$env:Retention__ItemResult = "00:03:00"
 $env:Retention__SessionHistory = "00:03:00"
 $env:Retention__IntervalSeconds = "15"
 dotnet run --project src/Server/GameService
 ```
 
 Join with a client, move and destroy a few items, and leave and join again a
-few times over five minutes. Then read the oldest rows, as
+few times over eight minutes. Then read the oldest rows, as
 [Look Into The Database](#look-into-the-database) describes:
 
 ```text
 select min(completed_at), now() - min(completed_at) as oldest from item_operations where completed_at is not null;
+select result_payload is null as cleared, count(*), max(now() - completed_at) as oldest from item_operations where completed_at is not null group by 1;
+select count(*) from item_operations where request_payload is not null and created_at > now() - interval '5 minutes';
 select count(*) from character_simulation_sessions where coalesce(released_at, expires_at) < now() - interval '4 minutes';
 ```
 
 Expected result: from three minutes after the first item move on, GameService
-logs `Retention pass deleted <n> rows` with `item_operations` among the tasks
-about every 15 seconds, the oldest completed operation stays younger than about
-three and a half minutes, unless a death event of an open or recently closed
+logs `Retention pass deleted <n> rows` with `item_operation_results` among the
+tasks, and from six minutes on also with `item_operations`, about every 15
+seconds. Operations older than about three and a half minutes are cleared, no
+operation holds its request, the oldest completed operation stays younger than about
+six and a half minutes, unless a death event of an open or recently closed
 corpse holds it, and no ended simulation session older than four minutes is
-left. The client keeps playing throughout. Remove the three variables, or
+left. The client keeps playing throughout. Remove the four variables, or
 close the terminal, before you start GameService for anything else.
 
 To see a stuck task, hold a lock on one of its tables while GameService runs

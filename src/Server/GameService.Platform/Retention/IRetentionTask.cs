@@ -6,6 +6,9 @@ namespace Mmorpg.GameService.Platform.Retention;
 public enum RetentionClass
 {
     ItemHistory,
+
+    // The stored results of item operations, which go long before the operations.
+    ItemResult,
     SessionHistory
 }
 
@@ -20,7 +23,8 @@ public interface IRetentionTask
 
     // Deletes up to the batch's size of the rows that ended before the batch's window, oldest
     // first, in the scope's transaction. It locks only the rows it deletes, with skip locked, so it
-    // never waits for play, and never deletes a row that something still needs.
+    // never waits for play, and never deletes a row that something still needs. A task may clear a
+    // large column of its due rows instead, and then counts those rows as deleted.
     Task<RetentionBatchResult> DeleteDueAsync(
         PostgresTransactionScope scope,
         RetentionBatch batch,

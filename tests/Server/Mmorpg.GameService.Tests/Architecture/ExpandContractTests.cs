@@ -57,7 +57,12 @@ public sealed partial class ExpandContractTests
             "202611171400_join_ticket_transport_key",
             "simulation_join_tickets",
             "ticket_hash",
-            "The column, its unique constraint simulation_join_tickets_ticket_hash_key, and its index ix_simulation_join_tickets_ticket_hash.")
+            "The column, its unique constraint simulation_join_tickets_ticket_hash_key, and its index ix_simulation_join_tickets_ticket_hash."),
+        new(
+            "202612271000_item_operation_results",
+            "item_operations",
+            "request_payload",
+            "The column, which only the versions before wrote and none read.")
     ];
 
     [Fact]

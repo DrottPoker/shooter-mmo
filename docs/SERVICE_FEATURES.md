@@ -3217,8 +3217,10 @@ Every durable item mutation commits or rejects as a whole through the kernel.
 Seen from outside:
 
 - Every mutation carries an operation id. Replaying the same id and canonical
-  payload returns the stored result; reusing it with another payload returns
-  `item_operation_conflict`. A retry of a committed SimulationWorker operation
+  payload returns the stored result, for as long as `Retention:ItemResult`
+  keeps it; later, or with another payload, the id returns
+  `item_operation_conflict` and changes nothing. The payload itself is not
+  stored, only its hash. A retry of a committed SimulationWorker operation
   replays its stored result even when the live session has ended since, so a
   lost response never turns a committed change into a reported failure.
 - Player-chosen operation ids, from account routes and from SimulationWorker
@@ -3984,6 +3986,7 @@ Both services read these, each from its own `Config` folder:
 | `Retention:BatchSize` | `1000` | Rows one retention batch deletes at most, 1 to 10,000 |
 | `Retention:PassBudgetPercent` | `80` | The share of the interval that one pass may use, 1 to 100 |
 | `Retention:ItemHistory` | `14.00:00:00` | How long history that belongs to items stays after it ended, a time span from one day to 3,650 days, and from three minutes in the Development environment, for a soak or a test. In GameService item operations with their journal, item destructions, claimed Recovery deliveries, closed corpses with their death events, live Mob loot grants, and the departures and arrivals of moves; in DirectoryService the moves |
+| `Retention:ItemResult` | `1.00:00:00` | How long GameService keeps the stored result of an item operation, which answers a repeated call, with the same limits. After it the operation stays in the history without its result, and a repeated call gets `item_operation_conflict` |
 | `Retention:SessionHistory` | `14.00:00:00` | How long history that belongs to logins stays after it ended, with the same limits. In DirectoryService account sessions and plays; in GameService simulation sessions, plays, ended logins, join tickets, and released SimulationAssignments |
 | `RateLimiting:Public:PermitLimit`, `WindowSeconds` | `300`, `60` | Requests per client address and window to the service's [public routes](#rate-limits) together; 1 to 100,000 requests and 1 to 3,600 seconds |
 | `RateLimiting:AccountActions:PermitLimit`, `WindowSeconds` | `20`, `60` | Requests per account and window to each route that creates work or state, as [Rate Limits](#rate-limits) lists them; 1 to 100,000 and 1 to 3,600 |
@@ -4153,7 +4156,8 @@ content fail before UDP admission.
 - The retention host deletes history once it is older than its window:
   `Retention:ItemHistory` or `Retention:SessionHistory`, as
   [the settings](#directoryservice-and-gameservice) list, each counted from the moment it
-  ended. An item
+  ended. The stored result of an item operation goes first, after
+  `Retention:ItemResult`. An item
   operation goes only after the death event that names it left with its
   corpse; a destruction no longer holds its operation. After its row went, a
   retried operation id runs again, which every deterministic system operation
