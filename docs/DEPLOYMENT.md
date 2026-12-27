@@ -155,7 +155,7 @@ containers and the proxy also drop every capability and set `no-new-privileges`.
 shutdown timeouts of their hosts, 30 and 40 seconds, as
 [Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown) requires. PostgreSQL allows 330
 connections, enough for the four pools of 64, 24 for each of two SocialService instances and an
-operator.
+operator. It starts with the log and the memory that [Sizing](#sizing) names.
 
 ### Two Shard Groups
 
@@ -243,6 +243,8 @@ way, so the port checks, the printed addresses, and the smoke test follow the fi
 | `WORKER_2_UDP_PORT` | `28017` | The same for the worker of the second Shard Group |
 | `WORKER_ADVERTISED_HOST` | `127.0.0.1` | The address that GameService hands to players as the endpoint of a worker |
 | `EDGE_SUBNET` | `10.213.77.0/28` | The range of the `edge` network and the trusted proxies; change it when it collides with another Docker network |
+| `POSTGRES_MAX_WAL_SIZE` | `4GB` | How much log PostgreSQL writes before it must save all changed pages. Its disk needs this much room beside the data |
+| `POSTGRES_SHARED_BUFFERS` | `2GB` | The memory in which PostgreSQL keeps pages. About a quarter of the memory of a machine that has less than 8 GB for it |
 
 `SHARD_GROUPS` in `deploy/stack.env`, 1 when it is absent, says how many Shard Groups the stack has.
 The scripts read it from the file only, never from the shell, because it says which containers and
@@ -1224,15 +1226,20 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
 - **DirectoryService.** Its load comes with the logins, the joins and character select, not with the
   players in the World, and most of it is the [checking of
   passwords](SERVICE_FEATURES.md#password-hashing-lane). Run two, as of GameService, with the same
-  pool.
+  pool. Start one more before a rush that is expected, such as an opening, and not during it: a
+  process that had just started [refused some logins](CAPACITY.md#what-was-tried) in its first seconds.
+- **SocialService.** Run [two instances](#two-socialservice-instances) before some thousand players come.
+  With one, a single lost connection made the [slowest logins](CAPACITY.md#what-was-tried) take
+  seconds, because the proxy had no other to turn to.
 - **PostgreSQL.** The database work grew with the logins, the joins, and the item operations of
   the tiers, with no deadlock and no lock wait above the timeout. Give it a disk with room for the
   history that [Persistence And Maintenance](SERVICE_FEATURES.md#persistence-and-maintenance)
   keeps for 14 days, and memory for its working set. Set `max_connections` above the pools of all
   DirectoryService and GameService processes together, 24 for each SocialService instance, and some for the
-  migration jobs and an operator. With 10,000 players or more also raise `max_wal_size` and `shared_buffers`
-  above their defaults: 4 GB and 2 GB
-  [nearly halved the log](CAPACITY.md#what-was-tried) of a group of 20,000.
+  migration jobs and an operator. The stack sets `max_wal_size` to 4 GB and `shared_buffers` to 2 GB
+  in place of PostgreSQL's 1 GB and 128 MB, which
+  [nearly halved the log](CAPACITY.md#what-was-tried) of a group of 20,000. A database outside the
+  stack, such as a managed one, needs the same two settings before 10,000 players come.
 - **A second Shard Group.** It needs what the first one needs for its own players: a worker per
   Shard, GameService processes, and a database. DirectoryService and Redis are shared and grow with
   the logins and joins of all groups.

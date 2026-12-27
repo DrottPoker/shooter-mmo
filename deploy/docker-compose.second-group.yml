@@ -60,8 +60,15 @@ x-game-service-environment: &game-service-environment
 services:
   postgres:
     # Room for the pool of one more GameService process, and for a second one that takes over
-    # while an update replaces it.
-    command: ["postgres", "-c", "max_connections=450"]
+    # while an update replaces it. A command replaces the whole one of the first file.
+    command:
+      - postgres
+      - -c
+      - max_connections=450
+      - -c
+      - max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-2GB}
 
   directory-migrate:
     environment: *directory-service-environment

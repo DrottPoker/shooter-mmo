@@ -102,7 +102,7 @@ if ((($dummy.Keys | Sort-Object) -join ",") -ne (($script:DeploySecretNames | So
 # The variables of the host must not decide what is rendered: the settings with defaults are unset.
 $environment = @{}
 foreach ($name in $dummy.Keys) { $environment[$name] = $dummy[$name] }
-foreach ($name in @("STACK_BIND_ADDRESS", "PROXY_HTTPS_PORT", "WORKER_UDP_PORT", "WORKER_2_UDP_PORT", "WORKER_ADVERTISED_HOST", "EDGE_SUBNET", "SOCIAL_SERVICES", "CONTENT_ASSET_RELEASE_URL")) { $environment[$name] = $null }
+foreach ($name in @("STACK_BIND_ADDRESS", "PROXY_HTTPS_PORT", "WORKER_UDP_PORT", "WORKER_2_UDP_PORT", "WORKER_ADVERTISED_HOST", "EDGE_SUBNET", "POSTGRES_MAX_WAL_SIZE", "POSTGRES_SHARED_BUFFERS", "SOCIAL_SERVICES", "CONTENT_ASSET_RELEASE_URL")) { $environment[$name] = $null }
 
 # The secrets of the second group are unset for a stack with one, which must not need them.
 $environments = @{ 1 = $environment.Clone(); 2 = $environment.Clone() }
@@ -323,7 +323,12 @@ function Test-RenderedStack([int]$ShardGroups, [int]$SocialServices = 1) {
         $needed += $entry.Members.Count * $(if ($poolSetting) { [int]"$($poolSetting.Value)" } else { 64 })
     }
 
-    $maximum = if (($config.services.postgres.command -join " ") -match 'max_connections=(\d+)') { [int]$Matches[1] } else { 100 }
+    $command = $config.services.postgres.command -join " "
+    foreach ($setting in @("max_wal_size=4GB", "shared_buffers=2GB")) {
+        if ($command -notmatch "(^| )$setting( |$)") { Add-Problem "PostgreSQL does not start with $setting, which docs/CAPACITY.md measured for many players." }
+    }
+
+    $maximum = if ($command -match 'max_connections=(\d+)') { [int]$Matches[1] } else { 100 }
     if ($maximum -lt $needed) { Add-Problem "PostgreSQL allows $maximum connections, and DirectoryService, GameService, SocialService, and an operator may need $needed." }
 
     # The import is the only thing that reads both databases, and it runs as the directory's job.
