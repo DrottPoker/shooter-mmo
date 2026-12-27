@@ -15,6 +15,24 @@ public enum PeerRefusal
     TooManyPeers
 }
 
+// The place of one remote connection that has not joined yet. LiteNetLib can use the id of a lost
+// peer again before its disconnect event is handled, so a place belongs to its connection.
+public sealed class PeerReservation
+{
+    internal PeerReservation(int peerId, IPAddress network, long acceptedTimestamp)
+    {
+        PeerId = peerId;
+        Network = network;
+        AcceptedTimestamp = acceptedTimestamp;
+    }
+
+    public int PeerId { get; }
+
+    internal IPAddress Network { get; }
+
+    internal long AcceptedTimestamp { get; }
+}
+
 // Limits remote peers that have not joined yet, so one host cannot fill every slot or
 // reset its per-peer quotas by reconnecting. The source address of a connection request
 // proves nothing, so a full guard or worker gives the place of its oldest silent peer to a new
@@ -39,9 +57,11 @@ public sealed class PeerAdmissionGuard
     // An address whose attempts have refilled is the same as one that was never seen.
     private readonly TimeSpan addressRetention;
 
-    private readonly Dictionary<int, IPAddress> unauthenticatedPeers = [];
-    private readonly LinkedList<SilentPeer> silentPeers = [];
-    private readonly Dictionary<int, LinkedListNode<SilentPeer>> silentPeerNodes = [];
+    private readonly HashSet<PeerReservation> reservations = [];
+    private readonly Dictionary<int, PeerReservation> connectedPeers = [];
+
+    // The oldest first.
+    private readonly LinkedList<PeerReservation> silentPeers = [];
     private readonly Dictionary<IPAddress, AddressState> addresses = [];
     private long? lastCleanupTimestamp;
 
@@ -53,7 +73,7 @@ public sealed class PeerAdmissionGuard
             config.ConnectionAttemptBurstPerAddress / (double)config.ConnectionAttemptsPerAddressPerSecond);
     }
 
-    public int UnauthenticatedRemotePeerCount => unauthenticatedPeers.Count;
+    public int UnauthenticatedRemotePeerCount => reservations.Count;
 
     internal int TrackedAddressCount => addresses.Count;
 
@@ -62,9 +82,9 @@ public sealed class PeerAdmissionGuard
 
     // The reason of a refusal, or null. An admission may take the place of a silent peer, which
     // the caller then disconnects. When the worker has no free connection slot it always does.
-    public PeerRefusal? TryAdmit(IPAddress address, out int? displacedPeerId, bool isWorkerFull = false)
+    public PeerRefusal? TryAdmit(IPAddress address, out PeerReservation? displaced, bool isWorkerFull = false)
     {
-        displacedPeerId = null;
+        displaced = null;
         if (IsExempt(address))
         {
             return isWorkerFull ? PeerRefusal.WorkerFull : null;
@@ -87,7 +107,7 @@ public sealed class PeerAdmissionGuard
             return PeerRefusal.TooManyPeersOfAddress;
         }
 
-        if (!isWorkerFull && unauthenticatedPeers.Count < config.MaxUnauthenticatedPeers)
+        if (!isWorkerFull && reservations.Count < config.MaxUnauthenticatedPeers)
         {
             return null;
         }
@@ -98,55 +118,73 @@ public sealed class PeerAdmissionGuard
             return isWorkerFull ? PeerRefusal.WorkerFull : PeerRefusal.TooManyPeers;
         }
 
-        displacedPeerId = oldest.Value.PeerId;
-        Release(oldest.Value.PeerId);
+        displaced = oldest.Value;
+        Release(displaced);
         return null;
     }
 
     // Counts the peer from the moment its request was accepted, not from its connect event, so
     // requests that arrive together cannot pass the limits together.
-    public void OnPeerAccepted(int peerId, IPAddress address)
+    // Whoever holds the connection releases the reservation when it ends. An exempt peer has none.
+    public PeerReservation? OnPeerAccepted(int peerId, IPAddress address)
     {
         if (IsExempt(address))
         {
-            return;
+            return null;
         }
 
-        // LiteNetLib can use the id of a lost peer again before its disconnect event is handled.
-        Release(peerId);
-        var network = NetworkOf(address);
-        unauthenticatedPeers.Add(peerId, network);
-        silentPeerNodes.Add(peerId, silentPeers.AddLast(new SilentPeer(peerId, timeProvider.GetTimestamp())));
-        if (GetState(network) is { } state)
+        var reservation = new PeerReservation(peerId, NetworkOf(address), timeProvider.GetTimestamp());
+        reservations.Add(reservation);
+        silentPeers.AddLast(reservation);
+        if (GetState(reservation.Network) is { } state)
         {
             state.UnauthenticatedPeers++;
+        }
+
+        return reservation;
+    }
+
+    // From its connect event on, the id means this connection and no earlier one.
+    public void OnPeerConnected(PeerReservation reservation)
+    {
+        if (reservations.Contains(reservation))
+        {
+            connectedPeers[reservation.PeerId] = reservation;
         }
     }
 
     // The peer sent its join request, so it is not silent and keeps its place until the answer.
     public void OnJoinStarted(int peerId)
     {
-        if (silentPeerNodes.Remove(peerId, out var node))
+        if (connectedPeers.TryGetValue(peerId, out var reservation))
         {
-            silentPeers.Remove(node);
+            silentPeers.Remove(reservation);
         }
     }
 
     public void OnPeerAuthenticated(int peerId)
     {
-        Release(peerId);
+        if (connectedPeers.TryGetValue(peerId, out var reservation))
+        {
+            Release(reservation);
+        }
     }
 
-    public void OnPeerDisconnected(int peerId)
+    // Gives the place back, also a second time without harm.
+    public void Release(PeerReservation reservation)
     {
-        Release(peerId);
-    }
+        if (!reservations.Remove(reservation))
+        {
+            return;
+        }
 
-    private void Release(int peerId)
-    {
-        OnJoinStarted(peerId);
-        if (unauthenticatedPeers.Remove(peerId, out var network)
-            && addresses.TryGetValue(network, out var state))
+        silentPeers.Remove(reservation);
+        if (connectedPeers.TryGetValue(reservation.PeerId, out var connected) && connected == reservation)
+        {
+            connectedPeers.Remove(reservation.PeerId);
+        }
+
+        if (addresses.TryGetValue(reservation.Network, out var state))
         {
             state.UnauthenticatedPeers = Math.Max(0, state.UnauthenticatedPeers - 1);
             state.LastSeenTimestamp = timeProvider.GetTimestamp();
@@ -213,8 +251,6 @@ public sealed class PeerAdmissionGuard
             }
         }
     }
-
-    private readonly record struct SilentPeer(int PeerId, long AcceptedTimestamp);
 
     private sealed class AddressState(TokenBucket connectionAttempts, long seenTimestamp)
     {

@@ -135,7 +135,9 @@ public sealed class LiteNetLibRealtimeTransportTests
             later.Connect(config.UdpPort);
             await PollUntilAsync(() => !transport.TryGetConnectedPeer(lifecycle.PeerIds[0], out _));
             Assert.Equal([lifecycle.PeerIds[0]], lifecycle.DisconnectedPeerIds);
-            await PollUntilAsync(() => later.IsConnected);
+
+            // The event of the silent connection comes too, and leaves the place of the new one alone.
+            await PollUntilAsync(() => later.IsConnected && lifecycle.DisconnectedPeerIds.Count == 2);
             Assert.Equal(1, guard.UnauthenticatedRemotePeerCount);
         }
         finally

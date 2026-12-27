@@ -103,7 +103,6 @@ internal static class RealtimeServerComposition
         var lifecycle = new RealtimePeerLifecycle(
             config,
             core.Peers,
-            admissionGuard,
             core.Presence,
             core.CorpseViewers,
             core.WorldInteractionLeases,

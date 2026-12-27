@@ -8,13 +8,10 @@ using Mmorpg.SimulationWorker.WorldActors;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Registers connected peers and cleans up disconnected ones. The admission guard, which counts
-// a peer since its request was accepted, is released first, even for a peer the registry never
-// knew. Loop-confined.
+// Registers connected peers and cleans up disconnected ones. Loop-confined.
 internal sealed class RealtimePeerLifecycle(
     SimulationWorkerConfig config,
     RealtimePeerRegistry peers,
-    PeerAdmissionGuard admissionGuard,
     EntityPresenceReplicator presence,
     CorpseViewerRegistry corpseViewers,
     WorldInteractionLeaseRegistry? worldInteractionLeases,
@@ -39,7 +36,6 @@ internal sealed class RealtimePeerLifecycle(
     // session over. A session that ended already takes its entity with it.
     public void OnPeerDisconnected(int peerId, DisconnectReason reason)
     {
-        admissionGuard.OnPeerDisconnected(peerId);
         if (!peers.Remove(peerId, out var context))
         {
             return;

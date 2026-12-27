@@ -14,9 +14,9 @@ internal sealed class RealtimeConnectionAdmission(
     PeerAdmissionGuard admissionGuard,
     RealtimeNetworkMetrics networkMetrics)
 {
-    public bool TryAdmit(IPAddress address, int connectedPeersCount, out int? displacedPeerId)
+    public bool TryAdmit(IPAddress address, int connectedPeersCount, out PeerReservation? displaced)
     {
-        displacedPeerId = null;
+        displaced = null;
         if (registrationLease is not null && !registrationLease.IsValid)
         {
             return false;
@@ -24,9 +24,9 @@ internal sealed class RealtimeConnectionAdmission(
 
         var admissionRejection = admissionGuard.TryAdmit(
             address,
-            out displacedPeerId,
+            out displaced,
             isWorkerFull: connectedPeersCount >= config.MaxConnections);
-        if (admissionRejection is not null || displacedPeerId is not null)
+        if (admissionRejection is not null || displaced is not null)
         {
             networkMetrics.RecordConnectionRejected();
         }
@@ -35,8 +35,24 @@ internal sealed class RealtimeConnectionAdmission(
     }
 
     // Counts the accepted peer at once, so requests of one poll cannot pass the limits together.
-    public void Accepted(int peerId, IPAddress address)
+    public PeerReservation? Accepted(int peerId, IPAddress address)
     {
-        admissionGuard.OnPeerAccepted(peerId, address);
+        return admissionGuard.OnPeerAccepted(peerId, address);
+    }
+
+    public void Connected(PeerReservation? reservation)
+    {
+        if (reservation is not null)
+        {
+            admissionGuard.OnPeerConnected(reservation);
+        }
+    }
+
+    public void Disconnected(PeerReservation? reservation)
+    {
+        if (reservation is not null)
+        {
+            admissionGuard.Release(reservation);
+        }
     }
 }

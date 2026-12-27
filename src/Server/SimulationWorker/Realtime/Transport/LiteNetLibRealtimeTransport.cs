@@ -74,6 +74,7 @@ internal sealed class LiteNetLibRealtimeTransport(
         {
             try
             {
+                admission.Connected(LiteNetLibPeerConnection.For(peer, security).Reservation);
                 lifecycle.OnPeerConnected(peer.Id, peer.Address);
             }
             catch (Exception exception)
@@ -86,6 +87,8 @@ internal sealed class LiteNetLibRealtimeTransport(
         {
             try
             {
+                // The place of this connection, because a new one can have its id already.
+                admission.Disconnected(LiteNetLibPeerConnection.For(peer, security).Reservation);
                 lifecycle.OnPeerDisconnected(peer.Id, disconnectInfo.Reason);
             }
             catch (Exception exception)
@@ -138,23 +141,26 @@ internal sealed class LiteNetLibRealtimeTransport(
         try
         {
             if (!request.Data.GetRemainingBytesSpan().SequenceEqual(ConnectionKeyData)
-                || !admission.TryAdmit(address, server!.ConnectedPeersCount, out var displacedPeerId))
+                || !admission.TryAdmit(address, server!.ConnectedPeersCount, out var displaced))
             {
                 request.RejectForce(RefusalData);
                 return;
             }
 
-            if (displacedPeerId is { } displaced && server.GetPeerById(displaced) is { } silentPeer)
+            // One whose connection ended already has only its disconnect event left.
+            if (displaced is not null
+                && server.GetPeerById(displaced.PeerId) is NetPeer silentPeer
+                && LiteNetLibPeerConnection.For(silentPeer, security).Reservation == displaced)
             {
                 server.DisconnectPeerForce(silentPeer);
 
                 // Now and not at its event, so a join that waits in this poll does not use up its ticket.
-                lifecycle!.OnPeerDisconnected(displaced, DisconnectReason.DisconnectPeerCalled);
+                lifecycle!.OnPeerDisconnected(displaced.PeerId, DisconnectReason.DisconnectPeerCalled);
             }
 
             if (request.Accept() is { } peer)
             {
-                admission.Accepted(peer.Id, address);
+                LiteNetLibPeerConnection.For(peer, security).Reservation = admission.Accepted(peer.Id, address);
             }
         }
         catch (Exception exception)

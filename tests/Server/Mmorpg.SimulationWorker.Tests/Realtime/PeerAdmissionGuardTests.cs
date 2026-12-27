@@ -17,9 +17,9 @@ public sealed class PeerAdmissionGuardTests
         var guard = CreateGuard(new AdmissionConfig(256, 2, 100, 100, 1024));
 
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
-        guard.OnPeerAccepted(1, RemoteAddress);
+        Connect(guard, 1, RemoteAddress);
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
-        guard.OnPeerAccepted(2, RemoteAddress);
+        Connect(guard, 2, RemoteAddress);
 
         Assert.Equal(PeerRefusal.TooManyPeersOfAddress, guard.TryAdmit(RemoteAddress, out _));
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out _));
@@ -33,11 +33,11 @@ public sealed class PeerAdmissionGuardTests
     public void PendingRemotePeersHaveAGlobalLimit()
     {
         var guard = CreateGuard(new AdmissionConfig(1, 8, 100, 100, 1024));
-        guard.OnPeerAccepted(1, RemoteAddress);
+        var pending = Connect(guard, 1, RemoteAddress);
 
         Assert.Equal(PeerRefusal.TooManyPeers, guard.TryAdmit(OtherRemoteAddress, out _));
 
-        guard.OnPeerDisconnected(1);
+        guard.Release(pending);
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out _));
     }
 
@@ -46,21 +46,21 @@ public sealed class PeerAdmissionGuardTests
     public void AFullGuardGivesThePlaceOfTheOldestSilentPeerToANewOne()
     {
         var guard = CreateGuard(new AdmissionConfig(3, 8, 100, 100, 1024));
-        guard.OnPeerAccepted(1, RemoteAddress);
+        Connect(guard, 1, RemoteAddress);
         guard.OnJoinStarted(1);
-        guard.OnPeerAccepted(2, RemoteAddress);
-        guard.OnPeerAccepted(3, RemoteAddress);
+        var second = Connect(guard, 2, RemoteAddress);
+        var third = Connect(guard, 3, RemoteAddress);
         time.Advance(PeerAdmissionGuard.SilentPeerGrace);
 
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out var displaced));
-        Assert.Equal(2, displaced);
-        guard.OnPeerAccepted(4, OtherRemoteAddress);
-        guard.OnPeerDisconnected(2);
+        Assert.Same(second, displaced);
+        Connect(guard, 4, OtherRemoteAddress);
+        guard.Release(second);
         Assert.Equal(3, guard.UnauthenticatedRemotePeerCount);
 
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out displaced));
-        Assert.Equal(3, displaced);
-        guard.OnPeerAccepted(5, OtherRemoteAddress);
+        Assert.Same(third, displaced);
+        Connect(guard, 5, OtherRemoteAddress);
 
         // The silent peers left are new, and the first peer sent its join.
         Assert.Equal(PeerRefusal.TooManyPeers, guard.TryAdmit(OtherRemoteAddress, out displaced));
@@ -74,25 +74,33 @@ public sealed class PeerAdmissionGuardTests
         var guard = CreateGuard(new AdmissionConfig(256, 8, 100, 100, 1024));
         Assert.Equal(PeerRefusal.WorkerFull, guard.TryAdmit(OtherRemoteAddress, out _, isWorkerFull: true));
         Assert.Equal(PeerRefusal.WorkerFull, guard.TryAdmit(IPAddress.Loopback, out _, isWorkerFull: true));
-        guard.OnPeerAccepted(1, RemoteAddress);
+        var silent = Connect(guard, 1, RemoteAddress);
         Assert.Equal(PeerRefusal.WorkerFull, guard.TryAdmit(OtherRemoteAddress, out _, isWorkerFull: true));
 
         time.Advance(PeerAdmissionGuard.SilentPeerGrace);
 
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out var displaced, isWorkerFull: true));
-        Assert.Equal(1, displaced);
+        Assert.Same(silent, displaced);
     }
 
+    // LiteNetLib can use the id of a lost peer again before its disconnect event is handled. What is
+    // still to come from the lost peer does not touch the place of the new one.
     [Fact]
-    public void AnIdThatIsUsedAgainStartsAnew()
+    public void ALatePeerWithTheSameIdLeavesThePlaceOfTheNewOneAlone()
     {
-        var guard = CreateGuard(new AdmissionConfig(1, 8, 100, 100, 1024));
-        guard.OnPeerAccepted(1, RemoteAddress);
-        time.Advance(PeerAdmissionGuard.SilentPeerGrace);
-        guard.OnPeerAccepted(1, OtherRemoteAddress);
+        var guard = CreateGuard(new AdmissionConfig(2, 8, 100, 100, 1024));
+        var lost = Connect(guard, 1, RemoteAddress);
+        var next = guard.OnPeerAccepted(1, OtherRemoteAddress)!;
+        guard.OnJoinStarted(1);
+        guard.Release(lost);
+        guard.Release(lost);
+        guard.OnPeerConnected(next);
 
         Assert.Equal(1, guard.UnauthenticatedRemotePeerCount);
-        Assert.Equal(PeerRefusal.TooManyPeers, guard.TryAdmit(RemoteAddress, out _));
+        time.Advance(PeerAdmissionGuard.SilentPeerGrace);
+        Assert.Null(guard.TryAdmit(RemoteAddress, out var displaced, isWorkerFull: true));
+        Assert.Same(next, displaced);
+        Assert.Equal(0, guard.UnauthenticatedRemotePeerCount);
     }
 
     [Fact]
@@ -127,7 +135,7 @@ public sealed class PeerAdmissionGuardTests
     {
         var guard = CreateGuard(new AdmissionConfig(256, 8, 5, 20, 1024));
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
-        guard.OnPeerAccepted(1, RemoteAddress);
+        Connect(guard, 1, RemoteAddress);
         for (var index = 0; index < 100; index++)
         {
             Assert.Null(guard.TryAdmit(new IPAddress([198, 51, 100, (byte)index]), out _));
@@ -163,10 +171,18 @@ public sealed class PeerAdmissionGuardTests
         for (var peerId = 0; peerId < 10; peerId++)
         {
             Assert.Null(guard.TryAdmit(IPAddress.Loopback, out _));
-            guard.OnPeerAccepted(peerId, IPAddress.Loopback);
+            Assert.Null(guard.OnPeerAccepted(peerId, IPAddress.Loopback));
         }
 
         Assert.Equal(0, guard.UnauthenticatedRemotePeerCount);
+    }
+
+    private static PeerReservation Connect(PeerAdmissionGuard guard, int peerId, IPAddress address)
+    {
+        var reservation = guard.OnPeerAccepted(peerId, address);
+        Assert.NotNull(reservation);
+        guard.OnPeerConnected(reservation);
+        return reservation;
     }
 
     private PeerAdmissionGuard CreateGuard(AdmissionConfig config)
