@@ -97,7 +97,9 @@ param(
     [string]$StopGameService = "none",
     # Gives the services the fast processors of a computer with two kinds and the generator the
     # others, so what a service costs does not depend on where Windows puts it.
-    [switch]$SplitProcessors
+    [switch]$SplitProcessors,
+    # Runs the services and the generator in Linux containers instead of as Windows processes.
+    [switch]$Linux
 )
 
 $ErrorActionPreference = "Stop"
@@ -108,6 +110,13 @@ $StackStepPrefix = "load"
 . (Join-Path $PSScriptRoot "LoadStack.ps1")
 if ($SplitProcessors) {
     . (Join-Path $PSScriptRoot "ProcessorSets.ps1")
+}
+if ($Linux) {
+    if ($Integrated -or $BenchmarkId -or $UpdateBaseline -or $RecoverySeconds -or $GameServices -gt 1 -or $StopGameService -ne "none") {
+        Write-Step "-Linux measures one direct run of a scenario, so it takes no benchmark, baseline, recovery or several GameServices."
+        exit 2
+    }
+    . (Join-Path $PSScriptRoot "LinuxServices.ps1")
 }
 $severalGameServices = $GameServices -gt 1 -or $StopGameService -ne "none"
 if ($severalGameServices -and ($Integrated -or $BenchmarkId)) {
@@ -161,6 +170,11 @@ $projects = [ordered]@{
     directoryService = "src\Server\DirectoryService\Mmorpg.DirectoryService.csproj"
     gameService = "src\Server\GameService\Mmorpg.GameService.csproj"
     proxy = "tools\NetworkImpairmentProxy\Mmorpg.Tools.NetworkImpairmentProxy.csproj"
+}
+
+# LinuxServices.ps1 has its own.
+if (-not $Linux) {
+    function Get-MeasuredProcessId([string]$Name, $Process) { $Process.Id }
 }
 
 function Format-Number($Value) {
@@ -546,6 +560,7 @@ $proxy = $null
 # The plan names the profile; until it ran, the one -Network asked for.
 $runNetwork = if ($Network) { $Network } else { "none" }
 $containersStarted = $false
+$linuxStarted = $false
 $summaryPath = $null
 Push-Location $repositoryRoot
 try {
@@ -609,6 +624,9 @@ try {
     if ($Integrated -and -not $loadPlan.needsWorker) {
         throw "A live benchmark needs a scenario with a worker."
     }
+    if ($Linux -and (-not $loadPlan.needsGameService -or -not $loadPlan.needsWorker -or $loadPlan.proxy -or $loadPlan.outage -or $loadPlan.secondGroup)) {
+        throw "-Linux needs a scenario with a GameService and a worker, and without a network profile, an outage or a second Shard Group."
+    }
     # A baseline belongs to its scenario and network profile, so a run under a profile never
     # replaces or compares with the direct one.
     $runNetwork = $loadPlan.network
@@ -620,6 +638,10 @@ try {
     }
     else {
         $summaryPath = $loadPlan.summaryPath
+        if ($Linux) {
+            Assert-LinuxReady
+            $linuxStarted = $true
+        }
         Assert-PortsFree @($loadPlan.tcpPorts) @($loadPlan.udpPorts)
         if ($loadPlan.worldVariantPath) {
             Write-Step "Writing the scenario's World variant with the content compilers."
@@ -776,10 +798,10 @@ try {
             # The ids make the generator measure the processes of this run, also next to a
             # running local stack.
             $generatorArguments = @($loadPlan.generatorArguments) + @(
-                "--directory-service-process-id", "$($directoryService.Id)",
-                "--game-service-process-id", (@($gameService.Id) + @($otherGameServices.Values | ForEach-Object { $_.Id }) -join ";"))
+                "--directory-service-process-id", "$(Get-MeasuredProcessId 'directory-service' $directoryService)",
+                "--game-service-process-id", (@(Get-MeasuredProcessId 'game-service' $gameService) + @($otherGameServices.Values | ForEach-Object { $_.Id }) -join ";"))
             if ($loadPlan.needsWorker) {
-                $generatorArguments += @("--worker-process-id", "$($worker.Id)")
+                $generatorArguments += @("--worker-process-id", "$(Get-MeasuredProcessId 'simulation-worker' $worker)")
             }
             if ($Integrated) {
                 Start-IntegratedPlayers
@@ -1026,6 +1048,7 @@ finally {
         { Stop-StackProcess $directoryService "DirectoryService" },
         # The proxy stops last, so the worker's last packets still pass, and writes its counts.
         { Stop-StackProcess $proxy "NetworkImpairmentProxy" },
+        { if ($linuxStarted) { Remove-LinuxContainers } },
         # The containers' logs go with them, so they are kept first: a deadlock's other statement
         # is only in the PostgreSQL log.
         { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },
@@ -1087,6 +1110,9 @@ if ($summaryPath -and (Test-Path -LiteralPath $summaryPath)) {
     Write-Verdict $summary
     if ($severalGameServices) {
         Write-Step "No difference to a baseline is shown: the baselines are of one GameService that nothing stopped."
+    }
+    elseif ($Linux) {
+        Write-Step "No difference to a baseline is shown: the baselines are of Windows."
     }
     else {
         Write-BaselineDifference $summary

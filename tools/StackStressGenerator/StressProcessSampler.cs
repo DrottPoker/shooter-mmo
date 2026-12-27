@@ -89,7 +89,7 @@ public sealed class StressProcessSampler : IDisposable
         this.current = current;
         this.label = label;
         processId = process.Id;
-        processName = process.ProcessName;
+        processName = NameOf(process);
     }
 
     public static StressProcessSampler AttachCurrent()
@@ -171,10 +171,10 @@ public sealed class StressProcessSampler : IDisposable
                     $"{expectedName} process {processId} cannot be measured because it has exited.");
             }
 
-            if (!string.Equals(process.ProcessName, expectedName, StringComparison.OrdinalIgnoreCase))
+            if (NameOf(process) is var name && !string.Equals(name, expectedName, StringComparison.OrdinalIgnoreCase))
             {
                 throw new StressProcessAttachException(
-                    $"{expectedName} process {processId} cannot be measured because process {processId} is {process.ProcessName}.");
+                    $"{expectedName} process {processId} cannot be measured because process {processId} is {name}.");
             }
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -191,6 +191,29 @@ public sealed class StressProcessSampler : IDisposable
 
         Console.WriteLine($"Monitoring {expectedName} process {processId}, the process id the generator was given.");
         return process;
+    }
+
+    private static string NameOf(Process process)
+    {
+        try
+        {
+            return OperatingSystem.IsLinux()
+                ? NameOf(process.ProcessName, File.ReadAllText($"/proc/{process.Id}/cmdline"))
+                : process.ProcessName;
+        }
+        catch (IOException)
+        {
+            // It ended.
+            return process.ProcessName;
+        }
+    }
+
+    // A Linux container runs a service as "dotnet <dll>", so only its command line names it.
+    public static string NameOf(string processName, string commandLine)
+    {
+        return processName == "dotnet" && commandLine.Split('\0') is [_, var program, ..] && program.EndsWith(".dll", StringComparison.Ordinal)
+            ? Path.GetFileNameWithoutExtension(program)
+            : processName;
     }
 
     public static StressProcessSampler? TryAttach(

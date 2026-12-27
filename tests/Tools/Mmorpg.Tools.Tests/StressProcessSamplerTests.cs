@@ -19,6 +19,16 @@ public sealed class StressProcessSamplerTests
         Assert.Equal(current.Id, summary.ProcessId);
     }
 
+    [Theory]
+    [InlineData("dotnet", "dotnet\0/repo/bin/Mmorpg.SimulationWorker.dll\0", "Mmorpg.SimulationWorker")]
+    [InlineData("dotnet", "dotnet\0--info\0", "dotnet")]
+    [InlineData("dotnet", "", "dotnet")]
+    [InlineData("Mmorpg.GameService", "/app/Mmorpg.GameService\0/app/other.dll\0", "Mmorpg.GameService")]
+    public void AServiceInALinuxContainerHasTheNameOfItsProgram(string processName, string commandLine, string expected)
+    {
+        Assert.Equal(expected, StressProcessSampler.NameOf(processName, commandLine));
+    }
+
     // A process that ended adds nothing more, and one that takes its place joins the sum.
     [Fact]
     public async Task SumsSeveralProcessesWhileOneEndsAndAnotherJoins()

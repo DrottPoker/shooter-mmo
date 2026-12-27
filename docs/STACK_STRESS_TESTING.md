@@ -837,7 +837,8 @@ therefore turns `Ctrl+C` handling on for itself before it starts a process, in
 `tools/Test-LiveStack.ps1` shares.
 
 It starts the apphost executables, such as `Mmorpg.SimulationWorker.exe`, so
-the id of each process it starts is the id of the service itself. In
+the id of each process it starts is the id of the service itself. With `-Linux` that
+process is the Docker client, and the script asks Docker for the id of the service. In
 full-stack mode it hands the generator those ids with
 `--directory-service-process-id`, `--game-service-process-id` and `--worker-process-id`, so
 a run measures its own services also next to a running local stack, whose
@@ -856,6 +857,7 @@ says for a run without it.
 | `-GameServices <count>` | How many [GameService processes](#several-gameservice-processes) serve the run on one database, 1 to 4, 1 by default |
 | `-StopGameService <kind>` | Stops the first of several processes in the steady interval and starts it again: `orderly`, `kill`, or `none`, the default |
 | `-SplitProcessors` | Gives the services and the worker the fast processors of a computer with two kinds, and the generator the others, as the [capacity measurement](CAPACITY.md#measure) does. The run folder names them in `processors.json` |
+| `-Linux` | Runs the same built services and generator in Linux containers, on the network of Docker's virtual machine. Needs the image `shooter-mmo/game-service:local`, which has the servers' .NET runtime; the script says how to build it. Takes only a direct run of a scenario with a GameService and a worker, without a network profile, an outage or a second Shard Group, and never compares with a baseline. With `-SplitProcessors` the services and the generator get separate processors, but the virtual machine does not say which are fast |
 | `-UpdateBaseline` | Copies the run's `summary.json` to `tools/load/baselines/<scenario>.json`, or `<scenario>.<profile>.json` under a network profile |
 | `-Plan` | Prints the services, their settings, and the generator arguments, and runs nothing |
 | `-ReadyTimeoutSeconds <seconds>` | How long the services may take to become ready, 180 by default |

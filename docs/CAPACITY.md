@@ -21,7 +21,8 @@ It does not prove that 100,000 real players work. Not measured:
 - Problems that only show when everything runs at full size at once.
 - A processor of another kind. The plan has a margin for one, which is an
   assumption.
-- The SimulationWorker on Linux. It was measured on Windows, where a packet costs many times more.
+- The SimulationWorker on a Linux server. The answer has it on Windows. In Docker's virtual machine
+  on the same computer it [cost about as much](#what-was-tried).
 - Registration, content downloads after an update, the bank, Shard chat, block
   filters, telemetry and backups.
 - Players who behave unlike the bots, and attacks.
@@ -200,8 +201,36 @@ is not proven.
   | Linux, receiving | 0.04 | 0.02 to 0.03 |
 
   Bunching saves at most 0.08 processors for a full Shard, so it is not worth another network
-  layer. A real network card and a rented server were not measured, and neither was the
-  worker itself on Linux.
+  layer. A real network card and a rented server were not measured. The program sends in one tight loop,
+  and there a packet cost Windows almost three times what it costs in the worker, so the table does not
+  say what the worker gains on Linux. The next point does.
+- **The whole worker on Linux.** The same built files, bots and World with `tools/Test-Load.ps1 -Linux`, which
+  runs the services and the bots in Docker's virtual machine, on 2026-12-27, 60 to 120
+  seconds of normal play:
+
+  | SimulationWorker, one Shard | Windows | Linux |
+  | --- | ---: | ---: |
+  | 1,000 players, processors | 1.01 | 0.90 |
+  | 1,500 players, processors | 1.83 | 1.69 and 1.84 |
+  | 1,500 players, worst p99 of a tick in ten seconds | 33.3 ms, held | 33.3 ms, held, and 50 ms, failed |
+
+  So Linux saves about a tenth with 1,000 players and nothing certain with 1,500, and it gives a Shard no
+  room for more players. The threads at 1,500 players show why:
+
+  | Processors used | Windows | Linux |
+  | --- | ---: | ---: |
+  | The game itself, on the loop thread | 0.55 | 0.63 |
+  | The thread that sends, in the program / in the system | 0.22 / 0.39 | 0.24 / 0.17 |
+  | The thread that receives, in the program / in the system | 0.25 / 0.17 | 0.33 / 0.12 |
+  | The rest | 0.18 | 0.20 |
+
+  The system's part is halved, but it is only a third of the worker on Windows, and the program's own part
+  is larger on Linux. The threads on Windows come from a run in which other programs took up to 5
+  processors and 1,378 of the 1,500 players joined, so its column is somewhat low. Encryption
+  is about 0.1 processors on Linux, calculated from a separate test of single packets.
+  A run with 2,000 players says nothing, because other programs took more than 10 processors during it.
+  The virtual machine does not say which processors are fast, so the worker may have
+  run on slower ones than on Windows.
 - **More log and memory for the game's database.** `max_wal_size` 4 GB and
   `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
   as many processors, 4.9 beside 4.7.
@@ -218,11 +247,11 @@ is not proven.
 
 In the order in which the measurements put it:
 
-1. **Measure the worker on Linux.** It uses more than half of all processors here, and about two
-   thirds of that is Windows sending and receiving packets. The servers are
-   built for Linux, where sending one cost [7 to 19 times less](#what-was-tried) in a small test. So the
-   worker's processors in the answer are probably much too high. Run the same
-   bots against the worker in its Linux container before anything else is made cheaper.
+1. **The worker's two network threads.** The worker uses more than half of all processors, and
+   these threads are about half of it, [also on Linux](#what-was-tried). There most of
+   their time is spent in the program and not in the system: 0.57 of 0.85 processors with
+   1,500 players, of which encryption is about 0.1. Find out what the rest is, in the
+   network library and in the code around it, before anything is changed.
 2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
    operations. Keep fewer days or store less for each.
 3. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
