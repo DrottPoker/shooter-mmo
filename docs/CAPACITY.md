@@ -256,7 +256,8 @@ is not proven.
   time would save only 3% of those sent.
 - **More log and memory for the game's database.** `max_wal_size` 4 GB and
   `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
-  as many processors, 4.9 beside 4.7.
+  as many processors, 4.9 beside 4.7. The load tests still run with PostgreSQL's own values, so the
+  answer has the larger log.
 - **One SocialService process behind the proxy.** No call failed, but in four of six
   runs with 2,500 to 10,000 players the slowest logins or World entries took 1.3 to 4.0
   seconds, over the limit of 1 second, whatever the number of players. A single lost
@@ -281,10 +282,21 @@ In the order in which the measurements put it:
      library and once in our code: 0.1, and probably less, because the checks and
      counters around the keys remain.
 2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
-   operations. Keep fewer days or store less for each.
-3. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
-   SocialService processes, and DirectoryService processes that are started before a rush and
-   not during it.
+   operations, about 200 for each player and hour. Keep fewer days or store less for each. One
+   operation of normal play takes about 3.3 KB, read from the database of a run with 100 players on
+   2026-12-27:
+
+   | Part of an item operation | Share | Read again by |
+   | --- | ---: | --- |
+   | The request as it came | 21% | Nothing. A repeated call is recognized by its hash |
+   | The answer as it was sent | 28% | A repeated call, which comes soon after the first |
+   | The items before and after | 33% | The economy audit, and whoever looks for a lost item |
+   | Ids, times, the hash and the indexes | 18% | The same, and the deleting of old history |
+
+3. **Settings before many players come.** The [production-like stack](DEPLOYMENT.md#sizing) has the larger
+   `max_wal_size` and `shared_buffers`. Left to whoever runs the servers: the same two on a
+   database outside the stack, two SocialService processes, and DirectoryService processes that
+   are started before a rush and not during it.
 
 ## Calculate
 

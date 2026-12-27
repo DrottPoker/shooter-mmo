@@ -86,8 +86,16 @@ services:
     image: postgres:16.16-alpine
     # Room for the full pools of both DirectoryService and both GameService processes, 64 each, of
     # one or two SocialService instances, 24 each, and of an operator's commands.
-    # tools/Verify-Deployment.ps1 holds the sum to it.
-    command: ["postgres", "-c", "max_connections=330"]
+    # tools/Verify-Deployment.ps1 holds the sum to it. The log and the memory are for thousands of
+    # players, as docs/CAPACITY.md measured, and PostgreSQL takes neither before it needs them.
+    command:
+      - postgres
+      - -c
+      - max_connections=330
+      - -c
+      - max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-2GB}
     environment:
       POSTGRES_DB: shooter_mmo
       POSTGRES_USER: shooter_mmo
