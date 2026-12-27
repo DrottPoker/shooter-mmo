@@ -5,6 +5,16 @@ using Mmorpg.SimulationWorker.Config;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
+// Why a connection was refused. The peer is not told, so these are no codes with a text.
+public enum PeerRefusal
+{
+    WorkerFull,
+    TooManyAddresses,
+    ConnectionRateLimited,
+    TooManyPeersOfAddress,
+    TooManyPeers
+}
+
 // Limits remote peers that have not joined yet, so one host cannot fill every slot or
 // reset its per-peer quotas by reconnecting. The source address of a connection request
 // proves nothing, so a full guard or worker gives the place of its oldest silent peer to a new
@@ -52,29 +62,29 @@ public sealed class PeerAdmissionGuard
 
     // The reason of a refusal, or null. An admission may take the place of a silent peer, which
     // the caller then disconnects. When the worker has no free connection slot it always does.
-    public string? TryAdmit(IPAddress address, out int? displacedPeerId, bool isWorkerFull = false)
+    public PeerRefusal? TryAdmit(IPAddress address, out int? displacedPeerId, bool isWorkerFull = false)
     {
         displacedPeerId = null;
         if (IsExempt(address))
         {
-            return isWorkerFull ? "worker_full" : null;
+            return isWorkerFull ? PeerRefusal.WorkerFull : null;
         }
 
         RemoveIdleAddresses();
         if (GetState(NetworkOf(address)) is not { } state)
         {
-            return "too_many_addresses";
+            return PeerRefusal.TooManyAddresses;
         }
 
         state.LastSeenTimestamp = timeProvider.GetTimestamp();
         if (!state.ConnectionAttempts.TryConsume(1d))
         {
-            return "connection_rate_limited";
+            return PeerRefusal.ConnectionRateLimited;
         }
 
         if (state.UnauthenticatedPeers >= config.MaxUnauthenticatedPeersPerAddress)
         {
-            return "too_many_pending_peers_for_address";
+            return PeerRefusal.TooManyPeersOfAddress;
         }
 
         if (!isWorkerFull && unauthenticatedPeers.Count < config.MaxUnauthenticatedPeers)
@@ -85,7 +95,7 @@ public sealed class PeerAdmissionGuard
         if (silentPeers.First is not { } oldest
             || timeProvider.GetElapsedTime(oldest.Value.AcceptedTimestamp) < SilentPeerGrace)
         {
-            return isWorkerFull ? "worker_full" : "too_many_pending_peers";
+            return isWorkerFull ? PeerRefusal.WorkerFull : PeerRefusal.TooManyPeers;
         }
 
         displacedPeerId = oldest.Value.PeerId;

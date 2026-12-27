@@ -21,7 +21,7 @@ public sealed class PeerAdmissionGuardTests
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
         guard.OnPeerAccepted(2, RemoteAddress);
 
-        Assert.Equal("too_many_pending_peers_for_address", guard.TryAdmit(RemoteAddress, out _));
+        Assert.Equal(PeerRefusal.TooManyPeersOfAddress, guard.TryAdmit(RemoteAddress, out _));
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out _));
 
         // A peer that joins no longer counts as pending.
@@ -35,7 +35,7 @@ public sealed class PeerAdmissionGuardTests
         var guard = CreateGuard(new AdmissionConfig(1, 8, 100, 100, 1024));
         guard.OnPeerAccepted(1, RemoteAddress);
 
-        Assert.Equal("too_many_pending_peers", guard.TryAdmit(OtherRemoteAddress, out _));
+        Assert.Equal(PeerRefusal.TooManyPeers, guard.TryAdmit(OtherRemoteAddress, out _));
 
         guard.OnPeerDisconnected(1);
         Assert.Null(guard.TryAdmit(OtherRemoteAddress, out _));
@@ -63,7 +63,7 @@ public sealed class PeerAdmissionGuardTests
         guard.OnPeerAccepted(5, OtherRemoteAddress);
 
         // The silent peers left are new, and the first peer sent its join.
-        Assert.Equal("too_many_pending_peers", guard.TryAdmit(OtherRemoteAddress, out displaced));
+        Assert.Equal(PeerRefusal.TooManyPeers, guard.TryAdmit(OtherRemoteAddress, out displaced));
         Assert.Null(displaced);
     }
 
@@ -72,10 +72,10 @@ public sealed class PeerAdmissionGuardTests
     public void AFullWorkerGivesTheSlotOfTheOldestSilentPeerToANewOne()
     {
         var guard = CreateGuard(new AdmissionConfig(256, 8, 100, 100, 1024));
-        Assert.Equal("worker_full", guard.TryAdmit(OtherRemoteAddress, out _, isWorkerFull: true));
-        Assert.Equal("worker_full", guard.TryAdmit(IPAddress.Loopback, out _, isWorkerFull: true));
+        Assert.Equal(PeerRefusal.WorkerFull, guard.TryAdmit(OtherRemoteAddress, out _, isWorkerFull: true));
+        Assert.Equal(PeerRefusal.WorkerFull, guard.TryAdmit(IPAddress.Loopback, out _, isWorkerFull: true));
         guard.OnPeerAccepted(1, RemoteAddress);
-        Assert.Equal("worker_full", guard.TryAdmit(OtherRemoteAddress, out _, isWorkerFull: true));
+        Assert.Equal(PeerRefusal.WorkerFull, guard.TryAdmit(OtherRemoteAddress, out _, isWorkerFull: true));
 
         time.Advance(PeerAdmissionGuard.SilentPeerGrace);
 
@@ -92,7 +92,7 @@ public sealed class PeerAdmissionGuardTests
         guard.OnPeerAccepted(1, OtherRemoteAddress);
 
         Assert.Equal(1, guard.UnauthenticatedRemotePeerCount);
-        Assert.Equal("too_many_pending_peers", guard.TryAdmit(RemoteAddress, out _));
+        Assert.Equal(PeerRefusal.TooManyPeers, guard.TryAdmit(RemoteAddress, out _));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class PeerAdmissionGuardTests
 
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
-        Assert.Equal("connection_rate_limited", guard.TryAdmit(RemoteAddress, out _));
+        Assert.Equal(PeerRefusal.ConnectionRateLimited, guard.TryAdmit(RemoteAddress, out _));
     }
 
     [Fact]
@@ -112,13 +112,13 @@ public sealed class PeerAdmissionGuardTests
 
         Assert.Null(guard.TryAdmit(IPAddress.Parse("2001:db8:1:2::1"), out _));
         Assert.Null(guard.TryAdmit(IPAddress.Parse("2001:db8:1:2:ffff::2"), out _));
-        Assert.Equal("connection_rate_limited", guard.TryAdmit(IPAddress.Parse("2001:db8:1:2::3"), out _));
+        Assert.Equal(PeerRefusal.ConnectionRateLimited, guard.TryAdmit(IPAddress.Parse("2001:db8:1:2::3"), out _));
         Assert.Null(guard.TryAdmit(IPAddress.Parse("2001:db8:1:3::1"), out _));
 
         // An IPv4 address is the same address in either form, and never a whole network.
         Assert.Null(guard.TryAdmit(RemoteAddress, out _));
         Assert.Null(guard.TryAdmit(RemoteAddress.MapToIPv6(), out _));
-        Assert.Equal("connection_rate_limited", guard.TryAdmit(RemoteAddress, out _));
+        Assert.Equal(PeerRefusal.ConnectionRateLimited, guard.TryAdmit(RemoteAddress, out _));
         Assert.Null(guard.TryAdmit(OtherRemoteAddress.MapToIPv6(), out _));
     }
 
@@ -149,7 +149,7 @@ public sealed class PeerAdmissionGuardTests
             Assert.Null(guard.TryAdmit(new IPAddress([10, (byte)(index >> 16), (byte)(index >> 8), (byte)index]), out _));
         }
 
-        Assert.Equal("too_many_addresses", guard.TryAdmit(RemoteAddress, out _));
+        Assert.Equal(PeerRefusal.TooManyAddresses, guard.TryAdmit(RemoteAddress, out _));
         Assert.Equal(PeerAdmissionGuard.MaximumTrackedAddresses, guard.TrackedAddressCount);
 
         time.Advance(TimeSpan.FromSeconds(4));
