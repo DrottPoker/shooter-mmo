@@ -33,13 +33,18 @@ internal sealed partial class SocialStore(NpgsqlDataSource db, NpgsqlDataSource?
     }
 
     // A filter that DirectoryService confirmed and no longer has, because its database went back in time,
-    // is pending again. A confirmation that is under way at this moment only sends it once more.
+    // is pending again. One whose revision DirectoryService has passed, because this database went back,
+    // moves past it, or the directory would refuse every change until it caught up. A confirmation that
+    // is under way at this moment only sends the filter once more.
     public async Task<Profile> LoadAsync(Guid account, CancellationToken ct, long? blockRevision = null)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition("""
             update preferences set acknowledged = @blockRevision
             where account_id = @account and acknowledged > @blockRevision;
+            update preferences set revision = @blockRevision + 1
+            where account_id = @account
+                and (revision < @blockRevision or (revision = @blockRevision and acknowledged < revision));
             select visibility, revision > acknowledged, everyone from preferences where account_id = @account;
             with edges as (
                 select id, recipient as other, recipient_name as name,

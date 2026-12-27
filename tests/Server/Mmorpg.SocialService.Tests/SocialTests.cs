@@ -53,12 +53,23 @@ public sealed class SocialTests
         // DirectoryService's database went back to before the filter, so the player's next connection
         // sends it again. One that has it, or does not say, changes nothing.
         Assert.False((await store.LoadAsync(a, default, blockRevision: 2)).Pending);
-        Assert.False((await store.LoadAsync(a, default, blockRevision: 3)).Pending);
         Assert.True((await store.LoadAsync(a, default, blockRevision: 1)).Pending);
         var again = Assert.Single(await store.PendingAsync(default));
         Assert.Equal(2, again.Revision);
         await store.AcknowledgeAsync(again, default);
         Assert.False((await store.LoadAsync(a, default)).Pending);
+
+        // This database went back instead, to before revisions that the directory has. The next
+        // connection sends the filter with a revision that the directory takes.
+        Assert.True((await store.LoadAsync(a, default, blockRevision: 5)).Pending);
+        var ahead = Assert.Single(await store.PendingAsync(default));
+        Assert.Equal(6, ahead.Revision);
+        await store.AcknowledgeAsync(ahead, default);
+
+        // So does one that was changed after it went back, up to the revision of another list.
+        Assert.True(await store.ChangeAsync(a, "block", default, second, null, default));
+        Assert.True((await store.LoadAsync(a, default, blockRevision: 7)).Pending);
+        Assert.Equal(8, Assert.Single(await store.PendingAsync(default)).Revision);
     }
 
     [PostgresIntegrationFact]

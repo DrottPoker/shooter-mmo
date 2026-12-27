@@ -359,7 +359,9 @@ A block takes precedence over every preference.
   keeps the latest copy across restarts and hands it to the Shard Group of the player,
   whose GameService supplies it to the worker at join and on changes through the
   [answers to its registry heartbeat](SERVICE_FEATURES.md#session-changes). Older revisions
-  cannot overwrite newer ones.
+  cannot overwrite newer ones. When the social database went back in time, the
+  directory has a newer revision than SocialService. The next connection of the player
+  then raises the revision past it and publishes the filter again.
 - A player can silence an account for the current session even while
   SocialService is down. Choosing `Block` in the World also silences that
   local sender immediately through recent delivery evidence or a matching
@@ -673,7 +675,9 @@ note. None of these failures loses or doubles one.
   instance. An account has one connection, so it can only gain by reconnecting,
   which needs a new ticket from DirectoryService each time.
 - Every instance publishes block filters and removes expired rows. Both can be
-  repeated without harm.
+  repeated without harm. Once a minute an instance deletes old messages, 10,000 at a time,
+  until none is left or 40 seconds have passed. Then it logs a warning, because messages
+  may be coming faster than they are deleted.
 - Every instance shares one database. Presence costs one row per change, and
   its notes depend on the number of instances and not of players. Private
   messages are the larger part of the work, and they are the same with any

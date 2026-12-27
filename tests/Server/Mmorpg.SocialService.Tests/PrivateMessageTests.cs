@@ -280,8 +280,14 @@ public sealed class PrivateMessageTests
         await expire.ExecuteNonQueryAsync();
         Assert.Null(await store.HistoryAsync(b, thread.Id, default, default));
         Assert.Equal(0, (await store.InboxAsync(b, default, default)).Unread);
-        await store.PurgeMailAsync(default);
         expire.CommandText = "select count(*)::int from private_messages";
+        for (var left = (int)(await expire.ExecuteScalarAsync())!; left > 0; left--)
+        {
+            Assert.True(await store.PurgeMailAsync(default, messages: 1));
+            Assert.Equal(left - 1, await expire.ExecuteScalarAsync());
+        }
+
+        Assert.False(await store.PurgeMailAsync(default));
         Assert.Equal(0, await expire.ExecuteScalarAsync());
     }
 
