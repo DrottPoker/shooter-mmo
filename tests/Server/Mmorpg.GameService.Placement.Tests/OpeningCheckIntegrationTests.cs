@@ -750,18 +750,20 @@ public sealed class OpeningCheckIntegrationTests
         Assert.Equal(1, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves where ended_at is null;"));
 
         line.Choose = null;
+        account = await game.LogInAsync("fails");
         await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
-    // Its home went back to before the character, and fails at the move that would leave it. Opened
-    // now, nobody would hear that the character is missing.
+    // Its home went back to before the character, whose birth is gone too, and fails at the move that
+    // would leave it. Opened now, nobody would hear that the character is missing.
     [PostgresIntegrationFact]
     public async Task AFailedMoveOfACharacterThatNobodyHasKeepsTheDatabasesClosed()
     {
         await using var game = await SplitGameService.CreateAsync();
         await game.First.Context.SaveDatabaseAsync();
         var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "nobody");
+        await game.Directory.ExecuteAsync($"update account_characters set birth_look = null where id = '{hero}';");
         MoveFaults.Lose(game, MoveFaults.Steps[3], LineFault.LosesTheRequest);
         await game.JoinAsync(account, game.Second, hero);
         await game.RestoreAsync(ShardGroups.First);
