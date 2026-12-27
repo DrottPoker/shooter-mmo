@@ -88,6 +88,13 @@ try {
     Assert-Equal "the failures" "second,fourth" ($result -join ",")
     Assert-Equal "no failures" 0 (Invoke-LoadCleanup @({ "output" })).Count
 
+    $quick = Join-Path $root "scripts/quick.ps1"
+    Set-Content -LiteralPath $quick -Value 'exit 3'
+    Assert-Equal "the exit code of a command" 3 (Wait-Bounded (Start-Shell $quick @()) "It" 30)
+    $hung = Start-Shell $sleeper @()
+    Assert-Equal "a command that hangs" "It did not end within 1 s." (Get-Failure { Wait-Bounded $hung "It" 1 })
+    Assert-Equal "a hung command is ended" $true $hung.HasExited
+
     # The run writes its progress to the engine's pipe, which closes when the engine is killed.
     $folder = New-RunFolder "killed"
     $run = Join-Path $root "scripts/run.ps1"

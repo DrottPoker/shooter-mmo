@@ -878,7 +878,7 @@ ignores:
 | `worker-performance.jsonl` | The worker's performance file, one JSON object per metrics interval |
 | `generator.log`, `directory-service.log`, `game-service.log`, `simulation-worker.log` | The output of each process, with `.err.log` files for standard error |
 | `network-proxy.json`, `network-proxy.log` | Under a network profile: the proxy's counts, which it writes when it stops, and its output with a progress line every 10 seconds |
-| `postgres.log`, `redis.log` | The logs of the PostgreSQL and Redis containers, kept before the containers are removed; `postgres.log` holds both statements of every deadlock and every lock wait longer than the deadlock timeout of one second, because the compose file starts PostgreSQL with `log_lock_waits=on` |
+| `postgres.log`, `redis.log` | The logs of the PostgreSQL and Redis containers, kept before the containers are removed; `postgres.log` holds both statements of every deadlock and every lock wait longer than the deadlock timeout of one second, because the compose file starts PostgreSQL with `log_lock_waits=on`. A Docker that does not answer within a minute costs the run its log, and a warning says that the cleanup failed |
 | `game-service-group-2.log`, `postgres-group-2.log`, `opening-check.log` | [Two Shard Groups](#two-shard-groups): the logs of the second group and the result of the opening check |
 | `build-*.log`, `docker-compose-*.log` | The build and container output |
 | `world-variant/`, `world-variant.log` | The scenario's [World Variant](#world-variant) and the output of the content compilers that wrote it |

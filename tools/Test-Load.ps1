@@ -1066,11 +1066,7 @@ finally {
         { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },
         { if ($containersStarted -and $loadPlan.secondGroup) { Save-ContainerLog $loadPlan.secondGroup.postgresService (Join-Path $runFolder "$($loadPlan.secondGroup.postgresService).log") $composeFiles } },
         { if ($containersStarted) { Save-ContainerLog "redis" (Join-Path $runFolder "redis.log") } },
-        {
-            if ($containersStarted -and (Invoke-Logged "docker" ($compose + @("down", "--remove-orphans")) (Join-Path $runFolder "docker-compose-down.log")) -ne 0) {
-                throw "The disposable stack could not be removed. See docker-compose-down.log."
-            }
-        }
+        { if ($containersStarted) { Remove-StackContainers (Join-Path $runFolder "docker-compose-down.log") $composeFiles } }
     )
     Pop-Location
     if ($containersStarted -and $cleanupFailures.Count -eq 0) {

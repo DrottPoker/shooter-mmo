@@ -90,8 +90,8 @@ internal sealed class LoadRunner(string root, string folder)
         {
             throw new InvalidDataException($"This host does not meet {profile.Id}.");
         }
-        await Command("docker", ["compose", "version"], token);
-        await Command("docker", ["version", "--format", "{{.Server.Version}}"], token);
+        await Docker(["compose", "version"], token);
+        await Docker(["version", "--format", "{{.Server.Version}}"], token);
         string commit = await Git(token, "rev-parse", "HEAD");
         string source = await Source(token);
         social = integrated;
@@ -185,6 +185,21 @@ internal sealed class LoadRunner(string root, string folder)
             throw new IOException($"{file} {args[0]} failed with exit code {process.ExitCode}.");
         }
         return (await output).TrimEnd('\r', '\n');
+    }
+
+    // A hung Docker answers nothing and fails nothing, so every command to it has a limit.
+    private async Task Docker(string[] args, CancellationToken token)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromMinutes(2));
+        try
+        {
+            await Command("docker", args, limit.Token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new IOException("Docker does not answer. Restart Docker Desktop.");
+        }
     }
 
     // Report progress without echoing service logs or the generator command line.
@@ -328,8 +343,8 @@ internal sealed class LoadRunner(string root, string folder)
             }
             finally
             {
-                await ArchiveAndCleanup(raw, archive, () => Command("docker",
-                    ["compose", "-p", project, "-f", "docker-compose.stack-stress.yml", "down"], CancellationToken.None));
+                await ArchiveAndCleanup(raw, archive, () =>
+                    Docker(["compose", "-p", project, "-f", "docker-compose.stack-stress.yml", "down"], CancellationToken.None));
             }
         }
 

@@ -61,6 +61,24 @@ function Save-PlayerFailure([string]$RunFolder, $Proxy) {
     }
 }
 
+# The exit code of a process, which is ended with its children when it takes too long. A hung Docker
+# answers nothing and fails nothing, so a run without a limit would wait for it for ever.
+function Wait-Bounded([Diagnostics.Process]$Process, [string]$What, [int]$Seconds) {
+    # The open handle keeps the exit code.
+    $null = $Process.Handle
+    if ($Process.WaitForExit($Seconds * 1000)) {
+        return $Process.ExitCode
+    }
+    if ($env:OS -eq "Windows_NT") {
+        & taskkill.exe /PID $Process.Id /T /F | Out-Null
+    }
+    else {
+        $Process.Kill()
+    }
+    $null = $Process.WaitForExit(5000)
+    throw "$What did not end within $Seconds s."
+}
+
 # Runs every cleanup step also when an earlier one fails, and returns what failed. Once the
 # engine has ended, its output pipe is closed, so even a progress line can fail.
 function Invoke-LoadCleanup([scriptblock[]]$Steps) {
