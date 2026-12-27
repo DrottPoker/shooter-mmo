@@ -6,11 +6,11 @@ using Mmorpg.SimulationWorker.Sessions;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Looks at a quarter of the peers in every loop iteration, so each peer has its turn within 60 ms at
-// the default poll interval: completes delayed disconnects, drops peers that stop acknowledging,
-// times out peers that send no join request, detaches invalidated or superseded sessions, and ends
-// the connection of a session whose account session ended. Once a second it releases the sessions
-// that neither a peer nor a lingering body owns. Loop-confined.
+// Completes delayed disconnects in every loop iteration. Looks at a quarter of the peers in each, so
+// every peer has its turn within 60 ms at the default poll interval: drops peers that stop
+// acknowledging, times out peers that send no join request, detaches invalidated or superseded
+// sessions, and ends the connection of a session whose account session ended. Once a second it
+// releases the sessions that neither a peer nor a lingering body owns. Loop-confined.
 internal sealed class RealtimePeerSupervisor(
     SimulationWorkerConfig config,
     RealtimePeerRegistry peers,
