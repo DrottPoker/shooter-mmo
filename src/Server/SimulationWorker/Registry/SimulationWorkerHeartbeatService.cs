@@ -144,12 +144,12 @@ public sealed class SimulationWorkerHeartbeatService(
         }
 
         // Also during an outage: one attempt, which frees the Shard at once when GameService
-        // answers again by now.
-        using var timeout = new CancellationTokenSource(config.GameServiceTimeout);
+        // answers again by now. The HTTP client's own timeout ends it, with a failure and not an
+        // exception, which would end the process as a crash.
         var result = await gameServiceClient.MarkSimulationWorkerOfflineAsync(
             config.SimulationWorkerId,
             identity.RuntimeId,
-            timeout.Token);
+            CancellationToken.None);
         if (!result.Succeeded)
         {
             logger.LogWarning(

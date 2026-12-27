@@ -89,6 +89,23 @@ public sealed class SimulationWorkerHeartbeatServiceTests
         Assert.Equal("test-worker-runtime", handler.OfflineRequest!.RuntimeId);
     }
 
+    [Fact]
+    public async Task StopsInOrderWhenGameServiceDoesNotAnswerTheOfflineCall()
+    {
+        var handler = new RegistryHandler { AnswersOffline = false };
+        var harness = CreateHarness(handler, TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(200));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await harness.Service.StartAsync(timeout.Token);
+        harness.Readiness.MarkListening(harness.Config.UdpPort);
+        await handler.HeartbeatReceived.Task.WaitAsync(timeout.Token);
+
+        // An exception here ends the worker's process as a crash.
+        await harness.Service.StopAsync(timeout.Token);
+        Assert.True(handler.OfflineReceived.Task.IsCompleted);
+        harness.Service.Dispose();
+    }
+
     [Theory]
     [InlineData("simulation_world_not_found")]
     [InlineData("shard_world_rebind_blocked")]
@@ -193,16 +210,19 @@ public sealed class SimulationWorkerHeartbeatServiceTests
 
     private static HeartbeatHarness CreateHarness(
         HttpMessageHandler handler,
-        TimeSpan acquireTimeout)
+        TimeSpan acquireTimeout,
+        TimeSpan? callTimeout = null)
     {
-        var httpClient = new HttpClient(handler)
-        {
-            BaseAddress = new Uri("http://game-service.test")
-        };
         var config = CreateConfig() with
         {
+            GameServiceTimeout = callTimeout ?? TimeSpan.FromSeconds(2),
             RegistryHeartbeatInterval = TimeSpan.FromMilliseconds(20),
             RegistryAcquireTimeout = acquireTimeout
+        };
+        var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://game-service.test"),
+            Timeout = config.GameServiceTimeout
         };
         var readiness = new RealtimeTransportReadiness();
         var lease = new SimulationWorkerRegistrationLease(TimeProvider.System);
@@ -266,6 +286,8 @@ public sealed class SimulationWorkerHeartbeatServiceTests
     {
         public List<string> Paths { get; } = [];
 
+        public bool AnswersOffline { get; init; } = true;
+
         public SimulationWorkerHeartbeatRequest? HeartbeatRequest { get; private set; }
 
         public SimulationWorkerOfflineRequest? OfflineRequest { get; private set; }
@@ -316,6 +338,11 @@ public sealed class SimulationWorkerHeartbeatServiceTests
             OfflineRequest = await request.Content!.ReadFromJsonAsync<SimulationWorkerOfflineRequest>(
                 cancellationToken);
             OfflineReceived.TrySetResult();
+            if (!AnswersOffline)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
             return JsonResponse(new SimulationWorkerOfflineResponse(
                 "local-simulation-worker-1",
                 OfflineRequest!.RuntimeId,
