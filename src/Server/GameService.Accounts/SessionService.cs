@@ -75,13 +75,13 @@ internal sealed class SessionService(
             transaction,
             cancellationToken: cancellationToken));
 
+        // Also a login past its end, because an open play may hold it and a request extend it meanwhile.
         const string activeSessionsSql = """
             select id as "SessionId",
                    token_hash as "TokenHash"
             from account_sessions
             where account_id = @AccountId
               and revoked_at is null
-              and expires_at > now()
             for update;
             """;
 
@@ -342,6 +342,7 @@ internal sealed class SessionService(
             transaction,
             cancellationToken: cancellationToken));
 
+        // Also a login past its end, as a login revokes it.
         const string activeSessionSql = """
             select id as "SessionId",
                    token_hash as "TokenHash"
@@ -349,7 +350,6 @@ internal sealed class SessionService(
             where id = @SessionId
               and account_id = @AccountId
               and revoked_at is null
-              and expires_at > now()
             for update;
             """;
 

@@ -61,9 +61,7 @@ public sealed class ItemTransactionCommitFailureTests
     public async Task ReplayLookupFailureAfterLiveAuthorityRejectionKeepsTheOriginalError()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(initializeDatabase: false);
-        await using var unreachable = NpgsqlDataSource.Create(
-            "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused;Timeout=1");
-        var kernel = CreateKernel(context, ledgerDataSource: unreachable);
+        var kernel = CreateKernel(context);
         var request = new ItemTransactionRequest<GrantItemCommand>(
             Guid.NewGuid(),
             ItemTransactionActor.ForSimulationWorker(
@@ -78,13 +76,14 @@ public sealed class ItemTransactionCommitFailureTests
             new GrantItemCommand(Guid.NewGuid(), 1, "fixture.ore", 1, Guid.NewGuid(), 0));
 
         // The command character does not match the simulation character, so live
-        // authority rejects; the committed replay lookup then cannot connect.
-        await Assert.ThrowsAnyAsync<NpgsqlException>(() => kernel.ExecuteAsync(
+        // authority rejects; the committed replay lookup then finds a database without tables.
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => kernel.ExecuteAsync(
             request,
             Registration(
                 ItemOperationKinds.Grant,
                 new TestHandler((_, _) => Task.CompletedTask),
                 static command => command.CharacterId),
             CancellationToken.None));
+        Assert.Equal(PostgresErrorCodes.UndefinedTable, failure.SqlState);
     }
 }

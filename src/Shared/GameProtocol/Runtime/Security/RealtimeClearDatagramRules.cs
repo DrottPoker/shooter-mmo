@@ -8,13 +8,16 @@ namespace Mmorpg.GameProtocol
     // trusts, because LiteNetLib holds a reliable packet that arrives early and delivers it after
     // the packets before it. So a clear packet carries only LiteNetLib's connection control, and
     // from the client also the session channel with its join request. A worker that refuses a
-    // peer before its keys says why only in the data of the disconnect.
+    // peer before its keys says why only in the data of the disconnect. A fragment is never
+    // allowed: the join request fits one packet, and LiteNetLib reserves memory for as many
+    // fragments as the first one announces.
     //
     // The values are LiteNetLib 2.1's packet properties, the low five bits of the first byte, and
     // its channel ids, the channel number times four plus the delivery method.
     public static class RealtimeClearDatagramRules
     {
         private const int PropertyMask = 0x1F;
+        private const int FragmentedBit = 0x80;
         private const int ChanneledHeaderSize = 4;
         private const int MergedLengthSize = 2;
 
@@ -54,7 +57,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsAllowed(ReadOnlySpan<byte> packet, bool fromClient, bool allowMerged)
         {
-            if (packet.Length < 1)
+            if (packet.Length < 1 || (packet[0] & FragmentedBit) != 0)
             {
                 return false;
             }

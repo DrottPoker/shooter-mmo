@@ -178,7 +178,10 @@ public sealed class PrivateMessageTests
         await UseAsync();
         var read = (await RowsReadAsync()).ToDictionary(count => count.Key, count => count.Value - before[count.Key]);
         Assert.Contains(read, count => count.Value > 0);
-        Assert.DoesNotContain(read, count => count.Value > 200);
+
+        // One table read whole is more than 10,000 rows. The versions that the uses above left count too
+        // while PostgreSQL has not cleaned them up, which made 208 on a busy computer.
+        Assert.DoesNotContain(read, count => count.Value > 1_000);
     }
 
     [PostgresIntegrationFact]
@@ -280,8 +283,14 @@ public sealed class PrivateMessageTests
         await expire.ExecuteNonQueryAsync();
         Assert.Null(await store.HistoryAsync(b, thread.Id, default, default));
         Assert.Equal(0, (await store.InboxAsync(b, default, default)).Unread);
-        await store.PurgeMailAsync(default);
         expire.CommandText = "select count(*)::int from private_messages";
+        for (var left = (int)(await expire.ExecuteScalarAsync())!; left > 0; left--)
+        {
+            Assert.True(await store.PurgeMailAsync(default, messages: 1));
+            Assert.Equal(left - 1, await expire.ExecuteScalarAsync());
+        }
+
+        Assert.False(await store.PurgeMailAsync(default));
         Assert.Equal(0, await expire.ExecuteScalarAsync());
     }
 

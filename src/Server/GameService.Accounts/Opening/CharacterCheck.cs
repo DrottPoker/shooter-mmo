@@ -69,8 +69,8 @@ internal sealed class CharacterCheck(
                     await ForgetSupersededAsync(verdict, cancellationToken);
                 }
 
-                // A package that its group cannot take now waits there, as it does while the game is
-                // open. The character arrives when the group can take it.
+                // A package that its group cannot take now, or fails at, waits there, as it does while
+                // the game is open. The character arrives when the group can take it.
                 if (verdict.IsRight || (verdict.GoOnWith is { } move && run.StuckMoves.Contains(move.MoveId)))
                 {
                     right.Add(ofCharacter);
@@ -145,7 +145,12 @@ internal sealed class CharacterCheck(
         else if (verdict.GoOnWith is { } move)
         {
             await MakeRoomAsync(run, move, cancellationToken);
-            if ((await moves.SettleAsync(move, cancellationToken)).Outcome == MoveOutcome.Stuck)
+            var outcome = (await moves.SettleAsync(move, cancellationToken)).Outcome;
+
+            // A failed move of a character that nobody has must end first, because only then the
+            // check sees that the character is missing.
+            if (outcome == MoveOutcome.Stuck
+                || (outcome == MoveOutcome.Failed && (move.IsFirst || evidence.Any(known => known.HasCharacter))))
             {
                 run.StuckMoves.Add(move.MoveId);
             }

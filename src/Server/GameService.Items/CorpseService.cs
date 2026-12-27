@@ -297,7 +297,7 @@ internal sealed partial class CorpseService(
             new SimulationMobLootAllResponse(
                 SimulationItemOperationResponse.From(
                     result,
-                    await characterStates.ReadAsync(request.CharacterId, cancellationToken)),
+                    await characterStates.ReadAsync(connection, request.CharacterId, cancellationToken)),
                 granted));
     }
 
@@ -410,20 +410,8 @@ internal sealed partial class CorpseService(
             throw new ArgumentOutOfRangeException(nameof(maximumCount));
         }
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var corpseIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
-            """
-            select id
-            from corpses
-            where closed_at is null
-              and expires_at <= now()
-            order by expires_at, id
-            limit @MaximumCount;
-            """,
-            new { MaximumCount = maximumCount },
-            cancellationToken: cancellationToken))).ToArray();
         var expiredCount = 0;
-        foreach (var corpseId in corpseIds)
+        foreach (var corpseId in await ListDueCorpsesAsync(maximumCount, cancellationToken))
         {
             var result = await ExpireCorpseAsync(corpseId, cancellationToken);
             if (result.Succeeded)
@@ -440,6 +428,23 @@ internal sealed partial class CorpseService(
         }
 
         return expiredCount;
+    }
+
+    // Gives its connection back before the first expiry, which opens its own.
+    private async Task<Guid[]> ListDueCorpsesAsync(int maximumCount, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<Guid>(new CommandDefinition(
+            """
+            select id
+            from corpses
+            where closed_at is null
+              and expires_at <= now()
+            order by expires_at, id
+            limit @MaximumCount;
+            """,
+            new { MaximumCount = maximumCount },
+            cancellationToken: cancellationToken))).ToArray();
     }
 
     private async Task<ServiceResult<PlayerDeathPartitionResponse>> ProcessDeathAsync(

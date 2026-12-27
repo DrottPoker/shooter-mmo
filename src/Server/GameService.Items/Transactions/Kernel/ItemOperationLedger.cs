@@ -9,16 +9,17 @@ namespace Mmorpg.GameService.Items.Transactions;
 
 // The only owner of item_operations SQL in the transaction kernel: the idempotent claim,
 // its completion, and the committed-result replay after a live authority rejection.
-internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
+internal sealed class ItemOperationLedger
 {
-    // Opens its own connection because the caller's transaction was already rolled back.
+    // Reads on the caller's connection, whose transaction was rolled back already. A second one
+    // would let a busy pool wait for itself.
     public async Task<ItemTransactionResult?> LoadCommittedReplayAsync(
+        NpgsqlConnection connection,
         Guid operationId,
         string operationKind,
         string requestHash,
         CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var committed = await connection.QuerySingleOrDefaultAsync<OperationRow>(new CommandDefinition(
             """
             select

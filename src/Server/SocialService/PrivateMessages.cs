@@ -243,18 +243,26 @@ internal sealed partial class SocialStore
         return (await rows.ReadAsync<Guid>()).ToArray();
     }
 
-    public async Task PurgeMailAsync(CancellationToken ct)
+    // Deletes one batch and says whether it was full, so more may be due.
+    public async Task<bool> PurgeMailAsync(CancellationToken ct, int messages = 10_000, int conversations = 1_000)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition($"""
-            delete from private_messages where id in (
-                select id from private_messages where sent <= now() - {Kept} order by sent limit 10000 for update skip locked
-            );
-            delete from conversations where id in (
-                select id from conversations c where updated <= now() - {Kept}
-                    and not exists (select from private_messages m where m.conversation = c.id)
-                    order by updated limit 1000 for update skip locked
-            ) and updated <= now() - {Kept};
-            """, cancellationToken: ct));
+        using var rows = await connection.QueryMultipleAsync(new CommandDefinition($"""
+            with gone as (
+                delete from private_messages where id in (
+                    select id from private_messages where sent <= now() - {Kept} order by sent limit @messages for update skip locked
+                ) returning 1
+            ) select count(*)::int from gone;
+            with gone as (
+                delete from conversations where id in (
+                    select id from conversations c where updated <= now() - {Kept}
+                        and not exists (select from private_messages m where m.conversation = c.id)
+                        order by updated limit @conversations for update skip locked
+                ) and updated <= now() - {Kept} returning 1
+            ) select count(*)::int from gone;
+            """, new { messages, conversations }, cancellationToken: ct));
+        var deletedMessages = await rows.ReadSingleAsync<int>();
+        var deletedConversations = await rows.ReadSingleAsync<int>();
+        return deletedMessages == messages || deletedConversations == conversations;
     }
 }

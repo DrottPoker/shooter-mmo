@@ -96,6 +96,8 @@ services:
       - max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}
       - -c
       - shared_buffers=${POSTGRES_SHARED_BUFFERS:-2GB}
+    # Parallel queries share memory in /dev/shm and fail when Docker's 64 MB are full.
+    shm_size: 256mb
     environment:
       POSTGRES_DB: shooter_mmo
       POSTGRES_USER: shooter_mmo

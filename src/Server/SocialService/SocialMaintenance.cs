@@ -15,6 +15,9 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
     private const int AliveInterval = 2_000;
     private const int FailedInterval = 1_000;
 
+    // How long one pass of the message clean-up, which runs every minute, may go on.
+    private const int MailBudget = 40_000;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -208,7 +211,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
         {
             try
             {
-                await store.PurgeMailAsync(ct);
+                await PurgeMailAsync(ct);
                 await store.PurgeOffersAsync(ct);
                 foreach (var id in await store.ExpireAsync(ct))
                 {
@@ -221,5 +224,20 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, Direct
             }
         }
         while (await timer.WaitForNextTickAsync(ct));
+    }
+
+    // Goes on while the batches are full, so the messages of a busy hour are gone 30 days later however
+    // many they were.
+    private async Task PurgeMailAsync(CancellationToken ct)
+    {
+        var started = Environment.TickCount64;
+        while (await store.PurgeMailAsync(ct))
+        {
+            if (Environment.TickCount64 - started >= MailBudget)
+            {
+                log.LogWarning("Old private messages are left after a full clean-up pass");
+                return;
+            }
+        }
     }
 }

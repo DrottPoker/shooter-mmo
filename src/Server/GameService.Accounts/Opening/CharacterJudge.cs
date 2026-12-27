@@ -16,7 +16,12 @@ internal sealed record DirectoryEntry(
     OpenMove? Open);
 
 // What one group knows about it.
-internal sealed record GroupEvidence(string GroupId, CharacterEvidence Character);
+internal sealed record GroupEvidence(string GroupId, CharacterEvidence Character)
+{
+    // The character lives there, or left in a package that the group keeps.
+    public bool HasCharacter =>
+        Character.LivingNumber is not null || Character.Packages.Any(package => package.Role == PackageRole.Sealed);
+}
 
 // A home that the opening check found: the rows of the character, or the package that left it.
 internal sealed record FoundHome(string GroupId, long Number, PackageEvidence? Package = null);

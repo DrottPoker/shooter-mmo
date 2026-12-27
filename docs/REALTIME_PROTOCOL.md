@@ -138,7 +138,8 @@ There is no downgrade:
   control: the connect, its accept, acknowledgements, pings, the disconnect and
   its confirmation, and from the client also the reliable ordered session
   channel that carries `JoinRequest`. `RealtimeClearDatagramRules` checks this,
-  inside merged packets too. A forged clear packet on another channel would
+  inside merged packets too, and refuses fragments, because the first one makes
+  LiteNetLib reserve room for as many as it names. A forged clear packet on another channel would
   otherwise wait in LiteNetLib for the packets before it and arrive after the
   switch as if sealed. The worker therefore says why it refuses a peer without
   keys only in the data of the disconnect, as
@@ -185,6 +186,14 @@ with, or burning, a ticket whose id it saw. It does not stop:
 
 - Denial of service on the path: dropping, delaying, or flooding datagrams, or
   forging the clear connection control before the keys, such as a disconnect.
+- A flood of connects with forged source addresses. The worker keeps nothing for one that it
+  refuses, and a new connect takes the place of the oldest one that sent no join for a second, so
+  [its admission](SERVICE_FEATURES.md#realtime-udp-transport) holds up to about 256 silent connects a
+  second. More of them crowd out the joins of real players, while those in the World play on. So
+  do fewer that each forge a join as well: it holds its place until GameService refused the ticket,
+  and LiteNetLib sends the refusal to the forged address every 300 ms for ten seconds.
+  To stop that, a client would have to prove its address before the worker keeps anything for it,
+  which is a change of the protocol. A host with protection against floods is the answer until then.
 - A compromised GameService or SimulationWorker, or a compromised client:
   each of them holds the keys of the sessions it serves.
 - A reader of the consume call between worker and GameService, which therefore

@@ -211,11 +211,8 @@ last two 8,000. Other programs used 1.6 and 0.3 processors:
   so messages cost less now than in these tables.
 - The connections of one process vary between runs, from 519 to 1,261 per second,
   because the clients use the same processors.
-- By this measure 100,000 players need about 1.3 processors and 4 GB in
-  SocialService. That is one instance without a margin, so plan for **three
-  instances of 50,000**, of which one can stop. 1,000,000 players need about 20,
-  and by then the database is the limit. These are calculations from one process and not
-  measurements of that many players.
+- What a number of players needs in SocialService is in [The Answer](CAPACITY.md#the-answer),
+  which counts from later runs with up to 100,000 connections.
 
 ## DirectoryService Under Load
 

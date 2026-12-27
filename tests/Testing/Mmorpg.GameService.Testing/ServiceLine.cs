@@ -15,6 +15,9 @@ internal enum LineFault
     // The other side did what it was asked and the caller never hears that it did.
     LosesTheAnswer,
 
+    // The other side fails at the call and says so.
+    Fails,
+
     // The other side takes the call and never answers, so it ends when the caller gives up.
     Hangs
 }
@@ -63,6 +66,11 @@ internal sealed class ServiceLine(Func<CallFailure, Exception> unavailable)
         if (fault == LineFault.LosesTheRequest)
         {
             throw unavailable(new CallFailure("The test lost the request."));
+        }
+
+        if (fault == LineFault.Fails)
+        {
+            throw unavailable(new CallFailure("The test let the call fail.", HasFailed: true));
         }
 
         if (fault == LineFault.Hangs)

@@ -40,6 +40,9 @@ internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
 
     public int Id => Peer.Id;
 
+    // The place that this connection holds until it joins. A loopback peer has none.
+    public PeerReservation? Reservation { get; set; }
+
     public bool IsSealed => security.IsSealed(Peer);
 
     public static LiteNetLibPeerConnection For(NetPeer peer, RealtimeWorkerTransportSecurity security)

@@ -154,12 +154,21 @@ internal sealed class DevelopmentItemToolService(
     {
         var target = await LoadTargetAsync(command.CharacterId, cancellationToken);
         EnsureOffline(target);
+        var balance = await CreditAsync(target.CharacterId, command.Amount, cancellationToken);
+        return new DevelopmentItemToolResponse(
+            true,
+            $"Granted {command.Amount} currency to {target.CharacterName}, who now has {balance}.",
+            await LoadDataAsync(packages, cancellationToken));
+    }
+
+    private async Task<long> CreditAsync(Guid characterId, long amount, CancellationToken cancellationToken)
+    {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var credit = await characterWallet.CreditAsync(
             new PostgresTransactionScope(connection, transaction),
-            target.CharacterId,
-            command.Amount,
+            characterId,
+            amount,
             new CurrencyChangeSource(CurrencySourceKinds.Development, ToolName.Replace(' ', '_'), null),
             cancellationToken);
         if (!credit.Succeeded)
@@ -170,10 +179,7 @@ internal sealed class DevelopmentItemToolService(
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new DevelopmentItemToolResponse(
-            true,
-            $"Granted {command.Amount} currency to {target.CharacterName}, who now has {credit.After}.",
-            await LoadDataAsync(packages, cancellationToken));
+        return credit.After;
     }
 
     private async Task<DevelopmentItemToolResponse> GrantAsync(

@@ -35,6 +35,10 @@ internal sealed class ShardGroupEmptying(
     // After so many moves in a row without an answer the others would wait for nothing.
     private const int MaximumUnanswered = MovesAtOnce;
 
+    // A few characters whose move always fails keep nobody else there, but a group that fails at
+    // everything would only leave open moves behind.
+    private const int MaximumFailed = 100;
+
     // A group that spoke to a DirectoryService this recently still runs.
     private static readonly TimeSpan QuietTime = TimeSpan.FromMinutes(1);
 
@@ -101,6 +105,7 @@ internal sealed class ShardGroupEmptying(
         var moved = 0;
         var turn = 0;
         var unanswered = 0;
+        var failed = 0;
         var problems = new List<string>();
         var last = Guid.Empty;
         IReadOnlyList<Guid> characters;
@@ -124,7 +129,7 @@ internal sealed class ShardGroupEmptying(
                 new ParallelOptions { MaxDegreeOfParallelism = MovesAtOnce, CancellationToken = cancellationToken },
                 async (characterId, token) =>
                 {
-                    if (Volatile.Read(ref unanswered) >= MaximumUnanswered)
+                    if (HasToStop())
                     {
                         return;
                     }
@@ -138,7 +143,15 @@ internal sealed class ShardGroupEmptying(
                         {
                             Interlocked.Increment(ref moved);
                             Interlocked.Exchange(ref unanswered, 0);
+                            Interlocked.Exchange(ref failed, 0);
                             refusals.TryRemove(characterId, out _);
+                            return;
+                        }
+
+                        if (result.Outcome == MoveOutcome.Failed)
+                        {
+                            Interlocked.Increment(ref failed);
+                            refusals[characterId] = "have a move that a Shard Group fails at, as the log of DirectoryService says";
                             return;
                         }
 
@@ -158,16 +171,23 @@ internal sealed class ShardGroupEmptying(
                     }
                 });
         }
-        while (Volatile.Read(ref unanswered) < MaximumUnanswered && characters.Count == BatchSize);
+        while (!HasToStop() && characters.Count == BatchSize);
 
         if (unanswered >= MaximumUnanswered)
         {
             problems.Add("A Shard Group did not answer, so the moves stopped.");
         }
+        else if (failed >= MaximumFailed)
+        {
+            problems.Add($"{MaximumFailed} moves in a row failed, so the moves stopped.");
+        }
 
         await moves.ConfirmAsync(cancellationToken);
         var left = await ReadLeftAsync(groupId, cancellationToken);
         return new EmptyingReport(moved, [.. problems, .. Describe(left, refusals)]);
+
+        bool HasToStop() =>
+            Volatile.Read(ref unanswered) >= MaximumUnanswered || Volatile.Read(ref failed) >= MaximumFailed;
     }
 
     // Forgets a group that is empty, stopped and no longer in the settings. Returns what still needs

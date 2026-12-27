@@ -37,6 +37,8 @@ internal sealed class RealtimeServerHarnessOptions
 
     public UdpQuotaConfig? UdpQuotas { get; init; }
 
+    public PeerAdmissionGuard? AdmissionGuard { get; init; }
+
     public InterestManagementConfig? InterestManagement { get; init; }
 
     public IReadOnlyList<IWorldActorCapabilityHandler> CapabilityHandlers { get; init; } = [];
@@ -304,7 +306,8 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                 ShardRules: ShardRules,
                 DevelopmentAdmin: options.EnableAdminTools ? new DevelopmentAdminOptions(true) : null,
                 GameServiceAvailability: Availability,
-                StopReason: StopReason),
+                StopReason: StopReason,
+                AdmissionGuard: options.AdmissionGuard),
             new ItemDependencies(new SimulationItemInteractionService(GameServiceClient)),
             new CorpseDependencies(
                 new SimulationCorpseInteractionService(GameServiceClient),

@@ -21,7 +21,10 @@ internal sealed record CapacityAssumptions(
     double ComputerGigabits,
     double DatabaseMemoryGigabytes,
     int ProcessorsPerServiceProcess,
-    int FriendsPerPlayer)
+    int FriendsPerPlayer,
+    // How much too low the worst prediction ever was. The comparisons only know the predictions for the
+    // code of the saved runs, so a new measurement would otherwise forget it.
+    double WorstKnownMiss)
 {
     internal double LoginsPerSecond(double players) => players / (VisitMinutes * 60);
 
@@ -94,7 +97,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         missing.Clear();
         if (widening is null)
         {
-            missing.Add("No prediction was compared with a run, so nothing says how good the calculated numbers are.");
+            missing.Add("No prediction was compared with these runs, so the calculated numbers are raised by the worst miss of earlier ones.");
         }
 
         var corrections = Corrections(size.PlayersPerShard);
@@ -187,8 +190,8 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         var joiningDatabase = Joins(CapacityMetric.JoinDatabaseSeconds, players).Scale(joins);
         service = correct(CapacityMetric.ServiceProcessors, service) + joining;
         database = correct(CapacityMetric.DatabaseProcessors, database) + joiningDatabase;
-        needs.Add(CreateNeed("GameService, two processes per Shard Group", size.Groups, service,
-            At(CapacityPart.Group, CapacityMetric.ServiceMegabytes, players)!.High * 2, "Both processes of a group together"));
+        needs.Add(CreatePairs("GameService, two processes per Shard Group", size.Groups, service,
+            At(CapacityPart.Group, CapacityMetric.ServiceMegabytes, players)!.High, "Each process has room for the whole group, so that one can stop"));
         needs.Add(CreateDatabase("Game database, one per Shard Group", size.Groups, database));
         rooms.Add(DatabaseRoom("Game database of a group", database));
         if (Limit([CapacityPart.Group, CapacityPart.GroupWithDeletes]) is { } limit)
@@ -268,7 +271,7 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
             string.Create(CultureInfo.InvariantCulture, $"{hashing.High:0.0} of its processors check passwords, {rush:0} a second")));
         needs.Add(CreateDatabase("Directory database", 1, database));
         var oneRedis = redis.High * Widened(redis) * assumptions.SlowerServerFactor <= 1;
-        needs.Add((oneRedis ? CreateNeed : (Func<string, int, CapacityEstimate, double, string, CapacityNeed>)DoesNotFit)("Redis", 1, redis, runs.Max(run => run.Values[CapacityMetric.RedisMegabytes]) * more, "Works on one processor"));
+        needs.Add((oneRedis ? CreateNeed : (Func<string, int, CapacityEstimate, double, string, CapacityNeed>)DoesNotFit)("Redis", 1, redis, runs.Max(run => run.Values[CapacityMetric.RedisMegabytes]) * more, "Works on one processor and has no copy"));
         rooms.Add(DatabaseRoom("Directory database", database));
         rooms.Add(new("Redis", Slower(redis), 1, "processors", "Calculated from its processor time: Redis works on one processor"));
         if (Limit([CapacityPart.DirectoryVisits], size.Groups) is { } limit)
@@ -380,12 +383,12 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         amounts.Add(new("Shard and character lists through the proxy", web, "Mbit/s, both sides"));
     }
 
-    // Widened by the worst miss of a prediction, unless a run had just this size.
+    // Widened by the worst miss of a prediction, earlier ones included, unless a run had just this size.
     private double Plan(CapacityEstimate processors) => Slower(processors) / assumptions.HighestUtilization;
 
     private double Slower(CapacityEstimate processors) => processors.High * Widened(processors) * assumptions.SlowerServerFactor;
 
-    private double Widened(CapacityEstimate processors) => processors.Basis >= CapacityBasis.Between ? widening ?? 1 : 1;
+    private double Widened(CapacityEstimate processors) => processors.Basis >= CapacityBasis.Between ? Math.Max(widening ?? 1, 1 + assumptions.WorstKnownMiss) : 1;
 
     private int Processes(CapacityEstimate processors) =>
         CapacitySize.Divide(Plan(processors), assumptions.ProcessorsPerServiceProcess) + 1;
@@ -410,6 +413,13 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         // One computer more than memory and network need, so that one can stop.
         return new(name, processes, processors, Plan(processors), megabytesEach * processes,
             Math.Max(CapacitySize.Divide(processes, perComputer), Math.Max(memory, network) + 1), note);
+    }
+
+    // Two of each on different computers, and each of them has room for all the work.
+    private CapacityNeed CreatePairs(string name, int units, CapacityEstimate each, double megabytesEach, string note)
+    {
+        var all = CreateNeed(name, units * 2, each, megabytesEach, note);
+        return all with { Processors = each.Times(units), Computers = all.Computers is { } computers ? Math.Max(2, computers) : null };
     }
 
     // A database lives on one computer and has a copy on another, which does the same writes.

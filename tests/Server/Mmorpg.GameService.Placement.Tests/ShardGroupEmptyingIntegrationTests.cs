@@ -105,6 +105,37 @@ public sealed class ShardGroupEmptyingIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // More characters than may stay unanswered have a move that always fails, before the last one.
+    [PostgresIntegrationFact]
+    public async Task MovesThatAlwaysFailKeepNobodyElseThere()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        List<Guid> heroes = [];
+        for (var index = 0; index < 10; index++)
+        {
+            heroes.Add((await MovingHeroes.CreateHeroAsync(game, $"many{(char)('a' + index)}")).Item2);
+        }
+
+        var last = heroes.MaxBy(hero => hero.ToString(), StringComparer.Ordinal);
+        game.First.FromDirectory.Choose = call => call.Method == nameof(IGroupMoves.SealAsync)
+            && ((SealOrder)call.Arguments[0]!).CharacterId != last ? LineFault.Fails : null;
+        var emptying = EmptyingOf(game);
+        Assert.Null(await emptying.RetireAsync(game.First.Id, [game.Second.Id], CancellationToken.None));
+
+        var report = await emptying.MoveAsync(game.First.Id, [game.Second.Id], CancellationToken.None);
+
+        Assert.Equal(1, report.Moved);
+        Assert.Equal("group-2 2", await MovingHeroes.HomeAsync(game, last));
+        Assert.Contains(report.Left, line => line.StartsWith("9 characters have a move that a Shard Group fails at", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Left, line => line.Contains("did not answer", StringComparison.Ordinal));
+
+        game.First.FromDirectory.Choose = null;
+        await MovingHeroes.AgeMovesAsync(game);
+        report = await emptying.MoveAsync(game.First.Id, [game.Second.Id], CancellationToken.None);
+        Assert.True(report.IsEmpty, string.Join(" ", report.Left));
+        await MovingHeroes.AssertAtHomeAsync(game);
+    }
+
     // Each call of a move is lost once, and the next run goes on where the first stopped.
     [PostgresIntegrationFact]
     public async Task ARunThatIsCutOffGoesOnInTheNext()

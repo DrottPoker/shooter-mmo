@@ -48,6 +48,9 @@ public sealed class ShardGroups
 // The other service did not answer, so nobody knows whether it did what it was asked.
 public sealed class ShardGroupUnavailableException : Exception
 {
+    // The group is there and failed at this one call, so its other calls may well succeed.
+    public bool HasFailed { get; init; }
+
     public ShardGroupUnavailableException()
         : base("The Shard Group did not answer.")
     {

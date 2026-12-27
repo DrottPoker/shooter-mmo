@@ -310,6 +310,7 @@ namespace Mmorpg.SharedTests
                 ExpectDelivered(failures, "a clear join on the session channel", ClientToWorker(client, worker, endPoint, Channeled(2, 50)), Channeled(2, 50));
                 ExpectDelivered(failures, "a clear acknowledgement", WorkerToClient(worker, client, endPoint, Ack()), Ack());
                 ExpectDropped(failures, "a clear owner channel packet before the keys", ClientToWorker(client, worker, endPoint, Channeled(14, 20)));
+                ExpectDropped(failures, "a clear fragment before the keys", ClientToWorker(client, worker, endPoint, Fragment(2, 65_535)));
                 ExpectDropped(failures, "a clear unreliable packet before the keys", ClientToWorker(client, worker, endPoint, Unreliable(30)));
                 ExpectDropped(failures, "a clear session channel packet to the client", WorkerToClient(worker, client, endPoint, Channeled(2, 30)));
                 ExpectDropped(failures, "a clear merged packet that hides a channel", WorkerToClient(worker, client, endPoint, Merged(Ack(), Channeled(10, 8))));
@@ -381,7 +382,7 @@ namespace Mmorpg.SharedTests
             Expect(failures, "worker datagrams dropped as unauthenticated", worker.Counters.DroppedUnauthenticated.ToString(CultureInfo.InvariantCulture), "6");
             Expect(failures, "worker datagrams dropped as replayed", worker.Counters.DroppedReplayed.ToString(CultureInfo.InvariantCulture), "1");
             Expect(failures, "worker datagrams dropped as clear after sealing", worker.Counters.DroppedClearAfterSealing.ToString(CultureInfo.InvariantCulture), "1");
-            Expect(failures, "worker datagrams dropped as clear and not allowed", worker.Counters.DroppedClearNotAllowed.ToString(CultureInfo.InvariantCulture), "2");
+            Expect(failures, "worker datagrams dropped as clear and not allowed", worker.Counters.DroppedClearNotAllowed.ToString(CultureInfo.InvariantCulture), "3");
             Expect(failures, "worker datagrams dropped as malformed", worker.Counters.DroppedMalformed.ToString(CultureInfo.InvariantCulture), "3");
             Expect(failures, "client datagrams dropped as replayed", client.Counters.DroppedReplayed.ToString(CultureInfo.InvariantCulture), "1");
             Expect(failures, "client datagrams dropped as clear after sealing", client.Counters.DroppedClearAfterSealing.ToString(CultureInfo.InvariantCulture), "1");
@@ -545,6 +546,12 @@ namespace Mmorpg.SharedTests
         private static byte[] Channeled(byte channelId, int payloadBytes)
         {
             return new byte[] { 1, 0, 0, channelId }.Concat(Enumerable.Repeat((byte)0x5a, payloadBytes)).ToArray();
+        }
+
+        // The first fragment of a message: the fragmented bit, and its id, part, and total.
+        private static byte[] Fragment(byte channelId, ushort total)
+        {
+            return new byte[] { 0x81, 0, 0, channelId, 0, 0, 0, 0, (byte)total, (byte)(total >> 8), 0x5a };
         }
 
         private static byte[] Merged(params byte[][] packets)

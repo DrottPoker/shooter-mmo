@@ -694,6 +694,60 @@ public sealed class CharacterMoveIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // The group fails at the first of its moves every time, as at a damaged package.
+    [PostgresIntegrationFact]
+    public async Task AMoveThatAlwaysFailsKeepsNobodyElseWaiting()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var line = MoveFaults.Lose(game, MoveFaults.Steps[4], LineFault.LosesTheRequest);
+        foreach (var name in (string[])["fails", "later"])
+        {
+            var (account, hero) = await MovingHeroes.CreateHeroAsync(game, name);
+            await game.JoinAsync(account, game.Second, hero);
+        }
+
+        await MovingHeroes.AgeMovesAsync(game);
+        var failing = await game.Directory.ExecuteScalarStringAsync(
+            "select id::text from character_moves where ended_at is null order by id limit 1;");
+        line.Choose = call => call.Method == nameof(IGroupMoves.UnpackAsync)
+            && ((CharacterArrival)call.Arguments[0]!).MoveId.ToString() == failing ? LineFault.Fails : null;
+
+        Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
+        Assert.Equal(failing, await game.Directory.ExecuteScalarStringAsync(
+            "select string_agg(id::text, ' ') from character_moves where ended_at is null;"));
+
+        line.Choose = null;
+        Assert.Equal(1, await game.Moves.ResumeAsync(CancellationToken.None));
+        await MovingHeroes.AssertAtHomeAsync(game);
+    }
+
+    // A later join ends the play while the move of the earlier one is about to start. That move
+    // would take the character to a Shard that nobody waits for.
+    [PostgresIntegrationFact]
+    public async Task APlayThatEndsInTheLastMomentStartsNoMove()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "ended");
+        game.First.FromDirectory.Choose = call =>
+            call.Method == nameof(IGroupMoves.DescribeAsync) ? LineFault.LosesTheRequest : null;
+        await game.JoinAsync(account, game.Second, hero);
+        game.First.FromDirectory.Choose = null;
+        var play = Guid.Parse((await game.Directory.ExecuteScalarStringAsync(
+            "select id::text from account_plays where ended_at is null;"))!);
+        var target = game.Directory.Services.GetRequiredService<ShardGroups>().Find(game.Second.Id)!;
+
+        await using var ending = await HeldRowLock.BeginAsync(game.Directory);
+        await ending.ExecuteAsync($"select 1 from account_characters where id = '{hero}' for no key update;");
+        await ending.ExecuteAsync($"update account_plays set ended_at = clock_timestamp() where id = '{play}';");
+        var move = game.Moves.BringAsync(hero, target, play, CancellationToken.None);
+        await HeldRowLock.ReachedAsync(() => HeldRowLock.IsWaitedForAsync(game.Directory));
+        await ending.CommitAsync();
+
+        Assert.Equal(MoveOutcome.Settled, (await move.WaitAsync(TimeSpan.FromSeconds(30))).Outcome);
+        Assert.Equal(0, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves where from_group is not null;"));
+        Assert.Equal("group-1 1", await MovingHeroes.HomeAsync(game, hero));
+    }
+
     // A group that takes calls and never answers has a move, a package and a play that wait for it.
     // Those of the other group are finished meanwhile, in this round and in the next one.
     [PostgresIntegrationFact]
