@@ -6278,6 +6278,21 @@ out. Every rule of the table reads `pass`, the script prints
 and no `shooter-mmo-stack-stress` container is left. A run takes about one and
 a half minutes.
 
+### The Smoke Scenario On Linux
+
+Needs the image `shooter-mmo/game-service:local`; the script says how to build it.
+No manual Unity Editor steps are required.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Load.ps1 -Scenario smoke -Linux
+```
+
+Expected result: the same as above, and while it runs, `docker ps` shows four
+containers whose names start with `shooter-mmo-stack-stress-linux-` and no `Mmorpg.*`
+service runs on Windows. The log lines `SimulationWorker stopped`, `GameService stopped`
+and `DirectoryService stopped` show that each service stopped in order. None of the
+containers is left.
+
 ### Moves Between Two Shard Groups Under Load
 
 Needs TCP 5521 and 56433 free as well. No manual Unity Editor steps are required.
