@@ -344,11 +344,12 @@ public sealed class StressSoakTests
     [Fact]
     public void TheTablesGrowPerHourAndPerPlayerHourSortedByBytes()
     {
-        var start = new StressTableSnapshot(LeftAt, 12, [new("accounts", 100, 64_000), new("item_operations", 1_000, 1_000_000), new("corpses", 10, 8_000)]);
+        var start = new StressTableSnapshot(LeftAt, 12, [new("accounts", 100, 64_000), new("item_operations", 1_000, 1_000_000), new("corpses", 10, 8_000)], 200_000);
         var end = new StressTableSnapshot(
             LeftAt.AddMinutes(30),
             15,
-            [new("accounts", 100, 64_000), new("item_operations", 4_000, 4_000_000), new("corpses", 60, 48_000), new("death_events", 50, 16_000)]);
+            [new("accounts", 100, 64_000), new("item_operations", 4_000, 4_000_000), new("corpses", 60, 48_000), new("death_events", 50, 16_000)],
+            1_200_000);
 
         var growth = StressStorageGrowthSummary.Create(
             start,
@@ -364,6 +365,7 @@ public sealed class StressSoakTests
         Assert.Equal(6_000_000, operations.BytesPerHour, 6);
         Assert.Equal(60, operations.RowsPerPlayerHour, 6);
         Assert.Equal(60_000, operations.BytesPerPlayerHour, 6);
+        Assert.Equal(20_000, growth.ItemResultBytesPerPlayerHour, 6);
         Assert.Equal((0, 50), (growth.Tables[2].StartRows, growth.Tables[2].EndRows));
         Assert.Equal(100, growth.Redis!.KeysPerHour, 6);
         Assert.Equal(1_000_000, growth.Redis.UsedMemoryBytesPerHour, 6);

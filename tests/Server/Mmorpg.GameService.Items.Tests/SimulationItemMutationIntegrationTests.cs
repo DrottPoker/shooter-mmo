@@ -246,6 +246,16 @@ public sealed class SimulationItemMutationIntegrationTests
         Assert.True(retry.Succeeded, retry.Error?.Message);
         Assert.Equal(committed.Value!.OperationId, retry.Value!.OperationId);
 
+        // Once retention cleared the result, the answer says that the operation is used up, not that
+        // the session ended, which would read as if nothing had happened.
+        await RetentionPasses.RunAsync(context, TimeSpan.FromDays(1), TimeSpan.FromDays(1), itemResult: TimeSpan.Zero);
+        var late = await context.SimulationItemMutationService.ExecuteAsync(
+            WorkerId,
+            session.SimulationSessionId,
+            request,
+            CancellationToken.None);
+        Assert.Equal(ItemTransactionErrorCodes.ItemOperationConflict, late.Error!.Code);
+
         await EconomyAudit.AssertCleanAsync(context);
     }
 

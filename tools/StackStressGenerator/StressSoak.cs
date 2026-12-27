@@ -122,8 +122,13 @@ public sealed class StressDriftAccumulator(double leaseExpiryThresholdSeconds, d
 public sealed record StressTableSize(string Table, long Rows, long Bytes);
 
 // Every user table with its exact row count and its total size, tables, indexes, and TOAST, at one
-// moment, and how long the counting took.
-public sealed record StressTableSnapshot(DateTime TakenAt, double Milliseconds, IReadOnlyList<StressTableSize> Tables);
+// moment, and how long the counting took. ItemResultBytes is the part of item_operations that holds
+// stored results, which GameService clears long before it deletes the rows.
+public sealed record StressTableSnapshot(
+    DateTime TakenAt,
+    double Milliseconds,
+    IReadOnlyList<StressTableSize> Tables,
+    long ItemResultBytes = 0);
 
 public sealed record StressRedisSnapshot(DateTime TakenAt, long Keys, long UsedMemoryBytes);
 
@@ -153,7 +158,8 @@ public sealed record StressStorageGrowthSummary(
     double StartCountMilliseconds,
     double EndCountMilliseconds,
     IReadOnlyList<StressTableGrowth> Tables,
-    StressRedisGrowth? Redis)
+    StressRedisGrowth? Redis,
+    double ItemResultBytesPerPlayerHour = 0d)
 {
     public const string ExactCount = "count(*) of every table";
 
@@ -197,7 +203,15 @@ public sealed record StressStorageGrowthSummary(
                 PerUnit(redisEnd.Keys - redisStart.Keys, hours),
                 PerUnit(redisEnd.UsedMemoryBytes - redisStart.UsedMemoryBytes, hours))
             : null;
-        return new StressStorageGrowthSummary(hours, players, ExactCount, start.Milliseconds, end.Milliseconds, tables, redis);
+        return new StressStorageGrowthSummary(
+            hours,
+            players,
+            ExactCount,
+            start.Milliseconds,
+            end.Milliseconds,
+            tables,
+            redis,
+            PerUnit(end.ItemResultBytes - start.ItemResultBytes, playerHours));
     }
 
     private static double PerUnit(long amount, double units)

@@ -101,11 +101,16 @@ function Assert-Results([bool]$Pass) {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $null = & $shell -NoProfile -ExecutionPolicy Bypass -File $verify -ResultsDirectory $root -Projects 'A,B' 2>&1
-        $exitCode = $LASTEXITCODE
+        # The script answers 0 or 1. Any other code is a crash of the shell, not an answer, and runs once more.
+        foreach ($attempt in 1, 2) {
+            $output = & $shell -NoProfile -ExecutionPolicy Bypass -File $verify -ResultsDirectory $root -Projects 'A,B' 2>&1 | Out-String
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -in 0, 1) { break }
+            Write-Warning "The shell crashed with exit $exitCode in attempt ${attempt}:`n$output"
+        }
     }
     finally { $ErrorActionPreference = $previous }
-    Assert-Condition (($exitCode -eq 0) -eq $Pass) "Unexpected result verification exit $exitCode."
+    Assert-Condition ($exitCode -eq $(if ($Pass) { 0 } else { 1 })) "Unexpected result verification exit ${exitCode}:`n$output"
 }
 try {
     # A new or ignored MSBuild input must still fail the policy, even outside a project directory.

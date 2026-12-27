@@ -459,15 +459,13 @@ public sealed class ItemPersistenceIntegrationTests
                 actor_account_id,
                 actor_character_id,
                 operation_kind,
-                request_hash,
-                request_payload)
+                request_hash)
             values (
                 @OperationId,
                 @AccountId,
                 @CharacterId,
                 'test',
-                @RequestHash,
-                '{}'::jsonb);
+                @RequestHash);
             """,
             new
             {
@@ -482,9 +480,8 @@ public sealed class ItemPersistenceIntegrationTests
                 insert into item_operations (
                     operation_id,
                     operation_kind,
-                    request_hash,
-                    request_payload)
-                values (@OperationId, 'test', @RequestHash, '{}'::jsonb);
+                    request_hash)
+                values (@OperationId, 'test', @RequestHash);
                 """,
                 new
                 {
@@ -934,15 +931,13 @@ public sealed class ItemPersistenceIntegrationTests
                 actor_account_id,
                 actor_character_id,
                 operation_kind,
-                request_hash,
-                request_payload)
+                request_hash)
             values (
                 @OperationId,
                 @AccountId,
                 @CharacterId,
                 'delete_test',
-                @RequestHash,
-                '{}'::jsonb);
+                @RequestHash);
 
             insert into item_operation_changes (
                 operation_id,

@@ -6,7 +6,8 @@ namespace Mmorpg.GameService.Testing;
 
 // Runs one retention pass over every module's retention tasks, as the retention host does, with
 // windows of the test's choosing. The options are built directly, so a test may use windows
-// shorter than the settings allow, also zero, which makes every ended row due.
+// shorter than the settings allow, also zero, which makes every ended row due. The results of item
+// operations stay as long as the operations unless the test says otherwise.
 internal static class RetentionPasses
 {
     public static async Task<RetentionPass> RunAsync(
@@ -14,14 +15,21 @@ internal static class RetentionPasses
         TimeSpan itemHistory,
         TimeSpan sessionHistory,
         int batchSize = 1_000,
-        RetentionMetrics? metrics = null)
+        RetentionMetrics? metrics = null,
+        TimeSpan? itemResult = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         using var ownMetrics = metrics is null ? new RetentionMetrics() : null;
         var runner = new RetentionRunner(
             context.DataSource,
             context.Services.GetServices<IRetentionTask>(),
-            new RetentionOptions(TimeSpan.FromMinutes(1), batchSize, 100, itemHistory, sessionHistory),
+            new RetentionOptions(
+                TimeSpan.FromMinutes(1),
+                batchSize,
+                100,
+                itemHistory,
+                itemResult ?? itemHistory,
+                sessionHistory),
             metrics ?? ownMetrics!,
             TimeProvider.System,
             NullLogger<RetentionRunner>.Instance);

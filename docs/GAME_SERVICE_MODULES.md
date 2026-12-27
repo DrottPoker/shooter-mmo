@@ -2459,6 +2459,8 @@ topology names.
 | 88 | `202612260800_directory_moved_out` | host directory |
 | 89 | `202612261000_shard_group_identity` | Placement |
 | 90 | `202612261020_unused_first_shard` | Placement |
+| 91 | `202612271000_item_operation_results` | Items |
+| 92 | `202612271001_item_operation_result_index` | Items |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2713,6 +2715,21 @@ build. It reports ready, and every request about an account fails.
 `202612261000_shard_group_identity` adds the table that says [which group a database
 belongs to](#the-group-of-a-database). A release from before it runs on the schema.
 
+`202612271000_item_operation_results` lets a completed item operation lack its
+`result_payload` and lets every operation lack its `request_payload`, which the new
+version no longer writes and no version ever read. The version before runs on the
+schema: it writes both columns, and it answers a repeated call with the results that
+both versions store. Only a call that comes back after its result was cleared, more than a
+day late, gets a wrong reason from it: that the operation is pending, or, when its session
+has ended, that the session is not valid. It runs nothing twice. The contract that drops
+`request_payload` is still open. The wider check of the table stays `not valid`, because the
+narrower one before it held for every old row and PostgreSQL checks every new one.
+`202612271001_item_operation_result_index` builds the index that the clearing of results reads.
+After the update every result older than a day is due at once, so a database with days of
+history clears them, together with the requests in the same rows, over many passes.
+Until then each pass uses its whole budget, the lag of `item_operation_results` starts at the age of the
+history, and `RetentionLagHigh` fires. The other tasks keep their turns.
+
 `202612261020_unused_first_shard` removes the Shard `local-shard-1` that the legacy baseline
 gives every new database, unless a worker has ever run it. The seeder adds it again where the
 settings name it. Without this a second Shard Group would report a Shard of the first one.
@@ -2727,8 +2744,9 @@ Dropping or renaming a constraint, an index, or a trigger, and relaxing a column
 are the expand side and pass. Four migrations from before the rule, which
 renamed or dropped in the release that stopped using the old name, stay in a
 list of their own that no new migration joins. A second list holds the
-contracts that are still owed, each with the table and column that it drops: the
-one entry today is `202611171400_join_ticket_transport_key`, and the test checks
+contracts that are still owed, each with the table and column that it drops,
+today `202611171400_join_ticket_transport_key` and
+`202612271000_item_operation_results`, and the test checks
 that every entry names a registered expand and a column that still exists, so
 the contract that drops it removes the entry. The check reads the SQL only. A
 new column that is `not null` without a default is found by review, and a
@@ -2779,9 +2797,9 @@ and are then deleted, so the database holds a bounded history at any
 population. One retention host in Platform runs the tasks of every module, and
 each module registers one `IRetentionTask` for each of its own tables, which
 deletes only that module's rows (R1). A task has a name, the `task` label of
-the [retention metrics](MONITORING.md#gameservice), and a class, `ItemHistory`
-or `SessionHistory`, whose window `Retention:ItemHistory` or
-`Retention:SessionHistory` sets, as
+the [retention metrics](MONITORING.md#gameservice), and a class, `ItemHistory`,
+`ItemResult` or `SessionHistory`, whose window the setting of that name under
+`Retention` sets, as
 [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) lists.
 `DeleteDueAsync` deletes up to a batch of the rows that ended longer ago than
 the window, oldest first, in the transaction that the host gives it, and
@@ -2821,8 +2839,8 @@ passes may run at once, and the tasks stay out of each other's way with
 `skip locked` below. The tasks of Accounts run in DirectoryService, and all others in
 GameService.
 
-Every task selects its rows with `for update skip locked` in the order of their
-end, through an index in that order, so it locks only the rows it deletes and
+Every task selects its rows with `skip locked` in the order of their
+end, through an index in that order, so it locks only the rows it deletes or clears and
 never waits for play; retention adds nothing to the [lock order](#lock-order).
 What a task decides on never changes once a row is due, so one statement locks
 and decides, except for closed corpses, which lock their corpses first and read
@@ -2832,6 +2850,7 @@ whether they are empty in the next statement.
 | --- | --- | --- | --- | --- | --- |
 | `closed_corpses` | Items | ItemHistory | Closed corpses with their death events, sections, snapshots, and closed section containers | `closed_at` | a section holds an item |
 | `item_operations` | Items | ItemHistory | Completed item operations with their journal rows, by cascade | `completed_at` | it is pending, or a death event names it |
+| `item_operation_results` | Items | ItemResult | Only the stored result of completed item operations; the row stays for `item_operations` | `completed_at` | |
 | `item_destructions` | Items | ItemHistory | [End records](#item-ends) | `destroyed_at` | |
 | `claimed_recovery_deliveries` | Items | ItemHistory | Claimed Recovery deliveries | `claimed_at` | it is unclaimed; Recovery expiry ends those |
 | `live_mob_loot_grants` | Items | ItemHistory | Live Mob loot grants | `granted_at` | |
@@ -2857,7 +2876,8 @@ set; state of an account; state of a character; history that one of the tasks
 above trims, whose name the class carries; or history kept on purpose, with its
 reason. A table of character state may also
 name the task that trims the part of it that history makes, such as the
-containers of closed corpses. The test fails for a table without a class, for a
+containers of closed corpses, and a table may name a second task that clears a
+large column of its rows before they leave, as `item_operations` does. The test fails for a table without a class, for a
 class that names a task that no module registers, and for a registered task
 that trims no classified table, so a new table cannot grow without a bound
 unnoticed.
@@ -2878,7 +2898,11 @@ simulation session is released, but it stays as long as the play of it, so it is
 kept a window after its real end too.
 
 A retried item operation id is answered from `item_operations` while its row
-exists; once retention deleted it, the same id runs again. Players' ids are
+exists. For `Retention:ItemResult`, one day by default, the answer is the stored
+result. After that the result is cleared, and the id answers
+`item_operation_conflict` without running, because the row still says that the id is
+used. Once retention deleted the row,
+the same id runs again. Players' ids are
 random. The deterministic ids of system operations are safe to run again or are
 refused by durable state:
 
@@ -2899,7 +2923,7 @@ than its retry horizon, `SimulationWorker:UncertainOperationRetryHorizonSeconds`
 GameService answers, as
 [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. The
 item history window, 14 days by default, must stay far above that horizon, so
-outside the Development environment both windows are at least one day;
+outside the Development environment every window, also that of the results, is at least one day;
 either service refuses to start with a shorter one. The Development environment
 accepts windows down to three minutes for a soak or a test, which still
 outlasts a live corpse; with a window shorter than the horizon, a random

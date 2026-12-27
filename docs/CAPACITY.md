@@ -55,7 +55,7 @@ slower processor and a server that is not full, and a copy of every database.
 | Social database, uses / plan | 0.7 / 5, calculated | 4.6 to 5.0 / 36, extrapolated | Out of reach of one database |
 | Proxy, uses / plan | 0.5 / 1.7, extrapolated | 1.9 / 7, extrapolated | 19 / 67, extrapolated |
 | Game traffic to the players | 3.3 Gbit/s | 16 Gbit/s | 164 Gbit/s |
-| History of 14 days | 2.3 TB | 11.7 TB | 117 TB |
+| History of 14 days, [about half since](#what-to-improve-first) | 2.3 TB | 11.7 TB | 117 TB |
 | Computers with 16 processors and 64 GB | 18 | 38, and a larger one with a copy for the social database | 326, and databases that must be split first |
 | Runs out first | The game's database of a group, with 4.7 times what is needed | The social database, with 1.5 times what is needed | The social database |
 
@@ -281,17 +281,21 @@ In the order in which the measurements put it:
    - Find the player and the keys once for each packet, in place of once in the network
      library and once in our code: 0.1, and probably less, because the checks and
      counters around the keys remain.
-2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
-   operations, about 200 for each player and hour. Keep fewer days or store less for each. One
-   operation of normal play takes about 3.3 KB, read from the database of a run with 100 players on
-   2026-12-27:
+2. **History.** Before 2026-12-27 one operation of normal play took about 3.3 KB for 14 days, and a player
+   makes about 200 an hour. That is the 11.7 TB in [The Answer](#the-answer). Since then GameService does not store
+   the request and clears the answer [after a day](GAME_SERVICE_MODULES.md#retention):
 
-   | Part of an item operation | Share | Read again by |
+   | Part of an item operation | Share before | Kept now |
    | --- | ---: | --- |
-   | The request as it came | 21% | Nothing. A repeated call is recognized by its hash |
-   | The answer as it was sent | 28% | A repeated call, which comes soon after the first |
-   | The items before and after | 33% | The economy audit, and whoever looks for a lost item |
-   | Ids, times, the hash and the indexes | 18% | The same, and the deleting of old history |
+   | The request as it came | 21% | Not at all. A repeated call is recognized by its hash |
+   | The answer as it was sent | 28% | 1 day, for a repeated call |
+   | The items before and after | 33% | 14 days, for the economy audit, and whoever looks for a lost item |
+   | Ids, times, the hash and the indexes | 18% | 14 days |
+
+   So 14 days for 100,000 players should take 6 to 7 TB. That is calculated, from these shares and from a
+   run with 100 players and short windows, in which the row of an operation shrank from about 1,190 to 200 bytes
+   when its answer was cleared, and the space was used again. The runs of the answer are from before
+   the change, and the next measurement of a group replaces them. To store even less, keep fewer days.
 
 3. **Settings before many players come.** The [production-like stack](DEPLOYMENT.md#sizing) has the larger
    `max_wal_size` and `shared_buffers`. Left to whoever runs the servers: the same two on a

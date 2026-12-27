@@ -19,9 +19,13 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var payload = await connection.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(
+        var committed = await connection.QuerySingleOrDefaultAsync<OperationRow>(new CommandDefinition(
             """
-            select result_payload::text
+            select
+                operation_kind as "OperationKind",
+                request_hash as "RequestHash",
+                status as "Status",
+                result_payload::text as "ResultPayload"
             from item_operations
             where operation_id = @OperationId
               and operation_kind = @OperationKind
@@ -35,9 +39,7 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 RequestHash = requestHash
             },
             cancellationToken: cancellationToken));
-        return payload is null
-            ? null
-            : JsonSerializer.Deserialize<ItemTransactionResult>(payload, ItemOperationJson.Options);
+        return committed is null ? null : ReadResult(operationId, committed);
     }
 
     // Claims the operation and sets the savepoint of its mutation, in the round trip of the
@@ -50,7 +52,6 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
         Guid? actorCharacterId,
         string operationKind,
         string requestHash,
-        string requestPayload,
         string mutationSavepoint,
         CancellationToken cancellationToken)
     {
@@ -61,15 +62,13 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 actor_account_id,
                 actor_character_id,
                 operation_kind,
-                request_hash,
-                request_payload)
+                request_hash)
             values (
                 @OperationId,
                 cast(@ActorAccountId as uuid),
                 {CharactersSql.ExistingIdOrNull("cast(@ActorCharacterId as uuid)")},
                 @OperationKind,
-                @RequestHash,
-                cast(@RequestPayload as jsonb))
+                @RequestHash)
             on conflict (operation_id) do nothing
             returning 1;
             """,
@@ -79,8 +78,7 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 ActorAccountId = actor.AccountId,
                 ActorCharacterId = actorCharacterId,
                 OperationKind = operationKind,
-                RequestHash = requestHash,
-                RequestPayload = requestPayload
+                RequestHash = requestHash
             });
         batch.Execute($"savepoint {mutationSavepoint};");
         await batch.ExecuteAsync(cancellationToken);
@@ -126,8 +124,7 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 "The operation id was already used with a different request.");
         }
 
-        if (string.Equals(existing.Status, "pending", StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(existing.ResultPayload))
+        if (string.Equals(existing.Status, "pending", StringComparison.Ordinal))
         {
             return ItemTransactionOutcomes.CreateRejected(
                 operationId,
@@ -136,8 +133,24 @@ internal sealed class ItemOperationLedger(NpgsqlDataSource dataSource)
                 "The operation id is already pending.");
         }
 
+        return ReadResult(operationId, existing);
+    }
+
+    // The stored result of a completed operation. Retention clears the result before it deletes the
+    // row, and from then on the row only keeps the operation from running again.
+    private static ItemTransactionResult ReadResult(Guid operationId, OperationRow completed)
+    {
+        if (completed.ResultPayload is null)
+        {
+            return ItemTransactionOutcomes.CreateRejected(
+                operationId,
+                completed.OperationKind,
+                ItemTransactionErrorCodes.ItemOperationConflict,
+                "The operation id was already used, and its result is no longer kept.");
+        }
+
         return JsonSerializer.Deserialize<ItemTransactionResult>(
-                existing.ResultPayload,
+                completed.ResultPayload,
                 ItemOperationJson.Options)
             ?? throw new InvalidOperationException(
                 $"Stored result for item operation '{operationId}' is invalid.");

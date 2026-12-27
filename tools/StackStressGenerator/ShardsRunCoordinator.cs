@@ -392,7 +392,8 @@ public sealed class ShardsRunCoordinator(StressGeneratorOptions options, StressG
         return new StressTableSnapshot(
             second.TakenAt,
             first.Milliseconds + second.Milliseconds,
-            [.. first.Tables, .. second.Tables.Select(table => table with { Table = $"{StressSecondGroupPlan.Id}.{table.Table}" })]);
+            [.. first.Tables, .. second.Tables.Select(table => table with { Table = $"{StressSecondGroupPlan.Id}.{table.Table}" })],
+            first.ItemResultBytes);
     }
 
     private async Task WaitForServicesAsync(FullStackStressClient client, CancellationToken cancellationToken)

@@ -93,10 +93,9 @@ internal sealed class ItemTransactionKernel(
             registration,
             request.Actor,
             request.Command);
-        var requestPayload = canonicalRequest.Payload;
         var requestHash = canonicalRequest.Hash;
         if (ItemOperationAdmission.ExceedsPayloadLimit(
-                requestPayload,
+                canonicalRequest.Payload,
                 operationsOptions))
         {
             return ItemTransactionOutcomes.CreateRejected(
@@ -184,7 +183,6 @@ internal sealed class ItemTransactionKernel(
                     actorCharacterId,
                     operationKind,
                     requestHash,
-                    requestPayload,
                     MutationSavepoint,
                     cancellationToken);
             }

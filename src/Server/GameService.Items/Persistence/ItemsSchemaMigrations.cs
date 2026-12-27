@@ -43,6 +43,11 @@ internal static class ItemsSchemaMigrations
         DatabaseMigration.CreateIndexConcurrently(
             MovedItemEndIndexMigration.Id,
             MovedItemEndIndexMigration.IndexName,
-            MovedItemEndIndexMigration.Sql)
+            MovedItemEndIndexMigration.Sql),
+        new(ItemOperationResultMigration.Id, ItemOperationResultMigration.Sql),
+        DatabaseMigration.CreateIndexConcurrently(
+            ItemOperationResultIndexMigration.Id,
+            ItemOperationResultIndexMigration.IndexName,
+            ItemOperationResultIndexMigration.Sql)
     ];
 }

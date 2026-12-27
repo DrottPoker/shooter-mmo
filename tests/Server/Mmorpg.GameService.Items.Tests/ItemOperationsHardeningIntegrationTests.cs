@@ -37,9 +37,8 @@ public sealed class ItemOperationsHardeningIntegrationTests
             insert into item_operations (
                 operation_id,
                 operation_kind,
-                request_hash,
-                request_payload)
-            values (@OperationId, 'grant', @RequestHash, cast('{}' as jsonb));
+                request_hash)
+            values (@OperationId, 'grant', @RequestHash);
             """,
             new
             {

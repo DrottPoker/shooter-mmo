@@ -443,6 +443,7 @@ public sealed class StressLoadPlanTests
         Assert.Equal("1209600", ArgumentOf(smoke, "--retention-item-history-seconds"));
         Assert.Equal("60", ArgumentOf(smoke, "--retention-interval-seconds"));
         Assert.Equal("00:04:00", soak.GameServiceEnvironment["Retention__ItemHistory"]);
+        Assert.Equal("00:03:00", soak.GameServiceEnvironment["Retention__ItemResult"]);
         Assert.Equal("00:04:00", soak.GameServiceEnvironment["Retention__SessionHistory"]);
         Assert.Equal("00:04:00", soak.DirectoryServiceEnvironment["Retention__SessionHistory"]);
         Assert.Equal("240", ArgumentOf(soak, "--retention-item-history-seconds"));

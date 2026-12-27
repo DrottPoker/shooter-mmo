@@ -284,13 +284,17 @@ internal sealed class ItemReadModelTestFixture(
                 actor_character_id,
                 operation_kind,
                 request_hash,
-                request_payload)
+                status,
+                result_payload,
+                completed_at)
             values (
                 @OperationId,
                 @CharacterId,
                 'test_fixture',
                 repeat('a', 64),
-                jsonb_build_object('secret', @SecretValue));
+                'committed',
+                jsonb_build_object('secret', @SecretValue),
+                now());
             """,
             new
             {

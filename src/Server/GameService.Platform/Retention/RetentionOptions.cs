@@ -9,12 +9,14 @@ public sealed record RetentionOptions(
     int BatchSize,
     int PassBudgetPercent,
     TimeSpan ItemHistory,
+    TimeSpan ItemResult,
     TimeSpan SessionHistory)
 {
     public const string IntervalSecondsKey = "Retention:IntervalSeconds";
     public const string BatchSizeKey = "Retention:BatchSize";
     public const string PassBudgetPercentKey = "Retention:PassBudgetPercent";
     public const string ItemHistoryKey = "Retention:ItemHistory";
+    public const string ItemResultKey = "Retention:ItemResult";
     public const string SessionHistoryKey = "Retention:SessionHistory";
 
     // A window this short only suits a soak or a test. It still outlasts the two minutes of a live
@@ -32,6 +34,7 @@ public sealed record RetentionOptions(
         1_000,
         80,
         TimeSpan.FromDays(14),
+        TimeSpan.FromDays(1),
         TimeSpan.FromDays(14));
 
     // The time a pass may use, so a pass ends before the next one is due.
@@ -46,7 +49,12 @@ public sealed record RetentionOptions(
         }
 
         var errors = new List<string>();
-        foreach (var (key, window) in new[] { (ItemHistoryKey, ItemHistory), (SessionHistoryKey, SessionHistory) })
+        foreach (var (key, window) in new[]
+                 {
+                     (ItemHistoryKey, ItemHistory),
+                     (ItemResultKey, ItemResult),
+                     (SessionHistoryKey, SessionHistory)
+                 })
         {
             if (window < MinimumWindowOutsideDevelopment)
             {
@@ -63,6 +71,7 @@ public sealed record RetentionOptions(
         return retentionClass switch
         {
             RetentionClass.ItemHistory => ItemHistory,
+            RetentionClass.ItemResult => ItemResult,
             RetentionClass.SessionHistory => SessionHistory,
             _ => throw new ArgumentOutOfRangeException(nameof(retentionClass), retentionClass, "Unknown retention class.")
         };
@@ -78,6 +87,7 @@ public sealed record RetentionOptions(
             ReadInt(configuration, BatchSizeKey, Default.BatchSize, 1, 10_000, errors),
             ReadInt(configuration, PassBudgetPercentKey, Default.PassBudgetPercent, 1, 100, errors),
             ReadWindow(configuration, ItemHistoryKey, Default.ItemHistory, errors),
+            ReadWindow(configuration, ItemResultKey, Default.ItemResult, errors),
             ReadWindow(configuration, SessionHistoryKey, Default.SessionHistory, errors));
     }
 

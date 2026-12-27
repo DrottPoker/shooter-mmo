@@ -60,6 +60,7 @@ public sealed class ItemsModule(ItemsModuleOptions options) : IGameServiceModule
         // operations of those deaths for the item operations task in the same pass.
         services.AddSingleton<IRetentionTask, ClosedCorpseRetentionTask>();
         services.AddSingleton<IRetentionTask, ItemOperationRetentionTask>();
+        services.AddSingleton<IRetentionTask, ItemOperationResultRetentionTask>();
         services.AddSingleton<IRetentionTask, ItemDestructionRetentionTask>();
         services.AddSingleton<IRetentionTask, ClaimedRecoveryDeliveryRetentionTask>();
         services.AddSingleton<IRetentionTask, LiveMobLootGrantRetentionTask>();

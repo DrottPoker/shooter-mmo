@@ -14,6 +14,8 @@ internal sealed record CapacityAssumptions(
     double SlowerServerFactor,
     double HighestUtilization,
     double HistoryDays,
+    // How long the stored results of item operations stay.
+    double ItemResultDays,
     double ComputerProcessors,
     double ComputerMemoryGigabytes,
     double ComputerGigabits,
@@ -201,8 +203,12 @@ internal sealed class CapacityCalculation(IReadOnlyList<CapacityRun> all, Capaci
         {
             // Per player hour, so it does not grow with the number of players and is never on a line.
             var hours = players * assumptions.AverageShareOfPeak * 24;
+            var results = At(CapacityPart.Group, CapacityMetric.ItemResultBytesPerPlayerHour, players) is null
+                ? CapacityEstimate.Zero
+                : PerPlayer(CapacityMetric.ItemResultBytesPerPlayerHour, players).Scale(hours * assumptions.ItemResultDays / Gigabyte);
             amounts.Add(new("History kept, one group",
                 PerPlayer(CapacityMetric.HistoryBytesPerPlayerHour, players).Scale(hours * assumptions.HistoryDays / Gigabyte)
+                + results
                 + PerPlayer(CapacityMetric.JoinHistoryBytes, players).Scale(
                     hours * assumptions.HistoryDays * assumptions.JoinsPerVisit * 60 / assumptions.VisitMinutes / Gigabyte), "GB"));
             // Only the real Worlds sell and buy.
