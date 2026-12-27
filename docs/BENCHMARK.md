@@ -68,6 +68,14 @@ leave the computer alone during a run. Add `-NoWait` to measure at once, for
 example to check that a changed task runs. Disturbed attempts then count, and
 the run carries a warning and never an official total.
 
+The benchmark lets Windows choose the processors. On a computer with two kinds, such as the
+reference computer, the same worker therefore costs more when it runs on the slower ones. On
+2026-12-27 the same commit with 1,000 players used 1.28 to 1.30 processors in the benchmark and 1.05
+to 1.06 on the fast ones, and on 2026-12-22 three attempts of one commit used 1.07, 1.14 and 1.38.
+So never read a change of `cpuCores` or of a phase cost between two runs as a change of the code. To
+compare two versions, run `tools/Test-Load.ps1 -Scenario playing-1000 -SplitProcessors` for each in
+turn, at least twice, as the [capacity measurement](CAPACITY.md#measure) does.
+
 ### How A Run Works
 
 Only one live benchmark may run per checkout. The runner builds in Release
