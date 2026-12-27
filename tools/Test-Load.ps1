@@ -560,6 +560,7 @@ $proxy = $null
 # The plan names the profile; until it ran, the one -Network asked for.
 $runNetwork = if ($Network) { $Network } else { "none" }
 $containersStarted = $false
+$linuxStarted = $false
 $summaryPath = $null
 Push-Location $repositoryRoot
 try {
@@ -639,7 +640,7 @@ try {
         $summaryPath = $loadPlan.summaryPath
         if ($Linux) {
             Assert-LinuxReady
-            Remove-LinuxContainers
+            $linuxStarted = $true
         }
         Assert-PortsFree @($loadPlan.tcpPorts) @($loadPlan.udpPorts)
         if ($loadPlan.worldVariantPath) {
@@ -1047,7 +1048,7 @@ finally {
         { Stop-StackProcess $directoryService "DirectoryService" },
         # The proxy stops last, so the worker's last packets still pass, and writes its counts.
         { Stop-StackProcess $proxy "NetworkImpairmentProxy" },
-        { if ($Linux) { Remove-LinuxContainers } },
+        { if ($linuxStarted) { Remove-LinuxContainers } },
         # The containers' logs go with them, so they are kept first: a deadlock's other statement
         # is only in the PostgreSQL log.
         { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },

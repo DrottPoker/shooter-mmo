@@ -15,11 +15,21 @@ function Assert-LinuxReady {
     if ((Get-NativeLines "docker" @("image", "inspect", "--format", "{{.Id}}", $LinuxImage)).ExitCode -ne 0) {
         throw "-Linux needs the image $LinuxImage. Build it with: docker build -f deploy/Dockerfile --target game-service -t $LinuxImage ."
     }
+
+    # Their ports are those of the virtual machine, so the check of the ports on Windows does not see them.
+    $names = Get-LinuxContainers
+    if ($names.Count -gt 0) {
+        throw "Another run with -Linux has the containers $($names -join ', '). Wait for it, or remove what a run that was cut off left with: docker rm -f $($names -join ' ')"
+    }
 }
 
-# What an earlier run that was cut off left, and what did not stop in time.
+function Get-LinuxContainers {
+    , @((Get-NativeLines "docker" @("ps", "-a", "--filter", "name=^$LinuxPrefix", "--format", "{{.Names}}")).Lines | Where-Object { $_ })
+}
+
+# What did not stop in time. Only for a run that started, because the names are the same in every run.
 function Remove-LinuxContainers {
-    $names = @((Get-NativeLines "docker" @("ps", "-a", "--filter", "name=^$LinuxPrefix", "--format", "{{.Names}}")).Lines | Where-Object { $_ })
+    $names = Get-LinuxContainers
     if ($names.Count -gt 0 -and (Get-NativeLines "docker" (@("rm", "-f") + $names)).ExitCode -ne 0) {
         throw "The containers $($names -join ', ') could not be removed."
     }
