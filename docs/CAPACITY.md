@@ -226,11 +226,34 @@ is not proven.
 
   The system's part is halved, but it is only a third of the worker on Windows, and the program's own part
   is larger on Linux. The threads on Windows come from a run in which other programs took up to 5
-  processors and 1,378 of the 1,500 players joined, so its column is somewhat low. Encryption
-  is about 0.1 processors on Linux, calculated from a separate test of single packets.
-  A run with 2,000 players says nothing, because other programs took more than 10 processors during it.
+  processors and 1,378 of the 1,500 players joined, so its column is somewhat low. The next point
+  splits the two network threads further. A run with 2,000 players says nothing, because other programs
+  took more than 10 processors during it.
   The virtual machine does not say which processors are fast, so the worker may have
   run on slower ones than on Windows.
+- **What the two network threads do.** A profiler looked at both threads about a thousand times a second
+  for 40 seconds, in two runs on Linux with 1,500 players on 2026-12-27. The runs differ by at most 3
+  percentage points in any row:
+
+  | Share of the processor time | Both threads | The one that sends | The one that receives |
+  | --- | ---: | ---: | ---: |
+  | The system sends | 23% | 44% | 1% |
+  | The system receives | 6% | 0% | 12% |
+  | Asking the system whether a packet waits, two calls for each packet | 10% | 0% | 21% |
+  | Encryption | 23% | 20% | 26% |
+  | Our code around the encryption: finding the keys of the player, checks and counters | 9% | 7% | 11% |
+  | Network library: finding the player | 4% | 0% | 8% |
+  | Network library: the queue of reliable messages | 7% | 14% | 0% |
+  | Network library: the rest | 19% | 16% | 22% |
+
+  The two threads use about 0.85 processors together, so a tenth of the table is less than 0.1
+  processors. The profiler itself costs up to 0.2 more, so only the shares count.
+
+  One player in 16 was also counted for 20 seconds in the second run. The worker receives about 83,000
+  packets a second and sends 81,000. Of the received ones 44% carry nothing but a receipt for reliable
+  messages. The bots may send more of them than the game does, because they look for packets every 3 ms
+  and the game's network library every 15 ms. Joining the packets that leave for the same player at the same
+  time would save only 3% of those sent.
 - **More log and memory for the game's database.** `max_wal_size` 4 GB and
   `shared_buffers` 2 GB, with 20,000 players in a group: 10.5 MB/s of log in place of 18.7, and
   as many processors, 4.9 beside 4.7.
@@ -248,10 +271,15 @@ is not proven.
 In the order in which the measurements put it:
 
 1. **The worker's two network threads.** The worker uses more than half of all processors, and
-   these threads are about half of it, [also on Linux](#what-was-tried). There most of
-   their time is spent in the program and not in the system: 0.57 of 0.85 processors with
-   1,500 players, of which encryption is about 0.1. Find out what the rest is, in the
-   network library and in the code around it, before anything is changed.
+   these threads are about half of it, [also on Linux](#what-was-tried). No single part of
+   them stands out: the largest, sending and encryption, take about 0.2 processors each. Two
+   smaller parts look possible to shrink. Neither was tried, and the savings are the most that the profile allows,
+   of about 1.8 processors with 1,500 players:
+
+   - Read packets until none waits, in place of asking the system twice for each: 0.09.
+   - Find the player and the keys once for each packet, in place of once in the network
+     library and once in our code: 0.1, and probably less, because the checks and
+     counters around the keys remain.
 2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
    operations. Keep fewer days or store less for each.
 3. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two
