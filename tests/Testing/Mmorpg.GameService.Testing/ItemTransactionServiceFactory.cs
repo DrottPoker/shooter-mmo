@@ -30,7 +30,7 @@ internal static class ItemTransactionServiceFactory
                 operationsMetrics,
                 logger ?? services.GetService<ILogger<ItemTransactionService>>(),
                 httpContextAccessor ?? services.GetService<IHttpContextAccessor>()),
-            new ItemOperationLedger(source),
+            new ItemOperationLedger(),
             services.GetRequiredService<ItemSimulationAuthority>(),
             new CharacterItemStateLocks(
                 services.GetRequiredService<ICharacterLocks>(),

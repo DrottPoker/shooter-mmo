@@ -119,15 +119,14 @@ public sealed class ItemTransactionKernelTests
         PostgresIntegrationTestContext context,
         StructuredLogger<ItemTransactionService>? logger = null,
         ItemOperationsOptions? options = null,
-        NpgsqlDataSource? dataSource = null,
-        NpgsqlDataSource? ledgerDataSource = null)
+        NpgsqlDataSource? dataSource = null)
     {
         var services = context.Services;
         var source = dataSource ?? context.DataSource;
         return new ItemTransactionKernel(
             source,
             new ItemTransactionTelemetry(null, logger, null),
-            new ItemOperationLedger(ledgerDataSource ?? source),
+            new ItemOperationLedger(),
             new ItemSimulationAuthority(
                 services.GetRequiredService<ICharacterLocks>(),
                 services.GetRequiredService<ISimulationSessionAuthority>(),

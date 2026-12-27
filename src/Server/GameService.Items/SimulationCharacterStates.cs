@@ -14,6 +14,14 @@ public sealed class SimulationCharacterStates(
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await ReadAsync(connection, characterId, cancellationToken);
+    }
+
+    public async Task<SimulationCharacterStateResponse?> ReadAsync(
+        NpgsqlConnection connection,
+        Guid characterId,
+        CancellationToken cancellationToken)
+    {
         var state = await stateProvider.GetAsync(connection, characterId, cancellationToken);
         return state is null
             ? null

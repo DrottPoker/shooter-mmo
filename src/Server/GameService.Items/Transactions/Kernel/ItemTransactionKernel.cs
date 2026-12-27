@@ -159,6 +159,7 @@ internal sealed class ItemTransactionKernel(
                 // A lost response can make the worker retry after its session ended. A
                 // committed result must still replay instead of turning into a failure.
                 var committedReplay = await ledger.LoadCommittedReplayAsync(
+                    connection,
                     request.OperationId,
                     operationKind,
                     requestHash,

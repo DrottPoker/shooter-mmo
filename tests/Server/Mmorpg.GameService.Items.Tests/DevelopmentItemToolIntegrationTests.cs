@@ -304,6 +304,21 @@ public sealed class DevelopmentItemToolIntegrationTests
         Assert.Equal("integration_player", Assert.Single(list.Data!.Characters).AccountUsername);
     }
 
+    [PostgresIntegrationFact]
+    public async Task ACurrencyGrantNeedsOneConnection()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        await using var process = context.WithOneConnection();
+
+        var grant = await CreateService(process).ExecuteAsync(
+            CurrencyCommand(player.Character.Id, 25),
+            CancellationToken.None);
+
+        Assert.True(grant.Success, grant.Message);
+        Assert.NotNull(grant.Data);
+    }
+
     private static DevelopmentItemToolCommand CurrencyCommand(Guid characterId, long amount)
     {
         return new DevelopmentItemToolCommand(
