@@ -48,12 +48,24 @@ function Assert-PortsFree([int[]]$TcpPorts, [int[]]$UdpPorts) {
 # Writes a container's log into the run folder before the container goes, with standard error,
 # where PostgreSQL logs, in the same file.
 function Save-ContainerLog([string]$Service, [string]$LogPath, [string[]]$Files = @($composeFile)) {
-    $fileArguments = ($Files | ForEach-Object { '-f "' + $_ + '"' }) -join " "
-    $command = "docker compose $fileArguments logs --no-color --no-log-prefix $Service > ""$LogPath"" 2>&1"
-    $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/c", $command -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -ne 0) {
+    if ((Invoke-StackCompose "logs --no-color --no-log-prefix $Service" $LogPath $Files 60) -ne 0) {
         Write-Step "The log of the $Service container could not be saved."
     }
+}
+
+function Remove-StackContainers([string]$LogPath, [string[]]$Files = @($composeFile)) {
+    if ((Invoke-StackCompose "down --remove-orphans" $LogPath $Files 120) -ne 0) {
+        throw "The disposable stack could not be removed. See $(Split-Path -Leaf $LogPath)."
+    }
+}
+
+# Runs docker compose with both outputs in one log and returns its exit code. It throws when Docker
+# does not answer in time.
+function Invoke-StackCompose([string]$Arguments, [string]$LogPath, [string[]]$Files, [int]$Seconds) {
+    $fileArguments = ($Files | ForEach-Object { '-f "' + $_ + '"' }) -join " "
+    $command = "docker compose $fileArguments $Arguments > ""$LogPath"" 2>&1"
+    $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/c", $command -WindowStyle Hidden -PassThru
+    Wait-Bounded $process "docker compose $Arguments" $Seconds
 }
 
 # Gives an offline character the sword of the client route. The development command prints a character

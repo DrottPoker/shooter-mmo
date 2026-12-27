@@ -234,11 +234,7 @@ finally {
         { Stop-StackProcess $directoryService "DirectoryService" },
         { if ($containersStarted) { Save-ContainerLog "postgres" (Join-Path $runFolder "postgres.log") } },
         { if ($containersStarted) { Save-ContainerLog "redis" (Join-Path $runFolder "redis.log") } },
-        {
-            if ($containersStarted -and (Invoke-Logged "docker" @("compose", "-f", $composeFile, "down") (Join-Path $runFolder "docker-compose-down.log")) -ne 0) {
-                throw "The disposable stack could not be removed. See docker-compose-down.log."
-            }
-        }
+        { if ($containersStarted) { Remove-StackContainers (Join-Path $runFolder "docker-compose-down.log") } }
     )
     Pop-Location
     if ($containersStarted -and $cleanupFailures.Count -eq 0) {
