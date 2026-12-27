@@ -11,7 +11,7 @@ public sealed class CapacityCalculationTests
     private static readonly CapacityAssumptions Plain = new(
         VisitMinutes: 60, JoinsPerVisit: 1, AverageShareOfPeak: 0.5, RushStartShare: 1, RushMinutes: 30, SlowerServerFactor: 1,
         HighestUtilization: 1, HistoryDays: 10, ItemResultDays: 1, ComputerProcessors: 16, ComputerMemoryGigabytes: 64, ComputerGigabits: 10,
-        DatabaseMemoryGigabytes: 32, ProcessorsPerServiceProcess: 4, FriendsPerPlayer: 20);
+        DatabaseMemoryGigabytes: 32, ProcessorsPerServiceProcess: 4, FriendsPerPlayer: 20, WorstKnownMiss: 0);
 
     [Fact]
     public void ASizeThatWasRunIsMeasuredWithItsLowestAndHighestCost()
@@ -121,6 +121,31 @@ public sealed class CapacityCalculationTests
         var worker = Need(answer, "SimulationWorker");
         Assert.Equal(2, worker.Processors.High, 6);
         Assert.Equal(5, worker.PlanProcessors, 6);
+    }
+
+    // A new measurement has no predictions yet, and the calculated numbers are no better for it.
+    [Theory]
+    [InlineData(null, 1.4)]
+    [InlineData(1.1, 1.4)]
+    [InlineData(1.6, 1.6)]
+    public void ACalculatedCostHasTheWorstMissEverFound(double? widening, double factor)
+    {
+        var runs = Everything().Append(Worker(2_000, 6)).ToArray();
+        var answer = new CapacityCalculation(runs, Plain with { WorstKnownMiss = 0.4 }, widening);
+
+        Assert.Equal(4 * factor, Need(answer.Answer(new(1_500, 1_500, 10_500)), "SimulationWorker").PlanProcessors, 6);
+        // A size that was run needs no such margin.
+        Assert.Equal(2, Need(answer.Answer(new(1_000)), "SimulationWorker").PlanProcessors, 6);
+    }
+
+    [Fact]
+    public void EachGameServiceProcessOfAGroupCanCarryItAlone()
+    {
+        var answer = Answer(Everything(), 100_000);
+
+        var service = Need(answer, "GameService");
+        Assert.Equal(service.Processors.High * 2, service.PlanProcessors, 6);
+        Assert.Equal(2, Need(Answer(Everything(), 1_000), "GameService").Computers);
     }
 
     [Fact]
@@ -324,6 +349,15 @@ public sealed class CapacityCalculationTests
     }
 
     [Fact]
+    public void PartsWhoseServersChangedSinceTheirRunsAreNamed()
+    {
+        CapacityRun[] runs = [Worker(1_000, 2) with { Servers = "a" }, Worker(500, 1) with { Servers = "a" }, Group(1_000, 1) with { Servers = "b" }];
+
+        Assert.Equal([CapacityPart.Worker], CapacityCollector.OlderParts(runs, _ => "b"));
+        Assert.Empty(CapacityCollector.OlderParts(runs, part => part == CapacityPart.Worker ? "a" : "b"));
+    }
+
+    [Fact]
     public void RunsOfOtherServersOrComputersAreNeverMixed()
     {
         var old = Group(1_000, 1) with { Servers = "a" };
@@ -368,7 +402,7 @@ public sealed class CapacityCalculationTests
         var runs = Everything().Append(Worker(1_250, 3) with { Verdict = CapacityVerdict.Failed, Reasons = ["<slow>"] }).ToArray();
         var calculation = new CapacityCalculation(runs, Plain);
 
-        var page = CapacityPage.Create([calculation.Answer(new(20_000)), calculation.Answer(new(1_000_000))], Plain, runs, []);
+        var page = CapacityPage.Create([calculation.Answer(new(20_000)), calculation.Answer(new(1_000_000))], Plain, runs, [], [CapacityPart.Worker]);
 
         Assert.Contains("20,000 players", page, StringComparison.Ordinal);
         Assert.Contains("1,000,000 players", page, StringComparison.Ordinal);

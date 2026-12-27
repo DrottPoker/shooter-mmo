@@ -30,6 +30,7 @@ It does not prove that 100,000 real players work. Not measured:
   rush about twice as many log in every second.
 - The deleting of old logins in the directory's database, and more than 3,000,000 of
   them. 100,000 players make about 17 million in the 14 days that they are kept.
+- Deleting old private messages, which only runs once messages are 30 days old.
 - What a second GameService process of a group costs extra, and the requests to
   GameService that pass the proxy, a few for each player and hour.
 
@@ -41,13 +42,15 @@ A test on rented servers can show the first four. It is a later
 Measured on 2026-12-26 and 27 on one computer with 24 logical processors (Intel Core Ultra 7
 270K Plus, 32 GB), with 1,000 players in a Shard and 10,000 in a group. *Uses* is what
 the parts used or are calculated to use on this computer. *Plan* has the margins for a
-slower processor and a server that is not full, and a copy of every database.
+slower processor and a server that is not full, a copy of every database, and two GameService
+processes for a group that can each carry it alone. Redis has no copy: while it is gone, logouts and logins that end another one
+[are refused](SERVICE_FEATURES.md#redis-account-session-acceleration), and everybody else plays on.
 
 | | 20,000 players | 100,000 players | 1,000,000 players |
 | --- | --- | --- | --- |
 | Shards and groups | 20 in 2 | 100 in 10 | 1,000 in 100 |
 | SimulationWorker, uses / plan | 21 / 52 processors, measured and multiplied | 104 / 260, measured and multiplied | 1,040 / 2,600, measured and multiplied |
-| GameService, uses / plan | 2.3 / 6, measured and multiplied | 11 / 28, measured and multiplied | 114 / 284, measured and multiplied |
+| GameService, uses / plan | 2.3 / 11, measured and multiplied | 11 / 57, measured and multiplied | 114 / 569, measured and multiplied |
 | Game databases, uses / plan | 4.6 / 23, measured and multiplied | 23 / 114, measured and multiplied | 228 / 1,140, measured and multiplied |
 | DirectoryService, uses / plan | 2.3 / 8, calculated | 10 / 25, measured and multiplied | 101 / 360, extrapolated |
 | Directory database, uses / plan | 0.7 / 5, calculated | 1.5 / 8, measured and multiplied | 24 / 170, extrapolated |
@@ -56,7 +59,7 @@ slower processor and a server that is not full, and a copy of every database.
 | Proxy, uses / plan | 0.5 / 1.7, extrapolated | 1.9 / 7, extrapolated | 19 / 67, extrapolated |
 | Game traffic to the players | 3.3 Gbit/s | 16 Gbit/s | 164 Gbit/s |
 | History of 14 days, [about half since](#what-to-improve-first) | 2.3 TB | 11.7 TB | 117 TB |
-| Computers with 16 processors and 64 GB | 18 | 38, and a larger one with a copy for the social database | 326, and databases that must be split first |
+| Computers with 16 processors and 64 GB | 19 | 40, and a larger one with a copy for the social database | 346, and databases that must be split first |
 | Runs out first | The game's database of a group, with 4.7 times what is needed | The social database, with 1.5 times what is needed | The social database |
 
 One run found each of these limits:
@@ -310,7 +313,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Get-Capacity.ps1
 
 It measures nothing. It reads the saved runs and the assumptions, prints the
 answer for 20,000, 100,000 and 1,000,000 players, and writes the page
-`artifacts/capacity/answer/capacity.html` with everything behind it.
+`artifacts/capacity/answer/capacity.html` with everything behind it. Both begin with the
+parts whose servers have changed since they were measured. The answer still uses their runs
+and is then for the older code.
 
 | Option | Meaning |
 | --- | --- |
@@ -416,10 +421,14 @@ runs with 100,000 players in SocialService it was 150, 69 and 104 ms.
    every other process, so the extra cost grows with the number of processes.
 8. **The plan** is the highest cost, times 1.5 because a rented processor may be slower,
    divided by 0.6 because no server should be fuller than that. When a prediction
-   was too low, processor times that no run measured are raised by the worst miss.
-   Memory, traffic and the database log have no margin at all.
+   was too low, processor times that no run measured are raised by the worst miss, and by
+   at least the worst one ever, `worstKnownMiss` in `assumptions.json`. A new measurement
+   starts without predictions, and its calculated numbers are no surer for that.
+   Memory and the traffic of the proxy also fill at most 60 percent of a computer. The 32 GB of a
+   database, the other traffic and the database log have no margin at all.
 9. **Computers** have 16 processors and 64 GB. Every database has a copy on another
-   computer, and every shared service has one process more than it needs.
+   computer, every group has two GameService processes on different computers with room for
+   the whole group in each, and every shared service has one process more than it needs.
 10. **What runs out first** is the part whose limit is closest to what is needed.
    Only a part with a known limit is ranked. A database counts with the
    processors of one computer, because it cannot be spread. Every limit has the margin

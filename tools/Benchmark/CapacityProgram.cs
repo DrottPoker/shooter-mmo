@@ -57,8 +57,9 @@ internal static class CapacityProgram
                 Directory.CreateDirectory(output);
                 Files.Write(Path.Combine(output, "capacity.json"), answers);
                 var page = Path.Combine(output, "capacity.html");
-                await File.WriteAllTextAsync(page, CapacityPage.Create(answers, assumptions, all, compared), token);
-                CapacityPage.Print(answers, Console.Out);
+                var older = CapacityCollector.OlderParts(all, CapacityCollector.Servers(root, "HEAD"));
+                await File.WriteAllTextAsync(page, CapacityPage.Create(answers, assumptions, all, compared, older), token);
+                CapacityPage.Print(answers, older, Console.Out);
                 Console.WriteLine(page);
                 return 0;
             default:

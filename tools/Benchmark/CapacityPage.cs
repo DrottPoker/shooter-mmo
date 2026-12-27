@@ -29,11 +29,17 @@ internal static class CapacityPage
     };
 
     internal static string Create(
-        IReadOnlyList<CapacityAnswer> answers, CapacityAssumptions assumptions, IReadOnlyList<CapacityRun> runs, IReadOnlyList<CapacityComparison> compared)
+        IReadOnlyList<CapacityAnswer> answers, CapacityAssumptions assumptions, IReadOnlyList<CapacityRun> runs, IReadOnlyList<CapacityComparison> compared,
+        IReadOnlyList<string> older)
     {
         var html = new StringBuilder($"<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Server capacity</title><style>{Style}</style><h1>What the servers need</h1>");
         html.Append("<p>Calculated from parts that were measured one at a time on one computer. It is not proof that this many real players work: "
             + "the network between real servers, a bought database and its disk, and problems that only show when everything runs at once were not measured.</p>");
+        if (older.Count > 0)
+        {
+            html.Append("<p class=bad>").Append(Text(Older(older))).Append("</p>");
+        }
+
         Row(html, "", ["Players", "Shards", "Shard Groups", "Processors to plan", "Computers", "Runs out first"], answers.Select(answer => new[]
         {
             Count(answer.Size.Players), Count(answer.Size.Shards), Count(answer.Size.Groups),
@@ -90,8 +96,16 @@ internal static class CapacityPage
         return html.Append("</html>").ToString();
     }
 
-    internal static void Print(IReadOnlyList<CapacityAnswer> answers, TextWriter output)
+    private static string Older(IReadOnlyList<string> parts) =>
+        $"The servers have changed since these parts were measured: {string.Join(", ", parts)}. The answer is for the code that was measured.";
+
+    internal static void Print(IReadOnlyList<CapacityAnswer> answers, IReadOnlyList<string> older, TextWriter output)
     {
+        if (older.Count > 0)
+        {
+            output.WriteLine(Older(older));
+        }
+
         foreach (var answer in answers)
         {
             output.WriteLine($"{Count(answer.Size.Players)} players: {Count(answer.Size.Shards)} Shards in {Count(answer.Size.Groups)} Shard Groups, {Computers(answer)}, runs out first: {First(answer)}");
@@ -111,7 +125,7 @@ internal static class CapacityPage
     {
         yield return $"A visit lasts {Amount(given.VisitMinutes)} minutes, begins with a login and has {Amount(given.JoinsPerVisit)} World entries. The average number online is {Amount(given.AverageShareOfPeak * 100)} percent of the highest.";
         yield return $"A rush takes the number online from {Amount(given.RushStartShare * 100)} percent to all in {Amount(given.RushMinutes)} minutes. Visits then come {Amount(given.RushFactor)} times as often as on a level evening.";
-        yield return $"Processors to plan: the highest measured use, times {Amount(given.SlowerServerFactor)} for a slower rented processor, at most {Amount(given.HighestUtilization * 100)} percent busy.";
+        yield return $"Processors to plan: the highest measured use, times {Amount(given.SlowerServerFactor)} for a slower rented processor, at most {Amount(given.HighestUtilization * 100)} percent busy. A use that is calculated and not measured is raised by at least {Amount(given.WorstKnownMiss * 100)} percent, the worst miss of a prediction so far.";
         yield return $"Every player has {given.FriendsPerPlayer} friends. A computer has {Amount(given.ComputerProcessors)} processors, {Amount(given.ComputerMemoryGigabytes)} GB and {Amount(given.ComputerGigabits)} Gbit/s.";
         foreach (var correction in corrections)
         {

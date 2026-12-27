@@ -99,6 +99,10 @@ internal static partial class CapacityCollector
         ];
     }
 
+    // The parts whose servers have changed since their runs. The answer still counts them, and says so.
+    internal static string[] OlderParts(IEnumerable<CapacityRun> runs, Func<string, string> servers) =>
+        [.. runs.Where(run => run.Servers != servers(run.Part)).Select(run => run.Part).Distinct().Order(StringComparer.Ordinal)];
+
     // A step that broke has one run without the name of a phase, and a good repeat has several.
     private static string Step(CapacityRun run) => run.Id.Split('/')[0];
 
