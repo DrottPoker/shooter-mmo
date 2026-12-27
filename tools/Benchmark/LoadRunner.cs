@@ -254,10 +254,12 @@ internal sealed class LoadRunner(string root, string folder)
         Execute(task, attempt, token, null, 0);
 
     // A client task has a crowd and a live case has bots beside its players. In both the players need the
-    // fast processors too, so only server tasks split them.
+    // fast processors too, so only server tasks split them. A burst measures how fast the whole computer
+    // hashes passwords, so it keeps every processor.
     internal static string[] Arguments(BenchmarkTask task, Attempt attempt, Workload? crowd, int? liveBots)
     {
         static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
+        bool split = crowd == null && !task.Activity.Contains("burst");
         return
         [
             "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", crowd != null ? "tools/Test-ClientLoad.ps1" : "tools/Test-Load.ps1",
@@ -266,7 +268,7 @@ internal sealed class LoadRunner(string root, string folder)
             "-OwnerProcessId", Number(Environment.ProcessId),
             .. crowd != null ? new[] { "-Bots", Number(crowd.Bots), "-Mobs", Number(crowd.Mobs) } : new[] { "-Network", task.Network,
                 "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds) },
-            .. liveBots is { } bots ? new[] { "-Integrated", "-Bots", Number(bots) } : crowd == null ? ["-SplitProcessors"] : []
+            .. liveBots is { } bots ? new[] { "-Integrated", "-Bots", Number(bots) } : split ? ["-SplitProcessors"] : []
         ];
     }
 

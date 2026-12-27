@@ -74,9 +74,11 @@ The reference computer has two kinds of processors. A server task gives the serv
 and the bots, the synthetic Shards and the network proxy the others, with
 [`-SplitProcessors`](STACK_STRESS_TESTING.md#run-a-scenario), and keeps the choice in
 `processors.json` of each attempt. The databases run in Docker's virtual machine, which cannot be
-given its own. Client and live tasks leave the choice to Windows, because their players need the
-fast processors as much as the services do. So never read a change of a service's `cpuCores` in a
-live task as a change of the code.
+given its own. The login burst keeps every processor for the services, because it measures how fast
+the computer hashes passwords: on 2026-12-27 the 2,000 logins had a median of 44.5 seconds on the
+eight fast ones, and failed, and 17.9 seconds on all 24. Client and live tasks leave the choice to
+Windows, because their players need the fast processors as much as the services do. So never read a
+change of a service's `cpuCores` in one of these tasks as a change of the code.
 
 Before engine 1.5 Windows chose for the server tasks too, and a cost depended on where it put the
 worker. On 2026-12-27 one commit with 1,000 players used 1.28 to 1.30 processors that way and 1.05 to

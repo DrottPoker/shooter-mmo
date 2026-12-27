@@ -37,14 +37,14 @@ public sealed class BenchmarkExecutionTests : IDisposable
     }
 
     [Fact]
-    public void OnlyServerTasksGiveTheServicesTheFastProcessors()
+    public void OnlyServerTasksWithoutABurstGiveTheServicesTheFastProcessors()
     {
         foreach (var task in suite.Definition.Tasks.Concat(suite.Definition.Studies?.Diagnostics ?? []))
         {
             string area = suite.Definition.AreaOf(task);
             var arguments = LoadRunner.Arguments(task, new Attempt(new(task.Id, 1337, 1), "id", "running", null),
                 area == "client" ? suite.Workloads[task.Id] : null, area == "end-to-end" ? 250 : null);
-            Assert.Equal(area == "server", arguments.Contains("-SplitProcessors"));
+            Assert.Equal(area == "server" && !task.Id.Contains("burst"), arguments.Contains("-SplitProcessors"));
             Assert.Equal(area == "end-to-end", arguments.Contains("-Integrated"));
             Assert.Contains(area == "client" ? "tools/Test-ClientLoad.ps1" : "tools/Test-Load.ps1", arguments);
         }
