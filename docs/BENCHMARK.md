@@ -68,13 +68,20 @@ leave the computer alone during a run. Add `-NoWait` to measure at once, for
 example to check that a changed task runs. Disturbed attempts then count, and
 the run carries a warning and never an official total.
 
-The benchmark lets Windows choose the processors. On a computer with two kinds, such as the
-reference computer, the same worker therefore costs more when it runs on the slower ones. On
-2026-12-27 the same commit with 1,000 players used 1.28 to 1.30 processors in the benchmark and 1.05
-to 1.06 on the fast ones, and on 2026-12-22 three attempts of one commit used 1.07, 1.14 and 1.38.
-So never read a change of `cpuCores` or of a phase cost between two runs as a change of the code. To
-compare two versions, run `tools/Test-Load.ps1 -Scenario playing-1000 -SplitProcessors` for each in
-turn, at least twice, as the [capacity measurement](CAPACITY.md#measure) does.
+### Fast And Slow Processors
+
+The reference computer has two kinds of processors. A server task gives the services the fast ones
+and the bots, the synthetic Shards and the network proxy the others, with
+[`-SplitProcessors`](STACK_STRESS_TESTING.md#run-a-scenario), and keeps the choice in
+`processors.json` of each attempt. The databases run in Docker's virtual machine, which cannot be
+given its own. Client and live tasks leave the choice to Windows, because their players need the
+fast processors as much as the services do. So never read a change of a service's `cpuCores` in a
+live task as a change of the code.
+
+Before engine 1.5 Windows chose for the server tasks too, and a cost depended on where it put the
+worker. On 2026-12-27 one commit with 1,000 players used 1.28 to 1.30 processors that way and 1.05 to
+1.06 on the fast ones, and on 2026-12-22 three attempts of one commit used 1.07, 1.14 and 1.38.
+Compare refuses those older runs.
 
 ### How A Run Works
 
@@ -567,8 +574,9 @@ the resolved tasks, scenarios, networks, limits, live cases, engine version,
 activity floors and scoring. From then on the runner refuses the suite when
 any of them changes. Restore the input or put the change in a new suite
 version. Raise the engine version with every change of what the client or live
-players do, because the lock covers only how they are judged. Commit the lock
-with the manifest and never edit it. A released suite cannot load without one.
+players do or of how a task is started, because the lock covers only how they are
+judged. Commit the lock with the manifest and never edit it. A released suite
+cannot load without one.
 Archived runs keep their resolved suite, so `-Rescore` still gives the original
 score. See the [release steps](BENCHMARK_PLAN.md#moving-from-v1-to-v2).
 

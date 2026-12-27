@@ -9,8 +9,8 @@ namespace Mmorpg.Tools.Benchmark;
 
 internal sealed class LoadRunner(string root, string folder)
 {
-    // Raise when judging or scoring changes. Saved runs only open with the engine that judged them.
-    internal const string Version = "1.4";
+    // Raise when judging, scoring or the way a task is measured changes. Saved runs only open with the engine that judged them.
+    internal const string Version = "1.5";
     private static readonly string[] Projects = ["src/Server/SimulationWorker", "src/Server/GameService", "src/Server/DirectoryService"];
     private const string Social = "src/Server/SocialService";
     private static readonly HashSet<string> HostVariables = new(StringComparer.OrdinalIgnoreCase)
@@ -207,7 +207,7 @@ internal sealed class LoadRunner(string root, string folder)
             // Save definitive evidence first, even if Docker is no longer available.
             bool live = File.Exists(Path.Combine(raw, "session.json"));
             string[] names = ["crash", "summary.json", "generator-report.json", "worker-performance.jsonl", "recovery.json", "outage-window.json",
-                "background.json", "load.csv", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure];
+                "background.json", "load.csv", "processors.json", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure];
             foreach (string name in live ? names.Union(Receipt.Names) : names)
             {
                 string source = Path.Combine(raw, name);
@@ -253,6 +253,23 @@ internal sealed class LoadRunner(string root, string folder)
     internal Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token) =>
         Execute(task, attempt, token, null, 0);
 
+    // A client task has a crowd and a live case has bots beside its players. In both the players need the
+    // fast processors too, so only server tasks split them.
+    internal static string[] Arguments(BenchmarkTask task, Attempt attempt, Workload? crowd, int? liveBots)
+    {
+        static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", crowd != null ? "tools/Test-ClientLoad.ps1" : "tools/Test-Load.ps1",
+            "-Scenario", task.Scenario, "-BenchmarkId", attempt.Id,
+            "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
+            "-OwnerProcessId", Number(Environment.ProcessId),
+            .. crowd != null ? new[] { "-Bots", Number(crowd.Bots), "-Mobs", Number(crowd.Mobs) } : new[] { "-Network", task.Network,
+                "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds) },
+            .. liveBots is { } bots ? new[] { "-Integrated", "-Bots", Number(bots) } : crowd == null ? ["-SplitProcessors"] : []
+        ];
+    }
+
     internal async Task<int> Execute(BenchmarkTask task, Attempt attempt, CancellationToken token,
         LiveSession? session, int bots)
     {
@@ -264,17 +281,8 @@ internal sealed class LoadRunner(string root, string folder)
         string raw = Path.Combine(root, "artifacts", "load", project);
         string archive = Directory.CreateDirectory(Path.Combine(folder, attempt.Id)).FullName;
         Console.WriteLine($"{task.Id} seed {attempt.Sample.Seed}, repetition {attempt.Sample.Repetition}. Evidence: {raw}");
-        string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
         bool client = clients.TryGetValue(task.Id, out var workload);
-        using var process = Start("powershell.exe", [
-            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", client ? "tools/Test-ClientLoad.ps1" : "tools/Test-Load.ps1",
-            "-Scenario", task.Scenario, "-BenchmarkId", attempt.Id,
-            "-DurationSeconds", Number(task.DurationSeconds), "-Seed", Number(attempt.Sample.Seed),
-            "-OwnerProcessId", Number(Environment.ProcessId),
-            .. client ? new[] { "-Bots", Number(workload!.Bots), "-Mobs", Number(workload.Mobs) } : new[] { "-Network", task.Network,
-                "-WarmupSeconds", Number(task.WarmupSeconds), "-RecoverySeconds", Number(task.RecoverySeconds) },
-            .. session == null ? Array.Empty<string>() : new[] { "-Integrated", "-Bots", Number(bots) }
-        ], project);
+        using var process = Start("powershell.exe", Arguments(task, attempt, workload, session == null ? null : bots), project);
         using var tree = new ProcessTree(endWithOwner: false);
         tree.Add(process);
         // Keep service output in the load tool's private logs, outside the index.

@@ -247,7 +247,7 @@ public sealed class BenchmarkClientTests : IDisposable
     {
         var raw = folder.CreateSubdirectory("raw");
         var archive = folder.CreateSubdirectory("archive");
-        string[] kept = ["background.json", "load.csv", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure];
+        string[] kept = ["background.json", "load.csv", "processors.json", ClientEvidence.Result, ClientEvidence.Completed, ClientEvidence.Failure];
         foreach (string name in kept.Append("player.log").Append("cleanup-complete"))
         {
             File.WriteAllText(Path.Combine(raw.FullName, name), "{}");

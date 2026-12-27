@@ -123,10 +123,22 @@ if ($severalGameServices -and ($Integrated -or $BenchmarkId)) {
     Write-Step "-GameServices and -StopGameService are for a direct run: a benchmark (-Integrated or -BenchmarkId) measures one GameService."
     exit 2
 }
+if ($SplitProcessors -and $Integrated) {
+    Write-Step "-SplitProcessors would give the live players the slow processors, so it takes no -Integrated."
+    exit 2
+}
 if ($severalGameServices -and $UpdateBaseline) {
     Write-Step "-UpdateBaseline records a run of one GameService that nothing stopped, so it takes neither -GameServices nor -StopGameService."
     exit 2
 }
+
+# What starts next gets the processors of the services or those of the load.
+function Use-Processors([ValidateSet("services", "load")][string]$For) {
+    if ($SplitProcessors) {
+        Set-OwnProcessors $processorSets.$For
+    }
+}
+
 $owner = Open-LoadOwner $OwnerProcessId
 if ($BenchmarkId) {
     # Before this script's own functions, which replace those of the same name.
@@ -719,6 +731,11 @@ try {
         $workerLog = Join-Path $runFolder "simulation-worker.log"
         $generatorLog = Join-Path $runFolder "generator.log"
         $udpLine = "Realtime transport listening on UDP port $($loadPlan.workerUdpPort)"
+        if ($SplitProcessors) {
+            $processorSets = Get-ProcessorSets
+            $processorSets | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runFolder "processors.json") -Encoding utf8
+        }
+        Use-Processors load
         if ($loadPlan.proxy) {
             # The proxy needs nothing else, and it must listen before the first bot joins.
             Write-Step "Starting the network impairment proxy with the profile $runNetwork."
@@ -727,14 +744,8 @@ try {
             Wait-Until { (Read-SharedText $proxyLog) -match "listening on UDP" } "The network impairment proxy" $proxy $proxyLog $ReadyTimeoutSeconds $runFolder
         }
 
-        if ($SplitProcessors) {
-            if (-not $loadPlan.needsGameService) { throw "-SplitProcessors needs a scenario with a GameService." }
-            $processorSets = Get-ProcessorSets
-            $processorSets | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runFolder "processors.json") -Encoding utf8
-            Set-OwnProcessors $processorSets.services
-        }
-
         if ($loadPlan.needsGameService) {
+            Use-Processors services
             Write-Step "Starting DirectoryService."
             $directoryEnvironment = ConvertTo-Hashtable $loadPlan.directoryServiceEnvironment
             $directoryLog = Join-Path $runFolder "directory-service.log"
@@ -785,10 +796,7 @@ try {
                 Wait-Until { Test-ShardOnline $loadPlan.directoryServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
             }
 
-            if ($SplitProcessors) {
-                Set-OwnProcessors $processorSets.load
-            }
-
+            Use-Processors load
             Write-Step "Starting StackStressGenerator."
             for ($remaining = $WarmupSeconds; $remaining -gt 0; $remaining--) {
                 Assert-LoadActive
@@ -822,7 +830,9 @@ try {
             Wait-Until { $null -ne (Get-TcpListener $authorityPort) } "The generator's authority" $generator $generatorLog $ReadyTimeoutSeconds $runFolder
 
             Write-Step "Starting SimulationWorker."
+            Use-Processors services
             $worker = Start-StackProcess "simulation-worker" $workerExe @() (ConvertTo-Hashtable $loadPlan.workerEnvironment) $runFolder $repositoryRoot
+            Use-Processors load
             Wait-Until { (Read-SharedText $workerLog) -match $udpLine } "The worker's UDP listener" $worker $workerLog $ReadyTimeoutSeconds $runFolder
         }
 
@@ -874,7 +884,9 @@ try {
             elseif ($outage -and $outageState -eq "stopped" -and $outageStopped.Elapsed.TotalSeconds -ge $outage.seconds) {
                 Write-Step "Starting GameService again $($outage.seconds) s after the stop, with the same settings."
                 $gameServiceLog = Join-Path $runFolder "$restartedName.log"
+                Use-Processors services
                 $gameService = Start-StackProcess $restartedName $gameServiceExe @() (ConvertTo-Hashtable $loadPlan.gameServiceEnvironment) $runFolder $repositoryRoot
+                Use-Processors load
                 $outageRestarted = [Diagnostics.Stopwatch]::StartNew()
                 $outageWindow.restartedAt = Get-UtcStamp
                 if ($stop) {
