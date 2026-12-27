@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using LiteNetLib;
+using LiteNetLib.Utils;
 using Microsoft.Extensions.Logging;
 using Mmorpg.GameProtocol;
 using Mmorpg.SimulationWorker.Config;
@@ -7,8 +8,8 @@ using Mmorpg.SimulationWorker.Config;
 namespace Mmorpg.SimulationWorker.Realtime;
 
 // Owns the LiteNetLib NetManager. UnsyncedEvents stays false, so every LiteNetLib
-// callback runs inside PollEvents on the realtime loop. A freed peer id can therefore be
-// reused only after its disconnect event was handled, which makes resolving peers by id
+// callback runs inside PollEvents on the realtime loop. The events of a peer that got a freed id
+// therefore follow the disconnect event of the peer before it, which makes resolving peers by id
 // safe. A connection request, connect, or disconnect callback that throws is logged and costs
 // only its own peer, so PollEvents goes on with the other events. Every datagram passes the
 // sealing layer, which holds the keys of the joined peers until they disconnect. Loop-confined.
@@ -32,6 +33,19 @@ internal sealed class LiteNetLibRealtimeTransport(
     // The keys of the sealed peers and the counts of every datagram.
     public RealtimeWorkerTransportSecurity Security => security;
 
+    // The fragments of the largest packet, 1,200 bytes on an MTU of 1,024. LiteNetLib reserves
+    // memory for every fragment that the first one announces, 65,535 by its default.
+    private const ushort MaximumFragments = 2;
+
+    // LiteNetLib answers a forced refusal once, and only when it has data, and forgets the
+    // request. Any other refusal makes a peer that sends its answer again for ten seconds.
+    private static readonly byte[] RefusalData = [0];
+
+    // The key as a client sends it. The bytes are compared, because decoding bytes that are no text
+    // throws, and anybody can send those.
+    private static readonly byte[] ConnectionKeyData = WriteConnectionKey();
+    private IRealtimePeerLifecycle? lifecycle;
+
     public void Start(IRealtimePeerLifecycle lifecycle, RealtimeMessageDispatcher dispatcher)
     {
         if (!RealtimeAead.IsPlatformSupported)
@@ -40,6 +54,7 @@ internal sealed class LiteNetLibRealtimeTransport(
                 "[SIMULATION] The platform offers no ChaCha20-Poly1305, so the realtime transport seals its datagrams with the managed implementation.");
         }
 
+        this.lifecycle = lifecycle;
         networkMetrics?.AttachTransport(security.Counters);
         var listener = new EventBasedNetListener();
         server = new NetManager(listener, new RealtimeSealingPacketLayer(security))
@@ -48,34 +63,13 @@ internal sealed class LiteNetLibRealtimeTransport(
             ChannelsCount = RealtimeProtocol.ChannelCount,
             // The layer's bytes come on top of LiteNetLib's packets, which keep their limits.
             MtuOverride = RealtimeDatagram.LiteNetLibMtu,
+            MaxFragmentsCount = MaximumFragments,
             PacketPoolSize = PacketPoolSizeFor(
                 config.MaxConnections,
                 config.UdpQuotas.AggregateSnapshotBytesPerSecond / config.SnapshotRateHz)
         };
 
-        listener.ConnectionRequestEvent += request =>
-        {
-            bool admitted;
-            try
-            {
-                admitted = admission.TryAdmit(
-                    request.RemoteEndPoint.Address,
-                    server.ConnectedPeersCount);
-            }
-            catch (Exception exception)
-            {
-                loopGuard.ConnectionRequestFailed(request.RemoteEndPoint, exception);
-                admitted = false;
-            }
-
-            if (!admitted)
-            {
-                request.Reject();
-                return;
-            }
-
-            request.AcceptIfKey(RealtimeProtocol.ConnectionKey);
-        };
+        listener.ConnectionRequestEvent += HandleConnectionRequest;
         listener.PeerConnectedEvent += peer =>
         {
             try
@@ -138,6 +132,45 @@ internal sealed class LiteNetLibRealtimeTransport(
         }
     }
 
+    private void HandleConnectionRequest(ConnectionRequest request)
+    {
+        var address = request.RemoteEndPoint.Address;
+        try
+        {
+            if (!request.Data.GetRemainingBytesSpan().SequenceEqual(ConnectionKeyData)
+                || !admission.TryAdmit(address, server!.ConnectedPeersCount, out var displacedPeerId))
+            {
+                request.RejectForce(RefusalData);
+                return;
+            }
+
+            if (displacedPeerId is { } displaced && server.GetPeerById(displaced) is { } silentPeer)
+            {
+                server.DisconnectPeerForce(silentPeer);
+
+                // Now and not at its event, so a join that waits in this poll does not use up its ticket.
+                lifecycle!.OnPeerDisconnected(displaced, DisconnectReason.DisconnectPeerCalled);
+            }
+
+            if (request.Accept() is { } peer)
+            {
+                admission.Accepted(peer.Id, address);
+            }
+        }
+        catch (Exception exception)
+        {
+            loopGuard.ConnectionRequestFailed(request.RemoteEndPoint, exception);
+            request.RejectForce(RefusalData);
+        }
+    }
+
+    private static byte[] WriteConnectionKey()
+    {
+        var writer = new NetDataWriter();
+        writer.Put(RealtimeProtocol.ConnectionKey);
+        return writer.CopyData();
+    }
+
     public void PollEvents()
     {
         server!.PollEvents();
@@ -191,7 +224,11 @@ internal sealed class LiteNetLibRealtimeTransport(
         for (var index = retiringPeers.Count - 1; index >= 0; index--)
         {
             var peer = retiringPeers[index];
-            if (peer.ConnectionState != ConnectionState.ShutdownRequested)
+
+            // A new connection from the same endpoint takes the old peer out of LiteNetLib
+            // without ending its shutdown.
+            if (peer.ConnectionState != ConnectionState.ShutdownRequested
+                || server!.GetPeerById(peer.Id) != peer)
             {
                 retiringPeers.RemoveAt(index);
                 security.Remove(peer);

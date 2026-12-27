@@ -1469,9 +1469,10 @@ fourth outcome of the reconnect, which the join that consumed last has.
 
 SimulationWorker uses LiteNetLib and the versioned `GameProtocol` package.
 
-- Connection key validation happens before application messages. Without a
-  valid registration lease, or with every one of the `MaxConnections` slots
-  taken, a connection request is refused silently.
+- Connection key validation happens before application messages. With a wrong
+  key, without a valid registration lease, or when the admission below refuses it,
+  a connection request gets one answer that says no, and the worker keeps nothing
+  of it.
 - Every datagram passes a LiteNetLib packet layer that seals and opens it, as
   [Transport Security](REALTIME_PROTOCOL.md#transport-security) describes. The
   worker installs a peer's keys when GameService consumed its ticket, before it
@@ -1529,9 +1530,15 @@ SimulationWorker uses LiteNetLib and the versioned `GameProtocol` package.
   most `MaxUnauthenticatedPeers` in total and `MaxUnauthenticatedPeersPerAddress`
   per address, and new connections per address are rate limited by
   `ConnectionAttemptsPerAddressPerSecond` with a `ConnectionAttemptBurstPerAddress`
-  burst. Loopback peers, such as local bots and stress tools, are exempt.
-  Refused connections are counted by the
-  `simulation_worker.realtime.connections.rejected` metric.
+  burst. A connection counts from the moment that it is accepted. When all these
+  places or every one of the `MaxConnections` slots are taken, a new connection
+  takes the place of the oldest one that sent no join for a second, so silent
+  connections cannot lock players out. All
+  addresses of an IPv6 /64 network count as one, because one user has a whole
+  network. The worker remembers at most 65,536 addresses, each until its burst is
+  full again, and refuses new ones beyond that. Loopback peers, such as local bots
+  and stress tools, are exempt. Refused connections, and those that lost their
+  place, are counted by the `simulation_worker.realtime.connections.rejected` metric.
 - A peer with more than `MaxReliableQueuedPackets` reliable control packets
   waiting to be sent is disconnected, so a client that never acknowledges cannot
   grow server memory without bound. LiteNetLib sends at most 64 unacknowledged
@@ -3920,6 +3927,8 @@ per process, not across processes; it needs no Redis for anything else.
 
 Logout, manual revocation, and login replacement write a session-id tombstone
 before committing the PostgreSQL revocation, then delete the cached token key.
+A login past its end gets one too, because an open play may hold it and the next
+request with it would extend it.
 The tombstones of one revocation go to Redis together, in one round trip, and
 the token keys after them. A write that fails for a transient reason, a
 timeout or a lost connection, is sent once more, and both attempts together

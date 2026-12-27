@@ -37,7 +37,7 @@ internal static class RealtimeServerComposition
             ?? Own(new RealtimeNetworkMetrics(), ownedResources);
         var performanceMetrics = host.PerformanceMetrics
             ?? Own(new RealtimePerformanceMetrics(), ownedResources);
-        var admissionGuard = new PeerAdmissionGuard(config.Admission);
+        var admissionGuard = host.AdmissionGuard ?? new PeerAdmissionGuard(config.Admission);
         var availability = host.GameServiceAvailability
             ?? new GameServiceAvailability(TimeProvider.System, NullLogger<GameServiceAvailability>.Instance);
         var clock = new RealtimeSimulationClock();

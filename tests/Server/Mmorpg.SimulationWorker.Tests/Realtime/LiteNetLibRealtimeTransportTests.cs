@@ -1,9 +1,13 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using LiteNetLib;
+using LiteNetLib.Layers;
+using LiteNetLib.Utils;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameProtocol;
+using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.Realtime;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
@@ -62,6 +66,121 @@ public sealed class LiteNetLibRealtimeTransportTests
         Assert.True(loopback.Client.Has(RealtimeMessageType.LeaveAccepted));
     }
 
+    // LiteNetLib's plain refusal makes a peer that sends its answer again every 300 ms until the
+    // other side confirms it, which a forged address never does. A key that is no text is refused like
+    // any other and is no failure of the loop.
+    [Theory]
+    [InlineData(new byte[] { 4, 0, (byte)'k', (byte)'e', (byte)'y' })]
+    [InlineData(new byte[] { 3, 0, 0xFF, 0xFF })]
+    [InlineData(new byte[0])]
+    public async Task ARefusedConnectionGetsOneAnswerAndLeavesNothingBehind(byte[] key)
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var config = RealtimeServerHarness.CreateConfig(LoopbackPeer.FindAvailableUdpPort(), new RealtimeServerHarnessOptions());
+        var transport = StartTransport(fixture, config, new PeerAdmissionGuard(config.Admission), new ConnectedPeers());
+        var silent = new SilentLayer();
+        var client = new NetManager(new EventBasedNetListener(), silent) { ReconnectDelay = 60_000 };
+        try
+        {
+            Assert.True(client.Start());
+            client.Connect("127.0.0.1", config.UdpPort, NetDataWriter.FromBytes(key, copy: true));
+            var started = Stopwatch.StartNew();
+            while (started.Elapsed < TimeSpan.FromSeconds(1))
+            {
+                transport.PollEvents();
+                await Task.Delay(5, TestContext.Current.CancellationToken);
+            }
+
+            Assert.Equal(1, silent.Received);
+            Assert.Equal(0, fixture.LoopGuard.TotalFailures);
+        }
+        finally
+        {
+            client.Stop();
+            transport.Stop();
+        }
+    }
+
+    // The limits hold for a connection from the moment it is accepted. A silent one that lost its
+    // place is gone at once, so nothing it sent before is handled any more.
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(100, 1)]
+    public async Task ASilentConnectionGivesItsPlaceToANewOne(int unauthenticatedPeers, int maxConnections)
+    {
+        using var fixture = new RealtimeLoopFixture();
+        var time = new SteppedTimeProvider(DateTimeOffset.UnixEpoch);
+        var config = RealtimeServerHarness.CreateConfig(LoopbackPeer.FindAvailableUdpPort(), new RealtimeServerHarnessOptions()) with
+        {
+            MaxConnections = maxConnections
+        };
+        var guard = new PeerAdmissionGuard(new AdmissionConfig(unauthenticatedPeers, 8, 100, 100, 1_024), time)
+        {
+            ExemptsLoopback = false
+        };
+        var lifecycle = new ConnectedPeers();
+        var transport = StartTransport(fixture, config, guard, lifecycle);
+        using var silent = new RealtimeRecordingClient("silent", null);
+        using var early = new RealtimeRecordingClient("early", null);
+        using var later = new RealtimeRecordingClient("later", null);
+        try
+        {
+            silent.Connect(config.UdpPort);
+            await PollUntilAsync(() => silent.IsConnected && lifecycle.PeerIds.Count == 1);
+            early.Connect(config.UdpPort);
+            await PollUntilAsync(() => early.IsDisconnected);
+            Assert.True(transport.TryGetConnectedPeer(lifecycle.PeerIds[0], out _));
+
+            time.Advance(PeerAdmissionGuard.SilentPeerGrace);
+            later.Connect(config.UdpPort);
+            await PollUntilAsync(() => !transport.TryGetConnectedPeer(lifecycle.PeerIds[0], out _));
+            Assert.Equal([lifecycle.PeerIds[0]], lifecycle.DisconnectedPeerIds);
+            await PollUntilAsync(() => later.IsConnected);
+            Assert.Equal(1, guard.UnauthenticatedRemotePeerCount);
+        }
+        finally
+        {
+            transport.Stop();
+        }
+
+        async Task PollUntilAsync(Func<bool> condition)
+        {
+            using var timeout = RealtimeServerHarness.CreateTimeout();
+            while (true)
+            {
+                foreach (var client in new[] { silent, early, later })
+                {
+                    client.PollEvents();
+                }
+
+                transport.PollEvents();
+                if (condition())
+                {
+                    return;
+                }
+
+                await Task.Delay(5, timeout.Token);
+            }
+        }
+    }
+
+    private static LiteNetLibRealtimeTransport StartTransport(
+        RealtimeLoopFixture fixture,
+        SimulationWorkerConfig config,
+        PeerAdmissionGuard guard,
+        ConnectedPeers lifecycle)
+    {
+        var transport = new LiteNetLibRealtimeTransport(
+            config,
+            new RealtimeConnectionAdmission(config, null, guard, fixture.Metrics),
+            fixture.LoopGuard,
+            fixture.Logger);
+        transport.Start(
+            lifecycle,
+            new RealtimeMessageDispatcher(fixture.Registry, fixture.Sender, fixture.Metrics, NullLogger.Instance, new RealtimeMessageRoutes()));
+        return transport;
+    }
+
     [Fact]
     public void AReasonThatFitsTravelsAsItIs()
     {
@@ -117,6 +236,25 @@ public sealed class LiteNetLibRealtimeTransportTests
         Assert.Throws<ArgumentException>(() => RealtimeDisconnectData.Fit(new byte[3]));
     }
 
+    // A client that wraps its datagrams as clear ones, and counts what it gets without reading it.
+    private sealed class SilentLayer() : PacketLayerBase(RealtimeDatagram.MaximumOverhead)
+    {
+        private int received;
+
+        public int Received => Volatile.Read(ref received);
+
+        public override void ProcessInboundPacket(ref IPEndPoint endPoint, ref byte[] data, ref int length)
+        {
+            Interlocked.Increment(ref received);
+            length = 0;
+        }
+
+        public override void ProcessOutBoundPacket(ref IPEndPoint endPoint, ref byte[] data, ref int offset, ref int length)
+        {
+            RealtimeDatagram.WrapClear(data, offset, ref length);
+        }
+    }
+
     // The worker's own transport on a free loopback port with one recording client connected.
     private sealed class LoopbackPeer : IAsyncDisposable
     {
@@ -140,14 +278,7 @@ public sealed class LiteNetLibRealtimeTransportTests
             var fixture = new RealtimeLoopFixture();
             var config = RealtimeServerHarness.CreateConfig(FindAvailableUdpPort(), new RealtimeServerHarnessOptions());
             var lifecycle = new ConnectedPeers();
-            var transport = new LiteNetLibRealtimeTransport(
-                config,
-                new RealtimeConnectionAdmission(config, null, new PeerAdmissionGuard(config.Admission), fixture.Metrics),
-                fixture.LoopGuard,
-                fixture.Logger);
-            transport.Start(
-                lifecycle,
-                new RealtimeMessageDispatcher(fixture.Registry, fixture.Sender, fixture.Metrics, NullLogger.Instance, new RealtimeMessageRoutes()));
+            var transport = StartTransport(fixture, config, new PeerAdmissionGuard(config.Admission), lifecycle);
             var loopback = new LoopbackPeer(fixture, transport, new RealtimeRecordingClient(name, null));
             loopback.Client.UseKeysOf(name);
             loopback.Client.Connect(config.UdpPort);
@@ -193,7 +324,7 @@ public sealed class LiteNetLibRealtimeTransportTests
             return ValueTask.CompletedTask;
         }
 
-        private static int FindAvailableUdpPort()
+        public static int FindAvailableUdpPort()
         {
             using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             return ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
@@ -204,6 +335,8 @@ public sealed class LiteNetLibRealtimeTransportTests
     {
         public List<int> PeerIds { get; } = [];
 
+        public List<int> DisconnectedPeerIds { get; } = [];
+
         public void OnPeerConnected(int peerId, IPAddress address)
         {
             PeerIds.Add(peerId);
@@ -211,6 +344,7 @@ public sealed class LiteNetLibRealtimeTransportTests
 
         public void OnPeerDisconnected(int peerId, DisconnectReason reason)
         {
+            DisconnectedPeerIds.Add(peerId);
         }
     }
 }

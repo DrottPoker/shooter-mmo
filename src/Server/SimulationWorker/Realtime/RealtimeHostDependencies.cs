@@ -44,7 +44,8 @@ internal sealed record RealtimeHostDependencies(
     GameServiceAvailability? GameServiceAvailability = null,
     SimulationWorkerStopReason? StopReason = null,
     RealtimeLoopLiveness? LoopLiveness = null,
-    PresenceMetrics? PresenceMetrics = null)
+    PresenceMetrics? PresenceMetrics = null,
+    PeerAdmissionGuard? AdmissionGuard = null)
 {
     // Registers the record from the services that Program.cs registers.
     public static void Register(IServiceCollection services)
