@@ -328,6 +328,8 @@ function Test-RenderedStack([int]$ShardGroups, [int]$SocialServices = 1) {
         if ($command -notmatch "(^| )$setting( |$)") { Add-Problem "PostgreSQL does not start with $setting, which docs/CAPACITY.md measured for many players." }
     }
 
+    if ([long]"0$($config.services.postgres.shm_size)" -lt 256MB) { Add-Problem "PostgreSQL has less than 256 MB of /dev/shm, which parallel queries fill." }
+
     $maximum = if ($command -match 'max_connections=(\d+)') { [int]$Matches[1] } else { 100 }
     if ($maximum -lt $needed) { Add-Problem "PostgreSQL allows $maximum connections, and DirectoryService, GameService, SocialService, and an operator may need $needed." }
 

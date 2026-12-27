@@ -942,8 +942,9 @@ does. The commands here are those of a stack with [two Shard Groups](#two-shard-
    ```
 
 3. Leave GameService and the database of the group running for as long as `Retention:ItemHistory`
-   keeps the moves. They hold what brings a character back if the database that took it is
-   restored.
+   keeps the moves, 14 days unless it is set. DirectoryService keeps them, so its value counts, and
+   GameService should have the same. They hold what brings a character back if the database that took
+   it is restored.
 4. Stop GameService of the group. Take the group out of the settings of every DirectoryService
    process and restart them one at a time. After a minute, let the directory forget it. The
    command refuses and says why while something still needs the group. When characters or plays
@@ -1204,22 +1205,21 @@ cannot save, before a crash makes it matter.
 
 For what 20,000 players and more need, use [Server Capacity](CAPACITY.md#calculate).
 
-[Stack Stress Testing](STACK_STRESS_TESTING.md#measured-tiers) owns the measurements, taken on one
-machine with 16 logical processors where the generator, the worker, the services, PostgreSQL, and
-Redis shared the cores. Read the numbers from there; these are the ones that size a deployment:
+That document owns the measurements, and its answer has the margins for a slower processor and for
+a server that is not full. For one Shard on the development computer it says:
 
-| Players on one Shard | Worker CPU | Worker sends per player | Worker memory |
+| Players on one Shard | Worker processors | Sent to the players | Worker memory |
 | --- | --- | --- | --- |
-| 100 | 15 percent of one core | 5.6 KiB/s | below 250 MiB |
-| 250 | 38 percent of one core | 9.8 KiB/s | below 250 MiB |
-| 500, measured reference | 82 percent of one core | 16 KiB/s | below 250 MiB |
+| 250 | 0.24 | 19 Mbit/s | 105 MB |
+| 500 | 0.47 | 50 Mbit/s | 150 MB |
+| 1,000 | 1.03 to 1.04 | 164 Mbit/s | 265 MB |
+| 1,500 | 1.75 | 331 Mbit/s | 390 MB |
 
 - **Worker.** One Shard is one worker, and the worker's loop thread is one core: give it a core
-  of its own with room. The upstream bandwidth is about 16 KiB/s per player, 8 MB/s or about 64
-  Mbit/s for 500, plus the players' much smaller inputs. The worker keeps 30 ticks per second
-  inside a 33.34 ms budget, and a host that cannot keep it shows in the tick time of
-  [Monitoring](MONITORING.md). Two cores and 1 GiB for 500 players is a sensible start, not a
-  measured figure.
+  of its own with room, and one or two more for the threads that send and receive. The worker keeps
+  30 ticks per second inside a 33.34 ms budget, and a host that cannot keep it shows in the tick
+  time of [Monitoring](MONITORING.md). Two cores and 1 GiB for 500 players, or three cores for
+  1,000, is the plan with those margins.
 - **GameService.** It held about 250 MiB in the 30-minute soak at 500 players. Two cores and 1 GiB
   is a start here too. Run two, each with room for all the players, because one must carry them while
   the other is away. Its pool of PostgreSQL connections is at most `Database:MaximumPoolSize`, 64.
@@ -1238,7 +1238,8 @@ Redis shared the cores. Read the numbers from there; these are the ones that siz
   DirectoryService and GameService processes together, 24 for each SocialService instance, and some for the
   migration jobs and an operator. The stack sets `max_wal_size` to 4 GB and `shared_buffers` to 2 GB
   in place of PostgreSQL's 1 GB and 128 MB, which
-  [nearly halved the log](CAPACITY.md#what-was-tried) of a group of 20,000. A database outside the
+  [nearly halved the log](CAPACITY.md#what-was-tried) of a group of 20,000. It also gives the container
+  256 MB of `/dev/shm` in place of Docker's 64, which parallel queries need. A database outside the
   stack, such as a managed one, needs the same two settings before 10,000 players come.
 - **A second Shard Group.** It needs what the first one needs for its own players: a worker per
   Shard, GameService processes, and a database. DirectoryService and Redis are shared and grow with

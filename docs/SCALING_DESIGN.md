@@ -9,13 +9,15 @@ that it scales too. How many players one Shard holds is another question, in
 ## Status
 
 The design is decided and built in the order of
-[Delivery Steps](#delivery-steps). Steps 1 to 5 and the first part of step 6 are
+[Delivery Steps](#delivery-steps). Steps 1 to 5, 7 and 8 and the first part of step 6 are
 implemented: [less repeated
 traffic](#less-repeated-traffic), [several GameService
 processes](#several-gameservice-processes), the [directory as a service of its
-own](#the-directory), and the
+own](#the-directory), the
 [moves](GAME_SERVICE_MODULES.md#moves) with the [opening
-check](GAME_SERVICE_MODULES.md#the-opening-check). The
+check](GAME_SERVICE_MODULES.md#the-opening-check), [several SocialService
+instances](SOCIAL_SYSTEM_DESIGN.md#several-instances), and the
+[calculation](CAPACITY.md) of what the servers need. The
 [local stack](LOCAL_DEVELOPMENT.md#two-shard-groups) and the [production-like
 stack](DEPLOYMENT.md#two-shard-groups) run with one or two Shard Groups, and
 characters move between them. One group is the default, and the live game has
@@ -44,8 +46,8 @@ machine means a restore of the last backup, as today.
 ## What Limits The Game Today
 
 SimulationWorkers already scale: every Shard is a process of its own. Behind
-them, all Shards share one Shard Group with its one game database, and one
-SocialService.
+them, all Shards share one Shard Group with its one game database, and
+SocialService with its one database.
 
 The load grows with the players. These rates follow from the intervals in the
 configuration, and the item operations from the mix that the `playing-1000`
@@ -207,8 +209,8 @@ the same way as in step 2.
   group cannot have it. DirectoryService closes the play at once, and the player
   can pick another Shard. The start of a move checks that its play is open.
 - Otherwise the character stays locked, because only its group knows what
-  happened. The account's other characters are free again after the session
-  lease, 150 seconds, when no worker of a group that is down can still play.
+  happened. The account's other characters are free again 20 seconds after the
+  session lease of 150 seconds, when no worker of a group that is down can still play.
 - If only the line between the two is broken, the old character can still be in
   its World during that time. This is the one exception: an account can then have
   two characters in play. They share no items. When the line is back, the group
@@ -324,8 +326,9 @@ well under a second. While the services can reach each other it is at most about
 worker has renewed its lease. Nothing can be doubled in that time, because both
 logins would play the same character in the same session.
 
-A login never ends by the clock while its account has an open play, so nobody is
-thrown out of the World by it, as today.
+A login never ends by the clock while a character that it entered with has an open
+play, so nobody is thrown out of the World by it, as today. Another login of the
+account ends as usual.
 
 A group checks the login of a direct client request, such as opening the bank at
 character select, with DirectoryService. It may reuse an answer for 10 seconds
@@ -497,15 +500,14 @@ with Supabase as the first candidate. The services therefore use plain PostgreSQ
 only and nothing that belongs to one provider, so the provider can be chosen
 late and changed. It must offer:
 
-- Connections straight to the database or through a pooler in session mode. The services
-  prepare their statements, and SocialService also
+- Connections straight to the database or through a pooler in session mode, because a pool
+  per transaction breaks what belongs to a session. The services prepare their statements,
+  GameService takes such locks, and SocialService also
   [chooses how they are planned](SOCIAL_SYSTEM_DESIGN.md#locks-and-statements) when it connects.
 - A second copy that has every commit before it is confirmed, with automatic
   takeover, and approved by the provider for production. Copies that lag behind,
   such as ordinary read replicas, do not count.
 - Restore to a chosen moment.
-- Direct connections or a pool per session. GameService keeps prepared statements
-  and takes locks that belong to a session, which a pool per transaction breaks.
 - The same region and cloud as the group's GameService. An item move takes 9
   round trips, so every millisecond between them costs 9.
 
@@ -518,7 +520,7 @@ machines only for GameService and the workers.
 | --- | --- |
 | One worker | Its Shard, as today |
 | One GameService process of a group | Nothing while another one runs. A crash can fail a [join or login](SERVICE_FEATURES.md#what-a-stop-costs) that was under way in it |
-| A group's database | A few seconds until its second copy takes over. If both are gone, the Shards of that group stop after the [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and characters that live there cannot play until it is back. The account's other characters can after 150 seconds |
+| A group's database | A few seconds until its second copy takes over. If both are gone, the Shards of that group stop after the [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and characters that live there cannot play until it is back. The account's other characters can after 170 seconds |
 | DirectoryService | It runs as several processes with a second copy of its database. If all of it is gone, whoever is in a World plays on. Nobody can log in, join, change Shard, come back after a lost connection, or open the bank at character select |
 | SocialService | No friends and private messages, as today |
 
@@ -540,7 +542,8 @@ guilds, trading and mail from depending on one database.
    their own, because their users live in different groups. They own what is
    handed to them until they hand it on.
 6. Nothing polls a shared service once per player. Ask per Shard in one batch,
-   or send what changed.
+   or send what changed. The login of a [direct client
+   request](#logins-and-sessions) is the exception, because the player causes it.
 7. Something for an offline character goes to its current home, which the
    directory names. The home refuses it with `character_moved` when it is out of
    date, and the sender looks up the home again.
@@ -608,8 +611,8 @@ rented servers costs money and gets an approval of its own.
   client: the Shard list names each group's address, and the texts come from the
   servers. The client of step 5 played in both groups of step 6 unchanged. Only a World
   that the client lacks needs a new one, with or without a new group.
-- **Services.** GameService changes in steps 1 to 6, SimulationWorker and
-  SocialService in steps 1, 2 and 5. Workers keep talking only to the GameService
+- **Services.** GameService changes in steps 1 to 6, SimulationWorker in steps 1, 2 and 5,
+  and SocialService in steps 1, 2, 5 and 7. Workers keep talking only to the GameService
   of their group.
 - **Data.** An existing game gives its directory's tables to their own database
   while it is stopped, as [Moving An Existing
