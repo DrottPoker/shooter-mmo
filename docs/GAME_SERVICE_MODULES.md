@@ -663,6 +663,7 @@ nothing else would stop a call that comes a year late.
 | The target refuses after the seal, because it was updated meanwhile | The directory ends the move and starts one home in the same transaction, with the same package | The same request. When it stops, the resume |
 | The home cannot take it back either | The move stays open, and the package is kept. Other characters go on | The resume, every 10 seconds, once the group offers what is missing |
 | The package is damaged on its way | The call fails and stores nothing | The next attempt sends the stored one |
+| A group fails at one move every time | The move stays open, and the package is kept. Other characters go on, and the opening check waits for it only when no group has the character. Only a group that does not answer ends the round for its characters. Emptying a group stops after 100 such moves in a row | The resume, every 10 seconds, once the cause is gone. Each attempt logs a warning |
 | A process hangs while another one finishes its move, and the character has gone on since | The group answers that the character has left again, or repeats its refusal. The late process stops there and never brings its old package along | Nobody has to |
 | A join to another group while a move is open | The open move is cancelled when the character has not left. Otherwise it arrives first | The later join. The earlier one is told that another join replaced it |
 | A login ends the join in the middle | The character finishes its move, and the old login gets no ticket | The next join of the new login |
@@ -1061,7 +1062,8 @@ Whoever asks holds no connection meanwhile, because the other side may ask back 
 it answers. With one held, a pool whose calls all ask at the same time waits for itself.
 `APlayerPlaysOnAPoolOfOneConnection` takes a player through these calls with
 `Database:MaximumPoolSize` at 1, and retention and the development item tool have a
-test like it.
+test like it. The same holds inside a group: an operation never opens a second connection
+while it holds one, as `ItemConnectionUseIntegrationTests` checks for items.
 
 ### When A Process Stops Between The Two Sides
 

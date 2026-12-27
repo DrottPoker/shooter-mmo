@@ -31,6 +31,34 @@ public sealed class SessionCacheRevocationIntegrationTests
         Assert.NotNull(stillAuthenticated);
     }
 
+    // An open play may hold such a login. The next request with it would then extend it, and the cache
+    // could keep it after its end.
+    [PostgresIntegrationFact]
+    public async Task ALoginPastItsEndLeavesTheCacheToo()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var login = (await context.RegisterPlayerAsync()).Registration;
+        await context.ExecuteAsync(
+            """
+            update account_sessions
+            set created_at = now() - interval '2 days', expires_at = now() - interval '1 minute';
+            """);
+        var service = ActivatorUtilities.CreateInstance<SessionService>(
+            context.Services,
+            new RejectingSessionCache());
+
+        var logout = await service.RevokeAsync(
+            login.AccountId,
+            login.SessionId,
+            AccountSessionRevocationReason.Logout,
+            CancellationToken.None);
+        Assert.Equal(503, logout.StatusCode);
+        await using var connection = await context.DataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await Assert.ThrowsAsync<SessionCacheInvalidationUnavailableException>(() => service.ReplaceSessionAsync(
+            connection, transaction, login.AccountId, CancellationToken.None));
+    }
+
     private sealed class RejectingSessionCache : IAccountSessionCache
     {
         public ValueTask<AccountSessionCacheLookup> GetAsync(

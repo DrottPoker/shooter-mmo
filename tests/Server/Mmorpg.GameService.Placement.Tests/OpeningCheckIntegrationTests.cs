@@ -735,6 +735,48 @@ public sealed class OpeningCheckIntegrationTests
         await MovingHeroes.AssertAtHomeAsync(game);
     }
 
+    // The group fails at the package every time, and the players of every other character play on.
+    [PostgresIntegrationFact]
+    public async Task AMoveThatAlwaysFailsKeepsNothingClosed()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "fails");
+        var line = MoveFaults.Lose(game, MoveFaults.Steps[4], LineFault.LosesTheRequest);
+        await game.JoinAsync(account, game.Second, hero);
+        await game.Databases.CloseAsync([ClosedDatabases.Directory], CancellationToken.None);
+        line.Choose = call => call.Method == nameof(IGroupMoves.UnpackAsync) ? LineFault.Fails : null;
+
+        await OpenAsync(game);
+        Assert.Equal(1, await game.Directory.ExecuteScalarIntAsync("select count(*) from character_moves where ended_at is null;"));
+
+        line.Choose = null;
+        await MovingHeroes.LeaveAsync(game.Second, await game.EnterAsync(account, game.Second, hero));
+        await MovingHeroes.AssertAtHomeAsync(game);
+    }
+
+    // Its home went back to before the character, and fails at the move that would leave it. Opened
+    // now, nobody would hear that the character is missing.
+    [PostgresIntegrationFact]
+    public async Task AFailedMoveOfACharacterThatNobodyHasKeepsTheDatabasesClosed()
+    {
+        await using var game = await SplitGameService.CreateAsync();
+        await game.First.Context.SaveDatabaseAsync();
+        var (account, hero) = await MovingHeroes.CreateHeroAsync(game, "nobody");
+        MoveFaults.Lose(game, MoveFaults.Steps[3], LineFault.LosesTheRequest);
+        await game.JoinAsync(account, game.Second, hero);
+        await game.RestoreAsync(ShardGroups.First);
+        game.First.FromDirectory.Choose = call => call.Method == nameof(IGroupMoves.CancelAsync) ? LineFault.Fails : null;
+
+        Assert.False((await game.Opening.RunAsync(CancellationToken.None)).IsOpen);
+
+        game.First.FromDirectory.Choose = null;
+        await OpenAsync(game);
+        Assert.Equal(
+            $"{hero} character_missing",
+            await game.Directory.ExecuteScalarStringAsync(
+                "select concat_ws(' ', character_id, reason) from character_holds;"));
+    }
+
     // The package would bring an older copy of an item to the game after the opening. It stays where
     // it is until support put that right, and nobody else waits for it.
     [PostgresIntegrationFact]

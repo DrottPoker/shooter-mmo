@@ -20,6 +20,10 @@ internal enum MoveOutcome
     // A group did not answer. The move stays open and somebody goes on with it.
     Unanswered,
 
+    // A group failed at this one move, as with a damaged package. The move stays open, and the
+    // other moves of the group go on.
+    Failed,
+
     // A group answered that the character cannot come back to it now. The move stays open too.
     Stuck
 }
@@ -32,12 +36,14 @@ internal sealed record MoveResult(MoveOutcome Outcome, CharacterPreview? Preview
 
     public static MoveResult Unanswered { get; } = new(MoveOutcome.Unanswered);
 
+    public static MoveResult Failed { get; } = new(MoveOutcome.Failed);
+
     public static MoveResult Stuck { get; } = new(MoveOutcome.Stuck);
 
     public bool HasArrived => Outcome == MoveOutcome.Arrived;
 
     // The move is still open, so nobody knows yet where the character will live.
-    public bool IsOpen => Outcome is MoveOutcome.Unanswered or MoveOutcome.Stuck;
+    public bool IsOpen => Outcome is MoveOutcome.Unanswered or MoveOutcome.Failed or MoveOutcome.Stuck;
 
     public static MoveResult Arrived(CharacterPreview preview) => new(MoveOutcome.Arrived, preview);
 

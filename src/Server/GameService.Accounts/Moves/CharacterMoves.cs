@@ -304,6 +304,11 @@ internal sealed class CharacterMoves(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+
+        // Only a character without a home, so a join of any other takes no lock here. The lock comes
+        // before the statement that starts the move, as in StartAsync.
+        batch.QuerySingleOrDefault<Guid?>(
+            "select id from account_characters where id = @CharacterId and home_number = 0 for no key update;", parameters);
         batch.Execute(StartFirstSql, parameters);
         var home = batch.QuerySingleOrDefault<Home>(
             """
@@ -338,11 +343,11 @@ internal sealed class CharacterMoves(
             return (MoveResult.Stuck, null);
         }
 
-        var (isAnswered, needs) = await AskAsync(
+        var (silence, needs) = await AskAsync(
             source, group => group.Moves.DescribeAsync(characterId, home.Number, cancellationToken));
-        if (!isAnswered)
+        if (silence is not null)
         {
-            return (MoveResult.Unanswered, null);
+            return (silence, null);
         }
 
         if (needs is null)
@@ -350,10 +355,10 @@ internal sealed class CharacterMoves(
             return (null, null);
         }
 
-        (isAnswered, var refusal) = await AskAsync(target, group => group.Moves.CheckAsync(needs, cancellationToken));
-        if (!isAnswered || refusal is not null)
+        (silence, var refusal) = await AskAsync(target, group => group.Moves.CheckAsync(needs, cancellationToken));
+        if (silence is not null || refusal is not null)
         {
-            return (refusal is null ? MoveResult.Unanswered : MoveResult.Refused(refusal), null);
+            return (silence ?? MoveResult.Refused(refusal!), null);
         }
 
         var parameters = new
@@ -370,6 +375,10 @@ internal sealed class CharacterMoves(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
+
+        // The end of a play before an arrival locks the character too. A statement that waited for
+        // that lock would still see the play as open, so the lock is a statement of its own.
+        AddLockEntry(batch, characterId);
         batch.Execute(StartSql, parameters);
         var isLimited = batch.QuerySingleOrDefault<bool>($"select {RecentMoves} >= @MaximumMoves;", parameters);
         var open = AddReadOpen(batch, characterId);
@@ -391,11 +400,11 @@ internal sealed class CharacterMoves(
             return await FinishAsync(move, package: null, cancellationToken);
         }
 
-        var (isAnswered, answer) = await AskAsync(
+        var (silence, answer) = await AskAsync(
             groups.Find(move.FromGroup!), group => group.Moves.CancelAsync(move.ToSealOrder(), cancellationToken));
-        if (!isAnswered)
+        if (silence is not null)
         {
-            return MoveResult.Unanswered;
+            return silence;
         }
 
         if (answer!.Package is { } package)
@@ -420,11 +429,11 @@ internal sealed class CharacterMoves(
 
         if (package is null)
         {
-            var (isSealAnswered, answer) = await AskAsync(
+            var (noSeal, answer) = await AskAsync(
                 groups.Find(move.FromGroup!), group => group.Moves.SealAsync(move.ToSealOrder(), cancellationToken));
-            if (!isSealAnswered)
+            if (noSeal is not null)
             {
-                return MoveResult.Unanswered;
+                return noSeal;
             }
 
             if (answer!.Refusal is { } notSealed)
@@ -435,11 +444,11 @@ internal sealed class CharacterMoves(
             package = answer.Package!;
         }
 
-        var (isAnswered, arrival) = await AskAsync(
+        var (silence, arrival) = await AskAsync(
             groups.Find(move.ToGroup), group => group.Moves.UnpackAsync(move.ToArrival(package), cancellationToken));
-        if (!isAnswered)
+        if (silence is not null)
         {
-            return MoveResult.Unanswered;
+            return silence;
         }
 
         if (arrival!.Preview is { } preview)
@@ -512,7 +521,7 @@ internal sealed class CharacterMoves(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
-        AddLockEntry(batch, move);
+        AddLockEntry(batch, move.CharacterId);
         batch.Execute(
             """
             with ended as (
@@ -546,7 +555,7 @@ internal sealed class CharacterMoves(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var batch = new PostgresBatch(new PostgresTransactionScope(connection, transaction));
-        AddLockEntry(batch, move);
+        AddLockEntry(batch, move.CharacterId);
         batch.Execute(
             """
             update character_moves
@@ -593,10 +602,11 @@ internal sealed class CharacterMoves(
         return open.Value;
     }
 
-    private static void AddLockEntry(PostgresBatch batch, OpenMove move)
+    private static void AddLockEntry(PostgresBatch batch, Guid characterId)
     {
         batch.QuerySingleOrDefault<Guid?>(
-            "select id from account_characters where id = @CharacterId for no key update;", move);
+            "select id from account_characters where id = @CharacterId for no key update;",
+            new { CharacterId = characterId });
     }
 
     private static PostgresBatchResult<OpenMove?> AddReadOpen(PostgresBatch batch, Guid characterId)
@@ -606,23 +616,28 @@ internal sealed class CharacterMoves(
             new { CharacterId = characterId });
     }
 
-    // Not answered also when the group does not exist, which an operator must put right.
-    private async Task<(bool IsAnswered, T? Answer)> AskAsync<T>(ShardGroup? group, Func<ShardGroup, Task<T>> askAsync)
+    // Silence is the result of the move when there is no answer, also when the group does not exist,
+    // which an operator must put right.
+    private async Task<(MoveResult? Silence, T? Answer)> AskAsync<T>(ShardGroup? group, Func<ShardGroup, Task<T>> askAsync)
     {
         if (group is null)
         {
             logger.LogError("A character moves from or to a Shard Group that does not exist.");
-            return (false, default);
+            return (MoveResult.Unanswered, default);
         }
 
         try
         {
-            return (true, await askAsync(group));
+            return (null, await askAsync(group));
         }
         catch (ShardGroupUnavailableException exception)
         {
-            logger.LogWarning(exception, "Shard Group {GroupId} did not answer about a move.", group.Id);
-            return (false, default);
+            logger.LogWarning(
+                exception,
+                "Shard Group {GroupId} {Failure} a move.",
+                group.Id,
+                exception.HasFailed ? "failed at" : "did not answer about");
+            return (exception.HasFailed ? MoveResult.Failed : MoveResult.Unanswered, default);
         }
     }
 

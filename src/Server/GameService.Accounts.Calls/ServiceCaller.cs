@@ -7,7 +7,9 @@ using Mmorpg.Server.Common.Networking;
 namespace Mmorpg.GameService.Accounts.Calls;
 
 // Why a call has no answer that counts. Code is the one that the other side gave, if it gave any.
-public sealed record CallFailure(string Message, string? Code = null, Exception? Cause = null);
+// HasFailed says that the other side is there and failed at this one call. It answers 503 instead
+// while it cannot work at all.
+public sealed record CallFailure(string Message, string? Code = null, Exception? Cause = null, bool HasFailed = false);
 
 // The calling end of the calls. Whatever goes wrong, a lost connection, a timeout, a refusal, or an
 // answer that cannot be read, means the same to the caller: nobody knows whether the other side did
@@ -45,7 +47,8 @@ public sealed class ServiceCaller(
                 var code = await ReadCodeAsync(response, limit.Token);
                 throw Failed(new CallFailure(
                     $"{call.Path} was answered with {(int)response.StatusCode} {code ?? "and no code"}.",
-                    code));
+                    code,
+                    HasFailed: response.StatusCode == HttpStatusCode.InternalServerError));
             }
 
             var answer = await response.Content.ReadFromJsonAsync<ServiceAnswer<TAnswer>>(ServiceCalls.Json, limit.Token);

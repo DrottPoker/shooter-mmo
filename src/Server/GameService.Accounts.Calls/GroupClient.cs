@@ -11,8 +11,8 @@ public sealed class GroupClient(ServiceCaller caller)
     {
         ArgumentNullException.ThrowIfNull(failure);
         return failure.Cause is { } cause
-            ? new ShardGroupUnavailableException(failure.Message, cause)
-            : new ShardGroupUnavailableException(failure.Message);
+            ? new ShardGroupUnavailableException(failure.Message, cause) { HasFailed = failure.HasFailed }
+            : new ShardGroupUnavailableException(failure.Message) { HasFailed = failure.HasFailed };
     }
 
     public Task<JoinAnswer> JoinAsync(JoinOrder order, CancellationToken cancellationToken)

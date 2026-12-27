@@ -113,6 +113,24 @@ public sealed class ServiceCallTests
             () => host.CreateGroupClient().SealAsync(Order, CancellationToken.None));
     }
 
+    // Only an error in the call itself says that the other side is there. A proxy, or a service
+    // that cannot work now, answers with another status.
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    [InlineData(HttpStatusCode.NotFound, false)]
+    [InlineData(HttpStatusCode.BadGateway, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task AFailureOfTheCallIsToldFromSilence(HttpStatusCode status, bool hasFailed)
+    {
+        await using var host = await CallTestHost.StartAsync();
+
+        var failure = await Assert.ThrowsAsync<ShardGroupUnavailableException>(() => host
+            .CreateGroupClient(handler: new FixedAnswer(status, "{}"))
+            .DescribeAsync(Guid.NewGuid(), 1, CancellationToken.None));
+
+        Assert.Equal(hasFailed, failure.HasFailed);
+    }
+
     [Theory]
     [InlineData("group-2", CallTestHost.Secret)]
     [InlineData("GROUP-1", CallTestHost.Secret)]
