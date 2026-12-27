@@ -113,8 +113,7 @@ public sealed partial class MigrationHistoryTests
         "202612261000_shard_group_identity 595cf167adba20772add953cf634866593883f3abf1fc98bfc068d8189c0cbce",
         "202612261020_unused_first_shard 590a23bd4dc7e6081489490b76df9f3332bedf657c02616f54865c9dcafa8348",
         "202612271000_item_operation_results 865a7e82c8c4f7b4e5b11e5fa7ed587c0f06a5b93c1a99eb664030226a1dc23a",
-        "202612271001_item_operation_result_check afd10e305c1ee8a89ec24d06054409835a265261e05701fb5403a999d20e5eba",
-        "202612271002_item_operation_result_index 968ac9b3b08fca6e2a121987f25049670cc5fe5810be57feb5603ff56f12a7c1 outside-transaction ix_item_operations_kept_result"
+        "202612271001_item_operation_result_index 968ac9b3b08fca6e2a121987f25049670cc5fe5810be57feb5603ff56f12a7c1 outside-transaction ix_item_operations_kept_result"
     ];
 
     [Fact]

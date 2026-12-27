@@ -100,7 +100,8 @@ public sealed class ItemRetentionIntegrationTests
         await connection.ExecuteAsync(
             """
             update item_operations
-            set completed_at = now() - interval '26 hours'
+            set completed_at = now() - interval '26 hours',
+                request_payload = '{"stored": "by the version before"}'
             where operation_id = any(@OperationIds);
             """,
             new { OperationIds = requests.Take(2).Select(request => request.OperationId).ToArray() });
@@ -117,6 +118,10 @@ public sealed class ItemRetentionIntegrationTests
             await connection.ExecuteScalarAsync<int>(
                 "select count(distinct operation_id) from item_operation_changes where operation_id = any(@OperationIds);",
                 new { OperationIds = requests.Select(request => request.OperationId).ToArray() }));
+
+        Assert.Equal(
+            0,
+            await connection.ExecuteScalarAsync<int>("select count(*) from item_operations where request_payload is not null;"));
 
         var late = await context.ItemTransactionService.ExecuteAsync(requests[0], CancellationToken.None);
         Assert.Equal(ItemTransactionErrorCodes.ItemOperationConflict, late.Error!.Code);

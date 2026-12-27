@@ -3493,7 +3493,8 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
    `Retention:SessionHistory`, 14 days each, as
    [Retention](GAME_SERVICE_MODULES.md#retention) describes, so the database
    levels off at about 14 days of history, roughly 110 GiB per Shard at
-   500 players by those numbers. `soak-30min` passed with retention on the
+   500 players by those numbers, which are from before the results of item operations
+   [left after a day](CAPACITY.md#what-to-improve-first). `soak-30min` passed with retention on the
    idle machine on 2026-11-15 and again on 2026-11-16: with windows of four
    minutes the operation tables grew 4 to 6 percent between the fifth minute
    and the end, and no row was more than 15 seconds past its window. Left to

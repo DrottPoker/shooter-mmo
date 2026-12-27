@@ -560,7 +560,8 @@ public sealed class StressPostgresSampler : IAsyncDisposable
         return new StressTableSnapshot(
             accounts.TakenAt,
             game.Milliseconds + accounts.Milliseconds,
-            [.. game.Tables, .. accounts.Tables]);
+            [.. game.Tables, .. accounts.Tables],
+            game.ItemResultBytes);
     }
 
     // Every user table's exact row count and total size. The disposable database of a run
@@ -598,10 +599,20 @@ public sealed class StressPostgresSampler : IAsyncDisposable
             }
         }
 
+        var resultBytes = 0L;
+        if (tables.Any(table => table.Table == "item_operations"))
+        {
+            await using var results = connection.CreateCommand();
+            results.CommandText = "select coalesce(sum(pg_column_size(result_payload)), 0)::bigint from item_operations;";
+            results.CommandTimeout = TableCountTimeoutSeconds;
+            resultBytes = (long)(await results.ExecuteScalarAsync(cancellationToken))!;
+        }
+
         return new StressTableSnapshot(
             DateTime.UtcNow,
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-            tables);
+            tables,
+            resultBytes);
     }
 
     // The rows of the two operation tables, for the retention sample.

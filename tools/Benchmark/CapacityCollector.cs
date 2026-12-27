@@ -214,7 +214,8 @@ internal static partial class CapacityCollector
         if (report.Soak?.Storage is { } storage)
         {
             double Growth(HashSet<string> tables) => storage.Tables.Where(table => tables.Contains(table.Table)).Sum(table => table.BytesPerPlayerHour);
-            values[CapacityMetric.HistoryBytesPerPlayerHour] = Growth(History);
+            values[CapacityMetric.HistoryBytesPerPlayerHour] = Growth(History) - storage.ItemResultBytesPerPlayerHour;
+            values[CapacityMetric.ItemResultBytesPerPlayerHour] = storage.ItemResultBytesPerPlayerHour;
             values[CapacityMetric.KeptBytesPerPlayerHour] = Growth(Kept);
             values[CapacityMetric.JoinHistoryBytes] = storage.Tables
                 .Where(table => JoinHistory.Contains(table.Table) && table.StartRows > 0)

@@ -10,7 +10,7 @@ public sealed class CapacityCalculationTests
     // Nothing is slower or fuller than measured, so a plan is the measured amount.
     private static readonly CapacityAssumptions Plain = new(
         VisitMinutes: 60, JoinsPerVisit: 1, AverageShareOfPeak: 0.5, RushStartShare: 1, RushMinutes: 30, SlowerServerFactor: 1,
-        HighestUtilization: 1, HistoryDays: 10, ComputerProcessors: 16, ComputerMemoryGigabytes: 64, ComputerGigabits: 10,
+        HighestUtilization: 1, HistoryDays: 10, ItemResultDays: 1, ComputerProcessors: 16, ComputerMemoryGigabytes: 64, ComputerGigabits: 10,
         DatabaseMemoryGigabytes: 32, ProcessorsPerServiceProcess: 4, FriendsPerPlayer: 20);
 
     [Fact]
@@ -208,6 +208,28 @@ public sealed class CapacityCalculationTests
         Assert.Equal(40, Need(Answer(runs, 1_000_000), "Directory database").Processors.High, 6);
         Assert.Contains(Answer(Everything().Where(run => run.Part != CapacityPart.DirectoryWithHistory).ToArray(), 100_000).Missing,
             line => line.Contains("old logins", StringComparison.Ordinal));
+    }
+
+    // 10,000 players with half of them online on average play 120,000 hours a day.
+    [Fact]
+    public void TheResultsOfItemOperationsCountForTheirOwnShorterTime()
+    {
+        double Kept(params (string Name, double Value)[] values) =>
+            Assert.Single(
+                Answer([.. Everything().Select(run => run.Part == CapacityPart.Group ? With(run, values) : run)], 10_000).Amounts,
+                amount => amount.Name == "History kept, one group").Value.High;
+
+        Assert.Equal(
+            1_200,
+            Kept((CapacityMetric.HistoryBytesPerPlayerHour, 1_000_000), (CapacityMetric.JoinHistoryBytes, 0)),
+            6);
+        Assert.Equal(
+            720 + 48,
+            Kept(
+                (CapacityMetric.HistoryBytesPerPlayerHour, 600_000),
+                (CapacityMetric.ItemResultBytesPerPlayerHour, 400_000),
+                (CapacityMetric.JoinHistoryBytes, 0)),
+            6);
     }
 
     [Fact]

@@ -7,7 +7,8 @@ namespace Mmorpg.GameService.Items.Retention;
 // The stored results of item operations, which only answer a repeated call. The task clears the
 // result and keeps the row, so the ledger still refuses the operation id until the row is due
 // itself. A result never comes back once it is cleared, so one statement may lock and decide. The
-// lock lets a row that refers to the operation be written meanwhile.
+// lock lets a row that refers to the operation be written meanwhile. The request, which only the
+// versions before stored, goes in the same write.
 internal sealed class ItemOperationResultRetentionTask : IRetentionTask
 {
     public string Name => "item_operation_results";
@@ -31,7 +32,8 @@ internal sealed class ItemOperationResultRetentionTask : IRetentionTask
                 for no key update skip locked
             ), cleared as (
                 update item_operations operation
-                set result_payload = null
+                set result_payload = null,
+                    request_payload = null
                 from due
                 where operation.operation_id = due.operation_id
                 returning due.completed_at

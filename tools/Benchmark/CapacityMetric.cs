@@ -59,6 +59,10 @@ internal static class CapacityMetric
     internal const string WalBytes = "walBytes";
     internal const string Transactions = "transactions";
     internal const string HistoryBytesPerPlayerHour = "historyBytesPerPlayerHour";
+
+    // The stored results of item operations, which are not in HistoryBytesPerPlayerHour. The runs from
+    // before they were cleared early do not have it and count them as history.
+    internal const string ItemResultBytesPerPlayerHour = "itemResultBytesPerPlayerHour";
     internal const string KeptBytesPerPlayerHour = "keptBytesPerPlayerHour";
     internal const string JoinServiceSeconds = "joinServiceSeconds";
     internal const string JoinDatabaseSeconds = "joinDatabaseSeconds";

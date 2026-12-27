@@ -2460,8 +2460,7 @@ topology names.
 | 89 | `202612261000_shard_group_identity` | Placement |
 | 90 | `202612261020_unused_first_shard` | Placement |
 | 91 | `202612271000_item_operation_results` | Items |
-| 92 | `202612271001_item_operation_result_check` | Items |
-| 93 | `202612271002_item_operation_result_index` | Items |
+| 92 | `202612271001_item_operation_result_index` | Items |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -2720,11 +2719,16 @@ belongs to](#the-group-of-a-database). A release from before it runs on the sche
 `result_payload` and lets every operation lack its `request_payload`, which the new
 version no longer writes and no version ever read. The version before runs on the
 schema: it writes both columns, and it answers a repeated call with the results that
-both versions store. Only for a call that comes back after its result was cleared does it
-say that the operation is pending, which is the same code. The contract that drops `request_payload` is still open.
-`202612271001_item_operation_result_check` validates the wider check without blocking
-play, and `202612271002_item_operation_result_index` builds the index that the clearing
-of results reads. The rows from before keep their request until their history window ends.
+both versions store. Only a call that comes back after its result was cleared, more than a
+day late, gets a wrong reason from it: that the operation is pending, or, when its session
+has ended, that the session is not valid. It runs nothing twice. The contract that drops
+`request_payload` is still open. The wider check of the table stays `not valid`, because the
+narrower one before it held for every old row and PostgreSQL checks every new one.
+`202612271001_item_operation_result_index` builds the index that the clearing of results reads.
+After the update every result older than a day is due at once, so a database with days of
+history clears them, together with the requests in the same rows, over many passes.
+Until then each pass uses its whole budget, the lag of `item_operation_results` starts at the age of the
+history, and `RetentionLagHigh` fires. The other tasks keep their turns.
 
 `202612261020_unused_first_shard` removes the Shard `local-shard-1` that the legacy baseline
 gives every new database, unless a worker has ever run it. The seeder adds it again where the
@@ -2835,8 +2839,8 @@ passes may run at once, and the tasks stay out of each other's way with
 `skip locked` below. The tasks of Accounts run in DirectoryService, and all others in
 GameService.
 
-Every task selects its rows with `for update skip locked` in the order of their
-end, through an index in that order, so it locks only the rows it deletes and
+Every task selects its rows with `skip locked` in the order of their
+end, through an index in that order, so it locks only the rows it deletes or clears and
 never waits for play; retention adds nothing to the [lock order](#lock-order).
 What a task decides on never changes once a row is due, so one statement locks
 and decides, except for closed corpses, which lock their corpses first and read
@@ -2896,8 +2900,8 @@ kept a window after its real end too.
 A retried item operation id is answered from `item_operations` while its row
 exists. For `Retention:ItemResult`, one day by default, the answer is the stored
 result. After that the result is cleared, and the id answers
-`item_operation_conflict` without running: the row still says that the id is
-used, and the player's inventory is read again. Once retention deleted the row,
+`item_operation_conflict` without running, because the row still says that the id is
+used. Once retention deleted the row,
 the same id runs again. Players' ids are
 random. The deterministic ids of system operations are safe to run again or are
 refused by durable state:

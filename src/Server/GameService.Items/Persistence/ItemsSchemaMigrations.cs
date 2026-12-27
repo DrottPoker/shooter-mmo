@@ -45,7 +45,6 @@ internal static class ItemsSchemaMigrations
             MovedItemEndIndexMigration.IndexName,
             MovedItemEndIndexMigration.Sql),
         new(ItemOperationResultMigration.Id, ItemOperationResultMigration.Sql),
-        new(ItemOperationResultCheckMigration.Id, ItemOperationResultCheckMigration.Sql),
         DatabaseMigration.CreateIndexConcurrently(
             ItemOperationResultIndexMigration.Id,
             ItemOperationResultIndexMigration.IndexName,

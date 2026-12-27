@@ -3359,7 +3359,9 @@ Seen from outside:
 - Death-event ids add a second idempotency fence above the operation journal. A
   replay with the same authoritative character, Shard, transform, and
   presentation data returns the original corpse, absolute expiry, Recovery
-  deliveries, and committed character revision without repartitioning. Reusing
+  deliveries, and committed character revision without repartitioning. A replay of the
+  worker's operation after `Retention:ItemResult` is refused as
+  `item_operation_conflict` instead, long after the worker stopped retrying. Reusing
   the event id with different data returns `death_event_conflict`. The event row
   is removed together with its closed corpse once `Retention:ItemHistory` passed
   after the corpse closed. The partition always advances the character

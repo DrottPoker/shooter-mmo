@@ -2,7 +2,7 @@ namespace Mmorpg.GameService.Items.Persistence;
 
 internal static class ItemOperationResultIndexMigration
 {
-    public const string Id = "202612271002_item_operation_result_index";
+    public const string Id = "202612271001_item_operation_result_index";
 
     public const string IndexName = "ix_item_operations_kept_result";
 
