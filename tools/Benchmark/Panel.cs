@@ -97,8 +97,7 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
             {
                 return "A run is already going.";
             }
-            // The engine holds this file as long as it measures.
-            if (File.Exists(Path.Combine(artifacts, "runs", ".live")))
+            if (IsLive())
             {
                 return "A run from the command line is already going in this checkout.";
             }
@@ -109,6 +108,24 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
             stop = new();
             Running = Task.Run(() => Run(wanted, stop));
             return null;
+        }
+    }
+
+    // The engine holds this file open as long as it measures. A power cut can leave it behind.
+    private bool IsLive()
+    {
+        try
+        {
+            using var lease = new FileStream(Path.Combine(artifacts, "runs", ".live"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
         }
     }
 

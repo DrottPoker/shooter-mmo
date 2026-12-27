@@ -118,11 +118,13 @@ public sealed class BenchmarkPanelTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/server.smoke", panel.Token));
         Assert.Null((await State()).Running);
 
-        // A run from the command line holds this file.
+        // A run from the command line holds this file open. One left behind stops nothing.
         string live = Path.Combine(root.FullName, "artifacts", "benchmarks", "runs", ".live");
-        File.WriteAllText(live, "");
-        Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/quick", panel.Token));
-        File.Delete(live);
+        using (new FileStream(live, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/quick", panel.Token));
+        }
+        Assert.True(File.Exists(live));
 
         Assert.Equal(HttpStatusCode.Accepted, await Post("api/run/quick", panel.Token));
         Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/full", panel.Token));
