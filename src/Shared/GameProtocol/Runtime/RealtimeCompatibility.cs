@@ -93,6 +93,19 @@ namespace Mmorpg.GameProtocol
                 : 1;
         }
 
+        // What snapshot chunks of this version cost at most in the version of a client. A record of
+        // the previous one is 14 bytes in place of at least 8, and its header grows by less.
+        public static int SnapshotBytes(ushort wireVersion, int bytes)
+        {
+            return wireVersion == Previous ? ((bytes * 14) + 7) / 8 : bytes;
+        }
+
+        // The bytes of this version that stay within a budget in the version of a client.
+        public static int SnapshotBudget(ushort wireVersion, int budget)
+        {
+            return wireVersion == Previous ? budget * 8 / 14 : budget;
+        }
+
         // Outgoing packets can be shared by peers and retries. Only write a private copy.
         public static int WritePrevious(ReadOnlySpan<byte> current, Span<byte> destination, int packetIndex = 0)
         {

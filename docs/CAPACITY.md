@@ -36,7 +36,7 @@ A test on rented servers can show the first four. It is a later
 
 ## The Answer
 
-Measured on 2026-12-26 on one computer with 24 logical processors (Intel Core Ultra 7
+Measured on 2026-12-26 and 27 on one computer with 24 logical processors (Intel Core Ultra 7
 270K Plus, 32 GB), with 1,000 players in a Shard and 10,000 in a group. *Uses* is what
 the parts used or are calculated to use on this computer. *Plan* has the margins for a
 slower processor and a server that is not full, and a copy of every database.
@@ -44,32 +44,35 @@ slower processor and a server that is not full, and a copy of every database.
 | | 20,000 players | 100,000 players | 1,000,000 players |
 | --- | --- | --- | --- |
 | Shards and groups | 20 in 2 | 100 in 10 | 1,000 in 100 |
-| SimulationWorker, uses / plan | 21 / 53 processors, measured and multiplied | 107 / 267, measured and multiplied | 1,070 / 2,670, measured and multiplied |
-| GameService, uses / plan | 2.4 / 6, measured and multiplied | 12 / 30, measured and multiplied | 119 / 296, measured and multiplied |
-| Game databases, uses / plan | 4.8 / 24, measured and multiplied | 24 / 119, measured and multiplied | 238 / 1,190, measured and multiplied |
+| SimulationWorker, uses / plan | 21 / 52 processors, measured and multiplied | 104 / 260, measured and multiplied | 1,040 / 2,600, measured and multiplied |
+| GameService, uses / plan | 2.3 / 6, measured and multiplied | 11 / 28, measured and multiplied | 114 / 284, measured and multiplied |
+| Game databases, uses / plan | 4.6 / 23, measured and multiplied | 23 / 114, measured and multiplied | 228 / 1,140, measured and multiplied |
 | DirectoryService, uses / plan | 2.3 / 8, calculated | 10 / 25, measured and multiplied | 101 / 360, extrapolated |
 | Directory database, uses / plan | 0.7 / 5, calculated | 1.5 / 8, measured and multiplied | 24 / 170, extrapolated |
 | SocialService, uses / plan | 0.6 / 2, calculated | 2.5 / 9, extrapolated | 46 / 165, extrapolated |
 | Social database, uses / plan | 0.7 / 5, calculated | 4.6 to 5.0 / 36, extrapolated | Out of reach of one database |
 | Proxy, uses / plan | 0.5 / 1.7, extrapolated | 1.9 / 7, extrapolated | 19 / 67, extrapolated |
-| Game traffic to the players | 5.2 Gbit/s | 26 Gbit/s | 261 Gbit/s |
+| Game traffic to the players | 3.3 Gbit/s | 16 Gbit/s | 164 Gbit/s |
 | History of 14 days | 2.3 TB | 11.7 TB | 117 TB |
-| Computers with 16 processors and 64 GB | 18 | 41, and a larger one with a copy for the social database | 359, and databases that must be split first |
-| Runs out first | Players in one Shard | Players in one Shard | The social database |
+| Computers with 16 processors and 64 GB | 18 | 38, and a larger one with a copy for the social database | 326, and databases that must be split first |
+| Runs out first | The game's database of a group, with 4.7 times what is needed | The social database, with 1.5 times what is needed | The social database |
 
 One run found each of these limits:
 
 | Part | Held | Did not hold |
 | --- | --- | --- |
-| One Shard | 1,250 players | 1,500: the slowest ticks took too long, with the worker's loop 59 percent busy |
+| One Shard | 1,500 players, with the worker's loop 55 percent busy and p99 of a tick at most 33.3 of 33.3 ms | Not found on a quiet computer |
 | One group | 20,000 players, p99 14 ms | Not found |
 | DirectoryService, two processes | The whole traffic of 100,000 players, p99 222 ms, and the visits of 800,000 | The visits of 1,000,000, with this computer full |
 | SocialService, two processes | 80,000 players, p99 359 ms. 60,000 who do twice as much, p99 573 ms | Not found |
 
 What that means:
 
-- **20,000 players** fit in every part. Only the Shard lacks the whole margin: 1,250
-  players here are about 830 on a processor that is 1.5 times slower.
+- **20,000 players** fit in every part with the whole margin.
+- **A Shard of 1,000 players** has the margin for a processor that is 1.5 times slower, since 1,500
+  held here, but nothing beyond it. That run had one quiet attempt. Three attempts
+  while other programs took 8 to 15 processors for a moment broke the limit of the slowest
+  ticks, so a Shard this full needs processors that nothing else takes.
 - **100,000 players**: no part is known to be too small. SocialService has not been measured with
   100,000 connections since its messages became cheaper. The clients need more
   memory than this computer had free, and two tries stopped before everyone was connected.
@@ -83,19 +86,23 @@ What that means:
 - **1,000,000 players** need the social database, the directory's database and Redis
   split over several servers. That is another design. The numbers for them are far
   beyond every run and only say that it cannot be done with one of each.
-- The network costs more than the processors may suggest: every player gets 0.26
-  Mbit/s, and it rises with the players around them.
+- The network costs more than the processors may suggest: every player gets 0.16
+  Mbit/s with 1,000 in a Shard and 0.22 with 1,500. It rises with the players around them.
 
 ## Checked Against Real Runs
 
 The predictions came from smaller runs only and were saved before the larger ones
 began. `-Compare` shows every value for the code that the saved runs measured, so not the two
-of SocialService.
+of SocialService or those of the worker before it became cheaper.
 
 | Prediction | Predicted | Measured | Miss |
 | --- | ---: | ---: | ---: |
-| Shard with 1,000 players, processors of the worker | 0.86 | 1.07 | +25 % |
-| Shard with 1,000 players, traffic to the players | 171 Mbit/s | 261 Mbit/s | +53 % |
+| Shard with 1,000 players, processors of the worker, before it became cheaper | 0.86 | 1.07 | +25 % |
+| Shard with 1,000 players, traffic to the players, before it became cheaper | 171 Mbit/s | 261 Mbit/s | +53 % |
+| Shard with 1,250 players, processors of the worker | 1.31 | 1.38 | +5 % |
+| Shard with 1,250 players, traffic to the players | 221 Mbit/s | 247 Mbit/s | +12 % |
+| Shard with 1,500 players, processors of the worker | 1.59 | 1.75 | +10 % |
+| Shard with 1,500 players, traffic to the players | 278 Mbit/s | 331 Mbit/s | +19 % |
 | Group with 10,000 players, GameService | 0.79 | 0.76 to 0.77 | -3 to -4 % |
 | Group with 10,000 players, database | 1.69 | 1.88 to 1.89 | +11 to +12 % |
 | Group with 20,000 players, GameService | 1.55 | 1.46 | -6 % |
@@ -116,6 +123,40 @@ is not proven.
 
 ## What Was Tried
 
+- **A worker that costs less.** The same bots in the same World, 300 seconds of normal play:
+
+  | SimulationWorker, one Shard | Before | After |
+  | --- | ---: | ---: |
+  | 500 players, traffic to the players | 74 Mbit/s | 50 Mbit/s |
+  | 1,000 players, traffic to the players | 261 Mbit/s | 164 Mbit/s |
+  | 1,250 players, traffic to the players | 379 Mbit/s | 247 Mbit/s |
+  | 1,500 players, traffic to the players | 444 Mbit/s | 331 Mbit/s |
+  | 1,000 players, processors | 1.07 | 1.03 to 1.04 |
+  | 1,500 players, processors | 1.83 | 1.75 |
+  | 1,500 players, memory | 841 MB | 390 MB |
+  | 1,500 players, pauses for freeing memory | 25.7 ms a second | 3.0 ms a second |
+  | 1,500 players, worst p99 of a tick in ten seconds | 50 ms, failed | 33.3 ms, held |
+  | 1,500 players, updates of others left out for lack of room, per player and snapshot | 212 | 39 |
+
+  At 1,500 the budget of each player was full before, so part of the saving became
+  smoother movement in a crowd in place of less traffic. What did it:
+
+  - Another player or creature takes [8 to 12 bytes](REALTIME_PROTOCOL.md) in a snapshot in
+    place of 14, without depending on any earlier packet, so a lost or late one costs nothing more.
+  - A player who takes out or puts away a tool sends that tool and not the whole look, and the
+    state of a combatant takes only the bytes that its numbers need.
+  - The pool of packets has room for those that wait for an answer. A full Shard allocated new
+    ones all the time, and freeing them made the slowest ticks.
+  - The connections are checked a quarter at a time, which took 26 ms a second and now 8.
+
+  Clients of the previous protocol version are still served with the old, larger messages and within
+  the same budgets. No run measured a Shard full of them.
+- **Worker changes without a gain that could be measured.** Windows' own socket calls, no IPv6 and a
+  slower timer in the network library. They were dropped.
+- **Worker changes that were not built.** Sending only what changed since the last snapshot that arrived
+  needs memory for each pair of players and a repair after every loss, for bytes that are now
+  few. Holding combat messages until the next snapshot delays them. Sending the
+  clients' receipts together with their input makes the server send again too early on a fast line.
 - **Receipts.** SocialService read the settings of every player for each receipt. With
   60,000 players the database used 10.8 processors, and 4.1 after it reads only the accounts
   of that message. This is fixed.
@@ -159,9 +200,12 @@ is not proven.
 
 In the order in which the measurements put it:
 
-1. **The worker.** It uses more than half of all processors, and its traffic to the
-   players is what is paid for by the month. Until it is cheaper, plan about 800 players in a Shard
-   on slower processors.
+1. **The number of packets that the worker sends.** It still uses more than half of all processors, and
+   about two thirds of that is the operating system sending and receiving them, 78,500
+   out each second at 1,500 players, with one call for each. Fewer bytes hardly change that. The next step is to hand
+   many packets to the system in one call, which Linux can do, and needs another network
+   layer below the protocol. Fewer snapshots a second would also do it, but
+   players would notice.
 2. **History.** 14 days for 100,000 players are 12 TB, almost all of it item
    operations. Keep fewer days or store less for each.
 3. **Settings before many players come:** a larger `max_wal_size` and `shared_buffers`, two

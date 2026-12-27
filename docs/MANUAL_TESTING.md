@@ -6969,7 +6969,7 @@ To verify the wire translation separately, run
 dotnet test tests/Shared/Mmorpg.Shared.Tests --filter FullyQualifiedName~RealtimeCompatibilityTests --verbosity quiet
 ```
 
-Expect the reviewed pair to translate only its two changed messages and
+Expect the reviewed pair to translate only the messages that changed and
 reject a switch of versions on the same connection.
 
 For the player-facing check, use a build with an unsupported wire version

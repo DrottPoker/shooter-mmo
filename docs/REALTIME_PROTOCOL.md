@@ -1514,7 +1514,8 @@ version. Version 63 differs in three messages. In `SimulationSnapshot` its heade
 origin, and a record is 14 bytes, the `u32` id, x as `i24`, y as `i16`, z as
 `i24`, and the pose in a `u16`, with the same precision. The worker rewrites a
 chunk for such a client as one or two packets of at most 71 records, so its
-players see the same movement at the old traffic. In `CombatantState` every
+players see the same movement at the old traffic. The snapshot budgets count such a
+client's own bytes, so in a crowd it gets fewer records than others. In `CombatantState` every
 number has its full width, 59 bytes in all. `EntityToolChanged` does not exist:
 the worker sends such a client the whole look in `EntityAppearanceChanged`. The
 worker copies shared packets before adapting them. The regular codecs still reject foreign versions.

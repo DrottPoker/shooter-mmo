@@ -44,14 +44,14 @@ internal sealed class RealtimePeerSupervisor(
         waitingForWorkSinceAvailable.Clear();
     }
 
-    // Looks at the peers whose turn it is.
+    // Looks at the peers whose turn it is, and at every one that waits for its disconnect.
     public void EnforceDuePeers()
     {
         var pass = nextPass;
         nextPass = (pass + 1) % PassesPerRound;
         foreach (var context in peers.Contexts)
         {
-            if (context.PeerId % PassesPerRound == pass)
+            if (context.PeerId % PassesPerRound == pass || context.PendingDisconnect is not null)
             {
                 duePeers.Add(context);
             }

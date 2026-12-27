@@ -245,7 +245,9 @@ internal sealed class SnapshotReplicator(
                         continue;
                     }
 
-                    if (!aggregateSnapshotBytes.TryConsume(plan.TotalBytes))
+                    var wireVersion = recipient.Peer.WireVersion;
+                    var wireBytes = RealtimeCompatibility.SnapshotBytes(wireVersion, plan.TotalBytes);
+                    if (!aggregateSnapshotBytes.TryConsume(wireBytes))
                     {
                         networkMetrics.RecordSnapshotBackpressureDropped(plan.PacketCount);
                         continue;
@@ -253,7 +255,7 @@ internal sealed class SnapshotReplicator(
 
                     lastAdmittedRecipientOffset = recipientIndex;
 
-                    if (!recipient.Context.Quota.TryConsumeSnapshot(plan.TotalBytes))
+                    if (!recipient.Context.Quota.TryConsumeSnapshot(wireBytes))
                     {
                         networkMetrics.RecordSnapshotDropped(plan.PacketCount);
                         continue;
@@ -267,7 +269,7 @@ internal sealed class SnapshotReplicator(
                         sender.SendUnreliable(recipient.Peer, packet);
                         sentPacketCount++;
                         networkMetrics.RecordSnapshotEntities(recordCount);
-                        networkMetrics.RecordSnapshotBytes(packet.Length);
+                        networkMetrics.RecordSnapshotBytes(RealtimeCompatibility.SnapshotBytes(wireVersion, packet.Length));
                     }
 
                     var sentAt = Stopwatch.GetTimestamp();
@@ -341,7 +343,8 @@ internal sealed class SnapshotReplicator(
         try
         {
             presence.GetVisibleSpans(pending.Recipient.Context.PeerId, out var visible, out var near, out var version);
-            pending.Plan = pending.Scheduler.Plan(records, pending.State!, visible, near, planServerTick, planBudget, version);
+            var budget = RealtimeCompatibility.SnapshotBudget(pending.Recipient.Peer.WireVersion, planBudget);
+            pending.Plan = pending.Scheduler.Plan(records, pending.State!, visible, near, planServerTick, budget, version);
         }
         catch (Exception exception)
         {
