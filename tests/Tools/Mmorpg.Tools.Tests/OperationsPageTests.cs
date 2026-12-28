@@ -99,19 +99,24 @@ public sealed class OperationsPageTests
     public async Task SamplesKeepTheirPlaceAndNoNumberIsNoValue()
     {
         var start = DateTimeOffset.FromUnixTimeSeconds(1000);
-        using var client = new GrafanaClient(new("http://grafana/"), new ScriptedAnswers(new()
+        var answers = new ScriptedAnswers(new()
         {
             ["http://grafana/api/datasources/proxy/uid/prometheus/api/v1/query_range"] = (HttpStatusCode.OK,
                 """{"data":{"result":[{"metric":{"a":"b"},"values":[[1010,"2.5"],[1020,"NaN"],[1030,"4"]]}]}}"""),
             ["http://grafana/api/datasources/proxy/uid/loki/loki/api/v1/query_range"] = (HttpStatusCode.OK,
                 """{"data":{"result":[{"stream":{"service_name":"game-service","detected_level":"error"},"values":[["1000000000000","old"],["2000000000000","new"]]}]}}""")
-        }));
+        });
+        using var client = new GrafanaClient(new("http://grafana/"), answers);
         var series = Assert.Single(await client.Range("up", start, start.AddSeconds(40), TimeSpan.FromSeconds(10), Cancellation));
         Assert.Equal([null, 2.5, null, 4, null], series.Values);
         Assert.Equal("b", series.Labels["a"]);
 
         var logs = await client.Logs("{}", start, start.AddSeconds(40), 1, Cancellation);
         Assert.Equal(new(DateTime.UnixEpoch.AddSeconds(2000), "game-service", "error", "new", null), Assert.Single(logs));
+        // Prometheus reads seconds and Loki nanoseconds.
+        Assert.Collection(answers.Asked,
+            asked => Assert.Contains("start=1000&end=1040&", asked, StringComparison.Ordinal),
+            asked => Assert.Contains("start=1000000000000&end=1040000000000&", asked, StringComparison.Ordinal));
         await Assert.ThrowsAsync<MonitoringException>(() => client.Now("up", Cancellation));
     }
 
@@ -172,8 +177,13 @@ internal sealed class ScriptedMonitoring : IMonitoring
 // An address without an answer refuses the connection.
 internal sealed class ScriptedAnswers(Dictionary<string, (HttpStatusCode Code, string Body)> answers) : HttpMessageHandler
 {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        answers.TryGetValue(request.RequestUri!.GetLeftPart(UriPartial.Path), out var answer)
+    internal ConcurrentQueue<string> Asked { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Asked.Enqueue(request.RequestUri!.Query);
+        return answers.TryGetValue(request.RequestUri.GetLeftPart(UriPartial.Path), out var answer)
             ? Task.FromResult(new HttpResponseMessage(answer.Code) { Content = new StringContent(answer.Body, Encoding.UTF8, "application/json") })
             : throw new HttpRequestException("Connection refused.");
+    }
 }

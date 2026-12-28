@@ -135,12 +135,25 @@ public sealed class BenchmarkPanelTests : IDisposable
         stackEnds.SetResult(0);
         await stack.Running;
 
+        // The page links to its evidence as a saved dashboard does.
+        string runs = Path.Combine(root.FullName, "artifacts", "benchmarks", "runs");
+        await File.WriteAllTextAsync(Path.Combine(runs, "report.html"), "<script></script>", Cancellation);
+        using (var report = await http.GetAsync("benchmark/../runs/report.html", Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+            Assert.Contains("script-src 'self' 'unsafe-inline'", report.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        }
+
         // A run from the command line holds this file open. One left behind stops nothing.
-        string live = Path.Combine(root.FullName, "artifacts", "benchmarks", "runs", ".live");
+        string live = Path.Combine(runs, ".live");
+        int before = monitoring.Queries.Count;
         using (new FileStream(live, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
         {
             Assert.Equal(HttpStatusCode.Conflict, await Post("api/benchmark/run/quick", panel.Token));
+            Assert.Equal(HttpStatusCode.Conflict, await Post("api/operations/stack/start-game", panel.Token));
+            Assert.Contains("\"system\":null", await http.GetStringAsync("api/operations/system", Cancellation), StringComparison.Ordinal);
         }
+        Assert.Equal(before, monitoring.Queries.Count);
         Assert.True(File.Exists(live));
 
         Assert.Equal(HttpStatusCode.Accepted, await Post("api/benchmark/run/quick", panel.Token));

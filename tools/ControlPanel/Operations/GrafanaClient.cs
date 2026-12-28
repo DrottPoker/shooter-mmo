@@ -74,8 +74,8 @@ internal sealed class GrafanaClient : IMonitoring, IDisposable
 
     public async Task<IReadOnlyList<LogEntry>> Logs(string query, DateTimeOffset start, DateTimeOffset end, int limit, CancellationToken token)
     {
-        using var answer = await Get(Loki + "query_range", [("query", query), ("start", Text(start.ToUnixTimeSeconds())),
-            ("end", Text(end.ToUnixTimeSeconds())), ("limit", Text(limit)), ("direction", "backward")], token);
+        using var answer = await Get(Loki + "query_range", [("query", query), ("start", Nanoseconds(start)),
+            ("end", Nanoseconds(end)), ("limit", Text(limit)), ("direction", "backward")], token);
         return [.. Result(answer).SelectMany(stream =>
         {
             var labels = Labels(stream.GetProperty("stream"));
@@ -118,6 +118,9 @@ internal sealed class GrafanaClient : IMonitoring, IDisposable
     // A quantile of no samples is NaN, which is no value.
     private static double? Number(JsonElement value) =>
         double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) ? number : null;
+
+    // Loki reads a whole number as nanoseconds, where Prometheus reads seconds.
+    private static string Nanoseconds(DateTimeOffset time) => Text(time.ToUnixTimeMilliseconds()) + "000000";
 
     private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
 }

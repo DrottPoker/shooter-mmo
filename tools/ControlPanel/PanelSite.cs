@@ -22,6 +22,9 @@ internal static class PanelSite
     internal const string InstanceHeader = "X-Panel-Instance";
     internal const string BenchmarkRuns = "A benchmark run measures this computer, so nothing else is read or started until it ends.";
     internal static readonly string[] Pages = ["operations", "benchmark"];
+    // The folders of the evidence that the benchmark page links to.
+    private static readonly string[] Evidence = ["runs", "integrated"];
+    private static readonly string[] WithScriptInside = ["/benchmark", .. Evidence.Select(folder => "/" + folder)];
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     internal static WebApplication Create(string root, int port, Panel benchmark, DashboardReader dashboards, SystemMap map, StackControl stack)
@@ -44,10 +47,10 @@ internal static class PanelSite
             }
             var headers = context.Response.Headers;
             headers.CacheControl = "no-store";
-            // No other site may show the panel in a frame and have its buttons pressed there. The benchmark page
-            // keeps its script inside, because the same page is also saved as one file.
+            // No other site may show the panel in a frame and have its buttons pressed there. The benchmark page and
+            // its reports keep their scripts inside, because they are also saved as single files.
             headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" +
-                (context.Request.Path.StartsWithSegments("/benchmark") ? "; script-src 'self' 'unsafe-inline'" : "");
+                (WithScriptInside.Any(path => context.Request.Path.StartsWithSegments(path)) ? "; script-src 'self' 'unsafe-inline'" : "");
             headers.XContentTypeOptions = "nosniff";
             headers[InstanceHeader] = instance;
             await next();
@@ -68,15 +71,15 @@ internal static class PanelSite
 
     private static void MapBenchmark(WebApplication app, string root, Panel benchmark, StackControl stack, Lock starts)
     {
-        // The evidence that the page links to.
+        // Beside the page, as in the folder of a saved dashboard, so that the same links work in both.
         var types = new FileExtensionContentTypeProvider();
         types.Mappings[".jsonl"] = "text/plain";
-        foreach (string folder in new[] { "runs", "integrated" })
+        foreach (string folder in Evidence)
         {
             app.UseStaticFiles(new StaticFileOptions
             {
                 FileProvider = new PhysicalFileProvider(Directory.CreateDirectory(Path.Combine(root, "artifacts", "benchmarks", folder)).FullName),
-                RequestPath = "/benchmark/" + folder,
+                RequestPath = "/" + folder,
                 ContentTypeProvider = types
             });
         }
@@ -94,7 +97,7 @@ internal static class PanelSite
 
     private static void MapOperations(WebApplication app, string instance, Panel benchmark, DashboardReader dashboards, SystemMap map, StackControl stack, Lock starts)
     {
-        bool Measures() => !benchmark.Running.IsCompleted;
+        bool Measures() => benchmark.Measures;
         app.MapGet("/operations/", () => Page("operations", "Operations", benchmark.Token, instance));
         app.MapGet("/api/operations/dashboards", () => Results.Json(dashboards.List(), Json));
         app.MapGet("/api/operations/dashboards/{uid}", async (string uid, int? minutes, HttpRequest request, CancellationToken token) =>
