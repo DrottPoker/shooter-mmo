@@ -5223,13 +5223,14 @@ however slowly the client acknowledges.
    UDP peer`. The `cause="queue"` series grew while the crowd filled in.
 5. Run the worker-level checks of a crowd of 700 entities around one
    connection, on a line that keeps up and on lines with a round trip of 200 and
-   400 ms, and of a client that acknowledges nothing for three seconds:
+   400 ms, of a client that acknowledges nothing for three seconds, and of a
+   player who is moved out of a crowd of 900 into one of 300:
 
    ```powershell
    dotnet test tests/Server/Mmorpg.SimulationWorker.Tests --configuration Release --filter "FullyQualifiedName~EntryBurstTests"
    ```
 
-   Expected result: five tests pass; with `--logger "console;verbosity=detailed"`
+   Expected result: seven tests pass; with `--logger "console;verbosity=detailed"`
    each prints how long the crowd took to be in the view, under a second on a
    line that keeps up, and to be delivered, about 5 s at 200 ms and 10 s at
    400 ms.

@@ -260,14 +260,14 @@ public sealed class SimulationInterestManagerTests
     }
 
     // A connection whose reliable queue has no room takes in nothing but its own entity, joins
-    // included, and takes the nearest of what waits in as the room comes back, never more than a
-    // burst, whatever a source that is out of range says.
+    // included, and takes the nearest of what waits in as the room comes back, 2 packets an entity
+    // and never more than a burst, whatever a source that is out of range says.
     [Fact]
     public void ANoRoomLetsOnlyTheConnectionsOwnEntityInAndAChangingRoomIsFollowedRefreshByRefresh()
     {
         var manager = new SimulationInterestManager(Config, 4);
         var room = 0;
-        manager.EntriesAllowedSource = _ => room;
+        manager.PacketRoomSource = _ => room;
         manager.Synchronize(Enumerable.Range(1, 6)
             .Select(id => new SimulationInterestEntity((ulong)id, 10f * (id - 1), 0f))
             .ToArray());
@@ -283,7 +283,7 @@ public sealed class SimulationInterestManagerTests
         // A join waits too, and the room that returns takes the nearest of those that wait in.
         Assert.Empty(manager.AddEntity(new SimulationInterestEntity(7, 5f, 0f)));
         Assert.Equal(11, manager.DeferredEntryCount);
-        room = 2;
+        room = 4;
         var second = manager.Refresh(1, 1);
         Assert.Equal([2ul, 7ul], second.Entered);
         Assert.Equal([7ul, 2ul], second.EnteredNearestFirst);
@@ -305,8 +305,8 @@ public sealed class SimulationInterestManagerTests
     {
         var manager = new SimulationInterestManager(Config, 4);
         var asked = new List<int>();
-        var room = 2;
-        manager.EntriesAllowedSource = connectionId =>
+        var room = 4;
+        manager.PacketRoomSource = connectionId =>
         {
             asked.Add(connectionId);
             return room;
@@ -320,7 +320,7 @@ public sealed class SimulationInterestManagerTests
         Assert.Equal([1], asked);
 
         // The queue has room for three by now, but the joins follow the refresh: none fits.
-        room = 3;
+        room = 6;
         Assert.Empty(manager.AddEntity(new SimulationInterestEntity(2, 10f, 0f)));
         Assert.Empty(manager.AddEntity(new SimulationInterestEntity(3, 20f, 0f)));
         Assert.Equal([1], asked);
@@ -342,7 +342,7 @@ public sealed class SimulationInterestManagerTests
     {
         var manager = new SimulationInterestManager(Config, 4);
         var room = 100;
-        manager.EntriesAllowedSource = _ => room;
+        manager.PacketRoomSource = _ => room;
         manager.Synchronize(Enumerable.Range(1, 11)
             .Select(id => new SimulationInterestEntity((ulong)id, 10f * (id - 1), 0f))
             .ToArray());
@@ -353,9 +353,82 @@ public sealed class SimulationInterestManagerTests
 
         // Seven candidates, room for one: three of them would have entered in a burst, and
         // wait because of the queue; the others are beyond the burst anyway.
-        room = 1;
+        room = 2;
         Assert.Single(manager.Refresh(1, 1).Entered);
         Assert.Equal((10, 3), (manager.DeferredByBurstCount, manager.DeferredByQueueCount));
+    }
+
+    // A connection moved away from what it saw: what leaves gets half of the queue's room while
+    // entities enter too, and what has to wait stays in view, far and out of detail, until a later
+    // refresh has room for it.
+    [Fact]
+    public void WhatLeavesTheViewSharesTheRoomWithWhatEntersAndStaysInViewWhileItWaits()
+    {
+        var manager = new SimulationInterestManager(Config, 4);
+        var room = int.MaxValue;
+        manager.PacketRoomSource = _ => room;
+        var crowds = Enumerable.Range(2, 8)
+            .Select(id => new SimulationInterestEntity((ulong)id, id, 0f))
+            .Concat(Enumerable.Range(10, 4).Select(id => new SimulationInterestEntity((ulong)id, 1_000f + id, 0f)))
+            .ToArray();
+        manager.Synchronize([new SimulationInterestEntity(1, 0f, 0f), .. crowds]);
+        for (var refresh = 0; refresh < 3; refresh++)
+        {
+            manager.Refresh(1, 1);
+        }
+
+        Assert.Equal(9, manager.GetVisibleOrdered(1).Count);
+        manager.Synchronize([new SimulationInterestEntity(1, 1_000f, 0f), .. crowds]);
+
+        // No room: nothing leaves and nothing enters.
+        room = 0;
+        var update = manager.Refresh(1, 1);
+        Assert.Empty(update.Exited);
+        Assert.Empty(update.Entered);
+
+        // Four packets of eight for the despawns, and four for two entries.
+        room = 8;
+        update = manager.Refresh(1, 1);
+        Assert.Equal([2ul, 3ul, 4ul, 5ul], update.Exited);
+        Assert.Equal([10ul, 11ul], update.Entered);
+        Assert.Equal([1ul, 6ul, 7ul, 8ul, 9ul, 10ul, 11ul], manager.GetVisibleOrdered(1));
+        Assert.Equal([true, false, false, false, false, true, true], manager.GetNearOrdered(1));
+        Assert.False(manager.IsInDetail(1, 6));
+
+        // An entity that left the index goes whatever the room is, and the rest follow.
+        manager.Synchronize([new SimulationInterestEntity(1, 1_000f, 0f), .. crowds.Where(entity => entity.EntityId != 9)]);
+        room = 0;
+        Assert.Equal([9ul], manager.Refresh(1, 1).Exited);
+        room = 8;
+        update = manager.Refresh(1, 1);
+        Assert.Equal([6ul, 7ul, 8ul], update.Exited);
+        Assert.Equal([12ul, 13ul], update.Entered);
+        Assert.Equal(5, manager.ViewerPairCount);
+    }
+
+    // The states that a connection missed of an entity that comes into detail take the room that
+    // is left. One whose states do not fit stays out of detail and keeps them.
+    [Fact]
+    public void AnEntityWhoseMissedStatesDoNotFitInTheRoomComesIntoDetailAtALaterRefresh()
+    {
+        var manager = new SimulationInterestManager(Config);
+        var room = int.MaxValue;
+        manager.PacketRoomSource = _ => room;
+        SimulationInterestEntity[] others = [new(2, 100f, 0f), new(3, 101f, 0f), new(4, 102f, 0f)];
+        manager.Synchronize([new SimulationInterestEntity(1, 0f, 0f), .. others]);
+        manager.Refresh(1, 1);
+        manager.MarkMissed(1, 2, MissedStates.Combatant | MissedStates.Look);
+        manager.MarkMissed(1, 3, MissedStates.Look);
+
+        manager.Synchronize([new SimulationInterestEntity(1, 60f, 0f), .. others]);
+        room = 2;
+        Assert.Equal([2ul], manager.Refresh(1, 1).DetailEntered);
+        Assert.Equal([true, false, true], new ulong[] { 2, 3, 4 }.Select(entityId => manager.IsInDetail(1, entityId)));
+
+        room = 1;
+        Assert.Equal([3ul], manager.Refresh(1, 1).DetailEntered);
+        Assert.True(manager.IsInDetail(1, 3));
+        Assert.Equal(MissedStates.Look, manager.TakeMissed(1, 3));
     }
 
     private static void RunRandomWalk(int budget, int minimumChanges, bool varyingRoom)
@@ -364,10 +437,10 @@ public sealed class SimulationInterestManagerTests
         var manager = new SimulationInterestManager(Config, budget);
         var model = new Model(budget);
 
-        // What the source says for the connection's next refresh; beyond what a burst holds, and
-        // below none, as a source that is out of range would say it.
+        // The packets that the source says for the connection's next refresh; beyond what a burst
+        // holds, and below none, as a source that is out of range would say it.
         var room = new Dictionary<int, int>();
-        manager.EntriesAllowedSource = connectionId => room.GetValueOrDefault(connectionId, budget);
+        manager.PacketRoomSource = connectionId => room.GetValueOrDefault(connectionId, int.MaxValue);
         var positions = new Dictionary<ulong, (float X, float Z)>();
         for (ulong entityId = 1; entityId <= 120; entityId++)
         {
@@ -453,7 +526,7 @@ public sealed class SimulationInterestManagerTests
                     continue;
                 }
 
-                room[connectionId] = varyingRoom ? random.Next(-1, budget + 3) : budget;
+                room[connectionId] = varyingRoom ? random.Next(-1, 2 * (budget + 3)) : int.MaxValue;
                 var update = manager.Refresh(connectionId, (ulong)connectionId);
                 var expected = model.Refresh(connectionId, (ulong)connectionId, room[connectionId]);
                 Assert.Equal(expected.Entered, update.Entered);
@@ -502,6 +575,10 @@ public sealed class SimulationInterestManagerTests
         Assert.InRange(changes, minimumChanges, int.MaxValue);
         Assert.InRange(detailEntered, 100, int.MaxValue);
         Assert.InRange(takenOnSlots, 1_000, int.MaxValue);
+
+        // Only a queue without room makes what leaves the view or comes into detail wait.
+        Assert.Equal(varyingRoom, model.WaitedToLeave > 100);
+        Assert.Equal(varyingRoom, model.WaitedForDetail > 0);
 
         // A budget of three made entities wait, and the default budget never does here.
         Assert.Equal(model.DeferredByBurst, manager.DeferredByBurstCount);
@@ -582,9 +659,12 @@ public sealed class SimulationInterestManagerTests
     // the view forgets what it missed. A connection controls the entity with its id.
     // The budget is the most entities that enter a connection between two of its refreshes, the
     // refresh included: the nearest first, the connection's own entity before any other.
-    // The room that the last refresh of the connection was told of, at least 0 and at most the
-    // budget, limits the joins until its next refresh, and the connection's own entity enters
-    // whatever it is.
+    // The room is in packets: a despawn takes one, an entry two, a missed state one. What leaves
+    // gets half of it, or all that the entries leave, the lowest ids first, and the rest stays in
+    // view, far and out of detail, but an entity that left the index always goes. The entries that
+    // the last refresh had room for, at most the budget, limit the joins until the next one, and the
+    // connection's own entity enters whatever the room is. What is left is for the missed states of
+    // what comes into detail, and an entity whose states do not fit stays out of detail.
     private sealed class Model(int budget)
     {
         private readonly Dictionary<int, ConnectionModel> connections = [];
@@ -594,6 +674,11 @@ public sealed class SimulationInterestManagerTests
         public long DeferredByBurst { get; private set; }
 
         public long DeferredByQueue { get; private set; }
+
+        // The entities that stayed in view or out of detail because the queue had no room.
+        public long WaitedToLeave { get; private set; }
+
+        public long WaitedForDetail { get; private set; }
 
         public int PairCount => connections.Values.Sum(state => state.Visible.Count);
 
@@ -696,7 +781,7 @@ public sealed class SimulationInterestManagerTests
 
         public RefreshResult Refresh(int connectionId, ulong observerId, int room)
         {
-            var allowed = Math.Clamp(room, 0, budget);
+            room = Math.Max(0, room);
             if (!connections.TryGetValue(connectionId, out var state))
             {
                 state = new ConnectionModel();
@@ -735,6 +820,24 @@ public sealed class SimulationInterestManagerTests
                 }
             }
 
+            var despawns = Math.Max(room / 2, room - (2 * Math.Min(entering.Count, budget)));
+            var exited = new List<ulong>();
+            foreach (var entityId in state.Visible.Except(visible).Order().ToArray())
+            {
+                if (!indexed.ContainsKey(entityId) || exited.Count < despawns)
+                {
+                    exited.Add(entityId);
+                }
+                else
+                {
+                    visible.Add(entityId);
+                    WaitedToLeave++;
+                }
+            }
+
+            room = Math.Max(0, room - exited.Count);
+            var allowed = Math.Min(room / 2, budget);
+
             // The nearest of those that wait enter, with the tiers that the distance gives them.
             var limit = Math.Max(allowed, entering.Any(candidate => candidate.EntityId == observerId) ? 1 : 0);
             var burst = Math.Min(entering.Count, budget);
@@ -758,8 +861,8 @@ public sealed class SimulationInterestManagerTests
 
             state.Entered = admitted.Count;
             state.Room = allowed;
+            room = Math.Max(0, room - (2 * admitted.Count));
             var entered = visible.Except(state.Visible).Order().ToList();
-            var exited = state.Visible.Except(visible).Order().ToList();
             var detailEntered = visible
                 .Where(entityId => state.Visible.Contains(entityId)
                     && !state.Detail.Contains(entityId)
@@ -767,6 +870,13 @@ public sealed class SimulationInterestManagerTests
                     && state.Missed.Contains(entityId))
                 .Order()
                 .ToList();
+            foreach (var entityId in detailEntered.Skip(room))
+            {
+                detail.Remove(entityId);
+                WaitedForDetail++;
+            }
+
+            detailEntered = detailEntered.Take(room).ToList();
             state.Missed.ExceptWith(exited);
             state.Visible.Clear();
             state.Visible.UnionWith(visible);

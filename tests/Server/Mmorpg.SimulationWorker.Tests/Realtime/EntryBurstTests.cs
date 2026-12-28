@@ -93,7 +93,7 @@ public sealed class EntryBurstTests
     {
         var manager = new SimulationInterestManager(InterestManagementConfig.Default)
         {
-            EntriesAllowedSource = _ => SimulationInterestManager.MaximumEnteredPerRefresh
+            PacketRoomSource = _ => ReliableQueueEntryBudget.PacketsPerEntry * SimulationInterestManager.MaximumEnteredPerRefresh
         };
 
         var run = RunCrowd(manager, roundTripMilliseconds: 200);
@@ -125,6 +125,94 @@ public sealed class EntryBurstTests
         Assert.True(manager.DeferredByQueueCount > 0);
         TestContext.Current.TestOutputHelper?.WriteLine(
             $"Stalled for {StallTicks} ticks from tick {StallFrom}: the view held {run.VisibleAtTick[StallFrom + StallTicks - 1]} entities, the worst queue was {run.WorstQueued}, and the crowd was delivered after {run.DeliveredSeconds:F1} s.");
+    }
+
+    // A player that is moved out of one crowd into another, as by a transition, a respawn, or a
+    // teleport, loses the whole first crowd at once while the second one enters. The despawns share
+    // the room of the queue with the entries, so the player is not disconnected on a line that
+    // keeps up or on a slow one, and gets every despawn and every spawn once.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public void APlayerMovedFromOneCrowdToAnotherIsNotDisconnectedByTheDespawns(int roundTripMilliseconds)
+    {
+        const int Left = 900;
+        const int Met = 300;
+        const float Away = 600f;
+        using var fixture = new CombatTickFixture(
+            RealtimeCombatTests.TestRules(),
+            GearStatTestData.EmptyCatalog(),
+            snapshots: true,
+            interestManager: new SimulationInterestManager(InterestManagementConfig.Default));
+        var limit = fixture.Config.Admission.MaxReliableQueuedPackets;
+        var observer = fixture.Join(1, "Moved Observer");
+        Place(observer, 0f, 0f);
+        var left = JoinBodies(fixture, 2, Left, index => 1f + (index * 0.1f));
+        var met = JoinBodies(fixture, 2 + Left, Met, index => Away + 1f + (index * 0.1f));
+        var players = new List<PlayerSimulationEntity>();
+        fixture.Entities.CopyPlayersTo(players);
+        fixture.Core.Presence.SynchronizeInterestIndex(players);
+        fixture.ShowWorldTo(observer);
+
+        var models = new[] { new PeerQueueModel(observer, roundTripMilliseconds, 1000d / fixture.TickRateHz) };
+        Supervise(fixture, models);
+        RunUntilSeen(fixture, observer, models, Left + 1);
+        Assert.Empty(fixture.Directory.Disconnected);
+
+        Place(observer, Away, 0f);
+        var worstQueued = RunUntilSeen(fixture, observer, models, Met + 1);
+
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"Round trip {roundTripMilliseconds} ms: the worst queue after the move was {worstQueued} of {limit}.");
+        Assert.Empty(fixture.Directory.Disconnected);
+        var mark = ReliableQueueEntryBudget.HighWaterOf(limit);
+        Assert.InRange(worstQueued, 1, mark + 16);
+        Assert.Equal(
+            met.Append(observer.EntityId).Order(),
+            fixture.Core.Presence.GetVisibleOrdered(observer.Context.PeerId));
+        Assert.Equal(
+            left,
+            observer.Received<RealtimeEntityDespawn>(RealtimeMessageType.EntityDespawn, RealtimeProtocol.TryDecodeEntityDespawn)
+                .Select(despawn => despawn.EntityId)
+                .Order());
+        Assert.Equal(Left + Met + 1, SpawnedSince(observer, 0).Distinct().Count());
+        Assert.Equal(Left + Met + 1, SpawnedSince(observer, 0).Count);
+        Assert.Equal(0, fixture.LoopGuard.TotalFailures);
+    }
+
+    // Lingering bodies, which need no peer, in a row along x. Their entity ids, ascending.
+    private static ulong[] JoinBodies(CombatTickFixture fixture, int firstPeerId, int count, Func<int, float> x)
+    {
+        var ids = new ulong[count];
+        for (var index = 0; index < count; index++)
+        {
+            var member = fixture.Join(firstPeerId + index, $"Body {firstPeerId + index}");
+            Place(member, x(index), 0f);
+            ids[index] = member.EntityId;
+            fixture.Leave(member);
+        }
+
+        return [.. ids.Order()];
+    }
+
+    // Runs ticks until the player sees exactly so many entities and its queue is empty, until it
+    // is disconnected, or for 30 seconds. Returns the largest queue.
+    private static int RunUntilSeen(CombatTickFixture fixture, CombatTickPlayer player, PeerQueueModel[] models, int entities)
+    {
+        var worst = 0;
+        for (var tick = 0; tick < 30 * fixture.TickRateHz && fixture.Directory.Disconnected.Count == 0; tick++)
+        {
+            fixture.RunTick();
+            worst = Math.Max(worst, Supervise(fixture, models));
+            if (tick >= fixture.TickRateHz
+                && models[0].IsIdle
+                && fixture.Core.Presence.GetVisibleOrdered(player.Context.PeerId).Count == entities)
+            {
+                break;
+            }
+        }
+
+        return worst;
     }
 
     // Plays the crowd tick by tick: one observer in the middle with the crowd around it at

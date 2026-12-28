@@ -736,8 +736,9 @@ describes.
 `EntitySpawn` announces a player entity with its kind, persistent id, display
 name, archetype, server tick, initial state, and look. It and the
 `WorldActorSpawn` and `CombatantState` that follow it travel on the world
-channel in bursts that a budget per connection bounds, so a crowd that enters a
-view can never fill the reliable queue that disconnects a peer, as
+channel in bursts that a budget per connection bounds, and the despawns of what
+leaves the view share it, so a crowd that enters or leaves a view can never fill
+the reliable queue that disconnects a peer, as
 [Interest Management](SERVICE_FEATURES.md#interest-management) describes. A
 remote simulation snapshot chunk carries the snapshot sequence, server tick,
 chunk index and count, the origin of its positions, and up to
