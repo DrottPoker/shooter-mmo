@@ -83,6 +83,10 @@
       "text": "That email or username is already used."
     },
     {
+      "key": "message/account_banned",
+      "text": "This account is banned."
+    },
+    {
       "key": "message/account_character_already_active",
       "text": "Another character on this account is still in the world. A character stays for a short while after it leaves; try again in a moment."
     },

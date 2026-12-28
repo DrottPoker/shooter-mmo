@@ -133,7 +133,11 @@ public sealed class GameServiceClient(
                 && response.SessionLeaseSeconds > 0
                 && response.SessionLeaseEpoch > 0
                 && response.SessionChanges is not null
-                && response.SessionChanges.All(IsValidSessionChange),
+                && response.SessionChanges.All(IsValidSessionChange)
+                && response.CharacterOrders is not null
+                && response.CharacterOrders.All(order =>
+                    order is not null && order.OrderId != Guid.Empty && order.SimulationSessionId != Guid.Empty)
+                && response.CharacterOrders.DistinctBy(order => order.OrderId).Count() == response.CharacterOrders.Count,
             cancellationToken);
     }
 
@@ -463,7 +467,24 @@ public sealed class GameServiceClient(
             RepeatRule.OperationId,
             $"/api/simulation-sessions/{simulationSessionId}/quest-operations",
             request,
-            response => IsValidSimulationQuestTransaction(response, request),
+            response => IsValidCharacterTransaction(
+                response, request.OperationId, request.OperationKind, request.CharacterId),
+            cancellationToken);
+    }
+
+    // Carries out an open operator order for a live character. The order's id is the operation id.
+    public Task<GameServiceResult<SimulationItemTransactionResponse>> CarryOutOperatorOrderAsync(
+        Guid simulationSessionId,
+        Guid orderId,
+        SimulationOperatorOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        return PostAsync<SimulationOperatorOrderRequest, SimulationItemTransactionResponse>(
+            "GameService.CarryOutOperatorOrder",
+            RepeatRule.OperationId,
+            $"/api/simulation-sessions/{simulationSessionId}/operator-orders/{orderId}",
+            request,
+            response => IsValidCharacterTransaction(response, orderId, "operator_order", request.CharacterId),
             cancellationToken);
     }
 
@@ -997,15 +1018,16 @@ public sealed class GameServiceClient(
 
     // A quest action that moves no item, such as talking to an NPC, leaves the character's item
     // state as it was and names no character revision.
-    private static bool IsValidSimulationQuestTransaction(
+    // A committed quest action or operator order, which can change the items, the quest log, and the
+    // progression of its one character.
+    private static bool IsValidCharacterTransaction(
         SimulationItemTransactionResponse response,
-        SimulationQuestOperationRequest request)
+        Guid operationId,
+        string operationKind,
+        Guid characterId)
     {
-        if (response.OperationId != request.OperationId
-            || !string.Equals(
-                response.OperationKind,
-                request.OperationKind,
-                StringComparison.Ordinal)
+        if (response.OperationId != operationId
+            || !string.Equals(response.OperationKind, operationKind, StringComparison.Ordinal)
             || !response.Succeeded
             || response.Error is not null
             || response.CharacterRevisions is null
@@ -1024,15 +1046,15 @@ public sealed class GameServiceClient(
             ? 0
             : response.CharacterRevisions[0].Revision;
         return (response.CharacterRevisions.Count == 0
-                || (response.CharacterRevisions[0].CharacterId == request.CharacterId
+                || (response.CharacterRevisions[0].CharacterId == characterId
                     && IsValidCarryState(
                         response.CharacterRevisions[0].Revision,
                         response.CharacterRevisions[0].CarriedWeight,
                         response.CharacterRevisions[0].CarryCapacity)))
             && HasValidRevisions(response)
-            && IsValidCharacterState(response.CharacterState, request.CharacterId, committedRevision)
-            && IsValidQuestLogChange(response.QuestLog, request.CharacterId)
-            && IsValidProgressionChange(response.Progression, request.CharacterId);
+            && IsValidCharacterState(response.CharacterState, characterId, committedRevision)
+            && IsValidQuestLogChange(response.QuestLog, characterId)
+            && IsValidProgressionChange(response.Progression, characterId);
     }
 
     private static bool HasValidRevisions(SimulationItemTransactionResponse response)

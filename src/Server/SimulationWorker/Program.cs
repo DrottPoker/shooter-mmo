@@ -227,6 +227,7 @@ CombatDependencies.Register(builder.Services);
 AppearanceDependencies.Register(builder.Services);
 QuestDependencies.Register(builder.Services);
 PersistenceDependencies.Register(builder.Services);
+OperatorOrderDependencies.Register(builder.Services);
 builder.Services.AddSimulationWorkerShutdownTimeout(config);
 builder.Services.AddSimulationWorkerHostedServices();
 

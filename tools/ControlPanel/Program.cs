@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Mmorpg.Tools.Benchmark;
+using Mmorpg.Tools.ControlPanel.Admin;
 using Mmorpg.Tools.ControlPanel.Operations;
 
 namespace Mmorpg.Tools.ControlPanel;
@@ -28,8 +29,9 @@ internal static class Program
         var benchmark = Panel.Create(root, args[1]);
         using var monitoring = new GrafanaClient(new(PanelSite.GrafanaAddress));
         using var services = new ServiceStatus(LocalService.All);
+        using var admin = new GameAdmin(root, LocalService.All);
         var stack = new StackControl((command, line) => EngineProcess.Command(root, command.File, command.Arguments, line));
-        await using var app = PanelSite.Create(root, PanelSite.Port, benchmark, new(root, monitoring), new(services, monitoring), stack);
+        await using var app = PanelSite.Create(root, PanelSite.Port, benchmark, admin, new(root, monitoring), new(services, monitoring), stack);
         await app.StartAsync(stop.Token);
         string address = $"http://127.0.0.1:{PanelSite.Port}/{args[0]}/";
         Console.WriteLine($"Control panel: {address}");

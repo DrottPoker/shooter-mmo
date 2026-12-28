@@ -75,3 +75,15 @@ body.panel { box-sizing: border-box; margin: 0; padding: 24px clamp(16px, 3vw, 4
 .panel .log td { overflow-wrap: anywhere; }
 .panel #tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 10px; font-size: 12px; max-width: 340px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); z-index: 5; }
 .panel #tip div { display: flex; justify-content: space-between; gap: 16px; }
+
+.panel .admin { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 16px; align-items: start; }
+@media (max-width: 1100px) { .panel .admin { grid-template-columns: minmax(0, 1fr); } }
+.panel form { margin: 12px 0; }
+.panel label.wide { flex: 1 1 14em; }
+.panel button.link { border: 0; padding: 0; background: none; color: var(--series-1); text-align: left; }
+.panel tr.chosen { background: var(--wash); }
+.panel .result { min-height: 21px; margin: 6px 0 0; }
+.panel .result .status { white-space: normal; }
+.panel .facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 12px 0; }
+.panel .facts dt { color: var(--muted); font-size: 12px; }
+.panel .facts dd { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }

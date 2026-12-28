@@ -3,7 +3,7 @@ using Mmorpg.GameService.Testing;
 namespace Mmorpg.GameService.Tests.Architecture;
 
 // The project references enforce Platform <- Characters <- Placement <- Items <- Quests <- Economy
-// <- Content <- host. Accounts is the other side and runs in DirectoryService: both meet only in
+// <- Operators <- Content <- host. Accounts is the other side and runs in DirectoryService: both meet only in
 // Accounts.Contracts and Accounts.Calls. This pins the compiled graph, so a new edge is a
 // deliberate decision.
 public sealed class ModuleDependencyGraphTests
@@ -52,6 +52,17 @@ public sealed class ModuleDependencyGraphTests
                 "Mmorpg.GameService.Platform",
                 "Mmorpg.GameService.Quests"
             ],
+            // Operators runs orders in Items' item transaction kernel, changes gold and progression
+            // through Characters, asks Placement who is in the World, and reads the quest log.
+            ["Mmorpg.GameService.Operators"] =
+            [
+                "Mmorpg.GameService.Accounts.Contracts",
+                "Mmorpg.GameService.Characters",
+                "Mmorpg.GameService.Items",
+                "Mmorpg.GameService.Placement",
+                "Mmorpg.GameService.Platform",
+                "Mmorpg.GameService.Quests"
+            ],
             // Content compares its catalogs through Placement's revision contracts.
             ["Mmorpg.GameService.Content"] =
                 ["Mmorpg.GameService.Placement", "Mmorpg.GameService.Platform"],
@@ -63,6 +74,7 @@ public sealed class ModuleDependencyGraphTests
                 "Mmorpg.GameService.Content",
                 "Mmorpg.GameService.Economy",
                 "Mmorpg.GameService.Items",
+                "Mmorpg.GameService.Operators",
                 "Mmorpg.GameService.Placement",
                 "Mmorpg.GameService.Platform",
                 "Mmorpg.GameService.Quests"

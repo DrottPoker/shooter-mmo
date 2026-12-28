@@ -18,7 +18,8 @@ internal sealed record RealtimeServerDependencies(
     CombatDependencies Combat,
     AppearanceDependencies Appearance,
     QuestDependencies Quests,
-    PersistenceDependencies Persistence);
+    PersistenceDependencies Persistence,
+    OperatorOrderDependencies OperatorOrders);
 
 // The only place realtime components are created. Components are not registered in
 // dependency injection, which keeps loop-confined state out of reach of other services. Each
@@ -67,6 +68,7 @@ internal static class RealtimeServerComposition
         var combat = new CombatFeature(core, dependencies.Combat, playerCombat, quests, corpses, worldActors, parties);
         QuestFeature.Add(core, quests, playerCombat, progression);
         AdminFeature.Add(core, combat, quests, playerCombat, progression);
+        OperatorOrderFeature.Add(core, dependencies.OperatorOrders, playerCombat, progression);
         // The progression's hooks come after the admin feature's, which a join reaches first.
         progression.AddHooks(core.Registries);
         var invitations = new PartyFeature(core, parties, combat.Combat, progression.Replicator);

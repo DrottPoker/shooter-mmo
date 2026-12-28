@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Moves;
 using Mmorpg.GameService.Accounts.Opening;
+using Mmorpg.GameService.Accounts.Operators;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Accounts.Persistence;
 using Mmorpg.GameService.Accounts.Plays;
@@ -15,13 +16,14 @@ using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Modules;
 using Mmorpg.GameService.Platform.Redis;
 using Mmorpg.GameService.Platform.Retention;
+using Mmorpg.GameService.Platform.Security;
 
 namespace Mmorpg.GameService.Accounts;
 
 // Accounts is the directory: accounts and logins with their authentication and rate limits, the
 // password hashing lane, Redis session acceleration, which characters an account has and their
-// unique names, and what SocialService asks about accounts. It holds nothing about play, which
-// docs/GAME_SERVICE_MODULES.md describes under The Directory Seam.
+// unique names, what SocialService asks about accounts, and what operators do to them. It holds
+// nothing about play, which docs/GAME_SERVICE_MODULES.md describes under The Directory Seam.
 public sealed class AccountsModule(AccountsModuleOptions options) : IGameServiceModule
 {
     internal const string LoginPolicy = "login";
@@ -92,6 +94,9 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         services.AddScoped<AccountService>();
         services.AddScoped<SessionService>();
         services.AddScoped<CharacterService>();
+        services.AddSingleton<ChatMutes>();
+        services.AddSingleton<PlayerSearch>();
+        services.AddScoped<AccountModeration>();
         services.AddScoped<PlayService>();
         services.AddHostedService<RedisAccelerationMetricsReporterService>();
         services.AddHostedService<ShardGroupMetricsReporterService>();
@@ -118,6 +123,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
                 policy.RequireAuthenticatedUser();
             });
         });
+        services.AddOperatorAuthentication();
         services.AddRateLimiter(rateLimiterOptions => AddRateLimitPolicies(rateLimiterOptions, options));
     }
 
@@ -128,6 +134,7 @@ public sealed class AccountsModule(AccountsModuleOptions options) : IGameService
         endpoints.MapShardEndpoints();
         endpoints.MapPlayEndpoints();
         endpoints.MapSocialEndpoints();
+        endpoints.MapOperatorEndpoints();
     }
 
     // Runs before the in-process rate limiter so login and registration share one

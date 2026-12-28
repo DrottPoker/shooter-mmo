@@ -20,7 +20,7 @@ public abstract class ItemCommandRegistration
     // A system operation with a derived or server-held id that is retried until it commits:
     // its id need not be random, and its rejections release the claim instead of being
     // stored for replay.
-    internal bool RetriedSystemOperation { get; init; }
+    public bool RetriedSystemOperation { get; init; }
 
     // A commit is logged at Information instead of Debug.
     public bool OperationallySignificant { get; init; }

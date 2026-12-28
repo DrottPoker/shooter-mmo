@@ -69,7 +69,7 @@ These documents explain the rules, their intent and open decisions.
 | [Stack Stress Testing](STACK_STRESS_TESTING.md) | Repeatable load scenarios, measurements and baselines |
 | [MMO Benchmark](BENCHMARK.md) | Running suites, server studies, client routes, evidence, scoring, dashboard and comparisons |
 | [MMO Benchmark Plan](BENCHMARK_PLAN.md) | Implementation checklist, scoring, capacity verification and future benchmark suites |
-| [Control Panel](CONTROL_PANEL.md) | The local website that controls the services, shows the monitoring and starts benchmarks |
+| [Control Panel](CONTROL_PANEL.md) | The local website that manages the players, controls the services, shows the monitoring and starts benchmarks |
 | [Monitoring](MONITORING.md) | Metrics, logs, traces, dashboards, alerts and the local monitoring stack |
 | [Server Capacity](CAPACITY.md) | What the servers need for a number of players: measuring each part, the calculation, its assumptions and the answer |
 | [Deployment](DEPLOYMENT.md) | Server images, production-like stack, required settings, ports, TLS, updates, backups and sizing |

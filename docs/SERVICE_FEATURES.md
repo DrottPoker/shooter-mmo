@@ -57,6 +57,7 @@ Both services have these:
 | `GET /api/content` | Public, rate limited | Return an empty manifest of format 2, which tells [a client that is too old](DEPLOYMENT.md#players-who-have-not-updated) to update. The content is at GameService |
 | `POST /internal/social/consume` | SocialService | Consume a ticket |
 | `POST /internal/social/sessions` | SocialService | Validate account sessions and return current locations and mutes |
+| `/internal/operator/players` and below it | Operator key | Find players, show one, count them, and ban, unban, kick, mute or unmute an account, as [Operators](#operators) describes |
 | `POST /internal/social/changes` | SocialService | Take the confirmed account changes, and return the remaining ones and the online Shards |
 | `POST /internal/social/lookup` | SocialService | Look up a character by name |
 | `POST /internal/social/filters` | SocialService | Project account filters to Shards |
@@ -81,7 +82,7 @@ describes.
 | `POST /api/characters/{characterId}/item-operations/split` | Owning offline account session, rate limited | Split a stack into an exact destination slot |
 | `POST /api/characters/{characterId}/item-operations/merge` | Owning offline account session, rate limited | Merge compatible stacks |
 | `POST /api/characters/{characterId}/item-operations/destroy` | Owning offline account session, rate limited | Perform allowed player destruction with a server-owned reason |
-| `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and the one lease of its simulation sessions, take the session changes that the worker confirms, and return the leases, the Shard's rule set, and what changed for its sessions |
+| `POST /api/simulation-workers/{workerId}/heartbeat` | Worker service policy | Register or renew the exact worker runtime and the one lease of its simulation sessions, take the session changes that the worker confirms, and return the leases, the Shard's rule set, what changed for its sessions, and the open [operator orders](#operators) for its characters |
 | `POST /api/simulation-workers/{workerId}/offline` | Worker service policy | Release the exact worker runtime's authority |
 | `POST /api/simulation-workers/{workerId}/session-comparison` | Worker service policy | Compare the complete list of the worker runtime's sessions with the database, answer only the sessions that differ, and release the ones that two lists in a row miss |
 | `POST /api/simulation-workers/{workerId}/checkpoint` | Worker service policy | Save the place and vitals of the worker runtime's characters whose state changed, in one batch |
@@ -93,6 +94,7 @@ describes.
 | `POST /api/simulation-sessions/{id}/item-operations` | Worker service policy | Execute one exact-session item mutation, Recovery claim, insurance or quest item action, vendor trade, or gathering yield through the durable kernel; Items runs its own kinds and the Economy module the vendor and gathering kinds |
 | `POST /api/simulation-sessions/{id}/quest-log` | Worker service policy | Read the exact-session character's quest log when it joins the worker's Shard |
 | `POST /api/simulation-sessions/{id}/quest-operations` | Worker service policy | Run one quest action of the session's character through the durable kernel: accept, abandon, grant start items again, talk, deliver, turn in, count a credited kill, or, in Development only, a quest tool of the Admin menu |
+| `POST /api/simulation-sessions/{id}/operator-orders/{orderId}` | Worker service policy | Carry out one open [operator order](#operators) for the session's character, idempotent by the order's id |
 | `POST /api/simulation-sessions/{id}/quest-drops` | Worker service policy | Read how much of the quest drops that a dying Mob rolled for the session's character the character's quests still need, before the worker lays out a live corpse |
 | `POST /api/simulation-sessions/{id}/ammunition-consumptions` | Worker service policy | Commit one idempotent batch of shots from the exact-session character's equipped ammunition stack |
 | `POST /api/simulation-sessions/{id}/player-deaths` | Worker service policy | Partition one exact-session authoritative player death into durable corpse and Recovery custody |
@@ -107,6 +109,7 @@ describes.
 | `POST /api/development/stack-stress/characters/{characterId}/kit` | Account session and Development loopback secret | Grant an owned empty character the configured kit of its stack stress role, such as a weapon and its arrows, when explicitly enabled |
 | `POST /api/development/stack-stress/loot-hotspot` | Account session and Development loopback secret | Create the shared loot corpse of a stack stress workload when explicitly enabled |
 | `POST /internal/group/<contract>/<method>` | DirectoryService | [The calls between the two services](GAME_SERVICE_MODULES.md#the-calls-between-two-services) |
+| `/internal/operator/catalog`, `/internal/operator/characters`, and `/internal/operator/orders` | Operator key | What a group can grant, one character, and its orders, as [Operators](#operators) describes |
 
 [Rate Limits](#rate-limits) lists limits and exemptions. The table uses
 `{id}` for the simulation session id. Route parameters named
@@ -785,7 +788,7 @@ call therefore names a `RepeatRule`, and the default is never:
 | Rule | Calls | Why a second one is safe |
 | --- | --- | --- |
 | `Read` | Worker: readiness, durable corpses at start, quest drops, opening a corpse, the quest log. SocialService: name lookup, session checks | It changes nothing |
-| `OperationId` | Worker: Mob corpses, live loot, corpse changes, player deaths, arrow batches, item and quest operations | The operation id is claimed in the transaction that does the work, so the repeat waits for the first one and gets [its stored result](#item-transactions), or does the work when the first one rolled back |
+| `OperationId` | Worker: Mob corpses, live loot, corpse changes, player deaths, arrow batches, item and quest operations, operator orders | The operation id is claimed in the transaction that does the work, so the repeat waits for the first one and gets [its stored result](#item-transactions), or does the work when the first one rolled back |
 | `Idempotent` | Worker: registry heartbeat, going offline, session comparison, checkpoint, session release, look, ability bar, action bar. SocialService: confirmed changes, block filters | It sets a state and names the runtime, revision or sequence that it is for, so the second one finds it done, and a late one is refused as stale |
 | `Never` | Worker: the consumption of a join ticket. SocialService: the consumption of a social ticket | A ticket works once, and only the first answer carries the session's token |
 
@@ -2368,7 +2371,8 @@ The Shard Groups hear of the change within 10 seconds, as of any
 [note](GAME_SERVICE_MODULES.md#notes-to-a-group).
 Use a real account GUID in place of the example. The duration is in positive
 whole minutes. Reason codes take 1 to 48 lowercase ASCII letters, digits or
-underscores. No player endpoint grants this permission.
+underscores. No player endpoint grants this permission. The
+[control panel](CONTROL_PANEL.md#admin) has the same as buttons.
 
 ```powershell
 $account = "00000000-0000-0000-0000-000000000001"
@@ -3012,6 +3016,67 @@ The servers implement it as follows:
   with `appearance_change_in_flight`; a new connection that the transport gives
   the peer id of one that left never inherits its change. A development bot
   cannot change its look.
+
+## Operators
+
+An operator is a person who runs the game and works through the
+[control panel](CONTROL_PANEL.md#admin). DirectoryService and GameService have
+routes below `/internal/operator` for it. They exist only when
+`Operator:ServiceKey` is set, take `Authorization: Operator <key>` and no other
+login, and a deployment [never lets them out](DEPLOYMENT.md). Whoever has the key
+may do everything below, and no player endpoint gives any of it. The key names no
+person, so the history says what was done and why, not by whom.
+
+**Accounts.** `GET /internal/operator/players` of DirectoryService finds accounts by a
+part of the username or of a character's name, or by the whole email, the newest
+first and at most 100 at a time. `online` and `banned` narrow the search. No
+answer holds an email. `players/totals` counts, and `players/{accountId}` adds
+the characters and the last 50 actions. A POST to one of these takes an
+`operationId`, a `reason` of at most 200 characters and, where it has a time,
+`minutes`:
+
+| Action | What it does |
+| --- | --- |
+| `ban` | The account cannot log in, for the time or until the ban is lifted, and its login ends as at a [manual revoke](#account-session-end), so a player in the World is disconnected. A second ban replaces the first. |
+| `unban` | Lifts the ban |
+| `kick` | Ends the login. The player may log in again. |
+| `mute`, `unmute` | The mute of [Shard Chat](#shard-chat), which needs a time |
+
+A login with the right password to a banned account gets `403` `account_banned`.
+A wrong password gets the usual answer, so nobody else learns of the ban. Each
+action takes the account's lock, so a login that runs at the same time either
+sees the ban or is ended by it. A repeat with the same operation id changes
+nothing.
+
+**Characters.** `GET /internal/operator/catalog` of GameService names the group, its
+limits and its items, and `characters/{characterId}` shows one character that lives
+there: level, gold with its latest changes, items, quests and orders. A POST to
+`characters/{characterId}/orders` stores an order with an `operationId`, a
+`reason`, a `kind` and an `amount`:
+
+| Kind | Amount |
+| --- | --- |
+| `grant_gold`, `take_gold` | Gold, at most the largest balance. Taking more than the character has fails. |
+| `grant_experience` | Experience |
+| `set_level` | The level |
+| `grant_item` | How many of `itemDefinitionId`, at most 10,000, in the character's own storage under the usual limits of weight and room. Quest items and items with a policy are refused. |
+
+An order is carried out once, by whoever may change the character:
+
+- A character that is not in the World gets it at once, and the answer says so.
+- A character in the World belongs to its worker. The order stays `open`, and the
+  worker hears of it in the answer to its next registry heartbeat, so within
+  `RegistryHeartbeatSeconds`, 10 by default. It carries it out in the character's
+  queue of authority operations and shows the player the new gold, items or level.
+  The heartbeat names at most 100 orders and repeats each until it ended.
+- A [lingering body](#lingering-bodies) waits until it left the World.
+  GameService carries out the open orders of characters outside it every
+  10 seconds, also those that a stopped process left.
+
+An order that the character cannot take, such as an item without room, is
+`failed` with the reason and is not tried again. `orders/{orderId}/cancel` ends one
+that is still open. A sealed or moved character lives elsewhere, so its open
+orders fail here. Accounts and characters keep these rows for good.
 
 ## Development Admin Tools
 
@@ -3842,7 +3907,7 @@ GameService's.
 | --- | --- |
 | Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable` |
 | Between the two services | From DirectoryService, `shard_group_unavailable` when the group of a Shard does not answer, and `character_unavailable` when a join has to [move](GAME_SERVICE_MODULES.md#moves) the character and the group that it lives in or last joined does not answer. `account_character_unavailable` says the same of another character of the account, which keeps this one out until the [lease](GAME_SERVICE_MODULES.md#plays) of its group has surely run out. From GameService, `directory_unavailable` when it cannot ask whose a login is. From both, `directory_closed` while the [opening check](GAME_SERVICE_MODULES.md#the-opening-check) has not passed. All of them are `503`, and trying again later is right. The services refuse each other with `invalid_service_credentials` and `service_contract_mismatch`, which no player sees |
-| Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
+| Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `account_banned`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
 | Placement and join tickets | `character_closed`, `character_move_limit`, `character_package_rejected`, `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `simulation_worker_lease_expired`, `wrong_simulation_assignment` |
 | Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch`, `invalid_session_change_confirmation` |
@@ -3861,6 +3926,7 @@ GameService's.
 | Gathering | `gathering_tool_required`, `gathering_yield_invalid` |
 | Bank and Recovery | `bank_access_required`, `recovery_access_required`, `recovery_delivery_not_found`, `recovery_delivery_not_expired` |
 | Death and corpses | `death_event_conflict`, `mob_corpse_invalid`, `mob_corpse_empty`, `mob_loot_grant_invalid`, `corpse_not_found`, `corpse_not_expired`, `corpse_state_changed`, `corpse_expired`, `corpse_invalidated`, `corpse_not_lootable`, `corpse_whole_items_only`, `item_already_looted` |
+| Operators | `invalid_operator_action`, `account_not_banned`, `account_not_logged_in`, `account_not_muted`, `operation_conflict`, `operator_order_invalid`, `operator_order_not_found`, `operator_order_ended` |
 | Development tools | `development_simulation_bots_disabled`, `development_bot_loopback_required`, `invalid_development_bot_authority`, `invalid_development_bot_index`, `invalid_development_bot_instance_id`, `development_bot_already_active`, `development_bot_identity_changed`, `development_bot_placement_unavailable`, `development_bot_worker_capacity_reached`, `invalid_shard_id`, `invalid_join_ticket`, `invalid_stack_stress_fixture_authority`, `stack_stress_fixture_loopback_required`, `stack_stress_fixture_invalid`, `stack_stress_fixture_not_empty` |
 
 ### Realtime Codes
@@ -4031,6 +4097,7 @@ database that records the migrations of another service, and changes nothing the
 | `ShardGroups:<groupId>:ServiceAddresses` | `http://localhost:5020` for `group-1` in `appsettings.Development.json` | Required for every group. Where DirectoryService calls it: every GameService process of the group, separated by `;` |
 | `ShardGroups:<groupId>:PublicAddress` | `http://localhost:5020` for `group-1` in `appsettings.Development.json` | Required for every group. Where players reach it: an absolute `http` or `https` URL without user, query, and fragment, or a path that begins with exactly one `/`, below the address that the client uses for DirectoryService. `/` means that players reach the group where they reach the directory |
 | `Social:ServiceKey` | from `.env` | What SocialService presents, at least 32 characters. Without it the [Social API](#social-api) is off |
+| `Operator:ServiceKey` | from `.env` | What the [control panel](CONTROL_PANEL.md) presents, under the same rules as the secret of a Shard Group. Without it the [operator routes](#operators) do not exist |
 | `Import:GameDatabase` | none | Read only by the `import` command: the connection to the database of the game that [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game) takes in |
 | `Redis:CommandTimeoutMilliseconds` | `2000` | How long the Redis client waits for a connection or a command's answer, 100 to 60,000 |
 | `Auth:SessionIdleLifetimeDays` | `14` | How long an account session lasts without activity, 1 to 365 days, as [Account Session Lifetime](#account-session-lifetime) describes |
@@ -4056,6 +4123,7 @@ database that records the migrations of another service, and changes nothing the
 | `Directory:ServiceAddresses` | `http://localhost:5000` in `appsettings.Development.json` | Required. Where GameService calls DirectoryService: every process, separated by `;` |
 | `Directory:ShardGroupId` | `group-1` | Which Shard Group this GameService is, 1 to 128 letters, digits, `-` or `_`. Every process of a group has the same. Its [database belongs to it](GAME_SERVICE_MODULES.md#the-group-of-a-database) from the first migration on |
 | `Directory:Secret` | from `.env` | Required. The secret of this Shard Group at the directory, under the rules of `ServiceAuthentication:ShardGroups:<groupId>` above |
+| `Operator:ServiceKey` | from `.env` | The same key as at DirectoryService. Without it the [operator routes](#operators) do not exist |
 | `Audit:Enabled` | `false` in the Development environment, `true` otherwise | Run the [economy audit](GAME_SERVICE_MODULES.md#economy-audit) at start and then on a schedule. The `audit` command runs it whatever this says |
 | `Audit:IntervalSeconds` | `3600` | How often the scheduled audit runs, 60 to 86,400 seconds |
 | `Audit:StatementTimeoutSeconds` | `60` | The statement timeout of every check; a check that hits it is reported as not run, and the next one still runs, 1 to 3,600 seconds |

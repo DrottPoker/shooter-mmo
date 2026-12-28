@@ -71,6 +71,13 @@ public sealed class TableLifecycleTests
                 TableClass.AccountState,
                 Reason: "A note leaves when its Shard Group confirmed it, within seconds."),
             ["account_plays"] = TrimmedBy("account_plays"),
+            ["account_bans"] = AccountTable,
+            ["operator_actions"] = new(
+                TableClass.KeptOnPurpose,
+                Reason: "The record of what operators did to an account. Only an operator adds a row."),
+            ["operator_orders"] = new(
+                TableClass.KeptOnPurpose,
+                Reason: "The record of what operators ordered for a character. Only an operator adds a row."),
             ["directory_imports"] = new(TableClass.Reference, Reason: "One row, for the game that the directory took in."),
             ["shard_group_identity"] = new(TableClass.Reference, Reason: "One row, for the group of the database."),
             ["retiring_shard_groups"] = new(TableClass.Reference, Reason: "One row per Shard Group that is emptied."),

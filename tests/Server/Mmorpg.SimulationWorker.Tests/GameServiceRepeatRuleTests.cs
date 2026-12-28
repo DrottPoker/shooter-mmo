@@ -33,6 +33,7 @@ public sealed partial class GameServiceRepeatRuleTests
         [nameof(GameServiceClient.ConsumeAmmunitionAsync)] = RepeatRule.OperationId,
         [nameof(GameServiceClient.MutateSimulationItemsAsync)] = RepeatRule.OperationId,
         [nameof(GameServiceClient.MutateSimulationQuestsAsync)] = RepeatRule.OperationId,
+        [nameof(GameServiceClient.CarryOutOperatorOrderAsync)] = RepeatRule.OperationId,
         [nameof(GameServiceClient.CheckReadinessAsync)] = RepeatRule.Read,
         [nameof(GameServiceClient.RestoreDurableCorpsesAsync)] = RepeatRule.Read,
         [nameof(GameServiceClient.ResolveQuestDropsAsync)] = RepeatRule.Read,

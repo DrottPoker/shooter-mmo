@@ -53,6 +53,9 @@ function Get-MissingLocalSettings([string]$Settings, [int]$ShardGroups = 1) {
     if ($null -eq (Get-LocalSettingText $Settings "Social__ServiceKey")) {
         "Social__ServiceKey=$(New-DeployRandomSecret)"
     }
+    if ($null -eq (Get-LocalSettingText $Settings "Operator__ServiceKey")) {
+        "Operator__ServiceKey=$(New-DeployRandomSecret)"
+    }
     if ($ShardGroups -gt 1 -and $null -eq (Get-LocalSettingText $Settings "LOCAL_GROUP_2_SECRET")) {
         "LOCAL_GROUP_2_SECRET=$(New-DeployRandomSecret)"
     }

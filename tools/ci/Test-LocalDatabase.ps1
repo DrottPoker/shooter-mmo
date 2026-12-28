@@ -49,7 +49,7 @@ try {
     Assert-Equal "an empty setting is there" $false ($null -eq (Get-LocalSetting $settings "Empty"))
 
     # A file from before gets what it lacks, once, and one secret under both of its names.
-    $all = "Social__ServiceKey ConnectionStrings__Directory ConnectionStrings__Social Directory__Secret ServiceAuthentication__ShardGroups__group-1"
+    $all = "Social__ServiceKey Operator__ServiceKey ConnectionStrings__Directory ConnectionStrings__Social Directory__Secret ServiceAuthentication__ShardGroups__group-1"
     $added = @(Get-MissingLocalSettings "POSTGRES_DB=game")
     Assert-Equal "every missing setting" $all (Get-SettingNames $added)
     $complete = $added -join "`n"
@@ -69,7 +69,7 @@ try {
 
     $old = "Social:ServiceKey=kept`nConnectionStrings__Social=Host=db.example;Database=mine`nServiceAuthentication__ShardGroups__group-1=known"
     $added = @(Get-MissingLocalSettings $old)
-    Assert-Equal "only what is missing" "ConnectionStrings__Directory Directory__Secret" (Get-SettingNames $added)
+    Assert-Equal "only what is missing" "Operator__ServiceKey ConnectionStrings__Directory Directory__Secret" (Get-SettingNames $added)
     Assert-Equal "the known secret" "known" (Get-LocalSetting ($added -join "`n") "Directory__Secret")
     Assert-Match "two secrets that differ" "same value" (Get-Failure { Get-MissingLocalSettings "$complete`nDirectory__Secret=other" })
     Assert-Equal "a connection of the user's own" "" (Get-ProvisionedPassword "Host=db.example;Database=mine" "shooter_social")
@@ -157,7 +157,7 @@ try {
     }
 
     # A tool that starts the services itself leaves both to LocalStack.ps1.
-    $complete = "ConnectionStrings__Postgres=Host=127.0.0.1;Database=game`nConnectionStrings__Directory=Host=localhost;Port=5432;Database=directory`nConnectionStrings__Social=x`nSocial__ServiceKey=x`nDirectory__Secret=x`nServiceAuthentication__ShardGroups__group-1=x"
+    $complete = "ConnectionStrings__Postgres=Host=127.0.0.1;Database=game`nConnectionStrings__Directory=Host=localhost;Port=5432;Database=directory`nConnectionStrings__Social=x`nSocial__ServiceKey=x`nOperator__ServiceKey=x`nDirectory__Secret=x`nServiceAuthentication__ShardGroups__group-1=x"
     Assert-Equal "a complete file" "" (Get-Failure { Assert-LocalSettingsComplete $complete })
     $lacking = Get-Failure { Assert-LocalSettingsComplete ($complete -replace "Directory__Secret=x`n", "") }
     Assert-Match "a file without the group's secret" "lacks Directory__Secret\. Run \./tools/LocalStack\.ps1" $lacking

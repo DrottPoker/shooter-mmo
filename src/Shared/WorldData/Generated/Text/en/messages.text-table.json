@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "ed36c30afb588c8a394be27254f762d64c74bccb40b4026f5cb32c1fe35bed04",
+  "revision": "a3e4a72480d770baa12f34b6f535fb844d65d9b4799bb98494415341af818de3",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -83,6 +83,10 @@
     {
       "key": "message/account_already_exists",
       "text": "That email or username is already used."
+    },
+    {
+      "key": "message/account_banned",
+      "text": "This account is banned."
     },
     {
       "key": "message/account_character_already_active",

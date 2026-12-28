@@ -1,13 +1,11 @@
-using Dapper;
-using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Opening;
-using Mmorpg.GameService.Accounts.Social;
+using Mmorpg.GameService.Accounts.Operators;
 using Mmorpg.GameService.Platform.Database;
 using Npgsql;
 
 namespace Mmorpg.GameService.Accounts;
 
-// Operator commands only. No moderation endpoint on the player API.
+// Operator commands only. No moderation endpoint on the player API; the operator routes do the same.
 public static class ChatCommandLine
 {
     public static async Task<int?> TryRunAsync(IServiceProvider services, string[] args)
@@ -35,36 +33,25 @@ public static class ChatCommandLine
             return 1;
         }
 
-        const string sql = """
-            update accounts
-            set chat_muted_until = case when @Minutes > 0 then now() + make_interval(mins => @Minutes) end,
-                chat_mute_reason = @Reason,
-                facts_revision = nextval('account_facts_revisions')
-            where id = @AccountId;
-            """;
-        var notes = services.GetRequiredService<AccountNotes>();
-        IReadOnlyList<PendingNotes> pendingNotes;
+        IReadOnlyList<PendingNotes>? pendingNotes;
         await using (var connection = await services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync())
         await using (var transaction = await connection.BeginTransactionAsync())
         {
-            if (await connection.ExecuteAsync(
-                sql,
-                new { AccountId = accountId, Minutes = minutes, Reason = mute ? args[3] : null },
-                transaction) != 1)
+            pendingNotes = await services.GetRequiredService<ChatMutes>().SetAsync(
+                new PostgresTransactionScope(connection, transaction),
+                accountId,
+                mute ? new ChatMute(minutes, args[3]) : null,
+                CancellationToken.None);
+            if (pendingNotes is null)
             {
                 await Console.Error.WriteLineAsync("Account not found.");
                 return 1;
             }
 
-            // The worker of the account's session and SocialService both refuse a muted player's
-            // messages. The update locked the account, as a login does.
-            var scope = new PostgresTransactionScope(connection, transaction);
-            pendingNotes = await notes.AddAsync(scope, accountId, [], CancellationToken.None);
-            await SocialAccountChanges.NoteAsync(scope, [accountId], CancellationToken.None);
             await transaction.CommitAsync();
         }
 
-        await notes.SendAsync(pendingNotes);
+        await services.GetRequiredService<AccountNotes>().SendAsync(pendingNotes);
         await Console.Out.WriteLineAsync(mute ? "Chat mute set." : "Chat mute lifted.");
         return 0;
     }

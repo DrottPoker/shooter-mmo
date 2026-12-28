@@ -1,7 +1,7 @@
 # The control panel of the game on this computer. See docs/CONTROL_PANEL.md.
 [CmdletBinding()]
 param(
-    [ValidateSet('Operations', 'Benchmark')][string]$Page = 'Operations',
+    [ValidateSet('Admin', 'Operations', 'Benchmark')][string]$Page = 'Admin',
     # The suite that the buttons of the Benchmark page run.
     [string]$Suite = 'v1',
     [switch]$NoBrowser

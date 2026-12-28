@@ -16,11 +16,13 @@ internal sealed class RealtimeSimulationService(
     AppearanceDependencies appearance,
     QuestDependencies quests,
     PersistenceDependencies persistence,
+    OperatorOrderDependencies operatorOrders,
     ILogger<RealtimeSimulationService> logger)
     : BackgroundService, IHostedLifecycleService
 {
     private readonly RealtimeServer server = RealtimeServerComposition.Create(
-        new RealtimeServerDependencies(host, items, corpses, worldActors, combat, appearance, quests, persistence),
+        new RealtimeServerDependencies(
+            host, items, corpses, worldActors, combat, appearance, quests, persistence, operatorOrders),
         logger);
 
     // The composed server, for the guard tests of what the features registered.

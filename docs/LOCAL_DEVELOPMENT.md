@@ -45,7 +45,7 @@ The services and Docker Compose read local credentials and
 connection strings from the ignored `.env` file in the repository root.
 [LocalStack.ps1](#backend-services) creates a missing file from `.env.example`
 with random credentials, and adds the lines that an older file lacks: the connections
-of DirectoryService and SocialService, `Social__ServiceKey`, and the secret between
+of DirectoryService and SocialService, `Social__ServiceKey`, `Operator__ServiceKey`, and the secret between
 DirectoryService and GameService. It never changes a line that is there. If setting the
 file up by hand, create it once and replace every `replace-with-...` placeholder:
 

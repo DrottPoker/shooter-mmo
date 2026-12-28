@@ -26,6 +26,12 @@ public static class CharactersSql
     public const string CurrencyLedgerItemOperations =
         "(select id, character_id, item_operation_id from character_currency_ledger where item_operation_id is not null)";
 
+    // A derived table of every gold ledger row for reading a character's latest changes, which
+    // the index on the character and the id serves. Use it in a from or join clause with the
+    // caller's own alias.
+    public const string CurrencyLedger =
+        "(select id, character_id, source_kind, source_id, delta, balance_after, created_at from character_currency_ledger)";
+
     // The level of the character, or null when it does not exist.
     public static string LevelOf(string characterIdExpression)
     {

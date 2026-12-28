@@ -86,6 +86,7 @@ public sealed class RealtimeSimulationServiceTests
             AppearanceDependencies.CreateDefault(),
             QuestDependencies.CreateDefault(),
             PersistenceDependencies.CreateDefault(),
+            OperatorOrderDependencies.CreateDefault(),
             NullLogger<RealtimeSimulationService>.Instance);
         var operationId = Guid.NewGuid();
         var intent = RealtimeItemOperationIntent.CreateDestroy(
@@ -252,6 +253,7 @@ public sealed class RealtimeSimulationServiceTests
             AppearanceDependencies.CreateDefault(),
             QuestDependencies.CreateDefault(),
             PersistenceDependencies.CreateDefault(),
+            OperatorOrderDependencies.CreateDefault(),
             NullLogger<RealtimeSimulationService>.Instance);
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -531,6 +533,7 @@ public sealed class RealtimeSimulationServiceTests
             AppearanceDependencies.CreateDefault(),
             QuestDependencies.CreateDefault(),
             PersistenceDependencies.CreateDefault(),
+            OperatorOrderDependencies.CreateDefault(),
             NullLogger<RealtimeSimulationService>.Instance);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await server.StartAsync(timeout.Token);

@@ -6,6 +6,7 @@ using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Economy;
 using Mmorpg.GameService.Items;
+using Mmorpg.GameService.Operators;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Modules;
 using Mmorpg.GameService.Quests;
@@ -35,10 +36,12 @@ internal static class GameServiceAssemblies
 
     public static Assembly Economy { get; } = typeof(EconomyModule).Assembly;
 
+    public static Assembly Operators { get; } = typeof(OperatorsModule).Assembly;
+
     public static Assembly Content { get; } = typeof(ContentModule).Assembly;
 
     public static Assembly Host { get; } = typeof(Mmorpg.GameService.Database.GameServiceSchema).Assembly;
 
     public static IReadOnlyList<Assembly> All { get; } =
-        [Platform, AccountsContracts, AccountsCalls, Accounts, Characters, Placement, Items, Quests, Economy, Content, Host];
+        [Platform, AccountsContracts, AccountsCalls, Accounts, Characters, Placement, Items, Quests, Economy, Operators, Content, Host];
 }

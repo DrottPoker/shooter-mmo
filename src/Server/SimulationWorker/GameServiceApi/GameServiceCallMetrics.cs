@@ -73,6 +73,7 @@ public sealed class GameServiceCallMetrics : IDisposable
                 or "GameService.MutateCorpse" => "corpse",
             "GameService.ResolveQuestDrops"
                 or "GameService.MutateSimulationQuests"
+                or "GameService.CarryOutOperatorOrder"
                 or "GameService.ReadSimulationQuestLog" => "quest",
             "GameService.ChangeAppearance" => "appearance",
             "GameService.ChangeAbilityBar" => "ability_bar",

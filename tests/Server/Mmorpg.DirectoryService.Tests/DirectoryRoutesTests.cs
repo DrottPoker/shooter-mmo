@@ -15,7 +15,7 @@ namespace Mmorpg.DirectoryService.Tests;
 
 public sealed class DirectoryRoutesTests
 {
-    // The routes of players and SocialService, and what answers for the process itself.
+    // The routes of players, SocialService, and operators, and what answers for the process itself.
     private static readonly string[] PublicRoutes =
     [
         "DELETE /api/accounts/sessions/{sessionId:guid}",
@@ -28,12 +28,20 @@ public sealed class DirectoryRoutesTests
         "GET /api/shards",
         "GET /health/live",
         "GET /health/ready",
+        "GET /internal/operator/players/",
+        "GET /internal/operator/players/totals",
+        "GET /internal/operator/players/{accountId:guid}",
         "POST /api/accounts/login",
         "POST /api/accounts/logout",
         "POST /api/accounts/register",
         "POST /api/characters/",
         "POST /api/shards/{shardId}/join",
         "POST /api/social/tickets",
+        "POST /internal/operator/players/{accountId:guid}/ban",
+        "POST /internal/operator/players/{accountId:guid}/kick",
+        "POST /internal/operator/players/{accountId:guid}/mute",
+        "POST /internal/operator/players/{accountId:guid}/unban",
+        "POST /internal/operator/players/{accountId:guid}/unmute",
         "POST /internal/social/changes",
         "POST /internal/social/consume",
         "POST /internal/social/filters",

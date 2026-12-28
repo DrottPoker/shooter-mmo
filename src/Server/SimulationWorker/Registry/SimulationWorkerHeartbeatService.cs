@@ -7,6 +7,7 @@ using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Health;
+using Mmorpg.SimulationWorker.Operators;
 using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.WorldCollision;
@@ -22,7 +23,8 @@ namespace Mmorpg.SimulationWorker.Registry;
 // succeeds, and another GameService call that fails that way asks for the next heartbeat at once.
 //
 // The same heartbeat renews the one lease that all the worker's simulation sessions live on, and
-// its answer brings what changed for them, which the next heartbeat confirms. Both hold in the
+// its answer brings what changed for them, which the next heartbeat confirms, and the operator orders
+// for their characters, which the realtime loop carries out. Both hold in the
 // store of the sessions. A lost answer costs nothing: GameService repeats the epoch of the lease
 // with every answer, and a change until it is confirmed.
 //
@@ -58,7 +60,8 @@ public sealed class SimulationWorkerHeartbeatService(
     SimulationWorkerStopReason? stopReason = null,
     TimeProvider? timeProvider = null,
     RealtimeLoopLiveness? loopLiveness = null,
-    GameServiceCallMetrics? callMetrics = null) : BackgroundService
+    GameServiceCallMetrics? callMetrics = null,
+    OperatorOrderInbox? operatorOrders = null) : BackgroundService
 {
     // GameService refuses a heartbeat with more confirmations.
     private const int MaximumChangeConfirmations = 1_000;
@@ -364,6 +367,8 @@ public sealed class SimulationWorkerHeartbeatService(
                 simulationSessionId,
                 code);
         }
+
+        operatorOrders?.Put(response.CharacterOrders);
     }
 
     // A replacement runtime can start before the previous runtime's lease expires, and

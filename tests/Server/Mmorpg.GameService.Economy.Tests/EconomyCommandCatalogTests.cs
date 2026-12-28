@@ -9,8 +9,8 @@ namespace Mmorpg.GameService.Economy.Tests;
 
 // Pins the economy part of the item command catalog, as ItemCommandCatalogTests does for Items'
 // part: one registration per economy operation kind, no flags, and one source per handler.
-// Economy is the highest module with item commands, so it also pins the whole catalog: exactly the
-// operation kinds of Items, Quests, and Economy, from sources of those three modules.
+// It also pins the catalog of the player's modules: exactly the operation kinds of Items, Quests, and
+// Economy. OperatorOrderTests pins the one command of Operators above them.
 public sealed class EconomyCommandCatalogTests
 {
     [Fact]
@@ -35,12 +35,19 @@ public sealed class EconomyCommandCatalogTests
             .Distinct()
             .ToArray();
         var kinds = composition.Catalog.Registrations
+            .Except(composition.RegistrationsOf(GameServiceAssemblies.Operators))
             .Select(registration => registration.OperationKind)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
         Assert.Equal(
-            new[] { GameServiceAssemblies.Items, GameServiceAssemblies.Quests, GameServiceAssemblies.Economy },
+            new[]
+            {
+                GameServiceAssemblies.Items,
+                GameServiceAssemblies.Quests,
+                GameServiceAssemblies.Economy,
+                GameServiceAssemblies.Operators
+            },
             sourceModules);
         Assert.Equal(52, kinds.Length);
         Assert.Equal(

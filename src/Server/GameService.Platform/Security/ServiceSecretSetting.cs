@@ -1,20 +1,18 @@
 using Mmorpg.GameService.Platform.Configuration;
 
-namespace Mmorpg.GameService.Accounts.Calls;
+namespace Mmorpg.GameService.Platform.Security;
 
-// What the secret of a Shard Group must be, on both sides of the calls. An error names the key and
-// never the value.
-public static class ShardGroupSecretSetting
+// What a secret between the services must be, on every side that reads it. An error names the key
+// and never the value.
+public static class ServiceSecretSetting
 {
-    public const int MinimumLength = 32;
-
     public static void Validate(string key, string? secret, bool isDevelopment, ICollection<string> errors)
     {
         ArgumentNullException.ThrowIfNull(errors);
 
-        if (string.IsNullOrWhiteSpace(secret) || secret.Length < MinimumLength)
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length < ServiceKey.MinimumLength)
         {
-            errors.Add($"{key} must be at least {MinimumLength} characters.");
+            errors.Add($"{key} must be at least {ServiceKey.MinimumLength} characters.");
         }
         else if (secret.Any(character => character is < '!' or > '~'))
         {

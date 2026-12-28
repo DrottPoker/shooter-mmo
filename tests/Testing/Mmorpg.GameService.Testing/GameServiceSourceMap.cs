@@ -13,6 +13,7 @@ internal static class GameServiceSourceMap
     public const string Items = "Items";
     public const string Quests = "Quests";
     public const string Economy = "Economy";
+    public const string Operators = "Operators";
     public const string Content = "Content";
     public const string Host = "Host";
 
@@ -21,7 +22,7 @@ internal static class GameServiceSourceMap
 
     // Lower modules come first. A module may only depend on modules before it.
     public static IReadOnlyList<string> DependencyOrder { get; } =
-        [Platform, Accounts, Characters, Placement, Items, Quests, Economy, Content, Host, DirectoryHost];
+        [Platform, Accounts, Characters, Placement, Items, Quests, Economy, Operators, Content, Host, DirectoryHost];
 
     // Ordered by specificity: the first matching prefix decides the module.
     private static readonly (string Prefix, string Module)[] PathRules =
@@ -35,6 +36,7 @@ internal static class GameServiceSourceMap
         ("GameService.Items/", Items),
         ("GameService.Quests/", Quests),
         ("GameService.Economy/", Economy),
+        ("GameService.Operators/", Operators),
         ("GameService.Content/", Content),
         ("GameService/", Host),
         ("DirectoryService/", DirectoryHost)

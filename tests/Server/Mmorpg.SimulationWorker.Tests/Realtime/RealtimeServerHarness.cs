@@ -11,6 +11,7 @@ using Mmorpg.SimulationWorker.Corpses;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
+using Mmorpg.SimulationWorker.Operators;
 using Mmorpg.SimulationWorker.Quests;
 using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.SimulationWorker.Registry;
@@ -338,6 +339,9 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                 QuestOperations,
                 options.EnableQuests ? options.QuestCatalog ?? QuestCatalog : null),
             new PersistenceDependencies(GameServiceClient),
+            new OperatorOrderDependencies(
+                OperatorOrders,
+                new OperatorOrderExecutor(GameServiceClient, CharacterItemStateStore, SessionStore)),
             Logger);
     }
 
@@ -384,6 +388,9 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
     // Whether the worker counts GameService as answering; a test turns it, as the registry
     // heartbeat would, with HeartbeatFailed and HeartbeatSucceeded.
     public GameServiceAvailability Availability { get; }
+
+    // What the heartbeat would hand to the loop.
+    public OperatorOrderInbox OperatorOrders { get; } = new();
 
     public CapturingLogger<GameServiceAvailability> AvailabilityLogger { get; } = new();
 
@@ -777,6 +784,18 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
     public Func<SimulationSessionComparisonRequest, CancellationToken, Task<HttpResponseMessage>>
         OnSessionComparison
     { get; set; }
+
+    // What every registry heartbeat answer lists as open operator orders.
+    public IReadOnlyList<SimulationCharacterOrder> CharacterOrders { get; set; } = [];
+
+    // Answers an operator order; by default it is no longer open.
+    public Func<Guid, SimulationOperatorOrderRequest, CancellationToken, Task<HttpResponseMessage>>
+        OnOperatorOrder
+    { get; set; } = (_, _, _) => Task.FromResult(
+        Problem(HttpStatusCode.UnprocessableEntity, "operator_order_ended", "The order is not open."));
+
+    // Every order that the worker asked to carry out, in arrival order.
+    public List<(Guid SimulationSessionId, Guid OrderId)> OperatorOrders { get; } = [];
 
     // Every registry heartbeat in arrival order.
     public List<SimulationWorkerHeartbeatRequest> Heartbeats
@@ -1450,6 +1469,19 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                 return await OnQuestDrops(simulationSessionId, read!, cancellationToken);
             }
 
+            if (segments.Length == 5 && segments[3] == "operator-orders")
+            {
+                var orderId = Guid.Parse(segments[4]);
+                var order = await request.Content!
+                    .ReadFromJsonAsync<SimulationOperatorOrderRequest>(cancellationToken);
+                lock (sync)
+                {
+                    OperatorOrders.Add((simulationSessionId, orderId));
+                }
+
+                return await OnOperatorOrder(orderId, order!, cancellationToken);
+            }
+
             if (segments.Length == 4 && segments[3] == "quest-operations")
             {
                 var operation = await request.Content!
@@ -1545,7 +1577,8 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                     SessionLeaseSeconds,
                     1)
                 {
-                    SessionChanges = SessionChanges
+                    SessionChanges = SessionChanges,
+                    CharacterOrders = CharacterOrders
                 });
             case "offline":
                 var offline = await request.Content!
