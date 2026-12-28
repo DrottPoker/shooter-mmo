@@ -3,8 +3,8 @@ using Mmorpg.SimulationWorker.Realtime;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
-// What a connection's reliable queue has room for, in entities that may enter its view: the mark is
-// half of the limit that disconnects a peer, an entity costs 2 packets, and a burst is the most.
+// How many packets the changes of a connection's view may add to its reliable queue: what the mark
+// leaves, half of the limit that disconnects a peer.
 public sealed class ReliableQueueEntryBudgetTests
 {
     [Fact]
@@ -15,20 +15,20 @@ public sealed class ReliableQueueEntryBudgetTests
             2 * ReliableQueueEntryBudget.PacketsPerEntry * SimulationInterestManager.MaximumEnteredPerRefresh,
             ReliableQueueEntryBudget.MinimumQueueLimit);
         Assert.Equal(
-            SimulationInterestManager.MaximumEnteredPerRefresh,
+            ReliableQueueEntryBudget.PacketsPerEntry * SimulationInterestManager.MaximumEnteredPerRefresh,
             ReliableQueueEntryBudget.RoomFor(0, ReliableQueueEntryBudget.HighWaterOf(ReliableQueueEntryBudget.MinimumQueueLimit)));
     }
 
     [Theory]
-    [InlineData(0, 512, 128)]
-    [InlineData(256, 512, 128)]
-    [InlineData(257, 512, 127)]
-    [InlineData(300, 512, 106)]
-    [InlineData(511, 512, 0)]
+    [InlineData(0, 512, 512)]
+    [InlineData(256, 512, 256)]
+    [InlineData(257, 512, 255)]
+    [InlineData(300, 512, 212)]
+    [InlineData(511, 512, 1)]
     [InlineData(512, 512, 0)]
     [InlineData(900, 512, 0)]
-    [InlineData(0, 100, 50)]
-    public void TheRoomIsWhatTheMarkLeavesAtTwoPacketsAnEntryAndNeverMoreThanABurst(int queued, int mark, int expected)
+    [InlineData(0, 100, 100)]
+    public void TheRoomIsWhatTheMarkLeaves(int queued, int mark, int expected)
     {
         Assert.Equal(expected, ReliableQueueEntryBudget.RoomFor(queued, mark));
     }
@@ -41,15 +41,15 @@ public sealed class ReliableQueueEntryBudgetTests
         using var fixture = new RealtimeLoopFixture();
         var player = fixture.ConnectPlayer(1);
         var budget = new ReliableQueueEntryBudget(fixture.Registry, ReliableQueueEntryBudget.HighWaterOf(1_024));
-        Assert.Equal(128, budget.EntriesAllowed(1));
+        Assert.Equal(512, budget.PacketRoom(1));
 
         player.Peer.QueuedReliablePackets[RealtimeProtocol.WorldChannel] = 200;
         player.Peer.QueuedReliablePackets[RealtimeProtocol.OwnerChannel] = 112;
-        Assert.Equal(100, budget.EntriesAllowed(1));
+        Assert.Equal(200, budget.PacketRoom(1));
 
         player.Peer.QueuedReliablePackets[RealtimeProtocol.WorldChannel] = 600;
-        Assert.Equal(0, budget.EntriesAllowed(1));
+        Assert.Equal(0, budget.PacketRoom(1));
 
-        Assert.Equal(128, budget.EntriesAllowed(99));
+        Assert.Equal(int.MaxValue, budget.PacketRoom(99));
     }
 }

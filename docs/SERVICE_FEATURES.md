@@ -1546,9 +1546,9 @@ SimulationWorker uses LiteNetLib and the versioned `GameProtocol` package.
   queues of every reliable channel together. The worker writes a warning with the
   queued count and the limit and counts the disconnect in
   `simulation_worker.realtime.peers.disconnected` under the reason
-  `reliable_queue_full`. A crowd cannot reach it: entities enter a view only while
-  the queue has room for them, as [Interest Management](#interest-management)
-  describes.
+  `reliable_queue_full`. A crowd cannot reach it: entities enter and leave a view
+  only while the queue has room for them, as
+  [Interest Management](#interest-management) describes.
 - An unexpected exception costs as little of the Shard as possible. A packet,
   a completed operation, or a connection, disconnection, or connection request
   that fails costs only its own peer. A player whose own movement step or look
@@ -1772,7 +1772,8 @@ observers. Each peer has a visibility set:
   - The room of the connection's reliable queue: the packets that wait for its
     peer, the count that the supervisor judges, are read once at the refresh, and
     the room is the packets that fit below a high-water mark, half of
-    `MaxReliableQueuedPackets`, 512 by default, at 2 packets an entity. A queue at
+    `MaxReliableQueuedPackets`, 512 by default, at 2 packets an entity. What
+    leaves the view shares this room, as described below. A queue at
     or over the mark lets nothing in but the connection's own entity, which
     always enters. The other half of the limit is for everything else that is
     reliable: the join's own messages, the combat events and far states of the
@@ -1801,9 +1802,19 @@ observers. Each peer has a visibility set:
     radius: it has no viewer pair, so no spawn, state, look, snapshot record, or
     combat event for its viewers is sent about it, no list of the entity's viewers
     names the connection, and nothing counts it as shown. No despawn is sent when
-    it leaves before it entered. Leaving a view is never delayed: an entity that
-    leaves goes with its despawn in the refresh that finds it gone, whatever the
-    budget is. A combat event still reaches whoever controls its source or target.
+    it leaves before it entered. A combat event still reaches whoever controls its
+    source or target.
+  - An entity that leaves a view costs one reliable despawn from the same room. A
+    player who is moved out of a crowd, by a transition, a respawn, or an admin
+    teleport, loses the whole crowd in one refresh, and sent at once with the
+    entries of the new place those despawns would pass the limit. While entities
+    enter too, the despawns get half of the room and whatever the entries leave,
+    so neither starves the other. An entity that has to wait stays in view, in the
+    far tier and out of detail, and leaves at a later refresh. On a line that
+    keeps up at least 256 entities leave per refresh. An entity that is gone from
+    the World always leaves at once.
+  - The states that a viewer missed of the entities that come into
+    [detail](#detail-radius) take the room that is left after that.
   - A join or a respawn enters the connections that see its place at once while
     their entries since their last refresh are within what that refresh allowed,
     the smaller budget, and at their next refresh otherwise.
@@ -1876,7 +1887,9 @@ movement tiers of the snapshots do not depend on it.
   the newest of every state it missed of it at once, so a figure that walks
   within 70 m never shows an old look or health there. The same holds when the
   viewer's entity takes the entity as its target or the entity takes the
-  viewer's entity as its target, at the end of that tick's combat phase.
+  viewer's entity as its target, at the end of that tick's combat phase. When the
+  viewer's reliable queue has no room for them, the entity comes into detail at a
+  later refresh and the viewer gets its states on the slots until then.
 - A change that must never be late reaches every viewer at once, in or out of
   detail: a combatant whose life state changes between alive, dead, and
   evading, and a world actor that becomes active or inactive, such as a

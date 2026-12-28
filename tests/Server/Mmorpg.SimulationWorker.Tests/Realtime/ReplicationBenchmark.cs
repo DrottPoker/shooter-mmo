@@ -528,14 +528,14 @@ internal sealed class ReplicationBenchmark : IDisposable
         // World actors take their ids before the players, as at the worker's start.
         mobStore = CreateMobStore(layout, random, entities, config);
 
-        // Entries to a view follow the room of the peer's reliable queue as in the worker. The
-        // counting peers hold no queue, so the room is always a whole burst and the numbers stay
+        // Changes of a view follow the room of the peer's reliable queue as in the worker. The
+        // counting peers hold no queue, so the room is always the whole mark and the numbers stay
         // as they were; the refresh pays for reading the queue of every connection, as it does.
         var interestManager = new SimulationInterestManager(config.InterestManagement)
         {
-            EntriesAllowedSource = new ReliableQueueEntryBudget(
+            PacketRoomSource = new ReliableQueueEntryBudget(
                 peers,
-                ReliableQueueEntryBudget.HighWaterOf(config.Admission.MaxReliableQueuedPackets)).EntriesAllowed
+                ReliableQueueEntryBudget.HighWaterOf(config.Admission.MaxReliableQueuedPackets)).PacketRoom
         };
         presence = new EntityPresenceReplicator(
             peers,

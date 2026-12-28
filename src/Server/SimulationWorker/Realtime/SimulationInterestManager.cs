@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Mmorpg.SimulationWorker.Config;
@@ -59,12 +60,17 @@ public sealed class SimulationInterestManager
     // One burst is not enough: a crowd that keeps entering puts a burst into the queue at every
     // refresh, five times a second, while the client acknowledges only a window of 64 packets per
     // round trip. So the budget of a refresh is the smaller of this and what the connection's
-    // reliable queue has room for below its high-water mark, as EntriesAllowedSource tells: a
+    // reliable queue has room for below its high-water mark, as PacketRoomSource tells: a
     // queue over the mark lets nothing in but the connection's own entity, and the crowd fills in
     // as the client acknowledges. What does not fit enters at the connection's next refresh, which
     // comes after RefreshIntervalSnapshots snapshots, the nearest first: a crowd of 500 around a
     // player is in its view after 4 refreshes on a line that keeps up, the first being the join's.
-    // Leaving the view is never delayed.
+    //
+    // What leaves the view shares that room, one despawn each, because a player that is moved out
+    // of a crowd loses all of it at once: half of the room when entities enter too, and all that
+    // the entries leave. An entity that has to wait stays in view, in the far tier and out of
+    // detail, until a later refresh. The states that a connection missed of what comes into detail
+    // take what is left; an entity whose states do not fit stays out of detail meanwhile.
     public const int MaximumEnteredPerRefresh = 128;
 
     private const int InitialSlotCapacity = 256;
@@ -100,7 +106,6 @@ public sealed class SimulationInterestManager
 
     // Scratch of one refresh: the visible entities it found, the entities within the enter radius
     // that are not visible yet, and the merged ordered lists.
-    private readonly List<int> candidateSlots = [];
     private readonly List<EnteringCandidate> enteringCandidates = [];
     private readonly List<ulong> staleWithheld = [];
     private readonly List<ulong> mergedIds = [];
@@ -191,11 +196,11 @@ public sealed class SimulationInterestManager
     // The viewer pairs in use: every connection and entity it sees.
     internal int ViewerPairCount { get; private set; }
 
-    // Asks how many entities a connection may take into its view now, as its reliable queue has
-    // room for them, once per refresh of the connection. The manager takes it as at least 0 and
-    // at most MaximumEnteredPerRefresh, and the connection's own entity enters whatever it says.
-    // Without a source the answer is MaximumEnteredPerRefresh.
-    internal Func<int, int>? EntriesAllowedSource { get; set; }
+    // Tells how many more reliable packets the connection's queue has room for below its high-water
+    // mark, asked once per refresh of the connection. What enters and leaves the view and the
+    // states of what comes into detail share it, but the connection's own entity enters whatever it
+    // says. Below 0 counts as 0, and without a source there is no bound but the burst.
+    internal Func<int, int>? PacketRoomSource { get; set; }
 
     // How often an entity within a connection's enter radius had to wait for a later refresh
     // since the manager began, by why: more entities waited than one burst holds, or the
@@ -359,12 +364,9 @@ public sealed class SimulationInterestManager
 
         BindControlledEntity(connectionId, state, controlledEntityId);
 
-        // The room of the connection's reliable queue, asked once for this refresh; the joins
-        // until its next refresh enter within it too.
-        var allowed = EntriesAllowedSource is { } source
-            ? Math.Clamp(source(connectionId), 0, maximumEnteredPerRefresh)
-            : maximumEnteredPerRefresh;
-        state.EntriesAllowed = allowed;
+        // The room of the connection's reliable queue in packets, asked once for this refresh; the
+        // joins until its next refresh enter within it too.
+        var room = PacketRoomSource is { } source ? Math.Max(0, source(connectionId)) : int.MaxValue;
         var stamp = NextRefreshStamp();
         var orderedIds = CollectionsMarshal.AsSpan(state.OrderedVisible);
         var orderedNear = CollectionsMarshal.AsSpan(state.OrderedNear);
@@ -387,7 +389,6 @@ public sealed class SimulationInterestManager
         // exit radius, and the bands up to the near and detail exit radii, need what was seen
         // before. An entity within the enter radius that was not visible is only a candidate to
         // enter, which the budget of entries decides below.
-        candidateSlots.Clear();
         enteringCandidates.Clear();
         var ownEntityWaits = false;
         var withheld = state.Withheld is { Count: > 0 } ? state.Withheld : null;
@@ -436,7 +437,6 @@ public sealed class SimulationInterestManager
                         continue;
                     }
 
-                    candidateSlots.Add(slot);
                     visibleStamps[slot] = stamp;
                     near[slot] = distanceSquared <= nearRadiusSquared
                         || (distanceSquared <= nearExitRadiusSquared && wasNear[slot]);
@@ -451,15 +451,12 @@ public sealed class SimulationInterestManager
             ForgetWithheldOutsideTheEnterRadius(state, observerSlot);
         }
 
-        state.Exited.Clear();
-        for (var index = 0; index < orderedIds.Length; index++)
-        {
-            var slot = orderedSlots[index];
-            if (slot < 0 || visibleStamps[slot] != stamp)
-            {
-                state.Exited.Add(orderedIds[index]);
-            }
-        }
+        // Entries leave at least half of the room to the entities that go.
+        var entryPackets = Math.Min(enteringCandidates.Count, maximumEnteredPerRefresh) * ReliableQueueEntryBudget.PacketsPerEntry;
+        LeaveView(state, stamp, Math.Max(room / 2, room - entryPackets));
+        room = Math.Max(0, room - state.Exited.Count);
+        var allowed = Math.Min(room / ReliableQueueEntryBudget.PacketsPerEntry, maximumEnteredPerRefresh);
+        state.EntriesAllowed = allowed;
 
         // The nearest candidates that the budget lets in enter, the connection's own entity
         // whatever the room of its queue; the others wait for the next refresh, as if they were
@@ -496,6 +493,7 @@ public sealed class SimulationInterestManager
         // The budget of the next entries by join starts with what this refresh let in.
         state.EnteredInWindow = entering.Length;
         state.DetailEntered.Clear();
+        room = Math.Max(0, room - (entering.Length * ReliableQueueEntryBudget.PacketsPerEntry));
         if (state.Entered.Count == 0 && state.Exited.Count == 0)
         {
             // The same entities: only the tiers and the detail may change.
@@ -505,15 +503,14 @@ public sealed class SimulationInterestManager
                 orderedNear[index] = near[slot];
                 if (orderedDetail[index] != detail[slot])
                 {
-                    orderedDetail[index] = detail[slot];
-                    ChangeDetail(state, orderedPairs[index], orderedIds[index], detail[slot]);
+                    orderedDetail[index] = ChangeDetail(state, orderedPairs[index], orderedIds[index], detail[slot], ref room);
                 }
             }
         }
         else
         {
             state.Entered.Sort();
-            ApplyMembershipChange(state, stamp);
+            ApplyMembershipChange(state, stamp, room);
         }
 
         return new SimulationInterestUpdate(
@@ -864,10 +861,39 @@ public sealed class SimulationInterestManager
         ViewerPairCount = 0;
     }
 
+    // Lists what leaves the view, ascending by id: every entity that left the index, and as many of
+    // those that are out of range as the packets allow. The others stay in view, far and out of
+    // detail, and leave at a later refresh.
+    private void LeaveView(ConnectionInterestState state, uint stamp, int packets)
+    {
+        state.Exited.Clear();
+        var orderedIds = CollectionsMarshal.AsSpan(state.OrderedVisible);
+        var orderedSlots = CollectionsMarshal.AsSpan(state.OrderedSlots);
+        for (var index = 0; index < orderedIds.Length; index++)
+        {
+            var slot = orderedSlots[index];
+            if (slot >= 0 && visibleStamps[slot] == stamp)
+            {
+                continue;
+            }
+
+            if (slot < 0 || state.Exited.Count < packets)
+            {
+                state.Exited.Add(orderedIds[index]);
+                continue;
+            }
+
+            visibleStamps[slot] = stamp;
+            near[slot] = false;
+            detail[slot] = false;
+        }
+    }
+
     // The new visible lists: the entities that stayed, in their order, merged with the ones that
     // entered, each with its tier and its viewer pair. The visible set changes only by what
-    // entered and left, and a pair only for what entered and left.
-    private void ApplyMembershipChange(ConnectionInterestState state, uint stamp)
+    // entered and left, and a pair only for what entered and left. The room is the reliable
+    // packets that are left for the states of what comes into detail.
+    private void ApplyMembershipChange(ConnectionInterestState state, uint stamp, int room)
     {
         foreach (var entityId in state.Exited)
         {
@@ -907,7 +933,7 @@ public sealed class SimulationInterestManager
                     var pair = orderedPairs[stayed];
                     if (orderedDetail[stayed] != detail[slot])
                     {
-                        ChangeDetail(state, pair, orderedIds[stayed], detail[slot]);
+                        detail[slot] = ChangeDetail(state, pair, orderedIds[stayed], detail[slot], ref room);
                     }
 
                     AddMerged(orderedIds[stayed], slot, pair);
@@ -965,16 +991,25 @@ public sealed class SimulationInterestManager
 
     // An entity that stays in view and came into detail or left it: its pair takes the detail,
     // and one that came into detail while the connection had missed one of its states is listed,
-    // so the connection gets them.
-    private void ChangeDetail(ConnectionInterestState state, int pair, ulong entityId, bool inDetail)
+    // so the connection gets them. One whose missed states do not fit in the room of the queue
+    // stays out of detail until a later refresh. Returns whether it is in detail now.
+    private bool ChangeDetail(ConnectionInterestState state, int pair, ulong entityId, bool inDetail, ref int room)
     {
         ref var viewer = ref pairs[pair];
         if (inDetail && viewer.Missed != 0)
         {
+            var packets = BitOperations.PopCount(viewer.Missed);
+            if (packets > room)
+            {
+                return false;
+            }
+
+            room -= packets;
             state.DetailEntered.Add(entityId);
         }
 
         viewer.Detail = inDetail;
+        return inDetail;
     }
 
     // Whether the pair's connection sees the entity in detail, given the entity's target.

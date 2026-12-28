@@ -2855,8 +2855,8 @@ the warm-up is long enough for it. The 999 others of `crowd-1000` are in view
 after eight refreshes of a connection, 48 ticks at the most. The transport
 doubles have no reliable queue, so only the burst limit applies and the
 benchmark does not measure the room of a queue. The worker-level checks that a
-crowd beyond the reliable queue limit enters without a disconnect, on lines that
-keep up and on slow ones, are in `EntryBurstTests`.
+crowd beyond the reliable queue limit enters and leaves a view without a
+disconnect, on lines that keep up and on slow ones, are in `EntryBurstTests`.
 
 The benchmark runs every layout twice and reports the second run. The ticks
 follow each other without a pause, so during a first run the runtime is still
@@ -3755,6 +3755,19 @@ tuned away in the load tooling; the run folders of 2026-11-14, 2026-11-15, and
     creation takes 6 ms and the first join 108 ms, because the character then gets
     its home with the first join.
     [Moves](GAME_SERVICE_MODULES.md#moves) has the joins between two groups.
+19. **A player who was moved out of a crowd was disconnected.** Fixed. With 2,000
+    players the worker cut off players about two seconds after their join, when
+    the bots teleport from the crowded spawn to their home grounds. The refresh
+    after the move sent the despawn of everyone the player had seen, 770 to 820
+    in one second, with no bound, on top of the entries of the new place, which
+    may fill the reliable queue to half of its limit. Transitions and respawns
+    did the same with fewer entities, up to 834 packets. Despawns now share the
+    room of the queue with the entries, as
+    [Interest Management](SERVICE_FEATURES.md#interest-management) describes.
+    Measured on 2026-12-28 with `playing-2000` for 60 steady seconds, before and
+    after: the longest reliable queue of any player 1,172 and 518 packets of the
+    1,024 allowed, disconnected players 3 and 0, and 23.2 KiB per second and
+    player in both.
 
 Entries 9 to 12 are measured in
 [Measured Under The Profiles](#measured-under-the-profiles) and

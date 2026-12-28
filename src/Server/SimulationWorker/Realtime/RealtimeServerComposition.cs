@@ -169,13 +169,13 @@ internal static class RealtimeServerComposition
             host.EntityRegistry,
             networkMetrics);
         var sender = new RealtimePeerSender(networkMetrics, logger, peers, loopGuard);
-        // Entries to a view follow the room of the connection's reliable queue below its high-water
-        // mark, so a client that acknowledges slowly sees a crowd fill in slowly instead of being
-        // disconnected for the queue.
+        // What enters and leaves a view follows the room of the connection's reliable queue below its
+        // high-water mark, so a client that acknowledges slowly sees a crowd fill in slowly instead
+        // of being disconnected for the queue.
         var interestManager = host.InterestManager ?? new SimulationInterestManager(config.InterestManagement);
-        interestManager.EntriesAllowedSource ??= new ReliableQueueEntryBudget(
+        interestManager.PacketRoomSource ??= new ReliableQueueEntryBudget(
             peers,
-            ReliableQueueEntryBudget.HighWaterOf(config.Admission.MaxReliableQueuedPackets)).EntriesAllowed;
+            ReliableQueueEntryBudget.HighWaterOf(config.Admission.MaxReliableQueuedPackets)).PacketRoom;
         var presence = new EntityPresenceReplicator(
             peers,
             sender,
