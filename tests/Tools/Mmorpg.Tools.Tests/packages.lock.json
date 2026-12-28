@@ -717,6 +717,12 @@
           "Mmorpg.WorldData": "[1.0.0, )"
         }
       },
+      "mmorpg.tools.controlpanel": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.Tools.Benchmark": "[1.0.0, )"
+        }
+      },
       "mmorpg.tools.deploysmoketest": {
         "type": "Project",
         "dependencies": {

@@ -1,0 +1,25 @@
+<header class="bar spread">
+  <div><h1>Operations</h1><p class="muted" id="summary" role="status">Reading the services.</p></div>
+  <div class="bar" id="actions"></div>
+</header>
+<section class="card notice" id="notice" role="alert" hidden></section>
+<section class="card" id="work" hidden></section>
+<section class="card">
+  <h2>System map</h2>
+  <p class="muted">What runs, and how the parts talk with each other over the last minute. SocialService does not measure its own traffic yet, so its connection with the players is missing.</p>
+  <div class="scroll" id="map"></div>
+  <details><summary class="muted">Every connection</summary><div class="scroll" id="flows"></div></details>
+</section>
+<section class="card">
+  <h2>Processes</h2>
+  <div class="scroll" id="parts"></div>
+</section>
+<section>
+  <div class="bar spread">
+    <div role="tablist" aria-label="Dashboards" id="tabs"></div>
+    <div class="bar" id="filters"></div>
+  </div>
+  <p class="muted" id="read" role="status"></p>
+  <div id="dashboard"></div>
+</section>
+<div id="tip" hidden></div>

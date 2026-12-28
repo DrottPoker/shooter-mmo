@@ -15,11 +15,18 @@ internal static class EngineProcess
     internal static async Task<int> Run(string root, string suite, string selection, Action<string> line, CancellationToken stop)
     {
         line("Building the benchmark.");
-        using var build = Start(root, "dotnet", ["build", "tools/Benchmark", "-c", "Release", "--nologo", "-v", "q"], line, out var output);
-        await Finish(build, output);
+        int built = await Command(root, "dotnet", ["build", "tools/Benchmark", "-c", "Release", "--nologo", "-v", "q"], line);
         stop.ThrowIfCancellationRequested();
-        return build.ExitCode != 0 ? build.ExitCode
+        return built != 0 ? built
             : await Run(root, Path.Combine(root, "tools/Benchmark/bin/Release/net10.0/Mmorpg.Tools.Benchmark.exe"), ["run", suite, selection], line, stop);
+    }
+
+    // Runs a program to its end and passes its output on.
+    internal static async Task<int> Command(string root, string file, string[] arguments, Action<string> line)
+    {
+        using var process = Start(root, file, arguments, line, out var output);
+        await Finish(process, output);
+        return process.ExitCode;
     }
 
     internal static async Task<int> Run(string root, string file, string[] arguments, Action<string> line, CancellationToken stop)

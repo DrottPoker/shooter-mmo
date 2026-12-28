@@ -118,6 +118,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | [Client session and scene flow](UNITY_CLIENT_ARCHITECTURE.md#client-session-state) | Provisional | The client sets its reconnect window independently of the worker's body lifetime. |
 | The UI kit, item illustrations and the windows built on it | Provisional | |
 | The UI window manager: the layer table, the window stack, Escape, the keys of the interface, and the typing guard | Provisional | No dragged windows, saved positions, or docking |
+| [Control panel](CONTROL_PANEL.md) | Provisional | Local only. Operations and Benchmark. No live client telemetry, and no traffic between SocialService and the players. |
 | Monitoring, the client measurements, stress tools, the network impairment proxy, and bots | Provisional | |
 | [Server images, production-like stack and smoke test](DEPLOYMENT.md) | Provisional | Local topology and certificate authority. See [deployment gaps](DEPLOYMENT.md#not-there-yet). |
 | The game menu | Provisional | [Graphics](GAME_FEATURES.md#graphics) is the first functional Settings category |

@@ -79,6 +79,7 @@ summary { cursor: pointer; color: var(--muted); }
 </style>
 </head>
 <body>
+<!-- navigation -->
 <h1>MMO Benchmark</h1>
 <p class="muted">Saved local runs. Scores from a draft suite are diagnostic. The population target is judged separately and never follows from a score.</p>
 <section id="panel"></section>
@@ -378,7 +379,7 @@ const outcomes = { 0: ['Passed', 'finished and passed'], 1: ['Failed', 'finished
 function panel() {
   const box = $('panel');
   if (!token) {
-    box.append(el('h2', {}, 'Run a benchmark'), el('p', { class: 'muted' }, 'This is a saved page. ', el('code', {}, './tools/Benchmark.ps1 -Panel'), ' opens it with buttons that start a run.'));
+    box.append(el('h2', {}, 'Run a benchmark'), el('p', { class: 'muted' }, 'This is a saved page. ', el('code', {}, './tools/ControlPanel.ps1 -Page Benchmark'), ' opens it with buttons that start a run.'));
     return;
   }
   const starts = el('div', { class: 'starts' }), now = el('div', { role: 'status' }), notes = el('div');
@@ -397,20 +398,20 @@ function panel() {
     shown = '';
     notes.replaceChildren();
     for (const button of starts.children) button.disabled = true;
-    now.replaceChildren(status('Incomplete', 'The panel is closed. '), el('p', { class: 'muted' }, 'Start it with ', el('code', {}, './tools/Benchmark.ps1 -Panel'), '.'));
+    now.replaceChildren(status('Incomplete', 'The panel is closed. '), el('p', { class: 'muted' }, 'Start it with ', el('code', {}, './tools/ControlPanel.ps1'), '.'));
   };
   function draw(state) {
     const run = state.running;
     starts.replaceChildren(...['quick', 'standard', 'full'].map(name => {
       const e = state.estimates.find(x => x.selection === name);
-      const button = el('button', { class: 'start', type: 'button', onclick: () => send(`/api/run/${name}`) }, el('strong', {}, capital(name)),
+      const button = el('button', { class: 'start', type: 'button', onclick: () => send(`/api/benchmark/run/${name}`) }, el('strong', {}, capital(name)),
         el('span', { class: 'time' }, e ? `About ${duration(e.seconds)}` : 'Unknown time'),
         el('small', {}, e ? `${purposes[name]} ${e.attempts} ${e.attempts === 1 ? 'attempt' : 'attempts'}${run ? '' : `, done around ${clock(e.seconds)}`}.` : purposes[name]));
       button.disabled = !!run;
       return button;
     }));
     if (run) {
-      const stop = el('button', { class: 'stop', type: 'button', onclick: () => { if (confirm('Stop this run? Finished attempts are kept.')) send('/api/stop'); } }, run.stopping ? 'Stopping' : 'Stop the run');
+      const stop = el('button', { class: 'stop', type: 'button', onclick: () => { if (confirm('Stop this run? Finished attempts are kept.')) send('/api/benchmark/stop'); } }, run.stopping ? 'Stopping' : 'Stop the run');
       stop.disabled = run.stopping;
       now.replaceChildren(el('h3', {}, `${capital(run.selection)} is running`),
         el('progress', { max: run.attempts || 1, value: run.finished, 'aria-label': 'Finished attempts' }),
@@ -436,7 +437,7 @@ function panel() {
   async function refresh() {
     let state;
     try {
-      state = await (await fetch('/api/state')).json();
+      state = await (await fetch('/api/benchmark/state')).json();
     } catch { offline(); return; }
     // The page holds the saved runs and the token, so a finished run and a new panel need a new page.
     if (closed || running && !state.running) { location.reload(); return; }

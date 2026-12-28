@@ -49,10 +49,6 @@ internal static class Program
             Console.WriteLine($"Dashboard: {Dashboard.Write(artifacts, args.ElementAtOrDefault(1))}");
             return 0;
         }
-        if (args is ["panel", _] or ["panel", _, "no-browser"])
-        {
-            return await PanelHost.Run(root, args[1], args.Length == 2, token);
-        }
         if (args is ["freeze", var frozen])
         {
             return SuiteLock.Freeze(root, frozen);

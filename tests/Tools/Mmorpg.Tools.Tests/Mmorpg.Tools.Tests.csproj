@@ -5,6 +5,7 @@
     <ProjectReference Include="..\..\..\tools\Benchmark\Mmorpg.Tools.Benchmark.csproj" />
     <ProjectReference Include="..\..\..\tools\StackStressGenerator\Mmorpg.Tools.StackStressGenerator.csproj" />
     <ProjectReference Include="..\..\..\tools\ContentPipeline\Mmorpg.Tools.ContentPipeline.csproj" />
+    <ProjectReference Include="..\..\..\tools\ControlPanel\Mmorpg.Tools.ControlPanel.csproj" />
     <ProjectReference Include="..\..\..\tools\DeploySmokeTest\Mmorpg.Tools.DeploySmokeTest.csproj" />
     <ProjectReference Include="..\..\..\tools\ItemCatalogCompiler\Mmorpg.Tools.ItemCatalogCompiler.csproj" />
     <ProjectReference Include="..\..\..\tools\MobTable\Mmorpg.Tools.MobTable.csproj" />
