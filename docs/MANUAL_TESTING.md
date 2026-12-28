@@ -6193,6 +6193,32 @@ in the worker's tick on a throwaway branch, run Quick three more times and
 compare. Expect the changed measurements to read "regressed". Compare two
 runs of the same commit and expect no confirmed change.
 
+### Control Panel Operations
+
+Needs Docker Desktop and the [monitoring settings](MONITORING.md#run-the-monitoring-stack)
+in `.env`. No manual Unity Editor steps are required.
+
+1. Run `./tools/ControlPanel.ps1` while nothing else runs. Expect the browser to
+   open Operations with "The game services are stopped" and the parts of the map
+   offline.
+2. Press **Start monitoring**, and when it is done **Start the game services**.
+   Expect the output of the scripts while they work, then "Everything runs", a
+   green frame around every part, and numbers on the connections within a minute.
+3. Join with the Unity client or start
+   [bots](ACTIVE_SIMULATION_BOTS.md#run-the-local-population). Expect the players or
+   bots and their traffic between Players and Worlds, and lines in the charts below.
+   Compare one chart with **Open Grafana**. Expect the same values.
+4. Move the pointer over a chart. Expect a line with the time and every value. Choose
+   another dashboard, filter and period. Expect the charts to follow.
+5. Press **Restart** at SocialService and confirm. Expect it to go offline and come
+   back, while the players stay in the World.
+6. Close the panel with Ctrl+C. Expect the page to say that the panel is closed, and
+   the game to go on. Start the panel again. Expect the page to load itself again.
+7. Start Quick on the Benchmark page and open Operations. Expect it to say that a
+   run measures, with its buttons off.
+8. Press **Stop the game services** and **Stop monitoring**. Expect `docker ps` to list
+   only the PostgreSQL and Redis of the local stack, which keep the characters.
+
 ### Benchmark Panel
 
 Use the prerequisites of [a suite run](BENCHMARK.md#running-a-suite). Quick
@@ -6202,7 +6228,7 @@ needs Docker Desktop. No manual Unity Editor steps are required.
 ./tools/Benchmark.ps1 -Panel
 ```
 
-Expect the browser to open the dashboard with three buttons, each with a time
+Expect the browser to open the Benchmark page with three buttons, each with a time
 and a clock time when the run would be done. Press Quick. Expect the buttons to
 turn off, the current task and the time left to show, and after two to three
 minutes "Quick finished and passed" with the new run open below. Press Quick

@@ -1266,7 +1266,7 @@
       "gridPos": {
         "x": 0,
         "y": 36,
-        "w": 8,
+        "w": 6,
         "h": 8
       }
     },
@@ -1336,16 +1336,16 @@
       ],
       "id": 20,
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 36,
-        "w": 8,
+        "w": 6,
         "h": 8
       }
     },
     {
       "type": "timeseries",
-      "title": "Calls to GameService",
-      "description": "Worker HTTP calls to GameService: p95 latency in seconds, failures per minute, and the calls that went to another GameService process when one was away.",
+      "title": "Latency of calls to GameService",
+      "description": "p95 latency of the worker's HTTP calls to GameService.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1386,31 +1386,76 @@
             "type": "prometheus",
             "uid": "prometheus"
           }
+        }
+      ],
+      "id": 21,
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 6,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed and moved calls to GameService",
+      "description": "Worker HTTP calls to GameService that failed, and the calls that went to another GameService process when one was away, per minute.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
         },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
         {
-          "refId": "B",
+          "refId": "A",
           "expr": "sum(increase(http_client_request_duration_seconds_count{job=\"mmorpg/simulation-worker\", instance=~\"$worker\", error_type!=\"\"}[1m])) or vector(0)",
-          "legendFormat": "transport failures/min",
+          "legendFormat": "failures",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           }
         },
         {
-          "refId": "C",
+          "refId": "B",
           "expr": "sum by (reason) (increase(service_endpoints_moved_calls_total{job=\"mmorpg/simulation-worker\", instance=~\"$worker\"}[1m]))",
-          "legendFormat": "moved to another process/min, {{reason}}",
+          "legendFormat": "moved to another process, {{reason}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           }
         }
       ],
-      "id": 21,
+      "id": 36,
       "gridPos": {
-        "x": 16,
+        "x": 18,
         "y": 36,
-        "w": 8,
+        "w": 6,
         "h": 8
       }
     },

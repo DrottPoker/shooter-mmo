@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
+using Mmorpg.Tools.ControlPanel;
+using Mmorpg.Tools.ControlPanel.Operations;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Tests;
@@ -91,7 +93,11 @@ public sealed class BenchmarkPanelTests : IDisposable
             announced.TrySetResult();
             return await ended.Task.WaitAsync(stop);
         }, _ => Task.FromResult(true));
-        await using var app = PanelHost.Create(panel, root.FullName, 0);
+        var monitoring = new ScriptedMonitoring();
+        using var services = new ServiceStatus([new("DirectoryService", "directory", "http://directory/")], new ScriptedAnswers([]));
+        var stackEnds = new TaskCompletionSource<int>();
+        var stack = new StackControl((_, _) => stackEnds.Task);
+        await using var app = PanelSite.Create(root.FullName, 0, panel, new(RepositoryPaths.Root, monitoring), new(services, monitoring), stack);
         await app.StartAsync(Cancellation);
         using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
         async Task<HttpStatusCode> Post(string path, string? token)
@@ -99,44 +105,63 @@ public sealed class BenchmarkPanelTests : IDisposable
             using var request = new HttpRequestMessage(HttpMethod.Post, path);
             if (token != null)
             {
-                request.Headers.Add(PanelHost.TokenHeader, token);
+                request.Headers.Add(PanelSite.TokenHeader, token);
             }
             using var response = await http.SendAsync(request, Cancellation);
             return response.StatusCode;
         }
-        async Task<PanelState> State() => (await http.GetFromJsonAsync<PanelState>("api/state", Files.Json, Cancellation))!;
+        async Task<PanelState> State() => (await http.GetFromJsonAsync<PanelState>("api/benchmark/state", Files.Json, Cancellation))!;
 
-        Assert.Contains($"const token = \"{panel.Token}\";", await http.GetStringAsync("/", Cancellation), StringComparison.Ordinal);
-        Assert.DoesNotContain(panel.Token, await http.GetStringAsync("api/state", Cancellation), StringComparison.Ordinal);
-        using (var foreign = new HttpRequestMessage(HttpMethod.Get, "/") { Headers = { Host = "evil.example" } })
+        Assert.Contains($"const token = \"{panel.Token}\";", await http.GetStringAsync("benchmark/", Cancellation), StringComparison.Ordinal);
+        Assert.Contains(panel.Token, await http.GetStringAsync("operations/", Cancellation), StringComparison.Ordinal);
+        Assert.DoesNotContain(panel.Token, await http.GetStringAsync("api/benchmark/state", Cancellation), StringComparison.Ordinal);
+        using (var foreign = new HttpRequestMessage(HttpMethod.Get, "/operations/") { Headers = { Host = "evil.example" } })
         using (var response = await http.SendAsync(foreign, Cancellation))
         {
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            // An open page of an earlier panel sees by this that it has to load itself again.
+            string instance = Assert.Single(response.Headers.GetValues(PanelSite.InstanceHeader));
+            Assert.Contains($"content=\"{instance}\"", await http.GetStringAsync("operations/", Cancellation), StringComparison.Ordinal);
         }
-        Assert.Equal(HttpStatusCode.Forbidden, await Post("api/run/quick", null));
-        Assert.Equal(HttpStatusCode.Forbidden, await Post("api/run/quick", "wrong"));
-        Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/server.smoke", panel.Token));
+        Assert.Equal(HttpStatusCode.Forbidden, await Post("api/benchmark/run/quick", null));
+        Assert.Equal(HttpStatusCode.Forbidden, await Post("api/benchmark/run/quick", "wrong"));
+        Assert.Equal(HttpStatusCode.Conflict, await Post("api/benchmark/run/server.smoke", panel.Token));
+        Assert.Equal(HttpStatusCode.Forbidden, await Post("api/operations/stack/stop-game", null));
         Assert.Null((await State()).Running);
+
+        // Starting services would disturb a run, and a run would disturb them.
+        Assert.Equal(HttpStatusCode.Accepted, await Post("api/operations/stack/start-game", panel.Token));
+        Assert.Equal(HttpStatusCode.Conflict, await Post("api/benchmark/run/quick", panel.Token));
+        stackEnds.SetResult(0);
+        await stack.Running;
 
         // A run from the command line holds this file open. One left behind stops nothing.
         string live = Path.Combine(root.FullName, "artifacts", "benchmarks", "runs", ".live");
         using (new FileStream(live, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
         {
-            Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/quick", panel.Token));
+            Assert.Equal(HttpStatusCode.Conflict, await Post("api/benchmark/run/quick", panel.Token));
         }
         Assert.True(File.Exists(live));
 
-        Assert.Equal(HttpStatusCode.Accepted, await Post("api/run/quick", panel.Token));
-        Assert.Equal(HttpStatusCode.Conflict, await Post("api/run/full", panel.Token));
+        Assert.Equal(HttpStatusCode.Accepted, await Post("api/benchmark/run/quick", panel.Token));
+        Assert.Equal(HttpStatusCode.Conflict, await Post("api/benchmark/run/full", panel.Token));
         await announced.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
         Assert.Equal("0123456789abcdef0123456789abcdef", (await State()).Running?.Id);
-        Assert.Equal(HttpStatusCode.Accepted, await Post("api/stop", panel.Token));
+        int asked = monitoring.Queries.Count;
+        Assert.Equal(HttpStatusCode.Conflict, await Post("api/operations/stack/stop-game", panel.Token));
+        using (var dashboard = await http.GetAsync("api/operations/dashboards/mmorpg-playtest", Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, dashboard.StatusCode);
+        }
+        Assert.Contains("\"system\":null", await http.GetStringAsync("api/operations/system", Cancellation), StringComparison.Ordinal);
+        Assert.Equal(asked, monitoring.Queries.Count);
+        Assert.Equal(HttpStatusCode.Accepted, await Post("api/benchmark/stop", panel.Token));
         await panel.Running;
         var last = (await State()).Last!;
         Assert.Equal(("quick", 2, true), (last.Selection, last.ExitCode, last.Stopped));
 
         ended.SetResult(1);
-        Assert.Equal(HttpStatusCode.Accepted, await Post("api/run/standard", panel.Token));
+        Assert.Equal(HttpStatusCode.Accepted, await Post("api/benchmark/run/standard", panel.Token));
         await panel.Running;
         last = (await State()).Last!;
         Assert.Equal(("standard", 1, false), (last.Selection, last.ExitCode, last.Stopped));

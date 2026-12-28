@@ -1,14 +1,6 @@
-using System.Diagnostics;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Logging;
 using Mmorpg.Tools.StackStressGenerator;
 
 namespace Mmorpg.Tools.Benchmark;
@@ -18,10 +10,14 @@ internal sealed record PanelRun(string Selection, string? Id, DateTime StartedUt
 internal sealed record PanelResult(string Selection, string? Id, int ExitCode, bool Stopped, string[] Output);
 internal sealed record PanelState(string Root, SelectionEstimate[] Estimates, string? Problem, PanelRun? Running, PanelResult? Last);
 
-// The dashboard with buttons that start a run. One run at a time, in an engine of its own.
+// The benchmark page of the control panel: the dashboard with buttons that start a run. One run at a time, in an
+// engine of its own.
 internal sealed partial class Panel(string root, string suiteName, Func<string, Action<string>, CancellationToken, Task<int>> engine,
     Func<CancellationToken, Task<bool>> clientBuilt)
 {
+    internal static Panel Create(string root, string suite) =>
+        new(root, suite, (selection, line, stop) => EngineProcess.Run(root, suite, selection, line, stop), new LoadRunner(root, "").ClientBuilt);
+
     private const int KeptLines = 40;
     private readonly string artifacts = Path.Combine(root, "artifacts", "benchmarks");
     private readonly Lock gate = new();
@@ -37,14 +33,14 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
     private CancellationTokenSource? stop;
     private PanelResult? last;
 
-    // Only a page that this server sent knows it, so no other website can start a run.
+    // Only a page of the control panel knows it, so no other website can start a run or change anything.
     internal string Token { get; } = RandomNumberGenerator.GetHexString(32);
 
     // Ends with the run, also when nothing runs.
     internal Task Running { get; private set; } = Task.CompletedTask;
 
     // Reads all saved runs, so never while a run measures this computer.
-    internal async Task<string> Page(CancellationToken token)
+    internal async Task<string> Page(string navigation, CancellationToken token)
     {
         await refreshing.WaitAsync(token);
         try
@@ -52,7 +48,7 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
             if (page == null || Running.IsCompleted)
             {
                 await Estimate(token);
-                page = await Task.Run(() => Dashboard.Html(DashboardData.Load(artifacts), Token), token);
+                page = await Task.Run(() => Dashboard.Html(DashboardData.Load(artifacts), Token, navigation), token);
             }
             return page;
         }
@@ -215,82 +211,4 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
 
     [GeneratedRegex("^Run ([0-9a-f]{32})$")]
     private static partial Regex RunLine();
-}
-
-internal static class PanelHost
-{
-    internal const int Port = 5590;
-    internal const string TokenHeader = "X-Panel-Token";
-
-    internal static async Task<int> Run(string root, string suite, bool browser, CancellationToken token)
-    {
-        var runner = new LoadRunner(root, "");
-        var panel = new Panel(root, suite, (selection, line, stop) => EngineProcess.Run(root, suite, selection, line, stop), runner.ClientBuilt);
-        await using var app = Create(panel, root, Port);
-        await app.StartAsync(token);
-        string address = $"http://127.0.0.1:{Port}/";
-        Console.WriteLine($"Benchmark panel: {address}");
-        Console.WriteLine("Keep this window open. Ctrl+C closes the panel and stops its run.");
-        if (browser)
-        {
-            Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
-        }
-        try
-        {
-            await Task.Delay(Timeout.Infinite, token);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        if (!panel.Running.IsCompleted)
-        {
-            Console.WriteLine("Stopping the run and removing its services. This can take a few minutes.");
-            panel.Stop();
-            await panel.Running;
-        }
-        await app.StopAsync(CancellationToken.None);
-        return 0;
-    }
-
-    internal static WebApplication Create(Panel panel, string root, int port)
-    {
-        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
-        builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, port));
-        var app = builder.Build();
-        app.Use(async (context, next) =>
-        {
-            // Another site can point its own name at this computer, and other pages can send requests here.
-            if (context.Request.Host.Host is not ("127.0.0.1" or "localhost") ||
-                !HttpMethods.IsGet(context.Request.Method) && context.Request.Headers[TokenHeader] != panel.Token)
-            {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                return;
-            }
-            context.Response.Headers.CacheControl = "no-store";
-            await next();
-        });
-        // The evidence that the page links to.
-        var types = new FileExtensionContentTypeProvider();
-        types.Mappings[".jsonl"] = "text/plain";
-        foreach (string folder in new[] { "runs", "integrated" })
-        {
-            app.UseStaticFiles(new StaticFileOptions
-            {
-                FileProvider = new PhysicalFileProvider(Directory.CreateDirectory(Path.Combine(root, "artifacts", "benchmarks", folder)).FullName),
-                RequestPath = "/" + folder,
-                ContentTypeProvider = types
-            });
-        }
-        app.MapGet("/", async (CancellationToken token) => Results.Content(await panel.Page(token), "text/html; charset=utf-8"));
-        app.MapGet("/api/state", () => Results.Json(panel.State(), Files.Json));
-        app.MapPost("/api/run/{selection}", (string selection) => panel.Start(selection) is { } refusal
-            ? Results.Text(refusal, statusCode: StatusCodes.Status409Conflict) : Results.Accepted());
-        app.MapPost("/api/stop", () =>
-        {
-            panel.Stop();
-            return Results.Accepted();
-        });
-        return app;
-    }
 }

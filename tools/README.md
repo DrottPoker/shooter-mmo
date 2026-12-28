@@ -9,6 +9,7 @@ projects. Libraries are listed beside the tools that consume them.
 
 | Tool | Use |
 | --- | --- |
+| `ControlPanel.ps1`, `ControlPanel/` | The [control panel](../docs/CONTROL_PANEL.md): the state and traffic of the local services, the monitoring dashboards, start and stop buttons, and the benchmark page |
 | `Benchmark.ps1`, `Benchmark/`, `benchmarks/` | [Run a benchmark suite](../docs/BENCHMARK.md), import evidence, compare runs, build the offline dashboard and freeze a suite |
 | `Start-Task.ps1` | [Task preflight](../docs/LOCAL_DEVELOPMENT.md#task-preflight) and scope selection |
 | `Show-ReleaseImpact.ps1`, `ci/ReleaseImpact.ps1`, `ci/ReleaseVersions.ps1` | [Release impact](../docs/DEPLOYMENT.md#release-impact) against running instances and the published player, or between two commits at review and in CI |

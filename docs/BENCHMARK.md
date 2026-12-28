@@ -502,12 +502,12 @@ the saved report when the raw files no longer support all its checks.
 ./tools/Benchmark.ps1 -Panel
 ```
 
-The command opens the dashboard at `http://127.0.0.1:5590/` with a button for
-Quick, Standard and Full. `-NoBrowser` only prints the address. A second start
-opens the panel that already runs. The page shows the finished attempts, the
-time left and a button that stops the run, and it loads the new results when
-the run ends. A run from the panel measures the same as the command: it builds
-the checkout as it is and uses an engine process of its own.
+The command opens the Benchmark page of the [control panel](CONTROL_PANEL.md),
+the dashboard with a button for Quick, Standard and Full. The page shows the
+finished attempts, the time left and a button that stops the run, and it loads
+the new results when the run ends. A run from the panel measures the same as
+the command: it builds the checkout as it is and uses an engine process of its
+own.
 
 The estimate covers the whole run. For each task it takes the median of its
 five newest measured attempts on this processor, with setup and cleanup. A task
@@ -517,10 +517,8 @@ client, about 12 minutes for its build. Waiting for other programs and
 attempts that are measured again come on top.
 
 Keep the window open. Ctrl+C or a closed window stops the run, which then
-removes its services by itself. Only programs on this computer reach the panel,
-and only its own page can start or stop a run. It works from a copy in
-`artifacts/benchmarks/panel/`, so an open panel never blocks a build. Start it
-again after a change to the panel or to the suite.
+removes its services by itself. Start the panel again after a change to the
+suite.
 
 ### Comparing Runs
 

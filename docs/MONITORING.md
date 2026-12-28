@@ -652,6 +652,9 @@ links back to the log entries with the same trace id.
 
 ## Dashboards
 
+The [control panel](CONTROL_PANEL.md#operations) draws the same dashboards next to a
+map of the services.
+
 The dashboards are provisioned from the repository and refresh every 10
 seconds. Changes made in the Grafana UI cannot be saved; edit the JSON in
 `observability/grafana/dashboards` instead, then restart Grafana or wait for it

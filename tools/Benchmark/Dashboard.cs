@@ -269,13 +269,14 @@ internal static class Dashboard
         return path;
     }
 
-    // With the panel's token the page can start runs.
-    internal static string Html(DashboardData data, string? token = null)
+    // In the control panel the page has the panel's token, which can start runs, and its navigation.
+    internal static string Html(DashboardData data, string? token = null, string navigation = "")
     {
         using var stream = typeof(Dashboard).Assembly.GetManifestResourceStream("dashboard.html")!;
         using var template = new StreamReader(stream);
         // The serializer escapes angle brackets, so saved text cannot end the script element.
-        return template.ReadToEnd().Replace("\"__PANEL__\"", JsonSerializer.Serialize(token), StringComparison.Ordinal)
+        return template.ReadToEnd().Replace("<!-- navigation -->", navigation, StringComparison.Ordinal)
+            .Replace("\"__PANEL__\"", JsonSerializer.Serialize(token), StringComparison.Ordinal)
             .Replace("\"__DATA__\"", JsonSerializer.Serialize(data, Files.Json), StringComparison.Ordinal);
     }
 

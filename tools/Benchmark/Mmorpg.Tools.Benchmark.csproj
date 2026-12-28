@@ -6,11 +6,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\StackStressGenerator\Mmorpg.Tools.StackStressGenerator.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.10" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <EmbeddedResource Include="dashboard.html" LogicalName="dashboard.html" />
     <InternalsVisibleTo Include="Mmorpg.Tools.Tests" />
+    <InternalsVisibleTo Include="Mmorpg.Tools.ControlPanel" />
   </ItemGroup>
 </Project>
