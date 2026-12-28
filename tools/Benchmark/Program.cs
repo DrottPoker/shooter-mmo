@@ -12,6 +12,11 @@ internal static class Program
         };
         try
         {
+            if (args is [.. var own, EngineProcess.StopWith, var pipe])
+            {
+                args = own;
+                await EngineProcess.Listen(pipe, cancellation);
+            }
             return await Run(args, cancellation.Token);
         }
         catch (OperationCanceledException)
@@ -43,6 +48,10 @@ internal static class Program
         {
             Console.WriteLine($"Dashboard: {Dashboard.Write(artifacts, args.ElementAtOrDefault(1))}");
             return 0;
+        }
+        if (args is ["panel", _] or ["panel", _, "no-browser"])
+        {
+            return await PanelHost.Run(root, args[1], args.Length == 2, token);
         }
         if (args is ["freeze", var frozen])
         {

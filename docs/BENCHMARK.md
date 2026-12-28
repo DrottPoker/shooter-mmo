@@ -26,7 +26,11 @@ steps apply.
 ./tools/Benchmark.ps1 -Scenario server.playing-1000
 ./tools/Benchmark.ps1 -Suite v1 -Full
 ./tools/Benchmark.ps1 -Dashboard
+./tools/Benchmark.ps1 -Panel
 ```
+
+The [panel](#panel) starts Quick, Standard and Full from buttons and shows how
+long each takes.
 
 With no arguments the command validates and lists the full plan with its
 minutes of load. Every selection includes declared dependencies once, in
@@ -491,6 +495,32 @@ counts only for the clean commit that was evaluated.
 Live reports that lack a date, commit and host get them when you import their raw
 directory with `-Import artifacts/load/benchmark-<id>`. The command keeps
 the saved report when the raw files no longer support all its checks.
+
+### Panel
+
+```powershell
+./tools/Benchmark.ps1 -Panel
+```
+
+The command opens the dashboard at `http://127.0.0.1:5590/` with a button for
+Quick, Standard and Full. `-NoBrowser` only prints the address. A second start
+opens the panel that already runs. The page shows the finished attempts, the
+time left and a button that stops the run, and it loads the new results when
+the run ends. A run from the panel measures the same as the command: it builds
+the checkout as it is and uses an engine process of its own.
+
+The estimate covers the whole run. For each task it takes the median of its
+five newest measured attempts on this processor, with setup and cleanup. A task
+without one gets its load time plus the usual setup of its area. Added to that
+are the builds, the wait before each attempt and, when the commit has no saved
+client, about 12 minutes for its build. Waiting for other programs and
+attempts that are measured again come on top.
+
+Keep the window open. Ctrl+C or a closed window stops the run, which then
+removes its services by itself. Only programs on this computer reach the panel,
+and only its own page can start or stop a run. It works from a copy in
+`artifacts/benchmarks/panel/`, so an open panel never blocks a build. Start it
+again after a change to the panel or to the suite.
 
 ### Comparing Runs
 

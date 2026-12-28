@@ -21,7 +21,8 @@ internal sealed class ClientPlayer(string root, LoadRunner runner)
         Scripts + "App/CrowdFrames.cs", Scripts + "App/CrowdRoute.cs", Scripts + "App/IntegratedRoute.cs",
         Scripts + "Networking/BenchmarkProbe.cs"];
 
-    private readonly string builds = Path.Combine(root, "src", "Client", "Builds");
+    private readonly string folder = Path.Combine(root, "src", "Client", "Builds", "local-release-crowd");
+    private readonly string saved = Path.Combine(root, "src", "Client", "Builds", "local-release-crowd.benchmark.json");
 
     internal async Task<ClientStamp> Prepare(string commit, string source, CancellationToken token)
     {
@@ -39,10 +40,7 @@ internal sealed class ClientPlayer(string root, LoadRunner runner)
     // Reuse the player only when neither the source nor the built files changed since.
     private async Task<string> Build(string commit, string source, CancellationToken token)
     {
-        string folder = Path.Combine(builds, "local-release-crowd");
-        string saved = folder + ".benchmark.json";
-        if (File.Exists(saved) && Directory.Exists(folder) && Files.Read<PlayerBuild>(saved) is var known &&
-            known.Commit == commit && known.Source == source && known.Player == Hash(folder))
+        if (Saved(commit, source) is { } known && known.Player == Hash(folder))
         {
             Console.WriteLine("Using the client player that was built from this source.");
             return known.Player;
@@ -63,6 +61,10 @@ internal sealed class ClientPlayer(string root, LoadRunner runner)
         Files.Write(saved, build);
         return build.Player;
     }
+
+    // The build of this source, without reading whether its files changed since.
+    internal PlayerBuild? Saved(string commit, string source) => File.Exists(saved) && Directory.Exists(folder) &&
+        Files.Read<PlayerBuild>(saved) is var known && known.Commit == commit && known.Source == source ? known : null;
 
     // Everything the player ships. IL2CPP and Burst leave debug folders beside it.
     internal static string Hash(string folder) => Files.Fingerprint(Directory

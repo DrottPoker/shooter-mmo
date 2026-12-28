@@ -310,6 +310,8 @@ public sealed class BenchmarkDashboardTests : IDisposable
             Assert.Equal(File.ReadAllBytes(Path.Combine(first, "dashboard", name)), File.ReadAllBytes(Path.Combine(second, "dashboard", name)));
         }
         Assert.DoesNotContain("__DATA__", html);
+        // The saved page has no token, so it cannot start a run.
+        Assert.Contains("const token = null;", html);
         var run = Assert.Single(Files.Read<DashboardData>(Path.Combine(second, "dashboard", "dashboard.json")).Runs);
         Assert.Equal(Verdict.Passed, run.Verdict);
         Assert.Equal(90, run.Seconds);

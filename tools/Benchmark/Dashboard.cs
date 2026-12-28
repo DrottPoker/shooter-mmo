@@ -264,13 +264,19 @@ internal static class Dashboard
         string folder = Directory.CreateDirectory(Path.Combine(artifacts, "dashboard")).FullName;
         Files.Write(Path.Combine(folder, "dashboard.json"), data);
         File.WriteAllText(Path.Combine(folder, "dashboard.md"), Markdown(data));
+        string path = Path.Combine(folder, "index.html");
+        File.WriteAllText(path, Html(data));
+        return path;
+    }
+
+    // With the panel's token the page can start runs.
+    internal static string Html(DashboardData data, string? token = null)
+    {
         using var stream = typeof(Dashboard).Assembly.GetManifestResourceStream("dashboard.html")!;
         using var template = new StreamReader(stream);
         // The serializer escapes angle brackets, so saved text cannot end the script element.
-        string html = template.ReadToEnd().Replace("\"__DATA__\"", JsonSerializer.Serialize(data, Files.Json), StringComparison.Ordinal);
-        string path = Path.Combine(folder, "index.html");
-        File.WriteAllText(path, html);
-        return path;
+        return template.ReadToEnd().Replace("\"__PANEL__\"", JsonSerializer.Serialize(token), StringComparison.Ordinal)
+            .Replace("\"__DATA__\"", JsonSerializer.Serialize(data, Files.Json), StringComparison.Ordinal);
     }
 
     private static string Number(decimal? value) => value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "-";
