@@ -3067,10 +3067,13 @@ An order is carried out once, by whoever may change the character:
   worker hears of it in the answer to its next registry heartbeat, so within
   `RegistryHeartbeatSeconds`, 10 by default. It carries it out in the character's
   queue of authority operations and shows the player the new gold, items or level.
-  The heartbeat names at most 100 orders and repeats each until it ended.
+  The heartbeat names at most 100 orders and names each again until it ended.
 - A [lingering body](#lingering-bodies) waits until it left the World.
   GameService carries out the open orders of characters outside it every
-  10 seconds, also those that a stopped process left.
+  10 seconds, at most 100 at a time, also those that a stopped process left.
+- When more than 100 are open, the first order of every character comes before the
+  second of any, and chance decides between characters. So orders that have to wait
+  never hold up those of other characters.
 
 An order that the character cannot take, such as an item without room or experience
 at the highest level, is

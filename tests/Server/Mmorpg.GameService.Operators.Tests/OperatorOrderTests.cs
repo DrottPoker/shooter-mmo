@@ -186,6 +186,42 @@ public sealed class OperatorOrderTests
         await EconomyAudit.AssertCleanAsync(context);
     }
 
+    // The worker leaves the orders of a character without a connection open.
+    [PostgresIntegrationFact]
+    public async Task ManyOpenOrdersOfOneCharacterDoNotKeepAnotherOneOutOfTheHeartbeat()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var world = new ItemScenarioWorld(context);
+        var lingering = await world.RegisterAsync("lingering_hero");
+        var lingeringSession = await world.JoinAsync(lingering);
+        await world.ExecuteSqlAsync(
+            """
+            insert into operator_orders (id, character_id, kind, amount, reason, created_at)
+            select gen_random_uuid(), @Lingering, 'grant_gold', number, 'lingers', now() - interval '1 hour' + number * interval '1 second'
+            from generate_series(1, @Batch) number;
+            """,
+            new { Lingering = lingering.Character.Id, Batch = OperatorOrders.MaximumBatch });
+        var player = await world.RegisterAsync("connected_hero");
+        var session = await world.JoinAsync(player);
+        var orders = new Orders(context, player);
+        var first = await orders.PlaceAsync(OperatorOrderKinds.GrantGold, 5);
+        var second = await orders.PlaceAsync(OperatorOrderKinds.TakeGold, 5);
+
+        var named = (await context.HeartbeatWorkerAsync()).CharacterOrders;
+
+        Assert.Equal(OperatorOrders.MaximumBatch, named.Length);
+        Assert.Equal(
+            [first.Id, second.Id],
+            named.Where(order => order.SimulationSessionId == session.SimulationSessionId).Select(order => order.OrderId));
+        await using var connection = await context.DataSource.OpenConnectionAsync(Token);
+        var oldest = await connection.QueryAsync<Guid>(
+            "select id from operator_orders where character_id = @Id order by created_at limit @Limit;",
+            new { lingering.Character.Id, Limit = OperatorOrders.MaximumBatch - 2 });
+        Assert.Equal(
+            oldest,
+            named.Where(order => order.SimulationSessionId == lingeringSession.SimulationSessionId).Select(order => order.OrderId));
+    }
+
     // The sweep and the worker may try the same order when a character is just leaving.
     [PostgresIntegrationFact]
     public async Task TheSystemAndTheWorkerTogetherCarryOutAnOrderOnce()
@@ -222,10 +258,12 @@ public sealed class OperatorOrderTests
             create trigger break_orders before insert on character_currency_ledger
                 for each row when (new.delta = 13) execute function break_orders();
             insert into operator_orders (id, character_id, kind, amount, reason, created_at)
-            values (gen_random_uuid(), @Broken, 'grant_gold', 13, 'breaks', now() - interval '1 hour'),
-                   (gen_random_uuid(), (select id from characters where id <> @Broken), 'grant_gold', 5, 'waits', now());
+            select gen_random_uuid(), @Broken, 'grant_gold', 13, 'breaks', now() - interval '1 hour'
+            from generate_series(1, @Batch)
+            union all
+            select gen_random_uuid(), (select id from characters where id <> @Broken), 'grant_gold', 5, 'waits', now();
             """,
-            new { Broken = broken.Character.Id });
+            new { Broken = broken.Character.Id, Batch = OperatorOrders.MaximumBatch });
 
         await orders.SweepAsync();
 

@@ -44,6 +44,14 @@ internal sealed class OperatorOrders(NpgsqlDataSource dataSource) : ISimulationC
     // The most orders that one heartbeat names or one sweep tries. The next one takes the rest.
     public const int MaximumBatch = 100;
 
+    // The first order of every character comes before the second of any, and chance decides between
+    // characters. So orders that stay open, such as those of a character without a connection, never
+    // keep the others out of every batch, and those of one character still come in their order.
+    private const string InTurn = """
+        row_number() over (
+            partition by pending.character_id order by pending.created_at, pending.id), random()
+        """;
+
     private const string Columns = """
         id as "Id", character_id as "CharacterId", kind as "Kind", amount as "Amount",
                item_definition_id as "ItemDefinitionId", reason as "Reason", status as "Status",
@@ -104,7 +112,7 @@ internal sealed class OperatorOrders(NpgsqlDataSource dataSource) : ISimulationC
             join {PlacementSql.SessionsOfWorker("@WorkerId", "@SessionLeaseEpoch")} playing
               on playing.character_id = pending.character_id
             where pending.status = '{OperatorOrderStatuses.Open}'
-            order by pending.created_at, pending.id
+            order by {InTurn}
             limit {MaximumBatch};
             """,
             new { WorkerId = workerId, SessionLeaseEpoch = sessionLeaseEpoch },
@@ -117,10 +125,10 @@ internal sealed class OperatorOrders(NpgsqlDataSource dataSource) : ISimulationC
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<OperatorOrder>(new CommandDefinition(
             $"""
-            select {Columns} from operator_orders
+            select {Columns} from operator_orders pending
             where status = '{OperatorOrderStatuses.Open}'
-              and not {PlacementSql.HasActiveSimulationSession("operator_orders.character_id")}
-            order by created_at, id
+              and not {PlacementSql.HasActiveSimulationSession("pending.character_id")}
+            order by {InTurn}
             limit {MaximumBatch};
             """,
             cancellationToken: cancellationToken))).AsList();
