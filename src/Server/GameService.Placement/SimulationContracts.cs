@@ -62,7 +62,7 @@ internal sealed record SimulationWorkerHeartbeatResponse(
 
     // The open operator orders for characters that the worker simulates, the oldest first. A worker
     // from before them ignores the property, and the orders wait until the characters leave.
-    public IReadOnlyList<SimulationCharacterOrder> CharacterOrders { get; init; } = [];
+    public SimulationCharacterOrder[] CharacterOrders { get; init; } = [];
 }
 
 internal sealed record SimulationSessionChangeConfirmation(Guid SimulationSessionId, long Revision);

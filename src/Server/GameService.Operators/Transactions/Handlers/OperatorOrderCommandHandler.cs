@@ -5,7 +5,7 @@ using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Quests.Contracts;
 using Mmorpg.WorldData.Items;
 
-namespace Mmorpg.GameService.Operators.Transactions;
+namespace Mmorpg.GameService.Operators.Transactions.Handlers;
 
 // Changes the character as the order says and ends the order in the same transaction. The system
 // carries out orders for characters outside the World, and the worker that simulates a character
@@ -15,6 +15,10 @@ internal sealed class OperatorOrderCommandHandler(
     ICharacterProgression progression,
     ISimulationPresence presence) : IItemCommandHandler<CarryOutOperatorOrderCommand>
 {
+    private readonly ICharacterWallet wallet = wallet;
+    private readonly ICharacterProgression progression = progression;
+    private readonly ISimulationPresence presence = presence;
+
     // The source id of the gold ledger rows, beside the Admin menu's.
     public const string CurrencySourceId = "operator";
 

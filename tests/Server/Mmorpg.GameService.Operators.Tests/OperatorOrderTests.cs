@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Operators.Transactions;
+using Mmorpg.GameService.Operators.Transactions.Handlers;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Testing;

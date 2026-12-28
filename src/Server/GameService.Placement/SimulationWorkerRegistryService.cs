@@ -76,10 +76,10 @@ internal sealed class SimulationWorkerRegistryService(
                     heartbeat.SessionLeaseEpoch,
                     request.ConfirmedSessionChanges ?? [],
                     cancellationToken),
-                CharacterOrders = await characterOrders.ListAsync(
+                CharacterOrders = [.. await characterOrders.ListAsync(
                     heartbeat.WorkerId,
                     heartbeat.SessionLeaseEpoch,
-                    cancellationToken)
+                    cancellationToken)]
             })
             : result;
     }
