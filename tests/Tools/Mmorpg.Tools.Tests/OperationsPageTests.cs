@@ -39,6 +39,20 @@ public sealed class OperationsPageTests
         Assert.Null(await reader.Read("unknown", TimeSpan.FromMinutes(30), NothingChosen, Cancellation));
     }
 
+    // Also when a step of the period is almost an hour, so what just went wrong is in it.
+    [Fact]
+    public async Task EveryPeriodEndsNow()
+    {
+        foreach (var window in new[] { TimeSpan.FromMinutes(30), TimeSpan.FromDays(7) })
+        {
+            var before = DateTimeOffset.UtcNow;
+            var dashboard = await new DashboardReader(RepositoryPaths.Root, new ScriptedMonitoring()).Read("mmorpg-playtest", window, NothingChosen, Cancellation);
+            int samples = dashboard!.Rows.SelectMany(r => r.Panels).First(p => p.Series.Length > 0).Series[0].Values.Length;
+            var end = DateTimeOffset.FromUnixTimeSeconds(dashboard.Start + (long)dashboard.StepSeconds * (samples - 1));
+            Assert.InRange(end, before.AddSeconds(-11), DateTimeOffset.UtcNow);
+        }
+    }
+
     [Fact]
     public async Task OnlyAnExistingValueFiltersADashboard()
     {
