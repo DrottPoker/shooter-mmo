@@ -1016,10 +1016,9 @@ public sealed class GameServiceClient(
             && IsValidQuestLogChange(response.QuestLog, request.CharacterId);
     }
 
-    // A quest action that moves no item, such as talking to an NPC, leaves the character's item
-    // state as it was and names no character revision.
     // A committed quest action or operator order, which can change the items, the quest log, and the
-    // progression of its one character.
+    // progression of its one character. One that moves no item, such as talking to an NPC, leaves the
+    // character's item state as it was and names no character revision.
     private static bool IsValidCharacterTransaction(
         SimulationItemTransactionResponse response,
         Guid operationId,
