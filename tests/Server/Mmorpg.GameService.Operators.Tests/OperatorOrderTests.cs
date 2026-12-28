@@ -342,6 +342,34 @@ public sealed class OperatorOrderTests
         await EconomyAudit.AssertCleanAsync(context);
     }
 
+    [PostgresIntegrationFact]
+    public async Task ALaterOrderWaitsForTheEarlierOnesOfTheCharacter()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var world = new ItemScenarioWorld(context);
+        var player = await world.RegisterAsync("patient_hero");
+        var orders = new Orders(context, player);
+        var session = await world.JoinAsync(player);
+        var cancelled = await orders.PlaceAsync(OperatorOrderKinds.GrantGold, 500);
+        var older = await orders.PlaceAsync(OperatorOrderKinds.SetLevel, 7);
+        Assert.Equal(OperatorOrderErrorCodes.OrderWaits, (await orders.CarryOutAsync(session, older.Id)).Error!.Code);
+        await orders.CancelAsync(cancelled.Id);
+        var release = await context.SimulationSessionService.ReleaseAsync(
+            session.SimulationSessionId,
+            ItemScenarioWorld.WorkerId,
+            new SimulationSessionReleaseRequest(ItemScenarioWorld.WorkerRuntimeId, session.SimulationSessionToken),
+            Token);
+        Assert.True(release.Succeeded, release.Error?.Message);
+
+        var newer = await orders.PlaceAsync(OperatorOrderKinds.SetLevel, 3);
+
+        Assert.Equal(OperatorOrderStatuses.Open, newer.Status);
+        await orders.SweepAsync();
+        var character = await orders.ReadAsync();
+        Assert.Equal(3, character.Level);
+        Assert.DoesNotContain(character.Orders, order => order.Status == OperatorOrderStatuses.Open);
+    }
+
     // An order that was stored before the character went away fails, so it never waits for ever.
     [PostgresIntegrationFact]
     public async Task TheOpenOrderOfADeletedCharacterFails()

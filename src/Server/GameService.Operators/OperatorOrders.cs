@@ -152,6 +152,27 @@ internal sealed class OperatorOrders(NpgsqlDataSource dataSource) : ISimulationC
             cancellationToken: cancellationToken));
     }
 
+    // Whether the character has an open order from before this one, in the order that InTurn has.
+    public static Task<bool> HasEarlierOpenAsync(
+        PostgresTransactionScope scope,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        return scope.Connection.QuerySingleAsync<bool>(new CommandDefinition(
+            $"""
+            select exists (
+                select 1
+                from operator_orders this
+                join operator_orders earlier on earlier.character_id = this.character_id
+                where this.id = @Id
+                  and earlier.status = '{OperatorOrderStatuses.Open}'
+                  and (earlier.created_at, earlier.id) < (this.created_at, this.id));
+            """,
+            new { Id = id },
+            scope.Transaction,
+            cancellationToken: cancellationToken));
+    }
+
     public static Task CompleteAsync(PostgresTransactionScope scope, Guid id, CancellationToken cancellationToken)
     {
         return scope.Connection.ExecuteAsync(new CommandDefinition(

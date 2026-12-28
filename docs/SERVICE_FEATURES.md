@@ -3075,6 +3075,11 @@ An order is carried out once, by whoever may change the character:
   second of any, and chance decides between characters. So orders that have to wait
   never hold up those of other characters.
 
+The orders of one character are carried out in the order they were given. A later
+one stays `open` until the earlier ones ended, also when the character left the
+World in between, so an old level never replaces a newer one. Cancel an order
+that never ends to let the later ones go on.
+
 An order that the character cannot take, such as an item without room or experience
 at the highest level, is
 `failed` with the reason and is not tried again. `orders/{orderId}/cancel` ends one
@@ -3929,7 +3934,7 @@ GameService's.
 | Gathering | `gathering_tool_required`, `gathering_yield_invalid` |
 | Bank and Recovery | `bank_access_required`, `recovery_access_required`, `recovery_delivery_not_found`, `recovery_delivery_not_expired` |
 | Death and corpses | `death_event_conflict`, `mob_corpse_invalid`, `mob_corpse_empty`, `mob_loot_grant_invalid`, `corpse_not_found`, `corpse_not_expired`, `corpse_state_changed`, `corpse_expired`, `corpse_invalidated`, `corpse_not_lootable`, `corpse_whole_items_only`, `item_already_looted` |
-| Operators | `invalid_operator_action`, `account_not_banned`, `account_not_logged_in`, `account_not_muted`, `operation_conflict`, `operator_order_invalid`, `operator_order_not_found`, `operator_order_ended` |
+| Operators | `invalid_operator_action`, `account_not_banned`, `account_not_logged_in`, `account_not_muted`, `operation_conflict`, `operator_order_invalid`, `operator_order_not_found`, `operator_order_ended`, `operator_order_waits` |
 | Development tools | `development_simulation_bots_disabled`, `development_bot_loopback_required`, `invalid_development_bot_authority`, `invalid_development_bot_index`, `invalid_development_bot_instance_id`, `development_bot_already_active`, `development_bot_identity_changed`, `development_bot_placement_unavailable`, `development_bot_worker_capacity_reached`, `invalid_shard_id`, `invalid_join_ticket`, `invalid_stack_stress_fixture_authority`, `stack_stress_fixture_loopback_required`, `stack_stress_fixture_invalid`, `stack_stress_fixture_not_empty` |
 
 ### Realtime Codes

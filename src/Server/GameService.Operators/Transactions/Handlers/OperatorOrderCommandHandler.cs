@@ -47,6 +47,13 @@ internal sealed class OperatorOrderCommandHandler(
             ItemTransactionContext.Reject(OperatorOrderErrorCodes.OrderEnded, "The order is not open.");
         }
 
+        // The character's lock keeps the orders in turn, so an older level never replaces a newer one.
+        if (await OperatorOrders.HasEarlierOpenAsync(context.Scope, order.Id, cancellationToken))
+        {
+            ItemTransactionContext.Reject(
+                OperatorOrderErrorCodes.OrderWaits, "The character has an earlier open order.");
+        }
+
         switch (order.Kind)
         {
             case OperatorOrderKinds.GrantGold:

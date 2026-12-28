@@ -34,7 +34,8 @@ internal sealed class OperatorOrderExecution(
 
     private static bool IsAboutTheAttempt(string code)
     {
-        return code is ItemTransactionErrorCodes.OfflineAccessRequired
+        return code is OperatorOrderErrorCodes.OrderWaits
+            or ItemTransactionErrorCodes.OfflineAccessRequired
             or ItemTransactionErrorCodes.ItemTransactionTimeout
             or ItemTransactionErrorCodes.SimulationSessionInvalid
             or ItemTransactionErrorCodes.WrongSimulationWorker

@@ -126,7 +126,7 @@ function orderForm(character) {
     readPlayer();
     if (order.status === 'failed') return ['critical', order.failure];
     reason.value = '';
-    return order.status === 'open' ? ['none', 'Sent to the World. The orders below show when it is done.'] : ['good', `${chosenKind.name}: ${note}`];
+    return order.status === 'open' ? ['none', 'The order is on its way. The orders below show when it is done.'] : ['good', `${chosenKind.name}: ${note}`];
   });
 }
 

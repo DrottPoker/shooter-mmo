@@ -7,4 +7,5 @@ internal static class OperatorOrderErrorCodes
 {
     public const string OrderEnded = "operator_order_ended";
     public const string OrderInvalid = "operator_order_invalid";
+    public const string OrderWaits = "operator_order_waits";
 }
