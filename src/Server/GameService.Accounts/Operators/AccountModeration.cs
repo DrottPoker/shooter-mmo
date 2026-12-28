@@ -206,7 +206,7 @@ internal sealed class AccountModeration(
             select exists (
                 select 1 from operator_actions
                 where id = @Id and account_id = @AccountId and action = @Action and reason = @Reason
-                  and until is not distinct from created_at + make_interval(mins => @Minutes));
+                  and created_at + make_interval(mins => @Minutes) is not distinct from until);
             """,
             parameters,
             scope.Transaction,
