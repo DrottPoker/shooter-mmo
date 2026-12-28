@@ -70,8 +70,15 @@ public sealed class OperatorPlayersTests
         Assert.Equal("account_not_banned", await CodeOfAsync(await ActAsync(client, player, "unban")));
         Assert.Equal("operation_conflict", await CodeOfAsync(await ActAsync(client, player, "kick", operation: operation)));
 
+        // Another duration is another request.
+        Assert.Equal("operation_conflict", await CodeOfAsync(await ActAsync(client, player, "ban", 60, operation)));
+        var timed = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await ActAsync(client, player, "mute", 60, timed)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await ActAsync(client, player, "mute", 60, timed)).StatusCode);
+        Assert.Equal("operation_conflict", await CodeOfAsync(await ActAsync(client, player, "mute", 61, timed)));
+
         var detail = await ReadAsync(client, player);
-        Assert.Equal(["unban", "ban"], detail.GetProperty("actions").EnumerateArray().Select(action => action.GetProperty("action").GetString()));
+        Assert.Equal(["mute", "unban", "ban"], detail.GetProperty("actions").EnumerateArray().Select(action => action.GetProperty("action").GetString()));
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("player").GetProperty("ban").ValueKind);
     }
 

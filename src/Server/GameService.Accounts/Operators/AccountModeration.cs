@@ -200,11 +200,13 @@ internal sealed class AccountModeration(
             return null;
         }
 
+        // The row was written with one now(), so its two times give back how long the action lasts.
         var isRepeat = await scope.Connection.QuerySingleAsync<bool>(new CommandDefinition(
             """
             select exists (
                 select 1 from operator_actions
-                where id = @Id and account_id = @AccountId and action = @Action and reason = @Reason);
+                where id = @Id and account_id = @AccountId and action = @Action and reason = @Reason
+                  and until is not distinct from created_at + make_interval(mins => @Minutes));
             """,
             parameters,
             scope.Transaction,
