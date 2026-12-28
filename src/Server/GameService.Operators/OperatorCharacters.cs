@@ -113,5 +113,15 @@ internal sealed class OperatorCharacters(
             await OperatorOrders.ListLatestAsync(scope, characterId, LatestRows, cancellationToken));
     }
 
+    public async Task<CharacterProgressionSnapshot?> ReadProgressionAsync(
+        Guid characterId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        return await progression.ReadAsync(
+            new PostgresTransactionScope(connection, transaction), characterId, cancellationToken);
+    }
+
     private sealed record CharacterRow(string Name, bool InWorld, long Gold);
 }

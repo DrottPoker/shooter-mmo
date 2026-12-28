@@ -34,9 +34,19 @@ internal sealed partial class GameAdmin(string root, LocalService[] services, Ht
         {
             await Catalogs(token);
         }
-        return groups.TryGetValue(id, out var processes)
-            ? await Send(processes, method, path, body, token)
-            : new(HttpStatusCode.ServiceUnavailable, null, $"No GameService of {id} answers. Start the game services on the Operations page.");
+        if (groups.TryGetValue(id, out var processes))
+        {
+            var answer = await Send(processes, method, path, body, token);
+            if (answer.Status != HttpStatusCode.ServiceUnavailable)
+            {
+                return answer;
+            }
+            // Another process of the group may have started since.
+            await Catalogs(token);
+            return groups.TryGetValue(id, out var current) && !current.SequenceEqual(processes)
+                ? await Send(current, method, path, body, token) : answer;
+        }
+        return new(HttpStatusCode.ServiceUnavailable, null, $"No GameService of {id} answers. Start the game services on the Operations page.");
     }
 
     // What every Shard Group that answers has to give, with the names that players see.

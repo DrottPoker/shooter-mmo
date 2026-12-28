@@ -172,11 +172,77 @@ public sealed class OperatorOrderTests
         var raised = await orders.CarryOutAsync(session, level.Id);
         Assert.Equal(7, raised.Value!.Sections!["progression"].GetProperty("level").GetInt32());
 
+        // A level that changed since the first answer never goes back to the old one.
+        var lowered = await orders.PlaceAsync(OperatorOrderKinds.SetLevel, 3);
+        Assert.True((await orders.CarryOutAsync(session, lowered.Id)).Succeeded);
+        var replayed = (await orders.CarryOutAsync(session, level.Id)).Value!.Sections!["progression"];
+        Assert.Equal((3, 0), (replayed.GetProperty("level").GetInt32(), replayed.GetProperty("levelsGained").GetInt32()));
+
         Assert.Empty((await context.HeartbeatWorkerAsync()).CharacterOrders);
         var character = await orders.ReadAsync();
-        Assert.Equal((500L, 7), (character.Gold, character.Level));
+        Assert.Equal((500L, 3), (character.Gold, character.Level));
         Assert.All(character.Orders, order => Assert.Equal(OperatorOrderStatuses.Done, order.Status));
         await EconomyAudit.AssertCleanAsync(context);
+    }
+
+    // The sweep and the worker may try the same order when a character is just leaving.
+    [PostgresIntegrationFact]
+    public async Task TheSystemAndTheWorkerTogetherCarryOutAnOrderOnce()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var world = new ItemScenarioWorld(context);
+        var player = await world.RegisterAsync("contested_hero");
+        var orders = new Orders(context, player);
+        var session = await world.JoinAsync(player);
+        var placed = await orders.PlaceAsync(OperatorOrderKinds.GrantGold, 500);
+
+        await Task.WhenAll(
+            orders.PlaceAsync(OperatorOrderKinds.GrantGold, 500, id: placed.Id),
+            orders.CarryOutAsync(session, placed.Id),
+            orders.PlaceAsync(OperatorOrderKinds.GrantGold, 500, id: placed.Id),
+            orders.CarryOutAsync(session, placed.Id));
+        Assert.True((await orders.CarryOutAsync(session, placed.Id)).Succeeded);
+
+        Assert.Equal(500, (await orders.ReadAsync()).Gold);
+        await EconomyAudit.AssertCleanAsync(context);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task AnOrderThatBreaksDoesNotHoldUpTheOnesBehindIt()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var world = new ItemScenarioWorld(context);
+        var broken = await world.RegisterAsync("broken_hero");
+        var orders = new Orders(context, await world.RegisterAsync("waiting_hero"));
+        await world.ExecuteSqlAsync(
+            """
+            create function break_orders() returns trigger language plpgsql as
+                $$ begin raise exception 'broken'; end; $$;
+            create trigger break_orders before insert on character_currency_ledger
+                for each row when (new.delta = 13) execute function break_orders();
+            insert into operator_orders (id, character_id, kind, amount, reason, created_at)
+            values (gen_random_uuid(), @Broken, 'grant_gold', 13, 'breaks', now() - interval '1 hour'),
+                   (gen_random_uuid(), (select id from characters where id <> @Broken), 'grant_gold', 5, 'waits', now());
+            """,
+            new { Broken = broken.Character.Id });
+
+        await orders.SweepAsync();
+
+        var character = await orders.ReadAsync();
+        Assert.Equal((5L, OperatorOrderStatuses.Done), (character.Gold, Assert.Single(character.Orders).Status));
+    }
+
+    [PostgresIntegrationFact]
+    public async Task ExperienceAtTheHighestLevelFails()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var orders = new Orders(context, await new ItemScenarioWorld(context).RegisterAsync("finished_hero"));
+        await orders.PlaceAsync(
+            OperatorOrderKinds.SetLevel, context.Services.GetRequiredService<ICharacterProgression>().MaximumLevel);
+
+        var order = await orders.PlaceAsync(OperatorOrderKinds.GrantExperience, 100);
+
+        Assert.Equal((OperatorOrderStatuses.Failed, "The character has the highest level."), (order.Status, order.Failure));
     }
 
     // A worker that has no right to the character leaves the order open for the one that has.

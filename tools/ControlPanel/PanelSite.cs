@@ -70,10 +70,11 @@ internal static class PanelSite
 
     private static void MapAdmin(WebApplication app, string instance, Panel benchmark, GameAdmin admin)
     {
-        // The services on these addresses belong to the run while one measures.
+        // The services on these addresses belong to the run while one measures. The answer is no refusal of
+        // the request itself, so the page keeps the id of one that it still has to repeat.
         async Task<IResult> Ask(Func<Task<AdminAnswer>> call)
         {
-            var answer = benchmark.Running.IsCompleted ? await call() : new(HttpStatusCode.Conflict, null, BenchmarkRuns);
+            var answer = benchmark.Running.IsCompleted ? await call() : new(HttpStatusCode.ServiceUnavailable, null, BenchmarkRuns);
             return answer.Refusal != null ? Results.Text(answer.Refusal, statusCode: (int)answer.Status)
                 : answer.Json is { } json ? Results.Json(json, Json) : Results.NoContent();
         }

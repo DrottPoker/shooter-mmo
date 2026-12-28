@@ -26,8 +26,8 @@ Needs the running game services, which the Operations page starts. The
 [operator routes](SERVICE_FEATURES.md#operators) own what each action does.
 
 **Players.** Search by username, character or whole email, or show only those in
-the World or the banned. The list and the open player follow the game every five
-seconds. Choose a player for the account with its history, and each character
+the World or the banned. The open player follows the game every five seconds and
+the list every thirty. Choose a player for the account with its history, and each character
 with its level, gold, items, quests and orders.
 
 **Account.** Ban for a time or until the ban is lifted, kick, and mute in chat.
@@ -36,8 +36,8 @@ with its level, gold, items, quests and orders.
 character in the World gets it within about ten seconds, and the order waits as
 "Waiting" until then. A failed order says why.
 
-Every action needs a reason, which the history keeps. Sending again after a lost
-answer does not do it twice.
+Every action needs a reason, which the history keeps. Sending the
+same request again after a lost answer, in the same tab, does not do it twice.
 
 ### Limits Of Admin
 
@@ -46,8 +46,6 @@ answer does not do it twice.
 - There is no teleport, no quest tool and no announcement. The
   [Admin menu](SERVICE_FEATURES.md#development-admin-tools) of the client has the
   first two in Development.
-- After two lost answers in a row for one order, the client may show the old level
-  until its next change. The stored one is right.
 
 ## Operations
 

@@ -35,9 +35,17 @@ internal sealed class OperatorOrderHostedService(
     {
         foreach (var order in await orders.ListOpenOfflineAsync(cancellationToken))
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var execution = scope.ServiceProvider.GetRequiredService<OperatorOrderExecution>();
-            await execution.CarryOutAsync(order, ItemTransactionActor.ForSystem(), cancellationToken);
+            // An order that breaks must not hold up those behind it.
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var execution = scope.ServiceProvider.GetRequiredService<OperatorOrderExecution>();
+                await execution.CarryOutAsync(order, ItemTransactionActor.ForSystem(), cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(exception, "[OPERATOR] Order {OrderId} could not be carried out.", order.Id);
+            }
         }
     }
 }

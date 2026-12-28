@@ -6228,8 +6228,8 @@ No manual Unity Editor steps are required beyond Play Mode.
    go back. Expect the totals and the newest players.
 2. Search for a part of a character's name. Expect its account. Choose it, and
    expect the account, its characters and their numbers.
-3. Join with that character in the Unity client. Expect "In the World" and the Shard
-   within five seconds. Give 100 gold with a reason. Expect the order to wait and then
+3. Join with that character in the Unity client. Expect the open player to
+   show the Shard within five seconds. Give 100 gold with a reason. Expect the order to wait and then
    be done, and the gold in the client to rise, within about ten seconds. Do the same
    with an item and a level.
 4. Leave the World and give gold again after the body is gone. Expect the order to be

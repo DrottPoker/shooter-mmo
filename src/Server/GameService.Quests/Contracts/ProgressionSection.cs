@@ -47,6 +47,26 @@ public static class ProgressionSection
         Set(journal, characterId, change.Before, change.After, change.Gained);
     }
 
+    // The result with the progression that the character has now. What it gained was told before.
+    public static ItemTransactionResult Replace(
+        ItemTransactionResult result,
+        ItemTransactionProgressionChange stored,
+        CharacterProgressionSnapshot? current)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(stored);
+        return current is null
+            ? result
+            : result.WithSection(Name, new ItemTransactionProgressionChange(
+                stored.CharacterId,
+                current.Level,
+                current.Experience,
+                current.ExperienceToNextLevel,
+                current.HighestMobLevelWithoutExperience,
+                0,
+                0));
+    }
+
     public static ItemTransactionProgressionChange? Read(ItemTransactionResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

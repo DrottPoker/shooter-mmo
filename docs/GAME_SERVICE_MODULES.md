@@ -2179,11 +2179,11 @@ codes and their HTTP statuses are in
 Every transaction that spans modules takes locks in the order of its side:
 
 ```text
-Directory: accounts -> account_sessions -> account_characters -> account_plays -> social_account_changes (ascending account id)
+Directory: accounts -> operator_actions -> account_bans -> account_sessions -> account_characters -> account_plays -> social_account_changes (ascending account id)
 
 Group: simulation_accounts -> characters (ascending id)
   -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments -> simulation_plays -> simulation_session_notes)
-  -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
+  -> Items (entitlement advisory lock -> character_item_states ascending -> operator_orders -> containers and items)
 ```
 
 No transaction holds locks of both sides, because they are in two databases, and
@@ -2202,8 +2202,8 @@ except a closing.
 
 The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`, and so is
 its copy in `simulation_accounts`. Two transactions of one account still wait for
-each other. In the directory, a login, a logout, a mute, a block filter, a
-character creation, and the opening of a [play](#plays) lock the account. In the
+each other. In the directory, a login, a logout, a ban and what else an
+[operator](SERVICE_FEATURES.md#operators) does, a mute, a block filter, a character creation, and the opening of a [play](#plays) lock the account. In the
 group, the issue of a join ticket, the settling of a play, a ticket consume, and the
 [note](#notes-to-a-group) of a login, a logout, a mute or a block filter lock the
 copy, so they follow each other there. The note of an ended login then uses up

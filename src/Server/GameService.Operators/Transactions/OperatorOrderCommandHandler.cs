@@ -56,6 +56,12 @@ internal sealed class OperatorOrderCommandHandler(
                     order.Amount,
                     CharacterExperienceSources.Admin,
                     cancellationToken));
+                if (change.Gained == 0)
+                {
+                    ItemTransactionContext.Reject(
+                        OperatorOrderErrorCodes.OrderInvalid, "The character has the highest level.");
+                }
+
                 ProgressionSection.Set(context.Journal, order.CharacterId, change);
                 break;
             case OperatorOrderKinds.SetLevel:

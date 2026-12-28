@@ -44,6 +44,21 @@ public sealed record ItemTransactionResult(
     {
         return Section(name)?.Deserialize<TValue>(ItemOperationJson.Options);
     }
+
+    // This result with another value in a section, written as the journal writes it.
+    public ItemTransactionResult WithSection<TValue>(string name, TValue value)
+        where TValue : class
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return this with
+        {
+            Sections = new Dictionary<string, JsonElement>(
+                Sections ?? new Dictionary<string, JsonElement>(), StringComparer.Ordinal)
+            {
+                [name] = JsonSerializer.SerializeToElement(value, ItemOperationJson.Options)
+            }
+        };
+    }
 }
 
 public sealed record ItemTransactionError(

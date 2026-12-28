@@ -3,6 +3,7 @@ using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Operators.Transactions;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
+using Mmorpg.GameService.Quests.Contracts;
 using Mmorpg.Server.Common.Identity;
 
 namespace Mmorpg.GameService.Operators;
@@ -27,6 +28,7 @@ internal sealed record SimulationOperatorOrderRequest(
 internal sealed class OperatorOrderService(
     OperatorOrders orders,
     OperatorOrderExecution execution,
+    OperatorCharacters characters,
     SimulationCharacterStates characterStates,
     ICharacterProgression progression)
 {
@@ -157,10 +159,21 @@ internal sealed class OperatorOrderService(
                 TokenGenerator.HashToken(request.SessionToken.Trim()),
                 ItemTransactionLiveAccess.None),
             cancellationToken);
-        return result.Succeeded
-            ? ServiceResult<SimulationItemOperationResponse>.Ok(SimulationItemOperationResponse.From(
-                result,
-                await characterStates.ReadAsync(request.CharacterId, cancellationToken)))
-            : SimulationItemRejections.Map<SimulationItemOperationResponse>(result);
+        if (!result.Succeeded)
+        {
+            return SimulationItemRejections.Map<SimulationItemOperationResponse>(result);
+        }
+
+        // The stored result of an order that was carried out before may hold an older level than the
+        // character has now, and the worker keeps what it gets.
+        if (result.IsReplay && ProgressionSection.Read(result) is { } stored)
+        {
+            result = ProgressionSection.Replace(
+                result, stored, await characters.ReadProgressionAsync(request.CharacterId, cancellationToken));
+        }
+
+        return ServiceResult<SimulationItemOperationResponse>.Ok(SimulationItemOperationResponse.From(
+            result,
+            await characterStates.ReadAsync(request.CharacterId, cancellationToken)));
     }
 }

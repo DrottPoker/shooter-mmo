@@ -3021,9 +3021,8 @@ The servers implement it as follows:
 
 An operator is a person who runs the game and works through the
 [control panel](CONTROL_PANEL.md#admin). DirectoryService and GameService have
-routes below `/internal/operator` for it. They exist only when
-`Operator:ServiceKey` is set, take `Authorization: Operator <key>` and no other
-login, and a deployment [never lets them out](DEPLOYMENT.md). Whoever has the key
+routes below `/internal/operator` for it. They take `Authorization: Operator <key>`
+and no other login, answer `401` to all while `Operator:ServiceKey` is not set, and a deployment [never lets them out](DEPLOYMENT.md). Whoever has the key
 may do everything below, and no player endpoint gives any of it. The key names no
 person, so the history says what was done and why, not by whom.
 
@@ -3073,7 +3072,8 @@ An order is carried out once, by whoever may change the character:
   GameService carries out the open orders of characters outside it every
   10 seconds, also those that a stopped process left.
 
-An order that the character cannot take, such as an item without room, is
+An order that the character cannot take, such as an item without room or experience
+at the highest level, is
 `failed` with the reason and is not tried again. `orders/{orderId}/cancel` ends one
 that is still open. A sealed or moved character lives elsewhere, so its open
 orders fail here. Accounts and characters keep these rows for good.
@@ -4097,7 +4097,7 @@ database that records the migrations of another service, and changes nothing the
 | `ShardGroups:<groupId>:ServiceAddresses` | `http://localhost:5020` for `group-1` in `appsettings.Development.json` | Required for every group. Where DirectoryService calls it: every GameService process of the group, separated by `;` |
 | `ShardGroups:<groupId>:PublicAddress` | `http://localhost:5020` for `group-1` in `appsettings.Development.json` | Required for every group. Where players reach it: an absolute `http` or `https` URL without user, query, and fragment, or a path that begins with exactly one `/`, below the address that the client uses for DirectoryService. `/` means that players reach the group where they reach the directory |
 | `Social:ServiceKey` | from `.env` | What SocialService presents, at least 32 characters. Without it the [Social API](#social-api) is off |
-| `Operator:ServiceKey` | from `.env` | What the [control panel](CONTROL_PANEL.md) presents, under the same rules as the secret of a Shard Group. Without it the [operator routes](#operators) do not exist |
+| `Operator:ServiceKey` | from `.env` | What the [control panel](CONTROL_PANEL.md) presents, under the same rules as the secret of a Shard Group. Without it the [operator routes](#operators) refuse everybody |
 | `Import:GameDatabase` | none | Read only by the `import` command: the connection to the database of the game that [the import](GAME_SERVICE_MODULES.md#the-import-of-a-game) takes in |
 | `Redis:CommandTimeoutMilliseconds` | `2000` | How long the Redis client waits for a connection or a command's answer, 100 to 60,000 |
 | `Auth:SessionIdleLifetimeDays` | `14` | How long an account session lasts without activity, 1 to 365 days, as [Account Session Lifetime](#account-session-lifetime) describes |
@@ -4123,7 +4123,7 @@ database that records the migrations of another service, and changes nothing the
 | `Directory:ServiceAddresses` | `http://localhost:5000` in `appsettings.Development.json` | Required. Where GameService calls DirectoryService: every process, separated by `;` |
 | `Directory:ShardGroupId` | `group-1` | Which Shard Group this GameService is, 1 to 128 letters, digits, `-` or `_`. Every process of a group has the same. Its [database belongs to it](GAME_SERVICE_MODULES.md#the-group-of-a-database) from the first migration on |
 | `Directory:Secret` | from `.env` | Required. The secret of this Shard Group at the directory, under the rules of `ServiceAuthentication:ShardGroups:<groupId>` above |
-| `Operator:ServiceKey` | from `.env` | The same key as at DirectoryService. Without it the [operator routes](#operators) do not exist |
+| `Operator:ServiceKey` | from `.env` | The same key as at DirectoryService. Without it the [operator routes](#operators) refuse everybody |
 | `Audit:Enabled` | `false` in the Development environment, `true` otherwise | Run the [economy audit](GAME_SERVICE_MODULES.md#economy-audit) at start and then on a schedule. The `audit` command runs it whatever this says |
 | `Audit:IntervalSeconds` | `3600` | How often the scheduled audit runs, 60 to 86,400 seconds |
 | `Audit:StatementTimeoutSeconds` | `60` | The statement timeout of every check; a check that hits it is reported as not run, and the next one still runs, 1 to 3,600 seconds |

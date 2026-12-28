@@ -41,21 +41,20 @@ function state(player) {
   return player.mutedUntil ? status('warning', 'Muted') : status('none', 'Not in the World');
 }
 
-// A form keeps the id of a request that got no answer, so that sending it again counts once.
-function sender(send) {
-  let key = null, id = null;
-  return async body => {
-    const text = JSON.stringify(body);
-    if (key !== text) { key = text; id = crypto.randomUUID(); }
-    try {
-      const answer = await send({ operationId: id, ...body });
-      key = null;
-      return answer;
-    } catch (error) {
-      if (error instanceof Refusal && error.code >= 400 && error.code < 500) key = null;
-      throw error;
-    }
-  };
+// The id of a request that got no answer from the service is kept with the tab, also when the page loads
+// again, so sending the same request again counts once.
+async function sendOnce(path, body) {
+  const key = `unanswered ${path} ${JSON.stringify(body)}`, before = sessionStorage.getItem(key), id = before ?? crypto.randomUUID();
+  sessionStorage.setItem(key, id);
+  try {
+    const answer = await post(path, { operationId: id, ...body });
+    sessionStorage.removeItem(key);
+    return { answer, note: before ? 'done, as the request that got no answer before' : 'done' };
+  } catch (error) {
+    // Only these say that the service took nothing.
+    if (error instanceof Refusal && [400, 404, 409].includes(error.code)) sessionStorage.removeItem(key);
+    throw error;
+  }
 }
 // One form at a time sends, and says beside its button what came of it.
 function form(fields, button, submit) {
@@ -88,15 +87,14 @@ function accountForm(player) {
   };
   kind.addEventListener('change', change);
   change();
-  const senders = Object.fromEntries(offered.map(name => [name, sender(body => post(`/api/admin/players/${player.accountId}/${name}`, body))]));
   return form([el('label', {}, 'Action', kind), lengthLabel, el('label', { class: 'wide' }, 'Reason', reason)], button, async () => {
     const name = kind.value, action = accountActions[name], until = length.value ? `for ${length.selectedOptions[0].text}` : 'until the ban is lifted';
     if (action.ask && !confirm(action.ask(player.username, until))) return null;
-    await senders[name]({ reason: reason.value, minutes: action.times && length.value ? Number(length.value) : null });
+    const { note } = await sendOnce(`/api/admin/players/${player.accountId}/${name}`, { reason: reason.value, minutes: action.times && length.value ? Number(length.value) : null });
     reason.value = '';
     readPlayer();
     readPlayers();
-    return ['good', `${action.name}: done`];
+    return ['good', `${action.name}: ${note}`];
   });
 }
 function orderForm(character) {
@@ -115,7 +113,6 @@ function orderForm(character) {
   };
   kind.addEventListener('change', change);
   change();
-  const send = sender(body => post(`/api/admin/groups/${encodeURIComponent(group)}/characters/${character.characterId}/orders`, body));
   return form([el('label', {}, 'Action', kind), itemLabel, el('label', {}, amountName, amount), el('label', { class: 'wide' }, 'Reason', reason)], button, async () => {
     const chosenKind = orderKinds[kind.value];
     let itemDefinitionId = null;
@@ -125,11 +122,11 @@ function orderForm(character) {
       if (!itemDefinitionId) return ['critical', `There is no item called ${item.value.trim()}.`];
     }
     if (chosenKind.ask && !confirm(chosenKind.ask(character.name, number(Number(amount.value))))) return null;
-    const order = await send({ kind: kind.value, amount: Number(amount.value), itemDefinitionId, reason: reason.value });
+    const { answer: order, note } = await sendOnce(`/api/admin/groups/${encodeURIComponent(group)}/characters/${character.characterId}/orders`, { kind: kind.value, amount: Number(amount.value), itemDefinitionId, reason: reason.value });
     readPlayer();
     if (order.status === 'failed') return ['critical', order.failure];
     reason.value = '';
-    return order.status === 'open' ? ['warning', 'Waiting for the World, which takes it within a few seconds'] : ['good', `${chosenKind.name}: done`];
+    return order.status === 'open' ? ['warning', 'Waiting for the World, which takes it within a few seconds'] : ['good', `${chosenKind.name}: ${note}`];
   });
 }
 
@@ -278,4 +275,6 @@ $('search').addEventListener('submit', event => { event.preventDefault(); search
 $('text').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(searchAgain, 300); });
 $('filter').addEventListener('change', searchAgain);
 $('more').addEventListener('click', () => { pages++; readPlayers(); });
-every(5, async () => { await readPlayers(); await readPlayer(); });
+// The list and its counts read every account, so they follow more slowly than the chosen player.
+let turn = 0;
+every(5, async () => { if (turn++ % 6 === 0 || !catalog) await readPlayers(); await readPlayer(); });

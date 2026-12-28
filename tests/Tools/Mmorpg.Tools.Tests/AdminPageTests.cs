@@ -77,7 +77,7 @@ public sealed class AdminPageTests : IDisposable
         // The services on these addresses belong to a benchmark run while it measures.
         Assert.Null(benchmark.Start("quick"));
         before = game.Requests.Count;
-        Assert.Equal((HttpStatusCode.Conflict, PanelSite.BenchmarkRuns), await Send(HttpMethod.Get, "api/admin/totals"));
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, PanelSite.BenchmarkRuns), await Send(HttpMethod.Get, "api/admin/totals"));
         Assert.Equal(before, game.Requests.Count);
         benchmark.Stop();
         await benchmark.Running;
@@ -98,6 +98,11 @@ public sealed class AdminPageTests : IDisposable
         Assert.Equal("second", await Name("group-2"));
         // The first process of the group is closed, so the second one answers.
         Assert.Equal("first", await Name("group-1"));
+        // And when the process that was known is closed, the one that started since is found.
+        game.Answers.Remove("GET http://group-2/internal/operator/characters/a");
+        game.Answers["GET http://game/internal/operator/catalog"] = (HttpStatusCode.OK, """{"groupId":"group-2"}""");
+        game.Answers["GET http://game/internal/operator/characters/a"] = (HttpStatusCode.OK, """{"name":"moved"}""");
+        Assert.Equal("moved", await Name("group-2"));
         Assert.Contains("No GameService of group-3", (await admin.Group("group-3", HttpMethod.Get, "characters/a", null, Cancellation)).Refusal, StringComparison.Ordinal);
     }
 

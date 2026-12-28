@@ -75,6 +75,27 @@ public sealed class OperatorPlayersTests
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("player").GetProperty("ban").ValueKind);
     }
 
+    // A login that runs at the same time either sees the ban or is ended by it.
+    [PostgresIntegrationFact]
+    public async Task NoLoginSurvivesABan()
+    {
+        await using var directory = await StartAsync();
+        using var client = Client(directory);
+        var player = await RegisterAsync(directory, "hurried");
+
+        for (var round = 0; round < 5; round++)
+        {
+            var login = LoginAsync(directory, "hurried");
+            await Task.Delay(round * 60, Token);
+            Assert.Equal(HttpStatusCode.NoContent, (await ActAsync(client, player, "ban")).StatusCode);
+            using var answer = await login;
+            Assert.Contains(answer.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Forbidden });
+
+            Assert.False((await ReadAsync(client, player)).GetProperty("isLoggedIn").GetBoolean());
+            Assert.Equal(HttpStatusCode.NoContent, (await ActAsync(client, player, "unban")).StatusCode);
+        }
+    }
+
     // A wrong password says nothing about the ban.
     [PostgresIntegrationFact]
     public async Task OnlyTheOwnerOfTheAccountHearsOfTheBan()
