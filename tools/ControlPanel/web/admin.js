@@ -23,7 +23,7 @@ const orderKinds = {
   set_level: { name: 'Set the level', amount: 'Level', maximum: 'maximumLevel', now: '1', ask: (who, amount) => `Set the level of ${who} to ${amount}? Its experience on the way to the next level is lost.` }
 };
 const orderStates = { open: ['warning', 'Waiting'], done: ['good', 'Done'], failed: ['critical', 'Failed'], cancelled: ['none', 'Cancelled'] };
-const places = { equipment: 'Worn', bag_contents: 'Bag' };
+const places = { equipment: 'Worn', bag_contents: 'Bag', permanent_inventory: 'Inventory', bank: 'Bank', recovery_storage: 'Recovery Storage' };
 
 let catalog = null, names = {}, list = [], next = null, chosen = location.hash.slice(1), view = null, lastList = '';
 const nameOf = id => names[id] ?? id;
@@ -126,7 +126,7 @@ function orderForm(character) {
     readPlayer();
     if (order.status === 'failed') return ['critical', order.failure];
     reason.value = '';
-    return order.status === 'open' ? ['warning', 'Waiting for the World, which takes it within a few seconds'] : ['good', `${chosenKind.name}: ${note}`];
+    return order.status === 'open' ? ['none', 'Sent to the World. The orders below show when it is done.'] : ['good', `${chosenKind.name}: ${note}`];
   });
 }
 
@@ -161,6 +161,8 @@ function characterData(character, live, problem, opened) {
       el('td', {}, time(q.acceptedAt)))), 'Active quests')), false));
 }
 
+// Unlike replaceChildren, it leaves out what is null.
+const fill = (node, ...children) => node.replaceChildren(...children.filter(child => child));
 // The forms stay while the numbers around them change, so nothing that somebody types is lost.
 function openPlayer(answer) {
   const head = el('div'), actions = el('div'), past = el('div');
@@ -183,11 +185,11 @@ function drawPlayer(answer, lives) {
     view.actions.replaceChildren(accountForm(player));
     view.actions.querySelector('.result').append(...said);
   }
-  view.head.replaceChildren(el('div', { class: 'bar spread' }, el('h2', {}, player.username), state(player)),
-    el('p', { class: 'muted' }, 'Registered ', time(player.createdAt), ', last login ', time(player.lastLoginAt), answer.isLoggedIn ? ', logged in now' : '', '.'),
+  fill(view.head, el('div', { class: 'bar spread' }, el('h2', {}, player.username), state(player)),
+    el('p', { class: 'muted' }, 'Registered ', time(player.createdAt), ', last login ', time(player.lastLoginAt), answer.isLoggedIn ? ', logged in' : '', '.'),
     player.ban ? el('p', {}, status('critical', banText(player.ban)), ` Reason: ${player.ban.reason}`) : null,
     player.mutedUntil ? el('p', {}, status('warning', `Muted until ${new Date(player.mutedUntil).toLocaleString()}`)) : null);
-  view.past.replaceChildren(answer.actions.length ? el('div', { class: 'scroll' }, table(['When', 'Action', 'Until', 'Reason'], answer.actions.map(a => el('tr', {}, el('td', { class: 'nowrap' }, time(a.createdAt)), el('td', {}, accountActions[a.action]?.name ?? a.action),
+  fill(view.past, answer.actions.length ? el('div', { class: 'scroll' }, table(['When', 'Action', 'Until', 'Reason'], answer.actions.map(a => el('tr', {}, el('td', { class: 'nowrap' }, time(a.createdAt)), el('td', {}, accountActions[a.action]?.name ?? a.action),
     el('td', { class: 'nowrap' }, a.until ? new Date(a.until).toLocaleString() : ''), el('td', {}, a.reason))), 'Actions on this account')) : null);
   view.characters.forEach((shown, i) => {
     const text = JSON.stringify([lives[i], Math.floor(Date.now() / 60000)]);
