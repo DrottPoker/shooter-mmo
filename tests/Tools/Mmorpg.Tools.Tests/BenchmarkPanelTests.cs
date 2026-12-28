@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Mmorpg.Testing;
 using Mmorpg.Tools.Benchmark;
 using Mmorpg.Tools.ControlPanel;
+using Mmorpg.Tools.ControlPanel.Admin;
 using Mmorpg.Tools.ControlPanel.Operations;
 using Mmorpg.Tools.StackStressGenerator;
 
@@ -95,9 +96,10 @@ public sealed class BenchmarkPanelTests : IDisposable
         }, _ => Task.FromResult(true));
         var monitoring = new ScriptedMonitoring();
         using var services = new ServiceStatus([new("DirectoryService", "directory", "http://directory/")], new ScriptedAnswers([]));
+        using var admin = new GameAdmin(root.FullName, [], new ScriptedAnswers([]));
         var stackEnds = new TaskCompletionSource<int>();
         var stack = new StackControl((_, _) => stackEnds.Task);
-        await using var app = PanelSite.Create(root.FullName, 0, panel, new(RepositoryPaths.Root, monitoring), new(services, monitoring), stack);
+        await using var app = PanelSite.Create(root.FullName, 0, panel, admin, new(RepositoryPaths.Root, monitoring), new(services, monitoring), stack);
         await app.StartAsync(Cancellation);
         using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
         async Task<HttpStatusCode> Post(string path, string? token)

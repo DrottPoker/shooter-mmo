@@ -8,6 +8,7 @@ using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Development;
 using Mmorpg.GameService.Platform.Audit;
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Security;
 using Mmorpg.GameService.Quests;
 using Mmorpg.Server.Telemetry;
 
@@ -36,7 +37,8 @@ internal sealed record GameServiceConfiguration(
         ArgumentNullException.ThrowIfNull(environment);
 
         var core = GameServiceCoreConfiguration.FromConfiguration(configuration);
-        var environmentErrors = EnvironmentErrors(core, environment.IsDevelopment());
+        var environmentErrors = new List<string>(EnvironmentErrors(core, environment.IsDevelopment()));
+        OperatorAuthentication.ValidateKey(configuration, environment.IsDevelopment(), environmentErrors);
         if (environmentErrors.Count > 0)
         {
             throw new InvalidOperationException(

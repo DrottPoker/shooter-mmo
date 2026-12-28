@@ -9,15 +9,43 @@ document of that area.
 ```
 
 The command builds the panel, opens `http://127.0.0.1:5590/` and stays open.
-`-Page Benchmark` opens another page first and `-NoBrowser` only prints the
+`-Page Operations` or `-Page Benchmark` opens another page first and `-NoBrowser` only prints the
 address. A second start opens the panel that already runs. Close it with
 Ctrl+C. The game services and the monitoring stack then go on, and a benchmark
 run stops.
 
 | Page | What it is for |
 | --- | --- |
+| [Admin](#admin) | Every player, and what an administrator does to an account or a character |
 | [Operations](#operations) | What runs on this computer, how the parts talk with each other, and starting and stopping them |
 | [Benchmark](BENCHMARK.md#panel) | Saved benchmark runs and the buttons that start a new one |
+
+## Admin
+
+Needs the running game services, which the Operations page starts. The
+[operator routes](SERVICE_FEATURES.md#operators) own what each action does.
+
+**Players.** Search by username, character or whole email, or show only those in
+the World or the banned. The open player follows the game every five seconds and
+the list every thirty. Choose a player for the account with its history, and each character
+with its level, gold, items, quests and orders.
+
+**Account.** Ban for a time or until the ban is lifted, kick, and mute in chat.
+
+**Character.** Give or take gold, give items or experience, and set the level. A
+character in the World gets it within about ten seconds, and the order waits as
+"Waiting" until then. A failed order says why.
+
+Every action needs a reason, which the history keeps. Sending the
+same request again after a lost answer, in the same tab, does not do it twice.
+
+### Limits Of Admin
+
+- All operators share one key, so the history does not name who acted.
+- A banned player reads that the account is banned, without the reason or the end.
+- There is no teleport, no quest tool and no announcement. The
+  [Admin menu](SERVICE_FEATURES.md#development-admin-tools) of the client has the
+  first two in Development.
 
 ## Operations
 
@@ -49,9 +77,9 @@ always to the end, and show the output:
 | Restart one service | `./tools/LocalStack.ps1 Stop <service>`, then `Start <service>` |
 | Start or stop monitoring | `docker compose -f docker-compose.observability.yml up -d --wait` or `down`. The stored metrics and logs stay. |
 
-While a benchmark run measures, also one from the command line, Operations reads
-nothing and refuses its buttons, so it never changes a result. A benchmark run does not start while a
-command runs.
+While a benchmark run measures, also one from the command line, Admin and Operations
+read nothing and refuse their buttons, so it never changes a result. A benchmark run
+does not start while a command runs.
 
 ### Limits
 
@@ -71,6 +99,8 @@ command runs.
   website.
 - The browser sends the name of an action, never a command. The panel knows the
   commands.
+- The panel adds the operator key to its own requests to the services. It reads the
+  key from `.env`, and the browser never gets it.
 - An open page loads itself again when the panel was started again.
 
 The panel is a tool for the developer's computer. It is not part of a

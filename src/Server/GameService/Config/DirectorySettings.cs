@@ -1,5 +1,6 @@
 using Mmorpg.GameService.Accounts.Calls;
 using Mmorpg.GameService.Accounts.Contracts;
+using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Networking;
 
 namespace Mmorpg.GameService.Config;
@@ -32,7 +33,7 @@ internal sealed class DirectorySettings(string shardGroupId, IReadOnlyList<Uri> 
         // The rule for a secret that the repository publishes differs by environment, which
         // GameServiceConfiguration checks with the others of that kind.
         var secret = configuration[SecretKey];
-        ShardGroupSecretSetting.Validate(SecretKey, secret, isDevelopment: true, errors);
+        ServiceSecretSetting.Validate(SecretKey, secret, isDevelopment: true, errors);
         return new DirectorySettings(
             shardGroupId, ReadAddresses(configuration[ServiceAddressesKey], errors), secret ?? string.Empty);
     }
@@ -40,7 +41,7 @@ internal sealed class DirectorySettings(string shardGroupId, IReadOnlyList<Uri> 
     public IReadOnlyList<string> ErrorsOutsideDevelopment()
     {
         var errors = new List<string>();
-        ShardGroupSecretSetting.Validate(SecretKey, Secret, isDevelopment: false, errors);
+        ServiceSecretSetting.Validate(SecretKey, Secret, isDevelopment: false, errors);
         return errors;
     }
 

@@ -21,6 +21,7 @@ internal sealed class SplitGameService : IAsyncDisposable
     // The tables of the directory. DirectorySeamTests compares them with the owners of the tables.
     public static readonly string[] DirectoryTables =
     [
+        "account_bans",
         "account_character_previews",
         "account_characters",
         "account_notes",
@@ -30,6 +31,7 @@ internal sealed class SplitGameService : IAsyncDisposable
         "character_holds",
         "character_moves",
         "closed_databases",
+        "operator_actions",
         "retiring_shard_groups",
         "shard_group_contacts",
         "shard_group_reports",

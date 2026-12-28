@@ -251,6 +251,17 @@ public sealed record SimulationSessionChange(
     long SessionGeneration,
     SimulationSessionFacts Facts);
 
+// What the order says stays at GameService, which carries it out when the worker asks.
+public sealed record SimulationCharacterOrder(Guid OrderId, Guid SimulationSessionId);
+
+public sealed record SimulationOperatorOrderRequest(
+    Guid AccountId,
+    Guid CharacterId,
+    string WorkerId,
+    string WorkerRuntimeId,
+    string ShardId,
+    string SessionToken);
+
 public sealed record SimulationSessionChangeConfirmation(Guid SimulationSessionId, long Revision);
 
 public sealed record SimulationSessionLeaseResponse(
@@ -631,6 +642,10 @@ public sealed record SimulationWorkerHeartbeatResponse(
 {
     // What changed for the runtime's sessions and the worker has not confirmed, the oldest first.
     public IReadOnlyList<SimulationSessionChange> SessionChanges { get; init; } = [];
+
+    // The open operator orders for characters that the runtime simulates, the oldest first. A
+    // GameService from before them sends none.
+    public IReadOnlyList<SimulationCharacterOrder> CharacterOrders { get; init; } = [];
 }
 
 public sealed record SimulationWorkerHeartbeatRequest(

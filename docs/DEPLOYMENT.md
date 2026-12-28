@@ -299,6 +299,7 @@ DirectoryService:
 | `ConnectionStrings:Directory` | Database and user `shooter_directory` on `postgres` | The directory's database; the password must be real |
 | `ConnectionStrings:Redis` | `redis:6379,password=<secret>` | Redis; the password must be real |
 | `Social:ServiceKey` | `SOCIAL_SERVICE_KEY` | The same secret in DirectoryService and SocialService |
+| `Operator:ServiceKey` | not set | The key of the [operator routes](SERVICE_FEATURES.md#operators) in DirectoryService and every GameService. The stack leaves them off, because the control panel runs only locally |
 | `ServiceAuthentication:ShardGroups:<groupId>` | `GROUP_1_SECRET` | One secret per Shard Group, the same as the group's `Directory:Secret` |
 | `ShardGroups:<groupId>:ServiceAddresses` | `http://game-service:8080;http://game-service-2:8080` | Private route from the directory to every process of the group |
 | `ShardGroups:<groupId>:PublicAddress` | `/groups/group-1` | Where players reach the group: a full `https` address, or a path below the address of the directory. `/` when both have the same address |

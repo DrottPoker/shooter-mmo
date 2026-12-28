@@ -22,7 +22,7 @@ public sealed class DirectorySchemaTests
     private static readonly string[] PlatformTables = ["schema_migrations"];
 
     // Tables that no game from before the directory has.
-    private static readonly string[] NewerThanTheImport = ["retiring_shard_groups"];
+    private static readonly string[] NewerThanTheImport = ["account_bans", "operator_actions", "retiring_shard_groups"];
 
     // A database that has a migration keeps it forever, so its text never changes.
     [Theory]
@@ -30,6 +30,7 @@ public sealed class DirectorySchemaTests
     [InlineData("202612260910_directory_imports", "9bd8f1a7d350c8739b82c74eecdf71ec3e7e4ad53997b25e7c9bacedbc5397ed")]
     [InlineData("202612260920_directory_import_contents", "9c7d93fee52c886eb30cf3d65e8d99bf91568504664e33e6a8a7ae123619f9a2")]
     [InlineData("202612261010_retiring_shard_groups", "1fd78c9c90e239c8d8fc45730a7c90cc674fde8605f13cf5b4a294639bc05d5e")]
+    [InlineData("202612280900_operator_moderation", "8c51968b102db5ab4ef0347876c19a9a2944593b2e33812277373ebe70c1752b")]
     public void AShippedMigrationNeverChanges(string id, string expected)
     {
         var migration = Schema.Migrations.Single(migration => migration.Id == id);

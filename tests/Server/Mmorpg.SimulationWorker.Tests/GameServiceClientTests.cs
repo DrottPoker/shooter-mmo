@@ -1272,6 +1272,9 @@ public sealed class GameServiceClientTests
     [InlineData("no_facts", false)]
     [InlineData("negative_block_revision", false)]
     [InlineData("unknown_account_session_end", false)]
+    [InlineData("order", true)]
+    [InlineData("order_without_session", false)]
+    [InlineData("order_twice", false)]
     public async Task AHeartbeatAnswerNamesAnEpochAndOnlyCompleteSessionChanges(string variant, bool accepted)
     {
         var sessionId = Guid.NewGuid();
@@ -1280,6 +1283,14 @@ public sealed class GameServiceClientTests
             return new { simulationSessionId = id ?? sessionId, revision, sessionGeneration, facts = facts ?? Facts("account_session_replaced", 4) };
         }
 
+        var order = new { orderId = Guid.NewGuid(), simulationSessionId = sessionId };
+        object[] characterOrders = variant switch
+        {
+            "order" => [order],
+            "order_without_session" => [new { order.orderId }],
+            "order_twice" => [order, order],
+            _ => []
+        };
         object?[]? sessionChanges = variant switch
         {
             "without_changes" => [],
@@ -1320,7 +1331,8 @@ public sealed class GameServiceClientTests
             onlineUntil = DateTime.UtcNow.AddSeconds(30),
             sessionLeaseSeconds = 150,
             sessionLeaseEpoch = variant switch { "without_epoch" => (long?)null, "epoch_zero" => 0, _ => 3 },
-            sessionChanges
+            sessionChanges,
+            characterOrders
         }));
 
         var result = await CreateClient(handler).HeartbeatSimulationWorkerAsync(
@@ -1339,6 +1351,9 @@ public sealed class GameServiceClientTests
         }
 
         Assert.Equal(3, result.Value!.SessionLeaseEpoch);
+        Assert.Equal(
+            variant == "order" ? [new SimulationCharacterOrder(order.orderId, sessionId)] : [],
+            result.Value.CharacterOrders);
         if (variant == "valid")
         {
             var change = Assert.Single(result.Value.SessionChanges);

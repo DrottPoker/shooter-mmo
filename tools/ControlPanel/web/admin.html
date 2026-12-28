@@ -1,0 +1,17 @@
+<header class="bar spread">
+  <div><h1>Admin</h1><p class="muted" id="summary" role="status">Reading the players.</p></div>
+</header>
+<section class="card notice" id="notice" role="alert" hidden></section>
+<div class="admin">
+  <section class="card">
+    <h2>Players</h2>
+    <form class="bar" id="search" role="search">
+      <label>Find a player<input id="text" type="search" maxlength="320" placeholder="Username, character or whole email" autocomplete="off"></label>
+      <label>Show<select id="filter"><option value="">All players</option><option value="online">In the World</option><option value="banned">Banned</option></select></label>
+    </form>
+    <div class="scroll" id="players"></div>
+    <button type="button" id="more" hidden>Show more</button>
+  </section>
+  <div id="player"><section class="card muted">Choose a player to see the account and its characters.</section></div>
+</div>
+<datalist id="items"></datalist>

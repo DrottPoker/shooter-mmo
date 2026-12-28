@@ -61,6 +61,10 @@ public sealed class ModulePublicSurfaceTests
             [
                 "Mmorpg.GameService.Economy.EconomyModule"
             ],
+            ["Mmorpg.GameService.Operators"] =
+            [
+                "Mmorpg.GameService.Operators.OperatorsModule"
+            ],
             ["Mmorpg.GameService.Content"] =
             [
                 "Mmorpg.GameService.Content.ContentModule",
@@ -68,7 +72,7 @@ public sealed class ModulePublicSurfaceTests
             ]
         };
 
-    public static TheoryData<string> Modules => ["Accounts", "Characters", "Placement", "Items", "Quests", "Economy", "Content"];
+    public static TheoryData<string> Modules => ["Accounts", "Characters", "Placement", "Items", "Quests", "Economy", "Operators", "Content"];
 
     [Theory]
     [MemberData(nameof(Modules))]

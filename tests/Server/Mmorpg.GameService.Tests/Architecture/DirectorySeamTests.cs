@@ -33,6 +33,7 @@ public sealed partial class DirectorySeamTests
             [GameServiceSourceMap.Items] = Group,
             [GameServiceSourceMap.Quests] = Group,
             [GameServiceSourceMap.Economy] = Group,
+            [GameServiceSourceMap.Operators] = Group,
             [GameServiceSourceMap.Content] = Group
         };
 

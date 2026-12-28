@@ -1,5 +1,6 @@
 using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Calls;
+using Mmorpg.GameService.Platform.Security;
 
 namespace Mmorpg.DirectoryService.Config;
 
@@ -97,7 +98,7 @@ internal sealed class ShardGroupSettings(
         }
         else
         {
-            ShardGroupSecretSetting.Validate(key, secret, isDevelopment, errors);
+            ServiceSecretSetting.Validate(key, secret, isDevelopment, errors);
         }
 
         return secret ?? string.Empty;

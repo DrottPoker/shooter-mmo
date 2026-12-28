@@ -84,6 +84,9 @@ internal static class SimulationTickOrder
     // show while saving is paused.
     public const int GameServiceAvailability = 1150;
 
+    // Queues the operator orders of a new heartbeat answer on the lanes of their characters.
+    public const int OperatorOrders = 1160;
+
     // Drain queued chat after replication and before the checkpoint.
     public const int Chat = 1175;
 

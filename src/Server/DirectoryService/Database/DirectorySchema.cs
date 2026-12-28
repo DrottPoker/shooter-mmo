@@ -14,7 +14,8 @@ internal static class DirectorySchema
         "202612260900_directory_baseline",
         "202612260910_directory_imports",
         "202612260920_directory_import_contents",
-        "202612261010_retiring_shard_groups"
+        "202612261010_retiring_shard_groups",
+        "202612280900_operator_moderation"
     ];
 
     public static ServiceSchema Create(AccountsModule accounts)

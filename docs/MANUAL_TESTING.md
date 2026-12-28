@@ -6219,6 +6219,29 @@ in `.env`. No manual Unity Editor steps are required.
 8. Press **Stop the game services** and **Stop monitoring**. Expect `docker ps` to list
    only the PostgreSQL and Redis of the local stack, which keep the characters.
 
+### Control Panel Admin
+
+No manual Unity Editor steps are required beyond Play Mode.
+
+1. Run `./tools/ControlPanel.ps1`. With the game services stopped, expect Admin to
+   say that DirectoryService does not answer. Start the services on Operations and
+   go back. Expect the totals and the newest players.
+2. Search for a part of a character's name. Expect its account. Choose it, and
+   expect the account, its characters and their numbers.
+3. Join with that character in the Unity client. Expect the open player to
+   show the Shard within five seconds. Give 100 gold with a reason. Expect the order to wait and then
+   be done, and the gold in the client to rise, within about ten seconds. Do the same
+   with an item and a level.
+4. Leave the World and give gold again after the body is gone. Expect the order to be
+   done at once.
+5. Take more gold than the character has. Expect a failed order that says why, and
+   the same balance.
+6. Join again and ban the player for one hour. Expect the client to be disconnected
+   and a new login to say that the account is banned. Lift the ban and expect the
+   login to work.
+7. Start Quick on the Benchmark page and open Admin. Expect it to say that a run
+   measures.
+
 ### Benchmark Panel
 
 Use the prerequisites of [a suite run](BENCHMARK.md#running-a-suite). Quick

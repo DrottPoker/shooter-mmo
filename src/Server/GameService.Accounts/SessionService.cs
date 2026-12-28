@@ -75,56 +75,9 @@ internal sealed class SessionService(
             transaction,
             cancellationToken: cancellationToken));
 
-        // Also a login past its end, because an open play may hold it and a request extend it meanwhile.
-        const string activeSessionsSql = """
-            select id as "SessionId",
-                   token_hash as "TokenHash"
-            from account_sessions
-            where account_id = @AccountId
-              and revoked_at is null
-            for update;
-            """;
-
-        var activeSessions = (await connection.QueryAsync<ActiveAccountSessionRow>(
-            new CommandDefinition(
-                activeSessionsSql,
-                new { AccountId = accountId },
-                transaction,
-                cancellationToken: cancellationToken)))
-            .ToArray();
-        var revocationsPrepared = await sessionCache.PrepareRevocationsAsync(
-            activeSessions
-                .Select(session => new AccountSessionCacheRevocation(
-                    session.SessionId,
-                    session.TokenHash,
-                    AccountSessionRevocationReason.SessionReplaced))
-                .ToArray(),
-            cancellationToken);
-        if (!revocationsPrepared)
-        {
-            throw new SessionCacheInvalidationUnavailableException();
-        }
-
-        const string revokeSessionsSql = """
-            update account_sessions
-            set revoked_at = now(),
-                revocation_reason = @RevocationReason
-            where account_id = @AccountId
-              and revoked_at is null
-            returning id;
-            """;
-
-        var replaced = (await connection.QueryAsync<Guid>(new CommandDefinition(
-            revokeSessionsSql,
-            new
-            {
-                AccountId = accountId,
-                RevocationReason = AccountSessionRevocationReason.SessionReplaced
-            },
-            transaction,
-            cancellationToken: cancellationToken))).AsList();
-
         var scope = new PostgresTransactionScope(connection, transaction);
+        var replaced = await EndActiveSessionsAsync(
+            scope, accountId, AccountSessionRevocationReason.SessionReplaced, cancellationToken);
         var pendingNotes = replaced.Count == 0
             ? []
             : await notes.AddAsync(
@@ -147,6 +100,64 @@ internal sealed class SessionService(
             session.ExpiresAt,
             replaced.Count,
             pendingNotes);
+    }
+
+    // Ends what login the account has, which is at most one, and returns its id. The caller holds the
+    // account's lock and a slot of the revocation bulkhead, and notes what ended. Throws
+    // SessionCacheInvalidationUnavailableException when Redis cannot take the tombstones, and then the
+    // caller's transaction must not commit.
+    public async Task<IReadOnlyList<Guid>> EndActiveSessionsAsync(
+        PostgresTransactionScope scope,
+        Guid accountId,
+        string revocationReason,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        // Also a login past its end, because an open play may hold it and a request extend it meanwhile.
+        const string activeSessionsSql = """
+            select id as "SessionId",
+                   token_hash as "TokenHash"
+            from account_sessions
+            where account_id = @AccountId
+              and revoked_at is null
+            for update;
+            """;
+
+        var activeSessions = (await scope.Connection.QueryAsync<ActiveAccountSessionRow>(
+            new CommandDefinition(
+                activeSessionsSql,
+                new { AccountId = accountId },
+                scope.Transaction,
+                cancellationToken: cancellationToken)))
+            .ToArray();
+        var revocationsPrepared = await sessionCache.PrepareRevocationsAsync(
+            activeSessions
+                .Select(session => new AccountSessionCacheRevocation(
+                    session.SessionId,
+                    session.TokenHash,
+                    revocationReason))
+                .ToArray(),
+            cancellationToken);
+        if (!revocationsPrepared)
+        {
+            throw new SessionCacheInvalidationUnavailableException();
+        }
+
+        const string revokeSessionsSql = """
+            update account_sessions
+            set revoked_at = now(),
+                revocation_reason = @RevocationReason
+            where account_id = @AccountId
+              and revoked_at is null
+            returning id;
+            """;
+
+        return (await scope.Connection.QueryAsync<Guid>(new CommandDefinition(
+            revokeSessionsSql,
+            new { AccountId = accountId, RevocationReason = revocationReason },
+            scope.Transaction,
+            cancellationToken: cancellationToken))).AsList();
     }
 
     public async Task<AuthenticatedAccount?> AuthenticateTokenAsync(

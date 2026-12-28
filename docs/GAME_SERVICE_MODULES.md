@@ -2,7 +2,7 @@
 
 GameService and [DirectoryService](#the-directory-service) are two ASP.NET Core
 processes from one compiler-enforced set of modules. GameService is the service of
-a Shard Group: a host with the six modules of play. DirectoryService is the
+a Shard Group: a host with the seven modules of play. DirectoryService is the
 directory: a host with the module that knows every account. Each has a database of
 its own, and they meet in contracts that go over HTTP. This document owns the
 module projects, their public surface and composition, the directory seam with the
@@ -27,7 +27,7 @@ The references of the projects enforce one dependency order:
                              /
 Platform <- Accounts.Contracts
                              \
-                              <- Characters <- Placement <- Items <- Quests <- Economy <- Content <- GameService (host)
+                              <- Characters <- Placement <- Items <- Quests <- Economy <- Operators <- Content <- GameService (host)
 ```
 
 Accounts is the directory, and Characters to Content are the Shard Group. Neither
@@ -38,15 +38,16 @@ it, and no module does.
 
 | Project | Path | References | Owns |
 | --- | --- | --- | --- |
-| `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common`, `Mmorpg.Server.Telemetry` | What every service on it shares, with the [name of the service as a value](#the-identity-of-a-service): Problem Details results and the HTTP pipeline, token hashing, the Redis connection and its options, `PostgresTransactionScope`, the migration runner, the merge of the migration list, the `migrate` and `audit` commands, the check of the other running processes, `IDatabaseSeeder`, the health routes with their probes, the setup of telemetry, the reading of the configuration sources, the server limits, platform options, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
+| `Mmorpg.GameService.Platform` | `src/Server/GameService.Platform` | `Mmorpg.Server.Common`, `Mmorpg.Server.Telemetry` | What every service on it shares, with the [name of the service as a value](#the-identity-of-a-service): Problem Details results and the HTTP pipeline, token hashing, the Redis connection and its options, `PostgresTransactionScope`, the migration runner, the merge of the migration list, the `migrate` and `audit` commands, the check of the other running processes, `IDatabaseSeeder`, the health routes with their probes, the setup of telemetry, the reading of the configuration sources, the server limits, platform options, the key of an operator and its authorization policy, `IGameServiceModule`, the retention host with its `IRetentionTask` contract and its settings, and the economy audit's host, runner, and report with its `IAuditCheck` contract and its settings. No domain model. |
 | `Mmorpg.GameService.Accounts.Contracts` | `src/Server/GameService.Accounts.Contracts` | Platform, `Mmorpg.WorldData` for the choices of a look | What the directory and the group know of each other: interfaces and records, no SQL. Also the rate limits of an account, which routes on both sides carry |
 | `Mmorpg.GameService.Accounts.Calls` | `src/Server/GameService.Accounts.Calls` | Platform, Accounts.Contracts, `Mmorpg.Server.Common` | The contracts as [calls between two services](#the-calls-between-two-services): their definitions, credentials, routes and clients. No SQL |
-| `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration with the readiness probe of Redis, chat mutes, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
+| `Mmorpg.GameService.Accounts` | `src/Server/GameService.Accounts` | Platform, Accounts.Contracts, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Accounts, account sessions, account authentication, login and registration rate limits, Redis session acceleration with the readiness probe of Redis, chat mutes, bans, what [operators](SERVICE_FEATURES.md#operators) see of the players and do to an account, the entry of every character with its unique name and its home, the list and the creation of characters, and the social tickets, block filters, and routes for SocialService |
 | `Mmorpg.GameService.Characters` | `src/Server/GameService.Characters` | Platform, Accounts.Contracts | A character's part in the group: ownership, character currency with its ledger and the audit checks of the ledger, character level and experience with the progression metrics, character looks, character ability and action bars, every character's saved place and vitals, and what character select shows of it |
 | `Mmorpg.GameService.Placement` | `src/Server/GameService.Placement` | Platform, Accounts.Contracts, Characters, `Mmorpg.Server.Common`, `Mmorpg.WorldData`, `Mmorpg.GameProtocol` for the join proof and the transport key schedule | World definitions, Fleets, Nodes, Shards, worker authentication, the worker registry, SimulationAssignments, the group's copies of the accounts that play there, join tickets, simulation sessions with the lease of their worker runtime, the notes of what changed for workers, the worker appearance, ability bar, and action bar routes, and Development simulation bots. It decides where a character plays right now. |
 | `Mmorpg.GameService.Items` | `src/Server/GameService.Items` | Platform, Accounts.Contracts, Characters, Placement, `Mmorpg.WorldData` | The item catalog with item values, tool kinds, and vendor profiles, item state, the item transaction kernel with its item commands including ammunition batches, the worker item route with its operation kinds, corpses, the death partition, Recovery with its expiry, policies, the retention tasks of item history, the audit checks of item custody and history, the stack stress fixtures, and the Development item tools |
 | `Mmorpg.GameService.Quests` | `src/Server/GameService.Quests` | Platform, Accounts.Contracts, Characters, Placement, Items, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | The quest catalog that GameService runs, its mirrored revision and quest identities, every character's quest log with its owner and worker reads, and the quest commands with their worker routes, which run in Items' item transaction kernel |
 | `Mmorpg.GameService.Economy` | `src/Server/GameService.Economy` | Platform, Accounts.Contracts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | NPC vendor purchases and sales and gathering yields: their item commands, which run in Items' item transaction kernel, and their operation kinds on Items' worker item route. It owns no table, migration, meter, route, or setting. |
+| `Mmorpg.GameService.Operators` | `src/Server/GameService.Operators` | Platform, Accounts.Contracts, Characters, Placement, Items, Quests, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | What an [operator](SERVICE_FEATURES.md#operators) sees of a character, and the orders for it: gold, experience, a level, or items. An order is an item command, which runs in Items' item transaction kernel. What an operator does to an account belongs to Accounts. |
 | `Mmorpg.GameService.Content` | `src/Server/GameService.Content` | Platform, Placement, `Mmorpg.Server.Common`, `Mmorpg.WorldData` | Serving the compiled item, quest and ability catalogs and text tables by revision, exactly the files the other modules load, with the content rate limit. It owns no table and reads no text. |
 | `Mmorpg.GameService` (host) | `src/Server/GameService` | every module but Accounts, Accounts.Contracts, Accounts.Calls | `Program.cs`, `GameServiceIdentity`, the configuration loader, the composition of the modules, the connection to the directory, the frozen migration history with the baseline migrations and those of the tables that the directory has now, the list of exported meters, and the shipped configuration and content files |
 | `Mmorpg.DirectoryService` (host) | `src/Server/DirectoryService` | Platform, Accounts, Accounts.Contracts, Accounts.Calls, `Mmorpg.Server.Common`, `Mmorpg.Server.Telemetry` | [The service of the directory](#the-directory-service): `Program.cs`, `DirectoryServiceIdentity`, its configuration and composition, the connections to the Shard Groups, the import of a game, and the commands of an operator |
@@ -240,15 +241,15 @@ GameService with its workers. The live game has one group.
 
 ### Two Sides
 
-Accounts is the directory. Characters, Placement, Items, Quests, Economy and
-Content are the group. Platform belongs to neither. Each side has a database that
+Accounts is the directory. Characters, Placement, Items, Quests, Economy,
+Operators and Content are the group. Platform belongs to neither. Each side has a database that
 only its own processes use.
 
 | | Directory | Group |
 | --- | --- | --- |
-| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `retiring_shard_groups`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` | Every other table except `schema_migrations` |
-| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/character-appearance`, `/api/shards`, `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*`, `/internal/directory/*` | Every other route, also the content, and `/internal/group/*` |
-| Decides | Who logs in, which login counts, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
+| Tables | `accounts`, `account_sessions`, `account_characters`, `account_notes`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `retiring_shard_groups`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes`, `account_bans`, `operator_actions` | Every other table except `schema_migrations` |
+| Routes | `/api/accounts/*`, `/api/characters` (list and create), `/api/character-appearance`, `/api/shards`, `/api/shards/{shardId}/join`, `/api/social/tickets`, `/internal/social/*`, `/internal/directory/*`, `/internal/operator/players/*` | Every other route, also the content, `/internal/group/*`, and `/internal/operator/*` for characters and orders |
+| Decides | Who logs in, which login counts, bans, mutes and block filters, which characters an account has, their unique names, where their home is, and which one character plays | Everything about play, also when a [play](#plays) is over |
 
 Neither side names a table of the other in a statement or a foreign key, and
 neither side's project references the other's. They meet in one project,
@@ -1127,7 +1128,9 @@ constraint, so the import can take the rows over. `202612260910_directory_import
 `202612260920_directory_import_contents` belong to the host and say which game the
 directory took in and what came. `202612261010_retiring_shard_groups` belongs to the
 Accounts module and adds the groups that are
-[emptied](#removing-a-shard-group). `DirectorySchemaTests` pins the ids and the SQL, and a
+[emptied](#removing-a-shard-group), and `202612280900_operator_moderation` the bans and
+the history of what [operators](SERVICE_FEATURES.md#operators) did to accounts.
+`DirectorySchemaTests` pins the ids and the SQL, and a
 new migration follows the rules of [Migrations](#migrations).
 
 **Commands.** They run instead of the web host, with settings from `.env`, the
@@ -1247,12 +1250,13 @@ brought over by hand or given up on purpose.
 | Owner | Tables and objects |
 | --- | --- |
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed, or the checks of a start without one) |
-| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `retiring_shard_groups`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes` |
+| Accounts | `accounts`, `account_sessions`, `account_characters`, `account_notes`, the sequence `account_facts_revisions`, `account_plays`, `account_character_previews`, `character_moves`, `character_holds`, `closed_databases`, `retiring_shard_groups`, `shard_group_contacts`, `shard_group_reports`, `social_tickets`, `social_block_filters`, `social_account_changes`, `account_bans`, `operator_actions` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_departures`, `character_arrivals`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
 | Placement | `world_definitions`, `shard_group_identity`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_accounts`, `simulation_ended_logins`, `simulation_join_tickets`, `character_simulation_sessions`, `simulation_plays`, the sequence `simulation_play_revisions`, `simulation_session_notes`; the trigger function `follow_simulation_session` |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | DirectoryService | `directory_imports`, in the directory's own database; the advisory lock `7104202612260900`, by which an import knows whether both of its databases are the same one |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
+| Operators | `operator_orders` |
 | Content | none |
 | Items | every item, container, catalog, Recovery, operation, corpse, and death table, including the catalog's `item_tool_kinds`, `item_definition_tool_kinds`, `vendor_profiles`, `vendor_offers`, and `vendor_sale_categories`, `live_mob_loot_grants`, `set_aside_items`, and `item_data_steps`; the `validate_character_item_state_containers` trigger function, `bootstrap_character_item_state`, and the catalog advisory lock `7104202607151230` |
 
@@ -1260,7 +1264,8 @@ Accounts' tables and `directory_imports` are in the directory's database, and th
 every other module are in the group's. Each database has a `schema_migrations` of its own.
 
 Foreign keys between modules follow the dependency order only: Placement to
-Characters, Quests to Characters (`character_quest_logs.character_id`), and
+Characters, Quests to Characters (`character_quest_logs.character_id`), Operators to
+Characters (`operator_orders.character_id`), and
 Items to Characters and Placement (`corpses.shard_id`). None crosses the
 [directory seam](#the-directory-seam). For the same reason
 `character_currency_ledger.item_operation_id` names the item operation of a
@@ -1398,6 +1403,8 @@ caller keeps its own check order, error codes, and messages.
 | `IServedContent` | Placement (SPI) | implemented by Content | Read the served content revision and the three served catalog revisions at join and reconnect |
 | `IQuestCatalogRevisionProvider` | Placement (SPI) | implemented by Quests, also used by Content | Read the mirrored quest catalog revision that a placed worker must run and that Content must serve |
 | `IShardWorldLocalStateProbe` | Placement (SPI) | implemented by Items | Count open durable corpses that block a World rebind |
+| `ISimulationCharacterOrders` | Placement (SPI) | implemented by Operators | List the open operator orders for the characters that a worker simulates, for the answer to its heartbeat |
+| `IItemOverview` | Items | Operators | List the active item definitions, and what a character owns, summed for each place and definition, without a lock |
 | `IRetentionTask` | Platform (SPI) | implemented by Accounts, Placement, and Items | Delete a batch of a module's own history rows that are past their retention window, for the retention host, as [Retention](#retention) describes |
 | `IAuditCheck` | Platform (SPI) | implemented by Characters and Items | Check the module's own tables, read only, in the snapshot of an economy audit run, as [Economy Audit](#economy-audit) describes |
 | `IDatabaseSeeder` | Platform | implemented by Characters, Placement, Items, and Quests | Plan or seed module data after the migrations: Characters checks the stored looks against changed appearance content, Placement mirrors the topology, Items has the quest catalog's item references checked, then mirrors the item catalog and recomputes carry state for a changed catalog, and Quests mirrors the quest catalog. `PlanAsync` names what `SeedAsync` would change and changes nothing |
@@ -1434,8 +1441,8 @@ transaction. A change that would take the balance below zero or above
 code. The source kinds in `CurrencySourceKinds` are `starting_balance`,
 `vendor_purchase`, `vendor_sale`, `insurance`, `development`, `quest_reward`,
 `mob_kill` and `admin_grant`. `development` is the development item tool's grant to an
-offline character, outside any item transaction, and `admin_grant` the Admin
-menu's grant, inside one. The ledger
+offline character, outside any item transaction, and `admin_grant` the grant of
+the Admin menu, or what an [operator](SERVICE_FEATURES.md#operators) gave or took, inside one. The ledger
 also accepts `opening_balance`, which only the ledger migration wrote, once for
 each balance that existed before the ledger. A database check keeps the balance
 and every `balance_after` within the same range, which says nothing about their
@@ -1581,6 +1588,7 @@ another area:
 | `CorpseCommandSource` | Items | Player death, corpse expiry, the player corpse loot, deposit, move, Bag swap, and Loot all, durable Mob corpses, and the live Mob loot grants. It also builds the `CorpseQuestDrops` rules that five of its handlers take, on `IQuestDropDemand`. |
 | `QuestCommandSource` | Quests | The quest commands with the Mob kill credit, the Admin menu's quest and progression tools of `QuestCommandHandler`, and `AbandonQuestItemsCommand` |
 | `EconomyCommandSource` | Economy | Vendor purchases and sales, and gathering yields, which credit quests through Quests' `IQuestGatherCredit` |
+| `OperatorCommandSource` | Operators | The order of an operator |
 
 `ItemCommandCatalog` collects the registrations of every source of every module
 and refuses to build, naming both registrations, when two share a command type
@@ -1821,6 +1829,7 @@ system services.
 | `talk_to_quest_npc`, `deliver_quest_items`, `turn_in_quest` | `TalkToQuestNpcCommand`, `DeliverQuestItemsCommand`, `TurnInQuestCommand` | `QuestCommandHandler` in Quests | Worker quest route |
 | `credit_mob_kill` | `CreditMobKillCommand` | `QuestCommandHandler` in Quests | Worker quest route, for every character a Mob's death credits when the Mob gives experience or a quest may count it |
 | `admin_set_character_level`, `admin_grant_experience`, `admin_grant_currency` | `AdminSetCharacterLevelCommand`, `AdminGrantExperienceCommand`, `AdminGrantCurrencyCommand` | `QuestCommandHandler` in Quests | Worker quest route, for the Admin menu in the Development environment |
+| `operator_order` | `CarryOutOperatorOrderCommand` | `OperatorOrderCommandHandler` in Operators | The order routes, the sweep of open orders in `OperatorOrderHostedService`, and the worker operator order route. The operation id is the order's id, so an order changes the character once, whoever carries it out |
 | `process_player_death` | `ProcessPlayerDeathCommand` | `PlayerDeathCommandHandler` | Worker player death route and the Development corpse fixture |
 | `expire_corpse` | `ExpireCorpseCommand` | `CorpseExpiryCommandHandler` | `CorpseExpiryHostedService` |
 | `loot_corpse_item`, `loot_corpse_partial_stack`, `loot_corpse_item_to_equipment` | `LootCorpseItemCommand`, `LootCorpsePartialStackCommand`, `LootCorpseItemToEquipmentCommand` | `CorpseLootCommandHandler` | Worker corpse route |
@@ -2170,11 +2179,11 @@ codes and their HTTP statuses are in
 Every transaction that spans modules takes locks in the order of its side:
 
 ```text
-Directory: accounts -> account_sessions -> account_characters -> account_plays -> social_account_changes (ascending account id)
+Directory: accounts -> operator_actions -> account_bans -> account_sessions -> account_characters -> account_plays -> social_account_changes (ascending account id)
 
 Group: simulation_accounts -> characters (ascending id)
   -> Placement (shards -> join tickets -> simulation sessions -> workers -> assignments -> simulation_plays -> simulation_session_notes)
-  -> Items (entitlement advisory lock -> character_item_states ascending -> containers and items)
+  -> Items (entitlement advisory lock -> character_item_states ascending -> operator_orders -> containers and items)
 ```
 
 No transaction holds locks of both sides, because they are in two databases, and
@@ -2193,8 +2202,8 @@ except a closing.
 
 The account is always locked `FOR NO KEY UPDATE`, never `FOR UPDATE`, and so is
 its copy in `simulation_accounts`. Two transactions of one account still wait for
-each other. In the directory, a login, a logout, a mute, a block filter, a
-character creation, and the opening of a [play](#plays) lock the account. In the
+each other. In the directory, a login, a logout, a ban and what else an
+[operator](SERVICE_FEATURES.md#operators) does, a mute, a block filter, a character creation, and the opening of a [play](#plays) lock the account. In the
 group, the issue of a join ticket, the settling of a play, a ticket consume, and the
 [note](#notes-to-a-group) of a login, a logout, a mute or a block filter lock the
 copy, so they follow each other there. The note of an ended login then uses up
@@ -2463,6 +2472,7 @@ topology names.
 | 90 | `202612261020_unused_first_shard` | Placement |
 | 91 | `202612271000_item_operation_results` | Items |
 | 92 | `202612271001_item_operation_result_index` | Items |
+| 93 | `202612280910_operator_orders` | Operators |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -3230,6 +3240,13 @@ which answers in a transaction of its own.
 | S95 | A client's request to the group asks whose login its token is | Acc R, W, from Plc | `IAccountLogins.CheckAsync` in `GroupLogins` |
 | S96 | The group reports its Shards and its session lease | Acc W, from Plc | `IDirectoryShards.ReportAsync` in `ShardReporter` |
 | S97 | Character creation shows the looks that a group offers | Chr, no tables, from Acc | `IGroupCharacters.ReadAppearancesAsync` in `CharacterService` |
+| S98 | An operator order runs in the item transaction kernel: it changes items and reports the character's new state | Itm R, W | `OperatorCommandSource` registers it through `IItemCommandSource`; `CarriedAcquisition` grants the items |
+| S99 | An operator order changes the gold, the experience, or the level | Chr L, W | `ICharacterWallet` with an `admin_grant` ledger row whose source is `operator`, and `ICharacterProgression`, in `OperatorOrderCommandHandler` |
+| S100 | An order that the system carries out checks that the character is not in the World | Plc R | `ISimulationPresence.FindActiveCharacterAsync` in `OperatorOrderCommandHandler`, after the character's lock |
+| S101 | The heartbeat names the open orders of the characters that the worker simulates | Plc R, from Opr | `PlacementSql.SessionsOfWorker` in `OperatorOrders`, called through `ISimulationCharacterOrders` |
+| S102 | The sweep of open orders leaves out the characters in the World | Plc R | `PlacementSql.HasActiveSimulationSession` in `OperatorOrders` |
+| S103 | A new order needs an active character | Chr R | `CharactersSql.ActiveCharacters` in `OperatorOrders` |
+| S104 | An operator reads a character with its gold history, items, and quests in one snapshot | Chr R, Plc R, Itm R, Qst R | `CharactersSql` and `PlacementSql` fragments, `ICharacterProgression.ReadAsync`, `IItemOverview`, and `ICharacterQuestLog.ReadAsync` in `OperatorCharacters` |
 
 Notes on specific statements:
 

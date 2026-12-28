@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Mmorpg.Tools.Benchmark;
+using Mmorpg.Tools.ControlPanel.Admin;
 using Mmorpg.Tools.ControlPanel.Operations;
 
 namespace Mmorpg.Tools.ControlPanel;
@@ -21,13 +22,13 @@ internal static class PanelSite
     internal const string TokenHeader = "X-Panel-Token";
     internal const string InstanceHeader = "X-Panel-Instance";
     internal const string BenchmarkRuns = "A benchmark run measures this computer, so nothing else is read or started until it ends.";
-    internal static readonly string[] Pages = ["operations", "benchmark"];
+    internal static readonly string[] Pages = ["admin", "operations", "benchmark"];
     // The folders of the evidence that the benchmark page links to.
     private static readonly string[] Evidence = ["runs", "integrated"];
     private static readonly string[] WithScriptInside = ["/benchmark", .. Evidence.Select(folder => "/" + folder)];
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal static WebApplication Create(string root, int port, Panel benchmark, DashboardReader dashboards, SystemMap map, StackControl stack)
+    internal static WebApplication Create(string root, int port, Panel benchmark, GameAdmin admin, DashboardReader dashboards, SystemMap map, StackControl stack)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -64,9 +65,38 @@ internal static class PanelSite
 
         // A run and a stack command never start at the same moment.
         var starts = new Lock();
+        MapAdmin(app, instance, benchmark, admin);
         MapBenchmark(app, root, benchmark, stack, starts);
         MapOperations(app, instance, benchmark, dashboards, map, stack, starts);
         return app;
+    }
+
+    private static void MapAdmin(WebApplication app, string instance, Panel benchmark, GameAdmin admin)
+    {
+        // The services on these addresses belong to the run while one measures. The answer is no refusal of
+        // the request itself, so the page keeps the id of one that it still has to repeat.
+        async Task<IResult> Ask(Func<Task<AdminAnswer>> call)
+        {
+            var answer = benchmark.Measures ? new(HttpStatusCode.ServiceUnavailable, null, BenchmarkRuns) : await call();
+            return answer.Refusal != null ? Results.Text(answer.Refusal, statusCode: (int)answer.Status)
+                : answer.Json is { } json ? Results.Json(json, Json) : Results.NoContent();
+        }
+        app.MapGet("/admin/", () => Page("admin", "Admin", benchmark.Token, instance));
+        app.MapGet("/api/admin/catalog", (CancellationToken token) => Ask(() => admin.Catalogs(token)));
+        app.MapGet("/api/admin/totals", (CancellationToken token) => Ask(() => admin.Directory(HttpMethod.Get, "players/totals", null, token)));
+        app.MapGet("/api/admin/players", (string? text, bool? online, bool? banned, Guid? after, CancellationToken token) => Ask(() =>
+            admin.Directory(HttpMethod.Get, "players" + QueryString.Create([new("text", text), new("online", $"{online == true}"),
+                new("banned", $"{banned == true}"), .. after is { } last ? [new("after", $"{last}")] : Array.Empty<KeyValuePair<string, string?>>()]), null, token)));
+        app.MapGet("/api/admin/players/{account:guid}", (Guid account, CancellationToken token) =>
+            Ask(() => admin.Directory(HttpMethod.Get, $"players/{account}", null, token)));
+        app.MapPost("/api/admin/players/{account:guid}/{action}", (Guid account, string action, JsonElement body, CancellationToken token) =>
+            GameAdmin.AccountActions.Contains(action) ? Ask(() => admin.Directory(HttpMethod.Post, $"players/{account}/{action}", body, token)) : Task.FromResult(Results.NotFound()));
+        app.MapGet("/api/admin/groups/{group}/characters/{character:guid}", (string group, Guid character, CancellationToken token) =>
+            Ask(() => admin.Group(group, HttpMethod.Get, $"characters/{character}", null, token)));
+        app.MapPost("/api/admin/groups/{group}/characters/{character:guid}/orders", (string group, Guid character, JsonElement body, CancellationToken token) =>
+            Ask(() => admin.Group(group, HttpMethod.Post, $"characters/{character}/orders", body, token)));
+        app.MapPost("/api/admin/groups/{group}/orders/{order:guid}/cancel", (string group, Guid order, CancellationToken token) =>
+            Ask(() => admin.Group(group, HttpMethod.Post, $"orders/{order}/cancel", null, token)));
     }
 
     private static void MapBenchmark(WebApplication app, string root, Panel benchmark, StackControl stack, Lock starts)

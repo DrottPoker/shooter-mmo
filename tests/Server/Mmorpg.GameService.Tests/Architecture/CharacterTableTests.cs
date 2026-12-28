@@ -27,6 +27,7 @@ public sealed class CharacterTableTests
         ["simulation_session_notes"] = "For a session here, which reads and deletes them.",
         ["simulation_join_tickets"] = "Only for a Shard of this group.",
         ["simulation_plays"] = "The group's side of its plays here. Nobody leaves with an open one.",
+        ["operator_orders"] = "What operators ordered for it here. An order that is still open fails, because nobody finds the character.",
         ["item_operations"] = "What happened to its items here, which ends with a transfer_out.",
         ["item_operation_changes"] = "What happened to its items here, which ends with a transfer_out.",
         ["item_destructions"] = "The items that ended here.",

@@ -23,6 +23,8 @@ public sealed class RouteTableSnapshotTests
         "GET /api/simulation-workers/{workerId}/corpses auth=SimulationWorker rate=- sensitive=yes",
         "GET /health/live auth=- rate=- sensitive=no",
         "GET /health/ready auth=- rate=- sensitive=no",
+        "GET /internal/operator/catalog auth=Operator rate=- sensitive=yes",
+        "GET /internal/operator/characters/{characterId:guid} auth=Operator rate=- sensitive=yes",
         "POST /api/characters/{characterId:guid}/item-operations/destroy auth=GroupAccountSession rate=account-action sensitive=yes",
         "POST /api/characters/{characterId:guid}/item-operations/merge auth=GroupAccountSession rate=account-action sensitive=yes",
         "POST /api/characters/{characterId:guid}/item-operations/relocate auth=GroupAccountSession rate=account-action sensitive=yes",
@@ -41,6 +43,7 @@ public sealed class RouteTableSnapshotTests
         "POST /api/simulation-sessions/{simulationSessionId:guid}/item-operations auth=SimulationWorker rate=- sensitive=yes",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/mob-loot-grants auth=SimulationWorker rate=- sensitive=yes",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/mob-loot-grants/loot-all auth=SimulationWorker rate=- sensitive=yes",
+        "POST /api/simulation-sessions/{simulationSessionId:guid}/operator-orders/{orderId:guid} auth=SimulationWorker rate=- sensitive=yes",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/player-deaths auth=SimulationWorker rate=- sensitive=yes",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/quest-drops auth=SimulationWorker rate=- sensitive=yes",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/quest-log auth=SimulationWorker rate=- sensitive=yes",
@@ -73,7 +76,9 @@ public sealed class RouteTableSnapshotTests
         "POST /internal/group/IGroupPlays/JoinAsync auth=ShardGroup rate=- sensitive=yes",
         "POST /internal/group/IGroupPlays/ReadOpenAsync auth=ShardGroup rate=- sensitive=yes",
         "POST /internal/group/IGroupPlays/SettleAsync auth=ShardGroup rate=- sensitive=yes",
-        "POST /internal/group/IGroupShards/ReadOnlineIdsAsync auth=ShardGroup rate=- sensitive=yes"
+        "POST /internal/group/IGroupShards/ReadOnlineIdsAsync auth=ShardGroup rate=- sensitive=yes",
+        "POST /internal/operator/characters/{characterId:guid}/orders auth=Operator rate=- sensitive=yes",
+        "POST /internal/operator/orders/{orderId:guid}/cancel auth=Operator rate=- sensitive=yes"
     ];
 
     [Fact]

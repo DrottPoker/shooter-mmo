@@ -43,6 +43,7 @@ public sealed class ItemsModule(ItemsModuleOptions options) : IGameServiceModule
         services.AddSingleton<ICharacterLifecycleHandler, CharacterItemStateLifecycleHandler>();
         services.AddSingleton<ICharacterPreviewEquipment, CharacterPreviewEquipment>();
         services.AddSingleton<ICharacterPackagePart, ItemsPackagePart>();
+        services.AddSingleton<IItemOverview, ItemOverview>();
         services.AddSingleton<OlderItemCopies>();
         services.AddSingleton<IGroupItems, GroupItems>();
         services.AddSingleton<ISimulationCharacterStateProvider, SimulationCharacterStateProvider>();

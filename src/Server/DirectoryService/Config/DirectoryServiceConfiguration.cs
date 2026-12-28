@@ -2,6 +2,7 @@ using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Accounts.Redis;
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Telemetry;
 
 namespace Mmorpg.DirectoryService.Config;
@@ -33,6 +34,7 @@ internal sealed record DirectoryServiceConfiguration(
             () => TelemetryOptions.FromConfiguration(configuration), TelemetryOptions.Disabled, errors);
         var shardGroups = ShardGroupSettings.Read(configuration, isDevelopment, errors);
         var import = ImportSettings.Read(configuration, errors);
+        OperatorAuthentication.ValidateKey(configuration, isDevelopment, errors);
         errors.AddRange(platform.Retention.WindowErrors(isDevelopment));
         if (!isDevelopment)
         {

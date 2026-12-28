@@ -14,6 +14,7 @@ internal sealed class SimulationWorkerRegistryService(
     PlacementModuleOptions options,
     IShardWorldLocalStateProbe shardWorldLocalStateProbe,
     SimulationSessionChangeFeed sessionChanges,
+    ISimulationCharacterOrders characterOrders,
     SimulationPlaySignal playSignal)
 {
     private static readonly TimeSpan MaximumStartedAtClockSkew = TimeSpan.FromMinutes(10);
@@ -64,7 +65,7 @@ internal sealed class SimulationWorkerRegistryService(
                 validationError.Value.Message);
         }
 
-        // The changes are read after the renewal committed, on its epoch. When this answer is
+        // The changes and the orders are read after the renewal committed, on its epoch. When this answer is
         // lost, the next one names them again.
         var result = await RenewOrRegisterAsync(workerId, request, cancellationToken);
         return result.Value is { } heartbeat
@@ -74,7 +75,11 @@ internal sealed class SimulationWorkerRegistryService(
                     heartbeat.WorkerId,
                     heartbeat.SessionLeaseEpoch,
                     request.ConfirmedSessionChanges ?? [],
-                    cancellationToken)
+                    cancellationToken),
+                CharacterOrders = [.. await characterOrders.ListAsync(
+                    heartbeat.WorkerId,
+                    heartbeat.SessionLeaseEpoch,
+                    cancellationToken)]
             })
             : result;
     }

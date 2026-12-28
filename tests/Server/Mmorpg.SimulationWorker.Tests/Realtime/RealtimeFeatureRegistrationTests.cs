@@ -34,6 +34,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 "snapshots",
                 "corpse presence",
                 "game service availability",
+                "operator orders",
                 "chat",
                 "character checkpoint"
             ],
@@ -57,6 +58,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 SimulationTickOrder.Snapshots,
                 SimulationTickOrder.CorpsePresence,
                 SimulationTickOrder.GameServiceAvailability,
+                SimulationTickOrder.OperatorOrders,
                 SimulationTickOrder.Chat,
                 SimulationTickOrder.CharacterCheckpoint
             ],

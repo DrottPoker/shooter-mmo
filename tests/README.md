@@ -28,6 +28,7 @@ and the check before every push in
 | `Mmorpg.GameService.Items.Tests` | `Server/Mmorpg.GameService.Items.Tests` | Items unit and PostgreSQL tests; the item transaction kernel tests, their goldens, and the kernel and corpse area boundary tests under `ItemTransactions`; the worker item route and its operation handler SPI |
 | `Mmorpg.GameService.Quests.Tests` | `Server/Mmorpg.GameService.Quests.Tests` | Quests: PostgreSQL tests of the quest log, the quest catalog mirror, the owner's and the worker's quest log reads, and the revision that placement compares; the quest commands with their worker routes, quest drops, goldens, routing, catalog, and HTTP statuses |
 | `Mmorpg.GameService.Economy.Tests` | `Server/Mmorpg.GameService.Economy.Tests` | Economy: the vendor and gathering commands with their goldens, routing, catalog, HTTP statuses, and quest credit, and every answer of the worker item route to a vendor or gathering request, pinned through its JSON |
+| `Mmorpg.GameService.Operators.Tests` | `Server/Mmorpg.GameService.Operators.Tests` | Operators: PostgreSQL tests of the orders of an operator, outside the World, in it, repeated, refused and cancelled, and what an operator sees of a character |
 | `Mmorpg.GameService.Content.Tests` | `Server/Mmorpg.GameService.Content.Tests` | Content: the content file loader and its startup refusals, the manifest and file routes with their cache headers and rate limit on an in-process host, and the PostgreSQL test of the startup revision check |
 | `Mmorpg.GameService.Tests` | `Server/Mmorpg.GameService.Tests` | The GameService host: its configuration and the rules outside Development, the whole pipeline behind a proxy, the orderly stop, the migrate command, the startup check, and the statement trace of a start with unchanged content, and the module architecture guard tests under `Architecture` |
 | `Mmorpg.DirectoryService.Tests` | `Server/Mmorpg.DirectoryService.Tests` | The DirectoryService host: its configuration, routes and operator commands, the service on a real socket with a Shard Group on another, its database against the one that GameService's history makes, the import of a game with a stop between any two of its commits, and [its load](../docs/STACK_STRESS_TESTING.md#directoryservice-under-load) |
@@ -47,7 +48,7 @@ namespace.
 - A test of one production project goes into that project's test project, even
   when it needs PostgreSQL or Redis. Items tests may arrange state through the
   Accounts, Characters, and Placement services of the test kit, Quests tests
-  also through Items, and Economy tests also through Quests.
+  also through Items, and Economy and Operators tests also through Quests.
 - A test that needs several GameService modules to cooperate, or GameService and
   SimulationWorker together, goes into `Mmorpg.Integration.Tests`.
 - Shared runtime code that also compiles into Unity is tested in
@@ -701,13 +702,14 @@ Test access to `internal` types follows the production dependency direction.
   the test projects of the modules that build on it, the kit
   (`Mmorpg.GameService.Testing`), `Mmorpg.GameService.Tests`, and
   `Mmorpg.Integration.Tests`. Platform grants Accounts, Characters, Placement,
-  Items, Quests, Economy, and Content tests; Accounts grants Characters,
-  Placement, Items, Quests, Economy, and Content tests, whose accounts and
+  Items, Quests, Economy, Operators, and Content tests; Accounts grants Characters,
+  Placement, Items, Quests, Economy, Operators, and Content tests, whose accounts and
   characters come from its services through the kit, although no module of the
   Shard Group references it; Characters grants
-  Placement, Items, Quests, Economy, and Content tests; Placement grants Items,
-  Quests, Economy, and Content tests; Items grants Quests, Economy, and Content
-  tests; Quests grants Economy and Content tests; Economy grants Content tests.
+  Placement, Items, Quests, Economy, Operators, and Content tests; Placement grants
+  Items, Quests, Economy, Operators, and Content tests; Items grants Quests, Economy,
+  Operators, and Content tests; Quests grants Economy, Operators, and Content tests;
+  Economy grants Content tests.
 - The GameService host grants the kit, `Mmorpg.GameService.Tests`,
   `Mmorpg.DirectoryService.Tests`, and `Mmorpg.Integration.Tests`.
 - The DirectoryService host grants `Mmorpg.DirectoryService.Tests`, to which Platform,
@@ -715,7 +717,7 @@ Test access to `internal` types follows the production dependency direction.
   composes is public.
 - SimulationWorker grants `Mmorpg.SimulationWorker.Tests`, and
   `Mmorpg.Server.Telemetry` grants `Mmorpg.Server.Telemetry.Tests`.
-- The kit keeps its types `internal` and grants all nine GameService test
+- The kit keeps its types `internal` and grants all ten GameService test
   projects, `Mmorpg.DirectoryService.Tests`, and `Mmorpg.Integration.Tests`.
 - No grant goes to a lower module or to a production assembly.
 

@@ -9,6 +9,7 @@ using Mmorpg.GameService.Database.Migrations;
 using Mmorpg.GameService.Economy;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Items.Contracts;
+using Mmorpg.GameService.Operators;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform;
@@ -21,7 +22,7 @@ using Mmorpg.GameService.Quests;
 
 namespace Mmorpg.GameService;
 
-// Composes the platform services, the six modules of a Shard Group, the calls with the directory in
+// Composes the platform services, the seven modules of a Shard Group, the calls with the directory in
 // another process, and the schema and account rate limits that the host owns in one place, so
 // Program.cs and the tests build the same graph.
 internal static class GameServiceComposition
@@ -45,6 +46,7 @@ internal static class GameServiceComposition
         typeof(ICharacterPreviewEquipment),
         typeof(ICharacterPresence),
         typeof(ISimulationCharacterStateProvider),
+        typeof(ISimulationCharacterOrders),
         typeof(IShardWorldLocalStateProbe),
         typeof(IItemCatalogRevisionProvider),
         typeof(IQuestCatalogRevisionProvider),
@@ -65,6 +67,7 @@ internal static class GameServiceComposition
             new ItemsModule(configuration.Items),
             new QuestsModule(configuration.Quests),
             new EconomyModule(),
+            new OperatorsModule(),
             new ContentModule(configuration.Content)
         ];
     }

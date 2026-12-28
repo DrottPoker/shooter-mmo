@@ -1,5 +1,6 @@
 using Dapper;
 using Mmorpg.GameService.Accounts.Opening;
+using Mmorpg.GameService.Accounts.Operators;
 using Mmorpg.GameService.Accounts.PasswordHashing;
 using Mmorpg.GameService.Platform.Http;
 using Npgsql;
@@ -188,6 +189,14 @@ internal sealed class AccountService(
         await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
         {
+            // Under the account's lock, so a ban either is read here or ends the login that this makes.
+            if (await AccountBans.LockAndReadAsync(connection, transaction, account.Id, cancellationToken) is { } ban)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                logger.LogWarning("[AUTH] Login rejected because account {AccountId} is banned.", account.Id);
+                return ServiceResult<AuthResponse>.Forbidden(AccountBans.BannedCode, ban.Message);
+            }
+
             try
             {
                 session = await sessionService.ReplaceSessionAsync(

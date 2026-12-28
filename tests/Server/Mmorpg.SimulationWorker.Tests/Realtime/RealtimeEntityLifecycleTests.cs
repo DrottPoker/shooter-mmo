@@ -68,6 +68,7 @@ public sealed class RealtimeEntityLifecycleTests
             AppearanceDependencies.CreateDefault(),
             QuestDependencies.CreateDefault(),
             PersistenceDependencies.CreateDefault(),
+            OperatorOrderDependencies.CreateDefault(),
             NullLogger<RealtimeSimulationService>.Instance);
         using var firstClient = new RealtimeTestClient(firstTicket.Ticket);
         using var secondClient = new RealtimeTestClient(secondTicket.Ticket);

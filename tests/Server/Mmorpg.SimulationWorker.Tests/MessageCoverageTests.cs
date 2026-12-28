@@ -95,6 +95,13 @@ public sealed partial class MessageCoverageTests
             ]
         ),
         (
+            "The control panel only: an operator reads these, and no player is told",
+            [
+                "account_not_banned", "account_not_logged_in", "account_not_muted", "invalid_operator_action",
+                "invalid_player_search", "operation_conflict"
+            ]
+        ),
+        (
             "The client asks only for the content revisions that its manifest names; a changed revision shows the update texts of the catalogs",
             [
                 "content_not_found"

@@ -59,6 +59,10 @@ internal sealed record SimulationWorkerHeartbeatResponse(
     // What changed for the worker's sessions and it has not confirmed, the oldest first. An answer
     // names at most SimulationSessionChangeFeed.MaximumChanges; the next ones carry the rest.
     public SimulationSessionChange[] SessionChanges { get; init; } = [];
+
+    // The open operator orders for characters that the worker simulates, the oldest first. A worker
+    // from before them ignores the property, and the orders wait until the characters leave.
+    public SimulationCharacterOrder[] CharacterOrders { get; init; } = [];
 }
 
 internal sealed record SimulationSessionChangeConfirmation(Guid SimulationSessionId, long Revision);

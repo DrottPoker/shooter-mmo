@@ -110,6 +110,7 @@ public sealed class DirectoryUpgradeIntegrationTests
         // The players join with the code of this release, which also reads tables that the old game
         // never had.
         await game.ExecuteAsync(RetiringShardGroupsMigration.Sql);
+        await game.ExecuteAsync(OperatorModerationMigration.Sql);
         var world = new ItemScenarioWorld(game);
         var old = new OldGame();
         foreach (var name in new[] { "playing", "replaced", "muted", "arriving", "resting", "moved" })
@@ -142,7 +143,7 @@ public sealed class DirectoryUpgradeIntegrationTests
             CancellationToken.None);
         await MoveThereAndBackAsync(game, old.Players["moved"]);
         old.Ticket = await TicketAsync(game, old.Players["arriving"]);
-        await game.ExecuteAsync("drop table retiring_shard_groups;");
+        await game.ExecuteAsync("drop table retiring_shard_groups, account_bans, operator_actions;");
         return old;
     }
 
