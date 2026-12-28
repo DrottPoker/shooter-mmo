@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Mmorpg.Testing;
 using Mmorpg.Testing.Load;
 
@@ -30,28 +29,40 @@ public sealed class LoadToolsTests
     public void ScheduleRefusesNoRateAndNoTime(double perSecond, double seconds) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => LoadClock.Schedule(perSecond, seconds));
 
+    // The thread pool may start the work any time after it is due, so only that is certain.
     [Fact]
     public async Task ClockStartsWorkAtItsTimeWhileTheWorkBeforeItStillRuns()
     {
         using var clock = new LoadClock();
         using var release = new ManualResetEventSlim();
-        var started = new ConcurrentQueue<int>();
+        var token = TestContext.Current.CancellationToken;
+        var first = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var start = LoadClock.Now;
-        var last = LoadClock.After(start, 0.06);
+        var firstDue = LoadClock.After(start, 0.02);
+        var secondDue = LoadClock.After(start, 0.04);
 
-        // Scheduled in another order than they are due.
-        clock.At(LoadClock.After(start, 0.04), () => started.Enqueue(2));
-        clock.At(LoadClock.After(start, 0.02), () =>
+        // Scheduled in another order than they are due, behind work that is not due in this test.
+        clock.At(LoadClock.After(start, 3600), () => second.TrySetException(new InvalidOperationException("Not due.")));
+        clock.At(secondDue, () => second.TrySetResult(LoadClock.Now));
+        clock.At(firstDue, () =>
         {
-            started.Enqueue(1);
-            release.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            first.TrySetResult(LoadClock.Now);
+            release.Wait(TimeSpan.FromSeconds(60), token);
         });
-        await clock.UntilAsync(last);
-        var reached = LoadClock.Now;
-        release.Set();
+        try
+        {
+            Assert.True(await first.Task.WaitAsync(TimeSpan.FromSeconds(30), token) >= firstDue);
+            Assert.True(await second.Task.WaitAsync(TimeSpan.FromSeconds(30), token) >= secondDue);
+        }
+        finally
+        {
+            release.Set();
+        }
 
-        Assert.True(reached >= last);
-        Assert.Equal([1, 2], started);
+        var last = LoadClock.After(LoadClock.Now, 0.02);
+        await clock.UntilAsync(last);
+        Assert.True(LoadClock.Now >= last);
     }
 
     [Fact]
