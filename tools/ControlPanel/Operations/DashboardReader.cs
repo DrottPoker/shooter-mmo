@@ -36,8 +36,8 @@ internal sealed partial class DashboardReader(string root, IMonitoring monitorin
             return null;
         }
         int step = Math.Max(MinimumStepSeconds, (int)Math.Ceiling(window.TotalSeconds / Points));
-        // On whole steps, so a value stays the same from one refresh to the next.
-        var end = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / step * step);
+        // Ends now also when the steps are long, so the latest errors and values are always in the period.
+        var end = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / MinimumStepSeconds * MinimumStepSeconds);
         var start = end.AddSeconds(-(double)step * (int)(window.TotalSeconds / step));
 
         List<DashboardVariable> variables = [];

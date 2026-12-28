@@ -77,9 +77,9 @@ always to the end, and show the output:
 | Restart one service | `./tools/LocalStack.ps1 Stop <service>`, then `Start <service>` |
 | Start or stop monitoring | `docker compose -f docker-compose.observability.yml up -d --wait` or `down`. The stored metrics and logs stay. |
 
-While a benchmark run measures, Admin and Operations read nothing and refuse
-their buttons, so it never changes a result. A benchmark run does not start while a
-command runs.
+While a benchmark run measures, also one from the command line, Admin and Operations
+read nothing and refuse their buttons, so it never changes a result. A benchmark run
+does not start while a command runs.
 
 ### Limits
 

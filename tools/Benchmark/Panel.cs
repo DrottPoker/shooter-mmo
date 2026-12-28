@@ -39,13 +39,16 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
     // Ends with the run, also when nothing runs.
     internal Task Running { get; private set; } = Task.CompletedTask;
 
-    // Reads all saved runs, so never while a run measures this computer.
+    // Also while a run from the command line measures this computer.
+    internal bool Measures => !Running.IsCompleted || IsLive();
+
+    // Reads all saved runs, so never again while a run measures this computer.
     internal async Task<string> Page(string navigation, CancellationToken token)
     {
         await refreshing.WaitAsync(token);
         try
         {
-            if (page == null || Running.IsCompleted)
+            if (page == null || !Measures)
             {
                 await Estimate(token);
                 page = await Task.Run(() => Dashboard.Html(DashboardData.Load(artifacts), Token, navigation), token);
@@ -119,7 +122,7 @@ internal sealed partial class Panel(string root, string suiteName, Func<string, 
         {
             return false;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return true;
         }
