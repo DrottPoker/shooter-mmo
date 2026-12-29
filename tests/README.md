@@ -344,7 +344,10 @@ and Redis service containers. NuGet packages are cached by `actions/setup-dotnet
 from the `packages.lock.json` files. Every test project writes one TRX file to
 `TestResults/<Project>/test-results.trx`, and `tools/Verify-TestResults.ps1`
 fails the job when any test in them did not run or pass. Each job uploads its
-`TestResults` folder as an artifact. The observability job needs no .NET and
+`TestResults` folder as an artifact, with a coverage report per project. The
+report says whether a line ran, not how often (`SingleHit`): a counter that
+every thread writes made the parallel walks of the room tests about 50 times
+slower. The observability job needs no .NET and
 runs the pinned Collector and Prometheus images through the runner's Docker.
 The images job needs no .NET either: it checks the deploy files and builds the
 three images with the layer cache of the Actions cache, so a change that leaves
