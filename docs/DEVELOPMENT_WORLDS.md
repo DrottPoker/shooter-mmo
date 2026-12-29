@@ -719,13 +719,16 @@ at least 0.3 m above its surface everywhere, as the
 [water rules](../content/README.md#validation) require. Two floors lie higher
 beside a bank and are ledges, from which a straight walk can land in the deep
 water, as water rule 8 says: the bridge's raised ends, X `400` to `402` and
-`404` to `406`, Z `1442` to `1444`, a level above the river's banks north and
-south of them, where a walk past the end of the bridge's rail crosses the top
-of the bank's curb into the river; and the terrace's edge above the river's
-east bank, X `406`, Z `1446` to `1448`, 1.5 m high, where a walk north-west
-off it clears the curb on the bank's north edge as it falls into the spring
-pool. From both, the way out leads along the beds of the pool and the river,
-below the bridge, and up the ford's west shoulder.
+`404` to `406`, Z `1442` to `1444`, a level above the river's banks beside
+them, where a walk past the end of the bridge's rail crosses the top of the
+bank's curb into the river; and the terrace, where a walk north-west follows
+its curb over the spring pool and passes over the curb of the brook's lip,
+whose top lies level with the terrace, into the pool. From both, the way out
+leads along the beds of the pool and the river, below the bridge, and up the
+ford's west shoulder. The bank north of the bridge's east end, X `404` to
+`406`, Z `1444` to `1448`, lies at the end's own level, 2.5 m, 1 m below the
+terrace: a character that drops onto it from the terrace walks out over the
+bridge's end.
 
 The walls beside water stand at its bank level, as the
 [layout](../content/README.md#the-layout) places them: beside the spring pool,
@@ -1036,8 +1039,10 @@ simulation:
   straight walk at the ledge's face west of the ramp and right beside it stops
   below it. Over the chasm the route walks on the bridge's deck between its
   rails; a straight walk at the chasm from either rim stops at a curb, and one
-  off the deck's side at a rail, without falling; the chasm's bottom lies 2 m
-  below the passage, and the curbs and the rails are higher than a step. A
+  off the deck's side at a rail, without falling; the chasm is closed for
+  walking up to the passage's containment height, so a fall toward it from up
+  to 2 m above a rim or the deck ends on that rim or deck; and the curbs and
+  the rails are higher than a step. A
   route onto the top of the rock, south of the hall, west of the ledge, and
   south of the drift's room, ends as `Closest` on the floor it starts from; a
   route to 5 m beyond each edge of the place ends inside it; and every actor of
@@ -1070,9 +1075,10 @@ simulation:
   and the terrace over the spring pool, stops at the curb, the walker's radius
   before the water's edge, without standing in water; a walk off the bridge's
   deck over either side stops at a rail; a straight walk from each raised end
-  of the bridge toward the river beside it, north-east, south-east,
-  north-west, and south-west, lands in the river, 1.65 m deep, and one
-  north-west off the terrace's edge lands in the spring pool, so the tests
+  of the bridge toward the river beside it, north-east and south-east from the
+  west end and south-west from the east end, lands in the river, 1.65 m deep,
+  and one north-west from the terrace over the curb of the brook's lip lands in
+  the spring pool, so the tests
   notice when these ledges change, and from where each lands a route leads
   along the bed, below the bridge from north of it, and up the ford's west
   shoulder to the floor north of the ford, dry; a wader on a sill who turns
@@ -1085,8 +1091,8 @@ simulation:
   every development World: from the middle of every floor cell beside the
   room's rock, on a plain floor, a ramp, a bridge's deck, or the bed of water,
   a straight walk toward each of the eight directions, 10 m for 4 seconds,
-  never falls below the room's lowest floor, a chasm's bottom, or a
-  `StairDown`'s well, and never leaves the place's bounds in plan. It covers
+  never falls below the room's lowest floor or a `StairDown`'s well, and
+  never leaves the place's bounds in plan. It covers
   about 3,300 walks in under two seconds; it does not start on props, half
   cells, chasms, openings, or drops, nor from cells away from the rock, and it
   checks straight walks only, not every route. Every room passes it since the
@@ -1096,6 +1102,15 @@ simulation:
   `QuarryMineWalkerWhoWalksOffTheLedgeTowardTheHallsWestWallStaysInTheMine`
   keeps them as named cases that end inside the mine, never below the hall's
   floor.
+- `DevelopmentWorldLayoutTests.RoomWaysOut.cs` proves on the baked collision
+  what rule 14 of the [map](../content/README.md#validation) says of its cells:
+  in every mapped room of every development World, the movement simulation walks
+  from every arrival to every place it can reach, in steps of 1 m in eight
+  directions, falls off ledges included, and from every such place a walk leads
+  back to an opening that lets a character out. It covers about 40,000 places
+  in some five seconds. When it was written it found 32 such places in the
+  waterside cave, on the bank between the terrace and the river, and 119 in
+  Meadow Rift, below the overlook.
 - The outpost lies beyond the interest exit radius from the town.
 
 The Unity `AuthoredGameplayAssetTests` check that both scenes keep the World
@@ -1143,7 +1158,8 @@ Spouts, and its movement barriers;
 the layout's movement barriers stand in it, each an object without a collider
 at the barrier's place and turn whose `MovementBarrier` reaches from the top of
 its piece's colliders, a leaning wall's high end, up to the room's containment
-height; every body of its water
+height, and one more over every chasm cell, from its bottom up to that height,
+with none over a bridge; every body of its water
 is an object at the body's surface with its `WaterBody`, the body's id and
 kind, the layout's surface in a readable mesh whose every triangle faces up,
 the water material without shadows, no collider, and neither static batching
@@ -1631,6 +1647,9 @@ origin is the place's south-west corner at the World's ground height:
   floor's edge toward the bridge, and where a curb ends at the bridge, from the
   floor's edge out to the curb's rock face, `CurbDepth`, 0.4 m, into the
   chasm, as [The Layout](../content/README.md#the-layout) gives them. A
+  `MovementBarrier`, `<Group>ChasmBarrier_<column>_<z>`, closes every chasm
+  cell for walking, from the bottom up to the room's containment height, so
+  nobody ever stands on that bottom. A
   bridge over water has no such box: the ledges at its ends reach down to its
   bed, the river's floor below it.
 - For a stair up, three undrawn panels that collide, 2.2 m high above the
@@ -1730,15 +1749,17 @@ bank beside deep water. To add water to a room:
    floor beside the water lie at least 0.3 m above the surface, as a bank: no
    dry floor lies lower, so the water stays in and no baked deep water edge
    stands on the floor beside it.
-3. Give every water a way out: from every water cell a walk that keeps its
-   level or goes down reaches dry floor, since a character steps up at most
-   0.35 m, less than a level, and it never steps from shallower water into
+3. Give every floor and every water a way out: from every cell a walk that
+   keeps its level, follows a ramp, or goes down reaches an opening, since a
+   character steps up at most 0.35 m, less than a level. So a floor below a
+   ledge needs a ramp or a neighbor at its own level or lower, also where only a
+   fall leads down to it. In the water the walk never steps from shallower water into
    water 1.2 m deep, since the baked deep water edges stop a walker there and
    let only one already that deep walk on. Deep water is left up a ramp to the
    floor, and shallow water beside it, such as a shelf or a river's sill, needs
    a way out of its own, since a walker in it cannot step down into the deep
-   water. A map whose water would trap a walker fails with an error that names
-   the cell.
+   water. A map with a place that would trap a walker fails with an error that
+   names the cell.
 4. Let a river flow into a body at its own level, a junction, or fall at least
    0.3 m into a lower one over one straight run of edges, its waterfall's lip.
    The higher the fall, the further out from the lip its water lands, and it
@@ -1861,11 +1882,14 @@ The rules of every underground room:
   ramp cells whose edge beside them is higher than a step. Furniture that
   collides is higher than a step, so nobody climbs onto it.
 - A chasm is lined by curbs higher than a step on its rims wherever its bridge
-  is not, and its bridge has rails as high on both sides.
+  is not, and its bridge has rails as high on both sides. It is closed for
+  walking from its bottom up, so a higher floor may lie beside its rim.
+- Nobody gets stuck: from every floor, dry or under water, a walk that keeps its
+  level, follows a slope, or goes down leads to an opening, as rule 14 of the
+  [map](../content/README.md#validation) checks.
 - Water lies at least 0.3 m below every dry floor beside it, no piece stands
-  in it, a bank beside deep water has the same curb as a chasm's rim, and
-  nobody gets stuck in the water: from every water cell a level walk or a drop
-  that never steps from shallower water into deep water leads to dry floor, as
+  in it, a bank beside deep water has the same curb as a chasm's rim, and the
+  way out of the water never steps from shallower water into deep water, as
   [Water In A Room](#water-in-a-room) describes. A bridge over water keeps its
   structure clear of the surface, and the water below a bridge whose deck
   leaves less than a walker's height above the bed is closed to a walker in
@@ -1989,7 +2013,9 @@ Ponds that join become one lake. Splitting one gives the largest part the
 old ID and other parts new IDs. Check references before joining or draining
 a named pond. The tool leaves rivers, water walls, bridges and custom lakes
 to the [map workflow](../content/README.md#water). Keep ponds clear of
-chasms. An invalid layout blocks apply until you correct it or undo.
+chasms. An invalid layout blocks apply until you correct it or undo. A floor
+lowered with `Height` that a character could fall onto but not leave is such an
+error: give it a ramp, or lower the floor beside it as well.
 
 ### Placement
 

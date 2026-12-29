@@ -403,6 +403,13 @@ namespace Mmorpg.Client.Editor
             CheckFramesAndShafts(grid, errors);
             CheckPaths(grid, errors);
             CheckWater(grid, errors);
+
+            // The steps of a walk need the rules above, and what breaks one often traps a walker too.
+            if (errors.Count == 0)
+            {
+                CheckWaysOut(grid, errors);
+            }
+
             return errors;
         }
 
@@ -1707,11 +1714,18 @@ namespace Mmorpg.Client.Editor
             out bool toBed)
         {
             to = cell + UndergroundRoomDirections.Step(direction);
-            toBed = grid.IsWaterBridge(to) && (bed || !UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(to)));
+            toBed = EntersBed(grid, to, bed, direction);
             return IsWalkable(grid, entries, to)
                 && (!toBed || UndergroundRoomWater.IsBedOpen(grid, to))
                 && CanCross(grid, cell, bed, direction)
                 && CanCross(grid, to, toBed, UndergroundRoomDirections.Opposite(direction));
+        }
+
+        // Whether a step in the direction into the cell comes onto the bed below a bridge over water
+        // rather than onto its deck: across the bridge, and along it from the bed before it.
+        private static bool EntersBed(UndergroundRoomGrid grid, Vector2Int to, bool bed, UndergroundRoomDirection direction)
+        {
+            return grid.IsWaterBridge(to) && (bed || !UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(to)));
         }
 
         // The level of the floor that a walker in the cell walks on: below a bridge over water,
@@ -1978,11 +1992,12 @@ namespace Mmorpg.Client.Editor
             return value.ToString("0.###", CultureInfo.InvariantCulture) + " m";
         }
 
-        // A level as the levels layer writes it, with its height: "level 5 at 2.5 m".
+        // A level as the levels layer writes it, with its height: "level 5 at 2.5 m". A level that
+        // the layer cannot hold has its height only.
         private static string LevelName(int level)
         {
-            var character = level < 10 ? (char)('0' + level) : (char)('a' + level - 10);
-            return "level " + character + " at " + Meters(level * LevelHeight);
+            var height = Meters(level * LevelHeight);
+            return level < LowestCaveLevel || level > HighestLevel ? height : "level " + LevelMark(level) + " at " + height;
         }
 
         private string UnknownCharacter(string field, char character, Vector2Int cell)

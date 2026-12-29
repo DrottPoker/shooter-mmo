@@ -734,10 +734,11 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void TheSidesOfAStairCellAreNotChecked()
         {
-            // The stair cell rises 1 m, and the floor beside it lies 0.5 m up.
-            var document = StairRoom("000200");
-            document.levels[2] = "001000";
-            document.levels[4] = "001000";
+            // The stair cell rises 1 m, and the floor beside it lies 0.5 m up; the rest of the floor
+            // lies at the stair's top or drops off to it.
+            var document = StairRoom("000220");
+            document.levels[2] = "001220";
+            document.levels[4] = "001220";
             AssertValid(Map(document));
         }
 

@@ -710,7 +710,10 @@ RuneScape does, opened above the character.
   there, under the same rule as on the surface. A dead character and a body
   that its player left behind do not go through a transition.
 - A chasm is edged with stone higher than a step, so no character walks out
-  into the darkness.
+  into the darkness, and nobody falls into it from a higher floor either.
+- Nobody gets stuck underground: from wherever a character can stand, on dry
+  floor or in water, a way that never climbs a ledge leads to a way out of the
+  place.
 - Water underground follows the rules of the water on the surface: it is
   waded, slows the walk from about knee deep, stops it at deep water, and stops
   neither sight nor arrows. A bank beside deep water is edged with stone higher
@@ -719,9 +722,8 @@ RuneScape does, opened above the character.
   off it can land in the water, as the
   [room map rules](../content/README.md#validation) say. A
   character in shallower water never wades on into deep water, while one that
-  fell into deep water walks out of it. Nobody gets stuck in the water: from
-  wherever a character can stand in it, a way that never climbs a ledge and
-  never wades from shallower into deep water leads out to dry floor.
+  fell into deep water walks out of it. The way out of the water never wades
+  from shallower into deep water.
 
 ### Proposed
 

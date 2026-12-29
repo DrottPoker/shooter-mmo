@@ -289,7 +289,7 @@ the layout need:
 | Slope cells `n`, `e`, `s`, `w` | stair cells with the pieces `Stair05` and `Stair10` | ramps: no piece, the floor slopes |
 | Half cells `/`, `\` | not allowed | a `WallDiagonal` |
 | Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces; a bridge crosses a chasm or water. The `Bridge`'s deck is 0.2 m thick and its beams reach 0.46 m below its top |
-| Water | none in practice: water lies on no stair cell and borders none, and without ramps nothing leads out of it, so water rule 7 fails; nor has the kit a curb for a deep bank | on flat and ramp cells and below a bridge, a `Curb` on every bank beside deep water |
+| Water | none in practice: water lies on no stair cell and borders none, and without ramps nothing leads out of it, so rule 14 fails; nor has the kit a curb for a deep bank | on flat and ramp cells and below a bridge, a `Curb` on every bank beside deep water |
 | Water walls | none | `Spout`, `SpoutB`, `SpoutC`, its lip's end 0.25 m out from the wall's line and 1.9 m above its foot, its mouth 0.6 m wide; `Outlet`, `OutletB`, `OutletC`, its mouth 1.4 m wide from 0.9 m below its foot to 0.85 m above it; each with the wall's collider alone |
 | Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
 | Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
@@ -415,7 +415,7 @@ from shallower water into deep water, and a ford whose sill lies 1.2 m or more
 below the surface is no way across. A curb keeps a walk on a bank out of deep
 water, but not one that leaves a higher floor beside the bank, as water rule 8
 below says. The map's rules keep every walker able to
-leave the water, as water rule 7 below says: since every dry floor beside the
+leave the water, as rule 14 below says: since every dry floor beside the
 water lies above its surface, water is left up a ramp that rises out of it to
 dry floor, and shallow water beside deep water, such as a shelf, needs a way
 out of its own. No piece stands in the water. A dry floor beside water lies at
@@ -527,7 +527,8 @@ What the layout derives from them:
 `UndergroundRoomMap.Validate` returns every error, each a sentence that names
 the file and, where it applies, the cell as `column <c>, row <r>` and the mark
 of the opening or drop. The rules of the grid, 2 to 7 and 9 to 13, are checked
-once the file passes rule 1 and its openings stand in their cells:
+once the file passes rule 1 and its openings stand in their cells, and rule 14
+last, once the map breaks no other rule:
 
 1. `formatVersion` is 2; a map of format 1 is an error that names what format
    2 adds. `kit` names a known kit, `origin` holds `x` and `z`, `rows` is not
@@ -602,6 +603,22 @@ once the file passes rule 1 and its openings stand in their cells:
     the body's letter.
 13. A `Frame` or a `Shaft`: its entry cell is flat, and its three other
     neighbors are rock or outside the map.
+14. Nobody gets stuck: from every floor, dry or under water, whether or not a
+    walk leads there, a walk reaches an opening's entry cell by steps between
+    neighboring cells that keep their level, follow a slope, or go down. A
+    character steps up at most 0.35 m,
+    `CharacterCollisionSettings.Default.StepHeight`, less than a level, so it
+    drops off a ledge or a ramp's side and climbs only a ramp or a stair cell.
+    In the water the walk takes the steps of water rule 7. A cell with a piece
+    traps nobody, since the piece blocks the way in as it blocks the way out,
+    and a chasm has no floor to stand on: it is
+    [closed for walking](#the-layout). Each trap, the neighboring floors
+    without a way out, gives one error that names its lowest floor and counts
+    the others, such as `the floor at column 10, row 3 (level 4 at 2 m) with 1
+    more trapped beside it traps a walker`, and says what would fix it. For
+    trapped water it also names each low bridge beside it with its headroom,
+    such as `The bridge at column 5, row 3 leaves 1.8 m of headroom and a
+    walker needs 2 m, so a walker in the water does not pass below it.`
 
 The water's rules, in `UndergroundRoomMap.Water.cs`. Water rule 1 is checked
 with rule 1, and water rules 3 to 9 once water rule 2 holds, after the grid's
@@ -655,32 +672,24 @@ ramp's side counts at both of its heights:
    out from the lip the higher the fall; the error gives that distance and
    names the cell the water would land on. A `River` that ends in its `Outlet`
    flows into no body, and water rule 9 holds it instead.
-7. Nobody gets stuck in the water: from every water cell a walk reaches dry
-   floor that the openings reach, by steps between neighboring cells, as rule
-   9 allows them, where the next cell's floor along their edge lies no higher
-   than the cell's own: a level walk or a drop. A character steps up at most
-   0.35 m, `CharacterCollisionSettings.Default.StepHeight`, less than a level,
-   so it climbs no ledge of a level out of the water, but walks up a ramp. The
-   bake's deep water edges are one-sided: they stop a walker on dry floor or
-   in shallower water where the water reaches 1.2 m deep,
-   `WaterRules.BlockDepth`, and let a walker already that deep walk on and
-   out. So a step into water that reaches 1.2 m deep at an end of the edge
-   between the two cells is made only by a walker already that deep, from
-   water that deep along that edge, in this rule and in rule 9. A walker is
-   that deep on a cell whose water reaches 1.2 m everywhere, and on a ramp
-   whose water reaches it only toward its low end when it came in at that end;
-   from such a ramp the walk starts in its shallower part. So shallow water
-   whose only way on leads into deep water traps a walker, such as a shelf
-   beside a deep pool, or a ramp down from that shelf into the pool. A bridge
-   over water has two floors: its deck, dry and crossed along it, and its bed.
-   A walker in the water walks on the bed only where the deck's underside,
-   the kit's `BridgeDeckThickness` below the deck, 0.2 m for `Cave`, lies at
-   least a character's height, `CharacterCollisionSettings.Default.Height`,
-   2 m, above the bed. Below a lower bridge the water is closed, which is no
-   error by itself, but water that it traps is. The error names a body's first
-   stuck cell, and each such bridge beside the trapped water with its
-   headroom, such as `The bridge at column 5, row 3 leaves 1.8 m of headroom
-   and a walker needs 2 m, so a walker in the water does not pass below it.`
+7. A walker moves in water by these steps, in rule 9 and in rule 14, which
+   gives every water a way out. The bake's deep water edges are one-sided: they
+   stop a walker on dry floor or in shallower water where the water reaches
+   1.2 m deep, `WaterRules.BlockDepth`, and let a walker already that deep walk
+   on and out. So a step into water that reaches 1.2 m deep at an end of the
+   edge between the two cells is made only by a walker already that deep, from
+   water that deep along that edge. A walker is that deep on a cell whose
+   water reaches 1.2 m everywhere, and on a ramp whose water reaches it only
+   toward its low end when it came in at that end; from such a ramp the walk
+   starts in its shallower part. So shallow water whose only way on leads into
+   deep water traps a walker, such as a shelf beside a deep pool, or a ramp
+   down from that shelf into the pool. A bridge over water has two floors: its
+   deck, dry and crossed along it, and its bed. A walker in the water walks on
+   the bed only where the deck's underside, the kit's `BridgeDeckThickness`
+   below the deck, 0.2 m for `Cave`, lies at least a character's height,
+   `CharacterCollisionSettings.Default.Height`, 2 m, above the bed. Below a
+   lower bridge the water is closed, which is no error by itself, but water
+   that it traps is one of rule 14.
 8. Wherever the water reaches 1.2 m deep, `WaterRules.BlockDepth`, at an end of
    its edge with a dry open cell, that cell is a flat cell, which
    [the layout](#the-layout) lines with the kit's `Curb`, and the kit has a
@@ -691,8 +700,8 @@ ramp's side counts at both of its heights:
    a bank, such as a bridge's raised end or a terrace above the bank, is a
    ledge like any other: a straight walk can leave it, pass over the curb's
    top or clear the curb while it falls, and land in the deep water. These
-   rules do not keep anybody out of the deep water; water rule 7 guarantees
-   the way out of it.
+   rules do not keep anybody out of the deep water; rule 14 guarantees the way
+   out of it.
 9. A water wall's mark stands on a rock cell, not an open cell or an
    opening's, that shares an edge with exactly one cell of its body, and that
    cell is flat, neither a ramp cell nor below a bridge, so the piece stands in
@@ -855,7 +864,10 @@ toward +Z, and a transition stair leads toward -Z.
   pointer, sight, and a click pass it, so a walk from a high floor never steps
   onto a low wall's top and falls behind it. A room whose floor lies at one
   level has none, and a `StairUp` gets none, since its flight rises behind its
-  edge.
+  edge. Every chasm cell gets such a barrier too, the whole cell from the
+  chasm's bottom up to the containment height, also in a room of one level: the
+  bottom has no way out, so nobody falls in over a curb or a bridge's rail,
+  also not from a higher floor. A bridge cell gets none.
 - For a kit with a floor margin, a margin, a face at the floor's height at
   each end, draws the floor in under every wall and diagonal wall on a flat,
   slope, or half cell, and under the 0.3 m at each end of a `Frame`'s or a

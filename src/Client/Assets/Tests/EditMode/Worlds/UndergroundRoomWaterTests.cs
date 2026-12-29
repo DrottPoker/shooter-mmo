@@ -344,18 +344,18 @@ namespace Mmorpg.Client.Tests.EditMode
                 + "which is no cell of 'l'; a waterfall lands on the body it falls into, so give that body cells there or let the river fall less.");
         }
 
-        // Water rule 7: from every water cell a walk that keeps level or goes down reaches dry
-        // floor that the openings reach, since a character steps up less than a level, and it
-        // steps into water 1.2 m deep only from water that deep, since the baked deep water edges
-        // stop a walker in shallower water and let one already that deep walk out. Without its
-        // beach the lake traps a walker, and so does the deep brook, whose only way out leads
-        // into it.
+        // Rule 14 in the water, with the steps of water rule 7: from every water cell a walk that
+        // keeps level or goes down reaches an opening, since a character steps up less than a
+        // level, and it steps into water 1.2 m deep only from water that deep, since the baked deep
+        // water edges stop a walker in shallower water and let one already that deep walk out.
+        // Without its beach the lake traps a walker, and so does the deep brook, whose only way
+        // out leads into it: one trap, named at the lake, its lowest water.
         [Test]
         public void NobodyGetsStuckInTheWater()
         {
             Assert.That(CharacterCollisionSettings.Default.StepHeight, Is.LessThan(UndergroundRoomMap.LevelHeight));
-            const string Trapped = " traps a walker: no walk from there that keeps level or goes down, and never steps from shallower water "
-                + "into water 1.2 m deep, reaches dry floor that the openings reach.";
+            const string Trapped = " traps a walker: no walk from there that keeps level, follows a slope, or goes down, and never steps from "
+                + "shallower water into water 1.2 m deep, reaches an opening.";
 
             var document = WaterRoom();
             for (var row = 5; row <= 6; row++)
@@ -366,10 +366,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 SetCell(document.levels, 9, row, '0');
             }
 
-            var errors = Map(document).Validate();
-            Assert.That(errors, Has.Count.EqualTo(2), string.Join(Environment.NewLine, errors));
-            Assert.That(errors[0], Does.Contain("the water 'v' at column 8, row 1" + Trapped));
-            Assert.That(errors[1], Does.Contain("the water 'l' at column 8, row 3" + Trapped));
+            AssertError(Map(document), "the water 'l' at column 8, row 3 with 11 more trapped beside it" + Trapped);
 
             // Without its own ramp the river, 0.65 m deep, has no way out: a walker in it cannot
             // step into the lake, 1.65 m deep.
@@ -377,7 +374,7 @@ namespace Mmorpg.Client.Tests.EditMode
             SetCell(document.rows, 6, 5, '.');
             SetCell(document.levels, 6, 5, '4');
             SetCell(document.water, 6, 5, '.');
-            AssertError(Map(document), "the water 'r' at column 5, row 4" + Trapped);
+            AssertError(Map(document), "the water 'r' at column 5, row 4 with 2 more trapped beside it" + Trapped);
 
             // A shelf of the deep pool 0.65 m deep beside its bank: a walker who drops onto it
             // can neither climb the bank nor step into the deep water.
@@ -392,7 +389,7 @@ namespace Mmorpg.Client.Tests.EditMode
             SetCell(document.levels, 3, 1, '2');
             SetCell(document.water, 3, 1, 'l');
             SetCell(document.rows, 3, 2, 'n');
-            AssertError(Map(document), "the water 'l' at column 3, row 1" + Trapped);
+            AssertError(Map(document), "the water 'l' at column 3, row 2 with 1 more trapped beside it" + Trapped);
         }
 
         // Rule 9 with the water: a walker steps into water 1.2 m deep only from water that deep,
@@ -685,9 +682,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 + "or lower the surface to at most 1.54 m.");
         }
 
-        // Water rule 7 below a bridge over water: a walker in the water passes below a bridge
-        // whose deck's underside lies a walker's height, 2 m, above the bed, as the water north
-        // of the bridge room's bridge does to its only way out. Below a lower bridge the water is
+        // Water rule 7 below a bridge over water, and rule 14 with it: a walker in the water passes
+        // below a bridge whose deck's underside lies a walker's height, 2 m, above the bed, as the
+        // water north of the bridge room's bridge does to its only way out. Below a lower bridge the water is
         // closed, so the water beyond it traps a walker unless it has a way out of its own.
         [Test]
         public void WaterBelowALowBridgeIsClosedToAWalkerInIt()
@@ -702,7 +699,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(UndergroundRoomWater.BedHeadroom(low.CreateGrid(), bridge), Is.EqualTo(1.8f).Within(Tolerance));
             Assert.That(UndergroundRoomWater.IsBedOpen(low.CreateGrid(), bridge), Is.False);
 
-            AssertError(low, "the water 'l' at column 5, row 1 traps a walker:",
+            AssertError(low, "the water 'l' at column 5, row 1 with 1 more trapped beside it traps a walker:",
                 "without going deeper. The bridge at column 5, row 3 leaves 1.8 m of headroom and a walker needs 2 m, so a walker in the water does not pass below it.");
             AssertValid(Map(LowBridgeRoom(1.5f, true)));
         }

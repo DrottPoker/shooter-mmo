@@ -75,7 +75,7 @@ public sealed partial class DevelopmentWorldLayoutTests
     private const float MineChasmEastX = 410f;
     private const float MineBridgeSouthZ = 1064f;
     private const float MineBridgeNorthZ = 1066f;
-    private const float MineChasmDepth = 2f;
+    private const float MineWallHeight = 2.5f;
     private const float MineRailThickness = 0.1f;
     private const float MineCurbDepth = 0.4f;
 
@@ -784,7 +784,7 @@ public sealed partial class DevelopmentWorldLayoutTests
         }
     }
 
-    // The chasm's bottom lies ChasmDepth below the passage in all of its cells, the kit's curb,
+    // The chasm is closed for walking high above the passage in all of its cells, the kit's curb,
     // higher than a step, stands on the chasm's side of both rims of row 33, beside the bridge,
     // the deck lies on the passage's floor, and a rail as high runs along both of its sides.
     [Fact]
@@ -818,11 +818,36 @@ public sealed partial class DevelopmentWorldLayoutTests
 
             foreach (var z in new[] { MineBridgeSouthZ - (MineCell * 0.5f), MineBridgeNorthZ + (MineCell * 0.5f), MineBridgeNorthZ + (MineCell * 1.5f) })
             {
-                var bottom = GroundBelow(world, x, z).Y;
+                var closed = GroundBelow(world, x, z).Y;
                 Assert.True(
-                    MathF.Abs(bottom - (MineUpperFloor - MineChasmDepth)) < 0.01f,
-                    $"The chasm at ({x}, {z}) has its bottom at {bottom}.");
+                    MathF.Abs(closed - (MineUpperFloor + MineWallHeight)) < 0.01f,
+                    $"The chasm at ({x}, {z}) is closed for walking up to {closed}.");
             }
+        }
+    }
+
+    // Nobody falls into the chasm, whose bottom has no way out, also not from above over a curb or
+    // a rail: whoever comes down beside it at walking speed, as off a higher floor, lands on the
+    // rim or the deck.
+    [Theory]
+    [InlineData("the west rim", MineChasmWestX - 0.6f, 1067f, 407f, 1067f)]
+    [InlineData("the east rim", MineChasmEastX + 0.6f, 1067f, 407f, 1067f)]
+    [InlineData("the deck", 407f, MineBridgeNorthZ - 0.8f, 407f, 1070f)]
+    public void QuarryMineChasmIsClosedFromAbove(string landing, float startX, float startZ, float x, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+        foreach (var above in new[] { 0.5f, 1f, 2f })
+        {
+            var path = new MovementPath(1, [new SimulationVector3(x, MineUpperFloor, z)]);
+            var state = new PlayerMovementState(
+                startX, MineUpperFloor + above, startZ, MathF.Sign(x - startX) * settings.WalkSpeed, 0f, MathF.Sign(z - startZ) * settings.WalkSpeed, 0f, false);
+            for (uint tick = 1; tick <= 120; tick++)
+            {
+                state = PlayerMovementSimulation.Step(state, new PlayerMovementInput(tick, tick, path), settings, PlayerCarryState.Default, DevelopmentWorld2.Value);
+            }
+
+            Assert.True(state.IsGrounded && MathF.Abs(state.PositionY - MineUpperFloor) < 0.05f,
+                $"The fall from {above} m above {landing} ended at ({state.PositionX}, {state.PositionY}, {state.PositionZ}).");
         }
     }
 
