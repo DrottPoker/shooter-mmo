@@ -20,6 +20,12 @@
 *.so binary
 *.dylib binary
 
+# Unity ends an empty value in its YAML with a space, so git diff --check leaves these alone.
+*.asset -whitespace
+*.mat -whitespace
+*.prefab -whitespace
+*.unity -whitespace
+
 # Compiled content and generated code are written by tools/Compile-Content.ps1 and the
 # protocol generator, so GitHub collapses them in a pull request.
 src/Shared/WorldData/Generated/** linguist-generated=true
