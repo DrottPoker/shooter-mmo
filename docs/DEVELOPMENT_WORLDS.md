@@ -1637,15 +1637,14 @@ origin is the place's south-west corner at the World's ground height:
   0.2 m above their feet and below their tops, so it never shows, and between
   them it runs level or slopes from one wall's height to the next with a little
   roughness. `CaveFloorShading` makes its material, `M_<Scene>_<Group>RockCap`:
-  the kit's dark rock at 0.55 of its tone beside a wall, darker than any floor,
-  fading to black at `Reach`. The lid is always drawn, since the walls hide it
+  the kit's dark rock at 0.55 of its tone beside a wall, darker than the floor
+  there, fading to black at `Reach`. The lid is always drawn, since the walls hide it
   while they stand. It has no collider and casts no shadow, so walking, clicks,
   and the collision are the same with it. A masonry room has none.
 - Foundations, `<Group>Foundation_<n>`, boxes without colliders, black in the
   masonry kit and of the dark rock in the cave kit, where the rough stones let
-  them show in places,
-  below every wall, diagonal wall, frame, and shaft that stands above the
-  room's lowest floor, in the wall's thickness from that floor up to the wall,
+  them show in places, below every wall, diagonal wall, frame, and shaft that
+  stands above the room's lowest floor, in the wall's thickness from that floor up to the wall,
   so nothing shows below a raised part. Below a wall that leans beside a ramp
   the box leans with it, its top along the wall's foot. A wall on a chasm's
   edge or beside water gets one more instead, from the lowest floor up to its
