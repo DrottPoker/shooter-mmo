@@ -31,16 +31,22 @@ internal static class Files
     {
         string temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json) + "\n");
+        MoveNew(() => File.Move(temporary, path, overwrite: true));
+    }
+
+    // Moves a file or folder that was just written. On Windows a virus scanner or an indexer
+    // holds a new file open for a moment, so a refused move is tried again for two seconds.
+    internal static void MoveNew(Action move)
+    {
         for (int attempt = 1; ; attempt++)
         {
             try
             {
-                File.Move(temporary, path, overwrite: true);
+                move();
                 return;
             }
             catch (Exception held) when (attempt < 40 && held is IOException or UnauthorizedAccessException)
             {
-                // On Windows a virus scanner or an indexer holds a new file open for a moment.
                 Thread.Sleep(50);
             }
         }
