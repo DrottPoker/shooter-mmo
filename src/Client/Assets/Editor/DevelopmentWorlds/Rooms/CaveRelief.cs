@@ -20,7 +20,7 @@ namespace Mmorpg.Client.Editor
         private readonly Material dark = Stone("RockDark");
         private readonly Material stone = Stone("Stone");
 
-        private static Material Stone(string name)
+        internal static Material Stone(string name)
         {
             var path = "Assets/Art/Materials/UndergroundKits/M_Cave_" + name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);

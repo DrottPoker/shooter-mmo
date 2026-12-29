@@ -34,6 +34,9 @@ namespace Mmorpg.Client.Tests.EditMode
         // cap, which lies overhead.
         private const float HeadRoom = 2f;
 
+        // The dark rock of the cave kit, on the lid over cut rock and below raised walls.
+        private const string CaveRockPath = "Assets/Art/Materials/UndergroundKits/M_Cave_RockDark.mat";
+
         [Test]
         public void WorldScenesOnlyReferenceTheirUndergroundRoomsByAddress()
         {
@@ -190,10 +193,10 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 // Besides the pieces other than the linings and the dark of the stairs, the group
                 // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
-                // black below raised walls and linings, the black under a chasm, the water, its
-                // waterfalls, and the falling water of its Spouts, and the movement barriers above
-                // low walls and over chasms.
-                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_", "ChasmBarrier_" }
+                // dark below raised walls and linings, the black under a chasm, the water, its
+                // waterfalls, and the falling water of its Spouts, the movement barriers above low
+                // walls and over chasms, and the lid over a cave's cut rock.
+                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_", "ChasmBarrier_", "RockCap_" }
                     .Select(part => group.name + part)
                     .ToArray();
                 var found = 0;
@@ -211,12 +214,54 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(found, Is.EqualTo(expected.Count), room.Name);
                 var foundations = group.Cast<Transform>().Where(child => child.name.StartsWith(built[2], StringComparison.Ordinal)).ToArray();
                 Assert.That(foundations, Has.Length.EqualTo(room.Layout.Foundations.Count), room.Name);
+                var dark = room.Grid.Kit == UndergroundRoomKit.Cave ? CaveRockPath : DevelopmentWorldPalette.VoidMaterialPath;
                 foreach (var foundation in foundations)
                 {
-                    Assert.That(AssetDatabase.GetAssetPath(foundation.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), foundation.name);
+                    Assert.That(AssetDatabase.GetAssetPath(foundation.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(dark), foundation.name);
                     Assert.That(foundation.GetComponent<Collider>(), Is.Null, foundation.name);
                 }
             });
+        }
+
+        // The lid over a cave's cut rock draws every triangle of CaveRockCap in the kit's dark rock.
+        // It always stands, outside the cutaway, and nothing collides with it.
+        [Test]
+        public void EveryCaveHasALidOverItsCutRock()
+        {
+            var caves = 0;
+            ForEveryRoom(room =>
+            {
+                var chunks = room.Group.Cast<Transform>()
+                    .Where(child => child.name.StartsWith(room.Group.name + "RockCap_", StringComparison.Ordinal))
+                    .ToArray();
+                if (room.Grid.Kit != UndergroundRoomKit.Cave)
+                {
+                    Assert.That(chunks, Is.Empty, room.Name);
+                    return;
+                }
+
+                caves++;
+                var rock = AssetDatabase.LoadAssetAtPath<Material>(CaveRockPath);
+                var triangles = 0;
+                foreach (var chunk in chunks)
+                {
+                    var renderer = chunk.GetComponent<MeshRenderer>();
+                    var mesh = chunk.GetComponent<MeshFilter>().sharedMesh;
+                    Assert.That(chunk.gameObject.isStatic, Is.True, chunk.name);
+                    Assert.That(chunk.GetComponentsInChildren<Collider>(true), Is.Empty, chunk.name);
+                    Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), chunk.name);
+                    Assert.That(AssetDatabase.Contains(mesh), Is.True, chunk.name + " keeps its mesh as an asset");
+                    Assert.That(renderer.sharedMaterial, Is.EqualTo(chunks[0].GetComponent<MeshRenderer>().sharedMaterial), chunk.name);
+                    triangles += mesh.triangles.Length / 3;
+                }
+
+                var material = chunks[0].GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.That(material.GetTexture("_BaseMap"), Is.EqualTo(rock.GetTexture("_BaseMap")), room.Name);
+                Assert.That(material.IsKeywordEnabled("_DETAIL_MULX2"), Is.True, room.Name);
+                Assert.That(material.GetTexture("_DetailAlbedoMap").wrapMode, Is.EqualTo(TextureWrapMode.Clamp), room.Name);
+                Assert.That(triangles, Is.EqualTo(CaveRockCap.Create(room.Grid, room.Layout).Triangles.Count), room.Name);
+            });
+            Assert.That(caves, Is.Positive);
         }
 
         // The cutaway validates, holds every piece that the kit cuts in the layout's order with the

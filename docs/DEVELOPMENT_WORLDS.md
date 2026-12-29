@@ -81,7 +81,7 @@ in both:
 | Sand | Beaches, banks, and the ground under water |
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
-| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stair down's well, the panel and niche of the mine mouth's frame, the panels at the top of a stair up, drawn toward the room only, the foundations below the walls of a room's raised part, and the bottom of a chasm, which cast and receive no shadows. Nothing is drawn beyond an underground room's walls, so the dark shows there |
+| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stair down's well, the panel and niche of the mine mouth's frame, the panels at the top of a stair up, drawn toward the room only, the foundations below the walls of a masonry room's raised part, and the bottom of a chasm, which cast and receive no shadows. Nothing is drawn beyond a masonry room's walls, so the dark shows there; a cave has its [lid of dark rock](#what-the-room-builder-builds) there, which fades to that black |
 
 The keep's cellars are built of the masonry kit and the mine of the cave kit,
 both from Blender with their own painted stone, rock, wood, and iron; see
@@ -1154,7 +1154,9 @@ places and turns, each drawing the meshes of the kit's model or, for a wall
 that leans beside a ramp, the sheared copies of them, with the cave relief described below, and besides them
 only the floor's meshes and colliders, the foundations, the chasms' bottoms,
 the dark of its stairs, its water, waterfalls, and the falling water of its
-Spouts, and its movement barriers;
+Spouts, its movement barriers, and a cave's lid over its cut rock, which holds
+every triangle of `CaveRockCap` in the kit's dark rock without a collider or a
+shadow;
 the layout's movement barriers stand in it, each an object without a collider
 at the barrier's place and turn whose `MovementBarrier` reaches from the top of
 its piece's colliders, a leaning wall's high end, up to the room's containment
@@ -1627,7 +1629,21 @@ origin is the place's south-west corner at the World's ground height:
   `M_<Scene>_<Group>Ground` beside each cave's floor chunks. Wall and rim
   segments darken the ground, wet cells tint the adjacent bank and mineral
   variation continues across chunks. All of this is built in the Editor.
-- Black foundations, `<Group>Foundation_<n>`, `Void` boxes without colliders
+- A lid over the cut rock of a cave, `<Group>RockCap_<x>_<z>`, one mesh asset
+  per chunk of the floor's size, so that rock whose wall is cut looks like rock
+  and only a chasm looks like a hole. `CaveRockCap` lays it over every solid
+  cell within `Reach`, 6 m, of a wall and over the rock half of the half cells,
+  also beyond the map's edge. Its edge lies in the middle of the walls' bases,
+  0.2 m above their feet and below their tops, so it never shows, and between
+  them it runs level or slopes from one wall's height to the next with a little
+  roughness. `CaveFloorShading` makes its material, `M_<Scene>_<Group>RockCap`:
+  the kit's dark rock at 0.55 of its tone beside a wall, darker than any floor,
+  fading to black at `Reach`. The lid is always drawn, since the walls hide it
+  while they stand. It has no collider and casts no shadow, so walking, clicks,
+  and the collision are the same with it. A masonry room has none.
+- Foundations, `<Group>Foundation_<n>`, boxes without colliders, black in the
+  masonry kit and of the dark rock in the cave kit, where the rough stones let
+  them show in places,
   below every wall, diagonal wall, frame, and shaft that stands above the
   room's lowest floor, in the wall's thickness from that floor up to the wall,
   so nothing shows below a raised part. Below a wall that leans beside a ramp
