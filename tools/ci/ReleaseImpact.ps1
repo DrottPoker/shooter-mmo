@@ -88,7 +88,7 @@ function Get-ReleaseRule([string]$Path) {
         '^src/Client/' {
             return 'Client', 'Unity player, scenes, packages or build settings'
         }
-        '^(tools/|art/|observability/|docker-compose\..*yml$|Mmorpg\.slnx$|\.(editorconfig|gitignore|mcp\.json|env\.example)$)' {
+        '^(tools/|art/|observability/|docker-compose\..*yml$|Mmorpg\.slnx$|\.(editorconfig|gitattributes|gitignore|mcp\.json|env\.example)$)' {
             return 'None', 'Development, source art or operations tooling'
         }
         default { return 'Review', 'Unclassified path. Check all release components' }

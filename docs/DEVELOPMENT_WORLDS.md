@@ -1107,8 +1107,8 @@ simulation:
   in every mapped room of every development World, the movement simulation walks
   from every arrival to every place it can reach, in steps of 1 m in eight
   directions, falls off ledges included, and from every such place a walk leads
-  back to an opening that lets a character out. It covers about 40,000 places
-  in some five seconds. When it was written it found 32 such places in the
+  back to an opening that lets a character out. The six rooms take some five
+  seconds. When it was written it found 32 places without a way back in the
   waterside cave, on the bank between the terrace and the river, and 119 in
   Meadow Rift, below the overlook.
 - The outpost lies beyond the interest exit radius from the town.
