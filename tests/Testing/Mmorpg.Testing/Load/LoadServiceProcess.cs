@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
 
 namespace Mmorpg.Testing.Load;
 
@@ -52,13 +50,6 @@ public abstract class LoadServiceProcess : IDisposable
                 return string.Join(Environment.NewLine, log);
             }
         }
-    }
-
-    public static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     public (double ProcessorSeconds, long Bytes) Usage()

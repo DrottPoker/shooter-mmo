@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Mmorpg.Testing;
 using Mmorpg.Testing.Load;
 
 namespace Mmorpg.SocialService.Tests;
@@ -36,7 +37,7 @@ internal sealed class SocialServiceProcess : LoadServiceProcess
     internal static async Task<SocialServiceProcess> StartAsync(
         string connection, Uri directory, IReadOnlyCollection<int> processors, CancellationToken ct)
     {
-        var service = new SocialServiceProcess(connection, directory, FreePort(), processors);
+        var service = new SocialServiceProcess(connection, directory, LoopbackPorts.Take(), processors);
         try
         {
             await service.WaitUntilReadyAsync(

@@ -1,7 +1,6 @@
-using System.Net;
-using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Mmorpg.GameService.Platform.Hosting;
+using Mmorpg.Testing;
 
 namespace Mmorpg.GameService.Testing;
 
@@ -23,25 +22,10 @@ internal abstract class TestServiceProcess : IAsyncDisposable
 
     public IServiceProvider Services => application.Services;
 
-    // A loopback address that nothing listens at. The port is below those that Linux and Windows give
-    // to outgoing connections, so no connection takes it before the service starts or while it is
-    // stopped.
+    // A loopback address that nothing listens at, also while the service is stopped.
     public static Uri FreeAddress()
     {
-        for (var attempt = 0; ; attempt++)
-        {
-            var port = Random.Shared.Next(20_000, 32_000);
-            try
-            {
-                using var listener = new TcpListener(IPAddress.Loopback, port);
-                listener.Start();
-                return new Uri($"http://127.0.0.1:{port}");
-            }
-            catch (SocketException) when (attempt < 100)
-            {
-                // Something has this port, so another one is tried.
-            }
-        }
+        return new Uri($"http://127.0.0.1:{LoopbackPorts.Take()}");
     }
 
     // As Program.cs starts it, with its background services.

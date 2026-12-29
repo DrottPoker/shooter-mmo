@@ -183,6 +183,16 @@ public sealed class LoadToolsTests
         Assert.StartsWith("caddy:", LoadProxy.ImageOf(File.ReadAllText(Path.Combine(deploy, "docker-compose.production-like.yml"))), StringComparison.Ordinal);
     }
 
+    // Windows gives ports from 49152 to outgoing connections and Linux from 32768.
+    [Fact]
+    public void ServicePortsAreDistinctAndNeverThoseOfOutgoingConnections()
+    {
+        var ports = Enumerable.Range(0, 200).Select(_ => LoopbackPorts.Take()).ToArray();
+
+        Assert.Equal(ports.Length, ports.Distinct().Count());
+        Assert.All(ports, port => Assert.InRange(port, 1024, 32_767));
+    }
+
     private static LoadRecorder Record(int planned, int answered, double milliseconds)
     {
         var recorder = new LoadRecorder();
