@@ -2486,6 +2486,7 @@ The rules' constants, all in metres or seconds:
 | `ConcealMargin` | 0.2 | Another character is concealed from this far below the lowest hidden floor. |
 | `CameraSideMargin` | 0.1 | The camera must be this far beyond an outer face to cut a standing outer wall. |
 | `CameraPathMargin` | 0.3 | A part this close to the camera's line stands in its way or between camera and character. |
+| `RoomCutHoldSeconds` | 1 | A piece of an underground room stays cut this long after the last reason to cut it. |
 | `FadeSeconds` | 0.2 | How long a part takes to fade away or back. |
 
 Ownership:
@@ -2685,14 +2686,18 @@ frame as the buildings, each room decides for itself:
    leaves an underground room through a place transition.
 2. In a room that is not open no piece is cut, and every piece forgets that it
    was cut.
-3. In an open room a piece is cut by itself for one of the two reasons that cut
-   a building's wall: it is exterior and the camera is beyond the plane of its
-   back face (`IsOuterWallFacingCamera`), by `CameraSideMargin`, 0.1 m, to cut
-   a standing piece and up to the face to keep a cut one; or, seen from above,
-   the segment from `FocusPosition` to `DesiredPosition` passes within
-   `CameraPathMargin`, 0.3 m, of the box of a collider below its cut root
-   (`CutawayBox.TouchesInPlan`).
-4. A piece is hidden while it is cut by itself or a piece it joins is. Joins do
+3. In an open room a piece has a reason to be cut by itself, one of the two
+   that cut a building's wall: it is exterior and the camera is beyond the
+   plane of its back face (`IsOuterWallFacingCamera`), by `CameraSideMargin`,
+   0.1 m, to cut a standing piece and up to the face to keep a cut one; or,
+   seen from above, the segment from `FocusPosition` to `DesiredPosition`
+   passes within `CameraPathMargin`, 0.3 m, of the box of a collider below its
+   cut root (`CutawayBox.TouchesInPlan`).
+4. A piece is cut in the frame that gives it a reason, and stays cut until
+   `RoomCutHoldSeconds`, 1 s, have passed without one. So a pillar that the
+   camera's line sweeps past as the character walks goes once and comes back
+   once instead of blinking.
+5. A piece is hidden while it is cut by itself or a piece it joins is. Joins do
    not chain: a piece hidden only through a join hides none of the pieces that
    join it. The cut of the frame before, which keeps an outer wall cut up to
    its face, is the piece's own cut, never one through a join.

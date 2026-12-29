@@ -1730,9 +1730,9 @@ Expected result:
   stone faces and dark copings, apart from the walls whose backs face the
   camera: those are cut down to their dark base, 0.3 m high, together with the
   posts at their ends, so the whole floor shows, with the dark beyond its edge
-  on the camera's side. While the camera turns, a cut wall fades back up
-  within a fifth of a second once the camera no longer looks at its back, and
-  the next one fades down; nothing else fades or drops. The stone of each wall
+  on the camera's side. While the camera turns, a cut wall fades back up a
+  second after the camera no longer looks at its back, and the next one fades
+  down at once; nothing else fades or drops. The stone of each wall
   runs on from piece to piece without a seam. A click on the floor just inside
   the cut wall, over its base, walks the character there.
 - In step 4 the part of the wall across the room that stands between the
@@ -2077,7 +2077,12 @@ join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
    `(415, 7, 1115)` to `(415, 7, 1087)` and back. The passage bends east
    around rock near `(419, 7, 1095)`. The visible wall should match the
    bend the character walks around.
-6. In the rift, click the shore below the overlook at `(55, 2, 1689)`, then the
+6. In the mine's hall, walk back and forth past the four pillars without
+   turning the camera, so each pillar passes between the camera and the
+   character. Expect a pillar to drop as it comes in the way and to come back
+   once, a second after it left. No pillar or wall drops and comes back at once.
+   The Frostwolves there attack, so bring a character that survives them.
+7. In the rift, click the shore below the overlook at `(55, 2, 1689)`, then the
    main floor north of it. Expect the character to walk there and back. A
    character that fell onto that shore from the overlook could once not leave it.
 

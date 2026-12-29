@@ -49,6 +49,10 @@ namespace Mmorpg.Client.Worlds
         // character stands beside does not cut that wall for lying between them.
         public const float CameraPathMargin = 0.3f;
 
+        // A room's piece stays cut this long after the last reason to cut it, so a pillar or a
+        // wall that the camera's line sweeps past does not blink.
+        public const float RoomCutHoldSeconds = 1f;
+
         // How long a part takes to fade away or back.
         public const float FadeSeconds = 0.2f;
 

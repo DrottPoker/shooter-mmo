@@ -17,6 +17,7 @@ namespace Mmorpg.Client.Tests.EditMode
     public sealed class RoomCutawayControllerTests
     {
         private const float Fade = BuildingCutawayRules.FadeSeconds;
+        private const float Hold = BuildingCutawayRules.RoomCutHoldSeconds;
 
         private static readonly Vector3 Middle = new Vector3(2f, 0f, 0f);
         private static readonly Vector3 Overhead = new Vector3(2f, 12f, 0f);
@@ -74,6 +75,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(resume, Is.EqualTo(9f + WorldCutaway.ResumeBeyondPart).Within(0.0001f));
 
             Present(Middle, Overhead, 0f);
+            Assert.That(Enabled("EastCut"), Is.False, "a cut piece stays cut for a moment");
+            Present(Middle, Overhead, Hold);
             Assert.That(Enabled("EastCut"), Is.True);
             Assert.That(Enabled("NorthEastPostCut"), Is.True);
             Assert.That(state.HidesAnything, Is.False);
@@ -105,6 +108,8 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertVisibleLook("EastBase");
             AssertVisibleLook("PillarCut");
 
+            Present(Middle, Overhead, Hold - (Fade * 0.25f));
+            Assert.That(torch.enabled, Is.False, "still cut");
             Present(Middle, Overhead, Fade * 0.5f);
             Assert.That(torch.enabled, Is.True, "the wall fades back");
             Present(Middle, Overhead, Fade * 0.5f);
@@ -203,7 +208,7 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 for (var frame = 0; frame < 12; frame++)
                 {
-                    Present(Middle, frame % 6 < 3 ? EastCamera : Overhead, Fade * 0.4f);
+                    Present(Middle, frame % 6 < 3 ? EastCamera : Overhead, Hold * 0.4f);
                 }
 
                 Present(new Vector3(0f, 0f, -10f), Overhead, Fade);

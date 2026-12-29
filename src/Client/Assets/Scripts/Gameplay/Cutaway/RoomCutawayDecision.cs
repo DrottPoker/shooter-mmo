@@ -11,11 +11,11 @@ namespace Mmorpg.Client.Gameplay
     // above; a character enters a room through a place transition, so a room needs no approach
     // distance. In an open room a piece is cut by itself while it is an outer wall that faces
     // the camera, or while, seen from above, it lies on the line between the character and the
-    // camera. A piece is hidden while it is cut by itself or a piece it joins is, so a cut run
-    // of wall ends on a cut corner post; a hidden piece is also passable. A part is a piece's cut
-    // root, numbered room by room in the order of its pieces. This class only keeps what the
-    // rules need from the frame before: each room's open state and the pieces cut by
-    // themselves.
+    // camera, and for RoomCutHoldSeconds after. A piece is hidden while it is cut by itself or a
+    // piece it joins is, so a cut run of wall ends on a cut corner post; a hidden piece is also
+    // passable. A part is a piece's cut root, numbered room by room in the order of its pieces.
+    // This class only keeps what the rules need from the frame before: each room's open state
+    // and how long each piece stays cut.
     public sealed class RoomCutawayDecision
     {
         private readonly Room[] rooms;
@@ -80,8 +80,9 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Decides the frame for the character's rendered position, the point the camera orbits,
-        // and the position the camera wants. True when an open room or the hidden set changed.
-        public bool Decide(Vector3 characterPosition, Vector3 cameraFocus, Vector3 cameraPosition)
+        // the position the camera wants, and the time since the frame before. True when an open
+        // room or the hidden set changed.
+        public bool Decide(Vector3 characterPosition, Vector3 cameraFocus, Vector3 cameraPosition, float deltaTime)
         {
             var changed = false;
             var hidesAnything = false;
@@ -106,14 +107,20 @@ namespace Mmorpg.Client.Gameplay
                 for (var pieceIndex = 0; pieceIndex < pieces.Length; pieceIndex++)
                 {
                     var piece = pieces[pieceIndex];
-                    piece.CutByItself = open
-                        && ((piece.Exterior
-                                && BuildingCutawayRules.IsOuterWallFacingCamera(
-                                    piece.OutsidePoint,
-                                    piece.OutwardNormal,
-                                    localCamera,
-                                    piece.WasCutByItself))
-                            || piece.LiesBetweenInPlan(cameraFocus, cameraPosition));
+                    if (!open)
+                    {
+                        piece.Reset();
+                        continue;
+                    }
+
+                    var hasReason = (piece.Exterior
+                            && BuildingCutawayRules.IsOuterWallFacingCamera(
+                                piece.OutsidePoint,
+                                piece.OutwardNormal,
+                                localCamera,
+                                piece.CutByItself))
+                        || piece.LiesBetweenInPlan(cameraFocus, cameraPosition);
+                    piece.Advance(hasReason, deltaTime);
                 }
 
                 // A piece hidden only through a join does not pass the cut on.
@@ -121,7 +128,6 @@ namespace Mmorpg.Client.Gameplay
                 {
                     var piece = pieces[pieceIndex];
                     var pieceHidden = piece.CutByItself || room.JoinsACutPiece(piece);
-                    piece.WasCutByItself = piece.CutByItself;
                     changed |= SetHidden(piece.Part, pieceHidden);
                     hidesAnything |= pieceHidden;
                 }
@@ -207,8 +213,7 @@ namespace Mmorpg.Client.Gameplay
                 Open = false;
                 foreach (var piece in Pieces)
                 {
-                    piece.CutByItself = false;
-                    piece.WasCutByItself = false;
+                    piece.Reset();
                 }
             }
         }
@@ -216,6 +221,9 @@ namespace Mmorpg.Client.Gameplay
         private sealed class Piece
         {
             private readonly CutawayBox[] boxes;
+
+            // How long the piece stays cut from now without a reason.
+            private float cutSeconds;
 
             public Piece(RoomCutawayPiece piece, int part)
             {
@@ -238,11 +246,22 @@ namespace Mmorpg.Client.Gameplay
 
             public int Part { get; }
 
-            // Whether the piece is cut for its own reasons this frame, before the joins.
-            public bool CutByItself { get; set; }
+            // Whether the piece is cut for its own reasons, before the joins, which never hold it.
+            public bool CutByItself
+            {
+                get { return cutSeconds > 0f; }
+            }
 
-            // Whether it was cut for its own reasons the frame before; the joins never hold it.
-            public bool WasCutByItself { get; set; }
+            // Cuts the piece for a frame with a reason and otherwise runs its time down.
+            public void Advance(bool hasReason, float deltaTime)
+            {
+                cutSeconds = hasReason ? BuildingCutawayRules.RoomCutHoldSeconds : Mathf.Max(0f, cutSeconds - deltaTime);
+            }
+
+            public void Reset()
+            {
+                cutSeconds = 0f;
+            }
 
             // Whether, seen from above, the camera's path from its focus to the position it
             // wants passes within CameraPathMargin of a collider of the piece's cut root: the

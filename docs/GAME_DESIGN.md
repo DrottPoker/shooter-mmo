@@ -546,11 +546,11 @@ torches, candles and the player's own light, as
 The player's character shows as a dark silhouette where a solid object
 hides it, as [Orbit Camera](GAME_FEATURES.md#orbit-camera) describes. Planned: tunnels
 under terrain whose ground fades. Only the walls and roofs of buildings and
-rooms open. A tunnel under terrain and everything else, such as a tree, a
-cliff, a prop, a pillar, a bridge, or a timber frame, stay solid in the
-picture. Outdoors the camera passes small single things, such as a tree trunk
-or a sign post, and world barriers, such as the ground, a wall, or a bridge,
-pull it in front of them.
+the walls, pillars, and timber sets of underground rooms open. A tunnel under
+terrain and everything else, such as a tree, a cliff, a prop, or a bridge,
+stay solid in the picture. Outdoors the camera passes small single things,
+such as a tree trunk or a sign post, and world barriers, such as the ground,
+a wall, or a bridge, pull it in front of them.
 
 The camera always looks down at the character, and every action is a click in
 the world. A roof or wall between the camera and the character therefore hides
@@ -660,7 +660,14 @@ RuneScape does, opened above the character.
   them seen from above. A corner post is cut with a piece that meets at it,
   so a cut run of wall ends cleanly. A cut piece fades as a building's wall
   does and its base stays, so the camera's side of a room is a low kerb the
-  player sees in over. Only the room the character stands in is cut.
+  player sees in over. It stays cut for a second after its reason ended, so
+  no pillar or wall blinks as the character walks past it. Only the room the
+  character stands in is cut.
+- The camera cuts an outer wall however far away it stands. Cutting only the
+  walls near the character was tried and showed the rough backs of the others,
+  hid the floor behind them, and made more changes the player sees: a wall
+  that is cut as the camera passes its plane is seen edge-on, and one that is
+  cut at a distance is seen from its broad side.
 - The top of a wall and the rock around a room are open darkness, and the
   dark around a stair is drawn toward the room only. A click through a cut
   piece reaches the floor behind it. The walls stay whole in the collision.
@@ -678,9 +685,9 @@ RuneScape does, opened above the character.
   sight, a faint cool light from straight above that gives bodies their
   shadow, warm lights from torches and fires, and a faint light around the
   player's own character.
-- Only the walls and roofs of buildings and underground rooms open for the
-  character. Everything else, such as a tree, a cliff, a prop, a pillar, a
-  bridge, or a timber frame, stays solid and may hide the player's own
+- Only the walls and roofs of buildings and the walls, pillars, and timber sets
+  of underground rooms open for the character. Everything else, such as a tree,
+  a cliff, a prop, or a bridge, stays solid and may hide the player's own
   character. Where it does, a dark silhouette of the character shows on it, so
   the player sees that the character stands behind it; none shows where the
   character is visible or on the character itself. This holds in every place:
