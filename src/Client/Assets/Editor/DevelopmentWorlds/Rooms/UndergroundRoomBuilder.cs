@@ -111,6 +111,14 @@ namespace Mmorpg.Client.Editor
             return groupName + "Barrier_" + PieceObjectName(piece, index);
         }
 
+        // The object of the movement barrier that closes a chasm cell, by its column and its row
+        // from the south, as the chasm's bottoms are named.
+        public static string ChasmBarrierName(string groupName, Vector2Int cell, int rows)
+        {
+            return groupName + "ChasmBarrier_" + cell.x.ToString(CultureInfo.InvariantCulture) + "_"
+                + (rows - 1 - cell.y).ToString(CultureInfo.InvariantCulture);
+        }
+
         public static string FloorChunkName(string groupName, int chunkX, int chunkZ)
         {
             return groupName + "Floor_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
@@ -379,6 +387,7 @@ namespace Mmorpg.Client.Editor
             room.BuildChasmBottoms();
             room.BuildOpenings();
             room.BuildBarriers();
+            room.BuildChasmBarriers();
             room.BuildWater(meshDirectory);
             room.CheckLights();
         }
@@ -1066,6 +1075,33 @@ namespace Mmorpg.Client.Editor
                     box.transform.localPosition = barrier.Center;
                     box.transform.localRotation = Quaternion.Euler(0f, barrier.YawDegrees, 0f);
                     box.AddComponent<MovementBarrier>().Configure(Vector3.zero, barrier.Size);
+                }
+            }
+
+            // Every chasm cell is closed for walking from its bottom up to the containment height, so
+            // nobody falls into it, also not from a higher floor over a curb or a bridge's rail: its
+            // bottom has no way out. The camera, the pointer, sight, and a click pass it.
+            public void BuildChasmBarriers()
+            {
+                foreach (var chasm in layout.Chasms)
+                {
+                    if (grid.Kind(chasm.Cell) != UndergroundRoomCellKind.Chasm)
+                    {
+                        continue;
+                    }
+
+                    var corner = UndergroundRoomLayout.CellCorner(chasm.Cell, grid.Rows);
+                    var bottom = UndergroundRoomLayout.Height(chasm.Level) - ChasmDepth;
+                    var height = layout.ContainmentHeight - bottom;
+                    var half = UndergroundRoomMap.CellSize * 0.5f;
+                    var box = new GameObject(ChasmBarrierName(groupName, chasm.Cell, grid.Rows))
+                    {
+                        isStatic = true
+                    };
+                    box.transform.SetParent(group, false);
+                    box.transform.localPosition = new Vector3(corner.x + half, bottom + (height * 0.5f), corner.y + half);
+                    box.AddComponent<MovementBarrier>().Configure(
+                        Vector3.zero, new Vector3(UndergroundRoomMap.CellSize, height, UndergroundRoomMap.CellSize));
                 }
             }
 

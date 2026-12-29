@@ -205,18 +205,17 @@ public sealed partial class DevelopmentWorldLayoutTests
             $"The walk {side} from the deck ended at ({final.PositionX}, {final.PositionY}, {final.PositionZ}).");
     }
 
-    // The raised floors at the bridge's ends lie a level above the banks beside them, so they are
-    // ledges: a straight walk from them diagonally toward the river passes the end of the
-    // bridge's rail, onto the top of the bank's curb at the floor's height, and off it into the
-    // river. A curb stops a walk on the bank's own floor only. Water rule 7 guarantees the way
-    // out: from where it lands, 1.65 m deep, the walker walks to the floor north of the ford,
-    // along the river's bed, below the bridge when it landed north of it, and up the ford's west
-    // shoulder. Should the walk ever stop landing in the river, the documents that name these
+    // The raised floors at the bridge's ends lie a level above the banks beside them, but for the
+    // bank north of the east end, which lies level with it, so they are ledges: a straight walk
+    // from them diagonally toward the river passes the end of the bridge's rail, onto the top of
+    // the bank's curb at the floor's height, and off it into the river. A curb stops a walk on the
+    // bank's own floor only. Rule 14 of the map guarantees the way out: from where it lands,
+    // 1.65 m deep, the walker walks to the floor north of the ford, along the river's bed, below
+    // the bridge when it landed north of it, and up the ford's west shoulder. Should the walk ever stop landing in the river, the documents that name these
     // ends as such a ledge need to change with this test.
     [Theory]
     [InlineData("north-east from the west end", 401f, 405f, 1447f, true)]
     [InlineData("south-east from the west end", 401f, 405f, 1439f, false)]
-    [InlineData("north-west from the east end", 405f, 401f, 1447f, true)]
     [InlineData("south-west from the east end", 405f, 401f, 1439f, false)]
     public void WatersideCaveWalkerWhoLeavesTheBridgesEndsIntoTheRiverWalksOut(string walk, float startX, float x, float z, bool northOfTheBridge)
     {
@@ -229,29 +228,29 @@ public sealed partial class DevelopmentWorldLayoutTests
         AssertWalksOutOverTheFordsShoulder(walk, landing.Position, northOfTheBridge);
     }
 
-    // The terrace lies 1.5 m above the river's east bank at column 10, row 3, so its edge there is
-    // a ledge too: a straight walk from the terrace north-west, off the ledge toward the spring
-    // pool, clears the curb on the bank's north edge while it falls and lands in the pool, 1.65 m
-    // deep. From there the walker walks out along the beds of the pool and the river, below the
-    // bridge, and up the ford's west shoulder.
+    // The brook's lip north of the terrace lies a level below it, so the curb between the lip and
+    // the spring pool ends at the terrace's height: a straight walk from the terrace north-west
+    // follows the terrace's own curb, passes over the lip's, and lands in the pool, 1.65 m deep.
+    // From there the walker walks out along the beds of the pool and the river, below the bridge,
+    // and up the ford's west shoulder.
     [Fact]
     public void WatersideCaveWalkerWhoLeavesTheTerraceIntoTheSpringPoolWalksOut()
     {
         const string walk = "north-west from the terrace";
         var settings = SettingsFor(TestWorld);
-        var start = new SimulationVector3(406.75f, CaveTerrace, 1446.2f);
-        var path = new MovementPath(1, [new SimulationVector3(402.75f, 0f, 1450.2f)]);
+        var start = new SimulationVector3(407f, CaveTerrace, 1447.4f);
+        var path = new MovementPath(1, [new SimulationVector3(404.5f, 0f, 1451.73f)]);
         var landing = PlayerMovementSimulation.CreateInitialState(settings, DevelopmentWorld2.Value, start.X, start.Y, start.Z, 0f);
-        var overTheBanksCurb = false;
+        var overTheLipsCurb = false;
         for (uint tick = 1; tick <= 3_000 && landing.PathProgress.NextWaypointIndex < path.Count; tick++)
         {
             landing = PlayerMovementSimulation.Step(landing, new PlayerMovementInput(tick, tick, path), settings, PlayerCarryState.Default, DevelopmentWorld2.Value);
-            overTheBanksCurb |= landing.PositionX > 404f && landing.PositionX < 406f
-                && landing.PositionZ > 1448f && landing.PositionZ < 1448.4f;
+            overTheLipsCurb |= landing.PositionX > 405.6f && landing.PositionX < 406f
+                && landing.PositionZ > 1450f && landing.PositionZ < 1452f && landing.PositionY > 3f;
         }
 
         Assert.Equal(path.Count, landing.PathProgress.NextWaypointIndex);
-        Assert.True(overTheBanksCurb, "The walk off the terrace did not pass over the curb on the bank's north edge.");
+        Assert.True(overTheLipsCurb, "The walk off the terrace did not pass over the curb of the brook's lip.");
         AssertLandedIn(walk, landing, "waterside-cave-spring-pool");
         AssertWalksOutOverTheFordsShoulder(walk, landing.Position, true);
     }
@@ -382,8 +381,9 @@ public sealed partial class DevelopmentWorldLayoutTests
     [InlineData("the river's west bank, row 4", 399f, CaveFloor, 1445f, 403f, 1445f, 402f)]
     [InlineData("the river's west bank, row 6", 399f, CaveFloor, 1441f, 403f, 1441f, 402f)]
     [InlineData("the river's west bank, row 7", 399f, CaveFloor, 1439f, 403f, 1439f, 402f)]
-    [InlineData("the river's east bank, row 4", 405.5f, CaveFloor, 1445f, 403f, 1445f, 404f)]
+    [InlineData("the river's east bank, row 4", 405.5f, CaveBridgeDeck, 1445f, 403f, 1445f, 404f)]
     [InlineData("the river's east bank, row 6", 407f, CaveFloor, 1441f, 403f, 1441f, 404f)]
+    [InlineData("the spring pool's south bank", 405f, CaveBridgeDeck, 1445f, 405f, 1451f, 1448f)]
     [InlineData("the lake's north bank", 411f, CaveFloor, 1429f, 411f, 1421f, 1428f)]
     [InlineData("the lake's west bank", 401f, CaveFloor, 1427f, 415f, 1427f, 406f)]
     [InlineData("the lake's east bank", 425f, CaveFloor, 1427f, 415f, 1427f, 422f)]

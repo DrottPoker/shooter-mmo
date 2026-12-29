@@ -192,8 +192,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
                 // black below raised walls and linings, the black under a chasm, the water, its
                 // waterfalls, and the falling water of its Spouts, and the movement barriers above
-                // low walls.
-                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_" }
+                // low walls and over chasms.
+                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_", "ChasmBarrier_" }
                     .Select(part => group.name + part)
                     .ToArray();
                 var found = 0;
@@ -1625,6 +1625,40 @@ namespace Mmorpg.Client.Tests.EditMode
                 total += found;
             });
             Assert.That(total, Is.GreaterThan(0), "No mapped room has a barrier.");
+        }
+
+        // Every chasm cell is closed for walking, from its bottom up to the containment height, by
+        // an object without a collider, and no bridge cell is: nobody falls to a bottom that has no
+        // way out, also not from a higher floor, and the way over the bridge stays open.
+        [Test]
+        public void EveryChasmCellOfAMappedRoomIsClosedForWalking()
+        {
+            var total = 0;
+            ForEveryRoom(room =>
+            {
+                var prefix = room.Group.name + "ChasmBarrier_";
+                var cells = room.Layout.Chasms.Where(chasm => room.Grid.Kind(chasm.Cell) == UndergroundRoomCellKind.Chasm).ToArray();
+                Assert.That(room.Group.Cast<Transform>().Count(child => child.name.StartsWith(prefix, StringComparison.Ordinal)), Is.EqualTo(cells.Length), room.Name);
+                foreach (var chasm in cells)
+                {
+                    var name = UndergroundRoomBuilder.ChasmBarrierName(room.Group.name, chasm.Cell, room.Grid.Rows);
+                    var owner = room.Group.Find(name);
+                    Assert.That(owner, Is.Not.Null, name);
+                    Assert.That(owner.GetComponentsInChildren<Collider>(true), Is.Empty, name + " has a collider");
+                    var barrier = owner.GetComponent<MovementBarrier>();
+                    Assert.That(barrier, Is.Not.Null, name);
+                    Assert.That(barrier.isActiveAndEnabled, Is.True, name);
+                    var corner = UndergroundRoomLayout.CellCorner(chasm.Cell, room.Grid.Rows);
+                    var bottom = UndergroundRoomLayout.Height(chasm.Level) - UndergroundRoomBuilder.ChasmDepth;
+                    var top = room.Layout.ContainmentHeight;
+                    var center = new Vector3(corner.x + (UndergroundRoomMap.CellSize * 0.5f), (bottom + top) * 0.5f, corner.y + (UndergroundRoomMap.CellSize * 0.5f));
+                    Assert.That(Vector3.Distance(owner.TransformPoint(barrier.Center), room.Group.TransformPoint(center)), Is.LessThan(Tolerance), name);
+                    Assert.That(Vector3.Distance(barrier.Size, new Vector3(UndergroundRoomMap.CellSize, top - bottom, UndergroundRoomMap.CellSize)), Is.LessThan(Tolerance), name);
+                }
+
+                total += cells.Length;
+            });
+            Assert.That(total, Is.GreaterThan(0), "No mapped room has a chasm.");
         }
 
         // The highest corner of the box colliders below the transform, in world space.

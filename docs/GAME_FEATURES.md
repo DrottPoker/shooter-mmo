@@ -651,7 +651,8 @@ mark deeper water. See
 - In the mine the character walks the passages, which climb and fall on ramps,
   and up the ramp onto the ledge; the ledge's edge toward the hall and the rock
   walls are too high to climb. A curb of rough stones on both rims of the chasm
-  beside the bridge and the bridge's rails keep everyone from falling in, so the
+  beside the bridge and the bridge's rails keep everyone from walking in, and
+  nobody falls in from above, so the
   chasm is crossed only on the bridge. The posts of the timber sets and the torch stands are obstacles
   that the character walks around.
 - In the waterside cave the water is waded and stops the character as on the
@@ -662,7 +663,8 @@ mark deeper water. See
   click into the deep water walks the character to the curb and no further,
   or around through the ford or over the bridge. A character that steps off a
   higher floor beside a bank, such as an end of the bridge or the terrace's
-  edge, can land in the deep water and walks out of it along its bed. Short ramps lead up onto the bridge,
+  edge, can land in the deep water and walks out of it along its bed. The bank
+  between the terrace and the river leads out over the bridge's east end. Short ramps lead up onto the bridge,
   which crosses the river dry, high above the water, between rails that keep
   everyone on its deck; the river runs on below it, high enough for a
   character who fell into the river to walk below it. The rivers flow

@@ -45,6 +45,16 @@ namespace Mmorpg.Client.Tests.EditMode
             return after;
         }
 
+        // A stroke that sinks the floor all around leaves a trap until a ramp leads out of it.
+        private static CaveMapEdit Sink(CaveMapEdit room, CaveBrush brush, IEnumerable<Vector2Int> stroke, int level = 0)
+        {
+            var after = Read(room.Paint(stroke, brush, level));
+            Assert.That(after.Text, Is.Not.EqualTo(room.Text), brush.ToString());
+            Assert.That(after.Map.ValidateGrid(after.Grid), Is.EqualTo(after.Map.Validate()), brush.ToString());
+            Assert.That(after.Map.Validate().Single(), Does.Contain("traps a walker"), brush.ToString());
+            return after;
+        }
+
         [Test]
         public void EverySignedCaveLevelRoundTripsAndStopsAtTheLimits()
         {
@@ -56,7 +66,8 @@ namespace Mmorpg.Client.Tests.EditMode
             var room = Chamber();
             foreach (var level in new[] { UndergroundRoomMap.LowestCaveLevel, UndergroundRoomMap.HighestLevel })
             {
-                var changed = Paint(room, CaveBrush.Level, new[] { Center }, level);
+                var center = new[] { Center };
+                var changed = level > 0 ? Paint(room, CaveBrush.Level, center, level) : Sink(room, CaveBrush.Level, center, level);
                 var blocked = level > 0 ? CaveBrush.Raise : CaveBrush.Lower;
                 Assert.That(changed.Paint(new[] { Center }, blocked, level), Is.EqualTo(changed.Text));
             }
@@ -74,9 +85,12 @@ namespace Mmorpg.Client.Tests.EditMode
             var raised = Paint(Chamber(), CaveBrush.Raise, cells);
             Assert.That(cells.All(p => raised.Grid.Level(p) == 1), Is.True);
             var flat = Paint(raised, CaveBrush.Level, cells, raised.Sample(new Vector2Int(4, 16), CaveBrush.Level));
-            var lower = Paint(flat, CaveBrush.Lower, cells);
+            var lower = Sink(flat, CaveBrush.Lower, cells);
             Assert.That(cells.All(p => lower.Grid.Level(p) == -1), Is.True);
-            Assert.That(UndergroundRoomLayout.Create(lower.Map).Ledges, Is.Not.Empty);
+            var ramp = new Vector2Int(cells.Min(p => p.x), Center.y);
+            var open = Paint(lower, CaveBrush.Ramp, new[] { ramp });
+            Assert.That(open.Mark(ramp), Is.EqualTo('w'));
+            Assert.That(UndergroundRoomLayout.Create(open.Map).Ledges, Is.Not.Empty);
             Assert.That(lower.Grid.Level(new Vector2Int(1, 16)), Is.Zero);
         }
 

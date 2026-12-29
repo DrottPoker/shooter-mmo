@@ -291,6 +291,27 @@ public sealed class BenchmarkDashboardTests : IDisposable
         return folder;
     }
 
+    // Windows refuses to move what a virus scanner still reads, with either exception.
+    [Fact]
+    public void AMoveOfNewFilesWaitsUntilTheyAreReleased()
+    {
+        int tries = 0;
+        Files.MoveNew(() =>
+        {
+            tries++;
+            if (tries == 1)
+            {
+                throw new IOException("held");
+            }
+            if (tries == 2)
+            {
+                throw new UnauthorizedAccessException("held");
+            }
+        });
+        Assert.Equal(3, tries);
+        Assert.Throws<InvalidDataException>(() => Files.MoveNew(() => throw new InvalidDataException("not held")));
+    }
+
     [Fact]
     public void AReimportedRunGivesTheSameDashboardAndScore()
     {

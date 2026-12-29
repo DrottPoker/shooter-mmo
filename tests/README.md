@@ -14,7 +14,7 @@ and the check before every push in
 
 | Project | Path | Covers |
 | --- | --- | --- |
-| `Mmorpg.Testing` | `Testing/Mmorpg.Testing` | Library: repository paths, the PostgreSQL and Redis fact attributes, a fake Redis that answers DirectoryService's readiness probe, per-test databases copied from templates, golden files, trait names, and the metric names that the files in `observability` reference |
+| `Mmorpg.Testing` | `Testing/Mmorpg.Testing` | Library: repository paths, the PostgreSQL and Redis fact attributes, a fake Redis that answers DirectoryService's readiness probe, ports for the services that a test starts, per-test databases copied from templates, golden files, trait names, and the metric names that the files in `observability` reference |
 | `Mmorpg.Testing.Content` | `Testing/Mmorpg.Testing.Content` | Library: item catalog, world actor, quest catalog, ability catalog, and collision world loaders that use the content tools |
 | `Mmorpg.GameService.Testing` | `Testing/Mmorpg.GameService.Testing` | Library, the GameService test kit: the PostgreSQL test context, the test composition and its offline variant, the API test hosts, services that issue policy and quest item commands as the system actor, the item scenario world, `EconomyAudit`, which runs the economy audit with every module's checks and which scenario tests end with, the traced item transaction service with its SQL trace recorder, and the GameService source map and assembly list |
 | `Mmorpg.Shared.Tests` | `Shared/Mmorpg.Shared.Tests` | GameProtocol, GameSimulation, WorldData, and the item catalog, world actor, quest catalog, and ability catalog compilers; links the Unity EditMode movement scenario, realtime protocol golden cases, and content hash coverage helper |
@@ -344,7 +344,10 @@ and Redis service containers. NuGet packages are cached by `actions/setup-dotnet
 from the `packages.lock.json` files. Every test project writes one TRX file to
 `TestResults/<Project>/test-results.trx`, and `tools/Verify-TestResults.ps1`
 fails the job when any test in them did not run or pass. Each job uploads its
-`TestResults` folder as an artifact. The observability job needs no .NET and
+`TestResults` folder as an artifact, with a coverage report per project. The
+report says whether a line ran, not how often (`SingleHit`): a counter that
+every thread writes made the parallel walks of the room tests about 50 times
+slower. The observability job needs no .NET and
 runs the pinned Collector and Prometheus images through the runner's Docker.
 The images job needs no .NET either: it checks the deploy files and builds the
 three images with the layer cache of the Actions cache, so a change that leaves

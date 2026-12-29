@@ -250,6 +250,7 @@ jobs:
 
       # Every test project writes TestResults/<Project>/test-results.trx and its own
       # coverage folder, set by tests/Directory.Build.props.
+      # SingleHit notes only whether a line ran: threads that count every hit wait for each other.
       - name: Test and verify art assets and formatting
         shell: bash
         run: |
@@ -260,7 +261,8 @@ jobs:
           formatting=$!
           dotnet test Mmorpg.slnx --configuration Release --no-build \
             --filter "Category!=Integration&Category!=Benchmark" \
-            --logger "trx;LogFileName=test-results.trx" --collect "XPlat Code Coverage" &
+            --logger "trx;LogFileName=test-results.trx" --collect "XPlat Code Coverage" \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.SingleHit=true &
           tests=$!
           status=0
           wait "$art" || { echo "::error::Art verification failed"; status=1; }
@@ -365,6 +367,7 @@ jobs:
           --filter "${{ matrix.suite.filter }}"
           --logger "trx;LogFileName=test-results.trx"
           --collect "XPlat Code Coverage"
+          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.SingleHit=true
 
       - name: Verify every test ran
         if: needs.changes.outputs.gate != 'skip'

@@ -1980,6 +1980,9 @@ once. Open the Debug menu with F2 and keep its `Overview` tab in view.
 8. Turn `Collision around you` off, walk onto the island, and look south-east
    across the lake at the cave's south wall, then turn the camera to look at
    the character from the south, so the cutaway cuts that wall down.
+9. Walk onto the bridge's east end at `(405, 2.5, 1443)`, click the bank north
+   of it at `(405, 2.5, 1447)`, below the terrace, and then click the floor east
+   of the bridge.
 
 Expected result:
 
@@ -2034,6 +2037,9 @@ Expected result:
   the lake's surface draws toward the mouth, faster as it nears it, and foams
   white along it; the rest of the lake lies still. When the cutaway cuts the
   wall down, the mouth's foot still shows at the water.
+- In step 9 the character walks from the bridge's end onto the bank without a
+  step and back out the same way. A character that fell onto that bank from the
+  terrace could once not leave it.
 
 ### Meadow Rift
 
@@ -2071,6 +2077,9 @@ join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
    `(415, 7, 1115)` to `(415, 7, 1087)` and back. The passage bends east
    around rock near `(419, 7, 1095)`. The visible wall should match the
    bend the character walks around.
+6. In the rift, click the shore below the overlook at `(55, 2, 1689)`, then the
+   main floor north of it. Expect the character to walk there and back. A
+   character that fell onto that shore from the overlook could once not leave it.
 
 To check editing, exit Play Mode and toggle `roundCorners` in
 `content/worlds/development-world-2/rooms/meadow-rift.json`. Use
@@ -5645,8 +5654,10 @@ Carve a broad chamber. Use separate areas of level floor for these checks.
 
 1. With `Height > Raise`, drag over a patch twice. Expect a 1 m plateau
    even where a drag doubles back. Paint `Ramp` along its low side. Check
-   that the arrows point uphill. Try `Lower` below the starting floor
-   and use `Level` from the original floor to flatten that patch.
+   that the arrows point uphill. Try `Lower` below the starting floor.
+   Expect an error that the floor `traps a walker` and no apply while the pit
+   has no ramp. Paint a `Ramp` out of it and the error goes away. Use `Level`
+   from the original floor to flatten that patch.
 2. With `Water`, drag on level-zero floor. Expect a blue pond and an
    uphill arrow. Extend from the pond. Drain a strip through its middle
    leaving room for two beaches. Check two water IDs, then undo the split.

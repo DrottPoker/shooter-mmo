@@ -193,7 +193,7 @@ internal sealed record SavedRun(Report Report, ResolvedSuite? Suite, Execution? 
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             File.Copy(file, copy);
         }
-        Directory.Move(partial, target);
+        Files.MoveNew(() => Directory.Move(partial, target));
         return report;
     }
 

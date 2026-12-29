@@ -12,11 +12,10 @@ namespace Mmorpg.Shared.Tests;
 public sealed partial class DevelopmentWorldLayoutTests
 {
     // A room map's cells, as content/README.md describes them: the level of a cell is 0 to 9,
-    // then a to z, 0.5 m each from the World's ground height; a chasm's black bottom lies
-    // ChasmDepth below its level, a StairDown's well reaches StairDownDepth below the floor.
+    // then a to z, and A to Z below 0, 0.5 m each from the World's ground height; a StairDown's
+    // well reaches StairDownDepth below the floor.
     private const float RoomLevelHeight = 0.5f;
     private const float RoomCellSize = 2f;
-    private const float RoomChasmDepth = 2f;
     private const float RoomStairDownDepth = 2.8f;
 
     // Each walk aims this far from its start and lasts this long, long enough to cross a few
@@ -59,7 +58,7 @@ public sealed partial class DevelopmentWorldLayoutTests
     // Nobody leaves a mapped room over a wall: from the middle of every floor cell beside the
     // room's rock, a cell with rock or an opening in one of its eight neighbors, a straight walk
     // toward each of the eight directions never takes the walker below the room's lowest floor,
-    // the lowest level of its cells, a chasm's bottom, or a StairDown's well, and never out of
+    // the lowest level of its cells but a chasm's, or a StairDown's well, and never out of
     // the place's bounds in plan. The walks start on the cell's ground, on the deck of a bridge,
     // or on the bed of water; they do not start on a prop, a half cell, a chasm, an opening, or
     // a drop, and they cover only straight walks from the edge of the room, not every route.
@@ -160,7 +159,7 @@ public sealed partial class DevelopmentWorldLayoutTests
         public int Level(int column, int row)
         {
             var mark = Levels[row][column];
-            return mark <= '9' ? mark - '0' : 10 + (mark - 'a');
+            return mark <= '9' ? mark - '0' : mark <= 'Z' ? -1 - (mark - 'A') : 10 + (mark - 'a');
         }
 
         // The floor cells beside the rock that a walk starts from: a plain floor, a ramp, or a
@@ -195,8 +194,8 @@ public sealed partial class DevelopmentWorldLayoutTests
             }
         }
 
-        // The lowest floor of the room: the lowest level of its open cells, a chasm's bottom, or
-        // the bottom of a StairDown's well, above the World's ground height.
+        // The lowest floor of the room: the lowest level of its open cells or the bottom of a
+        // StairDown's well, above the World's ground height. A chasm is closed for walking.
         public float LowestFloor(float groundHeight)
         {
             var lowest = float.MaxValue;
@@ -204,18 +203,14 @@ public sealed partial class DevelopmentWorldLayoutTests
             {
                 for (var column = 0; column < Rows[row].Length; column++)
                 {
-                    if (IsSolid(column, row))
+                    var mark = Rows[row][column];
+                    if (IsSolid(column, row) || mark == '~')
                     {
                         continue;
                     }
 
-                    var mark = Rows[row][column];
                     var floor = groundHeight + (Level(column, row) * RoomLevelHeight);
-                    if (mark == '~')
-                    {
-                        floor -= RoomChasmDepth;
-                    }
-                    else if (Openings.TryGetValue(mark, out var piece) && piece == "StairDown")
+                    if (Openings.TryGetValue(mark, out var piece) && piece == "StairDown")
                     {
                         floor -= RoomStairDownDepth;
                     }

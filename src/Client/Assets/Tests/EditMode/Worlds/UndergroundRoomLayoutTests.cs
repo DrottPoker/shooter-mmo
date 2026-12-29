@@ -689,13 +689,13 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AWallOnAHighChasmsEdgeHasAFoundationUpToItsLiningsFoot()
         {
-            // The Cave room with its north part at level 6, 3 m up, rock for the ramp and the
-            // Shaft, so the south room at level 0 is the lowest base: the chasm's walls stand at
-            // 3 m, their linings' feet at 0.7 m.
+            // The Cave room with its north part at level 6, 3 m up, a drop down to the south room
+            // for the ramp, and rock for the Frame, so the south room at level 0 is the lowest base:
+            // the chasm's walls stand at 3 m, their linings' feet at 0.7 m.
             var document = CaveRoom();
-            SetCell(document.rows, 4, 6, '#');
-            SetCell(document.rows, 4, 8, '#');
-            document.openings = new[] { Frame() };
+            SetCell(document.rows, 4, 6, '.');
+            SetCell(document.rows, 0, 2, '#');
+            document.openings = new[] { Shaft() };
             for (var row = 1; row <= 5; row++)
             {
                 document.levels[row] = document.levels[row].Replace('1', '6');
@@ -750,23 +750,22 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // A room of four by two cells, x 2 to 10 and z 2 to 6: the west half at level 0 and the
-        // east half at level 4, 2 m up, with the Frame on the high floor. The rock around the
-        // room is closed for walking up to the high floor's walls' top, 4.5 m: a barrier from
-        // 2.5 m up to 4.5 m stands above each of the six walls of the low floor, and none above
-        // the high floor's walls or its Frame.
+        // east half at level 2, 1 m up, with the Frame on the high floor and a ramp up to it. The
+        // rock around the room is closed for walking up to the high floor's walls' top, 3.5 m: a
+        // barrier from 2.5 m up to 3.5 m stands above each of the five walls of the low floor, and
+        // none above the wall that leans beside the ramp, the high floor's walls, or its Frame.
         [Test]
         public void ABarrierClosesTheRockAboveEveryWallOfALowerFloor()
         {
-            var layout = Layout(CaveDocument(TwoFloors("#....#", "#....F"), TwoFloorLevels(), Frame(toward: "east")));
+            var layout = Layout(CaveDocument(TwoFloors("#....#", "#.e..F"), TwoFloorLevels('2'), Frame(toward: "east")));
 
-            Assert.That(layout.ContainmentHeight, Is.EqualTo(4.5f).Within(Tolerance));
+            Assert.That(layout.ContainmentHeight, Is.EqualTo(3.5f).Within(Tolerance));
             AssertBarriers(
                 layout,
                 2.5f,
                 new Vector3(3f, 0f, 6f),
                 new Vector3(5f, 0f, 6f),
                 new Vector3(3f, 0f, 2f),
-                new Vector3(5f, 0f, 2f),
                 new Vector3(2f, 0f, 5f),
                 new Vector3(2f, 0f, 3f));
         }
@@ -776,7 +775,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void ABarrierClosesTheRockAboveADiagonalWallOfALowerFloor()
         {
-            var layout = Layout(CaveDocument(TwoFloors("#/...#", "#....F"), TwoFloorLevels(), Frame(toward: "east")));
+            var layout = Layout(CaveDocument(TwoFloors("#/...#", "#.e..F"), TwoFloorLevels('2'), Frame(toward: "east")));
 
             var diagonal = layout.Pieces.Single(piece => piece.Name == "WallDiagonal");
             Assert.That(diagonal.YawDegrees, Is.EqualTo(135));
@@ -786,18 +785,17 @@ namespace Mmorpg.Client.Tests.EditMode
                 diagonal.Position,
                 new Vector3(5f, 0f, 6f),
                 new Vector3(3f, 0f, 2f),
-                new Vector3(5f, 0f, 2f),
                 new Vector3(2f, 0f, 3f));
             var barrier = layout.Barriers.Single(candidate => layout.Pieces[candidate.Piece].Name == "WallDiagonal");
             Assert.That(barrier.Size.x, Is.EqualTo(UndergroundRoomMap.CellSize * Mathf.Sqrt(2f)).Within(Tolerance));
         }
 
-        // The same room with the Frame in the low floor's west wall: the rock above its lintel is
-        // closed like that above a wall.
+        // The same room with the high floor 2 m up, a ledge without a ramp, and the Frame in the
+        // low floor's west wall: the rock above its lintel is closed like that above a wall.
         [Test]
         public void ABarrierClosesTheRockAboveAFrameOfALowerFloor()
         {
-            var layout = Layout(CaveDocument(TwoFloors("#....#", "F....#"), TwoFloorLevels(), Frame()));
+            var layout = Layout(CaveDocument(TwoFloors("#....#", "F....#"), TwoFloorLevels('4'), Frame()));
 
             var frame = layout.Pieces[Index(layout, UndergroundRoomPieceKind.Frame)];
             Assert.That(frame.Position, Is.EqualTo(new Vector3(2f, 0f, 3f)));
@@ -862,10 +860,11 @@ namespace Mmorpg.Client.Tests.EditMode
             return new[] { "######", north, south, "######" };
         }
 
-        // The west half of a two-floor room at level 0 and its east half at level 4.
-        private static string[] TwoFloorLevels()
+        // The west half of a two-floor room at level 0 and its east half at the given level.
+        private static string[] TwoFloorLevels(char east)
         {
-            return new[] { "000000", "000440", "000440", "000000" };
+            var row = "000" + east + east + "0";
+            return new[] { "000000", row, row, "000000" };
         }
 
         // The layout's barriers stand exactly above the pieces at the positions, each from the
