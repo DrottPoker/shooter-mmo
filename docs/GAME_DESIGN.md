@@ -668,9 +668,12 @@ RuneScape does, opened above the character.
   hid the floor behind them, and made more changes the player sees: a wall
   that is cut as the camera passes its plane is seen edge-on, and one that is
   cut at a distance is seen from its broad side.
-- The top of a wall and the rock around a room are open darkness, and the
-  dark around a stair is drawn toward the room only. A click through a cut
-  piece reaches the floor behind it. The walls stay whole in the collision.
+- Only a chasm looks like a hole. The rock behind a cut cave wall is dark
+  stone, darker than the floor beside it, that fades to black 6 m from the
+  nearest wall, so a rock in the middle of a cave stays a rock when its walls
+  open. Around a masonry room there is open darkness, since it has no chasms,
+  and the dark around a stair is drawn toward the room only. A click through a
+  cut piece reaches the floor behind it. The walls stay whole in the collision.
   The camera passes through everything underground instead of being pulled
   in. No light hangs on the part of a wall that is cut: torches stand on the
   floor, so cutting a wall never changes the light of the room.

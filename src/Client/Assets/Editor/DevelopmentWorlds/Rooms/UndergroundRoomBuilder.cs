@@ -119,6 +119,13 @@ namespace Mmorpg.Client.Editor
                 + (rows - 1 - cell.y).ToString(CultureInfo.InvariantCulture);
         }
 
+        // The object of a chunk of the lid over a cave's cut rock, by the chunk's place among the
+        // floor's chunks.
+        public static string RockCapName(string groupName, int chunkX, int chunkZ)
+        {
+            return groupName + "RockCap_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
+        }
+
         public static string FloorChunkName(string groupName, int chunkX, int chunkZ)
         {
             return groupName + "Floor_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
@@ -382,6 +389,7 @@ namespace Mmorpg.Client.Editor
             room.ShearPieces(meshDirectory);
             room.BuildCutaway(relief);
             room.BuildFloor(meshDirectory);
+            room.BuildRockCap(meshDirectory);
             room.BuildFloorColliders();
             room.BuildFoundations();
             room.BuildChasmBottoms();
@@ -853,6 +861,67 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
+            // The lid over the cut rock of a cave, one mesh per chunk of the floor's size; rock
+            // beyond the map's edge goes to the chunk beside it. It has no collider, so a click
+            // passes it as it passes the dark, and it lies outside the cutaway, below the bases that
+            // stay. A chunk mesh that no chunk makes any more is deleted.
+            public void BuildRockCap(string meshDirectory)
+            {
+                if (grid.Kit != UndergroundRoomKit.Cave)
+                {
+                    return;
+                }
+
+                var cap = CaveRockCap.Create(grid, layout);
+                var baseFilter = kit.transform.Find(WallPiece + "/" + WallPiece + BaseSuffix).GetComponent<MeshFilter>();
+                var scale = UvPerMeter(baseFilter.sharedMesh, Vector3.forward);
+                var path = meshDirectory + "/M_" + builder.Scene.name + "_" + groupName + "RockCap";
+                var material = CaveFloorShading.BuildCap(path, CaveRelief.Stone("RockDark"), scale, grid, cap);
+                var made = new HashSet<string>(StringComparer.Ordinal);
+                var chunkCells = grid.Kit.FloorChunkCells;
+                foreach (var chunk in cap.Triangles
+                    .GroupBy(triangle => (X: Mathf.Clamp(triangle.Cell.x, 0, grid.Columns - 1) / chunkCells,
+                        Z: (grid.Rows - 1 - Mathf.Clamp(triangle.Cell.y, 0, grid.Rows - 1)) / chunkCells))
+                    .OrderBy(chunk => chunk.Key))
+                {
+                    var origin = new Vector3(chunk.Key.X, 0f, chunk.Key.Z) * (chunkCells * UndergroundRoomMap.CellSize);
+                    var indices = new Dictionary<Vector2Int, int>();
+                    var vertices = new List<Vector3>();
+                    var normals = new List<Vector3>();
+                    var uvs = new List<Vector2>();
+                    var triangles = new List<int>();
+                    foreach (var corner in chunk.SelectMany(triangle => triangle.Corners))
+                    {
+                        if (!indices.TryGetValue(corner, out var index))
+                        {
+                            var point = cap.Point(corner);
+                            index = vertices.Count;
+                            indices.Add(corner, index);
+                            vertices.Add(point - origin);
+                            normals.Add(cap.Normal(corner));
+                            uvs.Add(new Vector2(point.x, point.z) * scale);
+                        }
+
+                        triangles.Add(index);
+                    }
+
+                    var name = RockCapName(groupName, chunk.Key.X, chunk.Key.Z);
+                    var meshPath = meshDirectory + "/M_" + builder.Scene.name + "_" + name + ".asset";
+                    made.Add(meshPath);
+                    var mesh = BuiltMeshes.CreateOrUpdate(meshPath, vertices, normals, uvs, new[] { triangles }, true);
+                    BuiltMeshes.AddFloorObject(group, name, origin, mesh, material);
+                }
+
+                foreach (var stale in Directory.GetFiles(meshDirectory, Path.GetFileName(path) + "_*.asset"))
+                {
+                    var stalePath = stale.Replace('\\', '/');
+                    if (!made.Contains(stalePath))
+                    {
+                        AssetDatabase.DeleteAsset(stalePath);
+                    }
+                }
+            }
+
             // Box colliders under the flat cells and the half cells, one per run of cells of one
             // level along a row, from the cells' height down to below the room's lowest base; a
             // half cell's box is the whole cell, since the diagonal wall's collider closes its
@@ -963,9 +1032,10 @@ namespace Mmorpg.Client.Editor
                     + (grid.Rows - 1 - row).ToString(CultureInfo.InvariantCulture);
             }
 
-            // Black below every wall above the room's lowest base: along the wall, from the kit's
-            // floor margin behind the wall's line to its thickness behind it, from the lowest base
-            // up to the wall, turned with the wall when it runs across a cell. Below a wall that
+            // The dark below every wall above the room's lowest base, black in the masonry kit and
+            // the dark rock in the cave kit, whose rough stones let it show: along the wall, from the
+            // kit's floor margin behind the wall's line to its thickness behind it, from the lowest
+            // base up to the wall, turned with the wall when it runs across a cell. Below a wall that
             // leans beside a ramp the box leans with it: its top runs from the wall's foot at one
             // end to its foot at the other, and it reaches down to the lowest base at the high end
             // and further down at the low end; its ends lean too, but only below the floor.
@@ -973,6 +1043,7 @@ namespace Mmorpg.Client.Editor
             {
                 var margin = grid.Kit.FloorMargin;
                 var thickness = grid.Kit.WallThickness - margin;
+                var material = grid.Kit == UndergroundRoomKit.Cave ? CaveRelief.Stone("RockDark") : builder.Palette.Void;
                 for (var index = 0; index < layout.Foundations.Count; index++)
                 {
                     var face = layout.Foundations[index];
@@ -999,7 +1070,7 @@ namespace Mmorpg.Client.Editor
                             name,
                             top - (up * (depth * 0.5f)),
                             new Vector3(length.magnitude, depth, thickness),
-                            builder.Palette.Void,
+                            material,
                             false,
                             Quaternion.LookRotation(normal, up)));
                     }
@@ -1008,13 +1079,13 @@ namespace Mmorpg.Client.Editor
                         var size = Mathf.Abs(along.x) > Mathf.Abs(along.y)
                             ? new Vector3(Mathf.Abs(along.x), height, thickness)
                             : new Vector3(thickness, height, Mathf.Abs(along.y));
-                        builder.VoidBox(group, name, center, size);
+                        DevelopmentWorldBuilder.CastNoShadows(builder.Box(group, name, center, size, material, false));
                     }
                     else
                     {
                         var rotation = Quaternion.LookRotation(new Vector3(face.Normal.x, 0f, face.Normal.y), Vector3.up);
                         DevelopmentWorldBuilder.CastNoShadows(builder.Box(
-                            group, name, center, new Vector3(along.magnitude, height, thickness), builder.Palette.Void, false, rotation));
+                            group, name, center, new Vector3(along.magnitude, height, thickness), material, false, rotation));
                     }
                 }
             }

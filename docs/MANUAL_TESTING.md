@@ -2085,6 +2085,12 @@ join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
 7. In the rift, click the shore below the overlook at `(55, 2, 1689)`, then the
    main floor north of it. Expect the character to walk there and back. A
    character that fell onto that shore from the overlook could once not leave it.
+8. Stand at `(20, 2, 1726)` and at `(66, 2, 1700)` and turn the camera once
+   around the character. Expect dark stone inside every rock whose walls are cut,
+   clearly darker than the floor, and at the rift's outer walls stone that fades
+   to black without an edge. No black hole shows in or beside a rock. Look down
+   into the chasm at `(25, 4, 1741)`: it alone is black. A click on the dark
+   stone still walks the character toward the floor behind or beside it.
 
 To check editing, exit Play Mode and toggle `roundCorners` in
 `content/worlds/development-world-2/rooms/meadow-rift.json`. Use

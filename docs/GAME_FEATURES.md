@@ -719,7 +719,9 @@ mark deeper water. See
   camera's side, and turning the camera cuts the walls on its new side and
   brings back the others a second later. The mine's rock walls are cut piece
   by piece in the same way, so a rock wall seen along itself shows whole or
-  cut, never in shards, and beyond the walls everything is black. The dark
+  cut, never in shards. Behind a cut rock wall lies dark stone that fades to
+  black away from the room, so only a chasm looks like a hole; beyond a
+  cellar's walls everything is black. The dark
   around the top of a stair up shows only from inside the room. A click over a
   cut wall or the rock walks the character to the floor behind it; the walls
   still keep everyone inside.

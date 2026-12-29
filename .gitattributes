@@ -23,6 +23,7 @@
 # Unity ends an empty value in its YAML with a space, so git diff --check leaves these alone.
 *.asset -whitespace
 *.mat -whitespace
+*.meta -whitespace
 *.prefab -whitespace
 *.unity -whitespace
 
