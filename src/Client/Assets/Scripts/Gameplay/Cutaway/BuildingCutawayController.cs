@@ -223,11 +223,12 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Decides and shows one frame for the character's rendered position, the point the camera
-        // orbits, and the position the camera wants, and moves every fade by the frame's time.
+        // orbits, and the position the camera wants, and moves every fade and the time a room's
+        // piece stays cut by the frame's time.
         public void Present(Vector3 characterPosition, Vector3 cameraFocus, Vector3 cameraPosition, float deltaTime)
         {
             var changed = decision.Decide(characterPosition, cameraFocus, cameraPosition);
-            changed |= roomDecision.Decide(characterPosition, cameraFocus, cameraPosition);
+            changed |= roomDecision.Decide(characterPosition, cameraFocus, cameraPosition, deltaTime);
             if (changed)
             {
                 ApplyDecision();

@@ -8,14 +8,18 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The frame's decision of the room cutaway on the test room: a room opens while its footprint
     // covers the character, at any height; in an open room the outer walls that face the camera
-    // and the pieces on the camera's line in plan are cut by themselves, and a piece that joins a
-    // cut piece is hidden with it, without passing the cut on.
+    // and the pieces on the camera's line in plan are cut by themselves and stay cut for a
+    // moment after, and a piece that joins a cut piece is hidden with it, without passing the
+    // cut on.
     public sealed class RoomCutawayDecisionTests
     {
         private static readonly Vector3 Middle = new Vector3(2f, 0f, 0f);
         private static readonly Vector3 Overhead = new Vector3(2f, 12f, 0f);
         private static readonly Vector3 EastCamera = new Vector3(20f, 8f, 0f);
         private static readonly Vector3 Outside = new Vector3(0f, 0f, -10f);
+
+        // A frame long enough for every piece to forget why it was cut.
+        private const float Settled = BuildingCutawayRules.RoomCutHoldSeconds;
 
         private CutawayTestRoom room;
         private RoomCutawayDecision decision;
@@ -54,7 +58,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var none = new RoomCutawayDecision(null);
             Assert.That(none.RoomCount, Is.Zero);
             Assert.That(none.PartCount, Is.Zero);
-            Assert.That(none.Decide(Middle, Focus(Middle), Overhead), Is.False);
+            Assert.That(none.Decide(Middle, Focus(Middle), Overhead, Settled), Is.False);
         }
 
         // Heights do not count: a character enters a room through a place transition.
@@ -99,6 +103,36 @@ namespace Mmorpg.Client.Tests.EditMode
 
             Decide(Middle, SouthOfTheBackFace(margin - 0.01f));
             AssertHidden(CutawayTestRoom.East, CutawayTestRoom.NorthEastPost);
+        }
+
+        [Test]
+        public void APieceStaysCutForAMomentAfterTheCamerasLineLeftIt()
+        {
+            const float MoreThanHalf = Settled * 0.6f;
+            DecideAlongX(2f, 0f);
+            Assert.That(decision.IsHidden(CutawayTestRoom.Pillar), Is.True, "cut in the first frame");
+
+            DecideAlongX(3f, MoreThanHalf);
+            Assert.That(decision.IsHidden(CutawayTestRoom.Pillar), Is.True, "held");
+            DecideAlongX(2f, MoreThanHalf);
+            DecideAlongX(3f, MoreThanHalf);
+            Assert.That(decision.IsHidden(CutawayTestRoom.Pillar), Is.True, "a new cut starts the time again");
+            DecideAlongX(3f, MoreThanHalf);
+            Assert.That(decision.IsHidden(CutawayTestRoom.Pillar), Is.False, "the time is over");
+        }
+
+        // The post joins the east wall, which holds it as long as it is held itself.
+        [Test]
+        public void AHeldPieceKeepsWhatJoinsItAndLeavingTheRoomHoldsNothing()
+        {
+            Decide(Middle, EastCamera, 0f);
+            Decide(Middle, Overhead, Settled * 0.5f);
+            AssertHidden(CutawayTestRoom.East, CutawayTestRoom.NorthEastPost);
+
+            Decide(Outside, Overhead, 0f);
+            AssertHidden();
+            Decide(Middle, Overhead, 0f);
+            AssertHidden();
         }
 
         // The camera 30 m up: in space the line passes high over the pieces, but heights do not
@@ -222,11 +256,11 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 decision = new RoomCutawayDecision(new[] { turned.Room });
                 var middle = turned.World(Middle);
-                decision.Decide(middle, Focus(middle), turned.World(EastCamera));
+                decision.Decide(middle, Focus(middle), turned.World(EastCamera), Settled);
                 Assert.That(decision.IsOpen(0), Is.True);
                 AssertHidden(CutawayTestRoom.East, CutawayTestRoom.NorthEastPost);
 
-                decision.Decide(Middle, Focus(Middle), EastCamera);
+                decision.Decide(Middle, Focus(Middle), EastCamera, Settled);
                 Assert.That(decision.IsOpen(0), Is.False, "the room's local position");
             }
         }
@@ -261,17 +295,17 @@ namespace Mmorpg.Client.Tests.EditMode
             return new Vector3(20f, 8f, -4f - beyond);
         }
 
-        private bool Decide(Vector3 character, Vector3 camera)
+        private bool Decide(Vector3 character, Vector3 camera, float deltaTime = Settled)
         {
-            return decision.Decide(character, Focus(character), camera);
+            return decision.Decide(character, Focus(character), camera, deltaTime);
         }
 
         // The character in the west half of the room and the camera 30 m up to the east, on a
         // line along x at the given z.
-        private void DecideAlongX(float z)
+        private void DecideAlongX(float z, float deltaTime = Settled)
         {
             var character = new Vector3(-2f, 0f, z);
-            Decide(character, new Vector3(12f, 30f, z));
+            Decide(character, new Vector3(12f, 30f, z), deltaTime);
         }
 
         private void AssertHidden(params int[] pieces)

@@ -717,12 +717,12 @@ mark deeper water. See
   it lies on the line between the character and the camera. The walls on the
   far side stand, so the player sees the whole floor over the walls on the
   camera's side, and turning the camera cuts the walls on its new side and
-  brings back the others. The mine's rock walls are cut piece by piece in the
-  same way, so a rock wall seen along itself shows whole or cut, never in
-  shards, and beyond the walls everything is black. The dark around the top of
-  a stair up shows only from inside the room. A click over a cut wall or the
-  rock walks the character to the floor behind it; the walls still keep
-  everyone inside.
+  brings back the others a second later. The mine's rock walls are cut piece
+  by piece in the same way, so a rock wall seen along itself shows whole or
+  cut, never in shards, and beyond the walls everything is black. The dark
+  around the top of a stair up shows only from inside the room. A click over a
+  cut wall or the rock walks the character to the floor behind it; the walls
+  still keep everyone inside.
 - Other players see a character that goes through vanish, and see it appear
   where it arrives once it comes within their view. The cellars' and the
   mine's walls keep everyone inside.

@@ -293,7 +293,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Hosted runners differ in speed: the larger suite takes 9 to 15 minutes.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
