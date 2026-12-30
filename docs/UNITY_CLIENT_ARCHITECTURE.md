@@ -7041,8 +7041,16 @@ for every weapon that shoots arrows, and for a `Magic` attack a bolt of three
 emissive spheres that leaves from the weapon's launch point, such as the staff's
 crystal, when the thrust of `Cast` carries it forward. It follows the target and
 lands at the impact tick by `CombatServerClock`; a projectile that already
-landed is not drawn. The component runs its `LateUpdate` after the bodies posed
-and drew their strings, `PresentationExecutionOrder.Projectiles`.
+landed is not drawn. A target that jumps more than 10 m in one frame, such as
+the own character through a transition, takes the projectile along on the side it
+came from, and toward a target that left the view it flies on to where that was
+last seen. The component runs its `LateUpdate` after the bodies posed and drew
+their strings, `PresentationExecutionOrder.Projectiles`.
+
+`FloatingDamageNumbers` shows the hit of a projectile whose target left the view
+during the flight where the target was last seen, within 64 m of the player. So
+a shooter sees the hit on a character that went through an opening, and none
+from a place that it left itself.
 
 The equipped ammunition slot of the Equipment window shows the live arrow
 count from `OwnerCombatState` when its `AmmunitionItemInstanceId` names the

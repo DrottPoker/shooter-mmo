@@ -294,6 +294,122 @@ public sealed class RealtimePlaceTransitionTests
             value => value.EntityId == wolf.EntityId && value.TargetEntityId == shooterEntityId);
     }
 
+    // The Mob fights the shooter when it leaves, so it walks home while the arrow still flies.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(30, true)]
+    public async Task AnArrowInFlightHitsTheMobThatWalksHomeBecauseItsShooterChangedPlace(int damage, bool kills)
+    {
+        var wolves = RealtimeMobAiTests.WolvesAt(
+            [9f],
+            damage: 1,
+            aggression: WorldActorAggressionIds.Defensive,
+            positionsZ: [12f]);
+        // The first arrow brings the wolf about 9 m toward the shooter before the second leaves,
+        // which then flies for about a second, while the walk home takes two.
+        await using var harness = LongShotHarness(wolves, damage, attackIntervalSeconds: 4f);
+        var (shooterClient, watcherClient) = await JoinShooterAndWatcherAsync(harness);
+        var shooterEntityId = shooterClient.JoinAccepted!.ControlledEntityId;
+        var wolf = await WaitForWolfAsync(harness, watcherClient);
+        shooterClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.EntityId));
+        await harness.PollUntilAsync(() => Releases(shooterClient, shooterEntityId) == 2, "the shooter's second arrow");
+        await new Walker(harness, shooterClient).WalkUntilAsync(1, 9f, -9f, () => Transitions(shooterClient).Count == 1);
+        await harness.PollUntilAsync(() => HitTicks(watcherClient, shooterEntityId, wolf.EntityId).Count == 2, "the second arrow to hit");
+
+        Assert.Equal(2, Releases(watcherClient, shooterEntityId));
+        Assert.True(HitTicks(watcherClient, shooterEntityId, wolf.EntityId)[1] > Transitions(shooterClient)[0].ServerTick);
+        if (kills)
+        {
+            await harness.PollUntilAsync(
+                () => WolfStates(watcherClient, wolf.EntityId).Any(value => value.LifeState == RealtimeCombatLifeState.Dead),
+                "the wolf to die");
+        }
+        else
+        {
+            await harness.PollUntilAsync(
+                () => WolfStates(watcherClient, wolf.EntityId)[^1].LifeState == RealtimeCombatLifeState.Alive,
+                "the wolf to come home");
+            var home = WolfStates(watcherClient, wolf.EntityId)[^1];
+            Assert.Equal((home.MaximumHealth, 0ul), (home.Health, home.TaggedByEntityId));
+        }
+
+        // The hit landed on its way home.
+        var states = WolfStates(watcherClient, wolf.EntityId);
+        var before = states.First(value => value.LifeState == RealtimeCombatLifeState.Evading);
+        Assert.Equal(before.MaximumHealth - damage, before.Health);
+        var after = states.First(value => value.StateRevision > before.StateRevision && value.Health != before.Health);
+        Assert.Equal(
+            (Math.Max(0, before.Health - damage), kills ? RealtimeCombatLifeState.Dead : RealtimeCombatLifeState.Evading),
+            (after.Health, after.LifeState));
+    }
+
+    [Fact]
+    public async Task AMobHurtByAShooterWhoLeftRecoversWhenItGivesUpAndIsFreeForEveryone()
+    {
+        var wolves = RealtimeMobAiTests.WolvesAt(
+            [9f],
+            damage: 1,
+            aggression: WorldActorAggressionIds.Defensive,
+            positionsZ: [12f]);
+        foreach (var brain in wolves.Catalog.BrainProfiles)
+        {
+            brain.GiveUpSeconds = 1f;
+        }
+
+        await using var harness = LongShotHarness(wolves, damage: 7);
+        var (shooterClient, watcherClient) = await JoinShooterAndWatcherAsync(harness);
+        var shooterEntityId = shooterClient.JoinAccepted!.ControlledEntityId;
+        var wolf = await WaitForWolfAsync(harness, watcherClient);
+        shooterClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.EntityId));
+        await harness.PollUntilAsync(() => Releases(shooterClient, shooterEntityId) == 1, "the shooter's arrow");
+        await new Walker(harness, shooterClient).WalkUntilAsync(1, 9f, -9f, () => Transitions(shooterClient).Count == 1);
+        await harness.PollUntilAsync(
+            () => WolfStates(watcherClient, wolf.EntityId).Any(value => value.Health < value.MaximumHealth),
+            "the arrow to hurt the wolf");
+        var hurt = WolfStates(watcherClient, wolf.EntityId).First(value => value.Health < value.MaximumHealth);
+        Assert.True(HitTicks(watcherClient, shooterEntityId, wolf.EntityId)[0] > Transitions(shooterClient)[0].ServerTick);
+        Assert.Equal(
+            (hurt.MaximumHealth - 7, shooterEntityId, RealtimeCombatLifeState.Alive),
+            (hurt.Health, hurt.TaggedByEntityId, hurt.LifeState));
+
+        await harness.PollUntilAsync(
+            () => WolfStates(watcherClient, wolf.EntityId)[^1] is { TaggedByEntityId: 0 } state && state.Health == state.MaximumHealth,
+            "the wolf to recover");
+        Assert.All(WolfStates(watcherClient, wolf.EntityId), value => Assert.Equal(0ul, value.TargetEntityId));
+    }
+
+    [Fact]
+    public async Task AnArrowInFlightHitsThePlayerWhoChangedPlaceAndNoOtherFollows()
+    {
+        await using var harness = LongShotHarness(null, damage: 7);
+        var (travellerClient, hunterClient) = await JoinShooterAndWatcherAsync(harness);
+        var travellerEntityId = travellerClient.JoinAccepted!.ControlledEntityId;
+        var hunterEntityId = hunterClient.JoinAccepted!.ControlledEntityId;
+        await harness.PollUntilAsync(
+            () => hunterClient.Spawns.Any(spawn => spawn.EntityId == travellerEntityId),
+            "the hunter to see the traveller");
+        hunterClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), travellerEntityId));
+        await harness.PollUntilAsync(() => Releases(hunterClient, hunterEntityId) == 1, "the hunter's arrow");
+        await new Walker(harness, travellerClient).WalkUntilAsync(1, 9f, -9f, () => Transitions(travellerClient).Count == 1);
+        var transitionTick = Transitions(travellerClient)[0].ServerTick;
+        var released = Releases(hunterClient, hunterEntityId);
+        await harness.PollUntilAsync(
+            () => HitTicks(hunterClient, hunterEntityId, travellerEntityId).Count >= released,
+            "every arrow in flight to hit the traveller");
+        await harness.PollForAsync(TimeSpan.FromSeconds(1));
+
+        // The arrows that flew when the traveller left hurt it in its new place, and both sides
+        // hear of it; the hunter shoots no more.
+        Assert.Equal(released, Releases(hunterClient, hunterEntityId));
+        var hits = HitTicks(hunterClient, hunterEntityId, travellerEntityId);
+        Assert.Equal(released, hits.Count);
+        Assert.All(hits, tick => Assert.True(tick > transitionTick));
+        Assert.Equal(hits, HitTicks(travellerClient, hunterEntityId, travellerEntityId));
+        var state = OwnerStates(travellerClient)[^1];
+        Assert.Equal(state.MaximumHealth - (7 * released), state.Health);
+        AssertAt(travellerClient.OwnerSnapshots[^1].State, -6f, 9f, 90f);
+    }
+
     [Fact]
     public async Task TheViewersOfAPlayerWhoRespawnsInAnotherPlaceLoseItOnceAndGetNoSpawn()
     {
@@ -541,6 +657,64 @@ public sealed class RealtimePlaceTransitionTests
             0f,
             100,
             100);
+    }
+
+    // Two archers 19.5 m apart in the east place, one of them half a meter from the gate, whose
+    // arrows fly at 10 m/s, so one is in the air for two seconds.
+    private static RealtimeServerHarness LongShotHarness(
+        WorldActorRuntime? actors,
+        int damage,
+        float attackIntervalSeconds = 0.5f)
+    {
+        var items = TestCatalog(minimumDamage: damage, maximumDamage: damage, range: 25f, attackIntervalSeconds: attackIntervalSeconds);
+        items.WeaponFamilies.Single(family => family.Id == "bow").ProjectileSpeed = 10f;
+        return RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            EnableWorldActors = actors is not null,
+            WorldActorDocument = actors,
+            ItemCatalog = items,
+            CombatRules = TestRules(respawnSeconds: 30f),
+            PlayerVersusPlayer = true,
+            CombatRandom = new LowestRoll(),
+            Places = PlaceTestLayouts.WestAndEast(PlaceTestLayouts.Gate)
+        });
+    }
+
+    private static async Task<(RealtimeRecordingClient AtTheGate, RealtimeRecordingClient Watcher)> JoinShooterAndWatcherAsync(
+        RealtimeServerHarness harness)
+    {
+        var leaver = harness.AddCharacter("Leaving Archer") with
+        {
+            Equipment = ArcherEquipment(50),
+            SavedState = Saved(harness, 9f, -7.5f)
+        };
+        var watcher = harness.AddCharacter("Staying Archer") with
+        {
+            Equipment = ArcherEquipment(50),
+            SavedState = Saved(harness, 7f, 12f)
+        };
+        harness.GameService.AddCharacter(leaver);
+        harness.GameService.AddCharacter(watcher);
+        await harness.StartAsync();
+        var watcherClient = await harness.JoinAsync(watcher);
+        return (await harness.JoinAsync(leaver), watcherClient);
+    }
+
+    private static int Releases(RealtimeRecordingClient client, ulong sourceEntityId)
+    {
+        return Events(client).Count(value => value.Kind == RealtimeCombatEventKind.AttackReleased && value.SourceEntityId == sourceEntityId);
+    }
+
+    private static IReadOnlyList<uint> HitTicks(RealtimeRecordingClient client, ulong sourceEntityId, ulong targetEntityId)
+    {
+        return EventBatches(client)
+            .SelectMany(batch => batch.Events.Where(value => IsHitOn(value, sourceEntityId, targetEntityId)).Select(_ => batch.ServerTick))
+            .ToArray();
+    }
+
+    private static IReadOnlyList<RealtimeCombatantState> WolfStates(RealtimeRecordingClient client, ulong entityId)
+    {
+        return States(client).Where(value => value.EntityId == entityId).ToArray();
     }
 
     private static IReadOnlyList<RealtimeCombatEventBatch> EventBatches(RealtimeRecordingClient client)

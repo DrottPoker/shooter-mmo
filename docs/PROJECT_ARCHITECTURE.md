@@ -1881,8 +1881,9 @@ format is in [Game Content](../content/README.md#world-manifest).
    loses its target, as when the player died, and gets the usual combat state
    for it. The Mobs also forget the damage the player dealt, so a Mob that
    fought it takes another attacker or turns home at its next think. Projectiles
-   in flight fly on and still hit, and an open world interaction closes at the
-   next revalidation because the player is out of range.
+   in flight, from the player and toward it, fly on and still hit, also a Mob
+   that walks home by then, and an open world interaction closes at the next
+   revalidation because the player is out of range.
 7. Every viewer but the owner gets one `EntityDespawn` with the reason of the
    move, `transition`, `respawned`, or `teleported`, and no spawn. In the same
    step the interest manager forgets those viewers and moves the player's entry

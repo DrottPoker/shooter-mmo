@@ -2533,24 +2533,25 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   Penetration, at least 0. A blow or a bite resolves at once; an arrow or a bolt
   carries its strike, so gear the attacker changes in flight changes nothing,
   and resolves at its impact against the target's stats as they are then.
-- A strike resolves against a living target that is not evading or
-  admin-invulnerable; any other target gets nothing and no roll is made. A
-  target with a Dodge Chance rolls 1 to 100 and dodges at or below it; one with
-  a Block Chance that did not dodge rolls again and blocks at or below it. The
-  defense is the target's Magic Defense against a magic strike and its Armor
-  otherwise, less the strike's Penetration and at least 0. The damage is the
-  strike times `100 - blockReductionPercent` percent when blocked, times the
-  share `armorHitFactor x strike / (defense + armorHitFactor x strike)`, in one
-  rounded division, and at least 1. An attack between combatants without
-  chances therefore makes exactly one roll, the damage roll, and a shot that
-  spends an arrow two, the weapon's and the arrow's. A dodged attack
-  deals 0 and changes neither the target's health nor its last attacker, a
-  Mob's tag, or its contributors, and records no hit metric. It is still an
-  attack. A fighting Mob records the attacker with 0 damage and a passive Mob
-  flees. A dodge puts both sides in combat, refreshes
-  the engagement of a Mob, and keeps a lingering body in the world. The `Hit` event carries
-  the damage, the target's health afterwards, and whether the hit was critical,
-  blocked, or dodged.
+- A strike resolves against a living target that is not admin-invulnerable,
+  wherever it is by then; any other target gets nothing and no roll is made. No
+  attack or ability starts or releases on an evading Mob, so only a projectile
+  that left before the Mob gave up still hits one. A target with a Dodge Chance
+  rolls 1 to 100 and dodges at or below it; one with a Block Chance that did not
+  dodge rolls again and blocks at or below it. The defense is the target's Magic
+  Defense against a magic strike and its Armor otherwise, less the strike's
+  Penetration and at least 0. The damage is the strike times
+  `100 - blockReductionPercent` percent when blocked, times the share
+  `armorHitFactor x strike / (defense + armorHitFactor x strike)`, in one
+  rounded division, and at least 1. An attack between combatants without chances
+  therefore makes exactly one roll, the damage roll, and a shot that spends an
+  arrow two, the weapon's and the arrow's. A dodged attack deals 0 and changes
+  neither the target's health nor its last attacker, a Mob's tag, or its
+  contributors, and records no hit metric. It is still an attack. A fighting Mob
+  records the attacker with 0 damage and a passive Mob flees. A dodge puts both
+  sides in combat, refreshes the engagement of a Mob, and keeps a lingering body
+  in the world. The `Hit` event carries the damage, the target's health
+  afterwards, and whether the hit was critical, blocked, or dodged.
 - An arrow or bolt flies at its weapon family's projectile speed and hits at its
   impact tick, at least one tick after the release, when the target is still
   alive. An arrow is spent when it looses, and a magic attack spends the
@@ -2964,9 +2965,12 @@ in `content/actors/catalog.json`:
 - The leash and the give-up time end a fight. A Mob that is farther than its
   leash range, 30 m, from where the fight started, the spawn of an idle Mob or
   the patrol position of a patrolling one, or that neither hit nor was hit for
-  its give-up time, 10 seconds, evades: it clears its target, cannot be damaged,
+  its give-up time, 10 seconds, evades: it clears its target, cannot be attacked,
   walks back, and on arrival has full health and returns to its routine. A Mob
-  that cannot walk home after three routes is placed there.
+  that cannot walk home after three routes is placed there. A Mob that is hurt
+  but fights nobody, as when an arrow lands after its shooter changed place,
+  recovers its full health and loses its tag where it stands, once nothing hit
+  it for its give-up time.
 - Routes come from the shared `MovementPathPlanner`, one planner per locomotion
   profile, through one queue that plans at most 8 routes per tick; each route
   expands at most 4,096 grid cells and ends at the closest reachable point when
@@ -3117,8 +3121,8 @@ startup outside the Development environment, is on in the worker's
     `admin_teleport_outside_world`, and a point with no walkable ground near it
     `admin_teleport_no_ground`.
   - `RestoreHealth` fills a living character's health and mana.
-  - `SetInvulnerable` makes hits leave the character's health as it is, as an
-    evading Mob's are. Without combat it answers `admin_combat_unavailable`.
+  - `SetInvulnerable` makes hits leave the character's health as it is. Without
+    combat it answers `admin_combat_unavailable`.
 - The walk speed and invulnerability belong to the character's entity, so they
   last until the session ends, and a reconnect of the same session keeps them.
   Nothing is stored in PostgreSQL.

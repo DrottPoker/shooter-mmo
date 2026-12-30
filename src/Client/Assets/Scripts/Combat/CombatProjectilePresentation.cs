@@ -110,6 +110,10 @@ namespace Mmorpg.Client.Combat
     public sealed class CombatProjectilePresentation : MonoBehaviour
     {
         private const int MaximumFlights = 32;
+
+        // A target that moves farther than this between two frames went through a transition or was
+        // teleported.
+        private const float TargetJumpDistance = 10f;
         private const float LaunchHeightFraction = 0.7f;
 
         // An arrow that the string let go of waits there this long for its release to arrive, and
@@ -391,6 +395,7 @@ namespace Mmorpg.Client.Combat
                 combatEvent.SourceEntityId,
                 combatEvent.TargetEntityId,
                 target.Center,
+                target.Root.rotation,
                 Time.unscaledTime,
                 seconds);
             if (fromString)
@@ -486,7 +491,9 @@ namespace Mmorpg.Client.Combat
         }
 
         // A projectile leaves from where its attacker holds its weapon at the moment it appears, or
-        // from the string, and follows its target, so it lands where the target is presented.
+        // from the string, and follows its target, so it lands where the target is presented. A
+        // target that jumps to another place takes it along, on the side it came from; toward one
+        // that left the view it flies on to where that was last seen.
         private void UpdateFlight(int index)
         {
             var flight = flights[index];
@@ -499,7 +506,7 @@ namespace Mmorpg.Client.Combat
             var now = Time.unscaledTime;
             if (views != null && views.TryGetView(flight.TargetEntityId, out var target))
             {
-                flight.End = target.Center;
+                Follow(ref flight, target);
             }
 
             if (!flight.Launched)
@@ -527,6 +534,21 @@ namespace Mmorpg.Client.Combat
             }
 
             flights[index] = flight;
+        }
+
+        private static void Follow(ref Flight flight, CombatantView target)
+        {
+            var end = target.Center;
+            var rotation = target.Root.rotation;
+            if (flight.Launched && (end - flight.End).sqrMagnitude > TargetJumpDistance * TargetJumpDistance)
+            {
+                var turn = rotation * Quaternion.Inverse(flight.TargetRotation);
+                flight.Start = end + (turn * (flight.Start - flight.End));
+                flight.Up = turn * flight.Up;
+            }
+
+            flight.End = end;
+            flight.TargetRotation = rotation;
         }
 
         // The weapon's launch point, such as a staff's crystal, or a point at chest height.
@@ -758,6 +780,7 @@ namespace Mmorpg.Client.Combat
                 ulong sourceEntityId,
                 ulong targetEntityId,
                 Vector3 end,
+                Quaternion targetRotation,
                 float startedAt,
                 float duration)
             {
@@ -768,6 +791,7 @@ namespace Mmorpg.Client.Combat
                 TargetEntityId = targetEntityId;
                 Start = end;
                 End = end;
+                TargetRotation = targetRotation;
                 Up = Vector3.up;
                 StartedAt = startedAt;
                 Duration = Mathf.Max(CombatProjectileRules.MinimumFlightSeconds, duration);
@@ -788,6 +812,9 @@ namespace Mmorpg.Client.Combat
             public Vector3 Start { get; set; }
 
             public Vector3 End { get; set; }
+
+            // Which way the target faced when End was read.
+            public Quaternion TargetRotation { get; set; }
 
             // The way the projectile's up axis turns toward, such as an arrow's cock vane.
             public Vector3 Up { get; set; }

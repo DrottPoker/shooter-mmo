@@ -248,7 +248,8 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     // running cast is cancelled, also of an ability usable while moving. It loses its target, as a
     // ClearTarget intent clears it, and every combatant that attacks it, player or Mob, loses its
     // target, as when the player died. The Mobs also forget the damage it dealt. Projectiles in
-    // flight fly on and still hit, but a Mob takes as its target only a player in its own place.
+    // flight, from the player and toward it, fly on and still hit, also a Mob that walks home by
+    // then, but a Mob takes as its target only a player in its own place.
     public void OnPlayerChangedPlace(PlayerSimulationEntity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -970,16 +971,18 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             && CombatTicks.IsReached(serverTick, priority.ImpactTick))
         {
             projectiles.Dequeue();
-            // The arrow is spent even when its target died or left in the meantime.
-            if (combatants.TryGet(projectile.TargetEntityId, out var target) && target.IsAlive)
+            // It hits its target wherever that went meanwhile, into another place or on its way
+            // home. The arrow is spent even when its target died or left the World.
+            if (combatants.TryGet(projectile.TargetEntityId, out var target))
             {
                 ApplyHit(projectile.AttackerEntityId, target, projectile.Strike, serverTick, projectile.AttackerCharacterId);
             }
         }
     }
 
-    // A dead, evading, or admin-invulnerable target gets nothing and makes no roll. Otherwise the
-    // strike meets the target's stats as they are now. A dodged attack deals, tags, and credits
+    // A dead or admin-invulnerable target gets nothing and makes no roll. An evading Mob takes the
+    // projectiles that left before it gave up; no new attack or ability starts or releases on it.
+    // The strike meets the target's stats as they are now. A dodged attack deals, tags, and credits
     // nothing, but the Mob still reacts by fighting back or fleeing. It puts both sides in combat, refreshes
     // a Mob's engagement, and keeps a lingering body.
     private void ApplyHit(
@@ -989,7 +992,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         uint serverTick,
         Guid? projectileOwner = null)
     {
-        if (!target.IsAlive || IsInvulnerable(target))
+        if (target.LifeState == RealtimeCombatLifeState.Dead || target.AdminInvulnerable)
         {
             return;
         }
@@ -1442,11 +1445,6 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         return killer.Kind == CombatantKind.Player
             ? new SimulationDeathKillerRequest("character", killer.Player!.Session.CharacterId.ToString("D"))
             : new SimulationDeathKillerRequest("mob", killer.Actor!.Definition.Id);
-    }
-
-    private static bool IsInvulnerable(Combatant target)
-    {
-        return target.LifeState == RealtimeCombatLifeState.Evading || target.AdminInvulnerable;
     }
 
     private CombatBounds BoundsOf(Combatant target)

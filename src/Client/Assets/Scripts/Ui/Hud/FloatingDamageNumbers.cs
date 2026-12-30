@@ -10,8 +10,9 @@ namespace Mmorpg.Client.Ui
     // Damage numbers that rise from every hit in view and fade: a critical hit's number is larger,
     // and a block or a dodge shows its word. A heal that restored health rises as a green number
     // with a plus sign. A Mob's numbers rise from above its nameplate, at the
-    // nameplate's size, so they never cover its health. The texts are pooled TextMesh Pro world
-    // labels, like the nameplates.
+    // nameplate's size, so they never cover its health. A projectile's hit on a target that left
+    // the view meanwhile, such as through an opening, shows where the target was last seen. The
+    // texts are pooled TextMesh Pro world labels, like the nameplates.
     internal sealed class FloatingDamageNumbers
     {
         private const int MaximumDamageNumbers = 24;
@@ -19,6 +20,13 @@ namespace Mmorpg.Client.Ui
         private const float DamageNumberFontSize = 26f;
         private const float DamageNumberRise = 56f;
 
+        // The targets of projectiles that are remembered, for longer than any flight, and how near
+        // the player a remembered place still shows a hit, so none shows from a place it left.
+        private const int MaximumAimedTargets = 32;
+        private const float AimedTargetSeconds = 5f;
+        private const float AimedTargetRange = 64f;
+
+        private readonly List<AimedTarget> aimedTargets = new List<AimedTarget>();
         private readonly List<DamageNumber> numbers = new List<DamageNumber>();
         private readonly Stack<TextMeshProUGUI> idleTexts = new Stack<TextMeshProUGUI>();
         private readonly RectTransform layer;
@@ -50,13 +58,18 @@ namespace Mmorpg.Client.Ui
             for (var index = 0; index < batch.Events.Length; index++)
             {
                 var combatEvent = batch.Events[index];
+                if (CombatProjectileRules.IsProjectile(combatEvent, batch.ServerTick))
+                {
+                    Remember(combatEvent.TargetEntityId, views);
+                }
+
                 var look = CombatHudPresentation.RisingNumber(combatEvent, texts);
-                if (look == null || !views.TryGetView(combatEvent.TargetEntityId, out var view))
+                if (look == null || !TryFindAnchor(combatEvent.TargetEntityId, views, out var top))
                 {
                     continue;
                 }
 
-                Show(combatEvent.TargetEntityId, view.Top, look.Value);
+                Show(combatEvent.TargetEntityId, top, look.Value);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
                 if (TrackedSource != 0 && combatEvent.SourceEntityId == TrackedSource && combatEvent.Damage > 0)
                 {
@@ -70,6 +83,7 @@ namespace Mmorpg.Client.Ui
 
         public void Update(CombatantViewLocator views, float now)
         {
+            FollowAimedTargets(views, now);
             var playerCamera = views.PlayerCamera;
             var player = views.LocalPlayer;
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
@@ -134,6 +148,74 @@ namespace Mmorpg.Client.Ui
             }
 
             numbers.Clear();
+            aimedTargets.Clear();
+        }
+
+        private void Remember(ulong targetEntityId, CombatantViewLocator views)
+        {
+            if (!views.TryGetView(targetEntityId, out var view))
+            {
+                return;
+            }
+
+            var known = IndexOfAimedTarget(targetEntityId);
+            if (known >= 0 || aimedTargets.Count >= MaximumAimedTargets)
+            {
+                aimedTargets.RemoveAt(Mathf.Max(0, known));
+            }
+
+            aimedTargets.Add(new AimedTarget(targetEntityId, view.Top, Time.unscaledTime));
+        }
+
+        private int IndexOfAimedTarget(ulong entityId)
+        {
+            for (var index = 0; index < aimedTargets.Count; index++)
+            {
+                if (aimedTargets[index].EntityId == entityId)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        private void FollowAimedTargets(CombatantViewLocator views, float now)
+        {
+            for (var index = aimedTargets.Count - 1; index >= 0; index--)
+            {
+                var aimed = aimedTargets[index];
+                if (now - aimed.ReleasedAt > AimedTargetSeconds)
+                {
+                    aimedTargets.RemoveAt(index);
+                }
+                else if (views.TryGetView(aimed.EntityId, out var view))
+                {
+                    aimedTargets[index] = new AimedTarget(aimed.EntityId, view.Top, aimed.ReleasedAt);
+                }
+            }
+        }
+
+        // The top of the target, or where the target of a projectile was when it left the view. One
+        // that the building cutaway conceals is still there and shows no number.
+        private bool TryFindAnchor(ulong targetEntityId, CombatantViewLocator views, out Vector3 top)
+        {
+            if (views.TryGetView(targetEntityId, out var view))
+            {
+                top = view.Top;
+                return true;
+            }
+
+            top = Vector3.zero;
+            var player = views.LocalPlayer;
+            var index = IndexOfAimedTarget(targetEntityId);
+            if (index < 0 || player == null || views.TryGetBodyRoot(targetEntityId, out _))
+            {
+                return false;
+            }
+
+            top = aimedTargets[index].Top;
+            return Vector3.Distance(top, player.transform.position) <= AimedTargetRange;
         }
 
         // The oldest number makes room when too many fly at once.
@@ -194,6 +276,23 @@ namespace Mmorpg.Client.Ui
             rect.sizeDelta = new Vector2(120f, 34f);
             text.gameObject.SetActive(false);
             return text;
+        }
+
+        // The target of a projectile that was released, and where its top was last seen.
+        private readonly struct AimedTarget
+        {
+            public AimedTarget(ulong entityId, Vector3 top, float releasedAt)
+            {
+                EntityId = entityId;
+                Top = top;
+                ReleasedAt = releasedAt;
+            }
+
+            public ulong EntityId { get; }
+
+            public Vector3 Top { get; }
+
+            public float ReleasedAt { get; }
         }
 
         private struct DamageNumber
