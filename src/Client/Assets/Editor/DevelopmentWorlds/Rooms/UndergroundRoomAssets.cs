@@ -30,7 +30,8 @@ namespace Mmorpg.Client.Editor
                     continue;
                 }
 
-                addresses[index] = ExportRoom(builder, places[index].id);
+                var map = Path.Combine(UndergroundRoomBuilder.MapDirectory(builder.Manifest.worldId), places[index].id + ".json");
+                addresses[index] = ExportRoom(builder, places[index].id, File.ReadAllText(map));
             }
 
             if (AssetDatabase.IsValidFolder(directory))
@@ -50,14 +51,41 @@ namespace Mmorpg.Client.Editor
             return addresses;
         }
 
-        internal static string ExportRoom(DevelopmentWorldBuilder builder, string placeId, bool register = false)
+        internal static string PrefabPath(string sceneName, string placeId)
+        {
+            return Root + "/" + sceneName + "/" + UndergroundRoomBuilder.GroupName(placeId) + ".prefab";
+        }
+
+        // What the interior of a room is built from: its map without the places on the surface
+        // that its openings lead to, however the file is laid out.
+        internal static string InteriorStamp(string map)
+        {
+            var tree = UndergroundRoomJson.Parse(map);
+            foreach (var opening in tree.Get("openings")?.Items ?? Array.Empty<UndergroundRoomJson>())
+            {
+                if (opening.Has("surface"))
+                {
+                    opening.Set("surface", UndergroundRoomJson.Parse("null"));
+                }
+            }
+
+            return Hash128.Compute(tree.Write()).ToString();
+        }
+
+        // The stamp of the map that the room's prefab was built from, which lies in the prefab's
+        // import settings and so never reaches a player; null without a prefab.
+        internal static string BuiltStamp(string sceneName, string placeId)
+        {
+            var importer = AssetImporter.GetAtPath(PrefabPath(sceneName, placeId));
+            return importer != null ? importer.userData : null;
+        }
+
+        internal static string ExportRoom(DevelopmentWorldBuilder builder, string placeId, string map)
         {
             EnsureFolder(Root);
-            var directory = Root + "/" + builder.Scene.name;
-            EnsureFolder(directory);
-            var name = UndergroundRoomBuilder.GroupName(placeId);
-            var room = builder.Environment.Find(name);
-            var path = directory + "/" + name + ".prefab";
+            EnsureFolder(Root + "/" + builder.Scene.name);
+            var room = builder.Environment.Find(UndergroundRoomBuilder.GroupName(placeId));
+            var path = PrefabPath(builder.Scene.name, placeId);
             if (room == null || !room.TryGetComponent<RoomCutaway>(out _)
                 || PrefabUtility.SaveAsPrefabAsset(room.gameObject, path) == null)
             {
@@ -65,11 +93,12 @@ namespace Mmorpg.Client.Editor
             }
 
             Object.DestroyImmediate(room.gameObject);
-            if (register)
+            var importer = AssetImporter.GetAtPath(path);
+            var stamp = InteriorStamp(map);
+            if (importer.userData != stamp)
             {
-                var settings = AddressableAssetSettingsDefaultObject.Settings;
-                var group = ClientAddressablesLayout.EnsureGroup(settings, ClientAddressablesLayout.UndergroundRoomsGroup);
-                settings.CreateOrMoveEntry(AssetDatabase.AssetPathToGUID(path), group).SetAddress(Address(path));
+                importer.userData = stamp;
+                importer.SaveAndReimport();
             }
 
             return Address(path);

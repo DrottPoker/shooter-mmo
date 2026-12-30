@@ -59,6 +59,16 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
+        // The World Builder skips a room whose prefab has the stamp of its map, so a map that
+        // changed without a rebuild must not keep it.
+        [Test]
+        public void EveryRoomIsBuiltFromItsMap()
+        {
+            ForEveryRoom(room => Assert.That(UndergroundRoomAssets.BuiltStamp(room.Group.gameObject.scene.name, room.Map.PlaceId),
+                Is.EqualTo(UndergroundRoomAssets.InteriorStamp(File.ReadAllText(room.Map.FilePath))),
+                room.Name + " was not built since its map changed. Apply it in the World Builder or rebuild the World."));
+        }
+
         [Test]
         public void CaveRockFollowsTheCutAndOnlyDeepBanksReplaceTheRim()
         {

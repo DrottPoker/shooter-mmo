@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Mmorpg.Client.Editor;
+using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
 using UnityEditor;
@@ -153,15 +154,20 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void ExtraHatchCanMoveWithoutChangingTheMouthOrCreatingAnotherTransition()
         {
+            var world = DevelopmentWorldBuilder.LoadManifest(World);
             var edit = Starter();
             Assert.Throws<InvalidOperationException>(() =>
-                edit.AddEntrance(Vector2Int.zero, true, Anchor, UndergroundRoomDirection.North));
-            var added = Edit(edit.AddEntrance(new Vector2Int(9, 16), true, new Vector2(80, -138), UndergroundRoomDirection.East));
+                edit.AddEntrance(world, Vector2Int.zero, true, Anchor, UndergroundRoomDirection.North));
+            var added = Edit(edit.AddEntrance(world, new Vector2Int(9, 16), true, new Vector2(80, -138), UndergroundRoomDirection.East));
             var moved = Edit(added.MoveEntrance(1, new Vector2(80, -142), UndergroundRoomDirection.South));
             Assert.That(moved.Map.Validate(), Is.Empty);
-            Assert.That(CaveRoomBuild.InteriorChanged(edit.Text, added.Text), Is.True);
-            Assert.That(CaveRoomBuild.InteriorChanged(added.Text, moved.Text), Is.False);
-            Assert.That(CaveRoomBuild.InteriorChanged(added.Text, moved.Round(false)), Is.True);
+            Assert.That(added.EntranceIndex(added.Map.Openings[1].transition), Is.EqualTo(1));
+            Assert.That(edit.EntranceIndex(added.Map.Openings[1].transition), Is.EqualTo(-1), "an undo takes the entrance back");
+            var stamp = UndergroundRoomAssets.InteriorStamp(added.Text);
+            Assert.That(UndergroundRoomAssets.InteriorStamp(edit.Text), Is.Not.EqualTo(stamp));
+            Assert.That(UndergroundRoomAssets.InteriorStamp(moved.Text), Is.EqualTo(stamp));
+            Assert.That(UndergroundRoomAssets.InteriorStamp(moved.Text.Replace("\n", "\r\n")), Is.EqualTo(stamp));
+            Assert.That(UndergroundRoomAssets.InteriorStamp(moved.Round(false)), Is.Not.EqualTo(stamp));
             Assert.That(moved.Map.Openings.Count, Is.EqualTo(2));
             Assert.That(moved.Map.Openings[0].surface.x, Is.EqualTo(Anchor.x));
             Assert.That(moved.Map.Openings[1].transition, Is.EqualTo(added.Map.Openings[1].transition));
@@ -169,6 +175,110 @@ namespace Mmorpg.Client.Tests.EditMode
             var manifest = JsonUtility.FromJson<WorldManifestDocument>(result.ManifestText);
             var hatch = manifest.transitions.Single(t => t.id == moved.Map.Openings[1].transition);
             Assert.That(hatch.ends.Single(e => e.placeId == "surface").arrival.z, Is.EqualTo(-144f));
+        }
+
+        [Test]
+        public void EntranceIdsPassEveryWayOfTheWorldAndOfTheRoom()
+        {
+            var world = DevelopmentWorldBuilder.LoadManifest(World);
+            void Use(string transition) => world.transitions = world.transitions
+                .Append(new WorldTransitionDocument { id = transition, ends = Array.Empty<WorldTransitionEndDocument>() }).ToArray();
+
+            // Another room took the first mouth, and one whose id differs in its hyphens the second.
+            Use("brush-test-mouth");
+            Use("brush-test2-mouth");
+            var edit = Edit(CaveMapEdit.Create(world, Id, 32, 32, false, Anchor, UndergroundRoomDirection.North));
+            Assert.That(edit.Map.Openings.Single().transition, Is.EqualTo("brush-test-3-mouth"));
+
+            Use("brush-test-2-shaft");
+            var added = Edit(edit.AddEntrance(world, new Vector2Int(9, 16), true, new Vector2(80, -138), UndergroundRoomDirection.East));
+            Assert.That(added.Map.Openings[1].transition, Is.EqualTo("brush-test-3-shaft"));
+
+            // A drop is a way of the room too, though the manifest may not have it yet.
+            var drop = Edit(edit.Text.Replace("\"openings\"", "\"drops\": [{ \"mark\": \"D\", \"transition\": \"brush-test-3-shaft\" }],\n  \"openings\""));
+            var beside = Edit(drop.AddEntrance(world, new Vector2Int(9, 16), true, new Vector2(80, -138), UndergroundRoomDirection.East));
+            Assert.That(beside.Map.Openings[1].transition, Is.EqualTo("brush-test-4-shaft"));
+
+            Use("other-cave-mouth");
+            Assert.Throws<InvalidOperationException>(() => CaveRoomBuild.CheckNewId(world, "other-cave-mouth-entrance"));
+        }
+
+        [Test]
+        public void ASceneThatIsBehindTheManifestIsRebuiltFirst()
+        {
+            var world = DevelopmentWorldBuilder.LoadManifest(World);
+            var owner = new GameObject("Places");
+            try
+            {
+                var places = owner.AddComponent<WorldPlacesAuthoring>();
+                var scene = DevelopmentWorldBuilder.LoadManifest(World);
+                places.Configure(scene.places, scene.transitions, Array.Empty<TransitionOpeningKind>(), Array.Empty<Bounds>());
+                Assert.DoesNotThrow(() => CaveRoomBuild.CheckScene(places, world, "meadow-rift"));
+
+                // The room that is applied may be behind: applying builds it.
+                scene.places.Single(place => place.id == "meadow-rift").bounds.maximumX += 2f;
+                Assert.DoesNotThrow(() => CaveRoomBuild.CheckScene(places, world, "meadow-rift"));
+                Assert.Throws<InvalidOperationException>(() => CaveRoomBuild.CheckScene(places, world, "waterside-cave"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        [Test]
+        public void AFailedBuildPutsEveryFileOfTheRoomBack()
+        {
+            const string parent = "Assets/Art/Terrain";
+            const string folder = parent + "/RoomBackupTest";
+            var bystander = folder + "/M_Other.asset";
+            AssetDatabase.CreateFolder(parent, "RoomBackupTest");
+            try
+            {
+                Mesh Triangle(string name, float size) => BuiltMeshes.CreateOrUpdate(folder + "/" + name + ".asset",
+                    new List<Vector3> { Vector3.zero, Vector3.forward * size, Vector3.right * size },
+                    new List<Vector3> { Vector3.up, Vector3.up, Vector3.up },
+                    new List<Vector2> { Vector2.zero, Vector2.up, Vector2.right }, new[] { new List<int> { 0, 1, 2 } });
+                var kept = Triangle("M_Room_Kept", 1f);
+                var written = Triangle("M_Room_Written", 1f);
+                Triangle("M_Room_Deleted", 1f);
+                Triangle("M_Other", 1f);
+                AssetDatabase.SaveAssets();
+                var deleted = AssetDatabase.AssetPathToGUID(folder + "/M_Room_Deleted.asset");
+                Dictionary<string, byte[]> Files() => Directory.GetFiles(folder).ToDictionary(Path.GetFileName, File.ReadAllBytes);
+                var before = Files();
+
+                var backup = new RoomFilesBackup((folder, "M_Room*"), (folder + "/Missing", "*"));
+                AssetDatabase.CreateFolder(folder, "Missing");
+                Triangle("M_Room_Written", 3f);
+                AssetDatabase.SaveAssetIfDirty(written);
+                Triangle("M_Room_Kept", 2f);
+                Triangle("M_Room_New", 1f);
+                AssetDatabase.DeleteAsset(folder + "/M_Room_Deleted.asset");
+                backup.Restore();
+
+                AssetDatabase.SaveAssets();
+                var after = Files();
+                Assert.That(after.Keys, Is.EquivalentTo(before.Keys));
+                foreach (var file in before)
+                {
+                    Assert.That(after[file.Key], Is.EqualTo(file.Value), file.Key);
+                }
+
+                Assert.That(AssetDatabase.IsValidFolder(folder + "/Missing"), Is.False);
+                foreach (var mesh in new[] { kept, written })
+                {
+                    Assert.That(mesh.bounds.size.x, Is.EqualTo(1f), "the object in memory is the old one again");
+                }
+
+                Assert.That(AssetDatabase.AssetPathToGUID(folder + "/M_Room_Deleted.asset"), Is.EqualTo(deleted));
+                Assert.That(AssetDatabase.LoadAssetAtPath<Mesh>(folder + "/M_Room_Deleted.asset"), Is.Not.Null);
+                Assert.That(AssetDatabase.LoadAssetAtPath<Mesh>(bystander), Is.Not.Null);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
         }
 
         [Test]

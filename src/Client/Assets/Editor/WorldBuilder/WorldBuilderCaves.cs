@@ -57,7 +57,7 @@ namespace Mmorpg.Client.Editor
         private int columns = 32;
         private int rows = 32;
         private string newId;
-        private int moving;
+        private string moving;
         private Vector2Int wall;
 
         public bool Visible => panel != null;
@@ -182,7 +182,7 @@ namespace Mmorpg.Client.Editor
                 {
                     newId = "cave-" + (number++).ToString("00");
                 }
-                while (world.places.Any(p => p.id == newId));
+                while (CaveRoomBuild.IsTaken(world, newId));
 
                 var name = new TextField("Room ID") { value = newId, name = "cave-id" };
                 name.RegisterValueChangedCallback(e => newId = e.newValue.Trim());
@@ -193,6 +193,7 @@ namespace Mmorpg.Client.Editor
                 Button(body, "Place entrance in Scene", () =>
                 {
                     CaveRoomBuild.CheckNewId(world, newId);
+                    CaveRoomBuild.CheckSceneName(CaveRoomBuild.Environment(Scene), newId);
                     CaveMapEdit.FindOrigin(world, columns * UndergroundRoomMap.CellSize, rows * UndergroundRoomMap.CellSize);
                     Activate(Tool.PlaceNew);
                 });
@@ -230,10 +231,8 @@ namespace Mmorpg.Client.Editor
             body.Add(hint);
             var ways = new Foldout { text = "Surface entrances", value = expanded };
             ways.RegisterValueChangedCallback(e => expanded = e.newValue);
-            for (var i = 0; i < edit.Map.Openings.Count; i++)
+            foreach (var opening in edit.Map.Openings)
             {
-                var index = i;
-                var opening = edit.Map.Openings[i];
                 var surface = opening.surface;
                 if (surface == null || (surface.entrance != "Hatch" && surface.entrance != "Mouth"))
                 {
@@ -245,7 +244,7 @@ namespace Mmorpg.Client.Editor
                 Button(line, "Locate", () => Locate(surface));
                 Button(line, "Move", () =>
                 {
-                    moving = index;
+                    moving = opening.transition;
                     UndergroundRoomDirections.TryParse(surface.facing, out facing);
                     BuildPanel();
                     Activate(Tool.Move);
@@ -269,7 +268,8 @@ namespace Mmorpg.Client.Editor
 
         private void UpdateDraftStatus()
         {
-            heading.text = id + "    " + edit.Map.Size.x + " x " + edit.Map.Size.y + " m" + (Dirty ? "    (edited)" : "");
+            var state = Dirty ? "    (edited)" : CaveRoomBuild.IsBuilt(Scene, id, draft.Text) ? "" : "    (map changed since the room was built)";
+            heading.text = id + "    " + edit.Map.Size.x + " x " + edit.Map.Size.y + " m" + state;
             applyButton.SetEnabled(error == null);
             bakeButton.SetEnabled(error == null);
             Feedback(error ?? string.Empty, error != null);
@@ -474,6 +474,7 @@ namespace Mmorpg.Client.Editor
                 if (Visible && world?.worldId == draftWorld)
                 {
                     BuildPanel();
+                    KeepPlacing();
                 }
             }
         }
@@ -486,9 +487,10 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
+            // Also without an edit: the map may have changed outside the tool since the room was built.
+            var built = CaveRoomBuild.Apply(Scene, draftWorld, id, isNew ? null : saved, draft.Text);
             if (Dirty)
             {
-                CaveRoomBuild.Apply(Scene, draftWorld, id, isNew ? null : saved, draft.Text);
                 Undo.ClearUndo(draft);
                 if (isNew)
                 {
@@ -511,7 +513,9 @@ namespace Mmorpg.Client.Editor
                 WorldCollisionBaker.BakeActiveScene();
             }
 
-            Feedback(bake ? "Room saved and collision baked." : "Room saved. Bake Collision before playing.");
+            Feedback(built
+                ? bake ? "Room saved and collision baked." : "Room saved. Bake Collision before playing."
+                : bake ? "The room was up to date. Collision baked." : "The room is up to date.");
         }
     }
 }

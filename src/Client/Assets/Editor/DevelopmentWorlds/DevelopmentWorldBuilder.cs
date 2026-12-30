@@ -387,6 +387,17 @@ namespace Mmorpg.Client.Editor
                 places = placesObject.gameObject.AddComponent<WorldPlacesAuthoring>();
             }
 
+            FillPlaces(places, roomAddresses);
+            if (!places.TryValidate(out var error))
+            {
+                throw new InvalidOperationException(Scene.path + ": " + error);
+            }
+
+            EditorUtility.SetDirty(places);
+        }
+
+        internal void FillPlaces(WorldPlacesAuthoring places, string[] roomAddresses)
+        {
             places.Configure(
                 Manifest.places,
                 Manifest.transitions,
@@ -394,12 +405,6 @@ namespace Mmorpg.Client.Editor
                 (Bounds[])openingAreas.Clone(),
                 atmospheres,
                 roomAddresses);
-            if (!places.TryValidate(out var error))
-            {
-                throw new InvalidOperationException(Scene.path + ": " + error);
-            }
-
-            EditorUtility.SetDirty(places);
         }
 
         // The ground, a square box of the ground size around the origin, GroundThickness thick

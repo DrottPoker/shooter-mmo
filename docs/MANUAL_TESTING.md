@@ -5648,11 +5648,19 @@ and choose `MMORPG > Tools > World Builder > Underground`.
    a continuous passage and no disk changes.
 3. Apply room. Reopen the new map and verify the passage. Add a Hatch
    on a straight rock edge at the far end, then pick ground near
-   (80, 0, -138). Apply room. Locate and move the hatch to (80, 0, -142).
+   (80, 0, -138). Undo with Move chosen for the hatch. Expect the move to
+   end with a message and no error in the Console. Redo. Apply room. Locate
+   and move the hatch to (80, 0, -142).
    Apply + Bake. Check `git status --short` for the map, list, manifest,
    scene, room assets, Addressables entry and collision. Existing room
    prefabs should be untouched.
-4. Start the [local stack](LOCAL_DEVELOPMENT.md) with the new bake.
+4. Commit in the disposable checkout. Change one floor mark of the new map to
+   rock in a text editor and open the map again. Expect `map changed since the
+   room was built` beside its name. Apply room. Expect the note to go away,
+   and `The room is up to date` when you apply once more. Then add four pieces
+   `Torch` close together in the text editor and apply. Expect an error about
+   the light rule and only the map in `git status --short`.
+5. Start the [local stack](LOCAL_DEVELOPMENT.md) with the new bake.
    In Play Mode walk into the mouth, follow the passage and leave by
    the ladder. Expect to arrive outside the moved hatch. Walk back the
    other way. Check that the client loads only the current room and
