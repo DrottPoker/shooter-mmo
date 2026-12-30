@@ -5716,18 +5716,20 @@ and 2.1 / 2.5 / 2.9 ms at the bridge in the dark part.
 What the cut never hides is drawn by
 [merged meshes](DEVELOPMENT_WORLDS.md#underground-room-authoring) since
 2026-12-30. That took the mine from 1614 renderers to 568 and Meadow Rift from
-1739 to 541. Medians of 600 frames per view in Play Mode, before and after:
+1739 to 541. Measured in Play Mode over 600 frames per view, before and after in
+the same Editor:
 
-| View | Draw calls | Shadow casters | Main thread | Render thread | Frame |
-| --- | --- | --- | --- | --- | --- |
-| Mine, inside the mouth | 2131 / 1133 | 1655 / 898 | 2.22 / 2.36 ms | 0.94 / 0.88 ms | 3.16 / 3.37 ms |
-| Mine, below the shaft | 1807 / 954 | 1357 / 739 | 2.26 / 2.31 ms | 0.97 / 0.88 ms | 3.25 / 3.29 ms |
-| Meadow Rift, inside the mouth | 4342 / 2126 | 3467 / 1800 | 3.64 / 2.99 ms | 1.36 / 1.13 ms | 5.08 / 4.22 ms |
-| Meadow Rift, at the water | 4040 / 1954 | 3384 / 1706 | 3.19 / 2.77 ms | 1.30 / 1.04 ms | 4.50 / 3.94 ms |
+| View | Draw calls | Shadow casters | Frame, median | Frame, fastest tenth |
+| --- | --- | --- | --- | --- |
+| Mine, inside the mouth | 2131 / 1133 | 1655 / 898 | 4.14 / 3.75 ms | 3.41 / 3.15 ms |
+| Mine, below the shaft | 1807 / 954 | 1357 / 739 | 3.51 / 3.44 ms | 2.93 / 2.77 ms |
+| Meadow Rift, inside the mouth | 4342 / 2127 | 3467 / 1800 | 3.95 / 3.58 ms | 3.25 / 2.96 ms |
+| Meadow Rift, at the water | 4040 / 1954 | 3384 / 1706 | 4.29 / 2.97 ms | 3.49 / 2.41 ms |
 
-The mine's frame did not get shorter in the Editor. The one frame that gives up
-a prepared mine went from between 16 and 20 ms to between 8 and 10 ms, since
-fewer objects are destroyed. Neither is measured in a built client.
+Other programs took about half of the processor in both runs, so the times
+compare the two builds and are no baseline. The one frame that gives up a
+prepared mine went from between 16 and 20 ms to between 8 and 10 ms, since fewer
+objects are destroyed. None of this is measured in a built client.
 
 ## World Actor And Interaction Client
 
