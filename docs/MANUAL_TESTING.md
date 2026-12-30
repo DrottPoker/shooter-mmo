@@ -4689,6 +4689,35 @@ lootable items appears where it fell, and the character respawns at the spawn
 after 5 seconds. Both clients stay connected. The Shard's rule set allows this
 on `local-shard-1`.
 
+### A Shot In Flight Over An Opening
+
+Needs the [second client](#add-a-second-client) on another character, and an Oak
+Staff in both characters' main hand. A bolt flies half a second over its 10 m,
+longer than an arrow, so jump the moment it leaves the staff and try again when
+it landed first. The pit with the wooden frame in the town of Development
+World 2, at `(12, 0, -28)`, leads down into the root cellar.
+
+1. Stand the second character at the northern edge of the pit, near
+   `(12, 0, -26.5)`, and the first at `(12, 0, -18)`. Attack the second character
+   with the first, press Escape as the bolt leaves, and walk the second into the
+   pit in the same moment. Expected result: the second character comes out in
+   the cellar, the bolt hits it there from behind, a damage number rises over it
+   and its health falls. In the first client the bolt flies on to the pit and
+   the same number rises where the character disappeared.
+2. Let the second character come up again and change places: the first stands at
+   the edge, attacks, and walks into the pit as its bolt leaves. Expected
+   result: the bolt hits the second character, which loses health, while the
+   first is already in the cellar and sees no number.
+3. Stay in the cellar with the first character. Expected result: no second bolt
+   leaves, because the attack ended as it changed place.
+
+No opening lies within bow range of a Mob. The worker tests
+`RealtimePlaceTransitionTests` cover a Mob that is hit after its shooter left:
+
+```powershell
+dotnet test tests/Server/Mmorpg.SimulationWorker.Tests --configuration Release --filter "FullyQualifiedName~RealtimePlaceTransitionTests"
+```
+
 ### Another Player's Health After A Fight
 
 1. With the [second client](#add-a-second-client) on another character, attack

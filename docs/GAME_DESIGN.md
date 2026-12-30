@@ -711,9 +711,12 @@ RuneScape does, opened above the character.
   target, and every character and Mob that attacks it loses its target too. A
   Mob never follows through a transition and never fights a character in
   another place: a Mob that chased the character turns to another attacker
-  beside it or goes home, without waiting for its leash. A projectile in
-  flight still hits, but its hit does not bring the Mob after a character that
-  has left.
+  beside it or goes home, without waiting for its leash.
+- An arrow or a bolt that is already in flight still lands and does its damage,
+  whether its shooter or its target went through the opening. A character takes
+  it in the place it came to, and a Mob takes it also while it walks home. The
+  hit does not bring the Mob after a character that has left, and no new attack
+  goes through an opening.
 - A character that changes place in any other way, such as a respawn from
   underground at the World's spawn, leaves its old place under the same rules.
 - A character that dies underground respawns at the World's spawn, and its
@@ -788,8 +791,8 @@ abilities and [Combat](GAME_FEATURES.md#combat) for how to play.
   whole number between the weapon's minimum and maximum, plus a roll of the
   ammunition's own range, and follows the [Damage Calculation Order](#damage-calculation-order).
 - Arrows and bolts fly at their weapon family's speed and hit after their
-  flight time. An arrow is spent even when its target dies before it arrives.
-  Melee blows hit at once.
+  flight time, wherever their target went meanwhile. An arrow is spent even when
+  its target dies before it arrives. Melee blows hit at once.
 - There is no unarmed attack. Without a weapon, without arrows of the bow's
   ammunition family, or without enough mana for a staff, the character keeps its
   target, shows why it cannot attack, and attacks again once the cause is gone.
@@ -1232,9 +1235,11 @@ worker's state transitions.
 - A [nameplate](GAME_FEATURES.md#combat) shows a Mob's level, health,
   aggression and whether another group has the tag.
 - A fighting Mob gives up when it exceeds its leash range or goes too
-  long without hitting or being hit. It returns home invulnerable, recovers
-  its health and resumes its routine. A passive Mob that flees keeps its
-  damage and tag.
+  long without hitting or being hit. It returns home, recovers its health and
+  resumes its routine. On the way nobody can attack it, and only an arrow or a
+  bolt that was already in flight still hurts it. A Mob that such a shot hurts
+  with nobody left to fight recovers after the same time without a hit. A
+  passive Mob that flees keeps its damage and tag.
 - Until threat tables exist, a Mob whose target dies or becomes invalid turns
   to the valid attacker that dealt it the most damage, then to the nearest
   player it detects, and otherwise walks home.

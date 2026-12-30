@@ -371,6 +371,11 @@ internal sealed class MobSystem : IMobSnapshotSource
                     return;
                 }
 
+                if (IsAbandonedHurt(agent, serverTick))
+                {
+                    Recover(agent, serverTick);
+                }
+
                 FollowRoutine(agent, serverTick);
                 return;
             case MobBrainState.Chase:
@@ -468,6 +473,20 @@ internal sealed class MobSystem : IMobSnapshotSource
         SetTarget(agent, target);
     }
 
+    // A Mob that was hurt but has nobody to fight, as when a projectile lands after its shooter
+    // left, gives the fight up as any other after its give-up time. A passive Mob keeps its damage.
+    private bool IsAbandonedHurt(MobAgent agent, uint serverTick)
+    {
+        return agent.Combatant.Health < agent.Combatant.MaximumHealth
+            && agent.Brain.Aggression != WorldActorAggressionIds.Passive
+            && CombatTicks.IsReached(serverTick, agent.LastEngagementTick + GiveUpTicks(agent));
+    }
+
+    private uint GiveUpTicks(MobAgent agent)
+    {
+        return Math.Max(1u, CombatTicks.FromSeconds(agent.Brain.GiveUpSeconds, config.MovementSimulation.TickRateHz));
+    }
+
     private void Fight(MobAgent agent, PlayerSpatialGrid players, uint serverTick)
     {
         var mob = agent.Combatant;
@@ -484,9 +503,8 @@ internal sealed class MobSystem : IMobSnapshotSource
             target = combatants.TryGet(next, out var selected) ? selected : null!;
         }
 
-        var giveUpTicks = CombatTicks.FromSeconds(agent.Brain.GiveUpSeconds, config.MovementSimulation.TickRateHz);
         if (PlanarDistance(agent.Movement.Position, agent.Home) > agent.Brain.LeashRange
-            || CombatTicks.IsReached(serverTick, agent.LastEngagementTick + Math.Max(1u, giveUpTicks)))
+            || CombatTicks.IsReached(serverTick, agent.LastEngagementTick + GiveUpTicks(agent)))
         {
             BeginEvade(agent);
             return;
@@ -513,7 +531,8 @@ internal sealed class MobSystem : IMobSnapshotSource
         }
     }
 
-    // The Mob turns away, cannot be damaged, and walks back to where it started to fight.
+    // The Mob turns away, cannot be attacked, and walks back to where it started to fight. Only a
+    // projectile that is already in flight still hurts it.
     private void BeginEvade(MobAgent agent)
     {
         var mob = agent.Combatant;
@@ -537,7 +556,7 @@ internal sealed class MobSystem : IMobSnapshotSource
 
         if (PlanarDistance(agent.Movement.Position, agent.Home) <= ArrivalDistance)
         {
-            ArriveHome(agent, serverTick);
+            Recover(agent, serverTick);
             return;
         }
 
@@ -552,15 +571,15 @@ internal sealed class MobSystem : IMobSnapshotSource
                 home.Y,
                 home.Z,
                 agent.Movement.YawDegrees));
-            ArriveHome(agent, serverTick);
+            Recover(agent, serverTick);
             return;
         }
 
         planning.Request(agent, agent.Home);
     }
 
-    // Home again: full health, out of combat, and back to the routine.
-    private void ArriveHome(MobAgent agent, uint serverTick)
+    // The fight is over: full health, out of combat, nobody's Mob, and back to the routine.
+    private void Recover(MobAgent agent, uint serverTick)
     {
         var mob = agent.Combatant;
         mob.Health = mob.MaximumHealth;
