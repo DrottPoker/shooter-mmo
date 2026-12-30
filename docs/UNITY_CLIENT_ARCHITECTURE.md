@@ -3074,12 +3074,19 @@ covers, and the light stays the scene's.
 underground place. Surface entries are empty. The surface scene has no
 reference to a room prefab. `UndergroundRoomStream` follows the local
 character's presented place, including the first position after joining,
-respawns, teleports and corrections. It holds one Addressables handle for
-the current room. It instantiates asynchronously under an inactive parent,
-checks the cutaway and binds the room's cut roots, one-sided walls, movement
-barriers and water surfaces to the existing World readers. Leaving a room
-disables it, clears those bindings and releases the load. A superseded
-operation can finish in the background and is discarded without binding.
+respawns, teleports and corrections. It holds the current room and at most
+one more, the room behind the nearest opening that leads out of the current
+place. `WorldPlacesAuthoring.RoomBehindOpening` finds that opening within 30 m
+of the character and keeps its room until it is 40 m away or another opening
+is 10 m nearer. A room loads and instantiates asynchronously under an inactive
+parent and has its cutaway checked. The room ahead waits there, after the
+current one is ready, and going through the opening only activates it and binds
+its cut roots, one-sided walls, movement barriers and water surfaces to the
+existing World readers. The room left behind is disabled and unbound, and then
+waits as the room behind the nearest opening until the character walks away.
+A room that is given up releases its load, and an unfinished operation ends in
+the background and is discarded without binding. A room ahead that cannot be
+prepared logs a warning once. Walking into it tries again, under rule 6 below.
 The surface stays loaded. The separate collision chunk cache and the
 worker's simulation are independent of this presentation lifetime.
 

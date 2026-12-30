@@ -566,6 +566,40 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void TheNearestOpeningNamesTheRoomBehindIt()
+        {
+            var addresses = manifest.places.Select(place => place.kind == WorldPlaceKinds.Surface ? string.Empty : place.id).ToArray();
+            places.Configure(manifest.places, manifest.transitions, openingKinds.ToArray(), openingAreas.ToArray(), null, addresses);
+            var surface = PlaceIndex("surface");
+            string Behind(int place, Vector3 point, string held = null) => places.RoomBehindOpening(place, point, 30f, held, 10f);
+            Vector3 Middle(string transition, int end)
+            {
+                var volume = places.Volume(places.TransitionIndex(transition), end);
+                return new Vector3((volume.minimumX + volume.maximumX) / 2f, volume.minimumY, (volume.minimumZ + volume.maximumZ) / 2f);
+            }
+
+            var mouth = Middle("quarry-mine-mouth", 0);
+            Assert.That(Behind(surface, mouth), Is.EqualTo("quarry-mine"));
+            Assert.That(Behind(surface, mouth + (Vector3.left * 29f)), Is.EqualTo("quarry-mine"));
+            Assert.That(Behind(surface, mouth + (Vector3.left * 35f)), Is.Null);
+            Assert.That(Behind(surface, mouth + (Vector3.left * 35f), "quarry-mine"), Is.EqualTo("quarry-mine"), "it is kept a little farther");
+            Assert.That(Behind(surface, mouth + (Vector3.left * 45f), "quarry-mine"), Is.Null);
+
+            // Between the mine's shaft and the rift's hatch the room that is held stays.
+            var between = (Middle("quarry-mine-shaft", 1) + Middle("meadow-rift-shaft", 0)) / 2f;
+            Assert.That(Behind(surface, between, "quarry-mine"), Is.EqualTo("quarry-mine"));
+            Assert.That(Behind(surface, between, "meadow-rift"), Is.EqualTo("meadow-rift"));
+
+            // A stair down leads to the next room, a way up to the surface to none, and an end that
+            // is only arrived at to nothing.
+            Assert.That(Behind(PlaceIndex(DevelopmentWorld2Builder.CellarPlaceId), InTheCellar), Is.EqualTo("keep-cellar-lower"));
+            Assert.That(Behind(PlaceIndex("quarry-mine"), Middle("quarry-mine-mouth", 1)), Is.Null);
+            Assert.That(Behind(-1, mouth), Is.Null);
+            var landing = places.Arrival(places.TransitionIndex("town-root-cellar-back-way"), 0);
+            Assert.That(places.RoomBehindOpening(surface, new Vector3(landing.x, landing.y, landing.z), 5f, null, 0f), Is.Null);
+        }
+
+        [Test]
         public void EveryOpeningKindHasItsTexts()
         {
             var texts = FixtureTexts.Ui();

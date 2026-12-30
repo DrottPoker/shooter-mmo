@@ -1661,6 +1661,25 @@ the lowest pitch the stairs still pull the camera in, as the limits of
 [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say, and the
 camera passes the sign posts in front of the house.
 
+### Rooms Behind An Opening
+
+The client loads an underground room before the character reaches it, as
+[Room lifetime](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions) describes.
+Needs the stack, a character in `Local Shard 1` and the Unity Editor.
+
+1. In Play Mode, find the object with `PlaceTransitionPresenter` in the
+   Hierarchy. At the spawn it has no child `UndergroundRoom`.
+2. Walk toward the quarry's mine mouth at (115, 0, -90). About 30 m from it an
+   inactive `UndergroundRoom` with the mine appears. The first time the Editor
+   reads the room's assets in one long frame, which a built client loads in the
+   background. Walk away and back, and it appears without a hitch.
+3. Walk in. The picture fades to black and back without staying black, and the
+   same object is now active.
+4. Walk out again. It is inactive and stays while you are near. Walk 40 m away
+   and it is gone.
+5. In the keep's upper cellar, expect two: the upper cellar, active, and the
+   lower one, inactive. Go down the stair and they change places.
+
 ### The Keep's Cellar
 
 The pilot keep's cellar stair leads to its upper cellar, and a stair down there
@@ -2044,9 +2063,10 @@ Expected result:
 ### Meadow Rift
 
 In the Hierarchy, search for `t:RoomCutaway` during the walk below. Expect
-none on the surface, just Meadow Rift underground and none again on exit.
-Repeat at a different entrance such as the keep cellar. Walk down another
-level and back up. Only the current room should remain after each fade.
+none on the surface far from every opening, Meadow Rift active underground
+and none again 40 m from its openings. Repeat at a different entrance such as
+the keep cellar. Walk down another level and back up. After each fade only the
+current room is active, and at most one more waits inactive.
 Try leaving the game inside a room and rejoining. The first visible frame
 must have its floor, walls and water in place.
 
@@ -5663,8 +5683,9 @@ and choose `MMORPG > Tools > World Builder > Underground`.
 5. Start the [local stack](LOCAL_DEVELOPMENT.md) with the new bake.
    In Play Mode walk into the mouth, follow the passage and leave by
    the ladder. Expect to arrive outside the moved hatch. Walk back the
-   other way. Check that the client loads only the current room and
-   releases it on the surface.
+   other way. Check that the client releases the room when you walk 40 m
+   away from both openings, as [Rooms Behind An Opening](#rooms-behind-an-opening)
+   describes.
 
 ### Cave brushes
 
@@ -5686,8 +5707,8 @@ Carve a broad chamber. Use separate areas of level floor for these checks.
 4. Apply room and reopen the cave. Check the same heights and pond.
    Apply + Bake and restart the local stack. In Play Mode, walk into
    the pond and back out, up the ramp and around the gap. Expect wading,
-   a reachable plateau and no path onto the chasm. Exit the cave.
-   The room and its pond should unload.
+   a reachable plateau and no path onto the chasm. Exit the cave and walk
+   40 m away. The room and its pond should unload.
 
 ### Terrain, props and spawns
 
