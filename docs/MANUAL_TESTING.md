@@ -1670,7 +1670,9 @@ Needs the stack, a character in `Local Shard 1` and the Unity Editor.
 1. In Play Mode, find the object with `PlaceTransitionPresenter` in the
    Hierarchy. At the spawn it has no child `UndergroundRoom`.
 2. Walk toward the quarry's mine mouth at (115, 0, -90). About 30 m from it an
-   inactive `UndergroundRoom` with the mine appears, without a hitch.
+   inactive `UndergroundRoom` with the mine appears. The first time the Editor
+   reads the room's assets in one long frame, which a built client loads in the
+   background. Walk away and back, and it appears without a hitch.
 3. Walk in. The picture fades to black and back without staying black, and the
    same object is now active.
 4. Walk out again. It is inactive and stays while you are near. Walk 40 m away
@@ -2061,9 +2063,10 @@ Expected result:
 ### Meadow Rift
 
 In the Hierarchy, search for `t:RoomCutaway` during the walk below. Expect
-none on the surface, just Meadow Rift underground and none again on exit.
-Repeat at a different entrance such as the keep cellar. Walk down another
-level and back up. Only the current room should remain after each fade.
+none on the surface far from every opening, Meadow Rift active underground
+and none again 40 m from its openings. Repeat at a different entrance such as
+the keep cellar. Walk down another level and back up. After each fade only the
+current room is active, and at most one more waits inactive.
 Try leaving the game inside a room and rejoining. The first visible frame
 must have its floor, walls and water in place.
 
