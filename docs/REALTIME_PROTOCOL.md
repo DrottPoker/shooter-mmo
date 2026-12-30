@@ -1342,12 +1342,13 @@ item-state revision that holds the yield.
   `AbilityId` of the ability catalog, and the `TargetEntityId` it is used on, 0
   for none. It shares the per-peer budget of `CombatIntent`.
   `AbilityIntentResult` (52) answers every one whose peer is still there when
-  the combat phase of the next tick takes it, or at once a rate-limited one,
-  with its `OperationId`, the `AbilityId`, `Succeeded`, and on failure an
-  `Error` with one of the stable codes in `RealtimeAbilityErrorCodes`, or a
-  target or character code of `RealtimeCombatErrorCodes`, as
-  [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat) lists them.
-  The result carries no state: the cooldowns come with `OwnerAbilityState`.
+  the combat phase of the next tick takes it, when the global cooldown ends for
+  one that waits for it, or at once a rate-limited one, with its `OperationId`,
+  the `AbilityId`, `Succeeded`, and on failure an `Error` with one of the stable
+  codes in `RealtimeAbilityErrorCodes`, or a target or character code of
+  `RealtimeCombatErrorCodes`, as [Target-Based
+  Combat](SERVICE_FEATURES.md#target-based-combat) lists them. The result
+  carries no state: the cooldowns come with `OwnerAbilityState`.
 - `OwnerAbilityState` (53) sends the owner its cooldowns: the `ServerTick` it
   describes, the `GlobalCooldownEndTick`, and `Cooldowns`, 0 to
   `MaximumAbilityCooldowns` (64) `AbilityCooldown` structs of an `AbilityId` and

@@ -16,7 +16,6 @@ namespace Mmorpg.Client.Combat
         Unavailable,
 
         OnCooldown,
-        GlobalCooldown,
         NoMana,
 
         // A hostile ability without a selected target. A friendly ability never has no target,
@@ -28,6 +27,10 @@ namespace Mmorpg.Client.Combat
         WrongTarget,
 
         OutOfRange,
+
+        // Only the global cooldown is in the way. It comes last, as the worker checks it, so a
+        // press out of range right after an attack still walks the character in.
+        GlobalCooldown,
         Ready
     }
 
@@ -136,14 +139,6 @@ namespace Mmorpg.Client.Combat
                     Share(cooldownRemaining, ability.CooldownSeconds));
             }
 
-            if (ability.GlobalCooldown && context.GlobalCooldownRemaining > 0f)
-            {
-                return new AbilitySlotState(
-                    AbilitySlotStatus.GlobalCooldown,
-                    0f,
-                    Share(context.GlobalCooldownRemaining, context.GlobalCooldownSeconds));
-            }
-
             if (context.Mana < ability.ManaCost)
             {
                 return AbilitySlotState.Of(AbilitySlotStatus.NoMana);
@@ -160,8 +155,16 @@ namespace Mmorpg.Client.Combat
                 return AbilitySlotState.Of(AbilitySlotStatus.WrongTarget);
             }
 
-            return IsOutOfRange(ability, context)
-                ? AbilitySlotState.Of(AbilitySlotStatus.OutOfRange)
+            if (IsOutOfRange(ability, context))
+            {
+                return AbilitySlotState.Of(AbilitySlotStatus.OutOfRange);
+            }
+
+            return ability.GlobalCooldown && context.GlobalCooldownRemaining > 0f
+                ? new AbilitySlotState(
+                    AbilitySlotStatus.GlobalCooldown,
+                    0f,
+                    Share(context.GlobalCooldownRemaining, context.GlobalCooldownSeconds))
                 : AbilitySlotState.Of(AbilitySlotStatus.Ready);
         }
 

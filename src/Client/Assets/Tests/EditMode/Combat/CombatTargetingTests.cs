@@ -899,6 +899,26 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(decision.Range, Is.EqualTo(8.75f).Within(0.0001f));
         }
 
+        // An ability made the target the attack target, and the worker already attacks it from
+        // where the character stands: it takes no step, which would cancel a cast. It walks once
+        // the target is out of range, and an order to attack while it walks still approaches.
+        [Test]
+        public void ACharacterThatAlreadyAttacksStartsNoFirstApproach()
+        {
+            var planner = new CombatApproachPlanner();
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 9.9f, false, false, RealtimeCombatAttackStatus.Attacking, 0f)).Action,
+                Is.EqualTo(CombatApproachAction.None));
+
+            var decision = planner.Update(Input(MobId, 10f, 12f, false, false, RealtimeCombatAttackStatus.OutOfRange, 2f, targetX: 22f));
+            Assert.That(decision.Action, Is.EqualTo(CombatApproachAction.Approach));
+            Assert.That(decision.Range, Is.EqualTo(9.25f).Within(0.0001f));
+
+            Assert.That(
+                new CombatApproachPlanner().Update(Input(MobId, 10f, 9.9f, true, false, RealtimeCombatAttackStatus.Attacking, 0f)).Action,
+                Is.EqualTo(CombatApproachAction.Approach));
+        }
+
         [Test]
         public void BlockedLineOfSightWalksCloserEachTime()
         {

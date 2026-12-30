@@ -37,6 +37,27 @@ public sealed class AbilityCooldownsTests
         Assert.False(cooldowns.IsRunning("ability.strike", 19));
     }
 
+    // The global cooldown of an attack ends at its tick, also across the wrap, and never shortens
+    // a longer one that runs.
+    [Theory]
+    [InlineData(1000u)]
+    [InlineData(uint.MaxValue - 10)]
+    public void AnAttackStartsItsGlobalCooldownUnlessALongerOneRuns(uint tick)
+    {
+        var cooldowns = new AbilityCooldowns();
+
+        Assert.True(cooldowns.StartAttackGlobal(24, tick));
+        Assert.Equal(unchecked(tick + 24), cooldowns.GlobalEndTick);
+        Assert.False(cooldowns.StartAttackGlobal(24, tick));
+
+        cooldowns.Start("ability.strike", 360, 45, tick);
+        Assert.False(cooldowns.StartAttackGlobal(24, unchecked(tick + 10)));
+        Assert.Equal(unchecked(tick + 45), cooldowns.GlobalEndTick);
+        Assert.True(cooldowns.StartAttackGlobal(24, unchecked(tick + 30)));
+        Assert.Equal(unchecked(tick + 54), cooldowns.GlobalEndTick);
+        Assert.False(new AbilityCooldowns().StartAttackGlobal(0, tick));
+    }
+
     [Fact]
     public void NoCooldownStartsNothing()
     {

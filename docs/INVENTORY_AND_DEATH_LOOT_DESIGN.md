@@ -339,6 +339,11 @@ one idempotent transaction:
   and before a disconnected session is released. A death carries the shots that
   are still uncommitted, and the death transaction consumes them before it
   partitions the remaining stack.
+- The shots belong to the stack they left from. Shots made while a batch is on
+  its way commit in a batch of their own, also before an operation that comes
+  after them, and are never taken from another stack. An arrow shot while an
+  operation that takes the stack off already waits for GameService stays with the
+  player.
 - A batch retried after a lost answer replays its stored result, so no shot is
   ever spent twice.
 - A failure can only leave arrows with the player. A worker crash forgets at

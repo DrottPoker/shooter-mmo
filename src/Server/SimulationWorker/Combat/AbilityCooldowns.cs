@@ -69,6 +69,20 @@ public sealed class AbilityCooldowns
         return changed;
     }
 
+    // An auto attack released at the server tick: a global cooldown of its length runs, unless one
+    // that ends later already does. A cooldown of 0 ticks starts nothing. True when it changed.
+    public bool StartAttackGlobal(uint cooldownTicks, uint serverTick)
+    {
+        var end = unchecked(serverTick + cooldownTicks);
+        if (cooldownTicks == 0 || (GlobalEndTick is { } running && CombatTicks.IsReached(running, end)))
+        {
+            return false;
+        }
+
+        GlobalEndTick = end;
+        return true;
+    }
+
     // Drops every cooldown that is over at the server tick.
     public void Prune(uint serverTick)
     {

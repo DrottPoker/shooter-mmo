@@ -69,7 +69,7 @@ namespace Mmorpg.Client.Ui
                     continue;
                 }
 
-                Show(combatEvent.TargetEntityId, top, look.Value);
+                Show(combatEvent.TargetEntityId, top, views.IsMob(combatEvent.TargetEntityId), look.Value);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
                 if (TrackedSource != 0 && combatEvent.SourceEntityId == TrackedSource && combatEvent.Damage > 0)
                 {
@@ -110,8 +110,7 @@ namespace Mmorpg.Client.Ui
                     numbers[index] = number;
                 }
 
-                var overNameplate = views.IsMob(number.TargetEntityId);
-                var anchor = overNameplate
+                var anchor = number.OverNameplate
                     ? number.Anchor + (Vector3.up * WorldNameplates.AnchorLift)
                     : number.Anchor;
                 if (playerCamera == null || !HudWorldProjection.TryProject(layer, playerCamera, anchor, out var local))
@@ -121,7 +120,7 @@ namespace Mmorpg.Client.Ui
                 }
 
                 var progress = age / DamageNumberSeconds;
-                var start = overNameplate ? WorldNameplates.Height * number.NameplateScale : 0f;
+                var start = number.OverNameplate ? WorldNameplates.Height * number.NameplateScale : 0f;
                 number.Text.gameObject.SetActive(true);
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
                 if (number.Key != null && number.Text.gameObject.activeInHierarchy)
@@ -219,7 +218,7 @@ namespace Mmorpg.Client.Ui
         }
 
         // The oldest number makes room when too many fly at once.
-        private void Show(ulong targetEntityId, Vector3 anchor, DamageNumberLook look)
+        private void Show(ulong targetEntityId, Vector3 anchor, bool overNameplate, DamageNumberLook look)
         {
 #if UNITY_EDITOR || MMORPG_CROWD_BENCHMARK
             CreatedEffects++;
@@ -246,7 +245,7 @@ namespace Mmorpg.Client.Ui
             text.color = look.Color;
             text.fontSize = DamageNumberFontSize * look.Scale;
             text.gameObject.SetActive(false);
-            numbers.Add(new DamageNumber(text, targetEntityId, anchor, look.Color, Time.unscaledTime));
+            numbers.Add(new DamageNumber(text, targetEntityId, anchor, overNameplate, look.Color, Time.unscaledTime));
         }
 
         private void Release(TextMeshProUGUI text)
@@ -304,6 +303,7 @@ namespace Mmorpg.Client.Ui
                 TextMeshProUGUI text,
                 ulong targetEntityId,
                 Vector3 anchor,
+                bool overNameplate,
                 Color color,
                 float startedAt)
             {
@@ -313,6 +313,7 @@ namespace Mmorpg.Client.Ui
                 Text = text;
                 TargetEntityId = targetEntityId;
                 Anchor = anchor;
+                OverNameplate = overNameplate;
                 Color = color;
                 StartedAt = startedAt;
                 NameplateScale = 1f;
@@ -323,6 +324,10 @@ namespace Mmorpg.Client.Ui
             public ulong TargetEntityId { get; }
 
             public Vector3 Anchor { get; set; }
+
+            // Whether the target was a Mob at the hit. The number of the hit that killed it keeps
+            // its place after the Mob is gone.
+            public bool OverNameplate { get; }
 
             // The size of the target's nameplate, which the number rises from.
             public float NameplateScale { get; set; }

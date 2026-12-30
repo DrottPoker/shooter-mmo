@@ -18,7 +18,8 @@ namespace Mmorpg.Client.Ui
     // when its use drops for any reason but its send, because the friend died, left the view, or
     // may be attacked, the target changed or was released, the player ordered something else,
     // another slot was pressed, the time ran out, or the use could not be sent, the flow ends the
-    // walk and halts it, unless the player ordered another move since. A waiting use that times
+    // walk and halts it, unless the player ordered another move since. Pressing the slot of the
+    // waiting use again changes nothing while its target stays. A waiting use that times
     // out says that the target is out of range. While the character casts, the worker would refuse
     // every ability, so a press and a waiting use that comes due send nothing and say that the
     // character is casting. The HUD hands in how to attack, walk to a friend and end that walk,
@@ -71,7 +72,7 @@ namespace Mmorpg.Client.Ui
             get { return queue.SlotIndex; }
         }
 
-        // A press replaces any waiting use.
+        // A press replaces any other waiting use.
         public void Press(int slotIndex, AbilityDefinition ability, AbilitySlotStatus status, ulong target, bool targetIsHostile, float now)
         {
             Press(slotIndex, ability, status, target, targetIsHostile, false, now);
@@ -86,6 +87,12 @@ namespace Mmorpg.Client.Ui
             bool targetIsFriend,
             float now)
         {
+            // The use would otherwise start its wait over, or go before the character stands still.
+            if (ability != null && !isCasting() && queue.IsFor(slotIndex, ability.Id, target))
+            {
+                return;
+            }
+
             Clear();
             if (ability == null)
             {

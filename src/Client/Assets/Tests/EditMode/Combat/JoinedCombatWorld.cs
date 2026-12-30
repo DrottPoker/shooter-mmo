@@ -231,13 +231,24 @@ namespace Mmorpg.Client.Tests.EditMode
             Mob.transform.position = position;
         }
 
+        // The Mob's view is gone, as after its death.
+        public void RemoveMob()
+        {
+            Assert.That(
+                Field<Dictionary<ulong, WorldActorView>>(ActorPresentation, "presentations").Remove(MobId),
+                Is.True);
+        }
+
         public void PlaceFriend(Vector3 position)
         {
             Friend.transform.position = position;
         }
 
         // A new owner state with the next revision.
-        public void ApplyOwner(RealtimeCombatLifeState lifeState, ulong attackTarget = 0)
+        public void ApplyOwner(
+            RealtimeCombatLifeState lifeState,
+            ulong attackTarget = 0,
+            RealtimeCombatAttackStatus attackStatus = RealtimeCombatAttackStatus.Attacking)
         {
             var dead = lifeState == RealtimeCombatLifeState.Dead;
             var owner = new RealtimeOwnerCombatState(
@@ -254,7 +265,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 dead ? 0 : attackTarget,
                 dead
                     ? RealtimeCombatAttackStatus.Dead
-                    : attackTarget == 0 ? RealtimeCombatAttackStatus.Idle : RealtimeCombatAttackStatus.Attacking,
+                    : attackTarget == 0 ? RealtimeCombatAttackStatus.Idle : attackStatus,
                 0,
                 0,
                 Guid.Empty,
@@ -320,6 +331,16 @@ namespace Mmorpg.Client.Tests.EditMode
         public void Accept(string abilityId)
         {
             Harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(Guid.NewGuid(), abilityId, true, null)));
+        }
+
+        // The worker refused a use that the client sent.
+        public void Refuse(RealtimeAbilityIntent intent, string code)
+        {
+            Harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(
+                intent.OperationId,
+                intent.AbilityId,
+                false,
+                new RealtimeError(code, "Refused."))));
         }
 
         // The character's own ability event, which starts, releases, or cancels a cast.

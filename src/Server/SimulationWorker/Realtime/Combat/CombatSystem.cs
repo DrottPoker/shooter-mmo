@@ -23,7 +23,7 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // bolts fly and hit at their impact tick; damage that reaches 0 kills, a dead character
 // respawns after the respawn delay at the World spawn, and a character out of combat
 // regenerates health and mana. A Mob attacks the target its brain chose once the brain stands ready in range,
-// takes damage, dies, leaves loot, and respawns. A character also uses abilities beside its
+// takes damage, dies, leaves loot, and respawns. A character also uses abilities between its
 // attacks, as CombatSystem.Abilities.cs describes, and consumables, as
 // CombatSystem.Consumables.cs describes.
 // Every change reaches clients at the end of the tick. Loop-confined.
@@ -75,6 +75,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     private readonly uint combatTimeoutTicks;
     private readonly uint respawnDelayTicks;
     private readonly uint lockoutTicks;
+    private readonly uint attackGlobalCooldownTicks;
     private long projectileSequence;
 
     // The Shard's rules as the combat phase read them at its start. The heartbeat thread may
@@ -151,6 +152,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         combatTimeoutTicks = CombatTicks.FromSeconds(rules.CombatTimeoutSeconds, tickRate);
         respawnDelayTicks = CombatTicks.FromSeconds(rules.RespawnDelaySeconds, tickRate);
         lockoutTicks = CombatTicks.FromSeconds(rules.EquipmentLockoutSeconds, tickRate);
+        attackGlobalCooldownTicks = CombatTicks.FromSeconds(rules.AttackGlobalCooldownSeconds, tickRate);
         authority.OwnerStateChanged = OnOwnerStateChanged;
         authority.Consumables = this;
         replicator.Ammunition = this;
@@ -437,6 +439,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
         if (intent.Kind == RealtimeCombatIntentKind.ClearTarget)
         {
+            ReplaceQueuedAbilities(attacker, 0);
             SetTarget(attacker, 0);
             SendIntentResult(peer, intent, attacker, null, null);
             return;
@@ -449,6 +452,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             return;
         }
 
+        ReplaceQueuedAbilities(attacker, intent.TargetEntityId);
         SetTarget(attacker, intent.TargetEntityId);
         SendIntentResult(peer, intent, attacker, null, null);
     }
@@ -806,7 +810,37 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             attacker.MarkOwnerStateChanged();
         }
 
+        // An ability never lands on top of an attack: the next one waits for this short cooldown.
+        if (attacker.AbilityCooldowns!.StartAttackGlobal(attackGlobalCooldownTicks, serverTick))
+        {
+            attacker.MarkAbilityStateChanged();
+        }
+
         Release(attacker, target, attack, ammunitionDamage, distance, serverTick, offHand);
+    }
+
+    // An ability that attacks counts as the attack of both hands: one in its windup ends at no
+    // cost, and each hand waits its weapon's whole interval from now, or longer when its own timer
+    // runs longer, such as that of a slower weapon it swapped out. The hands then alternate again.
+    private void RestartSwingTimers(Combatant attacker, PlayerCombatLoadout loadout, uint serverTick)
+    {
+        CancelPendingAttack(attacker);
+        attacker.OffHandStaggerDue = true;
+        if (loadout.Attack is { } mainHand)
+        {
+            attacker.NextAttackTick = LaterTick(attacker.NextAttackTick, unchecked(serverTick + mainHand.IntervalTicks));
+            attacker.MarkOwnerStateChanged();
+        }
+
+        if (loadout.OffHandAttack is { } offHand)
+        {
+            attacker.OffHandNextAttackTick = LaterTick(attacker.OffHandNextAttackTick, unchecked(serverTick + offHand.IntervalTicks));
+        }
+    }
+
+    private static uint LaterTick(uint first, uint second)
+    {
+        return CombatTicks.IsReached(first, second) ? first : second;
     }
 
     // An attack that ends in its windup never happened: nothing is spent, and its hand may
@@ -883,6 +917,12 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
                 return RealtimeCombatAttackStatus.AmmunitionIncompatible;
         }
 
+        // The committed stack still holds the arrows whose batch has not committed yet.
+        if (loadout.Attack!.ConsumesAmmunition && authority.GetLiveAmmunition(combatSession, loadout.Ammunition).Quantity < 1)
+        {
+            return RealtimeCombatAttackStatus.AmmunitionMissing;
+        }
+
         if (combatSession.EquipmentChangePending || EquipmentLockoutHolds(attacker, serverTick))
         {
             return RealtimeCombatAttackStatus.EquipmentLockout;
@@ -897,7 +937,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         var origin = movement.State.Position;
         var bounds = BoundsOf(target);
         distance = bounds.DistanceFrom(origin);
-        if (distance > loadout.Attack!.Range * (inWindup ? 1f + WindupRangeLeeway : 1f))
+        if (distance > loadout.Attack.Range * (inWindup ? 1f + WindupRangeLeeway : 1f))
         {
             return RealtimeCombatAttackStatus.OutOfRange;
         }
@@ -1046,8 +1086,12 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
     private void ProcessDeaths()
     {
-        foreach (var dead in deaths)
+        while (deaths.Count > 0)
         {
+            // Off the list first, so a death that fails is never credited twice and never holds up
+            // the deaths after it.
+            var dead = deaths[0];
+            deaths.RemoveAt(0);
             metrics?.RecordDeath(dead.Kind);
             replicator.Died(dead.LastAttackerEntityId, dead.EntityId);
             if (dead.Kind == CombatantKind.Player)
@@ -1058,18 +1102,43 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             {
                 var credits = MobKillCredits.Resolve(dead, entityRegistry, rules.KillCreditRangeMeters);
                 MobKillCredits.SplitGold(dead, credits, mobDeaths.GoldFor(dead.Actor!));
-                authority.CreditMobKills(dead.Actor!, credits);
-                mobDeaths.Begin(dead, credits);
+                try
+                {
+                    authority.CreditMobKills(dead.Actor!, credits);
+                }
+                finally
+                {
+                    // Without it the Mob would never leave a corpse or respawn.
+                    mobDeaths.Begin(dead, credits);
+                }
             }
         }
-
-        deaths.Clear();
     }
 
     private void KillPlayer(Combatant dead)
     {
+        try
+        {
+            EndDealingsOf(dead);
+        }
+        finally
+        {
+            // Without it the character would never respawn.
+            if (authority.TryGet(dead.Player!.Session.SimulationSessionId, out var combatSession))
+            {
+                var death = authority.BeginDeath(combatSession, KillerOf(dead), dead.Player.Movement.State);
+                dead.FallsForward = death.FallsForward;
+            }
+        }
+    }
+
+    // A dead character stands still, fights nobody, and has no window of the World open.
+    private void EndDealingsOf(Combatant dead)
+    {
         var player = dead.Player!;
         player.Movement.Halt();
+        // It respawns elsewhere with full health, so no Mob leaves its fight to go after it.
+        mobs.ForgetAttacker(dead.EntityId);
         if (connectionBindings.TryGetConnectionId(player.NetworkEntityId, out var connectionId)
             && peers.TryGetContext(connectionId, out var context))
         {
@@ -1079,12 +1148,6 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             {
                 corpseViews.CloseCorpseForPeer(context, peer, corpseId, RealtimeCombatErrorCodes.CharacterDead, "The character died.");
             }
-        }
-
-        if (authority.TryGet(player.Session.SimulationSessionId, out var combatSession))
-        {
-            var death = authority.BeginDeath(combatSession, KillerOf(dead), player.Movement.State);
-            dead.FallsForward = death.FallsForward;
         }
     }
 

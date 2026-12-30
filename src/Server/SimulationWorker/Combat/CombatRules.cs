@@ -22,6 +22,7 @@ public sealed class CombatRules
         HealthRegenerationPerSecond = document.player.healthRegenerationPerSecond;
         ManaRegenerationPerSecond = document.player.manaRegenerationPerSecond;
         EquipmentLockoutSeconds = document.player.equipmentLockoutSeconds;
+        AttackGlobalCooldownSeconds = document.player.attackGlobalCooldownSeconds;
         AmmunitionBatchIntervalSeconds = document.ammunition.batchIntervalSeconds;
         KillCreditRangeMeters = document.mobs.killCreditRangeMeters;
         ruleSets = document.ruleSets.ToDictionary(
@@ -39,6 +40,10 @@ public sealed class CombatRules
     public int ManaRegenerationPerSecond { get; }
 
     public float EquipmentLockoutSeconds { get; }
+
+    // The global cooldown that a released auto attack starts, and how long before the end of any
+    // global cooldown an ability may arrive and wait for it.
+    public float AttackGlobalCooldownSeconds { get; }
 
     public float AmmunitionBatchIntervalSeconds { get; }
 
@@ -62,7 +67,8 @@ public sealed class CombatRules
             combatTimeoutSeconds = 5f,
             healthRegenerationPerSecond = 1,
             manaRegenerationPerSecond = 1,
-            equipmentLockoutSeconds = 1f
+            equipmentLockoutSeconds = 1f,
+            attackGlobalCooldownSeconds = 0.8f
         },
         ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = 5f },
         mobs = new MobRulesDocument { killCreditRangeMeters = 100f },

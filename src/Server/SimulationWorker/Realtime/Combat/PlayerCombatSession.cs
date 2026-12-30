@@ -147,6 +147,9 @@ internal sealed class PlayerCombatSession(ActiveSimulationSession session, Realt
 
     public int PendingShots { get; set; }
 
+    // The stack the pending shots came from: they are never charged to another one.
+    public Guid PendingShotsItemId { get; set; }
+
     public uint FirstPendingShotTick { get; set; }
 
     public bool BatchQueued { get; set; }

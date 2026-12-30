@@ -1,11 +1,12 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "player": {
     "respawnDelaySeconds": 5,
     "combatTimeoutSeconds": 5,
     "healthRegenerationPerSecond": 1,
     "manaRegenerationPerSecond": 1,
-    "equipmentLockoutSeconds": 1
+    "equipmentLockoutSeconds": 1,
+    "attackGlobalCooldownSeconds": 0.8
   },
   "ammunition": {
     "batchIntervalSeconds": 5

@@ -1636,17 +1636,25 @@ Combat is target based and server authoritative:
   that on a critical hit, before the target dodges, blocks, or reduces it as
   any hit. It costs no mana, cannot be used again for 12
   seconds, starts the 1.5 second global cooldown, and starts the attack on its
-  target when the character was not attacking it. It does not touch an attack
-  that winds up or the weapon's cooldown. The caster plays its weapon's attack
-  at once.
+  target when the character was not attacking it. The caster plays its weapon's
+  attack at once.
+- Attacks and hostile abilities take turns. A blow, arrow, or bolt of the auto
+  attack holds every ability for 0.8 seconds. A press in that time is not lost:
+  the ability is used when the time is over. Heavy Strike and Fire Bolt restart
+  the weapon's timer, so the next auto attack starts a whole interval later,
+  2.4 seconds with an Iron Sword, and with two swords the blows then alternate
+  again. An attack that winds up when the ability lands is cancelled. Another
+  press takes the place of a waiting one, and Escape or an attack on another
+  target drops a waiting Heavy Strike or Fire Bolt without a message.
 - Fire Bolt needs a Magic weapon in the main hand and a hostile target within
   10 m and in sight, and the character must stand still. It has a 2 second
   cast: the cast starts the 1.5 second global cooldown at once but spends
   nothing, and while it runs the character makes no attack. At the end of the
   cast it costs 12 mana, cannot be used again for 8 seconds, and hurls a bolt
   that flies at the speed of the staff's own bolts and deals 30 fire damage plus
-  80 percent of Magic Power when it lands, twice that on a critical hit. After
-  the cast the attack goes on in its rhythm. Walking, a target that dies or can
+  80 percent of Magic Power when it lands, twice that on a critical hit. The
+  staff attacks again a whole interval after the bolt left, or at once after a
+  cancelled cast. Walking, a target that dies or can
   no longer be attacked, a change of equipment, and a weapon that no longer
   fits cancel the cast, and so does, at its end, a target out of sight or too
   little mana; a cancelled cast costs nothing and starts no cooldown of its own,
@@ -1693,7 +1701,9 @@ Combat is target based and server authoritative:
   ability's initials on a tile in its combat style's color. The key appears
   in bold white with a dark outline. A cooldown darkens the icon with a
   sweep and counts down in large bright digits with a dark outline and one
-  decimal below 3 seconds. The global cooldown sweeps without a number. Only a slot that can be
+  decimal below 3 seconds. The global cooldown sweeps without a number, full at
+  its start both after an ability and after an attack; missing mana, a missing
+  target, and Out of range show before it. Only a slot that can be
   used now is fully bright. One that cannot says why: a dimmed tile with a
   bright blue border without enough mana, a dimmed tile with a bright red border
   without a fitting target or out of range, and a much darker tile for a
@@ -1712,7 +1722,8 @@ Combat is target based and server authoritative:
 - A press always asks the worker, which answers with the use or the reason. A
   slot that shows Out of range attacks a hostile target instead, which walks
   the character into the weapon's range, and uses the ability once the
-  character stands still in range. It drops that use when the target changes,
+  character stands still in range. A press of the same slot meanwhile changes
+  nothing. It drops that use when the target changes,
   the character walks elsewhere, another slot is pressed, the character dies,
   or after 5 seconds, which shows `Out of range.` When the attack cannot be
   sent, nothing waits and the line says

@@ -166,7 +166,15 @@ namespace Mmorpg.Client.Combat
             var preferred = ApproachRange(weaponRange);
             var target = input.TargetPosition.Value;
 
-            // The first approach also stops a walk that is already in range.
+            // The first approach also stops a walk that is already in range. A character that
+            // stands and already attacks, as after an ability made the target its attack target,
+            // stays where it is, since a step would cancel a cast or refuse the next ability.
+            if (!requested && !input.IsMoving && input.Status == RealtimeCombatAttackStatus.Attacking)
+            {
+                Note(preferred, target, input.Time);
+                return default(CombatApproachDecision);
+            }
+
             if (!requested)
             {
                 return Request(preferred, target, input.Time);
@@ -230,11 +238,16 @@ namespace Mmorpg.Client.Combat
 
         private CombatApproachDecision Request(float approachRange, Vector3 target, float time)
         {
+            Note(approachRange, target, time);
+            return new CombatApproachDecision(CombatApproachAction.Approach, approachRange);
+        }
+
+        private void Note(float approachRange, Vector3 target, float time)
+        {
             requested = true;
             range = approachRange;
             goal = target;
             requestedAt = time;
-            return new CombatApproachDecision(CombatApproachAction.Approach, approachRange);
         }
     }
 }

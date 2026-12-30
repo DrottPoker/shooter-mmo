@@ -115,7 +115,9 @@ A trigger decides when effects happen and what they cost.
 | Mob ability | The Mob's brain | The same definitions as a player's ability, in a catalog entry of its own |
 
 The auto attack is not a trigger of this system. It keeps its swing timers and
-windups, and it shares the damage rules with the Damage effect.
+windups, shares the damage rules with the Damage effect, and takes turns with
+the abilities as
+[Abilities And The Auto Attack](#abilities-and-the-auto-attack) describes.
 
 ## Ability Definitions
 
@@ -208,6 +210,8 @@ with the reason otherwise, which the client shows:
 - The weapon requirement is met, the mana is there, and so are the arrows that a
   Ranged ability with a weapon share spends, one for each of its shots.
 - The ability's cooldown and, when it obeys it, the global cooldown are over.
+  A use that lacks nothing but the end of the global cooldown may wait for it,
+  as [Cooldowns](#cooldowns) describes.
 - The target fits the target rule and is in line of sight. A friendly ability
   has no refusal of its target: it lands on the caster when the target is not
   a friend, and an ability on the caster needs neither range nor sight.
@@ -272,6 +276,18 @@ with the reason otherwise, which the client shows:
 - Every ability has its own cooldown.
 - The global cooldown is 1.5 seconds. It starts when an ability that obeys it
   is used, at the start of a cast, and a cancelled cast does not give it back.
+- An auto attack starts a shorter one of 0.8 seconds when it releases, set as
+  `player.attackGlobalCooldownSeconds` in the
+  [combat rules](../content/README.md#combat-rules). It never shortens one that
+  ends later. It stays below half the interval of every one-handed Melee
+  weapon, so a dual wielder always has room for an ability between two blows.
+- A use that is refused only because the global cooldown runs, with at most
+  those 0.8 seconds left, waits at SimulationWorker and is used when it ends,
+  so a press right after a blow is never lost. Every requirement is checked
+  again when it is used. Only the character's newest use waits. An order to
+  attack another target, or to stop attacking, drops a waiting hostile ability
+  on any other target. The client says nothing about a dropped use, because the
+  player's own next order dropped it.
 - Defensive and movement abilities are generally free of the global cooldown,
   set per ability.
 - Consumables never start or obey the global cooldown. Each has a cooldown
@@ -283,17 +299,22 @@ with the reason otherwise, which the client shows:
 
 ### Abilities And The Auto Attack
 
-- An instant ability goes beside the auto attack. It does not reset a swing
-  timer and does not cancel an attack that winds up.
+- A hostile ability is an attack of its own, so it never lands together with an
+  auto attack. When it releases, at once or at the end of its cast, it restarts
+  the swing timers of both hands: a whole interval of the weapon passes before
+  the next auto attack starts. An attack that winds up at that moment is
+  cancelled at no cost. A timer that already runs longer stays.
+- After an auto attack released, an ability waits for the 0.8 seconds of
+  [Cooldowns](#cooldowns).
 - While a cast runs, no auto attack starts, and an attack that winds up when
-  the cast starts is cancelled at no cost. After the cast, the auto attack
-  begins again as after any interruption, with the rhythm rule of
+  the cast starts is cancelled at no cost. After a cancelled or a friendly cast,
+  the auto attack begins again as after any interruption, with the rhythm rule of
   [Dual Wield](GAME_DESIGN.md#dual-wield).
 - An ability used on a hostile target starts the auto attack on it, when the
   character was not attacking it already.
-- A friendly ability never engages: it keeps the attack target and starts no
-  attack. An attack on a hostile goes on after the heal's cast as after any
-  cast.
+- A friendly ability never engages: it keeps the attack target, starts no
+  attack, and leaves the swing timers as they are. An attack on a hostile goes
+  on after the heal's cast.
 
 ### Consumables
 

@@ -16,8 +16,9 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
 // Abilities tick by tick: an ability intent waits for the combat phase of the next tick, where
 // the worker checks it in its fixed order and answers it, and a used Heavy Strike deals its damage
-// at once, starts its cooldowns, and leaves an attack in its windup on the same target as it was.
-// The casts are in AbilityTickTests.Casting.cs. The abilities are the real catalog's, compiled,
+// at once and starts its cooldowns. The casts are in AbilityTickTests.Casting.cs, and what an
+// ability and the attacks do to each other in AbilityTickTests.SwingTimer.cs; the rules of the
+// other files start no global cooldown at an attack. The abilities are the real catalog's, compiled,
 // with test abilities of other shapes beside them. At 30 ticks per second the global cooldown is
 // 45 ticks and Heavy Strike's own 360; a sword deals 10 to 20 every second with a reach of 2 m.
 public sealed partial class AbilityTickTests
@@ -61,7 +62,7 @@ public sealed partial class AbilityTickTests
 
         var used = Use(fixture, caster, HeavyStrike, target.EntityId);
 
-        // The attack on the new target starts after the ability and rolls at its release.
+        // The attack on the new target starts its interval after the ability.
         Assert.Equal([(weaponRoll, 10, 20), (criticalRoll, 1, 100)], random.Rolls);
         var result = Assert.Single(caster.AbilityResults());
         Assert.True(result.Succeeded);
@@ -228,8 +229,8 @@ public sealed partial class AbilityTickTests
 
     // A Ranged ability with a share of the weapon's damage needs an arrow, spends one, and rolls
     // the bow's 10 to 18 and the arrow's 0 to 0 at the release; its arrow flies like the bow's and
-    // hits after the flight, one tick at this distance. The bow's own shots begin after it in the
-    // same phase, as the ability made the target the attack target, and spend their own arrows.
+    // hits after the flight, one tick at this distance. The bow's own shots begin an interval
+    // after it, as the ability made the target the attack target.
     [Fact]
     public void ARangedAbilityNeedsAndSpendsAnArrow()
     {
@@ -252,10 +253,10 @@ public sealed partial class AbilityTickTests
         Assert.Equal(
             (RealtimeCombatEventKind.AbilityReleased, used + 1, RealtimeCombatEventKind.Hit, 10),
             (events[0].Kind, events[0].Tick, EventsOfTick(archer, used + 1).First().Kind, EventsOfTick(archer, used + 1).First().Damage));
-        var shots = events.Count(value => value.Kind == RealtimeCombatEventKind.AttackReleased);
+        Assert.DoesNotContain(events, value => value.Kind == RealtimeCombatEventKind.AttackStarted);
         Assert.True(stocked.PlayerCombat.TryGet(archer.Context.Session!.SimulationSessionId, out var session));
-        Assert.Equal(1 + shots, session.PendingShots);
-        Assert.Equal(5 - 1 - shots, stocked.Combat.GetLiveAmmunition(stocked.CombatantOf(archer)).Quantity);
+        Assert.Equal(1, session.PendingShots);
+        Assert.Equal(4, stocked.Combat.GetLiveAmmunition(stocked.CombatantOf(archer)).Quantity);
     }
 
     // The own cooldown ends at its exact tick; the global one ended long before.
@@ -522,44 +523,6 @@ public sealed partial class AbilityTickTests
         Assert.Equal((false, RealtimeCombatErrorCodes.PlayerVersusPlayerDisabled), (refusedAttack.Succeeded, refusedAttack.Error?.Code));
     }
 
-    // Heavy Strike on the target of an attack in its windup: the attack releases at its tick and
-    // the swing timer stays, so the ability lands between the start and the release.
-    [Fact]
-    public void AnAbilityLeavesTheAttackInItsWindupOnTheSameTarget()
-    {
-        using var fixture = Fixture();
-        var (caster, target) = Pair(fixture, Wielded(Sword));
-        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
-        RunUntil(fixture, () => Events(caster).Any(value => value.Kind == RealtimeCombatEventKind.AttackStarted), "the attack's start");
-        var start = fixture.ServerTick;
-        var nextAttack = fixture.CombatantOf(caster).NextAttackTick;
-
-        Use(fixture, caster, HeavyStrike, target.EntityId);
-        RunUntil(fixture, () => Events(caster).Any(value => value.Kind == RealtimeCombatEventKind.AttackReleased), "the attack's release");
-
-        Assert.Equal(
-            $"AttackStarted@{start + Windup} AbilityReleased@{start + 1} Hit AttackReleased@{start + Windup} Hit",
-            Trace(Events(caster)));
-        Assert.Equal(nextAttack, fixture.CombatantOf(caster).NextAttackTick);
-    }
-
-    // Heavy Strike on a new target takes it as the attack target, and the attack on it starts in
-    // the same phase, after the ability.
-    [Fact]
-    public void AnAbilityOnANewTargetStartsTheAttacks()
-    {
-        using var fixture = Fixture();
-        var (caster, target) = Pair(fixture, Wielded(Sword));
-
-        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
-
-        Assert.Equal(target.EntityId, fixture.CombatantOf(caster).TargetEntityId);
-        Assert.Equal(
-            $"AbilityReleased@{used} Hit AttackStarted@{used + Windup}",
-            Trace(Events(caster)));
-        Assert.Equal(target.EntityId, Events(caster)[^1].TargetEntityId);
-    }
-
     // A kill by an ability dies in the same combat phase as a kill by an attack: the hit and the
     // death go out in one batch, and the Mob's death begins with the caster's kill credit.
     [Fact]
@@ -591,6 +554,41 @@ public sealed partial class AbilityTickTests
         Assert.False(fixture.Combat.TryGetCombatant(wolf.NetworkEntityId, out _));
         Assert.True(fixture.PlayerCombat.TryGet(caster.Context.Session!.SimulationSessionId, out var session));
         Assert.True(session.HasKillCredits);
+    }
+
+    // The death of a player fails after the death of a Mob in the same phase: the Mob is credited
+    // once, no later phase begins its death again, and the player's own death still commits.
+    [Fact]
+    public void ADeathThatFailsRepeatsNoOtherDeath()
+    {
+        using var fixture = Fixture(
+            worldActors: RealtimeMobAiTests.WolvesAt([6f], damage: 1, aggression: WorldActorAggressionIds.Defensive),
+            quests: true);
+        RunTicks(fixture, fixture.TickRateHz);
+        var hunter = fixture.Join(1, "Hunter", Wielded(Sword));
+        var killer = fixture.Join(2, "Killer", Wielded(Sword));
+        var victim = fixture.Join(3, "Victim");
+        var wolf = fixture.WorldActors!.ListActors().First(actor => actor.Definition.Id == "mob.feral_wolf");
+        fixture.Teleport(hunter, wolf.PositionX, wolf.PositionZ + 1f, 180f);
+        fixture.ShowEveryoneToEveryone();
+        fixture.RunTick();
+        Assert.True(fixture.Combat.TryGetCombatant(wolf.NetworkEntityId, out var mob));
+        Assert.True(fixture.PlayerCombat.TryGet(hunter.Context.Session!.SimulationSessionId, out var session));
+        mob.Health = 1;
+        fixture.CombatantOf(victim).Health = 1;
+        fixture.Combat.CloseWorldInteraction = (_, _, _) => throw new InvalidOperationException("The death fails.");
+
+        fixture.SendAbilityIntent(hunter, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, wolf.NetworkEntityId));
+        Use(fixture, killer, HeavyStrike, victim.EntityId);
+        Assert.Equal(1, fixture.LoopGuard.TotalFailures);
+        Assert.True(fixture.PlayerCombat.TryGet(victim.Context.Session!.SimulationSessionId, out var dead));
+        Assert.NotNull(dead.Death);
+        var credits = session.KillCredits.Count + (session.InFlightKillCredit is null ? 0 : 1);
+        RunTicks(fixture, 3);
+
+        Assert.Equal(1, credits);
+        Assert.Equal(credits, session.KillCredits.Count + (session.InFlightKillCredit is null ? 0 : 1));
+        Assert.Equal(1, fixture.LoopGuard.TotalFailures);
     }
 
     // A player killed by an ability dies in the same phase, and its death begins at once.

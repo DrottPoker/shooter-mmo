@@ -53,6 +53,25 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(numbers.VisibleHit, Is.EqualTo($"{Fighter}/{MobId}/0/20/30/"));
         }
 
+        // The number of the killing blow stays above the nameplate's place when the Mob is gone.
+        [Test]
+        public void TheNumberOfAKillingBlowKeepsItsPlaceWhenTheMobIsGone()
+        {
+            var numbers = new FloatingDamageNumbers((RectTransform)layer.transform, world.Texts);
+            var now = Time.unscaledTime;
+            numbers.OnEventsReceived(Hit(20, 0), world.Views);
+            numbers.Update(world.Views, now);
+            var text = layer.GetComponentInChildren<TMPro.TextMeshProUGUI>();
+            var place = text.rectTransform.anchoredPosition;
+
+            world.RemoveMob();
+            Assert.That(world.Views.IsMob(MobId), Is.False);
+            numbers.Update(world.Views, now);
+
+            Assert.That(numbers.Count, Is.EqualTo(1));
+            Assert.That(Vector2.Distance(text.rectTransform.anchoredPosition, place), Is.LessThan(0.01f));
+        }
+
         // An arrow flies on when its target goes through an opening, and its hit shows where the
         // target was last seen.
         [Test]

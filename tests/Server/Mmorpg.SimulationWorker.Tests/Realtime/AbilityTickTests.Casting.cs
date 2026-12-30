@@ -146,18 +146,19 @@ public sealed partial class AbilityTickTests
     }
 
     // A Magic ability from a weapon without a projectile, and a Melee ability, hit at the release,
-    // and the attacks begin again after it in the same phase.
+    // and the first attack after it waits its weapon's whole interval.
     [Fact]
     public void ACastWithoutAProjectileHitsAtTheRelease()
     {
         using var fixture = Fixture();
         var (caster, target) = Pair(fixture, Wielded(Rod));
         var used = Use(fixture, caster, FireBolt, target.EntityId);
-        RunTicks(fixture, (int)FireBoltCast);
+        var release = used + FireBoltCast;
+        RunTicks(fixture, (int)(FireBoltCast + SwordInterval));
 
-        var released = EventsOfTick(caster, used + FireBoltCast).ToArray();
+        var released = Events(caster).Skip(1).ToArray();
         Assert.Equal(
-            $"AbilityReleased@{used + FireBoltCast} Hit AttackStarted@{used + FireBoltCast} AttackReleased@{used + FireBoltCast} Hit",
+            $"AbilityReleased@{release} Hit AttackStarted@{release + SwordInterval} AttackReleased@{release + SwordInterval} Hit",
             Trace(released));
         Assert.Equal((30, 70), (released[1].Damage, released[1].HealthAfter));
 
@@ -166,7 +167,7 @@ public sealed partial class AbilityTickTests
         var struck = Use(swordFixture, swordsman, SlowStrike, swordTarget.EntityId);
         RunTicks(swordFixture, (int)SlowStrikeCast);
         Assert.Equal(
-            $"AbilityReleased@{struck + SlowStrikeCast} Hit AttackStarted@{struck + SlowStrikeCast + Windup}",
+            $"AbilityReleased@{struck + SlowStrikeCast} Hit",
             Trace(EventsOfTick(swordsman, struck + SlowStrikeCast)));
         Assert.Equal(90, swordFixture.CombatantOf(swordTarget).Health);
     }
@@ -421,8 +422,8 @@ public sealed partial class AbilityTickTests
         Assert.NotNull(fixture.CombatantOf(caster).Cast);
     }
 
-    // No attack starts with either hand while the cast runs. After the release the main hand
-    // starts in the same phase and the off hand falls in half its interval behind it.
+    // No attack starts with either hand while the cast runs. The main hand starts a whole interval
+    // after the release and the off hand falls in half its interval behind it.
     [Fact]
     public void NoAttackStartsDuringTheCastAndTheRhythmBeginsAgainAfterIt()
     {
@@ -440,14 +441,17 @@ public sealed partial class AbilityTickTests
 
         fixture.RunTick();
         var release = used + SlowStrikeCast;
-        RunTicks(fixture, 20);
+        RunTicks(fixture, (int)SwordInterval + 20);
         var started = Events(caster)
             .Skip(before)
             .Where(value => value.Kind == RealtimeCombatEventKind.AttackStarted)
             .Select(value => (value.AttackHand, value.Tick))
             .Take(2);
         Assert.Equal(
-            [(RealtimeCombatAttackHand.MainHand, release + Windup), (RealtimeCombatAttackHand.OffHand, release + 15 + Windup)],
+            [
+                (RealtimeCombatAttackHand.MainHand, release + SwordInterval + Windup),
+                (RealtimeCombatAttackHand.OffHand, release + SwordInterval + (SwordInterval / 2) + Windup)
+            ],
             started);
     }
 
@@ -749,7 +753,8 @@ public sealed partial class AbilityTickTests
                 combatTimeoutSeconds = 10f,
                 healthRegenerationPerSecond = 0,
                 manaRegenerationPerSecond = 0,
-                equipmentLockoutSeconds = 0f
+                equipmentLockoutSeconds = 0f,
+                attackGlobalCooldownSeconds = 0f
             },
             ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = 5f },
             mobs = new MobRulesDocument { killCreditRangeMeters = 100f },

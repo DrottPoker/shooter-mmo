@@ -1210,7 +1210,8 @@ public sealed class RealtimeCombatTests
         float combatTimeoutSeconds = 10f,
         int healthRegenerationPerSecond = 0,
         int manaRegenerationPerSecond = 0,
-        float killCreditRangeMeters = 100f)
+        float killCreditRangeMeters = 100f,
+        float attackGlobalCooldownSeconds = 0f)
     {
         return CombatRules.FromDocument(new CombatRulesDocument
         {
@@ -1221,7 +1222,8 @@ public sealed class RealtimeCombatTests
                 combatTimeoutSeconds = combatTimeoutSeconds,
                 healthRegenerationPerSecond = healthRegenerationPerSecond,
                 manaRegenerationPerSecond = manaRegenerationPerSecond,
-                equipmentLockoutSeconds = 0.5f
+                equipmentLockoutSeconds = 0.5f,
+                attackGlobalCooldownSeconds = attackGlobalCooldownSeconds
             },
             ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = batchIntervalSeconds },
             mobs = new MobRulesDocument { killCreditRangeMeters = killCreditRangeMeters },

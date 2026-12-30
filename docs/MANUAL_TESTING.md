@@ -4154,16 +4154,23 @@ back at its end.
    attacking it. Expected result: slot 2 has a red edge, out of range. Press
    `2`. Expected result: the character attacks the wolf, walks to it, and once
    it stands there cuts with Heavy Strike: slot 2 flashes, a damage number of
-   17 to 29 rises at once, or 34 to 58 with an exclamation mark for a critical
-   hit, beside the sword's own 11 to 19, and the sword's blows keep their
-   rhythm.
+   17 to 29 rises, or 34 to 58 with an exclamation mark for a critical hit, and
+   the sword's next number of 11 to 19 rises about 2.7 seconds after it, never
+   together with it.
 5. Watch the bar after the strike. Expected result: slot 2 darkens with a sweep
    that runs back over 12 seconds. The sword stays behind a large bright
    number with a dark outline that counts `12` down in whole seconds and then
    `2.9`, `2.8`, and so on below 3 seconds, and the flash of the strike never
    hides the number. Slot 3 shows a sweep without a number for the 1.5 seconds
    of the global cooldown.
-6. Press `2` again within 12 seconds. Expected result: `Not ready yet.`
+6. Press `2` again within 12 seconds. Expected result: `Not ready yet.` Look at
+   the slots of abilities without a cooldown at each blow of the sword.
+   Expected result: a short sweep of 0.8 seconds runs over them. Once Heavy
+   Strike's cooldown ended, press `2` right as a blow's number rises. Expected
+   result: Heavy Strike lands by itself when the sweep ends, 0.8 seconds after
+   the blow, and the next blow a whole swing later. Do the same once more and
+   press Escape before the strike lands. Expected result: no strike follows, its
+   cooldown does not start, and the line above the bar stays empty.
 7. Press `1`. Expected result: `You need a magic weapon.`, and Fire Bolt's
    slot stays dark with the sword equipped. Nothing else happens.
    [Casting Fire Bolt](#casting-fire-bolt) uses Fire Bolt with a staff, and
@@ -4245,7 +4252,8 @@ Debug menu (F2) on its `Abilities` tab beside the game.
    of 30, or 60 with an exclamation mark for a critical hit, rises over the wolf
    as the bolt lands, not at the release. Fire Bolt's bolt looks like the
    staff's own bolts. After the release
-   the staff's own attacks of 10 to 18 start again in their rhythm. `Cast` reads
+   the staff's own attacks of 10 to 18 start again, the first one 2.4 seconds
+   after the bolt left. `Cast` reads
    `none`.
 4. Once Fire Bolt's cooldown ended, press `1` and, during the cast, press `2`
    and `1`. Expected result: `You are already casting.` shows on the line above

@@ -786,6 +786,11 @@ abilities and [Combat](GAME_FEATURES.md#combat) for how to play.
   attack may start at once. A target that walks on during the windup stays in
   reach within a small margin beyond the weapon's range. A Mob's attack lands at
   once.
+- Auto attacks and hostile abilities take turns and never land together. An
+  attack that releases holds every ability for a moment, and a hostile ability
+  restarts the weapon's interval, as
+  [Abilities And The Auto Attack](ABILITY_SYSTEM_DESIGN.md#abilities-and-the-auto-attack)
+  describes.
 - An attack hits unless the target dodges it, and a hit may be blocked, as
   [Gear Stats](#gear-stats) describes. Damage starts as a uniformly random
   whole number between the weapon's minimum and maximum, plus a roll of the
@@ -1235,14 +1240,17 @@ worker's state transitions.
 - A [nameplate](GAME_FEATURES.md#combat) shows a Mob's level, health,
   aggression and whether another group has the tag.
 - A fighting Mob gives up when it exceeds its leash range or goes too
-  long without hitting or being hit. It returns home, recovers its health and
+  long without hitting or being hit. A Mob that finds no way to its target
+  gives up after that time also while it is hit, so nobody shoots it down from
+  a place it cannot reach. It returns home, recovers its health and
   resumes its routine. On the way nobody can attack it, and only an arrow or a
   bolt that was already in flight still hurts it. A Mob that such a shot hurts
   with nobody left to fight recovers after the same time without a hit. A
   passive Mob that flees keeps its damage and tag.
 - Until threat tables exist, a Mob whose target dies or becomes invalid turns
-  to the valid attacker that dealt it the most damage, then to the nearest
-  player it detects, and otherwise walks home.
+  to the valid attacker within its leash that dealt it the most damage, then to
+  the nearest player it detects, and otherwise walks home. It forgets an
+  attacker that dies, so it does not go after a character that respawned.
 - Mob loot is rolled from the Mob's loot table at each death and lies in its
   corpse for the players the Mob credits. Loot feeds the economy, such as the
   wolf pelts that the vendor buys. Normal Mob corpses are short-lived, and a
