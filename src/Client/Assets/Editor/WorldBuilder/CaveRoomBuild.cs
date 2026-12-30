@@ -6,6 +6,7 @@ using System.Text;
 using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Worlds;
 using UnityEditor;
+using UnityEditor.AddressableAssets;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -22,14 +23,46 @@ namespace Mmorpg.Client.Editor
             return Path.Combine(UndergroundRoomBuilder.MapDirectory(worldId), CaveMapEdit.FileName(id));
         }
 
+        public static Transform Environment(Scene scene)
+        {
+            return scene.GetRootGameObjects().Single(o => o.name == "Environment").transform;
+        }
+
+        // What the World's rooms and entrances are called below Environment. Ids that differ only
+        // in their hyphens share a name.
+        public static HashSet<string> SceneNames(WorldManifestDocument manifest)
+        {
+            return new HashSet<string>(manifest.places.Select(p => UndergroundRoomBuilder.GroupName(p.id))
+                .Concat(manifest.transitions.Select(t => UndergroundRoomEntrance.GroupName(t.id))), StringComparer.OrdinalIgnoreCase);
+        }
+
+        public static bool IsTaken(WorldManifestDocument manifest, string id)
+        {
+            return SceneNames(manifest).Contains(UndergroundRoomBuilder.GroupName(id));
+        }
+
         public static void CheckNewId(WorldManifestDocument manifest, string id)
         {
             CaveMapEdit.FileName(id);
-            if (manifest.places.Any(p => string.Equals(UndergroundRoomBuilder.GroupName(p.id),
-                UndergroundRoomBuilder.GroupName(id), StringComparison.OrdinalIgnoreCase)))
+            if (IsTaken(manifest, id))
             {
                 throw new InvalidOperationException("A place with that name already exists. Choose another room id.");
             }
+        }
+
+        public static void CheckSceneName(Transform environment, string id)
+        {
+            var name = UndergroundRoomBuilder.GroupName(id);
+            if (environment.Find(name) != null)
+            {
+                throw new InvalidOperationException("The scene already has " + name + " under Environment. Choose another room id.");
+            }
+        }
+
+        // Whether the room's prefab was built from the interior of this map.
+        public static bool IsBuilt(Scene scene, string id, string text)
+        {
+            return UndergroundRoomAssets.BuiltStamp(scene.name, id) == UndergroundRoomAssets.InteriorStamp(text);
         }
 
         internal static UndergroundRoomSyncResult Plan(string directory, string id, string original, string text,
@@ -70,23 +103,39 @@ namespace Mmorpg.Client.Editor
             return result;
         }
 
-        internal static bool InteriorChanged(string original, string text)
+        // The scene must hold what world.json says of every other room, because the scene's places
+        // are written as a whole: a room that was synced and never built would look finished.
+        internal static void CheckScene(WorldPlacesAuthoring places, WorldManifestDocument current, string id)
         {
-            return original == null || Interior(original) != Interior(text);
-
-            static string Interior(string json)
+            var same = places.PlaceCount == current.places.Length && places.TransitionCount == current.transitions.Length;
+            for (var index = 0; same && index < current.places.Length; index++)
             {
-                var document = JsonUtility.FromJson<UndergroundRoomDocument>(json);
-                foreach (var opening in document.openings)
-                {
-                    opening.surface = null;
-                }
+                var place = current.places[index];
+                same = places.Place(index).id == place.id && (place.id == id || Same(places.Place(index), place));
+            }
 
-                return JsonUtility.ToJson(document);
+            for (var index = 0; same && index < current.transitions.Length; index++)
+            {
+                var transition = current.transitions[index];
+                same = places.Transition(index).id == transition.id
+                    && (transition.ends.Any(end => end.placeId == id) || Same(places.Transition(index), transition));
+            }
+
+            if (!same)
+            {
+                throw new InvalidOperationException("The scene and world.json differ. Rebuild the World first.");
             }
         }
 
-        public static void Apply(Scene scene, string worldId, string id, string original, string text)
+        private static bool Same(object first, object second)
+        {
+            return JsonUtility.ToJson(first) == JsonUtility.ToJson(second);
+        }
+
+        // Builds and saves what the text changes, and what changed in the map outside the tool
+        // since the room was built. Returns whether there was anything to do. A failure leaves
+        // every file and the scene as they were.
+        public static bool Apply(Scene scene, string worldId, string id, string original, string text)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || scene != SceneManager.GetActiveScene()
                 || WorldBuilderSpawns.WorldId(scene) != worldId)
@@ -94,29 +143,21 @@ namespace Mmorpg.Client.Editor
                 throw new InvalidOperationException("Open the original World in Edit Mode.");
             }
 
-            if (scene.isDirty)
-            {
-                throw new InvalidOperationException("Save your scene edits before applying a room.");
-            }
-
             var directory = UndergroundRoomBuilder.WorldDirectory(worldId);
             var result = Plan(directory, id, original, text, out var plan);
             var map = plan.Rooms.Single(r => r.PlaceId == id).Map;
             var manifest = JsonUtility.FromJson<WorldManifestDocument>(result.ManifestText);
             var roots = scene.GetRootGameObjects();
-            var environment = roots.Single(o => o.name == "Environment").transform;
-            if (original == null && environment.Find(UndergroundRoomBuilder.GroupName(id)) != null)
+            var environment = Environment(scene);
+            if (original == null)
             {
-                throw new InvalidOperationException("The generated room name is already in use under Environment.");
+                CheckSceneName(environment, id);
             }
 
             var places = roots.Single(o => o.name == "Gameplay").transform.Find(DevelopmentWorldBuilder.PlacesName)
                 .GetComponent<WorldPlacesAuthoring>();
             var current = DevelopmentWorldBuilder.LoadManifest(worldId);
-            if (places.PlaceCount != current.places.Length || places.TransitionCount != current.transitions.Length)
-            {
-                throw new InvalidOperationException("The scene and world.json differ. Rebuild the World first.");
-            }
+            CheckScene(places, current, id);
 
             var old = original == null ? null : UndergroundRoomMap.Parse(map.FilePath, original);
             var entrances = new Dictionary<string, UndergroundRoomPlannedEnd>();
@@ -129,7 +170,9 @@ namespace Mmorpg.Client.Editor
                 }
 
                 var previous = old?.Openings.FirstOrDefault(o => o.transition == opening.transition);
-                if (previous != null && JsonUtility.ToJson(previous.surface) == JsonUtility.ToJson(opening.surface))
+                var index = places.TransitionIndex(opening.transition);
+                if (previous != null && Same(previous.surface, opening.surface)
+                    && index >= 0 && Same(places.Transition(index), current.transitions[index]))
                 {
                     continue;
                 }
@@ -142,6 +185,18 @@ namespace Mmorpg.Client.Editor
                 }
 
                 entrances.Add(opening.transition, surface);
+            }
+
+            var rebuild = original == null || !IsBuilt(scene, id, text);
+            var place = Array.FindIndex(current.places, p => p.id == id);
+            if (text == original && !rebuild && entrances.Count == 0 && Same(places.Place(place), current.places[place]))
+            {
+                return false;
+            }
+
+            if (scene.isDirty)
+            {
+                throw new InvalidOperationException("Save your scene edits before applying a room.");
             }
 
             var writes = new List<KeyValuePair<string, byte[]>>();
@@ -162,11 +217,13 @@ namespace Mmorpg.Client.Editor
             }
 
             Directory.CreateDirectory(UndergroundRoomMap.Directory(directory));
+            var backup = rebuild ? RoomFilesBackup.Take(scene.name, id) : null;
             var staging = new GameObject("Room build") { hideFlags = HideFlags.DontSaveInEditor };
+            var sceneChanged = false;
+            var saved = false;
             try
             {
                 var builder = DevelopmentWorldBuilder.ForRoom(scene, staging, manifest, places, out var addresses);
-                var rebuild = InteriorChanged(original, text);
                 if (rebuild)
                 {
                     var meshes = "Assets/Art/Terrain/" + scene.name;
@@ -184,14 +241,18 @@ namespace Mmorpg.Client.Editor
                 if (rebuild)
                 {
                     var index = Array.FindIndex(manifest.places, p => p.id == id);
-                    addresses[index] = UndergroundRoomAssets.ExportRoom(builder, id, original == null);
+                    addresses[index] = UndergroundRoomAssets.ExportRoom(builder, id, text);
                     AssetDatabase.SaveAssets();
                 }
 
+                var built = staging.AddComponent<WorldPlacesAuthoring>();
+                builder.FillPlaces(built, addresses);
+
                 WorldCollisionBaker.ReplaceFilesAtomically(writes, () =>
                 {
-                    if (result.ManifestChanged || entrances.Count > 0)
+                    if (entrances.Count > 0 || !Same(built, places))
                     {
+                        sceneChanged = true;
                         builder.WritePlaces(addresses);
                         foreach (var transition in entrances.Keys)
                         {
@@ -216,11 +277,73 @@ namespace Mmorpg.Client.Editor
                             throw new IOException("Unable to save " + scene.path);
                         }
                     }
+
+                    saved = true;
                 });
+            }
+            catch (Exception failure) when (!saved)
+            {
+                try
+                {
+                    backup?.Restore();
+                    if (sceneChanged)
+                    {
+                        Reload(scene);
+                    }
+                }
+                catch (Exception problem)
+                {
+                    throw new InvalidOperationException(failure.Message + System.Environment.NewLine
+                        + "The files of the room could not be put back, so restore them with Git: " + problem.Message, failure);
+                }
+
+                throw;
             }
             finally
             {
-                Object.DestroyImmediate(staging);
+                if (staging != null)
+                {
+                    Object.DestroyImmediate(staging);
+                }
+            }
+
+            if (rebuild)
+            {
+                SyncBundles();
+            }
+
+            return true;
+        }
+
+        // The scene had no unsaved edits, so its file is what it was before.
+        internal static void Reload(Scene scene)
+        {
+            var path = scene.path;
+            if (SceneManager.sceneCount == 1)
+            {
+                EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                return;
+            }
+
+            EditorSceneManager.CloseScene(scene, true);
+            SceneManager.SetActiveScene(EditorSceneManager.OpenScene(path, OpenSceneMode.Additive));
+        }
+
+        // The room is saved by now, and the entries follow from the prefabs, so the menu command
+        // can write them again.
+        private static void SyncBundles()
+        {
+            try
+            {
+                var settings = AddressableAssetSettingsDefaultObject.Settings;
+                UndergroundRoomAssets.SyncEntries(settings);
+                ClientBundleDependencies.Apply(settings);
+                AssetDatabase.SaveAssets();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("The room is saved, but not its Addressables entries. Run "
+                    + ClientAddressablesLayout.ApplyMenuPath + ". " + exception);
             }
         }
     }

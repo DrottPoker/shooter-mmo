@@ -103,7 +103,7 @@ namespace Mmorpg.Client.Editor
         public static string Create(WorldManifestDocument world, string id, int columns, int rows, bool hatch,
             Vector2 anchor, UndergroundRoomDirection facing)
         {
-            FileName(id);
+            CaveRoomBuild.CheckNewId(world, id);
             if (columns < MinimumSize || rows < MinimumSize || columns > MaximumSize || rows > MaximumSize)
             {
                 throw new ArgumentOutOfRangeException(nameof(columns), "Choose 12 to 128 cells on each axis.");
@@ -143,19 +143,40 @@ namespace Mmorpg.Client.Editor
             tree.Set("rows", cells);
             tree.Set("pieces", UndergroundRoomJson.NewArray());
             var openings = UndergroundRoomJson.NewArray();
-            openings.Add(Opening(id, hatch, hatch ? 'L' : 'F', UndergroundRoomDirection.West, anchor, facing));
+            openings.Add(Opening(FreeTransition(world, id, null, hatch), hatch, hatch ? 'L' : 'F', UndergroundRoomDirection.West, anchor, facing));
             tree.Set("openings", openings);
             return tree.Write() + "\n";
         }
 
-        private static UndergroundRoomJson Opening(string id, bool hatch, char mark, UndergroundRoomDirection toward,
+        // A transition that nothing in the World uses, by its id or by the name its entrance gets
+        // in the scene: a room and a way of another room may differ only in their hyphens.
+        private static string FreeTransition(WorldManifestDocument world, string placeId, UndergroundRoomMap map, bool hatch)
+        {
+            var names = CaveRoomBuild.SceneNames(world);
+            if (map != null)
+            {
+                names.UnionWith(map.Openings.Select(o => o.transition).Concat(map.Drops.Select(d => d.transition))
+                    .Select(UndergroundRoomEntrance.GroupName));
+            }
+
+            for (var number = map == null ? 1 : 2; ; number++)
+            {
+                var id = placeId + (number == 1 ? string.Empty : "-" + number) + (hatch ? "-shaft" : "-mouth");
+                if (!names.Contains(UndergroundRoomEntrance.GroupName(id)))
+                {
+                    return id;
+                }
+            }
+        }
+
+        private static UndergroundRoomJson Opening(string transition, bool hatch, char mark, UndergroundRoomDirection toward,
             Vector2 anchor, UndergroundRoomDirection facing)
         {
             var opening = UndergroundRoomJson.NewObject();
             opening.Set("mark", UndergroundRoomJson.FromString(mark.ToString()));
             opening.Set("piece", UndergroundRoomJson.FromString(hatch ? "Shaft" : "Frame"));
             opening.Set("toward", UndergroundRoomJson.FromString(UndergroundRoomDirections.Name(toward)));
-            opening.Set("transition", UndergroundRoomJson.FromString(id + (hatch ? "-shaft" : "-mouth")));
+            opening.Set("transition", UndergroundRoomJson.FromString(transition));
             opening.Set("surface", Surface(hatch, anchor, facing));
             return opening;
         }
@@ -168,6 +189,20 @@ namespace Mmorpg.Client.Editor
             surface.Set("z", UndergroundRoomJson.Number(anchor.y));
             surface.Set("facing", UndergroundRoomJson.FromString(UndergroundRoomDirections.Name(facing)));
             return surface;
+        }
+
+        // The opening of the transition, or -1 when an undo took it back.
+        public int EntranceIndex(string transition)
+        {
+            for (var index = 0; index < Map.Openings.Count; index++)
+            {
+                if (Map.Openings[index].transition == transition)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
         }
 
         public string MoveEntrance(int index, Vector2 anchor, UndergroundRoomDirection facing)
@@ -183,7 +218,8 @@ namespace Mmorpg.Client.Editor
             return Write(tree);
         }
 
-        public string AddEntrance(Vector2Int niche, bool hatch, Vector2 anchor, UndergroundRoomDirection facing)
+        public string AddEntrance(WorldManifestDocument world, Vector2Int niche, bool hatch, Vector2 anchor,
+            UndergroundRoomDirection facing)
         {
             var sides = UndergroundRoomDirections.All.Where(d => Grid.IsFlat(niche - UndergroundRoomDirections.Step(d))).ToArray();
             if (!Grid.Contains(niche) || Mark(niche) != '#' || Wet(niche) || sides.Length != 1)
@@ -205,15 +241,7 @@ namespace Mmorpg.Client.Editor
             }
 
             var tree = UndergroundRoomJson.Parse(text);
-            var suffix = 2;
-            string id;
-            do
-            {
-                id = Map.PlaceId + "-" + suffix++;
-            }
-            while (Map.Openings.Any(o => o.transition == id + (hatch ? "-shaft" : "-mouth")));
-
-            tree.Get("openings").Add(Opening(id, hatch, mark, sides[0], anchor, facing));
+            tree.Get("openings").Add(Opening(FreeTransition(world, Map.PlaceId, Map, hatch), hatch, mark, sides[0], anchor, facing));
             var changes = new Layers(this, tree);
             changes.Set(niche, mark, Grid.Level(entry));
             return changes.Finish(structureChanged: true);

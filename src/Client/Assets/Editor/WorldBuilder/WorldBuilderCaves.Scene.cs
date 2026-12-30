@@ -123,6 +123,39 @@ namespace Mmorpg.Client.Editor
             SceneView.RepaintAll();
         }
 
+        // An undo can take back the entrance being moved or the rock beside the picked wall.
+        private void KeepPlacing()
+        {
+            var lost = tool == Tool.Move && edit.EntranceIndex(moving) < 0;
+            if (tool == Tool.PlaceExtra)
+            {
+                try
+                {
+                    TryWall(wall);
+                }
+                catch (InvalidOperationException)
+                {
+                    lost = true;
+                }
+            }
+
+            if (lost)
+            {
+                Stop();
+                Feedback("The undo took back what you were placing. Choose Move or Add entrance again.", true);
+            }
+        }
+
+        private void TryWall(Vector2Int cell)
+        {
+            var test = edit.AddEntrance(world, cell, entrance == Entrance.Hatch, Vector2.zero, facing);
+            var problem = UndergroundRoomMap.Parse(edit.Map.FilePath, test).Validate();
+            if (problem.Count > 0)
+            {
+                throw new InvalidOperationException(problem[0]);
+            }
+        }
+
         private void UpdatePreview()
         {
             preview?.Rebuild(edit, tool == Tool.Preview, error == null);
@@ -200,13 +233,7 @@ namespace Mmorpg.Client.Editor
                     input.Use();
                     Run(() =>
                     {
-                        var test = edit.AddEntrance(cell, entrance == Entrance.Hatch, Vector2.zero, facing);
-                        var problem = UndergroundRoomMap.Parse(edit.Map.FilePath, test).Validate();
-                        if (problem.Count > 0)
-                        {
-                            throw new InvalidOperationException(problem[0]);
-                        }
-
+                        TryWall(cell);
                         wall = cell;
                         Activate(Tool.PlaceExtra);
                     });
@@ -318,7 +345,13 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            var hatch = tool == Tool.Move ? edit.Map.Openings[moving].surface.entrance == "Hatch" : entrance == Entrance.Hatch;
+            var moved = tool == Tool.Move ? edit.EntranceIndex(moving) : -1;
+            if (tool == Tool.Move && moved < 0)
+            {
+                return;
+            }
+
+            var hatch = moved >= 0 ? edit.Map.Openings[moved].surface.entrance == "Hatch" : entrance == Entrance.Hatch;
             var anchor = new Vector2(point.x, point.z);
             var plan = (hatch ? UndergroundRoomEntrance.Hatch : UndergroundRoomEntrance.Mouth).Plan(anchor, facing, world.groundHeight, false);
             var spawn = new Vector3(world.spawn.x, world.spawn.y, world.spawn.z);
@@ -355,7 +388,7 @@ namespace Mmorpg.Client.Editor
                     return;
                 }
 
-                var next = tool == Tool.Move ? edit.MoveEntrance(moving, anchor, facing) : edit.AddEntrance(wall, hatch, anchor, facing);
+                var next = moved >= 0 ? edit.MoveEntrance(moved, anchor, facing) : edit.AddEntrance(world, wall, hatch, anchor, facing);
                 Change(next, "Place cave entrance");
                 Activate(Tool.Carve);
             });

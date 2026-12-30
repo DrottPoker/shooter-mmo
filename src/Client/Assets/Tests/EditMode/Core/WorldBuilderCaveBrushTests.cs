@@ -192,7 +192,7 @@ namespace Mmorpg.Client.Tests.EditMode
         public void ChasmAcrossTheOnlyPassageFailsValidationUntilRestored()
         {
             var wide = Chamber();
-            var linked = Read(wide.AddEntrance(new Vector2Int(29, 16), true,
+            var linked = Read(wide.AddEntrance(DevelopmentWorldBuilder.LoadManifest(World), new Vector2Int(29, 16), true,
                 new Vector2(80, -142), UndergroundRoomDirection.North));
             Assert.That(linked.Map.Validate(), Is.Empty);
             var line = Rectangle(14, 6, 14, 26).ToArray();
