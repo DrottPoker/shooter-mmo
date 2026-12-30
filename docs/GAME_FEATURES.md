@@ -1567,10 +1567,11 @@ Combat is target based and server authoritative:
   damaged living character in view within 60 m have a small health bar, green,
   amber below half, and red below a quarter. Every hit shows a white damage
   number that rises and fades over 1.1 seconds, above the nameplate on a Mob, and
-  arrows and bolts fly to their target. A critical hit shows its number with an
-  exclamation mark and larger, such as `30!`; a blocked hit adds `(Blocked)`,
-  such as `25 (Blocked)` or `50! (Blocked)`; and a dodged attack shows `Dodged`
-  in light grey instead of a number.
+  arrows and bolts fly to their target. When the target went through an opening
+  during the flight, the number rises where it was last seen. A critical hit
+  shows its number with an exclamation mark and larger, such as `30!`; a blocked
+  hit adds `(Blocked)`, such as `25 (Blocked)` or `50! (Blocked)`; and a dodged
+  attack shows `Dodged` in light grey instead of a number.
 - A character is in combat until 5 seconds after its last attack or hit. Out of
   combat it regains 1 health and 1 mana every second. A respawn starts with full
   health and mana, and a login with the health and mana the character had when
