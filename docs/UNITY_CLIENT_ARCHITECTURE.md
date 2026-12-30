@@ -1585,8 +1585,9 @@ caller releases every handle it owns. Scenes, rooms and actor prefabs load
 asynchronously where they are used, and so does the content of the bodies' looks,
 through `ClientAssets.TryStartLoad`, as [Body Content](#body-content) describes.
 The [appearance catalog command](ART_PIPELINE.md#unity-import-rules) writes the
-individual entries of `Body Content`. It and `Apply Client Layout` both refresh
-the two shared groups after updating their other entries.
+individual entries of `Body Content`. It, `Apply Client Layout` and applying a
+cave in the World Builder all refresh the two shared groups after updating their
+other entries.
 
 `ClientBundleDependencies` starts with Unity's bundle packing definitions,
 excluding the two generated shared groups. It walks direct dependencies up to
@@ -7595,7 +7596,10 @@ How to run the suites, in the Editor or headless, is in
   only for the touched ponds. Validation still checks the entire room.
   Brush input never exports assets or bakes collision. `CaveRoomBuild`
   validates the World plan on apply and reuses the room builder and per-room
-  Addressables export. Keep the full collision bake separate from painting.
+  Addressables export. `RoomFilesBackup` puts the room's generated files back
+  when a step fails. The prefab's import settings hold a stamp of the map's
+  interior, `UndergroundRoomAssets.InteriorStamp`, which tells whether the room
+  must be built again. Keep the full collision bake separate from painting.
 - Make a part of a World that a few values describe, such as a lake, a
   [World Builder](DEVELOPMENT_WORLDS.md#world-builder) shape: a
   `WorldBuilderShape` in `Mmorpg.Client.Worlds` that holds only its values and

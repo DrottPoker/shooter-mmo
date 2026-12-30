@@ -1999,13 +1999,19 @@ If the active World changes, return to its scene to finish or discard the draft.
    `Move` keeps its direction unless you change `Surface facing` after
    choosing Move. Pick the new surface point. For `Add entrance`, choose
    a type and direction, click rock beside one straight dry floor edge,
-   then click the surface. Both ends belong to the same map.
+   then click the surface. Both ends belong to the same map. The tool picks a
+   transition id that no other way of the World uses. An undo that takes back
+   the entrance you are moving ends the move.
 6. Ctrl+Z and Redo work per drag or entrance edit until apply. Correct any
    validation message or undo the last change. `Discard` drops the draft.
    Save unrelated scene edits first. `Apply room` saves the map and builds
-   the changed room, updating the room list, manifest, surface and scene as
-   needed. A surface move alone skips the interior build. If the file changed
-   outside the tool, reload it before applying.
+   the changed room, updating the room list, manifest, surface, scene and
+   bundle entries as needed. A surface move alone skips the interior build. If
+   the file changed outside the tool while it was open, reload it before
+   applying. A map that changed since its room was built says so beside its
+   name, and `Apply room` then builds it without an edit in the tool. When the
+   build fails, for example on the light rule, every file and the scene stay as
+   they were and the draft is kept.
 7. Use `Apply + Bake` after the last edit, or use `Bake Collision` once
    for the active scene. Rebuild the local server with the updated collision
    before playing. Commit the map and generated outputs together.
