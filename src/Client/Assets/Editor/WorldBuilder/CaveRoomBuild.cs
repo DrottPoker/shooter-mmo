@@ -228,7 +228,7 @@ namespace Mmorpg.Client.Editor
                 {
                     var meshes = "Assets/Art/Terrain/" + scene.name;
                     UndergroundRoomAssets.EnsureFolder(meshes);
-                    UndergroundRoomBuilder.Build(builder, map, meshes, new CaveRelief());
+                    UndergroundRoomBuilder.Build(builder, map, meshes);
                     builder.SetAtmosphere(id, map.Atmosphere);
                 }
 

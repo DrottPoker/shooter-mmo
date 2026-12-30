@@ -119,18 +119,6 @@ namespace Mmorpg.Client.Editor
                 + (rows - 1 - cell.y).ToString(CultureInfo.InvariantCulture);
         }
 
-        // The object of a chunk of the lid over a cave's cut rock, by the chunk's place among the
-        // floor's chunks.
-        public static string RockCapName(string groupName, int chunkX, int chunkZ)
-        {
-            return groupName + "RockCap_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
-        }
-
-        public static string FloorChunkName(string groupName, int chunkX, int chunkZ)
-        {
-            return groupName + "Floor_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
-        }
-
         // The object of a body of the room's water, by the body's id in the map.
         public static string WaterObjectName(string groupName, string bodyId)
         {
@@ -246,6 +234,12 @@ namespace Mmorpg.Client.Editor
                     || material.shader.name == WaterAssets.ParticleShaderName));
         }
 
+        // Whether the sphere of the light's range touches the bounds.
+        public static bool Reaches(Light light, Bounds bounds)
+        {
+            return bounds.SqrDistance(light.transform.position) <= light.range * light.range;
+        }
+
         // Builds every room of the builder's World that has a map, in the ordinal order of their
         // place ids, each in its group, GroupName of its place id, and then the entrance on the
         // surface of every opening and drop that names one of the library, in its group,
@@ -257,10 +251,9 @@ namespace Mmorpg.Client.Editor
             var manifest = builder.Manifest;
             var plan = UndergroundRoomSync.Plan(WorldDirectory(manifest.worldId), manifest);
             RequirePlannedEnds(manifest, plan);
-            var relief = new CaveRelief();
             foreach (var room in plan.Rooms)
             {
-                Build(builder, room.Map, meshDirectory, relief);
+                Build(builder, room.Map, meshDirectory);
                 builder.SetAtmosphere(room.Map.PlaceId, room.Map.Atmosphere);
             }
 
@@ -361,7 +354,7 @@ namespace Mmorpg.Client.Editor
             builder.NameArrivalOpening(transitionId, endIndex, plan.OpeningKind, plan.Area);
         }
 
-        internal static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory, CaveRelief relief)
+        internal static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory)
         {
             var placeId = map.PlaceId;
             var groupName = GroupName(placeId);
@@ -387,7 +380,7 @@ namespace Mmorpg.Client.Editor
             var room = new Room(builder, map, group, groupName);
             room.PlacePieces();
             room.ShearPieces(meshDirectory);
-            room.BuildCutaway(relief);
+            room.BuildCutaway();
             room.BuildFloor(meshDirectory);
             room.BuildRockCap(meshDirectory);
             room.BuildFloorColliders();
@@ -398,6 +391,7 @@ namespace Mmorpg.Client.Editor
             room.BuildChasmBarriers();
             room.BuildWater(meshDirectory);
             room.CheckLights();
+            room.Merge(meshDirectory);
         }
 
         private static WorldPlaceDocument FindPlace(WorldManifestDocument manifest, string placeId)
@@ -488,9 +482,9 @@ namespace Mmorpg.Client.Editor
             // it is sheared upright, y + k x in the piece's own frame with k its slope per meter,
             // so its ends keep their profile and meet the next piece's ends at their heights, and
             // its texture coordinates stay. One mesh asset per source mesh and slope is shared by
-            // every piece that leans by it; an asset that no piece uses any more is deleted. A box
-            // collider keeps its footprint and grows to reach from the low end's bottom to the
-            // high end's top. The cutaway's data does not move under a vertical shear.
+            // every piece that leans by it. A box collider keeps its footprint and grows to reach
+            // from the low end's bottom to the high end's top. The cutaway's data does not move
+            // under a vertical shear.
             public void ShearPieces(string meshDirectory)
             {
                 var prefix = "M_" + builder.Scene.name + "_" + groupName + "Sheared_";
@@ -527,15 +521,6 @@ namespace Mmorpg.Client.Editor
                     foreach (var box in root.GetComponentsInChildren<BoxCollider>(true))
                     {
                         Lean(root, box, shear);
-                    }
-                }
-
-                foreach (var stale in Directory.GetFiles(meshDirectory, prefix + "*.asset"))
-                {
-                    var path = stale.Replace('\\', '/');
-                    if (!made.ContainsKey(path))
-                    {
-                        AssetDatabase.DeleteAsset(path);
                     }
                 }
             }
@@ -630,8 +615,9 @@ namespace Mmorpg.Client.Editor
             // ends, where it stays in place, so the cut hides it with that wall and a click
             // passes it with that wall. The kit's own description of a piece is
             // import data and leaves the scene.
-            public void BuildCutaway(CaveRelief relief)
+            public void BuildCutaway()
             {
+                var relief = grid.Kit == UndergroundRoomKit.Cave ? new CaveRelief() : null;
                 var cutIndices = new int[clones.Length];
                 var count = 0;
                 for (var index = 0; index < clones.Length; index++)
@@ -645,11 +631,7 @@ namespace Mmorpg.Client.Editor
                 {
                     var clone = clones[index];
                     var kitPiece = clone.GetComponent<UndergroundKitPiece>();
-                    if (grid.Kit == UndergroundRoomKit.Cave)
-                    {
-                        relief.Build(grid, layout.Pieces[index], clone.transform, kitPiece != null ? kitPiece.CutRoot : null);
-                    }
-
+                    relief?.Build(grid, layout.Pieces[index], clone.transform, kitPiece != null ? kitPiece.CutRoot : null);
                     if (kitPiece == null)
                     {
                         continue;
@@ -726,8 +708,7 @@ namespace Mmorpg.Client.Editor
             // cells, the slopes of the ramps, the open halves of the half cells, and the margins
             // that reach in under the walls with the kit floor's material, and the ledges with the
             // material of the kit wall's base. Their texture runs on across cells and chunks, at
-            // the scale of the kit's own pieces. A chunk mesh that no chunk makes any more is
-            // deleted.
+            // the scale of the kit's own pieces.
             public void BuildFloor(string meshDirectory)
             {
                 var floorRenderer = KitRenderer(kit.transform.Find(FloorPiece));
@@ -833,38 +814,23 @@ namespace Mmorpg.Client.Editor
                     }
                 }
 
-                var prefix = "M_" + builder.Scene.name + "_" + groupName + "Floor_";
-                var made = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var entry in chunks)
+                foreach (var chunk in chunks.Values)
                 {
-                    var chunk = entry.Value;
-                    var path = meshDirectory + "/" + prefix + entry.Key.X.ToString(CultureInfo.InvariantCulture) + "_"
-                        + entry.Key.Z.ToString(CultureInfo.InvariantCulture) + ".asset";
-                    made.Add(path);
                     var submeshes = chunk.HasFaces
                         ? new[] { chunk.FloorTriangles, chunk.FaceTriangles }
                         : new[] { chunk.FloorTriangles };
-                    var mesh = BuiltMeshes.CreateOrUpdate(path, chunk.Vertices, chunk.Normals, chunk.Uvs, submeshes, true);
+                    var mesh = BuiltMeshes.Fill(new Mesh(), chunk.Vertices, chunk.Normals, chunk.Uvs, submeshes, true);
                     var materials = chunk.HasFaces
                         ? new[] { floorMaterial, baseRenderer.sharedMaterial }
                         : new[] { floorMaterial };
-                    BuiltMeshes.AddFloorObject(group, FloorChunkName(groupName, entry.Key.X, entry.Key.Z), chunk.Origin, mesh, materials);
-                }
-
-                foreach (var stale in Directory.GetFiles(meshDirectory, prefix + "*.asset"))
-                {
-                    var path = stale.Replace('\\', '/');
-                    if (!made.Contains(path))
-                    {
-                        AssetDatabase.DeleteAsset(path);
-                    }
+                    BuiltMeshes.AddFloorObject(group, groupName + "Floor", chunk.Origin, mesh, materials);
                 }
             }
 
-            // The lid over the cut rock of a cave, one mesh per chunk of the floor's size; rock
-            // beyond the map's edge goes to the chunk beside it. It has no collider, so a click
-            // passes it as it passes the dark, and it lies outside the cutaway, below the bases that
-            // stay. A chunk mesh that no chunk makes any more is deleted.
+            // The lid over the cut rock of a cave, in pieces of the floor's chunk size that the
+            // merge joins; rock beyond the map's edge goes to the chunk beside it. It has no
+            // collider, so a click passes it as it passes the dark, and it lies outside the
+            // cutaway, below the bases that stay.
             public void BuildRockCap(string meshDirectory)
             {
                 if (grid.Kit != UndergroundRoomKit.Cave)
@@ -877,7 +843,6 @@ namespace Mmorpg.Client.Editor
                 var scale = UvPerMeter(baseFilter.sharedMesh, Vector3.forward);
                 var path = meshDirectory + "/M_" + builder.Scene.name + "_" + groupName + "RockCap";
                 var material = CaveFloorShading.BuildCap(path, CaveRelief.Stone("RockDark"), scale, grid, cap);
-                var made = new HashSet<string>(StringComparer.Ordinal);
                 var chunkCells = grid.Kit.FloorChunkCells;
                 foreach (var chunk in cap.Triangles
                     .GroupBy(triangle => (X: Mathf.Clamp(triangle.Cell.x, 0, grid.Columns - 1) / chunkCells,
@@ -905,20 +870,8 @@ namespace Mmorpg.Client.Editor
                         triangles.Add(index);
                     }
 
-                    var name = RockCapName(groupName, chunk.Key.X, chunk.Key.Z);
-                    var meshPath = meshDirectory + "/M_" + builder.Scene.name + "_" + name + ".asset";
-                    made.Add(meshPath);
-                    var mesh = BuiltMeshes.CreateOrUpdate(meshPath, vertices, normals, uvs, new[] { triangles }, true);
-                    BuiltMeshes.AddFloorObject(group, name, origin, mesh, material);
-                }
-
-                foreach (var stale in Directory.GetFiles(meshDirectory, Path.GetFileName(path) + "_*.asset"))
-                {
-                    var stalePath = stale.Replace('\\', '/');
-                    if (!made.Contains(stalePath))
-                    {
-                        AssetDatabase.DeleteAsset(stalePath);
-                    }
+                    var mesh = BuiltMeshes.Fill(new Mesh(), vertices, normals, uvs, new[] { triangles }, true);
+                    BuiltMeshes.AddFloorObject(group, groupName + "RockCap", origin, mesh, material);
                 }
             }
 
@@ -1442,8 +1395,19 @@ namespace Mmorpg.Client.Editor
                 return owner;
             }
 
-            // At most MaximumLightsPerPiece lights of the room reach any lit renderer of it, a light
-            // reaching a renderer when the sphere of its range touches the renderer's bounds. A
+            // Joins what the cut never hides, and deletes the mesh assets that the finished room no
+            // longer draws. Last, so every rule above names the piece that breaks it.
+            public void Merge(string meshDirectory)
+            {
+                var prefix = meshDirectory + "/M_" + builder.Scene.name + "_" + groupName;
+                UndergroundRoomMerge.Merge(group, prefix);
+                foreach (var part in new[] { "Sheared_", UndergroundRoomMerge.Part })
+                {
+                    BuiltMeshes.DeleteUnused(group, prefix + part);
+                }
+            }
+
+            // At most MaximumLightsPerPiece lights of the room reach any lit renderer of it. A
             // renderer that takes no light of the room, such as the black below the floor or the
             // water, does not count.
             public void CheckLights()
@@ -1459,7 +1423,7 @@ namespace Mmorpg.Client.Editor
 
                     var bounds = renderer.bounds;
                     var reaching = lights
-                        .Where(light => bounds.SqrDistance(light.transform.position) <= light.range * light.range)
+                        .Where(light => Reaches(light, bounds))
                         .ToArray();
                     if (reaching.Length > DevelopmentWorld2Builder.MaximumLightsPerPiece)
                     {
