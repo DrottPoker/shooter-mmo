@@ -82,7 +82,7 @@ namespace Mmorpg.Client.Tests.EditMode
             world.Accept(FireBolt);
             Assert.That((world.Abilities.IsCastPending, world.Abilities.IsCasting), Is.EqualTo((true, false)));
 
-            world.ApplyOwner(RealtimeCombatLifeState.Alive, MobId);
+            world.ApplyOwner(RealtimeCombatLifeState.Alive, MobId, RealtimeCombatAttackStatus.OutOfRange);
             world.UpdateTargeting();
             Assert.That(world.Targeting.AttackTargetEntityId, Is.EqualTo(MobId));
             Assert.That(world.Player.NavigationIntentId, Is.EqualTo(navigation), "No approach before the cast is known.");
@@ -97,6 +97,32 @@ namespace Mmorpg.Client.Tests.EditMode
             world.UpdateTargeting();
             Assert.That(world.Abilities.HoldsWalk, Is.False);
             Assert.That(world.Player.NavigationIntentId, Is.Not.EqualTo(navigation), "The approach starts once the cast is over.");
+        }
+
+        // The worker may hold a hostile use until the short global cooldown of an attack ends. The
+        // attack that it would begin ends with Escape before it began, so the worker is told so,
+        // and nothing is said when it answers the use as replaced.
+        [Test]
+        public void EscapeEndsAHostileUseThatTheWorkerHolds()
+        {
+            world.PlaceMob(new Vector3(0f, 0f, 0f));
+            Assert.That(world.Abilities.TryUseAbility(Mend, 0, out _, out var error), Is.True, error);
+            Assert.That(world.Abilities.HasUnansweredHostileUse, Is.False, "A friendly use begins no attack.");
+            world.Targeting.ClearTarget();
+            Assert.That(world.SentCombatIntents(), Is.Empty);
+
+            Assert.That(world.Abilities.TryUseAbility(HeavyStrike, MobId, out _, out error), Is.True, error);
+            Assert.That(world.Abilities.HasUnansweredHostileUse, Is.True);
+            world.Targeting.ClearTarget();
+            Assert.That(world.SentCombatIntents().Single().Kind, Is.EqualTo(RealtimeCombatIntentKind.ClearTarget));
+
+            world.UpdateHud();
+            var use = world.SentAbilityIntents().Last();
+            world.Refuse(use, RealtimeAbilityErrorCodes.Replaced);
+            Assert.That(world.Abilities.HasUnansweredHostileUse, Is.False);
+            Assert.That(world.Hud.MessageText, Is.Empty);
+            world.Refuse(use, RealtimeAbilityErrorCodes.Moving);
+            Assert.That(world.Hud.MessageText, Is.Not.Empty, "Every other refusal is said.");
         }
 
         // The bar showed Mend ready on the character itself; the friend is selected and the slot

@@ -47,6 +47,15 @@ namespace Mmorpg.Client.Combat
 
         public ulong TargetEntityId { get; private set; }
 
+        // Whether the queued use is this ability of this slot on this target.
+        public bool IsFor(int slotIndex, string abilityId, ulong targetEntityId)
+        {
+            return IsQueued
+                && SlotIndex == slotIndex
+                && TargetEntityId == targetEntityId
+                && string.Equals(AbilityId, abilityId, System.StringComparison.Ordinal);
+        }
+
         // Queues the ability in place of any queued before.
         public void Queue(int slotIndex, string abilityId, ulong targetEntityId, float now)
         {

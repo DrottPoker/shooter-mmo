@@ -311,6 +311,35 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(AbilityClientController.RemainingCooldowns(null, new CombatServerClock(1300, 0f, 30), "global"), Is.Empty);
         }
 
+        // The sweep over the slots starts full for the short global cooldown of an attack as for the
+        // longer one of an ability: its length counts from the state that brought its end, also
+        // across the wrap, and a later state with the same end changes nothing.
+        [Test]
+        public void TheLengthOfTheGlobalCooldownCountsFromItsStart()
+        {
+            harness.JoinSession();
+            Assert.That(abilities.GlobalCooldownLength(30), Is.Zero);
+
+            DeliverGlobalCooldown(1300, 1324);
+            Assert.That(abilities.GlobalCooldownLength(30), Is.EqualTo(0.8f).Within(0.0001f));
+            DeliverGlobalCooldown(1310, 1324);
+            Assert.That(abilities.GlobalCooldownLength(30), Is.EqualTo(0.8f).Within(0.0001f));
+            DeliverGlobalCooldown(1312, 1357);
+            Assert.That(abilities.GlobalCooldownLength(30), Is.EqualTo(1.5f).Within(0.0001f));
+            Assert.That(abilities.GlobalCooldownLength(0), Is.Zero);
+            DeliverGlobalCooldown(uint.MaxValue - 9, 14);
+            Assert.That(abilities.GlobalCooldownLength(30), Is.EqualTo(0.8f).Within(0.0001f));
+        }
+
+        private void DeliverGlobalCooldown(uint serverTick, uint endTick)
+        {
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
+                serverTick,
+                endTick,
+                new RealtimeAbilityCooldown[0],
+                new RealtimeConsumableCooldown[0])));
+        }
+
         // The consumable groups count down by the same clock, apart from the ability cooldowns: the
         // potion group ends at 1900, 20 s after tick 1300, and an elixir group that ended at 1310
         // is over.

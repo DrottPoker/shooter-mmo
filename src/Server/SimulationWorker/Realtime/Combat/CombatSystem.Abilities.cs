@@ -7,28 +7,34 @@ using Mmorpg.WorldData.Combat;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Abilities beside the attacks. A character uses an ability of the ability catalog on a target.
+// Abilities between the attacks. A character uses an ability of the ability catalog on a target.
 // The intent waits for the combat phase of the next tick, where the abilities of every peer take
 // effect in the order they arrived, after the impacts that landed and the casts that advanced and
 // before the attacks, so a kill by an ability dies in the same phase as a kill by an attack. There
 // the worker checks it in a fixed order and answers it: the ability exists, it stands on the
 // caster's ability bar as the bar is in that phase, this slice supports it, no equipment lockout
 // holds, the caster is not casting, the main hand carries the weapon it asks for with arrows for a
-// Ranged ability with a weapon share, its own and the global cooldown ended, the target fits the
-// target rule, the caster stands still unless the ability allows moving, the target is in range
-// and in sight, and the mana is there. A hostile ability needs a target that may be attacked; a
-// friendly one lands on a friendly character the caster names, and on the caster itself in every
-// other case, which needs no range and no sight. An instant ability releases at once. An ability
-// with a cast time starts its cast instead: the global cooldown starts, a hostile target becomes
-// the attack target, an attack in its windup is cancelled, and no attack starts until the cast
-// ends. A cast is cancelled at once when its caster's client joins again, which never saw it
-// start, and when its caster changes place. Every phase advances the casts and cancels one whose
-// caster moved or left its place, whose target is no longer valid, or whose caster's equipment
-// changed; at its release tick it releases when the target is in sight, the mana is there, and
-// the arrows of a Ranged ability with a weapon share are there. A release spends the mana, starts
-// the ability's own cooldown, and deals its damage through the hit of the attacks, at once or,
-// for a Magic or Ranged ability from a weapon with a projectile, after the flight, or heals at
-// once. An instant ability leaves an attack in its windup on the same target as it was.
+// Ranged ability with a weapon share, its own cooldown ended, the target fits the target rule, the
+// caster stands still unless the ability allows moving, the target is in range, the mana is there,
+// the global cooldown ended, and the target is in sight. The global cooldown comes after every
+// other cheap check, because a use that only lacks its end waits for it when it is near, instead
+// of being refused: the use is checked again in every phase until a newer use of the caster
+// replaces it, or, for a hostile ability, an order to attack another target or none. A hostile
+// ability needs a target that may be attacked; a friendly one lands on a friendly character the
+// caster names, and on the caster itself in every other case, which needs no range and no sight.
+// An instant ability releases at once. An ability with a cast time starts its cast instead: the
+// global cooldown starts, a hostile target becomes the attack target, an attack in its windup is
+// cancelled, and no attack starts until the cast ends. A cast is cancelled at once when its
+// caster's client joins again, which never saw it start, and when its caster changes place.
+// Every phase advances the casts and cancels one whose caster moved or left its place, whose
+// target is no longer valid, or whose caster's equipment changed; at its release tick it
+// releases when the target is in sight, the mana is there, and the arrows of a Ranged ability
+// with a weapon share are there. A release spends the mana, starts the ability's own cooldown,
+// and deals its damage through the hit of the attacks, at once or, for a Magic or Ranged
+// ability from a weapon with a projectile, after the flight, or heals at once. A hostile
+// ability is an attack of its own: its release ends an attack in its windup and restarts the
+// swing timers, and an attack that releases starts a short global cooldown, so an ability and
+// an attack never land together.
 internal sealed partial class CombatSystem
 {
     // A cast's caster may move this far along the ground, squared, the distance at which a walk
@@ -40,9 +46,16 @@ internal sealed partial class CombatSystem
         "invalid_ability_delivery",
         "Ability intents require the reliable ordered control channel.");
 
+    private static readonly (string Code, string Message) GlobalCooldownRefusal =
+        (RealtimeAbilityErrorCodes.GlobalCooldown, "The global cooldown runs.");
+
+    private static readonly (string Code, string Message) ReplacedRefusal =
+        (RealtimeAbilityErrorCodes.Replaced, "Another order took the place of the ability.");
+
     private readonly Dictionary<string, AbilityDefinition> abilities;
     private readonly CharacterAbilityBarStore abilityBars;
     private readonly List<QueuedAbilityIntent> abilityIntents = [];
+    private readonly List<QueuedAbilityIntent> abilityIntentBuffer = [];
 
     // The combatants whose cast runs, in entity id order, and a copy to advance them by.
     private readonly SortedList<ulong, Combatant> casters = [];
@@ -61,7 +74,7 @@ internal sealed partial class CombatSystem
         var peer = message.Peer;
         var context = message.Context;
         if (!peers.TryGetBoundPlayer(context, out var player)
-            || !combatants.TryGet(player.NetworkEntityId, out _))
+            || !combatants.TryGet(player.NetworkEntityId, out var caster))
         {
             metrics?.RecordAbility("combat_unavailable");
             sender.RejectProtocol(peer, context, "combat_unavailable", "Combat is not active for this peer.");
@@ -81,15 +94,19 @@ internal sealed partial class CombatSystem
             return;
         }
 
-        abilityIntents.Add(new QueuedAbilityIntent(context, player.NetworkEntityId, intent));
+        abilityIntents.Add(new QueuedAbilityIntent(context, player.NetworkEntityId, intent, ++caster.AbilityIntentCount, Waited: false));
     }
 
-    // The abilities that arrived since the last combat phase take effect in their order, each
-    // checked after the one before it took effect, and each answered now. An intent whose peer
-    // left, or whose character is no longer the peer's combatant, is dropped without an answer.
+    // The abilities that wait for the global cooldown and those that arrived since the last combat
+    // phase take effect in the order they arrived, each checked after the one before it took
+    // effect, and each answered now unless it waits on. An intent whose peer left, or whose
+    // character is no longer the peer's combatant, is dropped without an answer.
     private void ProcessAbilityIntents()
     {
-        foreach (var queued in abilityIntents)
+        abilityIntentBuffer.Clear();
+        abilityIntentBuffer.AddRange(abilityIntents);
+        abilityIntents.Clear();
+        foreach (var queued in abilityIntentBuffer)
         {
             if (!peers.TryGetCurrentPeer(queued.Context, out var peer)
                 || !peers.TryGetBoundPlayer(queued.Context, out var player)
@@ -99,13 +116,57 @@ internal sealed partial class CombatSystem
                 continue;
             }
 
-            var refusal = caster.IsAlive
-                ? TryUseAbility(queued.Context, player, caster, queued.Intent)
-                : (RealtimeCombatErrorCodes.CharacterDead, "The character is dead.");
+            // Only the caster's newest use waits.
+            var newest = queued.Number == caster.AbilityIntentCount;
+            var refusal = !caster.IsAlive
+                ? (RealtimeCombatErrorCodes.CharacterDead, "The character is dead.")
+                : queued.Waited && !newest
+                    ? ReplacedRefusal
+                    : TryUseAbility(queued.Context, player, caster, queued.Intent);
+            if (refusal == GlobalCooldownRefusal && GlobalCooldownEndsSoon(caster))
+            {
+                if (newest)
+                {
+                    abilityIntents.Add(queued with { Waited = true });
+                    continue;
+                }
+
+                refusal = ReplacedRefusal;
+            }
+
             SendAbilityResult(peer, queued.Intent, refusal);
         }
+    }
 
-        abilityIntents.Clear();
+    // Whether a use may wait for the end of the global cooldown: when at most the one of an attack
+    // is left, so a press right after an attack is never lost.
+    private bool GlobalCooldownEndsSoon(Combatant caster)
+    {
+        return caster.AbilityCooldowns!.GlobalEndTick is { } end
+            && unchecked(end - clock.ServerTick) <= attackGlobalCooldownTicks;
+    }
+
+    // The player orders the character to attack another target, or none, for 0: a hostile ability
+    // on any other one that has not been used yet would turn the character back, so it goes.
+    private void ReplaceQueuedAbilities(Combatant caster, ulong attackTargetEntityId)
+    {
+        for (var index = abilityIntents.Count - 1; index >= 0; index--)
+        {
+            var queued = abilityIntents[index];
+            if (queued.EntityId != caster.EntityId
+                || queued.Intent.TargetEntityId == attackTargetEntityId
+                || !abilities.TryGetValue(queued.Intent.AbilityId, out var ability)
+                || !IsHostile(ability))
+            {
+                continue;
+            }
+
+            abilityIntents.RemoveAt(index);
+            if (peers.TryGetCurrentPeer(queued.Context, out var peer))
+            {
+                SendAbilityResult(peer, queued.Intent, ReplacedRefusal);
+            }
+        }
     }
 
     // Uses the ability, or says why not; nothing changes before the last check passed.
@@ -165,15 +226,9 @@ internal sealed partial class CombatSystem
             return (RealtimeAbilityErrorCodes.AmmunitionMissing, "The ability needs matching arrows.");
         }
 
-        var cooldowns = caster.AbilityCooldowns!;
-        if (cooldowns.IsRunning(ability.Id, serverTick))
+        if (caster.AbilityCooldowns!.IsRunning(ability.Id, serverTick))
         {
             return (RealtimeAbilityErrorCodes.OnCooldown, "The ability is on its cooldown.");
-        }
-
-        if (ability.GlobalCooldown && cooldowns.IsGlobalCooldownRunning(serverTick))
-        {
-            return (RealtimeAbilityErrorCodes.GlobalCooldown, "The global cooldown runs.");
         }
 
         // A hostile ability needs a target that may be attacked; a friendly one has no refusal of
@@ -210,29 +265,35 @@ internal sealed partial class CombatSystem
         // neither.
         var origin = movement.State.Position;
         var distance = 0f;
-        if (!ReferenceEquals(target, caster))
+        var onCaster = ReferenceEquals(target, caster);
+        if (!onCaster)
         {
             // The range of a weapon is the loadout's, the shorter of a dual wielder's two; a weapon
             // range needs a weapon requirement, which the check above met.
             var range = string.Equals(ability.Range.Kind, AbilityRangeKindIds.Weapon, StringComparison.Ordinal)
                 ? loadout.Attack!.Range
                 : ability.Range.Distance;
-            var bounds = BoundsOf(target);
-            distance = bounds.DistanceFrom(origin);
+            distance = BoundsOf(target).DistanceFrom(origin);
             if (distance > range)
             {
                 return (RealtimeAbilityErrorCodes.OutOfRange, "The target is out of range.");
-            }
-
-            if (!lineOfSight.HasLineOfSight(CombatLineOfSight.EyeOf(origin), bounds.Center))
-            {
-                return (RealtimeAbilityErrorCodes.LineOfSightBlocked, "The target is out of sight.");
             }
         }
 
         if (caster.Mana < ability.ManaCost)
         {
             return (RealtimeAbilityErrorCodes.NotEnoughMana, "The character lacks the mana.");
+        }
+
+        if (ability.GlobalCooldown && caster.AbilityCooldowns.IsGlobalCooldownRunning(serverTick))
+        {
+            return GlobalCooldownRefusal;
+        }
+
+        // Sight costs a raycast, so a use that waits for the global cooldown checks it once, last.
+        if (!onCaster && !lineOfSight.HasLineOfSight(CombatLineOfSight.EyeOf(origin), BoundsOf(target).Center))
+        {
+            return (RealtimeAbilityErrorCodes.LineOfSightBlocked, "The target is out of sight.");
         }
 
         var castTicks = CastTicks(ability);
@@ -274,7 +335,7 @@ internal sealed partial class CombatSystem
     }
 
     // An ability used on a hostile target takes it as the attack target, which starts the attacks
-    // on it; the same target keeps the swing timers and an attack in its windup as they are.
+    // on it once their swing timers allow.
     private void EngageAbilityTarget(Combatant caster, Combatant target, uint serverTick)
     {
         if (caster.TargetEntityId != target.EntityId)
@@ -461,8 +522,8 @@ internal sealed partial class CombatSystem
     }
 
     // The cast ends. A cancelled cast costs nothing, starts no cooldown of its own, and keeps the
-    // global cooldown it started; a released one goes on to its release. The attacks begin again
-    // in the same phase, as after any interruption.
+    // global cooldown it started; a released one goes on to its release. After a cancelled or a
+    // friendly cast the attacks begin again in the same phase, as after any interruption.
     private void EndCast(Combatant caster, bool cancelled)
     {
         if (caster.Cast is not { } cast)
@@ -488,10 +549,11 @@ internal sealed partial class CombatSystem
 
     // The ability takes effect: its mana, its own cooldown, and the global cooldown of an instant
     // ability, whose cast did not start it already, then its effects in order. A hostile ability
-    // puts the caster in combat. A Damage effect of a Magic or Ranged ability flies like the bolt
-    // or arrow of the main hand's weapon when that weapon has a projectile, with its amount rolled
-    // now; any other lands at once. A Heal effect always lands at once and makes no roll of its
-    // own, so it leaves the random sequence of the damage as it was.
+    // puts the caster in combat and restarts its swing timers; a friendly one leaves an attack in
+    // its windup and the timers as they are. A Damage effect of a Magic or Ranged ability flies
+    // like the bolt or arrow of the main hand's weapon when that weapon has a projectile, with its
+    // amount rolled now; any other lands at once. A Heal effect always lands at once and makes no
+    // roll of its own, so it leaves the random sequence of the damage as it was.
     private void ReleaseAbility(
         Combatant caster,
         AbilityDefinition ability,
@@ -521,6 +583,7 @@ internal sealed partial class CombatSystem
         if (hostile)
         {
             EnterCombat(caster, serverTick);
+            RestartSwingTimers(caster, loadout, serverTick);
         }
 
         var ranged = string.Equals(ability.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal);
@@ -686,8 +749,12 @@ internal sealed partial class CombatSystem
             refusal is { } value ? new RealtimeError(value.Code, value.Message) : null)));
     }
 
+    // An intent with its number among those of its caster, and whether it waited for the global
+    // cooldown in an earlier phase.
     private readonly record struct QueuedAbilityIntent(
         RealtimePeerContext Context,
         ulong EntityId,
-        RealtimeAbilityIntent Intent);
+        RealtimeAbilityIntent Intent,
+        long Number,
+        bool Waited);
 }

@@ -125,8 +125,9 @@ namespace Mmorpg.Client.Combat
             texts = uiTexts;
         }
 
-        // The character's cast, which holds the approach and the walk toward a friend while it
-        // runs or is about to start; null for none.
+        // The character's abilities: a cast holds the approach and the walk toward a friend while
+        // it runs or is about to start, and a hostile use without an answer ends with the attack;
+        // null for none.
         public void SetCastSource(IAbilityCastSource source)
         {
             castSource = source;
@@ -507,7 +508,7 @@ namespace Mmorpg.Client.Combat
         }
 
         // Releases the selected target and ends the attack. Sends ClearTarget only when there is
-        // an attack target or a request to undo.
+        // an attack target, a request to undo, or a hostile use that waits at the worker.
         public void ClearTarget()
         {
             if (combatController == null)
@@ -526,7 +527,8 @@ namespace Mmorpg.Client.Combat
             var owner = combatController.State.Owner;
             if (AttackTargetEntityId == 0
                 && selection.PendingOperationId == Guid.Empty
-                && (owner == null || owner.TargetEntityId == 0))
+                && (owner == null || owner.TargetEntityId == 0)
+                && (castSource == null || !castSource.HasUnansweredHostileUse))
             {
                 return;
             }

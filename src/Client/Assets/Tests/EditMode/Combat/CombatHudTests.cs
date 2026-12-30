@@ -44,7 +44,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // Every refusal of an ability, an ability bar change, or an attack that a player can meet
-        // has its own sentence, and none shows its code.
+        // has its own sentence, and none shows its code. A replaced use shows nothing.
         [Test]
         public void EveryAbilityAndCombatRefusalHasItsOwnText()
         {
@@ -53,7 +53,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var codes = Codes(typeof(RealtimeAbilityErrorCodes))
                 .Concat(Codes(typeof(RealtimeAbilityBarErrorCodes)))
                 .Concat(Codes(typeof(RealtimeCombatErrorCodes)))
-                .Where(code => code != RealtimeCombatErrorCodes.IntentInvalid)
+                .Where(code => code != RealtimeCombatErrorCodes.IntentInvalid && code != RealtimeAbilityErrorCodes.Replaced)
                 .ToArray();
             Assert.That(codes, Has.Length.EqualTo(24));
             foreach (var code in codes)
@@ -308,6 +308,48 @@ namespace Mmorpg.Client.Tests.EditMode
             flow.Update(Wolf + 1, false, false, true, AbilitySlotStatus.OutOfRange, 50.1f);
             Assert.That((flow.IsQueued, shown.Count), Is.EqualTo((false, 0)));
             Assert.That(texts.Get("ui/abilities/not-sent"), Does.Not.StartWith("["));
+        }
+
+        // Pressing the slot of the waiting use again keeps it waiting as it is: it is neither sent
+        // before the character stands still nor waits longer. Another target or slot replaces it.
+        [Test]
+        public void PressingAWaitingSlotAgainKeepsItsUse()
+        {
+            var sent = new List<(string AbilityId, ulong Target)>();
+            var attacks = 0;
+            var flow = new AbilityUseFlow(
+                () =>
+                {
+                    attacks++;
+                    return true;
+                },
+                (abilityId, target) =>
+                {
+                    sent.Add((abilityId, target));
+                    return true;
+                },
+                message => { },
+                texts);
+            const ulong Wolf = 42;
+            var strike = Ability(HeavyStrike);
+
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 10f);
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 12f);
+            flow.Press(1, strike, AbilitySlotStatus.Ready, Wolf, true, 12.1f);
+            Assert.That((attacks, sent.Count, flow.QueuedSlotIndex), Is.EqualTo((1, 0, 1)));
+
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.Ready, 12.2f);
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.Ready, 12.2f + QueuedAbilityUse.SettleSeconds + 0.01f);
+            Assert.That((sent.Single(), flow.IsQueued), Is.EqualTo(((HeavyStrike, Wolf), false)));
+
+            sent.Clear();
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 20f);
+            flow.Press(1, strike, AbilitySlotStatus.Ready, Wolf + 1, true, 20.1f);
+            Assert.That((sent.Single(), flow.IsQueued), Is.EqualTo(((HeavyStrike, Wolf + 1), false)), "Another target.");
+
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 30f);
+            flow.Press(2, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 30.1f);
+            Assert.That(flow.QueuedSlotIndex, Is.EqualTo(2), "Another slot.");
         }
 
         // A friendly ability lands on a friend, named in the intent, and on the character itself

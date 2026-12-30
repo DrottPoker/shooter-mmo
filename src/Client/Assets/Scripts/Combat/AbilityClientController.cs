@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
+using Mmorpg.WorldData.Abilities;
 using UnityEngine;
 
 namespace Mmorpg.Client.Combat
 {
-    // Whether the controlled character casts an ability, so a walk that would cancel the cast is
-    // not started for it.
+    // What the controlled character's abilities mean for its target and its walks: a walk that
+    // would cancel a cast is not started, and an ended attack also ends a use that would begin it.
     public interface IAbilityCastSource
     {
         // Whether the character casts now, as the worker reported it.
@@ -17,6 +18,11 @@ namespace Mmorpg.Client.Combat
         // Whether a walk would cancel a cast: while the character casts, and while a cast that
         // the worker accepted has not started yet.
         bool HoldsWalk { get; }
+
+        // Whether the newest use of a hostile ability waits for the worker's answer. The worker
+        // may hold it until the short global cooldown of an attack ends, and it then makes its
+        // target the attack target.
+        bool HasUnansweredHostileUse { get; }
     }
 
     // The controlled character's running cast as the worker reported it: the ability, the entity
@@ -96,6 +102,9 @@ namespace Mmorpg.Client.Combat
         private Func<float> clock = DefaultClock;
         private string pendingCastAbilityId;
         private float pendingCastSince;
+        private uint globalCooldownStartTick;
+        private Guid unansweredUse;
+        private bool unansweredUseIsHostile;
         private bool initialized;
 
         // The worker's answer to an ability intent of this client.
@@ -137,6 +146,14 @@ namespace Mmorpg.Client.Combat
         // included, or null before the first.
         public RealtimeOwnerAbilityState State { get; private set; }
 
+        // The whole length of the newest global cooldown in seconds, or 0 without one: an attack
+        // starts a shorter one than an ability.
+        public float GlobalCooldownLength(int tickRateHz)
+        {
+            var ticks = State != null ? unchecked((int)(State.GlobalCooldownEndTick - globalCooldownStartTick)) : 0;
+            return tickRateHz > 0 ? Mathf.Max(0, ticks) / (float)tickRateHz : 0f;
+        }
+
         // The newest answer, or null before the first of the session.
         public RealtimeAbilityIntentResult LastResult { get; private set; }
 
@@ -157,6 +174,13 @@ namespace Mmorpg.Client.Combat
         public bool HoldsWalk
         {
             get { return IsCasting || IsCastPending; }
+        }
+
+        // The worker drops an older use that still waits when a newer one comes, so only the
+        // newest counts.
+        public bool HasUnansweredHostileUse
+        {
+            get { return unansweredUse != Guid.Empty && unansweredUseIsHostile; }
         }
 
         public void ReplaceCatalog(ClientAbilityCatalog next)
@@ -269,6 +293,8 @@ namespace Mmorpg.Client.Combat
             }
 
             operationId = intent.OperationId;
+            unansweredUse = operationId;
+            unansweredUseIsHostile = IsHostile(abilityId);
             error = string.Empty;
             return true;
         }
@@ -449,12 +475,23 @@ namespace Mmorpg.Client.Combat
                 }
             }
 
+            if (result != null && result.OperationId == unansweredUse)
+            {
+                unansweredUse = Guid.Empty;
+            }
+
             LastResult = result;
             AbilityCompleted?.Invoke(result);
         }
 
         private void OnAbilityState(RealtimeOwnerAbilityState state)
         {
+            // A state with a new end comes from the tick at which that global cooldown started.
+            if (State == null || state == null || state.GlobalCooldownEndTick != State.GlobalCooldownEndTick)
+            {
+                globalCooldownStartTick = state != null ? state.ServerTick : 0;
+            }
+
             State = state;
         }
 
@@ -539,6 +576,13 @@ namespace Mmorpg.Client.Combat
                 && definition.CastTimeSeconds > 0f;
         }
 
+        private bool IsHostile(string abilityId)
+        {
+            return catalog != null
+                && catalog.TryGetDefinition(abilityId, out var definition)
+                && string.Equals(definition.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal);
+        }
+
         private void EndPendingCastOf(RealtimeCombatEvent combatEvent)
         {
             if (string.Equals(combatEvent.AbilityId, pendingCastAbilityId, StringComparison.Ordinal))
@@ -580,6 +624,7 @@ namespace Mmorpg.Client.Combat
         {
             EndCast();
             EndPendingCast();
+            unansweredUse = Guid.Empty;
             State = null;
             LastResult = null;
             notAvailable.Clear();

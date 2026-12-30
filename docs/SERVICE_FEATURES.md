@@ -2407,11 +2407,12 @@ The loader rejects unknown and duplicate properties, another format version,
 values out of range, and rule set ids that are not sorted, lowercase, and
 unique. The rules, described in [Combat Rules](../content/README.md#combat-rules),
 hold the respawn delay, the combat timeout, health and mana regeneration, the
-equipment lockout, the arrow batch interval, the kill credit range of Mobs, and
-the Shard rule sets. Weapon values, weapon family windups and projectile
-speeds, ammunition damage ranges, the stat catalog, and the stat rules of a hit come
-from the item catalog, and Mob values from the actor catalog. The combat model is in
-[Game Design](GAME_DESIGN.md#combat-model).
+equipment lockout, the global cooldown of an attack, the arrow batch interval,
+the kill credit range of Mobs, and the Shard rule sets. Weapon values, weapon
+family windups and projectile speeds, ammunition damage ranges, the stat
+catalog, and the stat rules of a hit come from the item catalog, and Mob values
+from the actor catalog. The combat model is in [Game
+Design](GAME_DESIGN.md#combat-model).
 
 - Every combatant has a stat set of whole numbers. A character's is the base
   value of every stat of the stat catalog plus the stats of the items it has
@@ -2501,6 +2502,12 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   An attack in its windup that is cancelled sets only its own hand's timer back
   to its start; the equipment lockout holds both hands. An off-hand attack in its windup whose weapon left
   the off hand is cancelled.
+- A released attack of a character starts a global cooldown of
+  `attackGlobalCooldownSeconds` through `AbilityCooldowns.StartAttackGlobal`,
+  unless one that ends later runs. A released hostile ability restarts the swing
+  timers in `CombatSystem.RestartSwingTimers`: it cancels an attack in its
+  windup, moves each hand's timer to the later of its own value and the release
+  plus that hand's interval, and sets `OffHandStaggerDue`.
 - An attack starts on the cooldown with an `AttackStarted` event that names the
   tick at which it releases, and releases its blow, arrow, or bolt when the
   windup of its weapon family ends, the family's `windupSeconds`, timed so the
@@ -2552,6 +2559,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   sides in combat, refreshes the engagement of a Mob, and keeps a lingering body
   in the world. The `Hit` event carries the damage, the target's health
   afterwards, and whether the hit was critical, blocked, or dodged.
+- A bow without an arrow left has the status `AmmunitionMissing`, by the live
+  count, the committed stack less the shots that no committed batch holds yet.
 - An arrow or bolt flies at its weapon family's projectile speed and hits at its
   impact tick, at least one tick after the release, when the target is still
   alive. An arrow is spent when it looses, and a magic attack spends the
@@ -2569,20 +2578,23 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   reads as ahead of a server tick past 2^31, where the modular comparison would
   take 0 for a tick to come.
 - A shot counts against the committed arrow stack at once, so the owner sees the
-  live count in `OwnerCombatState`. The spent arrows commit as one batch through
-  `ammunition-consumptions` once the arrow batch interval has passed since the
-  first uncommitted shot, and also before any other item or corpse operation of
-  the character, before a leave, and before a disconnected session is
-  released, all through the character's authority lane. A committed batch sends
-  the owner `OwnerItemQuantityChanged`. An uncertain batch retries with the same
-  operation id up to 8 attempts, with a backoff from 0.5 seconds that doubles up
-  to 10 seconds; after that its arrows stay with the player. While GameService
-  does not answer, a batch makes no attempt, as
-  [GameService Outage](#gameservice-outage) describes. A rejected batch
-  loses its shots, and a rejection that ends the item session disconnects the
-  player. An item intent or an NPC or vendor action whose expected revision only
-  arrow batches advanced is sent with the newest revision instead. Corpse
-  operations carry no expected character revision.
+  live count in `OwnerCombatState`. The uncommitted shots name the stack they
+  left from, `PlayerCombatSession.PendingShotsItemId`, and commit against no
+  other. Shots made while a batch is in flight take their place behind it when
+  an operation of the character asks for a commit first. The spent arrows commit
+  as one batch through `ammunition-consumptions` once the arrow batch interval
+  has passed since the first uncommitted shot, and also before any other item or
+  corpse operation of the character, before a leave, and before a disconnected
+  session is released, all through the character's authority lane. A committed
+  batch sends the owner `OwnerItemQuantityChanged`. An uncertain batch retries
+  with the same operation id up to 8 attempts, with a backoff from 0.5 seconds
+  that doubles up to 10 seconds; after that its arrows stay with the player.
+  While GameService does not answer, a batch makes no attempt, as [GameService
+  Outage](#gameservice-outage) describes. A rejected batch loses its shots, and
+  a rejection that ends the item session disconnects the player. An item intent
+  or an NPC or vendor action whose expected revision only arrow batches advanced
+  is sent with the newest revision instead. Corpse operations carry no expected
+  character revision.
 - An `AbilityIntent` uses an ability of the
   [ability catalog](../content/README.md#abilities) on the entity it names, as
   [Ability System Design](ABILITY_SYSTEM_DESIGN.md#using-an-ability) describes.
@@ -2606,8 +2618,7 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   another combat style or family than the ability requires is
   `ability_weapon_required`; a Ranged ability with a share of the weapon's damage
   without an arrow of the bow's family is `ability_ammunition_missing`; a running
-  cooldown of the ability is `ability_on_cooldown`, and then the global cooldown,
-  for an ability that obeys it, `ability_global_cooldown`; for a hostile
+  cooldown of the ability is `ability_on_cooldown`; for a hostile
   ability no target is `ability_target_required`, and a target that the attack
   would refuse gets the attack's code, such as `combat_target_dead`, while a
   friendly ability resolves its recipient there and is never refused for it:
@@ -2616,18 +2627,27 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   attack on a player, and the caster otherwise; a moving character is
   `ability_moving` unless the ability is usable while moving; a target whose
   bounds lie beyond the weapon's range or the ability's fixed range is
-  `ability_out_of_range`; a fresh line of sight check that fails is
-  `ability_line_of_sight_blocked`; and too little mana is
-  `ability_not_enough_mana`. Range and line of sight are not checked for a
+  `ability_out_of_range`; too little mana is `ability_not_enough_mana`; the
+  global cooldown, for an ability that obeys it, is `ability_global_cooldown`;
+  and a fresh line of sight check that fails is
+  `ability_line_of_sight_blocked`. Range and line of sight are not checked for a
   recipient that is the caster. A refused ability spends nothing.
+- An intent that only the global cooldown refuses, with at most
+  `attackGlobalCooldownSeconds` left, waits instead: it stays in the queue
+  without an answer and is checked from the start in every combat phase, before
+  the intents that arrived since, until it is used or refused. Only the
+  character's newest intent waits; an older one is answered
+  `ability_replaced`. A `ClearTarget`, or an accepted `AttackTarget` on another
+  target, answers the character's queued hostile abilities on any other target
+  with that code too, so they do not turn the character back. A waiting intent
+  spends one of the peer's intents of the rate limit, when it arrives.
 - A used instant ability spends its mana and, for a Ranged ability, one arrow
   for each Damage effect with a weapon share, as a shot does, starts its own
   cooldown and, when it obeys it, the global cooldown from the tick of the use,
   makes its target the character's target when it was another, which starts the
   attack on it, and puts the caster in combat; the target enters combat when a
   strike reaches it, at once or after the flight, as by an attack's hit, also a
-  dodged one. A target that stays the same
-  leaves the swing timers and an attack in its windup as they were. It sends
+  dodged one. A hostile ability restarts the swing timers. It sends
   `AbilityReleased` with the tick at which its effects land, the tick of the use
   for a strike that resolves at once and the impact tick after the flight for
   one that flies, as `AttackReleased` names its impact, and rolls every Damage
@@ -2644,7 +2664,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   deals nothing, and the death follows in the same phase as a kill by an
   attack, so the `Hit` and the `Died` go out in one batch.
 - A friendly ability never engages: its use and its cast leave the attack
-  target, start and stop no attack, and put neither side in combat; a cast
+  target and the swing timers, start and stop no attack, and put neither side in
+  combat; a cast
   still holds the attack and cancels a windup as any cast does. A Heal effect
   lands at the release, never as a projectile: `AbilityAmounts.Roll` with the
   caster's Healing Power gives the amount, with a weapon roll only for a
@@ -2667,8 +2688,9 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   cancels an attack in its windup at no cost for both hands, sends
   `AbilityStarted` with the release tick, and answers the intent as succeeded.
   While the cast runs no attack starts and the attack status stays as it was;
-  after it the attack starts again with the dual wield rhythm of an
-  interruption. The casts advance in the combat phase after the projectiles
+  after a cancelled or a friendly cast the attack starts again with the dual
+  wield rhythm of an interruption, and after a hostile one its release restarts
+  the swing timers. The casts advance in the combat phase after the projectiles
   that land and before the ability intents, in entity id order. A cast is
   cancelled, in this order, when the caster is dead or gone; when the ability
   is not usable while moving and the caster is not standing still or has left
@@ -2954,8 +2976,11 @@ in `content/actors/catalog.json`:
   that deals, tags, and credits nothing: its attacker stands in the damage
   ledger with 0 damage. Every spawn of a Mob carries its
   brain's aggression, so clients can color its nameplate. When the target dies or becomes
-  invalid, the Mob takes the attacker with the most damage that is still alive,
-  then the nearest detected player, and evades otherwise.
+  invalid, the Mob takes the living attacker with the most damage that it can
+  attack without passing its leash, then the nearest detected player, and evades
+  otherwise. `MobSystem.ForgetAttacker` takes a player that died or changed place
+  out of every ledger, and a projectile of a dead shooter adds nothing to one.
+  The credit for a kill does not come from this ledger.
 - A chasing Mob walks to half its attack range from the target and plans again
   when the target moved more than 1.5 m from the planned goal. In range with
   line of sight from its eye, at 80 percent of its capsule height, it stands,
@@ -2965,7 +2990,10 @@ in `content/actors/catalog.json`:
 - The leash and the give-up time end a fight. A Mob that is farther than its
   leash range, 30 m, from where the fight started, the spawn of an idle Mob or
   the patrol position of a patrolling one, or that neither hit nor was hit for
-  its give-up time, 10 seconds, evades: it clears its target, cannot be attacked,
+  its give-up time, 10 seconds, evades. A hit does not restart that time after
+  three routes in a row failed, until the Mob is on one that leads all the way or
+  takes another target, so a Mob that reaches nobody gives up although it is shot
+  at. An evading Mob clears its target, cannot be attacked,
   walks back, and on arrival has full health and returns to its routine. A Mob
   that cannot walk home after three routes is placed there. A Mob that is hurt
   but fights nobody, as when an arrow lands after its shooter changed place,
@@ -3958,7 +3986,7 @@ GameService's.
 | World interaction notices | For a committed operation, in `WorldInteractionResult.NoticeCode`: `interaction_opened` with the capability's name as the argument `capability`, `gathering_started` with the same argument, `insurance_applied`, `insurance_removed`, `vendor_purchased`, `vendor_sold`, `quest_accepted`, `quest_abandoned`, `quest_items_regranted`, `quest_objective_completed`, `quest_items_delivered`, `quest_completed`, `quest_kill_counted` |
 | Gathering | `resource_node_depleted`, `gathering_interrupted`, `gathering_action_invalid`, `gathering_unavailable`, `gathering_failed`, and the GameService rejection of a yield, such as `gathering_tool_required`, which carries the node's tool kind as the argument `toolKind` both when the worker refuses the start and when GameService refuses a yield |
 | Combat | `combat_target_not_found`, `combat_target_not_attackable`, `combat_target_dead`, `combat_target_self`, `combat_player_versus_player_disabled`, `combat_character_dead`, `combat_intent_invalid`, `combat_intent_rate_limited`, `combat_unavailable` |
-| Abilities | `ability_unknown`, `ability_not_on_bar`, `ability_not_available`, `ability_casting`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
+| Abilities | `ability_unknown`, `ability_not_on_bar`, `ability_not_available`, `ability_casting`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_replaced`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
 | Ability bar | `ability_bar_invalid`, `ability_bar_unavailable`, `ability_bar_busy`, `ability_bar_rate_limited`, `ability_bar_change_failed`, `invalid_ability_bar_intent`, `game_service_unavailable`, the code of a GameService call that failed after its one repeat, such as `auth_service_timeout`, `auth_service_unavailable`, or `invalid_auth_response`, and the GameService rejection of a bar, such as `invalid_ability_bar` or `account_session_ended` |
 | Action bar | `action_bar_invalid`, `action_bar_unavailable`, `action_bar_busy`, `action_bar_rate_limited`, `action_bar_change_failed`, `invalid_action_bar_intent`, `game_service_unavailable`, the code of a GameService call that failed after its one repeat, such as `auth_service_timeout`, `auth_service_unavailable`, or `invalid_auth_response`, and the GameService rejection of a bar, such as `invalid_action_bar` or `account_session_ended` |
 | Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level, experience, or currency tool |

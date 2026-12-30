@@ -1347,6 +1347,7 @@ section is refused for the unknown property.
 | `player.healthRegenerationPerSecond` | 1, the health a character out of combat regains every second | 0 to 1,000,000 |
 | `player.manaRegenerationPerSecond` | 1, the mana a character out of combat regains every second | 0 to 1,000,000 |
 | `player.equipmentLockoutSeconds` | 1 | 0 to 30 |
+| `player.attackGlobalCooldownSeconds` | 0.8, the global cooldown that a released auto attack starts, and how long before its end an ability may arrive and wait for it | 0 to 10 |
 | `ammunition.batchIntervalSeconds` | 5, the time after the first uncommitted shot until the worker commits the spent arrows | 0.5 to 60 |
 | `mobs.killCreditRangeMeters` | 100, the distance from a dying Mob within which each eligible player receives kill credit | 1 to 1,000 |
 | `ruleSets` | `mvp-open-risk` with `playerVersusPlayer` `true` | 1 to 64 rule sets with unique, lowercase, sorted ids |

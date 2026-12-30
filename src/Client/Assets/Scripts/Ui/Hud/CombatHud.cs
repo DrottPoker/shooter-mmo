@@ -669,7 +669,7 @@ namespace Mmorpg.Client.Ui
                 hasWeapon,
                 weapon,
                 AbilityClientController.GlobalCooldownSecondsLeft(abilityState, clock),
-                abilityCatalog != null ? abilityCatalog.GlobalCooldownSeconds : 0f,
+                abilityController != null ? abilityController.GlobalCooldownLength(clock.TickRateHz) : 0f,
                 target,
                 target != 0 && targetingController.CanAttack(target),
                 TargetDistance(target),
@@ -900,6 +900,12 @@ namespace Mmorpg.Client.Ui
                     }
                 }
 
+                return;
+            }
+
+            // The player pressed or ordered something else, so there is nothing to say.
+            if (string.Equals(result.Error?.Code, RealtimeAbilityErrorCodes.Replaced, StringComparison.Ordinal))
+            {
                 return;
             }
 

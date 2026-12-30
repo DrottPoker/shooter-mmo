@@ -6351,6 +6351,10 @@ the wait. It clears the bar, the answer, and the wait with the cooldowns. `Remai
 cooldown has left by `CombatServerClock`, for the Debug menu's Abilities tab, and
 `CooldownSecondsLeft` and `GlobalCooldownSecondsLeft` read one cooldown without
 allocating, for the [ability bar](#combat-hud), which uses it for every press.
+`GlobalCooldownLength` is the length of the one that runs, from the state that
+brought its end, so the sweep starts full for the short one of an attack too.
+`HasUnansweredHostileUse` is true while the worker owes the answer to the newest
+hostile use, which may wait there for the global cooldown.
 `RemainingConsumableCooldowns` and `ConsumableCooldownSecondsLeft` do the same
 for the cooldown groups of consumables.
 
@@ -6448,8 +6452,10 @@ The approach follows the attack target. Its decisions live in pure classes:
   entity, such as after an ability on a selected hostile started the attacks,
   becomes the selected target. An attack target that drops to none leaves the
   selection as it is, whether the client ended the attack or the worker did.
-  The selection is released by `ClearTarget`, when its combatant state goes or
-  says dead, when the owner state says dead, and on `SessionJoined` and
+  `ClearTarget` reaches the worker also without an attack target while
+  `HasUnansweredHostileUse` is true, so the waiting use begins no attack. The
+  selection is released by `ClearTarget`, when its combatant state goes or says
+  dead, when the owner state says dead, and on `SessionJoined` and
   `SessionEnded`. The controller updates the model whenever the attack target
   may have changed and once per frame, before it raises `Changed`.
 - `CombatClickRules.Describe` turns each `WorldPointerPicker` candidate into a
@@ -6511,7 +6517,9 @@ The approach follows the attack target. Its decisions live in pure classes:
   range from the item catalog for the item in the `main_hand` slot of the
   committed inventory, as the worker resolves the loadout; without a weapon the
   character does not walk, and the worker reports `WeaponMissing`. The first
-  approach also stops a walk that is already in range. While walking, a target
+  approach also stops a walk that is already in range; a character that stands
+  still while the worker already reports `Attacking` makes none, since a step
+  would cancel the cast or the windup. While walking, a target
   that moved more than `ReplanDistance` (1.5 m) from the planned goal gets a new
   route. While standing, the character walks again when the target stands beyond
   the weapon range or the worker reports `OutOfRange`, a margin closer than its
@@ -6617,7 +6625,8 @@ so they read on any tile or bar.
   `Healed` event that restored health, rising and fading over 1.1 seconds; on a
   Mob above the nameplate, at
   `WorldNameplates.AnchorLift` over the head plus `WorldNameplates.Height` at the
-  nameplate's scale. `CombatHudPresentation.RisingNumber` picks the look, or
+  nameplate's scale. A number keeps that place when its Mob is gone, as after a
+  killing blow. `CombatHudPresentation.RisingNumber` picks the look, or
   none for every other event. `DamageNumber` turns a hit's outcome into
   the text, color, and scale: a dodge shows `ui/combat/hit-dodged` in
   `DodgedColor`, a critical hit adds `!` and draws at `CriticalDamageScale`,
@@ -6686,22 +6695,23 @@ The model is in `Mmorpg.Client.Combat`:
   `AbilitySlotContext` per frame, the first state that holds: Empty,
   Unavailable (dead, a weapon requirement that the main hand from
   `CombatLoadoutRules.TryGetMainHandWeapon` does not meet, or an ability that
-  `AbilityClientController.IsKnownNotAvailable` names), OnCooldown,
-  GlobalCooldown, NoMana, NoTarget or WrongTarget for a hostile ability, OutOfRange,
-  and Ready. It measures the range only to a target that the target rule takes:
-  a hostile one for a hostile ability, which `CombatHud` fills in from
-  `CombatTargetingController.CanAttack`, so a Mob that walks home is the wrong
-  target, and a friend, `TargetIsFriend` of the
+  `AbilityClientController.IsKnownNotAvailable` names), OnCooldown, NoMana,
+  NoTarget or WrongTarget for a hostile ability, OutOfRange, GlobalCooldown,
+  and Ready. The global cooldown comes last, as at the worker, so a press out of
+  range walks in although an attack just started one. It measures the range only
+  to a target that the target rule takes: a hostile one for a hostile ability,
+  which `CombatHud` fills in from `CombatTargetingController.CanAttack`, so a
+  Mob that walks home is the wrong target, and a friend, `TargetIsFriend` of the
   context, for a friendly ability, which otherwise lands on the character and is
   never out of range or without a target. `AbilityRecipientRules` holds that
   choice: `LandsOnFriend` and `IntentTarget`, the target id for a hostile
-  ability or a friend and 0 for a heal on the character itself. It measures
-  with `AbilityTargetDistance` from the character's authoritative position to an
+  ability or a friend and 0 for a heal on the character itself. It measures with
+  `AbilityTargetDistance` from the character's authoritative position to an
   upright cylinder of the view's radius and height. The worker measures to a
   player's capsule and a Mob's interaction box, so at the edge the two can
   differ; the worker decides. `AbilityTargetDistance.GroundReach` turns a range
-  into the distance along the ground at which the same cylinder is in range,
-  or none when the height between them alone exceeds it.
+  into the distance along the ground at which the same cylinder is in range, or
+  none when the height between them alone exceeds it.
 - `QueuedAbilityUse` holds at most one ability that waits for the character to
   walk into range, and tells a drop, after a target change or a death, from a
   timeout.
@@ -6731,7 +6741,8 @@ starts; it drops the use silently when
 `CombatTargetingController.PursuedTargetEntityId` is no longer its target, after
 a change of the target, a walk click, or another order of the player, when
 another slot is pressed, or when the character dies, and after 5 seconds drops
-it with the `ability_out_of_range` text. The approach stops at the
+it with the `ability_out_of_range` text. A press of the slot that already waits
+on the same target keeps the use and its time as they are. The approach stops at the
 weapon's range, so an ability with a shorter fixed range would stop short and
 drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. A
 friendly ability that shows OutOfRange with a friend as the target walks
@@ -6768,7 +6779,8 @@ sends nothing and shows that code's text, and a press drops a waiting use. The
 keys rest while `WorldInputFocus` says that the interface holds the keyboard and
 while the character is dead. A click on an ability slot while
 `InventoryWindows.DragCoordinator` carries a part of a stack does nothing, so
-the part stays on the pointer. Every answer reaches the message line, and a used
+the part stays on the pointer. Every answer reaches the message line except
+`ability_replaced`, which only the player's own next order brings, and a used
 ability flashes its slots.
 
 `CombatHudPressTests` drives these presses through `JoinedCombatWorld`, a

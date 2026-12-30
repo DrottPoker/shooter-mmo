@@ -190,7 +190,10 @@ internal sealed class MobSystem : IMobSnapshotSource
         }
     }
 
-    // A dodge still provokes a reaction. Only fighting brains remember attackers for targeting.
+    // A dodge still provokes a reaction. Only fighting brains remember attackers for targeting, and
+    // only living ones, so an arrow of a dead shooter does not bring the Mob after it. A hit on a
+    // Mob that finds no way to anyone does not keep its give-up timer from running out, so nobody
+    // shoots it down from where it cannot come.
     public void OnAttacked(Combatant mob, ulong attackerId, int damage, uint serverTick)
     {
         if (agents.TryGetValue(mob.EntityId, out var agent)
@@ -204,8 +207,22 @@ internal sealed class MobSystem : IMobSnapshotSource
             return;
         }
 
-        mob.DamageLedger[attackerId] = mob.DamageLedger.GetValueOrDefault(attackerId) + damage;
-        OnEngaged(mob.EntityId, serverTick);
+        if (TryGetLivingPlayer(attackerId, out _))
+        {
+            mob.DamageLedger[attackerId] = mob.DamageLedger.GetValueOrDefault(attackerId) + damage;
+        }
+
+        if (agent is null || !FindsNoWay(agent))
+        {
+            OnEngaged(mob.EntityId, serverTick);
+        }
+    }
+
+    // Its last routes led nowhere, and it is not on one that leads all the way now, as after its
+    // target came down to where it can walk.
+    private static bool FindsNoWay(MobAgent agent)
+    {
+        return agent.FailedPlans >= MaximumFailedPlans && !(agent.IsFollowingPath && agent.PathReachesGoal);
     }
 
     // One destination per hit. A new hit can redirect the flight without creating a target.
@@ -235,8 +252,8 @@ internal sealed class MobSystem : IMobSnapshotSource
             origin.Z + (z * range))));
     }
 
-    // A player that left for another place is no attacker any more: every Mob forgets the damage
-    // it took from it, so a Mob whose target combat cleared takes another attacker or turns home
+    // A player that died or left for another place is no attacker any more: every Mob forgets the
+    // damage it took from it, so a Mob whose target combat cleared takes another attacker or turns home
     // on its next think, without waiting for the leash or the give-up time.
     public void ForgetAttacker(ulong playerEntityId)
     {
@@ -402,7 +419,9 @@ internal sealed class MobSystem : IMobSnapshotSource
     // The attacker that dealt the most damage and is still valid, then the nearest player
     // an aggressive brain detects in range with line of sight. A dodged attack puts its
     // attacker in the ledger with no damage. Only a player in the Mob's own place is valid, so a
-    // projectile that lands after its shooter left does not bring the Mob after it.
+    // projectile that lands after its shooter left does not bring the Mob after it. A Mob in a
+    // fight passes over an attacker beyond its leash, since going after it would only end the fight
+    // for those who stand beside the Mob.
     private bool TrySelectTarget(MobAgent agent, PlayerSpatialGrid players, out ulong target)
     {
         target = 0;
@@ -411,6 +430,7 @@ internal sealed class MobSystem : IMobSnapshotSource
         {
             if (!TryGetLivingPlayer(attacker, out var candidate)
                 || !IsInPlaceOf(agent, candidate)
+                || !IsWithinLeash(agent, candidate)
                 || damage < bestDamage
                 || (damage == bestDamage && attacker > target))
             {
@@ -457,6 +477,15 @@ internal sealed class MobSystem : IMobSnapshotSource
     {
         var position = player.Player!.Movement.State.Position;
         return config.Places.IsInPlace(agent.PlaceIndex, position.X, position.Z);
+    }
+
+    // Whether the Mob can attack the player without passing its leash. A Mob outside a fight has no
+    // leash yet: the fight starts where it stands.
+    private static bool IsWithinLeash(MobAgent agent, Combatant player)
+    {
+        return !agent.IsEngaged
+            || PlanarDistance(player.Player!.Movement.State.Position, agent.Home)
+                <= agent.Brain.LeashRange + agent.Combatant.MobAttack!.Range;
     }
 
     private void Engage(MobAgent agent, ulong target, uint serverTick)
@@ -517,6 +546,7 @@ internal sealed class MobSystem : IMobSnapshotSource
             && lineOfSight.HasLineOfSight(EyeOf(mob), bounds.Center))
         {
             agent.State = MobBrainState.Attack;
+            agent.FailedPlans = 0;
             StopPath(agent);
             Face(agent, targetPosition);
             return;
@@ -665,6 +695,7 @@ internal sealed class MobSystem : IMobSnapshotSource
         agent.Path = new MovementPath(agent.NextPathId, plan.Waypoints);
         agent.NextPathId = agent.NextPathId == uint.MaxValue ? 1 : agent.NextPathId + 1;
         agent.PathGoal = agent.PlanDestination;
+        agent.PathReachesGoal = plan.Status == MovementPathPlanStatus.Reached;
     }
 
     private void Move(MobAgent agent, uint serverTick)
@@ -796,6 +827,8 @@ internal sealed class MobSystem : IMobSnapshotSource
 
         mob.TargetEntityId = target;
         mob.MarkStateChanged();
+        // The routes that failed led to another target.
+        agent.FailedPlans = 0;
     }
 
     // The first walkable surface below a point searched from above it, or the point itself

@@ -14,12 +14,14 @@ namespace Mmorpg.SimulationWorker.Tests;
 // normal play must have a text of its own; a code without one shows only the code.
 public sealed partial class MessageCoverageTests
 {
-    // Codes that a correct client never shows: its own close needs no text, and a malformed
-    // intent is a defect, which the text for an unlisted code reports with the code.
+    // Codes that a correct client never shows: its own close needs no text, nor does an ability
+    // that the player's own next order replaced, and a malformed intent is a defect, which the text
+    // for an unlisted code reports with the code.
     private static readonly string[] WithoutOwnText =
     [
         RealtimeCorpseViewClosureCodes.ViewClosed,
-        RealtimeCombatErrorCodes.IntentInvalid
+        RealtimeCombatErrorCodes.IntentInvalid,
+        RealtimeAbilityErrorCodes.Replaced
     ];
 
     // The projects whose codes reach a player: the HTTP API that the client calls and the worker

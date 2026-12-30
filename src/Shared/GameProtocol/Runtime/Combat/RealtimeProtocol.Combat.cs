@@ -263,6 +263,10 @@ namespace Mmorpg.GameProtocol
         public const string EquipmentLockout = "ability_equipment_lockout";
         public const string NotOnBar = "ability_not_on_bar";
         public const string Casting = "ability_casting";
+
+        // The use waited for the global cooldown, or for its phase, when a newer use or another
+        // order of the player took its place. The player asked for that, so a client says nothing.
+        public const string Replaced = "ability_replaced";
     }
 
     // The stable error codes that refuse the use of a consumable item. A use is an item operation,

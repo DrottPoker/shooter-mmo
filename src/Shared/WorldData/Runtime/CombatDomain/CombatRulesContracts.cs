@@ -5,13 +5,14 @@ namespace Mmorpg.WorldData.Combat
 {
     public static class CombatRulesFormat
     {
-        public const int Version = 6;
+        public const int Version = 7;
         public const string FileName = "combat-rules.json";
         public const string DirectoryName = "combat";
 
         public const float MaximumRespawnDelaySeconds = 300f;
         public const float MaximumCombatTimeoutSeconds = 600f;
         public const float MaximumEquipmentLockoutSeconds = 30f;
+        public const float MaximumAttackGlobalCooldownSeconds = 10f;
         public const float MinimumAmmunitionBatchIntervalSeconds = 0.5f;
         public const float MaximumAmmunitionBatchIntervalSeconds = 60f;
         public const float MinimumKillCreditRangeMeters = 1f;
@@ -20,13 +21,13 @@ namespace Mmorpg.WorldData.Combat
         public const int MaximumRuleSetIdLength = 128;
     }
 
-    // The worker-side combat rules that are not item or actor data: the character's death
-    // timing, regeneration, the equipment lockout, ammunition batching, the range of a Mob's
-    // kill credit, and what each Shard rule set allows. A character's health and mana are stats
-    // of the item catalog's stat catalog, and how the stats count in a hit are the item catalog's
-    // stat rules. The worker reads this file next to world.json. Every number defaults to -1,
-    // which the validator refuses, so a field that the file leaves out is refused instead of read
-    // as 0.
+    // The worker-side combat rules that are not item or actor data: the character's death timing,
+    // regeneration, the equipment lockout, the global cooldown of an attack, ammunition batching,
+    // the range of a Mob's kill credit, and what each Shard rule set allows. A character's health
+    // and mana are stats of the item catalog's stat catalog, and how the stats count in a hit are
+    // the item catalog's stat rules. The worker reads this file next to world.json. Every number
+    // defaults to -1, which the validator refuses, so a field that the file leaves out is refused
+    // instead of read as 0.
     [Serializable]
     public sealed class CombatRulesDocument
     {
@@ -52,6 +53,10 @@ namespace Mmorpg.WorldData.Combat
 
         // Attacks wait this long after the item in an equipment slot changed.
         public float equipmentLockoutSeconds = -1f;
+
+        // Every released auto attack starts a global cooldown this long, which holds the next
+        // ability, and an ability pressed within this time of a global cooldown's end waits for it.
+        public float attackGlobalCooldownSeconds = -1f;
     }
 
     [Serializable]
@@ -111,6 +116,11 @@ namespace Mmorpg.WorldData.Combat
                 0f,
                 CombatRulesFormat.MaximumEquipmentLockoutSeconds,
                 "Player.EquipmentLockoutSeconds");
+            ValidateSeconds(
+                player.attackGlobalCooldownSeconds,
+                0f,
+                CombatRulesFormat.MaximumAttackGlobalCooldownSeconds,
+                "Player.AttackGlobalCooldownSeconds");
             var ammunition = document.ammunition
                 ?? throw new CombatRulesValidationException("Ammunition rules are required.");
             ValidateSeconds(

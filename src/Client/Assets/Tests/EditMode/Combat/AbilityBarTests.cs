@@ -145,16 +145,21 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Evaluate(strike, ready, 6f, true), Is.EqualTo(AbilitySlotStatus.Unavailable));
             Assert.That(Evaluate(Ability(Mend), Context(weapon: Sword)), Is.EqualTo(AbilitySlotStatus.Ready), "The client never guesses it.");
 
-            // The ability's own cooldown comes before the global cooldown, the mana, and the target.
+            // The ability's own cooldown comes before the mana, the target, and the global cooldown.
             var cooling = AbilitySlotRules.Evaluate(strike, Context(weapon: Sword, gcd: 1f, target: 0), 6f, false);
             Assert.That(cooling.Status, Is.EqualTo(AbilitySlotStatus.OnCooldown));
             Assert.That(cooling.RemainingSeconds, Is.EqualTo(6f));
             Assert.That(cooling.Fraction, Is.EqualTo(0.5f).Within(1e-6f));
 
-            var global = AbilitySlotRules.Evaluate(Ability(FireBolt), Context(weapon: Staff, mana: 0, gcd: 0.75f, target: 0), 0f, false);
+            // The global cooldown shows only when nothing else is in the way, so a slot out of range
+            // walks in although an attack just started it.
+            var global = AbilitySlotRules.Evaluate(Ability(FireBolt), Context(weapon: Staff, gcd: 0.75f, distance: 9f), 0f, false);
             Assert.That(global.Status, Is.EqualTo(AbilitySlotStatus.GlobalCooldown));
             Assert.That(global.RemainingSeconds, Is.Zero);
             Assert.That(global.Fraction, Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(Evaluate(Ability(FireBolt), Context(weapon: Staff, mana: 0, gcd: 0.75f)), Is.EqualTo(AbilitySlotStatus.NoMana));
+            Assert.That(Evaluate(strike, Context(weapon: Sword, gcd: 0.75f, target: 0)), Is.EqualTo(AbilitySlotStatus.NoTarget));
+            Assert.That(Evaluate(strike, Context(weapon: Sword, gcd: 0.75f, distance: 2f)), Is.EqualTo(AbilitySlotStatus.OutOfRange));
 
             Assert.That(Evaluate(Ability(FireBolt), Context(weapon: Staff, mana: 11, target: 0)), Is.EqualTo(AbilitySlotStatus.NoMana));
             Assert.That(Evaluate(Ability(FireBolt), Context(weapon: Staff, mana: 12, distance: 9f)), Is.EqualTo(AbilitySlotStatus.Ready));

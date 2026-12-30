@@ -71,6 +71,9 @@ internal sealed class MobAgent(
     // The destination of the current path.
     public SimulationVector3 PathGoal { get; set; }
 
+    // Whether the current path leads all the way to its destination, not to the closest point.
+    public bool PathReachesGoal { get; set; }
+
     // A route request waits in the planning queue for this destination.
     public bool PlanQueued { get; set; }
 

@@ -91,6 +91,10 @@ internal sealed class Combatant
     // The player's ability cast that started and has neither released nor been cancelled.
     public ActiveCast? Cast { get; set; }
 
+    // How many ability intents of the player arrived, so a use that waits for the global cooldown
+    // knows whether a newer one replaced it.
+    public long AbilityIntentCount { get; set; }
+
     // The combatant counts as in combat until this tick.
     public uint InCombatUntilTick { get; set; }
 

@@ -130,7 +130,7 @@ internal sealed class PlayerCombatAuthority(
     {
         if (TryGetAttached(context, out var combatSession))
         {
-            EnqueueBatch(combatSession);
+            EnqueueBatch(combatSession, behindInFlight: true);
         }
     }
 
@@ -227,7 +227,8 @@ internal sealed class PlayerCombatAuthority(
             && batch.ExpectedItemRevision == committed.Revision
                 ? batch.Quantity
                 : 0;
-        return (committed.ItemInstanceId, Math.Max(0, committed.Quantity - inFlight - combatSession.PendingShots));
+        var pending = combatSession.PendingShotsItemId == committed.ItemInstanceId ? combatSession.PendingShots : 0;
+        return (committed.ItemInstanceId, Math.Max(0, committed.Quantity - inFlight - pending));
     }
 
     public bool TrySpendArrow(PlayerCombatSession combatSession, EquippedAmmunition? committed)
@@ -235,6 +236,12 @@ internal sealed class PlayerCombatAuthority(
         if (GetLiveAmmunition(combatSession, committed).Quantity < 1)
         {
             return false;
+        }
+
+        if (combatSession.PendingShotsItemId != committed!.ItemInstanceId)
+        {
+            DropPendingShots(combatSession, "ammunition_changed");
+            combatSession.PendingShotsItemId = committed.ItemInstanceId;
         }
 
         if (combatSession.PendingShots == 0)
@@ -709,11 +716,13 @@ internal sealed class PlayerCombatAuthority(
             && !combatSession.Detached;
     }
 
-    private void EnqueueBatch(PlayerCombatSession combatSession)
+    // The shots of the periodic batch wait while another one is in flight; those before a client
+    // operation take their place in the lane behind it, so they commit before the operation.
+    private void EnqueueBatch(PlayerCombatSession combatSession, bool behindInFlight = false)
     {
         if (combatSession.PendingShots <= 0
             || combatSession.BatchQueued
-            || combatSession.InFlightBatch is not null
+            || (combatSession.InFlightBatch is not null && !behindInFlight)
             || combatSession.Death is not null)
         {
             return;
@@ -941,7 +950,7 @@ internal sealed class PlayerCombatAuthority(
         }
 
         var stack = state.FindEquipped(ItemEquipmentSlotIds.Ammunition);
-        if (stack is null || stack.Quantity <= 0)
+        if (stack is null || stack.Quantity <= 0 || stack.ItemInstanceId != combatSession.PendingShotsItemId)
         {
             return false;
         }
@@ -1100,7 +1109,9 @@ internal sealed class PlayerCombatAuthority(
         var state = ResolveItemState(combatSession);
         SimulationDeathAmmunitionRequest? ammunition = null;
         var stack = state?.FindEquipped(ItemEquipmentSlotIds.Ammunition);
-        if (combatSession.PendingShots > 0 && stack is { Quantity: > 0 })
+        if (combatSession.PendingShots > 0
+            && stack is { Quantity: > 0 }
+            && stack.ItemInstanceId == combatSession.PendingShotsItemId)
         {
             ammunition = new SimulationDeathAmmunitionRequest(
                 stack.ItemInstanceId,
