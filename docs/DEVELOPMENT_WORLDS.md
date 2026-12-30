@@ -1592,26 +1592,25 @@ origin is the place's south-west corner at the World's ground height:
   describes.
 - The floor: one mesh per chunk of the kit's chunk size, 2 by 2 cells for the
   masonry kit and 4 by 4 for the cave kit, that the merge below joins with its
-  neighbors. It draws every
-  flat cell as a quad, the bed below every bridge over water as a quad at the
-  bed's level, every ramp cell as its slope, the open half of every
-  half cell, and, for a kit with a floor margin, the strip that reaches in
-  under every wall, all with the kit floor's base texture, and every ledge, the
-  upright face between two floors of different heights or below a bridge's
-  end, in the material of the kit wall's base, drawn on its side toward the
-  lower floor or the bridge only and without a collider, its texture running on across cells and chunks at the scale
-  of the kit's own pieces; it receives shadows and casts none. Below the flat
-  cells, the half
-  cells, and the beds below bridges over water stand box colliders, one per
-  run of cells of one level along a row, a bed counted at its own level,
-  `<Group>FloorBox_<column>_<z>` with the run's first column and its row
-  counted from the south, from the cells' top down to 0.5 m below the room's
-  lowest floor; a half cell's box is the whole cell, since the diagonal wall's
-  collider closes its rock half. A run of ramp cells has a tilted box,
+  neighbors. It draws every flat cell as a quad, the bed below every bridge over
+  water as a quad at the bed's level, every ramp cell as its slope, the open
+  half of every half cell, and, for a kit with a floor margin, the strip that
+  reaches in under every wall, all with the kit floor's base texture, and every
+  ledge, the upright face between two floors of different heights or below a
+  bridge's end, in the material of the kit wall's base, drawn on its side toward
+  the lower floor or the bridge only and without a collider, its texture running
+  on across cells and chunks at the scale of the kit's own pieces; it receives
+  shadows and casts none. Below the flat cells, the half cells, and the beds
+  below bridges over water stand box colliders, one per run of cells of one
+  level along a row, a bed counted at its own level,
+  `<Group>FloorBox_<column>_<z>` with the run's first column and its row counted
+  from the south, from the cells' top down to 0.5 m below the room's lowest
+  floor; a half cell's box is the whole cell, since the diagonal wall's collider
+  closes its rock half. A run of ramp cells has a tilted box,
   `<Group>Ramp_<column>_<z>`, its top face the slope, over an upright box,
-  `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells,
-  a stair down, chasm cells, and the decks of all bridges have none: their
-  pieces collide.
+  `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells, a
+  stair down, chasm cells, and the decks of all bridges have none: their pieces
+  collide.
 - Meadow Rift, the quarry mine and the waterside cave use
   [roundCorners](../content/README.md#underground-room-maps). A single pass over the grid turns
   eligible bends into the same half cells as authored diagonals before

@@ -5725,8 +5725,9 @@ What the cut never hides is drawn by
 | Meadow Rift, inside the mouth | 4342 / 2126 | 3467 / 1800 | 3.64 / 2.99 ms | 1.36 / 1.13 ms | 5.08 / 4.22 ms |
 | Meadow Rift, at the water | 4040 / 1954 | 3384 / 1706 | 3.19 / 2.77 ms | 1.30 / 1.04 ms | 4.50 / 3.94 ms |
 
-The mine's frame did not get shorter in the Editor. The frame that gives up a prepared mine went from 16 to 20 ms down
-to 8 to 10 ms, since fewer objects are destroyed.
+The mine's frame did not get shorter in the Editor. The one frame that gives up
+a prepared mine went from between 16 and 20 ms to between 8 and 10 ms, since
+fewer objects are destroyed. Neither is measured in a built client.
 
 ## World Actor And Interaction Client
 
