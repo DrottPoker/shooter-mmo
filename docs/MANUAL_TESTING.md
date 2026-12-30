@@ -1680,6 +1680,22 @@ Needs the stack, a character in `Local Shard 1` and the Unity Editor.
 5. In the keep's upper cellar, expect two: the upper cellar, active, and the
    lower one, inactive. Go down the stair and they change places.
 
+### Merged Room Meshes
+
+What a cut never hides in an underground room is drawn by a few large meshes, as
+[Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
+describes. Needs the stack, a character in `Local Shard 1` and the Unity Editor.
+
+1. In Play Mode, walk into the mine at (115, 0, -90) with the Game view's
+   Statistics open. Expect about 1,100 draw calls inside the mouth.
+2. Turn the camera once around the character. The upper part of each wall
+   toward the camera fades out with the rock on it, its base and the floor
+   stay, and it comes back when the camera has passed.
+3. Look at the floor, the bases of the walls and the torches' light. There is
+   no seam, no jump in the light and no missing piece at the squares' edges.
+4. In Meadow Rift, click the rocks at the water's edge and try to walk through
+   them. They look as before and still stop the character.
+
 ### The Keep's Cellar
 
 The pilot keep's cellar stair leads to its upper cellar, and a stair down there
