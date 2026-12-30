@@ -22,6 +22,11 @@ namespace Mmorpg.Client.Gameplay
     [DefaultExecutionOrder(PresentationExecutionOrder.Place)]
     public sealed class PlaceTransitionPresenter : MonoBehaviour, IWorldEntryReadiness
     {
+        // How near an opening the room behind it is prepared, several seconds at a run, and how much
+        // farther away it is given up.
+        private const float RoomAheadDistance = 30f;
+        private const float RoomAheadMargin = 10f;
+
         private UndergroundRoomStream roomStream;
 
         public bool IsReadyForEntry => roomStream == null || roomStream.IsReady;
@@ -149,7 +154,7 @@ namespace Mmorpg.Client.Gameplay
 
             if (places == null || player == null)
             {
-                roomStream?.Show(null, 0f);
+                roomStream?.Show(null, null, 0f);
                 ClearArrivals();
                 return;
             }
@@ -189,8 +194,14 @@ namespace Mmorpg.Client.Gameplay
                     out _);
             }
 
-            var currentPlace = places.FindPlace(player.transform.position);
-            roomStream?.Show(places.RoomAddress(currentPlace), Time.unscaledDeltaTime);
+            var position = player.transform.position;
+            var currentPlace = places.FindPlace(position);
+            if (roomStream != null)
+            {
+                var ahead = places.RoomBehindOpening(currentPlace, position, RoomAheadDistance, roomStream.Ahead, RoomAheadMargin);
+                roomStream.Show(places.RoomAddress(currentPlace), ahead, Time.unscaledDeltaTime);
+            }
+
             if (!cover.Advance(Time.unscaledDeltaTime, currentPlace, inVolume, !IsReadyForEntry))
             {
                 return;

@@ -538,8 +538,9 @@ from a hatch, the waterside cave with the first water underground, and
 Meadow Rift with a high spring, two bridges, a ford and a lower lake.
 The root cellar's boarded exit and its pit each have an arrival-only end.
 A change of place fades through black and turns the camera. The client
-loads only the current underground room and holds the cover until that
-room is ready. On the surface it needs no room. Underground,
+loads the current underground room and the one behind an opening nearby, so
+the cover has nothing to wait for when the player walks in. After a teleport
+it holds the cover until the room is ready. Underground,
 black fog limits sight. Cool light from above mixes with warm light from
 torches, candles and the player's own light, as
 [Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.

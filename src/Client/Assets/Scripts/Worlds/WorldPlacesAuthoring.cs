@@ -35,6 +35,7 @@ namespace Mmorpg.Client.Worlds
         private WorldBoxIndex placeIndex;
         private WorldBoxIndex transitionIndex;
         private WorldBoxIndex openingIndex;
+        private RoomOpening[] roomOpenings;
 
         public int PlaceCount
         {
@@ -74,6 +75,7 @@ namespace Mmorpg.Client.Worlds
             placeIndex = null;
             transitionIndex = null;
             openingIndex = null;
+            roomOpenings = null;
         }
 
         public UndergroundAtmosphere Atmosphere(int place)
@@ -85,6 +87,78 @@ namespace Mmorpg.Client.Worlds
         public string RoomAddress(int place)
         {
             return place >= 0 && place < roomAddresses.Length ? roomAddresses[place] : null;
+        }
+
+        // The address of the room behind the nearest opening that the place leads through, or null
+        // when none lies within the distance. The room that is held already counts as nearer by
+        // the margin, so a character between two openings does not switch back and forth.
+        public string RoomBehindOpening(int place, Vector3 point, float distance, string held, float margin)
+        {
+            roomOpenings ??= RoomOpenings();
+            string nearest = null;
+            foreach (var opening in roomOpenings)
+            {
+                if (opening.Place != place)
+                {
+                    continue;
+                }
+
+                var away = Mathf.Sqrt(opening.Volume.SqrDistance(point))
+                    - (string.Equals(opening.Address, held, StringComparison.Ordinal) ? margin : 0f);
+                if (away <= distance)
+                {
+                    distance = away;
+                    nearest = opening.Address;
+                }
+            }
+
+            return nearest;
+        }
+
+        private RoomOpening[] RoomOpenings()
+        {
+            var indices = new Dictionary<string, int>(places.Length, StringComparer.Ordinal);
+            for (var index = 0; index < places.Length; index++)
+            {
+                indices[places[index].id] = index;
+            }
+
+            var found = new List<RoomOpening>();
+            foreach (var transition in transitions)
+            {
+                for (var end = 0; end < transition.ends.Length; end++)
+                {
+                    var entered = transition.ends[end];
+                    var address = RoomAddress(indices[transition.ends[WorldPlaces.OtherEnd(end)].placeId]);
+                    if (WorldPlaces.CanBeEntered(entered) && !string.IsNullOrEmpty(address))
+                    {
+                        var volume = new Bounds();
+                        volume.SetMinMax(
+                            new Vector3(entered.volume.minimumX, entered.volume.minimumY, entered.volume.minimumZ),
+                            new Vector3(entered.volume.maximumX, entered.volume.maximumY, entered.volume.maximumZ));
+                        found.Add(new RoomOpening(indices[entered.placeId], volume, address));
+                    }
+                }
+            }
+
+            return found.ToArray();
+        }
+
+        // An opening that a character goes through to a room.
+        private readonly struct RoomOpening
+        {
+            public RoomOpening(int place, Bounds volume, string address)
+            {
+                Place = place;
+                Volume = volume;
+                Address = address;
+            }
+
+            public int Place { get; }
+
+            public Bounds Volume { get; }
+
+            public string Address { get; }
         }
 
         // Whether every transition has its two ends, and every end that can be entered a named
