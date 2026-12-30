@@ -34,6 +34,9 @@ namespace Mmorpg.Client.Tests.EditMode
         // cap, which lies overhead.
         private const float HeadRoom = 2f;
 
+        // The stones on the kit's curb, which the bank at a water's edge replaces.
+        private const string CurbStones = "Curb_Stones";
+
         // The dark rock of the cave kit, on the lid over cut rock and below raised walls.
         private const string CaveRockPath = "Assets/Art/Materials/UndergroundKits/M_Cave_RockDark.mat";
 
@@ -85,16 +88,14 @@ namespace Mmorpg.Client.Tests.EditMode
                     var clone = room.Clone(index);
                     if (piece.Kind == UndergroundRoomPieceKind.Curb)
                     {
-                        var floor = (UndergroundRoomDirection)(piece.YawDegrees / 90);
-                        var bank = room.Grid.IsWater(piece.Cell - UndergroundRoomDirections.Step(floor));
-                        Assert.That(clone.Find("Curb_Stones").GetComponent<Renderer>().enabled, Is.EqualTo(!bank));
-                        var shelf = clone.Find(CaveRelief.Bank);
-                        Assert.That(shelf != null, Is.EqualTo(bank));
+                        var bank = room.IsBank(piece);
+                        var stones = room.KitParts(index).Single(part => part.Name == CurbStones);
+                        Assert.That(room.Draws(stones.Mesh, stones.Materials, stones.Place), Is.EqualTo(!bank), clone.name);
                         if (bank)
                         {
                             banks++;
-                            Assert.That(shelf.GetComponent<Collider>(), Is.Null);
-                            Assert.That(shelf.GetComponent<MeshFilter>().sharedMesh.bounds.min.z, Is.LessThan(-UndergroundRoomBuilder.CurbDepth));
+                            Assert.That(room.StandingPoints().Select(clone.InverseTransformPoint).Any(point => Mathf.Abs(point.x) < 1f
+                                && Mathf.Abs(point.y) < 0.6f && point.z < -UndergroundRoomBuilder.CurbDepth && point.z > -1f), Is.True, clone.name + " has no shelf");
                         }
                     }
 
@@ -104,18 +105,21 @@ namespace Mmorpg.Client.Tests.EditMode
                         continue;
                     }
 
-                    var relief = clone.GetComponentsInChildren<MeshFilter>(true).Single(filter => filter.name == CaveRelief.Outcrop);
-                    Assert.That(cuts.Contains(relief.transform.parent), Is.True, clone.name);
-                    Assert.That(relief.GetComponent<Collider>(), Is.Null);
+                    // The rock follows the wall's own upper part in the one mesh that the cut hides.
+                    var relief = clone.GetComponentsInChildren<MeshFilter>(true).Single(filter => cuts.Contains(filter.transform));
+                    var wall = room.KitParts(index).Single(part => part.Name == relief.name).Mesh;
+                    Assert.That(AssetDatabase.GetAssetPath(relief.sharedMesh), Does.StartWith(CaveRelief.Directory + "/" + wall.name + "_"), clone.name);
                     Assert.That(relief.GetComponent<Renderer>().shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
                     outcrops.Add(relief.sharedMesh);
-                    var vertices = relief.sharedMesh.vertices;
+                    var vertices = relief.sharedMesh.vertices.Skip(wall.vertexCount)
+                        .Select(point => clone.InverseTransformPoint(relief.transform.TransformPoint(point))).ToArray();
                     foreach (var side in new[] { -1f, 1f })
                     {
-                        var peak = vertices.Where(point => Mathf.Abs(point.x - side) < Tolerance && Mathf.Abs(point.z) < Tolerance)
+                        var end = side * (piece.Name == "WallDiagonal" ? Mathf.Sqrt(2f) : 1f);
+                        var peak = vertices.Where(point => Mathf.Abs(point.x - end) < Tolerance && Mathf.Abs(point.z) < Tolerance)
                             .OrderByDescending(point => point.y).First();
-                        var vertex = relief.transform.TransformPoint(peak);
-                        var corner = clone.TransformPoint(Vector3.right * (side * (piece.Name == "WallDiagonal" ? Mathf.Sqrt(2f) : 1f)));
+                        var vertex = clone.TransformPoint(peak);
+                        var corner = clone.TransformPoint(Vector3.right * end);
                         Assert.That(peak.y, Is.GreaterThan(2.5f));
                         Assert.That(vertex.x, Is.EqualTo(corner.x).Within(Tolerance));
                         Assert.That(vertex.z, Is.EqualTo(corner.z).Within(Tolerance));
@@ -131,7 +135,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
             });
 
-            Assert.That(outcrops.Count, Is.InRange(2, 16));
+            Assert.That(outcrops.Count, Is.InRange(2, 64));
             Assert.That(joins, Is.Positive);
             Assert.That(banks, Is.Positive);
         }
@@ -145,8 +149,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(group.parent.name, Is.EqualTo("Environment"), room.Name);
                 Assert.That(group.rotation, Is.EqualTo(Quaternion.identity), room.Name);
                 var kitPath = AssetDatabase.GetAssetPath(room.Kit);
-                var floorChunk = group.Cast<Transform>().First(child => child.name.StartsWith(group.name + "Floor_", StringComparison.Ordinal));
-                var meshDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(floorChunk.GetComponent<MeshFilter>().sharedMesh));
+                var meshDirectory = room.MeshDirectory;
                 var expected = new HashSet<string>(StringComparer.Ordinal);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 for (var index = 0; index < room.Layout.Pieces.Count; index++)
@@ -169,28 +172,40 @@ namespace Mmorpg.Client.Tests.EditMode
 
                     var source = room.Kit.transform.Find(piece.Name);
                     Assert.That(source, Is.Not.Null, piece.Name);
-                    var meshes = room.Parts<MeshFilter>(clone).Select(filter => filter.sharedMesh).ToArray();
-                    var sourceMeshes = source.GetComponentsInChildren<MeshFilter>(true).Select(filter => filter.sharedMesh).ToArray();
-                    if (piece.Slope == 0f)
+                    Assert.That(room.Parts<Collider>(clone).Select(collider => collider.name).OrderBy(name => name, StringComparer.Ordinal),
+                        Is.EqualTo(source.GetComponentsInChildren<Collider>(true).Select(collider => collider.name).OrderBy(name => name, StringComparer.Ordinal)),
+                        clone.name + " keeps the kit's colliders");
+                    var cutRoot = room.KitPiece(index)?.CutRoot;
+                    foreach (var part in room.KitParts(index))
                     {
-                        Assert.That(meshes, Is.EqualTo(sourceMeshes), clone.name);
-                        foreach (var mesh in meshes)
+                        // The stones that the bank at a water's edge replaces have a test of their own.
+                        if (part.Name == CurbStones && room.IsBank(piece))
                         {
-                            Assert.That(AssetDatabase.GetAssetPath(mesh), Is.EqualTo(kitPath), clone.name);
+                            continue;
                         }
-                    }
-                    else
-                    {
-                        // A leaning piece draws sheared copies of the kit's meshes, kept beside
-                        // the room's floor meshes.
-                        Assert.That(meshes, Has.Length.EqualTo(sourceMeshes.Length), clone.name);
-                        for (var part = 0; part < meshes.Length; part++)
+
+                        var name = clone.name + " " + part.Name;
+                        Assert.That(room.Draws(part.Mesh, part.Materials, part.Place), Is.True, name + " is not drawn as the kit has it");
+                        var own = room.Parts<MeshFilter>(clone).Where(filter => filter.name == part.Name).ToArray();
+                        if (piece.Kind != UndergroundRoomPieceKind.Lining && (cutRoot == null || !part.Source.IsChildOf(cutRoot)))
                         {
-                            var name = clone.name + " " + sourceMeshes[part].name;
-                            Assert.That(Path.GetDirectoryName(AssetDatabase.GetAssetPath(meshes[part])), Is.EqualTo(meshDirectory), name);
-                            Assert.That(meshes[part].name, Does.Contain("Sheared_" + sourceMeshes[part].name + "_"), name);
-                            Assert.That(meshes[part].vertexCount, Is.EqualTo(sourceMeshes[part].vertexCount), name);
-                            Assert.That(meshes[part].subMeshCount, Is.EqualTo(sourceMeshes[part].subMeshCount), name);
+                            Assert.That(own, Is.Empty, name + " always stands, so a merged mesh draws it");
+                            continue;
+                        }
+
+                        // What the cut hides, with a lining as a whole, draws the kit's own mesh,
+                        // a wall of the cave one with its rock, and a leaning piece sheared copies.
+                        Assert.That(own, Has.Length.EqualTo(1), name);
+                        var path = AssetDatabase.GetAssetPath(own[0].sharedMesh);
+                        if (piece.Slope != 0f)
+                        {
+                            Assert.That(Path.GetDirectoryName(path), Is.EqualTo(meshDirectory), name);
+                            Assert.That(own[0].sharedMesh.name, Does.Contain("Sheared_" + part.Mesh.name + "_"), name);
+                        }
+                        else if (!path.StartsWith(CaveRelief.Directory + "/", StringComparison.Ordinal))
+                        {
+                            Assert.That(own[0].sharedMesh, Is.EqualTo(part.Mesh), name);
+                            Assert.That(path, Is.EqualTo(kitPath), name);
                         }
                     }
 
@@ -202,11 +217,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 // Besides the pieces other than the linings and the dark of the stairs, the group
-                // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
-                // dark below raised walls and linings, the black under a chasm, the water, its
-                // waterfalls, and the falling water of its Spouts, the movement barriers above low
-                // walls and over chasms, and the lid over a cave's cut rock.
-                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_", "ChasmBarrier_", "RockCap_" }
+                // holds only the merged meshes, the floor's colliders, the ramps' colliders, the
+                // colliders under a chasm, the water, its waterfalls, and the falling water of its
+                // Spouts, and the movement barriers above low walls and over chasms.
+                var built = new[] { UndergroundRoomMerge.Part, "FloorBox_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_", "ChasmBarrier_" }
                     .Select(part => group.name + part)
                     .ToArray();
                 var found = 0;
@@ -222,14 +236,17 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 Assert.That(found, Is.EqualTo(expected.Count), room.Name);
-                var foundations = group.Cast<Transform>().Where(child => child.name.StartsWith(built[2], StringComparison.Ordinal)).ToArray();
-                Assert.That(foundations, Has.Length.EqualTo(room.Layout.Foundations.Count), room.Name);
-                var dark = room.Grid.Kit == UndergroundRoomKit.Cave ? CaveRockPath : DevelopmentWorldPalette.VoidMaterialPath;
-                foreach (var foundation in foundations)
-                {
-                    Assert.That(AssetDatabase.GetAssetPath(foundation.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(dark), foundation.name);
-                    Assert.That(foundation.GetComponent<Collider>(), Is.Null, foundation.name);
-                }
+
+                // The dark below raised walls and linings is boxes without colliders. In the masonry
+                // kit the black under a chasm and around a stair down shares its material.
+                var cave = room.Grid.Kit == UndergroundRoomKit.Cave;
+                var dark = AssetDatabase.LoadAssetAtPath<Material>(cave ? CaveRockPath : DevelopmentWorldPalette.VoidMaterialPath);
+                var boxes = room.Layout.Foundations.Count + (cave ? 0
+                    : group.Cast<Transform>().Count(child => child.name.StartsWith(group.name + "ChasmBottom_", StringComparison.Ordinal))
+                        + (room.Layout.Pieces.Count(piece => piece.Kind == UndergroundRoomPieceKind.StairDown) * 5));
+                var shadowless = room.Merged().Where(renderer => !renderer.receiveShadows).ToArray();
+                Assert.That(shadowless.Select(renderer => renderer.shadowCastingMode), Has.All.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), room.Name);
+                Assert.That(shadowless.Sum(renderer => TriangleCount(renderer, dark)), Is.EqualTo(boxes * 12), room.Name);
             });
         }
 
@@ -241,31 +258,24 @@ namespace Mmorpg.Client.Tests.EditMode
             var caves = 0;
             ForEveryRoom(room =>
             {
-                var chunks = room.Group.Cast<Transform>()
-                    .Where(child => child.name.StartsWith(room.Group.name + "RockCap_", StringComparison.Ordinal))
-                    .ToArray();
+                var material = room.Merged().SelectMany(renderer => renderer.sharedMaterials).Distinct()
+                    .SingleOrDefault(candidate => candidate.name.EndsWith(room.Group.name + "RockCap", StringComparison.Ordinal));
                 if (room.Grid.Kit != UndergroundRoomKit.Cave)
                 {
-                    Assert.That(chunks, Is.Empty, room.Name);
+                    Assert.That(material, Is.Null, room.Name);
                     return;
                 }
 
                 caves++;
                 var rock = AssetDatabase.LoadAssetAtPath<Material>(CaveRockPath);
+                Assert.That(material, Is.Not.Null, room.Name);
                 var triangles = 0;
-                foreach (var chunk in chunks)
+                foreach (var renderer in room.Merged().Where(renderer => renderer.sharedMaterials.Contains(material)))
                 {
-                    var renderer = chunk.GetComponent<MeshRenderer>();
-                    var mesh = chunk.GetComponent<MeshFilter>().sharedMesh;
-                    Assert.That(chunk.gameObject.isStatic, Is.True, chunk.name);
-                    Assert.That(chunk.GetComponentsInChildren<Collider>(true), Is.Empty, chunk.name);
-                    Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), chunk.name);
-                    Assert.That(AssetDatabase.Contains(mesh), Is.True, chunk.name + " keeps its mesh as an asset");
-                    Assert.That(renderer.sharedMaterial, Is.EqualTo(chunks[0].GetComponent<MeshRenderer>().sharedMaterial), chunk.name);
-                    triangles += mesh.triangles.Length / 3;
+                    Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), renderer.name);
+                    triangles += TriangleCount(renderer, material);
                 }
 
-                var material = chunks[0].GetComponent<MeshRenderer>().sharedMaterial;
                 Assert.That(material.GetTexture("_BaseMap"), Is.EqualTo(rock.GetTexture("_BaseMap")), room.Name);
                 Assert.That(material.IsKeywordEnabled("_DETAIL_MULX2"), Is.True, room.Name);
                 Assert.That(material.GetTexture("_DetailAlbedoMap").wrapMode, Is.EqualTo(TextureWrapMode.Clamp), room.Name);
@@ -345,42 +355,35 @@ namespace Mmorpg.Client.Tests.EditMode
                 var colliders = group.GetComponentsInChildren<Collider>(true).Where(collider => collider.enabled && !collider.isTrigger).ToArray();
                 var floorBoxes = colliders.Where(collider => collider.name.StartsWith(group.name + "FloorBox_", StringComparison.Ordinal)).ToArray();
                 Assert.That(floorBoxes, Is.Not.Empty, room.Name);
-                var chunks = group.Cast<Transform>()
-                    .Where(child => child.name.StartsWith(group.name + "Floor_", StringComparison.Ordinal))
-                    .Select(child => child.GetComponent<MeshRenderer>())
-                    .ToArray();
-                Assert.That(chunks, Is.Not.Empty, room.Name);
-                var floorMaterial = room.Kit.transform.Find(UndergroundRoomBuilder.FloorPiece).GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
                 if (room.Grid.Kit == UndergroundRoomKit.Cave)
                 {
-                    var shaded = chunks[0].sharedMaterial;
+                    var floorMaterial = room.Kit.transform.Find(UndergroundRoomBuilder.FloorPiece).GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
+                    var shaded = room.FloorMaterial;
                     Assert.That(shaded.GetTexture("_BaseMap"), Is.EqualTo(floorMaterial.GetTexture("_BaseMap")));
                     Assert.That(shaded.IsKeywordEnabled("_DETAIL_MULX2"), Is.True);
                     var detail = shaded.GetTexture("_DetailAlbedoMap");
                     Assert.That(detail, Is.Not.Null);
                     Assert.That(detail.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
                     Assert.That(detail.width * room.Grid.Rows, Is.EqualTo(detail.height * room.Grid.Columns));
-                    floorMaterial = shaded;
                 }
-                var triangles = new List<(Vector3 A, Vector3 B, Vector3 C)>();
-                foreach (var chunk in chunks)
+
+                foreach (var chunk in room.Merged())
                 {
                     Assert.That(chunk, Is.Not.Null, room.Name);
                     Assert.That(chunk.gameObject.isStatic, Is.True, chunk.name);
                     Assert.That(chunk.GetComponent<Collider>(), Is.Null, chunk.name);
-                    Assert.That(chunk.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), chunk.name);
-                    Assert.That(chunk.sharedMaterials[0], Is.EqualTo(floorMaterial), chunk.name);
+                    if (chunk.sharedMaterials.Contains(room.FloorMaterial) && room.Grid.Kit == UndergroundRoomKit.Cave)
+                    {
+                        Assert.That(chunk.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), chunk.name);
+                        Assert.That(chunk.receiveShadows, Is.True, chunk.name);
+                    }
+
                     var mesh = chunk.GetComponent<MeshFilter>().sharedMesh;
                     Assert.That(AssetDatabase.Contains(mesh), Is.True, chunk.name + " keeps its mesh as an asset");
                     Assert.That(mesh.subMeshCount, Is.EqualTo(chunk.sharedMaterials.Length), chunk.name);
-                    var vertices = mesh.vertices.Select(vertex => chunk.transform.TransformPoint(vertex)).ToArray();
-                    var indices = mesh.GetTriangles(0);
-                    for (var corner = 0; corner < indices.Length; corner += 3)
-                    {
-                        triangles.Add((vertices[indices[corner]], vertices[indices[corner + 1]], vertices[indices[corner + 2]]));
-                    }
                 }
 
+                var triangles = room.FloorTriangles();
                 var flat = 0;
                 for (var row = 0; row < room.Grid.Rows; row++)
                 {
@@ -429,7 +432,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 var expected = (flat * 2) + slopes + room.Layout.HalfFloors.Count + (room.Layout.Margins.Count * 2);
-                Assert.That(triangles, Has.Count.EqualTo(expected), room.Name + ": only flat cells, beds below bridges, slopes, open halves, and margins have floor");
+                Assert.That(triangles, Has.Length.EqualTo(expected), room.Name + ": only flat cells, beds below bridges, slopes, open halves, and margins have floor");
             });
         }
 
@@ -449,10 +452,6 @@ namespace Mmorpg.Client.Tests.EditMode
                 Physics.SyncTransforms();
                 var group = room.Group;
                 var colliders = group.GetComponentsInChildren<Collider>(true).Where(collider => collider.enabled && !collider.isTrigger).ToArray();
-                var floor = group.Cast<Transform>()
-                    .Where(child => child.name.StartsWith(group.name + "Floor_", StringComparison.Ordinal))
-                    .Select(child => child.GetComponent<MeshFilter>())
-                    .ToArray();
                 float Highest(Vector3 point, float above)
                 {
                     var ray = new Ray(new Vector3(point.x, point.y + above, point.z), Vector3.down);
@@ -463,19 +462,12 @@ namespace Mmorpg.Client.Tests.EditMode
                 float Drawn(Vector3 point)
                 {
                     var best = float.NegativeInfinity;
-                    foreach (var filter in floor)
+                    var ray = new Ray(new Vector3(point.x, point.y + 5f, point.z), Vector3.down);
+                    foreach (var (a, b, c) in room.FloorTriangles())
                     {
-                        var mesh = filter.sharedMesh;
-                        var vertices = mesh.vertices.Select(vertex => filter.transform.TransformPoint(vertex)).ToArray();
-                        var indices = mesh.GetTriangles(0);
-                        for (var corner = 0; corner < indices.Length; corner += 3)
+                        if (new Plane(a, b, c).Raycast(ray, out var distance) && InTriangle(ray.GetPoint(distance), a, b, c))
                         {
-                            var plane = new Plane(vertices[indices[corner]], vertices[indices[corner + 1]], vertices[indices[corner + 2]]);
-                            var ray = new Ray(new Vector3(point.x, point.y + 5f, point.z), Vector3.down);
-                            if (plane.Raycast(ray, out var distance) && InTriangle(ray.GetPoint(distance), vertices[indices[corner]], vertices[indices[corner + 1]], vertices[indices[corner + 2]]))
-                            {
-                                best = Mathf.Max(best, ray.GetPoint(distance).y);
-                            }
+                            best = Mathf.Max(best, ray.GetPoint(distance).y);
                         }
                     }
 
@@ -578,9 +570,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     var clone = room.Clone(index);
                     var name = room.Name + " " + clone.name;
                     var half = UndergroundRoomMap.CellSize * 0.5f;
-                    var points = clone.GetComponentsInChildren<MeshFilter>(true)
-                        .SelectMany(filter => filter.sharedMesh.vertices.Select(vertex => filter.transform.TransformPoint(vertex)))
-                        .ToArray();
+                    var points = room.KitParts(index).SelectMany(part => part.Mesh.vertices.Select(part.Place.MultiplyPoint3x4)).ToArray();
                     var floors = new List<float>();
                     foreach (var end in new[] { -half, half })
                     {
@@ -684,18 +674,20 @@ namespace Mmorpg.Client.Tests.EditMode
                         }
                         else
                         {
-                            Assert.That(AssetDatabase.GetAssetPath(part.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), part.name);
+                            var black = AssetDatabase.LoadAssetAtPath<Material>(DevelopmentWorldPalette.VoidMaterialPath);
+                            Assert.That(room.Draws(Resources.GetBuiltinResource<Mesh>("Cube.fbx"), new[] { black }, part.localToWorldMatrix), Is.True, part.name + " is drawn black");
                             Assert.That(bounds.max.y, Is.LessThanOrEqualTo(room.FloorUnderside + Tolerance), part.name + " stays below the floor's colliders");
                         }
                     }
 
                     if (!up)
                     {
-                        AssertWellGap(clone, dark, name);
+                        AssertWellGap(room.KitParts(index), dark, name);
                     }
 
                     Assert.That(room.Places.OpeningKind(transition, end), Is.EqualTo(up ? TransitionOpeningKind.StairsUp : TransitionOpeningKind.StairsDown), name);
-                    var area = RendererBounds(clone.GetComponentsInChildren<Renderer>(true).Concat(dark.GetComponentsInChildren<Renderer>(true)));
+                    var area = Around(room.KitParts(index).Select(part => part.Bounds)
+                        .Concat(boxes.Where(_ => !up).Select(part => part.GetComponent<BoxCollider>().bounds)));
                     area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                     var opening = room.Places.OpeningArea(transition, end);
                     Assert.That(Vector3.Distance(opening.min, area.min), Is.LessThan(Tolerance), name + ": the area's minimum " + opening.min.ToString("F3"));
@@ -711,11 +703,11 @@ namespace Mmorpg.Client.Tests.EditMode
         // the kit's well that it backs, the well's sides, its far end, its flight's near end,
         // and its bottom, read from the bounds of the well's and the steps' meshes in the
         // piece's frame, and the boxes meet at their corners.
-        private static void AssertWellGap(Transform clone, Transform dark, string name)
+        private static void AssertWellGap(IEnumerable<KitPart> parts, Transform dark, string name)
         {
-            var points = clone.GetComponentsInChildren<MeshFilter>(true)
-                .Where(filter => filter.name.EndsWith("_Well", StringComparison.Ordinal) || filter.name.EndsWith("_Steps", StringComparison.Ordinal))
-                .SelectMany(filter => filter.sharedMesh.vertices.Select(vertex => dark.InverseTransformPoint(filter.transform.TransformPoint(vertex))))
+            var points = parts
+                .Where(part => part.Name.EndsWith("_Well", StringComparison.Ordinal) || part.Name.EndsWith("_Steps", StringComparison.Ordinal))
+                .SelectMany(part => part.Mesh.vertices.Select(vertex => dark.InverseTransformPoint(part.Place.MultiplyPoint3x4(vertex))))
                 .ToArray();
             Assert.That(points, Is.Not.Empty, name + " has no well");
             var well = new Bounds(points[0], Vector3.zero);
@@ -904,7 +896,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
                     var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.PassageExit : TransitionOpeningKind.LadderUp;
                     Assert.That(room.Places.OpeningKind(transition, end), Is.EqualTo(kind), name);
-                    var area = RendererBounds(clone.GetComponentsInChildren<Renderer>(true));
+                    var area = Around(room.KitParts(index).Select(part => part.Bounds));
                     area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                     var opening = room.Places.OpeningArea(transition, end);
                     Assert.That(Vector3.Distance(opening.min, area.min), Is.LessThan(Tolerance), name + ": the area's minimum " + opening.min.ToString("F3"));
@@ -1139,8 +1131,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     var group = room.Group;
                     var water = room.Layout.Water;
-                    var floorChunk = group.Cast<Transform>().First(child => child.name.StartsWith(group.name + "Floor_", StringComparison.Ordinal));
-                    var meshDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(floorChunk.GetComponent<MeshFilter>().sharedMesh));
+                    var meshDirectory = room.MeshDirectory;
                     Assert.That(
                         group.Cast<Transform>().Count(child => child.name.StartsWith(group.name + "Water_", StringComparison.Ordinal)),
                         Is.EqualTo(water.Surfaces.Count),
@@ -1340,23 +1331,23 @@ namespace Mmorpg.Client.Tests.EditMode
 
                     var clone = room.Clone(index);
                     var slope = room.Layout.Pieces[index].Slope / UndergroundRoomMap.CellSize;
-                    foreach (var renderer in room.Parts<MeshRenderer>(clone))
+                    foreach (var part in room.KitParts(index))
                     {
-                        var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                        var mesh = part.Mesh;
                         var vertices = mesh.vertices;
                         var normals = mesh.normals;
                         var uvs = mesh.uv;
                         for (var submesh = 0; submesh < mesh.subMeshCount; submesh++)
                         {
-                            if (renderer.sharedMaterials[submesh] != faceMaterial)
+                            if (part.Materials[submesh] != faceMaterial)
                             {
                                 continue;
                             }
 
                             foreach (var vertex in mesh.GetTriangles(submesh).Distinct())
                             {
-                                var position = renderer.transform.TransformPoint(vertices[vertex]);
-                                var normal = renderer.transform.TransformDirection(normals[vertex]);
+                                var position = part.Place.MultiplyPoint3x4(vertices[vertex]);
+                                var normal = part.Place.inverse.transpose.MultiplyVector(normals[vertex]).normalized;
                                 var nearest = centers.OrderBy(center => (center - position).sqrMagnitude).First();
                                 var facing = Vector3.Dot(normal, forward);
                                 if (Mathf.Abs(normal.y) > 0.5f || Mathf.Abs(facing) < 0.5f || Vector3.Dot(normal, nearest - position) <= 0f)
@@ -1846,17 +1837,24 @@ namespace Mmorpg.Client.Tests.EditMode
             return areas.OrderByDescending(entry => entry.Value).First().Key;
         }
 
-        private static Bounds RendererBounds(IEnumerable<Renderer> renderers)
+        private static Bounds Around(IEnumerable<Bounds> boxes)
         {
-            var all = renderers.ToArray();
+            var all = boxes.ToArray();
             Assert.That(all, Is.Not.Empty);
-            var bounds = all[0].bounds;
-            foreach (var renderer in all.Skip(1))
+            var bounds = all[0];
+            foreach (var box in all.Skip(1))
             {
-                bounds.Encapsulate(renderer.bounds);
+                bounds.Encapsulate(box);
             }
 
             return bounds;
+        }
+
+        private static int TriangleCount(MeshRenderer renderer, Material material)
+        {
+            var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+            return Enumerable.Range(0, mesh.subMeshCount).Where(submesh => renderer.sharedMaterials[submesh] == material)
+                .Sum(submesh => (int)mesh.GetIndexCount(submesh) / 3);
         }
 
         // The falling water of a fall in world space is the named object of the group at the room's
@@ -2017,12 +2015,59 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A drawn part of a kit's piece and its place in the World.
+        private sealed class KitPart
+        {
+            public KitPart(MeshRenderer source, Matrix4x4 place)
+            {
+                Source = source.transform;
+                Mesh = source.GetComponent<MeshFilter>().sharedMesh;
+                Materials = source.sharedMaterials;
+                Place = place * source.localToWorldMatrix;
+            }
+
+            public Transform Source { get; }
+
+            public string Name
+            {
+                get { return Source.name; }
+            }
+
+            public Mesh Mesh { get; }
+
+            public Material[] Materials { get; }
+
+            public Matrix4x4 Place { get; }
+
+            // The bounds of the mesh's own box, as a renderer's are.
+            public Bounds Bounds
+            {
+                get
+                {
+                    var box = Mesh.bounds;
+                    var bounds = new Bounds(Place.MultiplyPoint3x4(box.center), Vector3.zero);
+                    for (var corner = 0; corner < 8; corner++)
+                    {
+                        var side = new Vector3((corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f);
+                        bounds.Encapsulate(Place.MultiplyPoint3x4(box.center + Vector3.Scale(box.extents, side)));
+                    }
+
+                    return bounds;
+                }
+            }
+        }
+
         // A room of a scene with its map, its layout, and its group: the one RoomCutaway on its
         // place's south-west corner at the World's ground height.
         private sealed class Room
         {
-            // The objects of the room's linings, found on first use.
+            // Found on first use: the objects of the linings, the merged renderers, the points of
+            // those that cast shadows, the floor's triangles, and all that the room draws.
             private Transform[] linings;
+            private MeshRenderer[] merged;
+            private Vector3[] standing;
+            private (Vector3 A, Vector3 B, Vector3 C)[] floor;
+            private Dictionary<(Material Material, Vector3Int Cell), List<(Vector3 Middle, Vector2 Uv)>> drawn;
 
             public Room(Scene scene, WorldManifestDocument manifest, WorldPlacesAuthoring places, UndergroundRoomMap map)
             {
@@ -2096,7 +2141,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 return clone;
             }
 
-            // Only kit components. Linings are separate pieces and relief is generated.
+            // The components of the piece itself, without those of the linings that hang below it.
             public T[] Parts<T>(Transform clone)
                 where T : Component
             {
@@ -2109,9 +2154,134 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 return clone.GetComponentsInChildren<T>(true)
-                    .Where(part => part.name != CaveRelief.Outcrop && part.name != CaveRelief.Bank)
                     .Where(part => !linings.Any(lining => lining != clone && part.transform.IsChildOf(lining)))
                     .ToArray();
+            }
+
+            // What the kit draws of the layout's piece at the index, where the room has the piece.
+            // A piece with a slope leans, y + k x in its own frame.
+            public KitPart[] KitParts(int index)
+            {
+                var piece = Layout.Pieces[index];
+                var source = Kit.transform.Find(piece.Name);
+                var lean = Matrix4x4.identity;
+                lean.m10 = piece.Slope / UndergroundRoomMap.CellSize;
+                var place = Clone(index).localToWorldMatrix * lean * source.worldToLocalMatrix;
+                return source.GetComponentsInChildren<MeshRenderer>(true).Select(renderer => new KitPart(renderer, place)).ToArray();
+            }
+
+            // Whether the curb stands at a water's edge.
+            public bool IsBank(UndergroundRoomPiece curb)
+            {
+                return Grid.IsWater(curb.Cell - UndergroundRoomDirections.Step((UndergroundRoomDirection)(curb.YawDegrees / 90)));
+            }
+
+            public MeshRenderer[] Merged()
+            {
+                return merged ??= Group.Cast<Transform>()
+                    .Where(child => child.name.StartsWith(Group.name + UndergroundRoomMerge.Part, StringComparison.Ordinal))
+                    .Select(child => child.GetComponent<MeshRenderer>())
+                    .ToArray();
+            }
+
+            // The folder of the meshes that the room's build makes.
+            public string MeshDirectory
+            {
+                get { return Path.GetDirectoryName(AssetDatabase.GetAssetPath(Merged()[0].GetComponent<MeshFilter>().sharedMesh)); }
+            }
+
+            // The kit floor's material, which each cave has a shaded copy of.
+            public Material FloorMaterial
+            {
+                get
+                {
+                    return Grid.Kit == UndergroundRoomKit.Cave
+                        ? Merged().SelectMany(renderer => renderer.sharedMaterials).First(material => material.name.EndsWith(Group.name + "Ground", StringComparison.Ordinal))
+                        : Kit.transform.Find(UndergroundRoomBuilder.FloorPiece).GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
+                }
+            }
+
+            // The triangles in world space that merged meshes draw with the floor's material.
+            public (Vector3 A, Vector3 B, Vector3 C)[] FloorTriangles()
+            {
+                if (floor != null)
+                {
+                    return floor;
+                }
+
+                var triangles = new List<(Vector3 A, Vector3 B, Vector3 C)>();
+                foreach (var renderer in Merged())
+                {
+                    var submesh = Array.IndexOf(renderer.sharedMaterials, FloorMaterial);
+                    if (submesh < 0)
+                    {
+                        continue;
+                    }
+
+                    var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    var points = mesh.vertices.Select(renderer.transform.TransformPoint).ToArray();
+                    var corners = mesh.GetTriangles(submesh);
+                    for (var corner = 0; corner < corners.Length; corner += 3)
+                    {
+                        triangles.Add((points[corners[corner]], points[corners[corner + 1]], points[corners[corner + 2]]));
+                    }
+                }
+
+                return floor = triangles.ToArray();
+            }
+
+            // Every point in world space of what always stands and casts a shadow.
+            public Vector3[] StandingPoints()
+            {
+                return standing ??= Merged().Where(renderer => renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.On)
+                    .SelectMany(renderer => renderer.GetComponent<MeshFilter>().sharedMesh.vertices.Select(renderer.transform.TransformPoint))
+                    .ToArray();
+            }
+
+            // Whether the room draws every triangle of the mesh at the place, with the material and
+            // the texture coordinates it has there, whichever mesh holds it.
+            public bool Draws(Mesh mesh, Material[] materials, Matrix4x4 place)
+            {
+                if (drawn == null)
+                {
+                    drawn = new Dictionary<(Material Material, Vector3Int Cell), List<(Vector3 Middle, Vector2 Uv)>>();
+                    foreach (var renderer in Group.GetComponentsInChildren<MeshRenderer>(true).Where(renderer => renderer.enabled))
+                    {
+                        foreach (var (material, middle, uv) in Triangles(renderer.GetComponent<MeshFilter>().sharedMesh, renderer.sharedMaterials, renderer.localToWorldMatrix))
+                        {
+                            var key = (material, Vector3Int.RoundToInt(middle * 10f));
+                            if (!drawn.TryGetValue(key, out var list))
+                            {
+                                drawn.Add(key, list = new List<(Vector3 Middle, Vector2 Uv)>());
+                            }
+
+                            list.Add((middle, uv));
+                        }
+                    }
+                }
+
+                // A middle at the edge of a cell of a decimeter may lie in the next one.
+                var steps = new[] { -Tolerance, Tolerance };
+                return Triangles(mesh, materials, place).All(triangle => steps.SelectMany(x => steps.SelectMany(y => steps.Select(z => new Vector3(x, y, z))))
+                    .Select(step => Vector3Int.RoundToInt((triangle.Middle + step) * 10f)).Distinct()
+                    .Any(cell => drawn.TryGetValue((triangle.Material, cell), out var list)
+                        && list.Any(found => (found.Middle - triangle.Middle).sqrMagnitude < Tolerance * Tolerance
+                            && (found.Uv - triangle.Uv).sqrMagnitude < Tolerance * Tolerance)));
+            }
+
+            private static IEnumerable<(Material Material, Vector3 Middle, Vector2 Uv)> Triangles(Mesh mesh, Material[] materials, Matrix4x4 place)
+            {
+                var points = mesh.vertices.Select(place.MultiplyPoint3x4).ToArray();
+                var uvs = mesh.uv;
+                for (var submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                {
+                    var corners = mesh.GetTriangles(submesh);
+                    for (var corner = 0; corner < corners.Length; corner += 3)
+                    {
+                        var (a, b, c) = (corners[corner], corners[corner + 1], corners[corner + 2]);
+                        yield return (materials[submesh], (points[a] + points[b] + points[c]) / 3f, uvs.Length > 0 ? (uvs[a] + uvs[b] + uvs[c]) / 3f : Vector2.zero);
+                    }
+                }
             }
 
             // The kit's description of the cut of the layout's piece at the index, or null.

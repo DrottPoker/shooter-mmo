@@ -467,7 +467,7 @@ south-west corner. Both cellars share:
 | --- | --- | --- |
 | Rock | The ring of cells along the place's edges, 2 m wide | No floor. The outer walls stand in it, 0.4 m thick, with their faces on the room's edge, 2 m inside the place's edges |
 | Walls | Around the room, 2.5 m high | The kit's `Wall` and `WallB` in turn along each run, a `Post` at each corner: stone under a dark coping, on a dark base 0.3 m high. A wall is cut down to its base while the camera looks at its back |
-| Floor | Every flat cell, top at 0 | The builder's floor meshes, `<Group>Floor_<x>_<z>` in chunks of 2 by 2 cells, and box colliders from each cell's top down to 0.5 m below the lowest floor |
+| Floor | Every flat cell, top at 0 | The builder's floor, drawn by the room's merged meshes, and box colliders from each cell's top down to 0.5 m below the lowest floor |
 | Stair up | The two rock cells north of the room's north-west cell, X `2` to `4`: Z `1014` to `1018` above, `1232` to `1236` below | The kit's `StairUp`: eight steps of 0.3125 m rise and 0.5 m tread rise northward from the room's edge to 2.5 m, the walls' height, on the place's north edge, between two cheeks 0.4 m thick, X `1.6` to `2` and `4` to `4.4`. The two highest treads hold the stair's volume. The builder closes its top with undrawn panels that collide, 2.2 m high: one behind its highest step, on the place's north edge, and one on each cheek along its four highest steps, each a one-sided wall facing the stair, so nobody and no Mob steps off the stair |
 
 The upper cellar, X `2` to `20` and Z `1002` to `1014` inside its walls:
@@ -1150,13 +1150,16 @@ placed resource node and per movement barrier, in the chunks of the surface and
 the chunks that the boxes of each underground place reach.
 `UndergroundRoomSceneTests` checks every room of every World that has a room
 map, without naming one: its group holds exactly the layout's pieces at their
-places and turns, each drawing the meshes of the kit's model or, for a wall
-that leans beside a ramp, the sheared copies of them, with the cave relief described below, and besides them
-only the floor's meshes and colliders, the foundations, the chasms' bottoms,
+places and turns, each with all of the kit's colliders, and the room draws
+every triangle of the piece in the kit's model where the layout puts it, with
+its material and texture coordinates, leaning for a wall beside a ramp;
+what a cut hides is drawn by the piece's own object and the rest by the merged
+meshes, with the cave relief described below; besides the pieces the group
+holds only the merged meshes, the floor's colliders, the chasms' bottoms,
 the dark of its stairs, its water, waterfalls, and the falling water of its
-Spouts, its movement barriers, and a cave's lid over its cut rock, which holds
-every triangle of `CaveRockCap` in the kit's dark rock without a collider or a
-shadow;
+Spouts, and its movement barriers; the merged meshes hold the foundations'
+boxes and a cave's lid over its cut rock, every triangle of `CaveRockCap` in
+the kit's dark rock without a shadow;
 the layout's movement barriers stand in it, each an object without a collider
 at the barrier's place and turn whose `MovementBarrier` reaches from the top of
 its piece's colliders, a leaning wall's high end, up to the room's containment
@@ -1566,7 +1569,7 @@ origin is the place's south-west corner at the World's ground height:
   meet the next wall's ends at their heights, and its texture coordinates
   stay. One sheared mesh asset per source mesh and slope,
   `M_<Scene>_<Group>Sheared_<Mesh>_<Rise|Fall><centimeters>`, lies in the
-  World's terrain folder beside the floor's meshes and is shared by every wall
+  World's terrain folder beside the merged meshes and is shared by every wall
   that leans by it; an asset that no wall uses any more is deleted. A box
   collider of the copy keeps its footprint and grows to reach from its low
   end's bottom to its high end's top. So a kit's wall that leans must have both
@@ -1588,28 +1591,26 @@ origin is the place's south-west corner at the World's ground height:
   under [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway)
   describes.
 - The floor: one mesh per chunk of the kit's chunk size, 2 by 2 cells for the
-  masonry kit and 4 by 4 for the cave kit, that holds floor,
-  `<Group>Floor_<x>_<z>`, with its mesh asset `M_<Scene>_<Group>Floor_<x>_<z>`
-  in the World's terrain folder, `Assets/Art/Terrain/<Scene>`. It draws every
-  flat cell as a quad, the bed below every bridge over water as a quad at the
-  bed's level, every ramp cell as its slope, the open half of every
-  half cell, and, for a kit with a floor margin, the strip that reaches in
-  under every wall, all with the kit floor's base texture, and every ledge, the
-  upright face between two floors of different heights or below a bridge's
-  end, in the material of the kit wall's base, drawn on its side toward the
-  lower floor or the bridge only and without a collider, its texture running on across cells and chunks at the scale
-  of the kit's own pieces; it receives shadows and casts none. A mesh asset
-  that no chunk makes any more is deleted. Below the flat cells, the half
-  cells, and the beds below bridges over water stand box colliders, one per
-  run of cells of one level along a row, a bed counted at its own level,
-  `<Group>FloorBox_<column>_<z>` with the run's first column and its row
-  counted from the south, from the cells' top down to 0.5 m below the room's
-  lowest floor; a half cell's box is the whole cell, since the diagonal wall's
-  collider closes its rock half. A run of ramp cells has a tilted box,
+  masonry kit and 4 by 4 for the cave kit, that the merge below joins with its
+  neighbors. It draws every flat cell as a quad, the bed below every bridge over
+  water as a quad at the bed's level, every ramp cell as its slope, the open
+  half of every half cell, and, for a kit with a floor margin, the strip that
+  reaches in under every wall, all with the kit floor's base texture, and every
+  ledge, the upright face between two floors of different heights or below a
+  bridge's end, in the material of the kit wall's base, drawn on its side toward
+  the lower floor or the bridge only and without a collider, its texture running
+  on across cells and chunks at the scale of the kit's own pieces; it receives
+  shadows and casts none. Below the flat cells, the half cells, and the beds
+  below bridges over water stand box colliders, one per run of cells of one
+  level along a row, a bed counted at its own level,
+  `<Group>FloorBox_<column>_<z>` with the run's first column and its row counted
+  from the south, from the cells' top down to 0.5 m below the room's lowest
+  floor; a half cell's box is the whole cell, since the diagonal wall's collider
+  closes its rock half. A run of ramp cells has a tilted box,
   `<Group>Ramp_<column>_<z>`, its top face the slope, over an upright box,
-  `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells,
-  a stair down, chasm cells, and the decks of all bridges have none: their
-  pieces collide.
+  `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells, a
+  stair down, chasm cells, and the decks of all bridges have none: their pieces
+  collide.
 - Meadow Rift, the quarry mine and the waterside cave use
   [roundCorners](../content/README.md#underground-room-maps). A single pass over the grid turns
   eligible bends into the same half cells as authored diagonals before
@@ -1617,8 +1618,9 @@ origin is the place's south-west corner at the World's ground height:
 - On level ground, straight and diagonal rock walls share a ridge. Each
   wall samples one of four heights at each end in room space. Neighbors
   meet at the same crest, even around a bend. The builder varies the rock
-  between the ends and reuses up to 16 profiles in
-  `Assets/Art/Terrain/CaveRelief`. The rocks follow their wall's cut root.
+  between the ends in 16 profiles. The wall's upper part and its rock are one
+  mesh, `<Upper mesh>_<profile>` in `Assets/Art/Terrain/CaveRelief`, which
+  every cave shares, so the cut hides both with one renderer.
   Deep banks keep the curb collider and
   submerged face, with irregular shelves in place of its top stones. Ledge
   lips share the rock submesh. A ramp that crosses a water surface has
@@ -1626,12 +1628,11 @@ origin is the place's south-west corner at the World's ground height:
   waterline. The edges and center stay on the collision plane. The water
   mesh, ramp boxes and movement rules are unchanged.
 - `CaveFloorShading` makes a linear detail texture and a Lit material
-  `M_<Scene>_<Group>Ground` beside each cave's floor chunks. Wall and rim
+  `M_<Scene>_<Group>Ground` beside each cave's merged meshes. Wall and rim
   segments darken the ground, wet cells tint the adjacent bank and mineral
   variation continues across chunks. All of this is built in the Editor.
-- A lid over the cut rock of a cave, `<Group>RockCap_<x>_<z>`, one mesh asset
-  per chunk of the floor's size, so that rock whose wall is cut looks like rock
-  and only a chasm looks like a hole. `CaveRockCap` lays it over every solid
+- A lid over the cut rock of a cave, so that rock whose wall is cut looks like
+  rock and only a chasm looks like a hole. `CaveRockCap` lays it over every solid
   cell within `Reach`, 6 m, of a wall and over the rock half of the half cells,
   also beyond the map's edge. Its edge lies in the middle of the walls' bases,
   0.2 m above their feet and below their tops, so it never shows, and between
@@ -1641,7 +1642,7 @@ origin is the place's south-west corner at the World's ground height:
   there, fading to black at `Reach`. The lid is always drawn, since the walls hide it
   while they stand. It has no collider and casts no shadow, so walking, clicks,
   and the collision are the same with it. A masonry room has none.
-- Foundations, `<Group>Foundation_<n>`, boxes without colliders, black in the
+- Foundations, boxes without colliders, black in the
   masonry kit and of the dark rock in the cave kit, where the rough stones let
   them show in places, below every wall, diagonal wall, frame, and shaft that
   stands above the room's lowest floor, in the wall's thickness from that floor up to the wall,
@@ -1693,6 +1694,20 @@ origin is the place's south-west corner at the World's ground height:
   combat's line of sight pass it and a click passes it from every side. A room
   whose floor lies at one level has none, and a stair up none, since its flight
   rises behind its edge.
+- The merged meshes, `<Group>Merged_<x>_<z>_<n>`, which draw all of the above
+  that a cut never hides: the bases of the walls, the curbs, banks, props,
+  stairs, floor, foundations, black boxes, and the lid. `UndergroundRoomMerge`
+  runs last and joins them per 16 m square of the room and by how they are
+  shadowed, into one mesh asset each, `M_<Scene>_<Group>Merged_<x>_<z>_<n>` in
+  the World's terrain folder, `Assets/Art/Terrain/<Scene>`, with one submesh
+  per material. A square that more than three lights reach is halved until the
+  [light rule](#underground-room-authoring) holds, so the light stays the same.
+  The joined pieces keep their objects for their colliders and lights, and an
+  object that holds nothing more is gone. The part of a piece below its cut
+  root, water, and anything with a script stay apart. A mesh asset that the
+  room no longer draws is deleted. The meshes hold a copy of the kit's shapes,
+  so a kit whose model changed needs a rebuild of the Worlds that use it;
+  `UndergroundRoomSceneTests` fails until then.
 - The opening of each stair, frame, and shaft, named with `NameOpening`:
   `StairsUp` with the bounds of the stair's piece, `StairsDown` with the
   bounds of the stair's piece and its dark, and `PassageExit` for a frame or `LadderUp` for a shaft with the bounds of its
@@ -1707,7 +1722,7 @@ origin is the place's south-west corner at the World's ground height:
 - The water of the layout: one object per body, `<Group>Water_<Body>` with the
   body's id in the room in Pascal case, at the body's surface, with a
   `WaterBody` of its id in the World and its kind, and its surface in a mesh
-  asset `M_<Scene>_<Group>Water_<Body>` beside the floor's meshes, drawn with
+  asset `M_<Scene>_<Group>Water_<Body>` beside the merged meshes, drawn with
   `M_Water` without shadows and without a collider. For every waterfall an
   object `<Group>Waterfall_<River>` at the group's origin with the column of
   the falling water, `M_<Scene>_<Group>Waterfall_<River>`, drawn with

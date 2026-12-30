@@ -5708,10 +5708,28 @@ tiles and five torches cost a frame about what the surface costs. Before them,
 drawn gave 8.7 ms a frame against 8.9 ms with it drawn, which showed that the
 drawing was not the cost.
 
-The mine of the cave kit, whose pieces are separate objects in one
-`RoomCutaway`, costs a frame the same. Measured on 2026-12-08 in the same way,
-for 12 seconds per place: 2.1 / 2.6 / 3.0 ms on the ledge over the lit hall and
-2.1 / 2.5 / 2.9 ms at the bridge in the dark part.
+The mine of the cave kit, whose pieces were separate objects in one
+`RoomCutaway` then, costs a frame the same. Measured on 2026-12-08 in the same
+way, for 12 seconds per place: 2.1 / 2.6 / 3.0 ms on the ledge over the lit hall
+and 2.1 / 2.5 / 2.9 ms at the bridge in the dark part.
+
+What the cut never hides is drawn by
+[merged meshes](DEVELOPMENT_WORLDS.md#underground-room-authoring) since
+2026-12-30. That took the mine from 1614 renderers to 568 and Meadow Rift from
+1739 to 541. Measured in Play Mode over 600 frames per view, before and after in
+the same Editor:
+
+| View | Draw calls | Shadow casters | Frame, median | Frame, fastest tenth |
+| --- | --- | --- | --- | --- |
+| Mine, inside the mouth | 2131 / 1133 | 1655 / 898 | 4.14 / 3.75 ms | 3.41 / 3.15 ms |
+| Mine, below the shaft | 1807 / 954 | 1357 / 739 | 3.51 / 3.44 ms | 2.93 / 2.77 ms |
+| Meadow Rift, inside the mouth | 4342 / 2127 | 3467 / 1800 | 3.95 / 3.58 ms | 3.25 / 2.96 ms |
+| Meadow Rift, at the water | 4040 / 1954 | 3384 / 1706 | 4.29 / 2.97 ms | 3.49 / 2.41 ms |
+
+Other programs took about half of the processor in both runs, so the times
+compare the two builds and are no baseline. The one frame that gives up a
+prepared mine went from between 16 and 20 ms to between 8 and 10 ms, since fewer
+objects are destroyed. None of this is measured in a built client.
 
 ## World Actor And Interaction Client
 

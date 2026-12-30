@@ -4,16 +4,18 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 using Random = System.Random;
 
 namespace Mmorpg.Client.Editor
 {
-    // A small library per rebuild. The same meshes serve every cave, including the diagonals.
+    // Breaks up the even walls and rims of a cave. The rock over a wall is one mesh with the
+    // wall's upper part, from a small library that serves every cave. The rock at a water's edge
+    // always stands, so it is only an input of the room's merged meshes.
     internal sealed class CaveRelief
     {
         public const string Directory = "Assets/Art/Terrain/CaveRelief";
-        public const string Outcrop = "RockOutcrop";
-        public const string Bank = "RockBank";
+        private const string Diagonal = "WallDiagonal";
 
         private readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>();
         private readonly Material rock = Stone("Rock");
@@ -29,52 +31,62 @@ namespace Mmorpg.Client.Editor
 
         public void Build(UndergroundRoomGrid grid, UndergroundRoomPiece piece, Transform root, Transform cut)
         {
-            var bank = piece.Kind == UndergroundRoomPieceKind.Curb;
-            var diagonal = piece.Name == "WallDiagonal";
-            if (bank)
+            if (piece.Kind == UndergroundRoomPieceKind.Curb)
             {
                 var towardFloor = (UndergroundRoomDirection)(piece.YawDegrees / 90);
-                if (!grid.IsWater(piece.Cell - UndergroundRoomDirections.Step(towardFloor)))
+                if (grid.IsWater(piece.Cell - UndergroundRoomDirections.Step(towardFloor)))
                 {
-                    return;
+                    Bank(piece, root);
                 }
-
-                // Keep the kit's solid rim and the underwater face. Only replace the stones it draws.
-                root.Find("Curb_Stones").GetComponent<MeshRenderer>().enabled = false;
             }
-            else if (piece.Kind != UndergroundRoomPieceKind.Wall || piece.Slope != 0f
-                || (!diagonal && !grid.Kit.WallVariants.Contains(piece.Name)))
+            else if (piece.Kind == UndergroundRoomPieceKind.Wall && piece.Slope == 0f
+                && (piece.Name == Diagonal || grid.Kit.WallVariants.Contains(piece.Name)))
             {
-                return;
+                Crown(piece, root, cut);
             }
+        }
 
+        // Keeps the kit's solid rim and the underwater face, and only replaces the stones it draws.
+        private void Bank(UndergroundRoomPiece piece, Transform root)
+        {
+            var stones = root.Find("Curb_Stones");
+            Object.DestroyImmediate(stones.GetComponent<MeshRenderer>());
+            Object.DestroyImmediate(stones.GetComponent<MeshFilter>());
             var p = piece.Position;
             var seed = (Mathf.RoundToInt(p.x * 2f) * 73856093) ^ (Mathf.RoundToInt(p.z * 2f) * 19349663)
                 ^ (piece.YawDegrees * 83492791);
-            var width = diagonal ? Mathf.Sqrt(2f) : 1f;
+            var variant = (seed ^ (seed >> 13)) & 15;
+            var renderer = BuiltMeshes.AddFloorObject(root, "RockBank", Vector3.zero, new Formation(variant).Build(true), variant % 3 == 0 ? dark : rock);
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+        }
+
+        // Draws the wall's upper part and the rock over it as one mesh.
+        private void Crown(UndergroundRoomPiece piece, Transform root, Transform upper)
+        {
+            var width = piece.Name == Diagonal ? Mathf.Sqrt(2f) : 1f;
             var span = root.localRotation * (Vector3.right * width);
-            var variant = bank ? (seed ^ (seed >> 13)) & 15 : RidgeBand(p - span) * 4 + RidgeBand(p + span);
-            var name = bank ? Bank : Outcrop;
-            var key = name + "_" + variant;
+            var variant = RidgeBand(piece.Position - span) * 4 + RidgeBand(piece.Position + span);
+            var filter = upper.GetComponent<MeshFilter>();
+            var renderer = upper.GetComponent<MeshRenderer>();
+            var kitMaterials = renderer.sharedMaterials;
+            var material = variant == 15 ? stone : rock;
+            var materials = kitMaterials.Union(new[] { material }).ToArray();
+            var key = filter.sharedMesh.name + "_" + variant;
             if (!meshes.TryGetValue(key, out var mesh))
             {
-                if (!AssetDatabase.IsValidFolder(Directory))
-                {
-                    AssetDatabase.CreateFolder("Assets/Art/Terrain", "CaveRelief");
-                }
-
-                mesh = new Formation(variant).Build(Directory + "/" + key + ".asset", bank);
+                UndergroundRoomAssets.EnsureFolder(Directory);
+                var formation = new Formation(variant).Build(false);
+                var merged = new MergedMesh(materials.Length);
+                merged.Add(filter.sharedMesh, Matrix4x4.identity, Enumerable.Range(0, kitMaterials.Length).ToArray());
+                merged.Add(formation, upper.worldToLocalMatrix * root.localToWorldMatrix * Matrix4x4.Scale(new Vector3(width, 1f, 1f)),
+                    new[] { Array.IndexOf(materials, material) });
+                Object.DestroyImmediate(formation);
+                mesh = merged.CreateOrUpdate(Directory + "/" + key + ".asset");
                 meshes.Add(key, mesh);
             }
 
-            var material = bank ? (variant % 3 == 0 ? dark : rock) : (variant == 15 ? stone : rock);
-            var renderer = BuiltMeshes.AddFloorObject(root, name, Vector3.zero, mesh, material);
-            renderer.shadowCastingMode = ShadowCastingMode.On;
-            if (!bank)
-            {
-                renderer.transform.localScale = new Vector3(width, 1f, 1f);
-                renderer.transform.SetParent(cut, true);
-            }
+            filter.sharedMesh = mesh;
+            renderer.sharedMaterials = materials;
         }
 
         // Sample the shared corner, never the piece index. Four heights at either end give
@@ -110,7 +122,7 @@ namespace Mmorpg.Client.Editor
                 return Mathf.Lerp(min, max, (float)random.NextDouble());
             }
 
-            public Mesh Build(string path, bool bank)
+            public Mesh Build(bool bank)
             {
                 if (bank)
                 {
@@ -127,7 +139,7 @@ namespace Mmorpg.Client.Editor
                     Slab(Range(-0.4f, 0.4f), -0.11f, Range(0.5f, 0.95f), 0.46f, -0.15f, Range(0.42f, 1.06f), false);
                 }
 
-                return BuiltMeshes.CreateOrUpdate(path, vertices, normals, uvs, new[] { triangles }, true);
+                return BuiltMeshes.Fill(new Mesh(), vertices, normals, uvs, new[] { triangles }, true);
             }
 
             // The crest meets on the wall line, even at a turn. Only interior sections wander.

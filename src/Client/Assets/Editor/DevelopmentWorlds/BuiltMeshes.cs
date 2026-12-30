@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -12,27 +13,16 @@ namespace Mmorpg.Client.Editor
     // reference to it holds.
     internal static class BuiltMeshes
     {
-        // The mesh asset at the path, named as its file, with one submesh per list of triangles.
-        // With tangents, it also gets the tangents a normal map needs.
-        public static Mesh CreateOrUpdate(
-            string path,
+        // Fills an empty mesh, with one submesh per list of triangles. With tangents, it also gets
+        // the tangents a normal map needs.
+        public static Mesh Fill(
+            Mesh mesh,
             List<Vector3> vertices,
             List<Vector3> normals,
             List<Vector2> uvs,
             IReadOnlyList<List<int>> submeshes,
             bool tangents = false)
         {
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-            if (mesh == null)
-            {
-                mesh = new Mesh
-                {
-                    name = Path.GetFileNameWithoutExtension(path)
-                };
-                AssetDatabase.CreateAsset(mesh, path);
-            }
-
-            mesh.Clear();
             mesh.indexFormat = vertices.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
@@ -49,13 +39,11 @@ namespace Mmorpg.Client.Editor
             }
 
             mesh.RecalculateBounds();
-            EditorUtility.SetDirty(mesh);
             return mesh;
         }
 
-        // The mesh asset at the path as a copy of the source, with its own vertices, normals, and
-        // tangents: the source's texture coordinates, colors, and submeshes stay.
-        public static Mesh CreateOrUpdateCopy(string path, Mesh source, Vector3[] vertices, Vector3[] normals, Vector4[] tangents)
+        // The mesh asset at the path, named as its file, empty and marked to be saved.
+        public static Mesh LoadOrCreate(string path)
         {
             var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (mesh == null)
@@ -68,6 +56,31 @@ namespace Mmorpg.Client.Editor
             }
 
             mesh.Clear();
+            EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
+        // Deletes every mesh asset whose path starts with the prefix and that nothing below the
+        // root draws any more.
+        public static void DeleteUnused(Transform root, string prefix)
+        {
+            var used = new HashSet<string>(root.GetComponentsInChildren<MeshFilter>(true)
+                .Select(filter => AssetDatabase.GetAssetPath(filter.sharedMesh)));
+            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(prefix), Path.GetFileName(prefix) + "*.asset"))
+            {
+                var path = file.Replace('\\', '/');
+                if (!used.Contains(path))
+                {
+                    AssetDatabase.DeleteAsset(path);
+                }
+            }
+        }
+
+        // The mesh asset at the path as a copy of the source, with its own vertices, normals, and
+        // tangents: the source's texture coordinates, colors, and submeshes stay.
+        public static Mesh CreateOrUpdateCopy(string path, Mesh source, Vector3[] vertices, Vector3[] normals, Vector4[] tangents)
+        {
+            var mesh = LoadOrCreate(path);
             mesh.indexFormat = source.indexFormat;
             mesh.vertices = vertices;
             mesh.normals = normals;
@@ -108,7 +121,6 @@ namespace Mmorpg.Client.Editor
             }
 
             mesh.RecalculateBounds();
-            EditorUtility.SetDirty(mesh);
             return mesh;
         }
 

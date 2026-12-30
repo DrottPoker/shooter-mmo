@@ -235,7 +235,7 @@ namespace Mmorpg.Client.Tests.EditMode
             AssetDatabase.CreateFolder(parent, "RoomBackupTest");
             try
             {
-                Mesh Triangle(string name, float size) => BuiltMeshes.CreateOrUpdate(folder + "/" + name + ".asset",
+                Mesh Triangle(string name, float size) => BuiltMeshes.Fill(BuiltMeshes.LoadOrCreate(folder + "/" + name + ".asset"),
                     new List<Vector3> { Vector3.zero, Vector3.forward * size, Vector3.right * size },
                     new List<Vector3> { Vector3.up, Vector3.up, Vector3.up },
                     new List<Vector2> { Vector2.zero, Vector2.up, Vector2.right }, new[] { new List<int> { 0, 1, 2 } });
