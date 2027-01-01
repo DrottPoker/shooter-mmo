@@ -83,7 +83,7 @@ x-game-service-environment: &game-service-environment
 
 services:
   postgres:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     # Room for the full pools of both DirectoryService and both GameService processes, 64 each, of
     # one or two SocialService instances, 24 each, and of an operator's commands.
     # tools/Verify-Deployment.ps1 holds the sum to it. The log and the memory are for thousands of
@@ -120,7 +120,7 @@ services:
     logging: *logging
 
   redis:
-    image: redis:7.4.12-alpine
+    image: redis:8.12.2-alpine
     # The password reaches the server through its environment, not through a process argument.
     command: ['sh', '-c', 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly no --save ""']
     environment:
@@ -141,7 +141,7 @@ services:
     logging: *logging
 
   directory-init:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       DIRECTORY_DB_PASSWORD: ${DIRECTORY_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1}
@@ -230,7 +230,7 @@ services:
     logging: *logging
 
   social-init:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       SOCIAL_DB_PASSWORD: ${SOCIAL_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1}

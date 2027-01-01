@@ -80,7 +80,7 @@ services:
     environment: *directory-service-environment
 
   group-2-init:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       GROUP_2_DB_PASSWORD: ${GROUP_2_DB_PASSWORD:?Run tools/Start-DeployStack.ps1 -ShardGroups 2}
