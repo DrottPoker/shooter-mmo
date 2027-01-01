@@ -12,17 +12,17 @@
 # that the projects target; change them together. docs/DEPLOYMENT.md describes the images.
 
 # The context, once, so the stages below copy from one place.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302 AS sources
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS sources
 WORKDIR /src
 COPY . .
 
 # Only the files that decide the restore, so that its layer stays cached while only code changes.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302 AS restore-inputs
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS restore-inputs
 COPY --from=sources /src /src
 RUN find /src -type f ! \( -name '*.csproj' -o -name 'packages.lock.json' -o -name '*.props' \
         -o -name '*.targets' -o -name 'global.json' \) -delete
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build
 ENV DOTNET_NOLOGO=true \
     DOTNET_CLI_TELEMETRY_OPTOUT=true
 WORKDIR /src
@@ -51,7 +51,7 @@ RUN dotnet publish src/Server/DirectoryService/Mmorpg.DirectoryService.csproj --
 # The chiseled runtime images have no shell and no package manager, no ICU, so globalization is
 # invariant, and they run as the user app, never as root. Their health check is the service's own
 # `probe` command, which the Compose file names.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled AS directory-service
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled AS directory-service
 ARG RELEASE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
@@ -60,7 +60,7 @@ USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mmorpg.DirectoryService.dll"]
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled AS game-service
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled AS game-service
 ARG RELEASE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
@@ -69,7 +69,7 @@ USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mmorpg.GameService.dll"]
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled AS social-service
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled AS social-service
 ARG RELEASE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
@@ -78,7 +78,7 @@ USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mmorpg.SocialService.dll"]
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0.15-noble-chiseled AS simulation-worker
+FROM mcr.microsoft.com/dotnet/runtime:10.0.16-noble-chiseled AS simulation-worker
 ARG RELEASE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$RELEASE_REVISION
 WORKDIR /app
